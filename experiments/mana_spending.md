@@ -1,15 +1,37 @@
 # How should players choose which mana to spend? — MTG-347
 
-Exploratory. Today a mana payment taps its sources automatically; when the pool
-then holds more usable mana than the cost needs, the player chooses which pooled
-unit pays each pip (`mana_spend` decisions). That prompt is rare, and it hides the choice
-that differs far more often: which sources stay untapped.
+Exploratory. With two Forests and a Mountain untapped, paying {1}{G} can
+leave either a Forest or the Mountain available. This report measures such
+alternatives on retained trajectories; it does not measure their strategic value.
+
+The evidence has three boundaries:
+
+- **Frozen trajectory counts:** the 2026-11-13 frequency source `58e5923c53`,
+  shape baseline `0d2233a567` and paired capture `d18004357a` measure prompts
+  and bounded payment alternatives. Capped counts remain lower bounds.
+- **Completed pool-spending pilot:** source `00ee188998cb`, two seeds per arm,
+  32 updates and 800 valid replay-checked evaluation games. It compares per-unit
+  pool prompts with automatic pool spending, keeping source selection unchanged;
+  it establishes neither improvement nor equivalence.
+- **Later source-control studies:** separate evidence, not additional results
+  for this pilot. Retained observations on 2026-11-15 contain no matched six-run
+  500-update result. Filtered calibration `30036323e3eb` stopped at 169/500
+  despite launcher success; baseline `4218e16c4678` completed 500 alone.
+  The separate 75-update source-tap pilot keeps its own report. None of these
+  observations selects the proposed interaction below.
+
+In the measured baseline, a mana payment taps sources automatically; when the
+pool then holds more usable mana than the cost needs, the player chooses which
+pooled unit pays each pip (`mana_spend` decisions). That prompt is rare, and it
+hides the more frequent distinction: which sources stay untapped. References
+to the baseline below describe those recorded sources, not the latest runtime;
+“today” in retained table labels has the same historical meaning.
 
 - **Recommendation, for review:** one native decision at every mana payment
-  whose offers differ: today's mana-payment decision, extended, with `PayCost`
+  whose offers differ: the baseline's mana-payment decision, extended, with `PayCost`
   as the automatic plan, listed first.
   [Recommended design](#recommended-design).
-- **Today's prompt is rare.** 0.11–0.60% of decisions on Elemental and TLA
+- **The baseline’s prompt is rare.** 0.11–0.60% of decisions on Elemental and TLA
   Limited mirrors; 51–95% of those prompts follow a payment that tapped a source
   it did not need (MTG-342). [Results](#results).
 - **The hidden choice is common, and small once redundant taps are set aside.**
@@ -46,7 +68,7 @@ the set of minimal payments, the same set MTG-342's fixed tapper picks from.
   certified above 64 offers, so a flat menu suffices on completely enumerated
   payments. The 554 payments that hit the enumeration cap remain unknown; their
   lower bounds reach 30. A land's fixed output could then never be floated on
-  purpose, as today.
+  purpose, as in the baseline.
 - **A tap-for-mana action at priority.** The same payment menu. Activated mana
   abilities are already offered at priority and during payment; a land's fixed
   output is tapped only by the automatic payer, so this extends an existing
@@ -56,7 +78,7 @@ the set of minimal payments, the same set MTG-342's fixed tapper picks from.
 - **In the payment chooser.** 655 payments certified above 64 offers (422
   casts), an exact maximum of 712 and a cast-only 95th percentile of 49–59 on
   ordinary decks, so groups are required. Decisions per game rise 4.2–16.7%
-  over today before any group navigation (casts alone: 4–11%).
+  over the baseline before any group navigation (casts alone: 4–11%).
 
 ### 2. Which sources are the same choice?
 
@@ -103,14 +125,14 @@ for those payments was measured. Learning effects of either stay with MTG-265.
   commits the fixed sources and spend receipt together. Exact identity makes
   the menu combinatorial: 655 non-redundant payments exceed 64 offers, so
   groups are required until question 2 establishes an equivalence rule.
-- **One tap step per source, within the mana-payment decision.** Extend today's
+- **One tap step per source, within the mana-payment decision.** Extend the baseline's
   activated-mana-ability steps to fixed sources too, with `PayCost` finishing
   automatically from what remains. The published rows bound the fixed-source
   portion of the menu at 16 taps on ordinary decks and 25 on Heartbeat, beside
   activations and `PayCost`; they do not bound the complete legal menu. Exact
   identity needs no outcome enumeration or groups. Each manual tap costs a
   decision, plus the finishing `PayCost`; pooled-unit spending still needs
-  today's per-pip prompts or automation. With one mana per source, the tap
+  the baseline's per-pip prompts or automation. With one mana per source, the tap
   count is bounded by min(cost, fixed sources): medians 2 on ordinary decks,
   95th percentiles 4–5, provided no redundant taps are taken.
   [Per-source bounds](#per-source-bounds).
@@ -124,7 +146,7 @@ outcome enumeration and groups for fixed-source selection.
 ## Recommended design
 
 **Extend the existing native mana-payment decision (context stage `payment`),
-with `PayCost` as the automatic plan, listed first.** Today
+with `PayCost` as the automatic plan, listed first.** In the measured baseline,
 `PendingChoice::ManaPayment` and resolution `Decision::Payment` publish this
 under kind `PayOrNot` for mana costs: activatable mana abilities beside
 `PayCost`, which runs the automatic payer. Waterbend has its own taps,
@@ -136,11 +158,11 @@ opt-in (`PendingChoice::KickerChoice`) also uses `PayOrNot`, but its `PayCost`
 means accept kicker; at `PendingChoice::SacrificePayment`, `PayCost` means pay
 mana instead of sacrificing. Those choices stay as they are; their `PayCost`
 is not a payment plan. Upfront mana-ability fees (`Decision::ManaUpfront`)
-also use the shared kind today, with activation offers and no `PayCost`; the
+also use the shared kind in the baseline, with activation offers and no `PayCost`; the
 all-payment recommendation includes those fees. Whether serialized kind or
 action names change belongs to the implementing Task.
 
-Today an activated mana ability commits one source and returns to the
+In the measured baseline, an activated mana ability commits one source and returns to the
 mana-payment decision, while a fixed-output source is tapped only by the
 automatic payer. The recommendation keeps those activation steps and adds
 whole-payment outcomes for fixed sources and pooled spending. Question 4 asks
@@ -170,15 +192,15 @@ there are three: both Forests, or the Mountain with either Forest.
   or what the payment receipt records (colors spent, spend effects). They are
   sibling offers beside the activations, Waterbend taps and any `Decline`,
   recomputed whenever the decision returns after an activation, as `PayCost`
-  is today.
+  is in the baseline.
   This covers casts, ability costs including upfront mana-ability fees,
   resolution payments and foretell fees. A payment with only one legal offer
   skips it, as any single-action decision does; zero-mana costs add no fixed
   sources.
-  It replaces today's per-pip prompts at every such boundary.
+  It replaces the baseline's per-pip prompts at every such boundary.
 - **The automatic plan** is an ordinary bound offer, listed first and identified
   as automation, describing the sources it taps and the pool it leaves. It
-  presupposes MTG-342's fix: today's payer taps a source it does not need in
+  presupposes MTG-342's fix: the baseline's payer taps a source it does not need in
   6–15% of ordinary payments and would present a stray float as the plan.
 - **No separate entry step.** A step that first asks "automatic or override?"
   costs one more decision on every override and saves none when the player
@@ -204,7 +226,7 @@ there are three: both Forests, or the Mountain with either Forest.
 **What it costs.** All decisions per game on the measured trajectories, without
 redundant taps and treating equal-output sources as one choice. The design
 covers all payments; the cast-only column shows what non-casts add. D adds a
-choice even where today's trajectory already has a payment decision; its
+choice even where the baseline's trajectory already has a payment decision; its
 published counts below retain that double-counting for comparison.
 
 | decks | policy | per unit (today) | D casts only | D all payments | C all payments, separate entry |
@@ -224,7 +246,7 @@ Completely enumerated payments with multiple outcomes offer a median of 2,
 a 95th percentile of 4–5 on ordinary decks and an exact maximum of 28 outcomes.
 These menu sizes do not bound incomplete enumerations. The entry step's range
 runs from always accepting the plan to always overriding. These are counts on
-today's trajectories, not games played under the design, an acceptance rate or
+the baseline's trajectories, not games played under the design, an acceptance rate or
 a learning cost; learning effects belong to MTG-265's study. The
 [all-payment costs](#all-payment-costs) include exact identity and surplus
 choices; group-navigation decisions, including any return steps, are additional
@@ -251,7 +273,7 @@ committed costs or erase revealed information.
 
 **Not recommended.**
 
-- *Keep today's per-unit prompts (A).* The source choice stays hidden.
+- *Keep the baseline's per-unit prompts (A).* The source choice stays hidden.
 - *Automatic only (B).* Removes the pooled-unit prompts and supplies no source
   control.
 - *Fold outcomes into the cast action (E).* Even without redundant taps a
@@ -284,7 +306,7 @@ under per-source control.
 | heartbeat | heuristic | 94 | 7 / 17 / 21 | 4 / 4 / 4 | 0 |
 | heartbeat | random | 128 | 8 / 21 / 25 | 3 / 4 / 4 | 0 |
 
-A tap must preserve the pending obligations, as today's activation offers do
+A tap must preserve the pending obligations, as the baseline's activation offers do
 through `activation_witness`; not every counted source is necessarily a legal
 offer. Per-source selection avoids combinatorial outcome enumeration, but its
 complete menu must also include legal activations, Waterbend taps and any
@@ -296,6 +318,32 @@ reading it as a measured tap count. It excludes activations, finishing
 therefore gives no decisions-per-game estimate for this alternative.
 
 ## Run it
+
+To inspect the retained evidence without playing games, fetch the artifacts
+and derive the all-payment summary:
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mana_spending
+uv run python -m experiments.mana_spending summary --source experiments/data/mana_spending/current/non-redundant-shapes --all-payments
+```
+
+This prints the aggregate rows and writes local `all-payments-summary.json`;
+it leaves the published rows, metadata and `summary.json` unchanged. Plain
+`summary` writes `summary.json`, so use a copy when checking that output against
+retained evidence. A row-layout mismatch names its producing revision: use
+that revision to summarize those rows, rather than converting the evidence.
+Missing artifacts must be fetched; they are not zero observations.
+
+To reproduce trajectories with `count` or `shapes`, use the recorded source,
+matching native build identity and experiment switches from the selected
+capture's provenance. The frequency and later shape baselines have different
+native identities; their digests are not interchangeable. Set any experiment
+switch before native import. The learning pilot's `MANAGYM_EXPERIMENT_AUTOSPEND`
+values are 0 for A and 1 for B, at its frozen revision. A source, native-identity
+or replay mismatch is not a successful reproduction. Preserve the original
+bytes and label runs on a changed runtime as separate evidence.
+
+At the selected source and native build, a fresh frequency capture is:
 
 ```sh
 uv run python -m experiments.mana_spending count --games 8 --seed 0 --out .runs/mana-spending-count
@@ -501,7 +549,7 @@ lower bounds and are included in the adjacent total denominator.
 
 With redundant tapping allowed, 63–73% of completely enumerated ordinary casts leave
 different fixed-source capabilities available. This contrasts with 0.11–0.60% of all
-decisions being today’s pool prompts. Equal-output producers also conceal different
+decisions being the baseline’s pool prompts. Equal-output producers also conceal different
 exact objects in 60–70% of exact ordinary casts. This is an upper bound on strategically
 meaningful loss: it includes two otherwise identical basic Forests as well as a land and
 a mana creature. PaymentModel's capture contains resource transitions, not complete
@@ -712,7 +760,7 @@ Of completely enumerated positive-cost non-casts, 933/1476 Elemental and
 1220/2164 TLA payments have multiple capability outcomes (63.2% / 56.4%);
 identity gives 1017/1476 and 1452/2164 (68.9% / 67.1%). The hidden source choice
 is common here too, despite only 9 Elemental and 2 TLA non-cast payments drawing
-prompts today. Those boundaries produced 10 and 3 per-unit decisions respectively.
+prompts in the baseline. Those boundaries produced 10 and 3 per-unit decisions respectively.
 
 **Non-redundant all-payment decision costs**, before group navigation. The
 non-cast increment uses capability: it is what the cast-only D columns leave
@@ -782,7 +830,7 @@ Questions 1 and 2 therefore still decide whether groups are needed.
 
 ## Learning comparison
 
-This exploratory pilot compares today's per-unit decisions (A) with first-feasible
+This exploratory pilot compares the baseline's per-unit decisions (A) with first-feasible
 automatic pool spending (B), on the existing Elemental recipe: seeds 34701 and
 34702 per arm, 32 matched updates. Training is frozen at `00ee188998cb`.
 `MANAGYM_EXPERIMENT_AUTOSPEND` is explicitly 0 for A and 1 for B; source
