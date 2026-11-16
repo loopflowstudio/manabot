@@ -1,5 +1,15 @@
 # Equal-update payment-model head-to-head
 
+2026-11-16 expanded exploratory readout, before the new games: evaluate
+matched raw checkpoints at25,50and100updates, each under both shared decision
+modes, on16fixed held-out deck pairs (128games per checkpoint). All three
+points use the c3b4ee382eb527c304a4490c206f44a0f43259c2 evaluator and the
+same frozen-study engine with the narrow Yue repair. Re-evaluate50rather than
+pool its earlier eight-pair panel from a different runtime. The original64
+games and report remain separate evidence. No additional training is needed
+for25or50;100depends on successful completion of cff017ad04a1. This is one
+training seed's exploratory early trajectory, not a general method claim.
+
 2026-11-16 continuation: the original mana candidate stopped at66; its first
 GPU continuation delivered no updates because its declared input keys omitted
 the parent's attempt directory. All four corrected inputs have now been
