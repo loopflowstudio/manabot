@@ -1,33 +1,36 @@
 # Combat and mana decision shapes on the Small TLA model
 
-## Current readout — 2026-11-16
+## Current readout — 2026-11-16 Pacific
 
-The six-run learning comparison remains incomplete. Baseline seed26502 reached
-500updates, original-population mana seed26502 reached66, and a separate
-Yue-excluded calibration reached169. Baselines remain paused. The earlier
-running/stopped descriptions below are dated operational history.
+One matched training seed now has an early learnability readout. Baseline
+seed 26502 reached 500 updates; original-population mana seed 26502 reached
+100 and is continuing toward 500. Baselines remain paused. The full six-run
+comparison is incomplete; the filtered 169-update calibration stays separate.
 
-A matched raw-u50 head-to-head completed64/64replay-verified games on the
-Mac mini: mana won12/32under ordinary decisions and15/32when both policies
-had manual source taps. Those modes are separate panels over eight paired
-deal blocks each. One training seed does not establish a method's superiority.
-The original checkpoint populations match; the filtered169 calibration is not
-substituted. See decision_shapes_quick_eval.md for receipts and limitations.
+The common-runtime comparison at 25/50/100 attempted 384 games. One game
+reproduced a native clause-binding panic; excluding its entire deck-pair block
+across every checkpoint and mode leaves 360 scored games on the same 15 paired
+blocks per panel. Mana scores under ordinary/manual decisions were 36/60 and
+29/60 at 25, 25/60 and 29/60 at 50, and 32/60 and 25/60 at 100. There is no
+stable early head-to-head advantage in this one-seed sample. The mana-trained
+policy's individual source taps fell 182→44→34, while baseline taps fell
+413→260→16 on the full manual-mode panels. Different reached states prevent
+per-opportunity conclusions. See decision_shapes_quick_eval.md for methods,
+failures, retained evidence and the actual Etude report.
 
-Continuation cff017ad04a1 now targets100from the original66with complete
-raw/EMA/Adam, original900decks and500-step damping. It uses the narrow native
-Yue reservation repair, with expensive continuous journals disabled. Completed
-updates67–71have been confirmed; use fresh launcher status for later progress.
-Before renting, the exact input URLs were downloaded and hash-checked with fresh
-caches. An owned CPU rehearsal delivered a resumed checkpoint and4/4valid
-replayed mirror games; its67-update checkpoint is not a study candidate.
+Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
+preserving raw/EMA/Adam and the 500-update damping schedule. The segment took
+27.7 active minutes and delivered its learner files. All new evaluations use
+the same frozen-study runtime with the narrow Yue repair; continuous journals
+are disabled. Ten engine-error training games were discarded and replaced.
 
-The next readout is a matched100-update comparison against the retained
-baseline100checkpoint,16paired deals ×4crossed legs per shared decision mode
-(128games total) on the Mac mini. Runtime revision is retained because the
-native repair is a change between the old and new evaluation runtimes. This
-remains exploratory; the report will show actual outcomes, failed/unattempted
-games and incomplete training rather than infer missing results.
+Continuation 1734a29d05b4 now takes the delivered 100 state toward 500 on an
+exclusive L40S, with an eight-hour/USD9 lease cap inside the existing USD55
+authorization. Exact worker input downloads and full learner admission passed
+before rent. Completed updates 101–116 were confirmed; fresh launcher status
+supersedes these counts. Its controller checks progress, releases its GPU,
+then evaluates the latest shared delivered checkpoint on the Mac mini and
+refreshes/publishes the Etude readout. No baseline training was restarted.
 
 ## Earlier operational history
 
