@@ -19,8 +19,9 @@ per-opportunity conclusions. See decision_shapes_quick_eval.md for methods,
 failures, retained evidence and the actual Etude report.
 
 The 200-update checkpoint added 128 valid, replay-verified games. On the same
-15 primary paired blocks, mana scored 29/60 under ordinary decisions and
-33/60 with manual sources. The complete readout now contains 512 attempted,
+15 primary paired blocks, the current retry checkpoint scored 31/60 under ordinary decisions and
+34/60 with manual sources. Its 128 games all completed and replayed successfully.
+The complete selected readout now contains 512 attempted,
 511 valid and 480 primary scored games. This remains one training seed.
 
 Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
@@ -48,6 +49,16 @@ source c3b4ee382eb527c304a4490c206f44a0f43259c2, 900 decks and 500-update
 damping horizon. No baseline training was restarted. Any new same-update
 checkpoint replaces the primary derived comparison without pooling the
 interrupted branch; that branch's games remain retained separately.
+
+The earlier interrupted segment's 200-update scores were 29/60 ordinary and
+33/60 manual. They remain separate evidence. The current checkpoint is
+7ea93d518b037d93836756f786f65ebb48355d3d6dc51afa6a70260f1b0fdf67,
+with 47 manual source taps in 23/64 games, versus baseline's 11 in 4/64.
+Waterbend taps are counted separately. The evaluation-mode score change is
++5.0 percentage points, with a descriptive 95% paired-deal interval of
+−6.7 to +16.7; this does not measure training-seed variation. The report
+rebuilds its legacy query cache when replacing a primary checkpoint, preventing
+superseded branch blocks from being combined with the current comparison.
 
 ## Earlier operational history
 

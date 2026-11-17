@@ -14,7 +14,7 @@ therefore has360scored games,15complete paired blocks/60games per panel.
 | 25 | 36/60 (60.0%) | 29/60 (48.3%) |
 | 50 | 25/60 (41.7%) | 29/60 (48.3%) |
 | 100 | 32/60 (53.3%) | 25/60 (41.7%) |
-| 200 | 29/60 (48.3%) | 33/60 (55.0%) |
+| 200 | 31/60 (51.7%) | 34/60 (56.7%) |
 
 The200checkpoint added128valid, replay-verified games. The complete series
 now has512attempted,511valid and480primary scored games. The original384
@@ -32,9 +32,9 @@ mana and319→409→398for baseline. These are chosen-action counts over
 different reached states, not per-payment opportunity rates. Both policies
 increasingly used the automatic payer; the manual-trained policy did so earlier.
 
-At200, manual source taps were34in18/64games for mana and7in5/64for baseline.
-Automatic-payment choices in ordinary payment decisions were370and342.
-These exclude waterbend: its taps numbered77and20. Both native verbs encode
+At200, manual source taps were47in23/64games for mana and11in4/64for baseline.
+Automatic-payment choices in ordinary payment decisions were409and397.
+These exclude waterbend: its taps numbered53and35. Both native verbs encode
 as policy action typeTapForCost; action-space kind distinguishes them in
 retained traces. Thus baseline has seen the tap action type during training,
 although not the additional fixed-source offers. The chosen-action audit is
@@ -52,6 +52,12 @@ Actual Etude HTML and table data are retained at
 `.runs/mana-report/decision_shapes.html` and
 the Etude generation named by
 `r2://manabot/experiments/decision-shapes-readout-20261116/manifest.json`.
+
+The current200checkpoint is the retry's
+7ea93d518b037d93836756f786f65ebb48355d3d6dc51afa6a70260f1b0fdf67.
+The earlier interrupted branch's200scores (29/60ordinary,33/60manual) remain
+separate retained evidence. They are not pooled with this series. A replaced
+comparison rebuilds the legacy Etude query cache from the selected blocks.
 Immutable native arena archives and the exact replay extension are recorded
 by that prefix's sibling manifest.json. The HTML includes methods, the failed
 block's exclusion and paired-deal uncertainty; it keeps decision modes as
