@@ -3,8 +3,8 @@
 ## Current readout — 2026-11-16 Pacific
 
 One matched training seed now has an early learnability readout. Baseline
-seed 26502 reached 500 updates; original-population mana seed 26502 reached
-100 and is continuing toward 500. Baselines remain paused. The full six-run
+seed 26502 reached 500 updates; original-population mana seed 26502 has a
+delivered 200-update evaluation and is continuing toward 500. Baselines remain paused. The full six-run
 comparison is incomplete; the filtered 169-update calibration stays separate.
 
 The common-runtime comparison at 25/50/100 attempted 384 games. One game
@@ -18,19 +18,36 @@ policy's individual source taps fell 182→44→34, while baseline taps fell
 per-opportunity conclusions. See decision_shapes_quick_eval.md for methods,
 failures, retained evidence and the actual Etude report.
 
+The 200-update checkpoint added 128 valid, replay-verified games. On the same
+15 primary paired blocks, mana scored 29/60 under ordinary decisions and
+33/60 with manual sources. The complete readout now contains 512 attempted,
+511 valid and 480 primary scored games. This remains one training seed.
+
 Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
 preserving raw/EMA/Adam and the 500-update damping schedule. The segment took
 27.7 active minutes and delivered its learner files. All new evaluations use
 the same frozen-study runtime with the narrow Yue repair; continuous journals
 are disabled. Ten engine-error training games were discarded and replaced.
 
-Continuation 1734a29d05b4 now takes the delivered 100 state toward 500 on an
-exclusive L40S, with an eight-hour/USD9 lease cap inside the existing USD55
-authorization. Exact worker input downloads and full learner admission passed
-before rent. Completed updates 101–116 were confirmed; fresh launcher status
-supersedes these counts. Its controller checks progress, releases its GPU,
-then evaluates the latest shared delivered checkpoint on the Mac mini and
-refreshes/publishes the Etude readout. No baseline training was restarted.
+Continuation 1734a29d05b4 reached 228, then was cancelled by its supervisor
+after a storage observation outlasted a placement lock. This was not evidence
+of a native training stall. Its 200 checkpoint and evaluation survive; final
+raw/EMA/Adam exports do not. The L40S was confirmed deleted at
+2026-11-17T02:24:05.951262Z. Launcher study costs then totaled
+USD44.07937399903841946907154161, including retries.
+
+Retry be20e41fb3bf starts from the complete 100 learner state, preserving
+Adam and EMA rather than treating the weights-only 225 monitor as recovery.
+The controller now bounds observations, handles expired placement locks, and
+does not cancel live learning when its own observation fails. Exact inputs
+were reverified before rent. L40S capacity was unavailable; the same queued
+run obtained an exclusive RTX 4090, provider afiyhmnwun5une, at USD0.89/hour.
+Its eight-hour/USD9 lease cap fits the original USD55 authorization. It is
+setting up at this read; a first completed update is still required. Same
+source c3b4ee382eb527c304a4490c206f44a0f43259c2, 900 decks and 500-update
+damping horizon. No baseline training was restarted. Any new same-update
+checkpoint replaces the primary derived comparison without pooling the
+interrupted branch; that branch's games remain retained separately.
 
 ## Earlier operational history
 
