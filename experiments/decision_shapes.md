@@ -1,5 +1,36 @@
 # Combat and mana decision shapes on the Small TLA model
 
+## Current readout — 2026-11-16
+
+The six-run learning comparison remains incomplete. Baseline seed26502 reached
+500updates, original-population mana seed26502 reached66, and a separate
+Yue-excluded calibration reached169. Baselines remain paused. The earlier
+running/stopped descriptions below are dated operational history.
+
+A matched raw-u50 head-to-head completed64/64replay-verified games on the
+Mac mini: mana won12/32under ordinary decisions and15/32when both policies
+had manual source taps. Those modes are separate panels over eight paired
+deal blocks each. One training seed does not establish a method's superiority.
+The original checkpoint populations match; the filtered169 calibration is not
+substituted. See decision_shapes_quick_eval.md for receipts and limitations.
+
+Continuation cff017ad04a1 now targets100from the original66with complete
+raw/EMA/Adam, original900decks and500-step damping. It uses the narrow native
+Yue reservation repair, with expensive continuous journals disabled. Completed
+updates67–71have been confirmed; use fresh launcher status for later progress.
+Before renting, the exact input URLs were downloaded and hash-checked with fresh
+caches. An owned CPU rehearsal delivered a resumed checkpoint and4/4valid
+replayed mirror games; its67-update checkpoint is not a study candidate.
+
+The next readout is a matched100-update comparison against the retained
+baseline100checkpoint,16paired deals ×4crossed legs per shared decision mode
+(128games total) on the Mac mini. Runtime revision is retained because the
+native repair is a change between the old and new evaluation runtimes. This
+remains exploratory; the report will show actual outcomes, failed/unattempted
+games and incomplete training rather than infer missing results.
+
+## Earlier operational history
+
 **Interrupted by stalls; one baseline continues.** On 2026-11-15 UTC, direct
 reads of the nodes' local TrainingRun files confirmed five jobs had stopped
 updating despite still being labelled running. They were cancelled after

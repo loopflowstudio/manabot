@@ -91,11 +91,11 @@ def panel(mode: str, output: Path, deadline: float) -> None:
     from manabot.eval.admission import register_checkpoint
     from manabot.eval.evaluation import EvaluationRequest, evaluate
     from manabot.eval.models import EvaluationKey
-    from manabot.infra.identity import canonical_sha256
     from manabot.infra.files import atomic_json
+    from manabot.infra.identity import canonical_sha256
     from manabot.sim.execution import EvalExecution
     from manabot.sim.matchup import DeckMatchup
-    from managym import Deck, WORLD_VERSION
+    from managym import WORLD_VERSION, Deck
 
     torch.set_num_threads(1)
     source = Path(__file__).resolve().parents[1]

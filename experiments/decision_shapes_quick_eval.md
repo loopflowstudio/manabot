@@ -1,5 +1,60 @@
 # Equal-update payment-model head-to-head
 
+## Common-runtime early results — 2026-11-16 Pacific
+
+The384scheduled games at25/50/100updates produced383valid completions and
+one reproducible native panic (`clauses are bound before resolution`), at
+100updates, ordinary mode, pair09, leg3. Exclude that entire paired block
+across every checkpoint and both modes; retain all original games, including
+the23other valid games in that block, in the evidence. The primary comparison
+therefore has360scored games,15complete paired blocks/60games per panel.
+
+| Updates | Mana-trained score, ordinary decisions | Mana-trained score, manual sources |
+| --- | --- | --- |
+| 25 | 36/60 (60.0%) | 29/60 (48.3%) |
+| 50 | 25/60 (41.7%) | 29/60 (48.3%) |
+| 100 | 32/60 (53.3%) | 25/60 (41.7%) |
+
+One training seed,26502: no stable early head-to-head advantage is visible.
+All new evaluations use the same c3b4ee382eb527c304a4490c206f44a0f43259c2
+runtime. These scores are not a claim about method superiority across seeds.
+
+On the full64-game manual-mode panels, mana-trained individual taps fell
+182→44→34at25/50/100updates; games with at least one manual tap fell
+51→21→16. Baseline taps fell413→260→16, in59→57→7games, despite no
+manual-source training. Automatic-payment actions numbered373→446→404for
+mana and319→409→398for baseline. These are chosen-action counts over
+different reached states, not per-payment opportunity rates. Both policies
+increasingly used the automatic payer; the manual-trained policy did so earlier.
+
+Mana runcff017ad04a1 completed66→100in27.7minutes of active training,
+retaining full raw/EMA/Adam.9053of9063training game attempts completed;
+10engine-error games were discarded, with1660samples replaced. All900decks
+remained in the recipe. There were zero policy-action overflows in that
+segment and the evaluated panels. The GPU was confirmed deleted at
+2026-11-17T00:01:36.267818UTC. A missing optional launcher control file did
+not prevent fetching/hash-verifying the run record and all three learner files.
+
+Actual Etude HTML and table data are retained at
+`.runs/mana-report/decision_shapes.html` and
+`r2://manabot/experiments/decision-shapes-readout-20261116/etude`.
+Immutable native arena archives and the exact replay extension are recorded
+by that prefix's sibling manifest.json. The HTML includes methods, the failed
+block's exclusion and paired-deal uncertainty; it keeps decision modes as
+separate environments. CPU delivery-smoke games and the older64-game u50
+panel are excluded from this series.
+
+Continuation1734a29d05b4 now takes the delivered100state toward the original
+500target, preserving the900-deck recipe and500-step damping. It has an
+eight-hour/USD9lease cap within the existingUSD55authorization. Exact input
+delivery and full learner-state admission were checked before renting; source
+publication/queueing now precedes rent. Completed updates101and102were
+confirmed. Its supervisor releases its own GPU, then evaluates the latest
+shared delivered checkpoint on the Mini and refreshes/publishes this Etude
+readout. Fresh launcher/controller state supersedes these progress counts.
+
+## Earlier schedules and observations
+
 2026-11-16 expanded exploratory readout, before the new games: evaluate
 matched raw checkpoints at25,50and100updates, each under both shared decision
 modes, on16fixed held-out deck pairs (128games per checkpoint). All three
