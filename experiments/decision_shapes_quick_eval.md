@@ -14,6 +14,11 @@ therefore has360scored games,15complete paired blocks/60games per panel.
 | 25 | 36/60 (60.0%) | 29/60 (48.3%) |
 | 50 | 25/60 (41.7%) | 29/60 (48.3%) |
 | 100 | 32/60 (53.3%) | 25/60 (41.7%) |
+| 200 | 29/60 (48.3%) | 33/60 (55.0%) |
+
+The200checkpoint added128valid, replay-verified games. The complete series
+now has512attempted,511valid and480primary scored games. The original384
+games and the same common pair09exclusion described above remain unchanged.
 
 One training seed,26502: no stable early head-to-head advantage is visible.
 All new evaluations use the same c3b4ee382eb527c304a4490c206f44a0f43259c2
@@ -27,6 +32,14 @@ mana and319→409→398for baseline. These are chosen-action counts over
 different reached states, not per-payment opportunity rates. Both policies
 increasingly used the automatic payer; the manual-trained policy did so earlier.
 
+At200, manual source taps were34in18/64games for mana and7in5/64for baseline.
+Automatic-payment choices in ordinary payment decisions were370and342.
+These exclude waterbend: its taps numbered77and20. Both native verbs encode
+as policy action typeTapForCost; action-space kind distinguishes them in
+retained traces. Thus baseline has seen the tap action type during training,
+although not the additional fixed-source offers. The chosen-action audit is
+retained as`.runs/mana-report/payment-behavior-audit.json`.
+
 Mana runcff017ad04a1 completed66→100in27.7minutes of active training,
 retaining full raw/EMA/Adam.9053of9063training game attempts completed;
 10engine-error games were discarded, with1660samples replaced. All900decks
@@ -37,21 +50,29 @@ not prevent fetching/hash-verifying the run record and all three learner files.
 
 Actual Etude HTML and table data are retained at
 `.runs/mana-report/decision_shapes.html` and
-`r2://manabot/experiments/decision-shapes-readout-20261116/etude`.
+the Etude generation named by
+`r2://manabot/experiments/decision-shapes-readout-20261116/manifest.json`.
 Immutable native arena archives and the exact replay extension are recorded
 by that prefix's sibling manifest.json. The HTML includes methods, the failed
 block's exclusion and paired-deal uncertainty; it keeps decision modes as
 separate environments. CPU delivery-smoke games and the older64-game u50
 panel are excluded from this series.
 
-Continuation1734a29d05b4 now takes the delivered100state toward the original
-500target, preserving the900-deck recipe and500-step damping. It has an
-eight-hour/USD9lease cap within the existingUSD55authorization. Exact input
-delivery and full learner-state admission were checked before renting; source
-publication/queueing now precedes rent. Completed updates101and102were
-confirmed. Its supervisor releases its own GPU, then evaluates the latest
-shared delivered checkpoint on the Mini and refreshes/publishes this Etude
-readout. Fresh launcher/controller state supersedes these progress counts.
+Continuation1734a29d05b4 reached228before supervisor-triggered cancellation:
+a storage observation exceeded its placement lock, and controller cleanup
+cancelled healthy training. Its200checkpoint and games survive, but final
+raw/EMA/Adam exports do not. The GPU is confirmeddeleted. Launcher study
+cost then totaledUSD44.07937399903841946907154161.
+
+Retrybe20e41fb3bf preserves complete100raw/EMA/Adam,900decks,500-step damping
+and sourceC3. Its bounded observations handle placement fencing, and controller
+faults no longer cancel live learning from finally. After L40S capacity refusal
+atUSD0, the samequeuedrun acquiredRTX4090afiyhmnwun5une. Updates101–103
+are confirmed. The8hour/USD9lease cap fits the original55authorization.
+Baseline remains paused. Primary same-update comparisons from this retry
+replace, rather than pool with, the interrupted branch; oldgames remain retained.
+Its terminal callback evaluates every shared200/300/400/500milestone plus
+the latest shared export if paused, on the ownedMini, then updates the report.
 
 ## Earlier schedules and observations
 
