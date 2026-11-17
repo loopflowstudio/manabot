@@ -75,6 +75,47 @@ Etude query cache prevents superseded branch blocks from being pooled. The
 older64-game u50 panel from another runtime and CPU delivery-smoke games are
 excluded. No new games were run by materialization or the completion audit.
 
+## What did the 18 voluntary taps change?
+
+Exact policy-free replay of the 500-update primary manual-mode panel finds
+18 voluntary fixed-source taps across **8 payments in 7 games**. All 60 game
+replays match their original frames, Commands, actors, state digests and outcomes.
+At each choice, a native clone compares automatic completion with the recorded
+remaining payment choices. This evaluates payment consequences, not win value
+or the policy's intent. No additional games, inference or rental were needed.
+
+| Payment | Manual taps | Automatic payment | Recorded completed payment | Interpretation |
+| --- | ---: | --- | --- | --- |
+| Epic Downfall, {1}{B} | 1 | Swamp115 + Island117 | Swamp115 + Island145 | Different Island copy; same remaining color counts. |
+| Shared Roots, {1}{G} | 1 | Swamp109 + Forest128 | Same sources | Matches automatic payment. |
+| Zuko's Conviction, {4}{B} | 1 | Swamp114, Islands116/123/132, Swamp149 | Same sources | Matches automatic payment; both preserve the animated Swamp139, which subsequently attacks. |
+| Path to Redemption, {1}{W} | 2 | Plains153 + Island160 | Plains169 + Island160 | Different Plains copy; same remaining color counts. |
+| Lost Days, {4}{U} | 5 | Three Islands + two Plains | One Island + four Plains | Leaves three Islands/two Plains rather than one Island/four Plains: plausible color preservation, but no blue card remains in hand at payment. The next actions crack a Clue and play a Plains; no demonstrated payoff from saved blue. |
+| Cunning Maneuver, {1}{R} | 2 | Swamp122 + Mountain138 | Mountains138/159 | Preserves black instead of red. Hand is empty after casting; no demonstrated black-mana follow-up. |
+| Fire Nation Warship, {3} | 3 | Mountains116/121/125 | Mountains116/121/134 | Different Mountain copy; same remaining color counts. All cards in hand apart from the Warship require black, and no Swamp is available. |
+| Fire Navy Trebuchet, {2}{B} | 3 | Swamps117/131 + Mountain122 | Mountains122/142 + Swamp131 | Preserves black instead of red. Counterexample: automatic completion leaves Fire Nation Cadets as a legal immediate cast; actual payment removes that option and trivial skipping proceeds to attackers. Cadets is cast later in the actual game, not at this decision. |
+
+Five of the eight payments match the automatic source set or differ only in
+basic-land identity/color counts. Three change the colors left untapped; one
+has a plausible benefit, one has no evident follow-up, and one loses a concrete
+immediate cast. This is **mixed behavior, not evidence of learned superior mana
+management**. Card identity can matter even between basic lands, including future
+animation and turn history; matching colors is not a proof of strategic
+interchangeability. None of the selected sources in these 18 decisions is
+currently animated. These are eight payments, not 18 independent examples.
+
+Trace locations (pair / crossed leg / starting decision revision):
+Epic Downfall 04/0/67; Shared Roots 06/1/21; Zuko's Conviction 07/0/50;
+Path to Redemption 07/1/79; Lost Days 07/1/152; Cunning Maneuver 10/1/94;
+Fire Nation Warship 13/3/23; Fire Navy Trebuchet 15/3/30.
+All are from run be20e41fb3bf, update500, seed26502, frozen C3 runtime.
+Native snapshots, all 18 choices and cloned branches: `mana-cases-u500.json`.
+Analysis script: `.runs/inspect-mana-cases.py`. The frozen text renderer rejects
+these experimental tap offers, so the audit uses native capture/observation JSON
+directly rather than changing the frozen runtime.
+
+Retained case audit: `r2://manabot/experiments/decision-shapes-readout-20261116/manual-payment-cases-u500/manifest.json`.
+
 ## Earlier schedules and observations
 
 2026-11-16 expanded exploratory readout, before the new games: evaluate
