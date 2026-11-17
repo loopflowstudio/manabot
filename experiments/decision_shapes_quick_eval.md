@@ -25,6 +25,7 @@ therefore has360scored games,15complete paired blocks/60games per panel.
 | 100 | 32/60 (53.3%) | 25/60 (41.7%) |
 | 200 | 31/60 (51.7%) | 34/60 (56.7%) |
 | 300 | 30/60 (50.0%) | 35/60 (58.3%) |
+| 400 | 34/60 (56.7%) | 29/60 (48.3%) |
 
 The200checkpoint added128valid, replay-verified games. The complete series
 now has512attempted,511valid and480primary scored games. The original384
@@ -38,6 +39,12 @@ when automatic completion was also available for mana, versus0/282for baseline.
 This measures reached microdecisions rather than independent whole payments;
 it does not establish better source selection. Earlierpoints' corresponding
 rates and exact retained analysis code appear in the actualEtude report.
+
+At400, all128gamescompleted/replayed; primaryscores34/60ordinaryand29/60manual
+reversedtheearliermanual-modeedge. The selectedseriesnowhas768attempted,
+767validand720primaryscoredgames. Conditionalvoluntarytapswere32/301formana
+and0/279forbaseline. Themodeeffect−8.3pphasadescriptivepaired-deal95%interval
+[−18.3,+1.7]. Checkpointb669acf30eab1aba39021a302d9edbca7e5ccb75c53f38d9467a10af060e4970.
 
 One training seed,26502: no stable early head-to-head advantage is visible.
 All new evaluations use the same c3b4ee382eb527c304a4490c206f44a0f43259c2

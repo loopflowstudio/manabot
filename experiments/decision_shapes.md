@@ -21,10 +21,13 @@ failures, retained evidence and the actual Etude report.
 The 200-update checkpoint added 128 valid, replay-verified games. On the same
 15 primary paired blocks, the current retry checkpoint scored 31/60 under ordinary decisions and
 34/60 with manual sources. Its 128 games all completed and replayed successfully.
-The selected readout through 300 now contains 640 attempted,
-639 valid and 600 primary scored games. This remains one training seed.
+The selected readout through 400 now contains 768 attempted,
+767 valid and 720 primary scored games. This remains one training seed.
 At 300, mana scored 30/60 under ordinary decisions and 35/60 with manual
 sources; all 128 new games completed and replayed successfully.
+At 400 the scores were 34/60 ordinary and 29/60 manual, with all 128 games
+valid and replay-verified. The earlier modest manual-mode edge reversed;
+the result does not show a stable advantage from manual options.
 
 Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
 preserving raw/EMA/Adam and the 500-update damping schedule. The segment took
@@ -73,6 +76,7 @@ completion and a fixed-source tap were visible to the policy. On the same
 | 100 | 8/305 (2.6%) | 3/291 (1.0%) |
 | 200 | 24/330 (7.3%) | 0/312 (0.0%) |
 | 300 | 12/316 (3.8%) | 0/282 (0.0%) |
+| 400 | 32/301 (10.6%) | 0/279 (0.0%) |
 
 These are reached microdecisions: repeated taps can create further choices
 within one payment. Waterbend and decisions without automatic completion are
