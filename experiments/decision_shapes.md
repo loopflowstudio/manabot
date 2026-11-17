@@ -42,8 +42,8 @@ The controller now bounds observations, handles expired placement locks, and
 does not cancel live learning when its own observation fails. Exact inputs
 were reverified before rent. L40S capacity was unavailable; the same queued
 run obtained an exclusive RTX 4090, provider afiyhmnwun5une, at USD0.89/hour.
-Its eight-hour/USD9 lease cap fits the original USD55 authorization. It is
-setting up at this read; a first completed update is still required. Same
+Its eight-hour/USD9 lease cap fits the original USD55 authorization. Completed
+updates 101–104 were observed after learner admission. Same
 source c3b4ee382eb527c304a4490c206f44a0f43259c2, 900 decks and 500-update
 damping horizon. No baseline training was restarted. Any new same-update
 checkpoint replaces the primary derived comparison without pooling the
