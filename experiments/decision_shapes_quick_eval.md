@@ -1,24 +1,15 @@
 # Equal-update payment-model head-to-head
 
-Scores are game points for the manual-trained bot against the
-automatic-payment-trained bot at the same update count: one point per win,
-half per draw, zero per loss. These results use two learned checkpoints,
-without a heuristic opponent. Both bots share each game's evaluation setting.
-Both training arms are tested under ordinary source payment and under manual
-source options, including the setting they did not train in. This readout
-compares the arms' relative strength; it does not provide a fixed-opponent
-learning curve.
+## Completed readout — 2026-11-17 Pacific
 
-## Common-runtime early results — 2026-11-16 Pacific
+These are game points for the manual-trained bot against the automatic-payment-
+trained bot at the same update count: one per win, half per draw, zero per loss.
+There were no primary draws. Both are learned checkpoints, without a heuristic
+opponent. Both bots share each game's evaluation setting. Both training arms
+are tested under ordinary source payment and under manual source options,
+including the setting they did not train in.
 
-The384scheduled games at25/50/100updates produced383valid completions and
-one reproducible native panic (`clauses are bound before resolution`), at
-100updates, ordinary mode, pair09, leg3. Exclude that entire paired block
-across every checkpoint and both modes; retain all original games, including
-the23other valid games in that block, in the evidence. The primary comparison
-therefore has360scored games,15complete paired blocks/60games per panel.
-
-| Updates | Mana-trained score, ordinary decisions | Mana-trained score, manual sources |
+| Updates | Manual-trained points: ordinary decisions | Manual-trained points: manual sources |
 | --- | --- | --- |
 | 25 | 36/60 (60.0%) | 29/60 (48.3%) |
 | 50 | 25/60 (41.7%) | 29/60 (48.3%) |
@@ -26,85 +17,63 @@ therefore has360scored games,15complete paired blocks/60games per panel.
 | 200 | 31/60 (51.7%) | 34/60 (56.7%) |
 | 300 | 30/60 (50.0%) | 35/60 (58.3%) |
 | 400 | 34/60 (56.7%) | 29/60 (48.3%) |
+| 500 | 33/60 (55.0%) | 28/60 (46.7%) |
 
-The200checkpoint added128valid, replay-verified games. The complete series
-now has512attempted,511valid and480primary scored games. The original384
-games and the same common pair09exclusion described above remain unchanged.
+One training seed, 26502: the manual-mode edge at 200–300 reversed at 400–500.
+The final 500-update result is 33/60 ordinary and 28/60 manual. This pilot does
+not show a stable playing-strength benefit, establish equivalence, or measure
+absolute improvement against a fixed reference. Each model has 478,466 trainable
+parameters; both use the original 900 training decks and 500-step damping.
 
-The300checkpoint adds another128valid, replay-verified games, bringing the
-selected series to640attempted,639valid and600primary scored games. Its
-checkpointSHAis432432fc40047c61115962c4514fcf194cc57c347ab47996cf03736a9e156b4d.
-Exact replay of the60primarymanual-modegames found12/316voluntaryfixedtaps
-when automatic completion was also available for mana, versus0/282for baseline.
-This measures reached microdecisions rather than independent whole payments;
-it does not establish better source selection. Earlierpoints' corresponding
-rates and exact retained analysis code appear in the actualEtude report.
+Sixteen fixed held-out deck pairs drawn from the 96-deck Yue-free pool, four
+crossed deck/seat legs and two shared native modes give 128 attempted games per
+checkpoint. Across seven points: 896 attempted, 895 valid. At 100 ordinary mode,
+pair 09 leg 3 reproduces `clauses are bound before resolution`. Excluding that
+entire pair across all points and both modes leaves 840 primary scored games,
+15 complete paired blocks/60 games per panel. The other 55 valid games in that
+block and the failure remain retained. Intervals resample whole paired-deal
+blocks and do not measure variation across training seeds. Deals are reused
+across checkpoints. All native replay receipts matched their retained outcomes.
 
-At400, all128gamescompleted/replayed; primaryscores34/60ordinaryand29/60manual
-reversedtheearliermanual-modeedge. The selectedseriesnowhas768attempted,
-767validand720primaryscoredgames. Conditionalvoluntarytapswere32/301formana
-and0/279forbaseline. Themodeeffect−8.3pphasadescriptivepaired-deal95%interval
-[−18.3,+1.7]. Checkpointb669acf30eab1aba39021a302d9edbca7e5ccb75c53f38d9467a10af060e4970.
+Exact replay of the primary manual-mode games also measures the opportunities
+where both automatic completion and a fixed-source tap were policy-visible.
+At 500, the mana-trained bot chose voluntary taps in 18/312 such decisions
+(5.8%); baseline chose them in 0/298. Earlier rates and the full conditional
+counts are in the Etude report. Waterbend and decisions without automatic
+completion are separate. Repeated taps can create more decisions within one
+payment; these rates describe reached decisions, not source-selection quality.
+On the full 64-game manual panels, source taps at 500 were 29 in 13 games for
+mana and 10 in four games for baseline.
 
-One training seed,26502: no stable early head-to-head advantage is visible.
-All new evaluations use the same c3b4ee382eb527c304a4490c206f44a0f43259c2
-runtime. These scores are not a claim about method superiority across seeds.
-
-On the full64-game manual-mode panels, mana-trained individual taps fell
-182→44→34at25/50/100updates; games with at least one manual tap fell
-51→21→16. Baseline taps fell413→260→16, in59→57→7games, despite no
-manual-source training. Automatic-payment actions numbered373→446→404for
-mana and319→409→398for baseline. These are chosen-action counts over
-different reached states, not per-payment opportunity rates. Both policies
-increasingly used the automatic payer; the manual-trained policy did so earlier.
-
-At200, manual source taps were47in23/64games for mana and11in4/64for baseline.
-Automatic-payment choices in ordinary payment decisions were409and397.
-These exclude waterbend: its taps numbered53and35. Both native verbs encode
-as policy action typeTapForCost; action-space kind distinguishes them in
-retained traces. Thus baseline has seen the tap action type during training,
-although not the additional fixed-source offers. The chosen-action audit is
-retained as`.runs/mana-report/payment-behavior-audit.json`.
-
-Mana runcff017ad04a1 completed66→100in27.7minutes of active training,
-retaining full raw/EMA/Adam.9053of9063training game attempts completed;
-10engine-error games were discarded, with1660samples replaced. All900decks
-remained in the recipe. There were zero policy-action overflows in that
-segment and the evaluated panels. The GPU was confirmed deleted at
-2026-11-17T00:01:36.267818UTC. A missing optional launcher control file did
-not prevent fetching/hash-verifying the run record and all three learner files.
-
-Actual Etude HTML and table data are retained at
-`.runs/mana-report/decision_shapes.html` and
-the Etude generation named by
+Actual Etude HTML: `.runs/mana-report/decision_shapes.html`. The complete current
+Etude data generation, native arenas, exact replay extension, analysis code,
+completion audit and learner delivery hashes are named by
 `r2://manabot/experiments/decision-shapes-readout-20261116/manifest.json`.
+The verifier independently joined native winners, registered checkpoint hashes,
+training update records and replay receipts to the Etude cells at all seven
+points. It confirmed the 896/895/840 totals and zero policy-action overflows.
 
-The current200checkpoint is the retry's
-7ea93d518b037d93836756f786f65ebb48355d3d6dc51afa6a70260f1b0fdf67.
-The earlier interrupted branch's200scores (29/60ordinary,33/60manual) remain
-separate retained evidence. They are not pooled with this series. A replaced
-comparison rebuilds the legacy Etude query cache from the selected blocks.
-Immutable native arena archives and the exact replay extension are recorded
-by that prefix's sibling manifest.json. The HTML includes methods, the failed
-block's exclusion and paired-deal uncertainty; it keeps decision modes as
-separate environments. CPU delivery-smoke games and the older64-game u50
-panel are excluded from this series.
+Final mana run be20e41fb3bf continued complete raw/EMA/Adam state from update
+100 to 500, same 900 decks and source C3. It completed 106,547 of 106,573 game
+attempts, discarding 26 engine-error games and replacing 4,519 samples. All
+learner files were delivered/hash-verified, and GPU afiyhmnwun5une was confirmed
+deleted at 2026-11-17T08:14:52Z. Launcher-reported study cost, including retries,
+is approximately USD48.88, within USD55; some costs remain estimated. Baselines
+remain paused. The original six-run comparison remains incomplete.
 
-Continuation1734a29d05b4 reached228before supervisor-triggered cancellation:
-a storage observation exceeded its placement lock, and controller cleanup
-cancelled healthy training. Its200checkpoint and games survive, but final
-raw/EMA/Adam exports do not. The GPU is confirmeddeleted. Launcher study
-cost then totaledUSD44.07937399903841946907154161.
+At 500, mana had 133,107 completed games and 24,388,819 learner transitions;
+baseline had 133,908 and 24,577,902. Equal updates therefore give close, but not
+identical, sample counts. Mana's earlier training crossed a narrow Yue repair
+and collector/RNG restarts; all new evaluations use the same frozen C3 runtime.
+These differences limit causal attribution to the action-space change. No
+claim about later production autotapper changes is made.
 
-Retrybe20e41fb3bf preserves complete100raw/EMA/Adam,900decks,500-step damping
-and sourceC3. Its bounded observations handle placement fencing, and controller
-faults no longer cancel live learning from finally. After L40S capacity refusal
-atUSD0, the samequeuedrun acquiredRTX4090afiyhmnwun5une. Updates101–103
-are confirmed. The8hour/USD9lease cap fits the original55authorization.
-Baseline remains paused. Primary same-update comparisons from this retry
-replace, rather than pool with, the interrupted branch; oldgames remain retained.
-Its terminal callback evaluates every shared200/300/400/500milestone plus
-the latest shared export if paused, on the ownedMini, then updates the report.
+The interrupted continuation1734a29d05b4 reached228and retained an earlier
+200-update checkpoint. Its29/60ordinary,33/60manual results remain separate;
+the primary series uses the retry's200checkpoint. Rebuilding the derived
+Etude query cache prevents superseded branch blocks from being pooled. The
+older64-game u50 panel from another runtime and CPU delivery-smoke games are
+excluded. No new games were run by materialization or the completion audit.
 
 ## Earlier schedules and observations
 

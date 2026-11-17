@@ -1,91 +1,48 @@
 # Combat and mana decision shapes on the Small TLA model
 
-## Current readout — 2026-11-16 Pacific
+## Completed mana readout — 2026-11-17 Pacific
 
-One matched training seed now has an early learnability readout. Baseline
-seed 26502 reached 500 updates; original-population mana seed 26502 has a
-delivered 200-update evaluation and is continuing toward 500. Baselines remain paused. The full six-run
-comparison is incomplete; the filtered 169-update calibration stays separate.
+Both selected models reached 500 updates on training seed 26502. The original
+six-run comparison remains incomplete; this report supplies one matched mana
+comparison. Other baseline training remains paused.
 
-The common-runtime comparison at 25/50/100 attempted 384 games. One game
-reproduced a native clause-binding panic; excluding its entire deck-pair block
-across every checkpoint and mode leaves 360 scored games on the same 15 paired
-blocks per panel. Mana scores under ordinary/manual decisions were 36/60 and
-29/60 at 25, 25/60 and 29/60 at 50, and 32/60 and 25/60 at 100. There is no
-stable early head-to-head advantage in this one-seed sample. The mana-trained
-policy's individual source taps fell 182→44→34, while baseline taps fell
-413→260→16 on the full manual-mode panels. Different reached states prevent
-per-opportunity conclusions. See decision_shapes_quick_eval.md for methods,
-failures, retained evidence and the actual Etude report.
+At 500, the manual-trained model scored **33/60 under ordinary decisions** and
+**28/60 with manual sources available to both bots**, against the equal-update
+automatic-payment-trained checkpoint. The modest manual-mode edge at 200–300
+reversed at 400–500. This pilot shows no stable playing-strength advantage;
+it does not establish equivalence or a general cost of manual control.
 
-The 200-update checkpoint added 128 valid, replay-verified games. On the same
-15 primary paired blocks, the current retry checkpoint scored 31/60 under ordinary decisions and
-34/60 with manual sources. Its 128 games all completed and replayed successfully.
-The selected readout through 400 now contains 768 attempted,
-767 valid and 720 primary scored games. This remains one training seed.
-At 300, mana scored 30/60 under ordinary decisions and 35/60 with manual
-sources; all 128 new games completed and replayed successfully.
-At 400 the scores were 34/60 ordinary and 29/60 manual, with all 128 games
-valid and replay-verified. The earlier modest manual-mode edge reversed;
-the result does not show a stable advantage from manual options.
+Exact replay also distinguishes voluntary fixed taps from waterbend and taps
+made when automatic completion was unavailable. On the 60 primary manual-mode
+games at 500, mana chose voluntary taps in 18/312 reached decisions offering
+automatic completion; baseline chose automatic completion in all 298 such
+decisions. Repeated taps count as further decisions. The counts show differing
+use of the option, without measuring optimal source selection.
 
-Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
-preserving raw/EMA/Adam and the 500-update damping schedule. The segment took
-27.7 active minutes and delivered its learner files. All new evaluations use
-the same frozen-study runtime with the narrow Yue repair; continuous journals
-are disabled. Ten engine-error training games were discarded and replaced.
+The completed series at 25/50/100/200/300/400/500 contains 896 attempted,
+895 valid and 840 primary scored games. One reproducible native panic at
+100 ordinary mode, pair 09 leg 3, is retained; the same entire pair is excluded
+across all points and both modes. The policies are learned checkpoints, with
+both arms tested in each shared evaluation setting. No heuristic reference
+is included. See [the full readout](decision_shapes_quick_eval.md) and the
+actual Etude HTML at `.runs/mana-report/decision_shapes.html`.
 
-Continuation 1734a29d05b4 reached 228, then was cancelled by its supervisor
-after a storage observation outlasted a placement lock. This was not evidence
-of a native training stall. Its 200 checkpoint and evaluation survive; final
-raw/EMA/Adam exports do not. The L40S was confirmed deleted at
-2026-11-17T02:24:05.951262Z. Launcher study costs then totaled
-USD44.07937399903841946907154161, including retries.
+The final continuation preserved complete 100-update raw/EMA/Adam state,
+900 training decks and the 500-step damping horizon, then completed 400 more
+updates. Final raw/EMA/Adam files and the native run record were delivered and
+hash-verified. Provider GPU afiyhmnwun5une was confirmed deleted at
+2026-11-17T08:14:52Z. Launcher-reported study cost including retries is about
+USD48.88, within USD55; some provider costs remain estimated. No baseline
+training was restarted. Final games/learner transitions were 133,107/24,388,819
+for mana and 133,908/24,577,902 for baseline, differing by less than 1%.
 
-Retry be20e41fb3bf starts from the complete 100 learner state, preserving
-Adam and EMA rather than treating the weights-only 225 monitor as recovery.
-The controller now bounds observations, handles expired placement locks, and
-does not cancel live learning when its own observation fails. Exact inputs
-were reverified before rent. L40S capacity was unavailable; the same queued
-run obtained an exclusive RTX 4090, provider afiyhmnwun5une, at USD0.89/hour.
-Its eight-hour/USD9 lease cap fits the original USD55 authorization. Completed
-updates 101–104 were observed after learner admission. Same
-source c3b4ee382eb527c304a4490c206f44a0f43259c2, 900 decks and 500-update
-damping horizon. No baseline training was restarted. Any new same-update
-checkpoint replaces the primary derived comparison without pooling the
-interrupted branch; that branch's games remain retained separately.
-
-The earlier interrupted segment's 200-update scores were 29/60 ordinary and
-33/60 manual. They remain separate evidence. The current checkpoint is
-7ea93d518b037d93836756f786f65ebb48355d3d6dc51afa6a70260f1b0fdf67,
-with 47 manual source taps in 23/64 games, versus baseline's 11 in 4/64.
-Waterbend taps are counted separately. The evaluation-mode score change is
-+5.0 percentage points, with a descriptive 95% paired-deal interval of
-−6.7 to +16.7; this does not measure training-seed variation. The report
-rebuilds its legacy query cache when replacing a primary checkpoint, preventing
-superseded branch blocks from being combined with the current comparison.
-
-Exact policy-free replay also counts reached decisions where both automatic
-completion and a fixed-source tap were visible to the policy. On the same
-60 primary games per point, voluntary-tap rates were:
-
-| Updates | Mana-trained | Baseline |
-| --- | --- | --- |
-| 25 | 156/437 (35.7%) | 376/597 (63.0%) |
-| 50 | 15/352 (4.3%) | 205/503 (40.8%) |
-| 100 | 8/305 (2.6%) | 3/291 (1.0%) |
-| 200 | 24/330 (7.3%) | 0/312 (0.0%) |
-| 300 | 12/316 (3.8%) | 0/282 (0.0%) |
-| 400 | 32/301 (10.6%) | 0/279 (0.0%) |
-
-These are reached microdecisions: repeated taps can create further choices
-within one payment. Waterbend and decisions without automatic completion are
-excluded from these rates. Existing replay validation checks original native
-bytes/source, every frame, Command, actor, state and terminal agreement. The
-counts distinguish voluntary taps from taps needed when automatic completion
-is unavailable; they do not measure source-selection optimality. The Etude
-manifest retains these results and the exact analysis code separately from
-the frozen learning/evaluation source.
+All scored readouts use frozen runtime c3b4ee382eb527c304a4490c206f44a0f43259c2.
+Mana continued after the narrow Yue repair, with collector/RNG restarts;
+baseline retained its original training. Earlier logging, runtime and hardware
+differences limit causal and wall-time comparisons. The interrupted branch's
+200-update results remain separate. Native arenas, exact replay extension,
+analysis code and delivery/audit receipts are retained by
+`r2://manabot/experiments/decision-shapes-readout-20261116/manifest.json`.
 
 ## Earlier operational history
 
