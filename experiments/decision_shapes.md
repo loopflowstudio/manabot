@@ -21,8 +21,10 @@ failures, retained evidence and the actual Etude report.
 The 200-update checkpoint added 128 valid, replay-verified games. On the same
 15 primary paired blocks, the current retry checkpoint scored 31/60 under ordinary decisions and
 34/60 with manual sources. Its 128 games all completed and replayed successfully.
-The complete selected readout now contains 512 attempted,
-511 valid and 480 primary scored games. This remains one training seed.
+The selected readout through 300 now contains 640 attempted,
+639 valid and 600 primary scored games. This remains one training seed.
+At 300, mana scored 30/60 under ordinary decisions and 35/60 with manual
+sources; all 128 new games completed and replayed successfully.
 
 Run cff017ad04a1 completed the original 900-deck learner from 66 to 100,
 preserving raw/EMA/Adam and the 500-update damping schedule. The segment took
@@ -59,6 +61,27 @@ Waterbend taps are counted separately. The evaluation-mode score change is
 −6.7 to +16.7; this does not measure training-seed variation. The report
 rebuilds its legacy query cache when replacing a primary checkpoint, preventing
 superseded branch blocks from being combined with the current comparison.
+
+Exact policy-free replay also counts reached decisions where both automatic
+completion and a fixed-source tap were visible to the policy. On the same
+60 primary games per point, voluntary-tap rates were:
+
+| Updates | Mana-trained | Baseline |
+| --- | --- | --- |
+| 25 | 156/437 (35.7%) | 376/597 (63.0%) |
+| 50 | 15/352 (4.3%) | 205/503 (40.8%) |
+| 100 | 8/305 (2.6%) | 3/291 (1.0%) |
+| 200 | 24/330 (7.3%) | 0/312 (0.0%) |
+| 300 | 12/316 (3.8%) | 0/282 (0.0%) |
+
+These are reached microdecisions: repeated taps can create further choices
+within one payment. Waterbend and decisions without automatic completion are
+excluded from these rates. Existing replay validation checks original native
+bytes/source, every frame, Command, actor, state and terminal agreement. The
+counts distinguish voluntary taps from taps needed when automatic completion
+is unavailable; they do not measure source-selection optimality. The Etude
+manifest retains these results and the exact analysis code separately from
+the frozen learning/evaluation source.
 
 ## Earlier operational history
 
