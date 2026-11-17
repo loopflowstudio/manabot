@@ -1,5 +1,14 @@
 # Equal-update payment-model head-to-head
 
+Scores are game points for the manual-trained bot against the
+automatic-payment-trained bot at the same update count: one point per win,
+half per draw, zero per loss. These results use two learned checkpoints,
+without a heuristic opponent. Both bots share each game's evaluation setting.
+Both training arms are tested under ordinary source payment and under manual
+source options, including the setting they did not train in. This readout
+compares the arms' relative strength; it does not provide a fixed-opponent
+learning curve.
+
 ## Common-runtime early results — 2026-11-16 Pacific
 
 The384scheduled games at25/50/100updates produced383valid completions and
