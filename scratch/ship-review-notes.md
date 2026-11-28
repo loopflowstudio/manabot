@@ -12,3 +12,20 @@ Steer `944caa4d-4e2c-4542-a78d-c81a0d10825f` (`comment:0b2a547d-0301-4389-99bc-9
 - **2a** — Keep compact vector decision annotations and reconstruct viewer frames on demand from verified records.
 - **3b** — Implement native-seat import in Academy Watch inside MTG-506 (return to `build` for Pass 7; do not file a separate Task).
 - **4a** — Drop the pre-existing `ScalarCapture` seat-policy gap for now.
+
+## Follow-up direction (2026-11-28, verbatim)
+
+Jack Heart:
+
+> i feel like i ave to keep saying yeah lets use bf16 . these optimization tasks should be focusedon how weactualyl want to run high throughu evals
+
+> yeah write it down for now i guess, although i will say the rule is less bf16 ALWAYS and more generically that we need to make sure we are stacking wins, and wins need to be on by default
+
+Recorded in `.lf/wave/infrastructure/MEMORY.md` under `## Stacking performance wins (MTG-506, 2026-11-28)`.
+
+> ets land this task and file followup tasks for the optimizaiton work
+
+## Outcome
+
+- Move MTG-506 on to `deliver` with `auto` on (Pass 8 choice-capture API kept, pre-existing Pass 8 QA warts dropped, prior `1a`/`2a`/`4a` standing, `3b` completed in Passes 7–8).
+- Follow-up optimization Tasks filed in `infrastructure` wave.

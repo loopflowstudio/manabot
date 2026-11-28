@@ -163,3 +163,21 @@ hashed-v6 speedup.
   name and seed into one run, so one-run-per-seed checks still hold.
 - A no-supply quote refusal (A40 at USD0.59/h, none available) is a result to
   record, not a reason to queue.
+
+## Stacking performance wins (MTG-506, 2026-11-28)
+
+In MTG-506 ship-review, Jack Heart noted: "we need to make sure we are stacking
+wins, and wins need to be on by default" (after both MTG-497 and MTG-506
+benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
+`eval_throughput.py --precision` defaulting to `float32`).
+
+- **Benchmark and optimize the stacked high-throughput path.** Optimization
+  Tasks must measure how we actually want to run high-throughput workloads —
+  stacking proven wins together (e.g., `bf16` on CUDA/MLX/MPS, vectorized
+  native seats, and multi-worker/shared-GPU `play_many`) rather than profiling
+  an unstacked baseline where the bottleneck shifts once the real flags are on.
+- **Make proven wins the default.** When a throughput improvement is validated,
+  turn it on by default for ordinary runs and benchmarks instead of hiding it
+  behind an opt-in flag that later Tasks forget to pass. Keep the slower mode
+  (e.g., `float32` or scalar) as an explicit parity/reference arm when needed,
+  preserving stored tournament identities where required.
