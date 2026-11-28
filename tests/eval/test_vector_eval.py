@@ -739,6 +739,57 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
         )
 
 
+def test_vector_runner_retries_empty_grant_after_yielding_held_match(
+    tmp_path: Path, cpu_eval: None
+) -> None:
+    ref = _fixture_checkpoint(tmp_path, 50, ObservationSpace())
+    heuristic = Code(name="heuristic")
+    matches = [
+        Match(
+            players=(checkpoint_player(ref), heuristic), games=4, config={"deal": deal}
+        )
+        for deal in (123, 124)
+    ]
+    settled: list[Match] = []
+    empty_grants: list[Match] = []
+
+    class OneMatchAtATime(LocalMatches):
+        granted: Match | None = None
+
+        async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
+            if self.granted is not None and self.granted not in settled:
+                empty_grants.append(self.granted)
+                return []
+            batch = await super().take(min(limit, 1))
+            self.granted = batch[0][0] if batch else None
+            return batch
+
+    opponent = build(heuristic, {})
+    source = OneMatchAtATime([(match, [uniform_logits, opponent]) for match in matches])
+    matchup = _allies_lessons_matchup()
+
+    def spec_for(match: Match) -> PairingSpec:
+        return PairingSpec(
+            matchup=matchup,
+            deal=int(match.config["deal"]),
+            matchup_mode="cross",
+            game_seconds=60,
+            max_commands=2,
+            arena="fixture-empty-grant",
+        )
+
+    async def run() -> None:
+        async for match, outcome in play_pairings(
+            source, spec_for, slots=8, output_dir=tmp_path
+        ):
+            assert isinstance(outcome, Result), outcome
+            settled.append(match)
+
+    asyncio.run(run())
+    assert settled == matches
+    assert empty_grants == matches
+
+
 def test_vector_runner_bounds_deferred_layouts_before_play(
     tmp_path: Path,
     cpu_eval: None,

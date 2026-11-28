@@ -257,7 +257,7 @@ wheels = [
 
 [[package]]
 name = "etude-sdk"
-version = "0.4.7"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numpy" },
@@ -266,9 +266,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "websockets" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c9/af/81e27556aa9ce85db7e32892a8882169146cea7c965b225e8ee9f453ef5d/etude_sdk-0.4.7.tar.gz", hash = "sha256:811a59dd42d503d1b3a9ffe5401428d24b130457bc17b281c4f473c096914ef7", size = 1208094, upload-time = "2026-11-25T02:19:08.295Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/4a/35/8c5f0890aea6eff42bd970e716b669105480273fa0ca0a7955c760cc376a/etude_sdk-0.5.0.tar.gz", hash = "sha256:2a84d858f21716bc1f324df59f745b57f7d66baa4745927298e3c2964ba01ce8", size = 1288309, upload-time = "2026-11-28T19:17:42.818Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cd/76/ed4060613ae94398e203bddd3eedb1273d5f46eed18192f2507609c2df59/etude_sdk-0.4.7-py3-none-any.whl", hash = "sha256:0150663d61731b45f16558b0b94c5d75d82b485167672b9c681206db70c3e3b7", size = 728799, upload-time = "2026-11-25T02:19:06.908Z" },
+    { url = "https://files.pythonhosted.org/packages/aa/c6/386ffaee6d7da1fc01e0ebfc406de694156d7af9c6c56c57ed0cc334713f/etude_sdk-0.5.0-py3-none-any.whl", hash = "sha256:1b5daae5becde79b172aa39e697861cde9964180fb14474938200fd99a49de6c", size = 751349, upload-time = "2026-11-28T19:17:41.248Z" },
 ]
 
 [package.optional-dependencies]
@@ -585,9 +585,9 @@ requires-dist = [
     { name = "blake3", marker = "extra == 'dev'", specifier = ">=1" },
     { name = "boto3", marker = "extra == 'artifacts'", specifier = ">=1.35.0" },
     { name = "cloudpickle", specifier = ">=3.1.2" },
-    { name = "etude-sdk", specifier = ">=0.4.7,<0.5" },
-    { name = "etude-sdk", extras = ["eval"], marker = "extra == 'evaluation'", specifier = ">=0.4.7,<0.5" },
-    { name = "etude-sdk", extras = ["s3"], marker = "extra == 'reports'", specifier = ">=0.4.7,<0.5" },
+    { name = "etude-sdk", specifier = ">=0.5.0" },
+    { name = "etude-sdk", extras = ["eval"], marker = "extra == 'evaluation'", specifier = ">=0.5.0" },
+    { name = "etude-sdk", extras = ["s3"], marker = "extra == 'reports'", specifier = ">=0.5.0" },
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.116.0" },
     { name = "gymnasium", specifier = ">=1.0.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
@@ -614,7 +614,7 @@ provides-extras = ["openrouter", "llm", "reports", "artifacts", "academy", "eval
 
 [package.metadata.requires-dev]
 play-runtime = [
-    { name = "etude-sdk", specifier = "==0.4.7" },
+    { name = "etude-sdk", specifier = "==0.5.0" },
     { name = "fastapi", specifier = ">=0.116.0" },
     { name = "gymnasium", specifier = ">=1.0.0" },
     { name = "maturin", specifier = ">=1.9.3,<2.0" },

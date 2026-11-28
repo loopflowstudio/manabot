@@ -59,11 +59,6 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   stored before a change, put the base's `pairing.py` in that directory under
   another module name. Changing an existing seating's configs raises
   `seating_conflict`; add a new seating instead.
-- Editable Etude: a plain `uv run` re-syncs the venv to the locked
-  `etude-sdk` and silently drops an editable checkout. Reinstall with
-  `uv pip install -e <etude checkout>` and run everything with
-  `uv run --no-sync` (or `.venv/bin/python`). For pytest, set `UV_NO_SYNC=1`
-  so the CLI tests' own `uv run` subprocesses keep the editable SDK too.
 - Vector trophy evaluation (`play_pairings`): drive
   `experiments/eval_throughput.py` as in its report's Reproduce section
   with `--deals 4` (16 games): CPU scalar about 55 s, MPS/MLX vector-64
@@ -99,7 +94,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `tla_trophies_colab_500k_v2` (about 129 tournaments, all "nothing to
   play"); the file's own name has no stored runs and plans 64 new matches. `tla_trophies` already conflicts on `main`.
 - To verify live resume, run a named `Benchmark` with one
-  `CheckpointSlot` seating through `uv run --no-sync etude eval FILE --source DIR`.
+  `CheckpointSlot` seating through `uv run --locked --extra evaluation etude eval FILE --source DIR`.
   Add a distinct checkpoint to the same declaration and rerun. Expect one new
   played deal with the new checkpoint, the old result block's checksum to
   match and all four new legs to replay. A third pass reports

@@ -967,12 +967,12 @@ Etude imports evaluation callbacks by module and qualified name, including local
 runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
 Managed jobs select their precision with `manabot.eval.agents.agents_for`.
 `eval.agent_loader` chooses the framework and device. Checkpoint seats carry
-an async forward keyed by checkpoint. Etude's in-process forward bus borrows
-C-contiguous NumPy arrays inside `Prepared`. Materialize strided lookup
-columns in host preparation so they can travel by pointer. Use `play_scalar`
-to supply synchronous players to the scalar arena. Seating configs containing
-records with omitted fields must pass their JSON model dump so a retained
-tournament compares alike on resume. Persistence fixtures that inject local
+an async forward keyed by checkpoint. Etude shares accelerator inference
+over a Unix socket or loads checkpoints directly in game processes.
+Keep the NumPy arrays inside `Prepared` C-contiguous at host preparation.
+Use `play_scalar` to supply synchronous players to the scalar arena. Seating
+configs containing records with omitted fields must pass their JSON model dump
+so a retained tournament compares alike on resume. Persistence fixtures that inject local
 outcomes use `tests/fixtures/evaluation_callbacks.py` across the real game
 process boundary.
 
@@ -1011,7 +1011,7 @@ continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
 A backend or device config override must be runnable in that pool.
 
-The repository requires `etude-sdk>=0.4.7,<0.5` from PyPI for training
+The repository requires `etude-sdk>=0.5.0` from PyPI for training
 continuation callbacks and versioned storage listing. Etude's shared records,
 storage and errors live in `etude.records`, `etude.storage` and `etude.errors`, and training
 uses `etude.train.tracking`. Experiment entry points are `training_jobs()` and
