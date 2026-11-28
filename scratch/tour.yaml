@@ -1,0 +1,9 @@
+at: 6e8e100ff3b24b5bd59b90f0129b7b6409f0a4d9
+first:
+  - path: docs/engine.md
+    why: Closed-decklist behavior and replay compatibility
+  - path: managym/src/flow/setup.rs
+    why: Allocate card identities with independent seeded streams
+  - path: managym/tests/rules/decklist_disclosure.rs
+    why: Check visible IDs, slots, deals and sideboard order
+hide: []
