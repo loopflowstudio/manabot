@@ -487,7 +487,7 @@ impl Game {
     }
 
     /// The grants naming this exact card in its current zone appearance (CR 400.7).
-    fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
+    pub(super) fn grants_naming(&self, object_id: ObjectId) -> impl Iterator<Item = &PlayGrant> {
         self.state
             .cast_permissions
             .grants

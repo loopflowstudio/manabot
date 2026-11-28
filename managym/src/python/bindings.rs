@@ -49,7 +49,10 @@ use crate::{
         Revision,
     },
     flow::{
-        state_edit::{validate_edit_token, GameStateEdit, PermanentDestination, SourceZone},
+        state_edit::{
+            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            SourceZone,
+        },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     python::convert::info_dict_to_pydict,
@@ -187,6 +190,7 @@ impl PyGameStateEdit {
         .map_err(|err| {
             map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
         })?;
+        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
         Ok(Self(GameStateEdit::MoveToBattlefield {
             player: Self::seat(player, "player")?,
             name,

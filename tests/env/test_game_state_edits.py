@@ -523,6 +523,25 @@ def test_battlefield_edit_constructor_errors() -> None:
 
 
 @pytest.mark.parametrize(
+    ("name", "attached_to", "message"),
+    [
+        ("lea.gray_ogre", None, "unknown card"),
+        ("Gray Oger", None, "unknown card"),
+        ("Spirit", None, "unknown card"),
+        ("Lightning Bolt", None, "cannot enter the battlefield"),
+        ("Sozin's Comet", None, "cannot enter the battlefield"),
+        ("Pacifism", None, "an Aura requires attached_to"),
+        ("Gray Ogre", 7, "attached_to requires an Aura"),
+    ],
+)
+def test_move_to_battlefield_validates_card_at_construction(
+    name: str, attached_to: int | None, message: str
+) -> None:
+    with pytest.raises(managym.AgentError, match=message):
+        managym.GameStateEdit.move_to_battlefield(0, name, attached_to=attached_to)
+
+
+@pytest.mark.parametrize(
     ("edit", "message"),
     [
         ({"kind": "set_tapped", "permanent": 42, "tapped": 1}, "valid boolean"),
@@ -590,7 +609,7 @@ def test_edits_read_as_their_constructor_calls() -> None:
         managym.GameStateEdit.create_token("token.spirit", 0),
         managym.GameStateEdit.move_to_battlefield(0, "Pacifism", "hand", attached_to=7),
         managym.GameStateEdit.move_to_battlefield(
-            1, "Kyoshi's\u2003Battlefield\n", controller=0, ready=False, tapped=True
+            1, "Bender's Waterskin", controller=0, ready=False, tapped=True
         ),
     ]
     namespace = {"GameStateEdit": managym.GameStateEdit}

@@ -123,6 +123,34 @@ pub(crate) fn validate_edit_token(key: &str) -> Result<(), AgentError> {
     Ok(())
 }
 
+pub(crate) fn validate_edit_card(
+    name: &str,
+    attached_to: Option<i32>,
+) -> Result<CardDefId, AgentError> {
+    let pack = default_content_pack();
+    let definition = pack
+        .definition_id(name)
+        .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
+    let face = &pack
+        .definition(definition)
+        .expect("registered card")
+        .printed;
+    if face.types.is_instant_or_sorcery() {
+        return Err(AgentError(format!(
+            "game state edits: {name:?} cannot enter the battlefield"
+        )));
+    }
+    match (face.has_subtype("Aura"), attached_to.is_some()) {
+        (true, false) => Err(AgentError(
+            "game state edits: an Aura requires attached_to".into(),
+        )),
+        (false, true) => Err(AgentError(
+            "game state edits: attached_to requires an Aura".into(),
+        )),
+        _ => Ok(definition),
+    }
+}
+
 impl Game {
     /// Rebuild the same live decision without executing actions or running SBAs.
     pub(crate) fn edit_game_state(&mut self, edits: &[GameStateEdit]) -> Result<(), AgentError> {
@@ -326,17 +354,29 @@ impl Game {
                 attached_to,
             } => {
                 let player = edit_player(player, seats)?;
-                let object = original.edit_source_card(self, player, name, zone)?;
+                let definition = validate_edit_card(name, attached_to)?;
+                let object = original
+                    .edit_source_card(self, player, definition, zone)
+                    .ok_or_else(|| {
+                        AgentError(format!(
+                            "game state edits: no {name:?} in player {}'s {}",
+                            player.0,
+                            zone.as_str()
+                        ))
+                    })?;
                 let owner = self.state[object].owner;
                 let controller = edit_player(controller.unwrap_or(owner.0), seats)?;
-                self.quiet_move_to_battlefield(
-                    original,
-                    object,
-                    controller,
-                    ready,
+                let host = attached_to
+                    .map(|id| original.edit_permanent(id))
+                    .transpose()?
+                    .map(|id| original.permanent_object(id).expect("validated host"));
+                let entry = ZoneEntry {
                     tapped,
-                    attached_to,
-                )?;
+                    attached_to: host,
+                    inspected_library_departure: true,
+                    ..Default::default()
+                };
+                self.quiet_move_to_battlefield(object, controller, ready, entry);
             }
         }
         Ok(())
@@ -344,51 +384,17 @@ impl Game {
 
     fn quiet_move_to_battlefield(
         &mut self,
-        original: &Game,
         object: ObjectId,
         controller: PlayerId,
         ready: bool,
-        tapped: bool,
-        attached_to: Option<i32>,
-    ) -> Result<(), AgentError> {
-        let card = &self.state[object];
-        let card_id = card.id;
+        entry: ZoneEntry,
+    ) {
+        let card_id = self.state[object].id;
         let from = self
             .state
             .zones
             .zone_of(object)
             .expect("selected source card");
-        let face = card.retained_base().1;
-        if face.types.is_instant_or_sorcery() {
-            return Err(AgentError(format!(
-                "game state edits: {:?} cannot enter the battlefield",
-                face.name
-            )));
-        }
-        let host = match (face.has_subtype("Aura"), attached_to) {
-            (true, Some(id)) => Some(
-                original
-                    .permanent_object(original.edit_permanent(id)?)
-                    .expect("validated host"),
-            ),
-            (false, None) => None,
-            (true, None) => {
-                return Err(AgentError(
-                    "game state edits: an Aura requires attached_to".into(),
-                ))
-            }
-            (false, Some(_)) => {
-                return Err(AgentError(
-                    "game state edits: attached_to requires an Aura".into(),
-                ))
-            }
-        };
-        let entry = ZoneEntry {
-            tapped,
-            attached_to: host,
-            inspected_library_departure: true,
-            ..Default::default()
-        };
         self.forget_zone_departure(object, Some(from), ZoneType::Battlefield, &entry);
         if from == ZoneType::Exile {
             self.state
@@ -397,7 +403,6 @@ impl Game {
         }
         policy_history::expire_links(self, card_id, None);
         self.quiet_enter(object, controller, ready, entry);
-        Ok(())
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {
@@ -423,19 +428,9 @@ impl Game {
         &self,
         edited: &Game,
         player: PlayerId,
-        name: &str,
+        definition: CardDefId,
         zone: SourceZone,
-    ) -> Result<ObjectId, AgentError> {
-        let missing = || {
-            AgentError(format!(
-                "game state edits: no {name:?} in player {}'s {}",
-                player.0,
-                zone.as_str()
-            ))
-        };
-        let definition = default_content_pack()
-            .definition_id(name)
-            .ok_or_else(missing)?;
+    ) -> Option<ObjectId> {
         let zone_type = ZoneType::from(zone);
         let objects = self.state.zones.zone_objects(zone_type, player);
         let known = &self.state.players[player.0].known_library;
@@ -458,18 +453,22 @@ impl Game {
                         && !known.own.contains_key(&position)
                         && !(position == 0 && self.looks_at_library_top(player))
                 }
-                SourceZone::Exile => !edited
-                    .state
-                    .exile_links
-                    .iter()
-                    .any(|link| link.exiled_object == object),
+                SourceZone::Exile => {
+                    !edited.state.object_counters.contains_key(&object)
+                        && edited.grants_naming(object).next().is_none()
+                        && !edited
+                            .state
+                            .exile_links
+                            .iter()
+                            .any(|link| link.exiled_object == object)
+                }
                 SourceZone::Hand | SourceZone::Graveyard => true,
             };
             if preferred {
-                return Ok(object);
+                return Some(object);
             }
         }
-        fallback.ok_or_else(missing)
+        fallback
     }
 
     fn quiet_enter(

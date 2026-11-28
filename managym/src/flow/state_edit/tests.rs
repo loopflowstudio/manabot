@@ -8,6 +8,7 @@ use crate::{
         card_capture::{snapshots, CaptureMode, CardCapture},
         combat::{AttackTarget, CombatState},
         game::Game,
+        proposed_event::ZoneEntry,
         statistics::{reduce_capture, Statistics},
         trigger::ExileLink,
     },
@@ -518,6 +519,51 @@ fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
     // The projection also ignores a stale link pending normal pruning.
     game.state.exile_links.push(link);
     assert!(!has_link(&game));
+}
+
+#[test]
+fn quiet_exile_departure_prefers_a_copy_without_grants_or_counters() {
+    let mut game = game();
+    let name = "Gray Ogre";
+    let first = outside_battlefield(&game, HERO, name);
+    let in_hand = game.move_object(first, ZoneType::Hand);
+    let card = game.state.card_of(in_hand).unwrap();
+    game.complete_foretell(HERO, card);
+    let foretold = game.state.object_of(card);
+    assert!(game.is_face_down_in_exile(foretold));
+
+    let mut entry = ZoneEntry::default();
+    entry.counters.change(CounterKind::Stash, 1);
+    let stashed = game.move_object_with_entry(
+        outside_battlefield(&game, HERO, name),
+        ZoneType::Exile,
+        entry,
+    );
+    let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
+    assert_eq!(
+        game.state
+            .zones
+            .zone_objects(ZoneType::Exile, HERO)
+            .to_vec(),
+        [foretold, stashed, plain]
+    );
+    game.refresh_priority_actions(HERO);
+
+    game.edit_game_state(&[move_card(HERO, name, SourceZone::Exile, None)])
+        .unwrap();
+
+    assert!(game.is_foretold(foretold));
+    assert!(game.is_face_down_in_exile(foretold));
+    assert!(game.state.zones.contains(stashed, ZoneType::Exile, HERO));
+    assert_eq!(
+        game.state.object_counters[&stashed].get(CounterKind::Stash),
+        1
+    );
+    let arrival = game.state.zones.successor(plain).unwrap();
+    assert!(game
+        .state
+        .zones
+        .contains(arrival, ZoneType::Battlefield, HERO));
 }
 
 #[test]

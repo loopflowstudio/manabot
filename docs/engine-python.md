@@ -649,9 +649,15 @@ a seat override. It selects from the copies in the zone before the batch and
 skips copies already moved. Hand and graveyard use the first available copy
 in zone order. Library prefers the bottom-most unpinned copy unknown to either
 player, falling back to the bottom-most available copy. Exile prefers a copy
-without an exile link and clears any link when it takes a linked copy.
+without an exile link, play grant (such as foretell), or counters. It falls
+back to the first available copy and clears any exile link when it moves that
+copy.
 
 For an Aura, pass the host's observed `Permanent.id` as `attached_to`.
+The constructor raises `managym.AgentError` for an unknown card name,
+including a catalog key or token name, an instant or sorcery, an Aura missing
+`attached_to`, or `attached_to` on a non-Aura. Applying the batch checks that
+the card and host are present and the attachment is legal.
 Each addition gets a fresh `Permanent.id` and timestamp in batch order. To
 edit a new permanent or attach an Aura to it, use its id from the returned
 observation in a second batch.
