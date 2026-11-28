@@ -1,0 +1,23 @@
+at: d332ace26bd228142ce1faac9a2068d1c37e2947
+first:
+  - path: docs/deck-building.md
+    why: Runnable examples and the published format rules.
+  - path: managym/format.pyi
+    why: Public types, masks and signatures.
+  - path: managym/src/format/mod.rs
+    why: Shared card axis, copy limits and deck checks.
+  - path: managym/src/format/constructed.rs
+    why: Constructed configuration and defaults.
+  - path: managym/src/format/limited.rs
+    why: Existing pool builds and set-level Limited.
+  - path: managym/src/cards/deck_admission.rs
+    why: Deck-entry eligibility used by every format.
+  - path: managym/src/python/deck_bindings.rs
+    why: Shared NumPy output and format registration.
+  - path: tests/training/test_format_legality.py
+    why: Array offers, full-deck diagnostics and the TLA fixture.
+  - path: scripts/public_api.py
+    why: Snapshot and runtime verification for the native submodule.
+hide:
+  - path: tests/public_api.json
+    why: Generated additive snapshot of the stub declarations.
