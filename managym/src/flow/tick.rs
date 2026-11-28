@@ -37,23 +37,28 @@ impl Game {
             )));
         }
 
-        let pending_memory = crate::agent::decision_memory::capture(
-            self,
-            &decision.space,
-            &decision.space.actions[action],
-        );
-        let exposure = self.exposure_choice(&decision.space, action);
-        let selected_action = decision.space.actions[action].clone();
-        if let Err(error) = self.execute_action(&selected_action) {
+        if let Err(error) = self.execute_published_choice(&decision.space, action) {
             self.published_decision = Some(decision);
             return Err(error);
         }
+        self.finish_published_choice(decision.space.player, action)
+    }
 
+    /// Commit evidence only if the selected rules action executes successfully.
+    pub(crate) fn execute_published_choice(
+        &mut self,
+        space: &ActionSpace,
+        index: usize,
+    ) -> Result<(), AgentError> {
+        let action = &space.actions[index];
+        let pending_memory = crate::agent::decision_memory::capture(self, space, action);
+        let exposure = self.exposure_choice(space, index);
+        self.execute_action(action)?;
         crate::agent::decision_memory::commit(self, pending_memory);
         if let Some(choice) = exposure {
             self.commit_capture_choice(choice);
         }
-        self.finish_published_choice(decision.space.player, action)
+        Ok(())
     }
 
     /// Record a published choice after rules execution reaches the next boundary.

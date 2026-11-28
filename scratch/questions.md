@@ -224,3 +224,9 @@ Pass 8 used a debug cp313 wheel for the import checks. The checkout's local
 environment lacked dependencies, so the Academy tests used a uv overlay. The
 public API, reducer and package-boundary checks used Etude SDK source archived
 from `d2dd820a` with the installed CPython 3.13 dependencies from MTG-507.
+
+The compress pass keeps native verification and Academy projection as separate
+traversals. Alongside the engine's choice log, the projection keeps each
+external commitment and its annotation until it binds the Academy Commands.
+Academy checks used this checkout's Pass 8 cp313 extension and the SDK source
+in `.runs/qa506/etude`. The Rust checks compiled the edited engine in debug.

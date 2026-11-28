@@ -527,10 +527,10 @@ structured submissions, and external `random_action_index()` calls still
 allow in-memory restore. Export raises when it cannot reconstruct the prefix.
 
 Keep snapshot replays private. Academy opens one as a **Recorded game** when
-forced-decision skipping is enabled, both seats use `agent`, and decklist
-disclosure agrees. The acting view hides the opponent’s hand. The spectator
-response includes both hands. The board draws the bottom seat’s cards and
-shows the top seat’s hand count. Branch seeds stay on the server.
+forced-decision skipping is enabled and decklist disclosure agrees. Replay
+shows both seats’ choices, including built-in players’ turns. The acting view
+hides the opponent’s hand. The spectator view shows both hands. Branch seeds
+stay on the server.
 
 ### Batched slot loading and snapshots
 

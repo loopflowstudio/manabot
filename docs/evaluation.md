@@ -497,9 +497,8 @@ decisions and binds them with the next surfaced digest and final digest.
 `decisions`, per-player latency, and `max_commands` count surfaced checkpoint
 decisions. Readers check `frame_sha256`, `chosen_offer`, and
 `action_space_kind` when present and accept compact records without them.
-Because Academy Watch currently requires `("agent", "agent")` records,
-native-heuristic vector records verify through `managym.replay` and evaluation
-audits rather than opening in Academy Watch.
+Academy Replay shows the checkpoint's recorded decisions and the heuristic's
+reconstructed choices, each from the seat that made it.
 
 `manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` and
 prefers CUDA, followed by MLX, MPS, and CPU. MLX uses

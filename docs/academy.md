@@ -275,8 +275,8 @@ the first affected choice, including a built-in seat's forced choice, with a
 note such as **Branch · libraries reshuffled**, **Branch · hidden
 cards re-dealt** or **Branch · game state edited**, which jumps to that decision. Branch seeds stay private in
 either view.
-Replay runs no policy, loads no checkpoint, and never changes the file. Opening the same game again returns to the
-recording made the first time. At each choice the panel shows what the chooser
+Academy saves its recording separately from the source file. Opening the same
+file again returns to that recording. At each choice the panel shows what the chooser
 recorded about it (the probability of each legal action, the value and the
 update number) and **not retained** for whatever it did not record.
 

@@ -1,4 +1,4 @@
-"""Two policy-free reconstructions of private native inputs.
+"""Verify game records and reproduce failed calls from their private native inputs.
 
 RecordWalker verifies what happened, never attempts pending calls, and admits
 any build of the same world and cards. Failure reproduction reconstructs the
