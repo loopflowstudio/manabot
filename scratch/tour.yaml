@@ -1,29 +1,33 @@
-at: ba5ded4bf4575bd0aa584589bc9211f8a4f1f998
+at: 71a2517cc220744e03273e6e0bb6c946768b073f
 first:
   - path: docs/engine-python.md
-    why: Live edit example and quiet entry behavior
+    why: Live edit example and copy selection by zone
   - path: managym/__init__.pyi
-    why: Token and source-zone constructor signatures
+    why: Token and card move constructor signatures
   - path: managym/recording.py
-    why: Strict replay payloads for both battlefield additions
-  - path: managym/src/python/bindings.rs
-    why: Eager constructor validation and printable calls
+    why: Typed replay payloads for each edit
   - path: managym/src/flow/state_edit.rs
-    why: Shared card validation, copy selection, and atomic edits
+    why: Atomic edits, source selection, and quiet battlefield entry
+  - path: managym/state/src/card.rs
+    why: How the catalog identifies meld results
+  - path: managym/src/cards/pool.rs
+    why: Deck eligibility uses the same meld rule
+  - path: managym/src/python/bindings.rs
+    why: Constructor validation and printable Python literals
   - path: managym/src/flow/cast_permission.rs
-    why: Grants name the current exile appearance
+    why: Grants naming a specific exiled appearance
   - path: managym/src/flow/zones.rs
-    why: Shared departure knowledge and permanent installation
+    why: Shared departure bookkeeping and permanent installation
   - path: managym/src/flow/scenario.rs
     why: Scenario setup uses the same installation
   - path: managym/src/agent/observation.rs
     why: Exile links follow the live appearance
   - path: tests/env/test_game_state_edits.py
-    why: Eager refusals, four sources, and replay across environments
+    why: Python construction, four source zones, and replay
   - path: managym/src/flow/state_edit/tests.rs
-    why: Exile copy preference, attachment legality, and card capture
+    why: Knowledge, attachments, exile preferences, and card capture
   - path: managym/src/agent/env/state_edit_tests.rs
-    why: Declaration refresh and replay at the next command
+    why: Declaration refresh and cold replay
   - path: tests/academy/test_game_records.py
     why: Academy displays the recorded branch
 hide:
