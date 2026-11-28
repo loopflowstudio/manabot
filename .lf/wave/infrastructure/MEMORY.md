@@ -171,13 +171,5 @@ wins, and wins need to be on by default" (after both MTG-497 and MTG-506
 benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
 `eval_throughput.py --precision` defaulting to `float32`).
 
-- **Benchmark and optimize the stacked high-throughput path.** Optimization
-  Tasks must measure how we actually want to run high-throughput workloads —
-  stacking proven wins together (e.g., `bf16` on CUDA/MLX/MPS, vectorized
-  native seats, and multi-worker/shared-GPU `play_many`) rather than profiling
-  an unstacked baseline where the bottleneck shifts once the real flags are on.
-- **Make proven wins the default.** When a throughput improvement is validated,
-  turn it on by default for ordinary runs and benchmarks instead of hiding it
-  behind an opt-in flag that later Tasks forget to pass. Keep the slower mode
-  (e.g., `float32` or scalar) as an explicit parity/reference arm when needed,
-  preserving stored tournament identities where required.
+The rule for evaluation benchmarks and defaults lives in the
+[repository guide](../../../AGENTS.md#experiments).
