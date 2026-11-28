@@ -230,3 +230,10 @@ traversals. Alongside the engine's choice log, the projection keeps each
 external commitment and its annotation until it binds the Academy Commands.
 Academy checks used this checkout's Pass 8 cp313 extension and the SDK source
 in `.runs/qa506/etude`. The Rust checks compiled the edited engine in debug.
+
+MTG-506 QA after compress (2026-11-28): two pre-existing Academy rough edges,
+outside this change. Two `academy replay` launches sharing a `--traces-dir`
+fail one with "database is locked; open the trace with the revision that wrote
+it" (catch-all at `managym/academy/launch.py:576`). An edited record's
+divergence note prints identical recorded and running builds
+(`managym/replay.py:129`), which reads as a version mismatch. Neither is filed.

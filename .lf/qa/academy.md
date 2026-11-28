@@ -575,3 +575,18 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   choices on both seats and check that revealing both hands leaves the
   acting viewer's history identical. Replay counts every reconstructed
   choice. The source file counts only the checkpoint's choices.
+  `--game` is a zero-based line index in a deal file (`--game 4` in a
+  four-leg file is `replay.game_unknown`). Start launchers that share a
+  `--traces-dir` one at a time: two at once fail one with `replay.rejected`
+  "database is locked; open the trace with the revision that wrote it".
+  "Show both hands" starts on for evaluation games: `uncheck()` it before
+  comparing History (the rail section under the `History` heading) and
+  counting `[data-testid=card-back]`. An edited record (changed
+  `player_policies`, or an action) still opens, stopped at the divergence:
+  `recording-status` reads "Stopped at decision N · saved recording only".
+  Drivers: `.runs/qa506/drivers/{walk,hist,status}.mjs`, copied into
+  `academy/ui` to resolve `@playwright/test`.
+- Live Play has no `heuristic` opponent; use `--opponent search-64 --sims 8`.
+  Against a debug extension each search decision takes 10–20 s, so a
+  150-second scripted game reaches about turn 9. Opponent read-outs block
+  offers: press Space when no offer is enabled (`.runs/qa506/drivers/play.mjs`).

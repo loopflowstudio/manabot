@@ -1,5 +1,16 @@
 Read when the change touches evaluation, search or simulation (`manabot/eval`, `manabot/sim`).
 
+- A checkout `.venv` can be empty (only `_virtualenv.py`). Fill it without
+  rebuilding the engine: `uv sync --locked --extra dev --extra artifacts
+  --extra evaluation --extra play --extra reports --no-install-package
+  managym --no-install-project`, then run from the root with
+  `PYTHONPATH=$PWD:<etude src>` so `managym` imports from the checkout and
+  its in-place `.so`. `maturin` is not in that venv: build with
+  `uvx --from 'maturin>=1.5,<2' maturin build -i .venv/bin/python -m
+  managym/Cargo.toml -o .runs/<x>/wheels` (debug, about 45 s incremental).
+  `experiments.eval_throughput --deals 4` on that debug build took 4 min
+  end to end (22 s measured) and played 16 games with 1,585 checkpoint rows.
+
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
   seconds that receipts still equal main's, field for field; the

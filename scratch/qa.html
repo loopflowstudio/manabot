@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA: native heuristic seats and background replay (MTG-506)</title>
+<title>QA: MTG-506 after the compress pass</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,189 +848,69 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>QA: native heuristic seats and background replay (MTG-506)</h1>
-<p>M4 Max, 2026-11-27, at <code>d753a07d0a</code> plus this QA's fixes. Debug build of the native extension, rebuilt because the last compress commit changed <code>env.rs</code>/<code>vector_env.rs</code>. Etude from a clean archive of <code data-no-check>1f7496e9^</code>, since the shared editable checkout has moved past the <code>Matches</code> name this tree imports. Trained <code>w160l8</code> (<code data-no-check>26ff27b7</code>). The timings are from a debug build and say nothing about throughput; Pass 3's release panel is the throughput evidence.</p>
+<h1>QA: MTG-506 after the compress pass</h1>
+<p>M4 Max, 2026-11-28, at <code>33b263dd04</code>. The compress commit <code>bf8125a832</code> changed shared choice execution in Rust (<code>decision_surface.rs</code>, <code>tick.rs</code>) and the Academy replay import, and the checkout's extension predated it. I rebuilt it as a debug cp313 build. Etude came from the clean source archive in <code>.runs/qa506/etude</code>. The checkpoint was the trained <code>w160l8</code> (<code data-no-check>26ff27b7</code>). These timings come from a debug build and say nothing about throughput.</p>
 
 <h2>What works now</h2>
 <ul>
-<li>The throughput CLI gives the same game on every leg across CPU scalar, CPU vector with 3 slots (backfill) and MPS vector-64: checkpoint actions, digests, policy seeds, endings and scores (16 of 16 shared legs per arm).</li>
-<li>Every new record replays. Built-in heuristic legs record <code>("agent", "heuristic:64")</code> or the swapped pair; the bounded <code>managym.replay</code> CLI reports <code>complete</code> with statistics.</li>
-<li>A registered custom code opponent (random) and the built-in heuristic play together in one <code>play_pairings</code> vector run. All 16 games replay, and the custom-code legs record <code>("agent", "agent")</code>.</li>
-<li>A custom-code evaluation record opens and steps in Academy Replay.</li>
-<li>A stored heuristic seating with no version gets a clear refusal: <code>built-in heuristic requires version 'native-v3'; got None. Use a new tournament for the current version</code>.</li>
+<li>A fresh vector evaluation (MPS, 64 slots, 4 trophy deals) played 16 games with 1,585 checkpoint rows, the same count Pass 1 matched against scalar. All 16 games replayed with zero mismatches of any kind.</li>
+<li>All four legs of deal 40900 open in Academy Replay with 92, 362, 251 and 444 decisions, the same counts Pass 8 recorded before the compress pass. Both native seats choose, with no page errors and no failed requests. The source file is byte-identical after import.</li>
+<li>Hiding the hands draws card backs, and the acting viewer's History text is identical with "Show both hands" on or off (3 positions × 2 legs).</li>
+<li>Reopening the same file returns the same recording: leg 2 got trace <code data-no-check>7Elu-5RHt6YR9R4pht8VCQ</code> both times.</li>
+<li>Edited records open stopped at the divergence and show no errors.</li>
+<li>Live Play against a search bot commits attacks through the shared executor, receives a block and resolves combat damage. A fresh browser context resumes the game from <code>?game=</code>.</li>
 </ul>
 
-<h2>Scenario 1: throughput CLI, three arms</h2>
+<h2>Scenario 1: fresh vector evaluation on the rebuilt engine</h2>
+<pre>experiments.eval_throughput --device mps --runner vector --slots 64 --deals 4 --checkpoint …/00002000-raw.safetensors
+"games": 16, "forward_rows": 1585, "mean_rows_per_forward": 8.81, "background_replay_seconds": 11.8
+replay.json ×4: passed True; decisions 363/405/500/317; every *_mismatches 0; private_exposures 0</pre>
+
+<h2>Scenario 2: native-seat records in Academy Replay</h2>
+<p>I launched each leg with <code>managym academy replay &lt;deal file&gt; --game N</code>. In Chromium I stepped every decision with "Next decision" and recorded which plate showed "Choosing…".</p>
 <table>
-<tr><th>Arm</th><th>Deals</th><th>Games</th><th>Mean rows/forward</th><th>Legs identical to CPU scalar</th></tr>
-<tr><td>CPU scalar</td><td>4</td><td>16</td><td>1.0</td><td>reference</td></tr>
-<tr><td>CPU vector, 3 slots</td><td>4</td><td>16</td><td>2.85</td><td>16/16</td></tr>
-<tr><td>MPS vector, 64 slots</td><td>8</td><td>32</td><td>10.6 (32 games fill at most 32 slots)</td><td>16/16 shared</td></tr>
+<tr><th>Leg</th><th>Seats</th><th>Decisions</th><th>Choosing seat 0 / 1</th></tr>
+<tr><td>0</td><td>agent, heuristic:64</td><td>92</td><td>65 / 26</td></tr>
+<tr><td>1</td><td>heuristic:64, agent</td><td>362</td><td>260 / 101</td></tr>
+<tr><td>2</td><td>agent, heuristic:64</td><td>251</td><td>152 / 98</td></tr>
+<tr><td>3</td><td>heuristic:64, agent</td><td>444</td><td>247 / 153 (first 400 steps)</td></tr>
 </table>
-<pre>{"arm": "cpu-v3", "baseline": "cpu-scalar", "games": 16, "shared": 16, "matching": {"deck_labels": 16, "seats": 16, "seeds": 16, "actions": 16, "digests": 16, "policy_seeds": 16, "end": 16, "score": 16}, "scores": [14, 0, 2], "changed_legs": []}
-{"arm": "mps-v64", "baseline": "cpu-scalar", "games": 32, "shared": 16, "matching": {... all 16 ...}, "changed_legs": []}</pre>
-<p>One CPU vector run took 303 s wall time for 57 s of measured play. Power logs show the display sleeping and the system idling at that time, and a 1-deal rerun took 24 s, so I'm treating it as the laptop sleeping, not the code. The QA note now says to wrap runs in <code>caffeinate -i</code>.</p>
+<p>Leg 1, mid-game: the heuristic seat chooses an attack, and its panel says "not retained" for value, update and policy, because the heuristic records none of them.</p>
+<img src="qa-leg1-mid.png" alt="Leg 1 replay mid-game" width="900">
+<p>Leg 1, near the end: the heuristic declares a block, drafted whole, and its six recorded choices are listed.</p>
+<img src="qa-leg1-revealed.png" alt="Leg 1 replay at a block" width="900">
+<p>Leg 2 with "Show both hands" off, showing the opponent's hand as card backs:</p>
+<img src="qa-leg2-hidden.png" alt="Leg 2 with hidden hands" width="900">
+<pre>{"tag":"leg1","out":[{"target":20,"equal":true,"backsOff":6,"backsOn":0},{"target":60,"equal":true,"backsOff":5,"backsOn":0},{"target":85,"equal":true,"backsOff":6,"backsOn":0}]}
+{"tag":"leg2","out":[{"target":20,"equal":true,"backsOff":7,"backsOn":0},{"target":60,"equal":true,"backsOff":4,"backsOn":0},{"target":85,"equal":true,"backsOff":6,"backsOn":0}]}</pre>
 
-<h2>Scenario 2: returning user with Pass 3 records</h2>
-<p>Pass 3's 32-deal records (<code>.runs/eval-throughput/mtg506/w160-mps-vector</code>) match today's games on actions, seats, seeds and scores, but not on digests or endings. Replay stops them at index 0:</p>
-<pre>{"status": "diverged", "index": 0, "reason": "pre-decision digest differs; recorded managym 0.2.6 cards 869c59… engine 9e2831…; running managym 0.2.6 cards 869c59… engine c7f493…", "build_differs": true}</pre>
-<p>The cause is main's MTG-500 (<code>606e79e90a</code>, merged here at <code>793880c852</code>), which moved the match-state digest from v34 to v35. That PR documents it. Old records open with the revision that wrote them, and the message names both engines.</p>
+<h2>Scenario 3: edited records</h2>
+<pre>policies → ["agent","agent"]   Stopped at decision 0 · saved recording only   Decisions · 0
+policies → ["agent","random"]  Stopped at decision 0 · saved recording only   Decisions · 0
+action[20] 0 → 1               Stopped at decision 35 · saved recording only  Decisions · 35
+unedited leg 0                 Finished · candidate wins                      Decisions · 92</pre>
+<p>Checkpoint action 20 was choice 35 of the combined two-seat sequence, so the stop lands on the right decision. The rail's explanation is hard to read, though (see below):</p>
+<img src="qa-tamper-action.png" alt="Edited record stopped at decision 35" width="900">
 
-<h2>Scenario 3: custom code opponent beside the built-in heuristic</h2>
-<pre>heuristic [(1.0, True), (1.0, True), (1.0, True), (0.0, True)]
-random [(1.0, True), (1.0, True), (1.0, True), (1.0, True)]
-heuristic [(1.0, True), (1.0, True), (1.0, True), (1.0, True)]
-random [(1.0, True), (1.0, True), (1.0, True), (1.0, True)]
-6cfe4e8f ['agent', 'heuristic:64'] 66 True
-6cfe4e8f ['heuristic:64', 'agent'] 101 True
-7369de7f ['agent', 'agent'] 168 True
-…  (16 games, all replay_game passed)</pre>
-<p>My first driver registered the random anchor against deal 0's pairing, and both random deals failed with <code>player is not bound to the selected matchup</code>. That was my mistake, not the code's: the error was correct and isolated to those two deals, and the heuristic deals finished. The driver now registers per deal, and the QA note describes how.</p>
+<h2>Scenario 4: live Play through the shared executor</h2>
+<p>I launched <code>managym academy play --opponent search-64 --sims 8 --order play --seed 7</code>, then a script played lands and spells, drafted attacks on the board and passed. It ran for 2 × 150 s; the second run opened the game in a fresh context from <code>?game=</code>. History shows "Attack with Fire Nation Cadets", "Search 64 Water Tribe Captain blocked Fire Nation Cadets", the damage exchange and "died · lethal damage". There were no page errors, no 4xx/5xx responses and no stale or rejected Commands on the socket. I also ran the focused tests for <code>Env.decision_surface</code>, the only caller of the rewritten <code>apply_search_action</code>, and the Academy record tests: <code>tests/env/test_decision_group.py</code> and <code>tests/academy/test_game_records.py</code> both pass.</p>
+<img src="qa-play-end.png" alt="Live Play after a blocked attack" width="900">
 
-<h2>Scenario 4: Academy with evaluation records</h2>
-<p>Custom-code record, opened in Replay at 1280×800, with no console errors:</p>
-<img src="qa-custom-replay.png" alt="Academy Replay of a custom-code evaluation game" style="max-width:100%">
-<p><strong>Fixed:</strong> a native-seat record (the common case now, any evaluation against the built-in heuristic) was refused with advice that does not work:</p>
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    <pre>replay.rejected: Academy requires both seats' surfaced decisions; native-seat records are not yet viewable; open the trace with the revision that wrote it.</pre>
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    <pre>replay.rejected: Academy requires both seats' surfaced decisions; native-seat records (such as an evaluation against the built-in heuristic) are not yet viewable. Verify the game with `uv run python -m managym.replay &lt;file&gt;`.</pre>
-  </div>
-</div>
-
-<p>The writing revision can't view it either. Watch now raises a typed <code>NativeSeatRecord</code>, and launch passes its message through unchanged. The browser import route gets the same text. The new test fails without the launch change.</p>
-<div class="lf-codeblock" data-path="managym/academy/launch.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/launch.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -557,7 +557,7 @@ class Academy:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="557" data-line="557"><td class="lf-ln lf-ln-old">557</td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign"> </td><td>        from fastapi import HTTPException</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="558" data-line="558"><td class="lf-ln lf-ln-old">558</td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="559" data-line="559"><td class="lf-ln lf-ln-old">559</td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign"> </td><td>        from managym.academy.attempts import AttemptStore</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="560"><td class="lf-ln lf-ln-old">560</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        from managym.academy.watch import import_game</td></tr>
-<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>        from managym.academy.watch import NativeSeatRecord, import_game</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="561" data-line="561"><td class="lf-ln lf-ln-old">561</td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="562" data-line="562"><td class="lf-ln lf-ln-old">562</td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign"> </td><td>        if isinstance(source, Path):</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="563" data-line="563"><td class="lf-ln lf-ln-old">563</td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign"> </td><td>            selected = _select_game(source, game)</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -570,6 +570,8 @@ class Academy:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="570" data-line="570"><td class="lf-ln lf-ln-old">570</td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign"> </td><td>                        &quot;Install the matching manabot release: uv pip install --only-binary :all: --torch-backend cpu manabot&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="571" data-line="571"><td class="lf-ln lf-ln-old">571</td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign"> </td><td>                    ) from exc</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="572" data-line="572"><td class="lf-ln lf-ln-old">572</td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign"> </td><td>                raise AcademyLaunchError(&quot;replay.rejected&quot;, str(exc.detail)) from exc</td></tr>
-<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td>            except NativeSeatRecord as exc:</td></tr>
-<tr class="lf-add lf-code-row" data-line="574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign">+</td><td>                raise AcademyLaunchError(&quot;replay.rejected&quot;, str(exc)) from exc</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="573" data-line="575"><td class="lf-ln lf-ln-old">573</td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign"> </td><td>            except Exception as exc:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="574" data-line="576"><td class="lf-ln lf-ln-old">574</td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign"> </td><td>                raise AcademyLaunchError(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="575" data-line="577"><td class="lf-ln lf-ln-old">575</td><td class="lf-ln lf-ln-new">577</td><td class="lf-sign"> </td><td>                    &quot;replay.rejected&quot;,</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/academy/watch.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/watch.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -32,6 +32,10 @@ from .villain import NATIVE_WATCH_PLAYERS, build_villain_policy, player_fields</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="32"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign"> </td><td>from .work import Work</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="33"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="34"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>class NativeSeatRecord(ValueError):</td></tr>
-<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;A record in which a seat stepped natively, so its turns were never surfaced.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="39"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>class WatchCreated(TypedDict):</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="40"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td>    id: str</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="41"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign"> </td><td>    finished: bool</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -483,9 +487,14 @@ def import_record(record: &quot;GameRecord&quot;) -&gt; dict[str, Any]:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="483" data-line="487"><td class="lf-ln lf-ln-old">483</td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="484" data-line="488"><td class="lf-ln lf-ln-old">484</td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign"> </td><td>    if not record.skip_trivial:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="485" data-line="489"><td class="lf-ln lf-ln-old">485</td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign"> </td><td>        raise ValueError(&quot;Academy requires forced-decision skipping&quot;)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="486"><td class="lf-ln lf-ln-old">486</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if record.resolved_player_policies != (&quot;agent&quot;, &quot;agent&quot;):</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="487"><td class="lf-ln lf-ln-old">487</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        raise ValueError(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="488"><td class="lf-ln lf-ln-old">488</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &quot;Academy requires both seats&#39; surfaced decisions; native-seat records are not yet viewable&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="490"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign">+</td><td>    if len(record.games) == 1 and record.policies_for(record.games[0]) != (</td></tr>
-<tr class="lf-add lf-code-row" data-line="491"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">491</td><td class="lf-sign">+</td><td>        &quot;agent&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="492"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">492</td><td class="lf-sign">+</td><td>        &quot;agent&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="493"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">493</td><td class="lf-sign">+</td><td>    ):</td></tr>
-<tr class="lf-add lf-code-row" data-line="494"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">494</td><td class="lf-sign">+</td><td>        raise NativeSeatRecord(</td></tr>
-<tr class="lf-add lf-code-row" data-line="495"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">495</td><td class="lf-sign">+</td><td>            &quot;Academy requires both seats&#39; surfaced decisions; native-seat records &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="496"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">496</td><td class="lf-sign">+</td><td>            &quot;(such as an evaluation against the built-in heuristic) are not yet &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="497"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">497</td><td class="lf-sign">+</td><td>            &quot;viewable. Verify the game with `uv run python -m managym.replay &lt;file&gt;`.&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="489" data-line="498"><td class="lf-ln lf-ln-old">489</td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="490" data-line="499"><td class="lf-ln lf-ln-old">490</td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign"> </td><td>    replay = walk(record)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="491" data-line="500"><td class="lf-ln lf-ln-old">491</td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign"> </td><td>    source = record.sha256</td></tr>
-</tbody></table></div></div>
-
-<h2>Wrong input</h2>
-<p><strong>Fixed:</strong> without the trophy corpus, the throughput CLI raised a raw <code>FileNotFoundError</code> after creating <code>--output-dir</code>, so the rerun after fetching failed with "exists; each arm needs a fresh directory". It now stops before creating anything:</p>
-<pre>eval_throughput.py: error: the trophy corpus …/experiments/data/mtg409/pools-v2/corpus.json is missing; fetch it with `uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json`</pre>
-<div class="lf-codeblock" data-path="experiments/eval_throughput.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/eval_throughput.py</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -47,7 +47,7 @@ from manabot.infra.files import atomic_json</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="47" data-line="47"><td class="lf-ln lf-ln-old">47</td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign"> </td><td>from manabot.infra.identity import file_sha256</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="48" data-line="48"><td class="lf-ln lf-ln-old">48</td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign"> </td><td>from manabot.policy.checkpoint import read_container</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="49"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign"> </td><td>from manabot.policy.prepare import Prepared</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="50"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>from manabot.sim.heuristic import heuristic_source_paths</td></tr>
-<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="51" data-line="51"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign"> </td><td>from manabot.sim.registration import EvalPrecision</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="52" data-line="52"><td class="lf-ln lf-ln-old">52</td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="53" data-line="53"><td class="lf-ln lf-ln-old">53</td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign"> </td><td>ARENA = &quot;eval-throughput&quot;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -102,7 +102,9 @@ def trophy_deals(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="102" data-line="102"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign"> </td><td>        raise ValueError(f&quot;the trophy split has fewer than {2 * count} playable pools&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="103"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>    candidate = checkpoint_player(ref)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="104" data-line="104"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign"> </td><td>    heuristic = Code(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="105"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        name=&quot;heuristic&quot;, source=heuristic_source_paths(), config=HEURISTIC</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>        name=&quot;heuristic&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>        source=heuristic_source_paths(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>        config={**HEURISTIC, &quot;version&quot;: HEURISTIC_VERSION},</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="108"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign"> </td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="109"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>    specs: dict[str, PairingSpec] = {}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="108" data-line="110"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign"> </td><td>    matches: list[Match] = []</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -161,6 +163,12 @@ def main() -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="161" data-line="163"><td class="lf-ln lf-ln-old">161</td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign"> </td><td>        parser.error(f&quot;--device {args.device} is unavailable on this host&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="162" data-line="164"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign"> </td><td>    if args.checkpoint is not None and not args.checkpoint.is_file():</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="163" data-line="165"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign"> </td><td>        parser.error(f&quot;--checkpoint {args.checkpoint} is not a file&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    if not corpus_path().is_file():</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>        parser.error(</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>            f&quot;the trophy corpus {corpus_path()} is missing; fetch it with &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>            &quot;`uv run python -m manabot.data fetch &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>            &quot;experiments/data/mtg409/pools-v2/corpus.json`&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="164" data-line="172"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign"> </td><td>    out = args.output_dir.resolve()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="165" data-line="173"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign"> </td><td>    if out.exists():</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="166" data-line="174"><td class="lf-ln lf-ln-old">166</td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign"> </td><td>        parser.error(f&quot;--output-dir {out} exists; each arm needs a fresh directory&quot;)</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -225,9 +233,10 @@ def main() -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="233"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign"> </td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="234"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign"> </td><td>    stages = {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="227" data-line="235"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign"> </td><td>        &quot;forward&quot;: timing.seconds,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="228"><td class="lf-ln lf-ln-old">228</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;replay&quot;: replay_seconds,</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="229"><td class="lf-ln lf-ln-old">229</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;other_arena&quot;: seconds - timing.seconds - replay_seconds,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="230" data-line="236"><td class="lf-ln lf-ln-old">230</td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>    if args.runner == &quot;scalar&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>        stages[&quot;replay&quot;] = replay_seconds</td></tr>
-<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>    stages[&quot;other_arena&quot;] = seconds - sum(stages.values())</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="231" data-line="240"><td class="lf-ln lf-ln-old">231</td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign"> </td><td>    summary = {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="232" data-line="241"><td class="lf-ln lf-ln-old">232</td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign"> </td><td>        &quot;platform&quot;: platform.platform(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="233" data-line="242"><td class="lf-ln lf-ln-old">233</td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign"> </td><td>        &quot;torch&quot;: torch.__version__,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -251,6 +260,9 @@ def main() -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="260"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign"> </td><td>        &quot;stage_seconds&quot;: stages,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="252" data-line="261"><td class="lf-ln lf-ln-old">252</td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign"> </td><td>        &quot;largest_stage&quot;: max(stages, key=stages.__getitem__),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="262"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>    if args.runner == &quot;vector&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>        # Worker durations can overlap both gameplay and one another.</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>        summary[&quot;background_replay_seconds&quot;] = replay_seconds</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="254" data-line="266"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign"> </td><td>    if args.device == &quot;mlx&quot;:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="267"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign"> </td><td>        summary[&quot;mlx&quot;] = version(&quot;mlx&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="256" data-line="268"><td class="lf-ln lf-ln-old">256</td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign"> </td><td>    if args.device == &quot;cuda&quot;:</td></tr>
-</tbody></table></div></div>
-
-<h2>Not reached</h2>
+<h2>What I couldn't reach</h2>
 <ul>
-<li>L4 / CUDA arms, and the full 32-deal release panel: Pass 3 covers both, and this QA used a debug build.</li>
-<li>Managed Etude <code>play_many</code> against the released <code>etude-sdk 0.5.0</code>, which MTG-497 owns. The local SDK tree is a pre-rename archive.</li>
-<li>Viewing a native-seat game in Watch: deferred by design (plan, review Q3).</li>
+<li>I didn't play a live game to the end. Against the debug extension each search decision took 10–20 s, so 300 s reached turn 9.</li>
+<li>I didn't re-run the throughput numbers: a debug build can't measure them. Pass 3's release panel is still the evidence.</li>
+<li>The broad Rust debug suite and the Engine Budget are left to CI.</li>
 </ul>
 
-<h2>Still wrong, worst first</h2>
+<h2>Still wrong, worst first (none introduced by MTG-506)</h2>
 <ol>
-<li><code>ScalarCapture</code> records no seat policies, and <code>Env</code> has no getter for them. A scalar capture of <code>Env(player_policies=("agent", "heuristic"))</code> writes an <code>("agent", "agent")</code> record that diverges at index 0. This predates MTG-506; the vector capture is correct. Logged in <code>scratch/questions.md</code>.</li>
-<li>Records written before the v35 digest (MTG-500) can't replay on this branch. Expected, and documented by that PR.</li>
+<li><strong>Concurrent launches into one traces directory.</strong> Two <code>academy replay</code> launchers started together on one <code>--traces-dir</code> fail one with <code>replay.rejected</code>: "database is locked; open the trace with the revision that wrote it." The lock is transient, but the hint sends the user to an older revision. The cause is the catch-all at <code>managym/academy/launch.py:576</code>, from <code>62f246c22b</code>.</li>
+<li><strong>The divergence note is an identity dump.</strong> An edited record shows "transition digest differs; recorded managym 0.2.6 cards 869c… engine ae9a…; running managym 0.2.6 cards 869c… engine ae9a…". The two builds are identical, so the text points at a version mismatch when the file itself was changed. It comes from <code>managym/replay.py:129</code>, in <code>dcee96ccd1</code>.</li>
 </ol>
+<p>Both are outside this change's scope. They are recorded here and in <code>scratch/questions.md</code>, with no Task filed.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-506"},"directory":"/Users/jack/src/manabot.mtg-506-cut-game-side","base":"0f885b1f43e1c6d272347eed1082264c869c390b","head":"d753a07d0a","path":"scratch/qa.html","build_id":"898490c1df5892f4","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-506"},"directory":"/Users/jack/src/manabot.mtg-506-cut-game-side","base":"aa124b0953a3777ef2653e8f3930a3f67d27c551","head":"33b263dd04","path":"scratch/qa.html","build_id":"9928dd30a9aa9ecd","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
