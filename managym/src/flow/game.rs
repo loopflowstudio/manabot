@@ -1130,9 +1130,9 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
-    /// Optional private counters and facts. Search clones omit them; rollback
-    /// snapshots preserve them. Never hashed or exposed to policies.
-    pub(crate) statistics: Option<crate::flow::statistics::Statistics>,
+    /// Private counters allocated only when enabled. Search clones omit them;
+    /// rollback snapshots preserve them. Never hashed or exposed to policies.
+    pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
     pub(crate) capture_originals:
         std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>,
     pub(crate) capture_drawing: Option<ObjectId>,

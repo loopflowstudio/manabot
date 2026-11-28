@@ -204,7 +204,7 @@ impl Game {
         if capture.is_some() || statistics {
             let initial = snapshots(&game);
             if statistics {
-                game.statistics = Some(Statistics::new(&initial, true));
+                game.statistics = Some(Box::new(Statistics::new(&initial, true)));
             }
             game.card_capture = capture.map(|mode| CardCapture::new(&game, initial.clone(), mode));
             game.capture_originals = initial.into_iter().map(|card| (card.copy, card)).collect();

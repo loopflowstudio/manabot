@@ -784,7 +784,9 @@ mod tests {
                 .keywords
                 .insert(crate::state::card::Keyword::Flash);
             let initial = snapshots(&game);
-            game.statistics = Some(crate::flow::statistics::Statistics::new(&initial, true));
+            game.statistics = Some(Box::new(crate::flow::statistics::Statistics::new(
+                &initial, true,
+            )));
             game.card_capture = Some(CardCapture::new(&game, initial, CaptureMode::Exposure));
             game.publish_action_space(ActionSpace {
                 player: Some(PlayerId(0)),
