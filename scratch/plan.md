@@ -154,6 +154,26 @@ Python belief suite and the versioned policy-search receipt check had
 98 passes and four skips that require the optional MLX backend.
 Engine Budget runs in CI.
 
+2. **Next:** `shuffle_known_library` (`managym/src/flow/knowledge.rs:220`)
+   takes the pinned-library boundary the other two callers use. Concept
+   review at `00d099f2a2` (verified by reading the code): it pools every
+   Library object, so a pinned object outside `library_facts` (a pending
+   face-up battlefield mover, or a known captured binding in Library) can be
+   dealt to a hidden manifest (`replace_manifest_backings` overwrites its
+   printing) or to face-down exile (it leaves Library). The face-down exile
+   half predates this branch; pass 1 added the manifest half. Fix: filter
+   `commitments.pinned_library_objects(self, owner)` out of `pool` before
+   `reserve_library_facts`; after `apply_hidden_slots`, extend `pool` with
+   pinned objects not already in `reserved` and shuffle only if any. No rng
+   change when nothing is pinned. Keep the block inline, matching
+   `search.rs:~201` and `possible_worlds.rs:~628` (review option 2a; a shared
+   helper such as `finish_library_deal` was passed over to keep the diff
+   local). Add a regression beside
+   `sampled_known_library_redeals_a_manifest_the_owner_cannot_see`: stolen
+   manifest plus a pinned library object outside `library_facts`; the pinned
+   object stays in Library with its printing across seeds. See it fail first,
+   then rerun the focused nextest filter above plus `test(known_library)`.
+
 ## Deferred findings
 
 None.
