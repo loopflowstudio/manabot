@@ -1,7 +1,7 @@
 """Record and compare the structural API promised on a manabot patch line.
 
 Python exports come from the installed modules. Native declarations come from
-the managym stub, including its type-only names. A signature retains parameter
+the managym stubs, including their type-only names. A signature retains parameter
 names, order, kinds and optionality. An ellipsis stands for any default.
 """
 
@@ -45,6 +45,10 @@ PUBLIC_MODULES = (
     "manabot.training.rollout.actions",
     "manabot.training.state.game_errors",
 )
+NATIVE_STUBS = {
+    "managym": ROOT / "managym/__init__.pyi",
+    "managym.format": ROOT / "managym/format.pyi",
+}
 OPAQUE_TYPES = {
     "manabot.policy.prepare.Prepared",
     "manabot.env.memory_store.Prefix",
@@ -342,9 +346,9 @@ def stub_class(
     )
 
 
-def native_exports() -> dict[str, Symbol]:
-    module = import_module("managym")
-    source = (ROOT / "managym/__init__.pyi").read_text()
+def native_exports(module_name: str = "managym") -> dict[str, Symbol]:
+    module = import_module(module_name)
+    source = NATIVE_STUBS[module_name].read_text()
     marked = deprecated_stub_lines(source)
     exports: dict[str, Symbol] = {}
     for node in ast.parse(source).body:
@@ -373,6 +377,12 @@ def native_exports() -> dict[str, Symbol]:
             continue
         value, warned = resolve(module, name)
         symbol.deprecated |= warned
+        if module_name == "managym.format" and symbol.kind == "class":
+            for member in symbol.members:
+                if inspect.getattr_static(value, member, None) is None:
+                    raise ValueError(
+                        f"{module_name}.{name}.{member} is declared but missing at runtime"
+                    )
         if symbol.kind == "enum":
             for member, entry in symbol.members.items():
                 if (
@@ -380,7 +390,7 @@ def native_exports() -> dict[str, Symbol]:
                     and int(getattr(value, member)) != entry.value
                 ):
                     raise ValueError(
-                        f"managym.{name}.{member}: runtime enum value differs from stub ({entry.value})"
+                        f"{module_name}.{name}.{member}: runtime enum value differs from stub ({entry.value})"
                     )
     return exports
 
@@ -562,7 +572,7 @@ def main() -> int:
         modules = {
             module: python_exports(import_module(module)) for module in PUBLIC_MODULES
         }
-        modules["managym"] = native_exports()
+        modules.update({name: native_exports(name) for name in NATIVE_STUBS})
         result = update(args.command, baseline, modules, version, reason)
         if args.command == "record":
             # Always retain the release line and break history, even when empty.

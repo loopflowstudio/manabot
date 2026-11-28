@@ -4381,6 +4381,147 @@
         "kind": "function",
         "signature": "()"
       }
+    },
+    "managym.format": {
+      "Constructed": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, decks, max_cards=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, deck)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, decks)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      },
+      "Limited": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, pools, decks, max_cards=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "build": {
+            "kind": "method",
+            "signature": "(self, pool, max_cards=...)"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, pool, deck)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, pools, decks)"
+          },
+          "min_cards": {
+            "kind": "property"
+          }
+        }
+      },
+      "LimitedBuild": {
+        "kind": "class",
+        "members": {
+          "available": {
+            "kind": "property"
+          },
+          "can_stop": {
+            "kind": "property"
+          },
+          "deck": {
+            "kind": "property"
+          },
+          "select": {
+            "kind": "method",
+            "signature": "(self, card)"
+          }
+        }
+      },
+      "SetLimited": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, decks, max_cards=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, deck)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, decks)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      }
     }
   }
 }
