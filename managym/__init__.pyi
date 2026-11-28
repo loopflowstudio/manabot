@@ -252,7 +252,7 @@ class GameStateEdit:
     def move_to_battlefield(
         player: int,
         name: str,
-        zone: Literal["library", "hand", "graveyard", "exile", "hand_or_library"] = "library",
+        zone: Literal["library", "hand", "graveyard", "exile"] | None = None,
         *,
         controller: int | None = None,
         ready: bool = True,

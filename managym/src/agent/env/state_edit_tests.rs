@@ -104,7 +104,7 @@ fn game_state_edits_replay_a_cold_branch_and_its_next_command() {
         GameStateEdit::MoveToBattlefield {
             player: (1 - owner.0),
             name: "Hill Giant".into(),
-            zone: SourceZone::Library,
+            zone: Some(SourceZone::Library),
             controller: Some(owner.0),
             ready: false,
             tapped: false,

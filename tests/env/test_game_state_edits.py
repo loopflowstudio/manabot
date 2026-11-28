@@ -360,7 +360,11 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
         edit.create_token("token.spirit", seat),
         edit.move_to_battlefield(seat, "Gray Ogre", "hand", tapped=True),
         edit.move_to_battlefield(
-            obs.opponent.player_index, "Hill Giant", controller=seat, ready=False
+            obs.opponent.player_index,
+            "Hill Giant",
+            "library",
+            controller=seat,
+            ready=False,
         ),
         edit.move_to_battlefield(seat, "Pacifism", zone="hand", attached_to=host.id),
         edit.move_permanent(land.id),
@@ -503,7 +507,7 @@ def test_move_to_battlefield_from_public_zone(
     assert returned.id != land.id
 
 
-def test_hand_or_library_replaces_the_hidden_hand_card_before_determinize(
+def test_automatic_source_replaces_the_hidden_hand_card_before_determinize(
     tmp_path: Path,
 ) -> None:
     players = managym.GameSetup(
@@ -535,10 +539,10 @@ def test_hand_or_library_replaces_the_hidden_hand_card_before_determinize(
     with pytest.raises(managym.AgentError, match="no .* in player 1's library"):
         root.restore(
             managym.RestoreOptions.determinize(
-                0, 19, game_state_edits=[edit(1, "Gray Ogre")]
+                0, 19, game_state_edits=[edit(1, "Gray Ogre", "library")]
             )
         )
-    edits = [edit(1, "Gray Ogre", "hand_or_library")]
+    edits = [edit(1, "Gray Ogre")]
     exact = root.restore(managym.RestoreOptions.exact(game_state_edits=edits))
     new_hand = {
         card.id: card.characteristics.name
@@ -589,7 +593,78 @@ def test_hand_or_library_replaces_the_hidden_hand_card_before_determinize(
     ]
     [move] = intervention.edits
     assert move.kind == "move_to_battlefield"
-    assert move.zone == "hand_or_library"
+    assert move.zone is None
+    journal = json.loads(path.read_text())
+    [wire_edit] = journal["interventions"][-1]["edits"]
+    assert wire_edit["zone"] is None
+
+
+@pytest.fixture
+def hand_refill_game() -> managym.Env:
+    env = managym.Env(seed=1)
+    env.reset(
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("a", {"Mountain": 40}),
+                managym.PlayerConfig("b", {"Gray Ogre": 1, "Hill Giant": 7}),
+            ]
+        )
+    )
+    for _ in range(2):
+        env.step(0)
+    assert chooser(env).agent.player_index == 0
+    move = managym.GameStateEdit.move_to_battlefield
+    env.edit_game_state([move(1, "Hill Giant", "hand")] * 6)
+    opponent = env.observation_for_player(1)
+    assert [
+        card.characteristics.name
+        for card in opponent.agent_cards
+        if card.zone == managym.ZoneEnum.HAND
+    ] == ["Gray Ogre"]
+    assert opponent.agent.zone_counts[managym.ZoneEnum.LIBRARY] == 1
+    return env
+
+
+@pytest.mark.parametrize("zone", [None, "library"])
+def test_hand_refill_leaves_the_last_library_card_for_later_edits(
+    hand_refill_game: managym.Env, zone: Literal["library"] | None
+) -> None:
+    env = hand_refill_game
+    old_ids = {p.id for p in chooser(env).opponent_permanents}
+    move = managym.GameStateEdit.move_to_battlefield
+    updated = env.edit_game_state([move(1, "Gray Ogre"), move(1, "Hill Giant", zone)])
+    assert {
+        p.characteristics.name
+        for p in updated.opponent_permanents
+        if p.id not in old_ids
+    } == {"Gray Ogre", "Hill Giant"}
+    assert updated.opponent.zone_counts[managym.ZoneEnum.HAND] == 0
+    assert updated.opponent.zone_counts[managym.ZoneEnum.LIBRARY] == 0
+    raw = env.snapshot().to_replay_json()
+    assert managym.GameSnapshot.from_replay_json(raw).state_digest == env.state_digest()
+
+
+@pytest.mark.parametrize("bottom_first", [True, False])
+def test_hand_refill_leaves_a_card_bottomed_in_the_same_batch(
+    hand_refill_game: managym.Env, bottom_first: bool
+) -> None:
+    env = hand_refill_game
+    edit = managym.GameStateEdit
+    before = env.edit_game_state([edit.move_to_battlefield(1, "Hill Giant", "library")])
+    assert before.opponent.zone_counts[managym.ZoneEnum.LIBRARY] == 0
+    giant = before.opponent_permanents[0]
+    bottom = edit.move_permanent(giant.id, to="library_bottom")
+    take_hand = edit.move_to_battlefield(1, "Gray Ogre")
+    edits = [bottom, take_hand] if bottom_first else [take_hand, bottom]
+    updated = env.edit_game_state(edits)
+    assert updated.opponent.zone_counts[managym.ZoneEnum.HAND] == 0
+    assert updated.opponent.zone_counts[managym.ZoneEnum.LIBRARY] == 1
+    assert giant.id not in {p.id for p in updated.opponent_permanents}
+    assert any(
+        p.characteristics.name == "Gray Ogre" for p in updated.opponent_permanents
+    )
+    raw = env.snapshot().to_replay_json()
+    assert managym.GameSnapshot.from_replay_json(raw).state_digest == env.state_digest()
 
 
 def test_token_definitions_describe_same_name_tokens_by_key() -> None:
@@ -628,8 +703,9 @@ def test_battlefield_edit_constructor_errors() -> None:
         edit.move_to_battlefield(2, "Gray Ogre")
     with pytest.raises(managym.AgentError, match="controller"):
         edit.move_to_battlefield(1, "Gray Ogre", controller=-1)
-    with pytest.raises(managym.AgentError, match="invalid zone"):
-        edit.move_to_battlefield(1, "Gray Ogre", "stack")  # type: ignore[arg-type]
+    for zone in ("stack", "hand_or_library"):
+        with pytest.raises(managym.AgentError, match="invalid zone"):
+            edit.move_to_battlefield(1, "Gray Ogre", zone)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -684,6 +760,17 @@ def test_move_to_battlefield_validates_card_at_construction(
                 "kind": "move_to_battlefield",
                 "player": 0,
                 "name": "Gray Ogre",
+                "zone": "hand_or_library",
+                "ready": True,
+                "tapped": False,
+            },
+            "Input should be",
+        ),
+        (
+            {
+                "kind": "move_to_battlefield",
+                "player": 0,
+                "name": "Gray Ogre",
                 "zone": "library",
                 "ready": True,
                 "tapped": False,
@@ -723,7 +810,7 @@ def test_edits_read_as_their_constructor_calls() -> None:
         managym.GameStateEdit.move_to_battlefield(
             1,
             "Bender's Waterskin",
-            "hand_or_library",
+            None,
             controller=0,
             ready=False,
             tapped=True,
@@ -732,5 +819,7 @@ def test_edits_read_as_their_constructor_calls() -> None:
     namespace = {"GameStateEdit": managym.GameStateEdit}
     for edit in edits:
         assert eval(repr(edit), namespace) == edit
+    move = managym.GameStateEdit.move_to_battlefield
+    assert move(1, "Gray Ogre") == move(1, "Gray Ogre", None)
     assert managym.GameStateEdit.set_life(1, 5) != managym.GameStateEdit.set_life(0, 5)
     assert len(set(edits + edits)) == len(edits)

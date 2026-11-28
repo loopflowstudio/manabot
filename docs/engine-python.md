@@ -611,7 +611,7 @@ edits = [
         obs.agent.player_index, "Pacifism", zone="hand", attached_to=blocker.id
     ),
     managym.GameStateEdit.move_to_battlefield(
-        obs.opponent.player_index, "Gray Ogre", ready=False
+        obs.opponent.player_index, "Gray Ogre", zone="library", ready=False
     ),
     managym.GameStateEdit.set_life(obs.opponent.player_index, 5),
 ]
@@ -633,7 +633,7 @@ assert managym.GameSnapshot.from_replay_json(replay).state_digest == branch.stat
 | Constructor | Effect |
 |---|---|
 | `create_token(key, controller, *, ready=True, tapped=False)` | Creates one token per edit under `controller`, using its catalog key (for example `"token.spirit"`). |
-| `move_to_battlefield(player, name, zone="library", *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s `"library"`, `"hand"`, `"graveyard"`, `"exile"`, or `"hand_or_library"`. |
+| `move_to_battlefield(player, name, zone=None, *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s library, hand, graveyard, or exile. Pass a zone to search only there. |
 | `move_permanent(permanent, to="graveyard")` | Moves a card to its owner's `"graveyard"`, `"exile"`, or `"library_bottom"`. A melded permanent moves both cards. Tokens cease to exist. Cards exiled until the permanent leaves stay in exile. A bottom placement stays pinned through `shuffle_libraries`. |
 | `set_tapped(permanent, tapped)` | Sets tap state directly, bypassing stun counters and tap or untap triggers. |
 | `set_damage(permanent, damage)` | Sets nonnegative marked damage. Zero also clears the deathtouch mark. `dealt_damage_this_turn` keeps its value. |
@@ -655,13 +655,26 @@ those already moved.
 |---|---|
 | Hand or graveyard | First in zone order. |
 | Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
-| `"hand_or_library"` | Uses the library selection first. If there is no copy in the library, takes the first copy in hand and quietly moves a random library card into that hand. |
 | Exile | First copy without an exile link, play grant (such as foretell), or counters, falling back to the first copy. Moving a linked copy clears its exile link. |
 
-The hand replacement samples uniformly among unpinned library cards unknown
-to both players when available. Otherwise it samples from the whole library.
-With an empty library, the hand shrinks by one. The replacement uses the game
-RNG for replay and is recorded as a quiet library selection.
+Omit the zone or pass `None` to search in this order.
+
+1. Library, using the selection above.
+2. Hand, if the remaining matching copies outnumber the publicly known copies.
+   The known count is preserved.
+3. Exile copies without a link, play grant, or counters.
+4. Graveyard.
+5. The remaining hand copies, decreasing the known count.
+6. Exile copies with a link, play grant, or counters.
+
+Replay journals write the automatic source as `"zone": null`.
+
+An automatic selection from hand queues a quiet replacement. After the batch,
+it samples from cards that were in the library before the batch and are still
+there. It prefers unpinned cards unknown to both players when available.
+If none remain eligible, the hand shrinks by one. The replacement uses the
+game RNG for replay and is recorded as a quiet library selection. An explicit
+`zone="hand"` takes the card without a replacement.
 
 Pass a permanent card's front-face name. The constructor raises
 `managym.AgentError` for an unknown name, catalog key, token name, back face,
@@ -702,10 +715,10 @@ permanent is unknown, phased out or already moved, or an added Aura has an
 illegal attachment.
 
 Snapshot restore applies edits before reseeding, shuffling or determinizing.
-Use `zone="hand_or_library"` with `RestoreOptions.determinize` when the
-named card may be in the opponent's hidden hand or library in the original
-snapshot. Taking it from hand preserves the hand size whenever the library
-has a card to replace it.
+Omit the zone with `RestoreOptions.determinize` when the named card's source
+zone is uncertain in the original snapshot. Taking it from hand preserves
+the hand size when a library card is available for the replacement after the
+batch.
 `SlotLoad.snapshot` accepts the same options for a vector slot. A non-empty
 batch excludes `forced_first_action` because the action indices can
 change. For recorded counterfactuals, export via `snapshot().to_replay_json()`

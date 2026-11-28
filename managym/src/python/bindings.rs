@@ -148,9 +148,9 @@ impl PyGameStateEdit {
                 tapped,
                 attached_to,
             } => format!(
-                "GameStateEdit.move_to_battlefield({player}, {}, zone='{}', controller={}, ready={}, tapped={}, attached_to={})",
+                "GameStateEdit.move_to_battlefield({player}, {}, zone={}, controller={}, ready={}, tapped={}, attached_to={})",
                 literal(name)?,
-                zone.as_str(),
+                literal(&zone.map(SourceZone::as_str))?,
                 literal(controller)?,
                 literal(ready)?,
                 literal(tapped)?,
@@ -173,18 +173,20 @@ impl PyGameStateEdit {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (player, name, zone="library", *, controller=None, ready=true, tapped=false, attached_to=None))]
+    #[pyo3(signature = (player, name, zone=None, *, controller=None, ready=true, tapped=false, attached_to=None))]
     fn move_to_battlefield(
         player: isize,
         name: String,
-        zone: &str,
+        zone: Option<&str>,
         controller: Option<isize>,
         ready: bool,
         tapped: bool,
         attached_to: Option<i32>,
     ) -> PyResult<Self> {
-        let zone =
-            SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)).map_err(|err| {
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
                 map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
             })?;
         validate_edit_card(&name, attached_to).map_err(map_agent_err)?;

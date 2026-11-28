@@ -204,9 +204,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
   in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
   after the same action. With the only copy in the opponent's hidden hand,
-  `zone="hand_or_library"` moves it to the board before determinizing,
-  preserving hand size by taking a random library card. Cold replay should
-  reproduce the same digest, with a quiet library-to-hand movement in capture.
+  omitting the zone moves it to the board before determinizing, preserving
+  hand size by taking a random remaining pre-batch library card. Cold replay
+  should reproduce the same digest, with a quiet library-to-hand movement in
+  capture. In a batch, take the last library card with a second edit and
+  confirm the hand refill yields to that edit.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel
