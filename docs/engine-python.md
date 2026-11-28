@@ -593,8 +593,9 @@ existing permanent by its observed `Permanent.id` (`permanent.characteristics.na
 gives its effective name) and an off-battlefield card by the seat whose zone
 contains it, its deck-entry name, and its source zone. Use native seat indices
 (`obs.agent.player_index` or `obs.opponent.player_index`). Tokens take a catalog
-`"token.*"` key from `managym.content_pool("world")["definitions"]` (filter
-rows where `row["key"]` starts with `"token."`).
+`"token.*"` key from `managym.content_pool("world")["definitions"]`; back faces
+have no key, so filter with `(row["key"] or "").startswith("token.")` and read
+the printed name from `row["registry_name"]`.
 
 ```python
 import managym

@@ -221,6 +221,11 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   A random-batch sweep (1–4 edits at 8% of supported decisions, cold
   `from_replay_json` after each accepted batch) ran 200 games in about 15 min
   on the debug wheel, mostly in those replays; 10 games take about 10 s.
+  Run these scripts from `.runs/<dir>` as `PYTHONPATH=site:. ../../.venv/bin/python -P x.py`:
+  `-I` ignores `PYTHONPATH` and silently loads the checkout's editable `managym`
+  (print `managym.__file__`). Token keys: filter `content_pool("world")["definitions"]`
+  with `(row["key"] or "").startswith("token.")` (back faces have no key); the
+  printed name is `row["registry_name"]`. A 30-game sweep took about 22 s.
   For the Academy view, `npm --prefix academy/ui ci` and the static build
   take about a minute; a Playwright script must sit inside `academy/ui` to
   resolve `@playwright/test`.
