@@ -45,6 +45,8 @@ Assumptions taken during planning (headless, 2026-11-26). Each is reversible.
 - **Empty Etude grants (resolved in pass 9).** Etude SDK 0.5.0 can
   withhold grants while a worker holds its share. The runner retries
   after yielding an outcome, when Etude releases that match's grant.
+- The evaluation and report extras inherit the SDK minimum from the base
+  dependency. The play runtime keeps its exact SDK pin for reproducibility.
 
 Ideas outside this Task:
 

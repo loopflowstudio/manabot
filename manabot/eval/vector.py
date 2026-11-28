@@ -85,7 +85,7 @@ from managym.recording import GameEnd, RecordedVectorEnv
 class MatchSource(Protocol):
     """Match feed with Etude's `MatchStream` grant semantics."""
 
-    async def take(self, limit: int) -> Sequence[tuple[Match, Sequence[object]]]: ...
+    async def take(self, limit: int, /) -> Sequence[tuple[Match, Sequence[object]]]: ...
 
 
 class LocalMatches:
@@ -498,7 +498,7 @@ async def play_pairings(
     ready_errors: deque[tuple[Match, Exception]] = deque()
     completed_matches: deque[ActiveMatch] = deque()
     current_space: ObservationSpace | None = None
-    source_state: Literal["open", "paused", "exhausted"] = "open"
+    grants_paused = False
     legs_per_match_hint = 4
     # Each live slot gets its share of a decision round. A new slot starts at
     # the current total, so replay, result delivery and admission cost nothing.
@@ -510,7 +510,7 @@ async def play_pairings(
 
     async def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg]:
         """Fill a new vector from the oldest layout, or backfill an existing one."""
-        nonlocal source_state, legs_per_match_hint
+        nonlocal grants_paused, legs_per_match_hint
         layout = vector_layout_key(space) if space is not None else None
         selected: list[PendingLeg] = []
         deferred = 0
@@ -530,17 +530,20 @@ async def play_pairings(
 
         for active_match, queue in held.items():
             select(active_match, queue)
-        while len(selected) < limit and source_state == "open" and not ready_errors:
-            if deferred >= slots:
-                break
+        while (
+            len(selected) < limit
+            and deferred < slots
+            and not grants_paused
+            and not ready_errors
+        ):
             missing = limit - len(selected)
             request_count = min(
                 slots - deferred, math.ceil(missing / legs_per_match_hint)
             )
             batch = await matches.take(request_count)
             if not batch:
-                # Etude may withhold grants while this worker holds its share.
-                source_state = "paused" if held else "exhausted"
+                # Etude can withhold grants until this worker yields a held match.
+                grants_paused = True
                 break
             for match, agents in batch:
                 try:
@@ -643,8 +646,8 @@ async def play_pairings(
 
     try:
         while True:
-            if source_state == "paused" and (completed_matches or ready_errors):
-                source_state = "open"
+            if completed_matches or ready_errors:
+                grants_paused = False
             while completed_matches:
                 done = completed_matches.popleft()
                 try:
@@ -659,9 +662,9 @@ async def play_pairings(
             if vector is None:
                 legs = await take_legs(slots, None)
                 if not legs:
-                    if source_state == "exhausted" and not ready_errors:
-                        break
-                    continue
+                    if ready_errors:
+                        continue
+                    break
 
                 current_space = legs[0].active_match.space
                 vector, state_buffers = open_vector(slots, current_space)
