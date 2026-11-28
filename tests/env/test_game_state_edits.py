@@ -528,6 +528,8 @@ def test_battlefield_edit_constructor_errors() -> None:
         ("lea.gray_ogre", None, "unknown card"),
         ("Gray Oger", None, "unknown card"),
         ("Spirit", None, "unknown card"),
+        ("Avatar Kyoshi", None, "not a front-face card"),
+        ("Ragnarok, Divine Deliverance", None, "not a front-face card"),
         ("Lightning Bolt", None, "cannot enter the battlefield"),
         ("Sozin's Comet", None, "cannot enter the battlefield"),
         ("Pacifism", None, "an Aura requires attached_to"),

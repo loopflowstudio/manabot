@@ -131,10 +131,16 @@ pub(crate) fn validate_edit_card(
     let definition = pack
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
-    let face = &pack
-        .definition(definition)
-        .expect("registered card")
-        .printed;
+    let card = pack.definition(definition).expect("registered card");
+    // Back faces and meld results are never in an off-battlefield zone as a
+    // card's base (`cards/pool.rs`); rules fixtures stay usable in Rust tests.
+    if pack.front_face(definition).is_some() || (card.key.is_empty() && card.scryfall_id.is_some())
+    {
+        return Err(AgentError(format!(
+            "game state edits: {name:?} is not a front-face card"
+        )));
+    }
+    let face = &card.printed;
     if face.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"

@@ -323,6 +323,10 @@ kinds.
 
 5. **Exile selection and eager card validation complete** (`ba5ded4bf4`). 16 focused native tests, 31 Python and Academy tests on the rebuilt debug extension, and the public API check passed.
 
+6. **Front-face validation** (concept review after pass 5). `validate_edit_card`
+   refuses DFC back faces and meld results ("not a front-face card"); 16 native
+   state_edit tests and 33 Python/Academy tests on the rebuilt debug extension passed.
+
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
@@ -356,6 +360,11 @@ digest; an invalid batch raises `managym.AgentError` and changes nothing.
   answered by Jack Heart's Option A. Hidden-zone determinize ordering and
   token discovery stay deferred below; whether to file them is ship-review's
   question.
+- Post-pass-5 (`9624094baa`, `scratch/concept-review.html`): f1 (back faces and
+  meld results passed construction, then failed as missing from the zone) fixed
+  in pass 6 with the review's recommended rule. Q1 (wire shape) answered by
+  Option A. f2/f3 are the two deferred findings below; Q3 (file them?) is
+  ship-review's.
 
 ## Deferred findings
 
