@@ -104,13 +104,12 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `nothing to play`. Use a temporary track directory and retain each run's
   arena output separately.
 - Precision profiling (`experiments/eval_precision_profile.py`) without a
-  GPU: a fresh checkout needs `uv venv --python 3.13`, then `uv sync --extra
+  GPU: a fresh checkout needs `uv venv --python 3.13`, then `uv sync --locked --extra
   evaluation --extra artifacts --extra dev --no-install-package managym` and a
   `managym.pth` holding the checkout path in `.venv/lib/python3.13/site-packages`
   (the in-tree `.so` serves when the Rust is unchanged since it was built).
-  Newer Etude checkouts drop `etude.eval.game.Matches` and fail the import, so
-  install the report's pinned revision from an archive, leaving the Etude
-  checkout alone. Create `.runs/etude-d876a7b1`, extract into it with
+  Use the locked Etude SDK 0.5.0 for current QA. To reproduce the historical
+  L4 run's exact SDK revision, create `.runs/etude-d876a7b1`, extract into it with
   `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
   `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
   `manabot.data fetch` need `doppler run -p manabot -c prd --`. On CPU a

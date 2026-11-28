@@ -779,7 +779,11 @@ def main() -> None:
     )
     capture_cli.add_argument("--heads", type=positive, default=8)
     capture_cli.add_argument(
-        "--deals", type=int, choices=range(1, DEALS + 1), default=DEALS
+        "--deals",
+        type=int,
+        choices=range(1, DEALS + 1),
+        default=DEALS,
+        metavar=f"1-{DEALS}",
     )
     capture_cli.add_argument("--slots", type=positive, default=64)
     replay_cli = commands.add_parser("replay")
