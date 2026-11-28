@@ -644,20 +644,20 @@ previous revision become stale. Opening hands, pending choices, suspended
 decisions and finished games cannot be edited. An empty live batch at a
 supported decision returns its observation and preserves the revision.
 
-`move_to_battlefield` defaults to the card's owner as controller and accepts
-a seat override. It selects from the copies in the zone before the batch and
-skips copies already moved. Hand and graveyard use the first available copy
-in zone order. Library prefers the bottom-most unpinned copy unknown to either
-player, falling back to the bottom-most available copy. Exile prefers a copy
-without an exile link, play grant (such as foretell), or counters. It falls
-back to the first available copy and clears any exile link when it moves that
-copy.
+`move_to_battlefield` uses the card's owner as controller unless you pass
+`controller`. It chooses among copies present before the batch, skipping
+those already moved.
 
-For an Aura, pass the host's observed `Permanent.id` as `attached_to`.
-The constructor raises `managym.AgentError` for an unknown card name,
-including a catalog key or token name, an instant or sorcery, an Aura missing
-`attached_to`, or `attached_to` on a non-Aura. Applying the batch checks that
-the card and host are present and the attachment is legal.
+| Source zone | Copy selected |
+|---|---|
+| Hand or graveyard | First in zone order. |
+| Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
+| Exile | First copy without an exile link, play grant (such as foretell), or counters, falling back to the first copy. Moving a linked copy clears its exile link. |
+
+Pass a permanent card's front-face name. The constructor raises
+`managym.AgentError` for an unknown name, catalog key, token name, back face,
+meld result, instant, or sorcery. An Aura requires its host's observed
+`Permanent.id` as `attached_to`. Other cards reject that argument.
 Each addition gets a fresh `Permanent.id` and timestamp in batch order. To
 edit a new permanent or attach an Aura to it, use its id from the returned
 observation in a second batch.
@@ -685,18 +685,12 @@ the next ordinary check.
 
 During declarations, newly eligible creatures (including ready creatures added
 in the batch) join the remaining prompts. The current declarer must stay
-eligible and retain a legal action. An invalid batch raises `managym.AgentError`
-and preserves the original state and journal. Refusals include the following.
-
-- an unknown token key (including a card key or printed name), unknown source
-  zone, destination or counter kind, invalid seat, or negative damage or
-  counter count
-- a phased-out or unknown permanent, or a second edit to a permanent already
-  moved in the batch
-- no remaining copy of `name` in `player`'s specified source zone
-- an instant or sorcery
-- an Aura without `attached_to`, `attached_to` on a non-Aura, an unknown or
-  phased-out host, or an added Aura whose attachment is illegal after the batch
+eligible and retain a legal action. Constructors also reject unknown token
+keys, zones, destinations or counter kinds, invalid seats, and negative damage
+or counter counts. Applying a batch raises `managym.AgentError` and preserves
+the original state and journal if a source zone runs out of copies, a referenced
+permanent is unknown, phased out or already moved, or an added Aura has an
+illegal attachment.
 
 Snapshot restore applies edits before reseeding, shuffling or determinizing.
 The specified source zone must contain the card in the original snapshot.

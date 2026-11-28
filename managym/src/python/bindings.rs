@@ -19,10 +19,13 @@ use pyo3::{
     buffer::PyBuffer,
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
-    types::{PyDict, PyList, PyModule, PySet, PyString},
+    types::{PyDict, PyList, PyModule, PySet},
 };
 #[cfg(feature = "python")]
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::value::{Error as ValueError, StrDeserializer},
+    Deserialize, Serialize,
+};
 #[cfg(feature = "python")]
 use serde_json::{json, Value};
 
@@ -93,16 +96,7 @@ impl PyGameStateEdit {
 impl PyGameStateEdit {
     /// The constructor call that rebuilds this edit.
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
-        let py_bool = |value: bool| if value { "True" } else { "False" };
-        let py_entry = |controller: Option<usize>, ready, tapped, attached_to: Option<i32>| {
-            let controller = controller.map_or_else(|| "None".into(), |seat| seat.to_string());
-            let attached_to = attached_to.map_or_else(|| "None".into(), |id| id.to_string());
-            format!(
-                "controller={controller}, ready={}, tapped={}, attached_to={attached_to}",
-                py_bool(ready),
-                py_bool(tapped)
-            )
-        };
+        let literal = |value: &dyn ToPyObject| value.to_object(py).into_bound(py).repr();
         Ok(match &self.0 {
             GameStateEdit::MovePermanent { permanent, to } => {
                 // The journal spelling of the destination is the keyword value.
@@ -115,7 +109,7 @@ impl PyGameStateEdit {
             GameStateEdit::SetTapped { permanent, tapped } => {
                 format!(
                     "GameStateEdit.set_tapped({permanent}, {})",
-                    py_bool(*tapped)
+                    literal(tapped)?
                 )
             }
             GameStateEdit::SetDamage { permanent, damage } => {
@@ -139,9 +133,9 @@ impl PyGameStateEdit {
                 tapped,
             } => format!(
                 "GameStateEdit.create_token({}, {controller}, ready={}, tapped={})",
-                PyString::new_bound(py, key).repr()?.to_str()?,
-                py_bool(*ready),
-                py_bool(*tapped)
+                literal(key)?,
+                literal(ready)?,
+                literal(tapped)?
             ),
             GameStateEdit::MoveToBattlefield {
                 player,
@@ -152,10 +146,13 @@ impl PyGameStateEdit {
                 tapped,
                 attached_to,
             } => format!(
-                "GameStateEdit.move_to_battlefield({player}, {}, zone='{}', {})",
-                PyString::new_bound(py, name).repr()?.to_str()?,
+                "GameStateEdit.move_to_battlefield({player}, {}, zone='{}', controller={}, ready={}, tapped={}, attached_to={})",
+                literal(name)?,
                 zone.as_str(),
-                py_entry(*controller, *ready, *tapped, *attached_to)
+                literal(controller)?,
+                literal(ready)?,
+                literal(tapped)?,
+                literal(attached_to)?
             ),
         })
     }
@@ -184,12 +181,10 @@ impl PyGameStateEdit {
         tapped: bool,
         attached_to: Option<i32>,
     ) -> PyResult<Self> {
-        let zone = SourceZone::deserialize(serde::de::value::StrDeserializer::<
-            serde::de::value::Error,
-        >::new(zone))
-        .map_err(|err| {
-            map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
-        })?;
+        let zone =
+            SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)).map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
         validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
         Ok(Self(GameStateEdit::MoveToBattlefield {
             player: Self::seat(player, "player")?,
@@ -207,10 +202,8 @@ impl PyGameStateEdit {
     #[staticmethod]
     #[pyo3(signature = (permanent, to="graveyard"))]
     fn move_permanent(permanent: i32, to: &str) -> PyResult<Self> {
-        let to = PermanentDestination::deserialize(serde::de::value::StrDeserializer::<
-            serde::de::value::Error,
-        >::new(to))
-        .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        let to = PermanentDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
         Ok(Self(GameStateEdit::MovePermanent { permanent, to }))
     }
 

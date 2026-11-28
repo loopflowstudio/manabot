@@ -275,19 +275,26 @@ def check_vector_restore(
         return vector.game_inputs(0)
 
 
-def test_edited_priority_branch_loads_in_a_recorded_vector(
-    blocking_game: managym.Env,
-) -> None:
-    env = blocking_game
+@pytest.fixture
+def priority_game() -> managym.Env:
+    env = managym.Env(seed=42, decision_memory=True, decision_memory_include_own=True)
+    env.reset(setup())
     for _ in range(16):
         obs = chooser(env)
-        if obs.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY:
-            break
-        env.step(
-            next(i for i, a in enumerate(obs.action_space.actions) if not a.declared)
-        )
-    else:
-        pytest.fail("combat did not reach a priority decision")
+        if (
+            obs.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY
+            and any(p.characteristics.card_types.is_land for p in obs.agent_permanents)
+        ):
+            return env
+        env.step(play_default(obs))
+    pytest.fail("seeded game did not reach priority with a land")
+
+
+def test_edited_priority_branch_loads_in_a_recorded_vector(
+    priority_game: managym.Env,
+) -> None:
+    env = priority_game
+    obs = chooser(env)
     root = env.snapshot()
     land = next(p for p in obs.agent_permanents if p.characteristics.card_types.is_land)
     edits = [managym.GameStateEdit.move_permanent(land.id)]
@@ -319,8 +326,8 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
             obs.action_space.action_space_type
             == managym.ActionSpaceEnum.DECLARE_ATTACKER
         ):
-            hand = {
-                card.characteristics.name: card
+            hand_names = {
+                card.characteristics.name
                 for card in obs.agent_cards
                 if card.zone == managym.ZoneEnum.HAND
             }
@@ -332,7 +339,7 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
                 ),
                 None,
             )
-            if host is not None and {"Gray Ogre", "Pacifism"} <= hand.keys():
+            if host is not None and {"Gray Ogre", "Pacifism"} <= hand_names:
                 break
             env.step(
                 next(
@@ -472,21 +479,12 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     ],
 )
 def test_move_to_battlefield_from_public_zone(
-    blocking_game: managym.Env,
+    priority_game: managym.Env,
     zone: Literal["graveyard", "exile"],
     zone_id: managym.ZoneEnum,
 ) -> None:
-    env = blocking_game
-    for _ in range(16):
-        obs = chooser(env)
-        if obs.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY:
-            break
-        env.step(
-            next(i for i, a in enumerate(obs.action_space.actions) if not a.declared)
-        )
-    else:
-        pytest.fail("combat did not reach a priority decision")
-
+    env = priority_game
+    obs = chooser(env)
     land = next(p for p in obs.agent_permanents if p.characteristics.card_types.is_land)
     edit = managym.GameStateEdit
     seat = obs.agent.player_index

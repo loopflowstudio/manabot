@@ -132,21 +132,17 @@ pub(crate) fn validate_edit_card(
         .definition_id(name)
         .ok_or_else(|| AgentError(format!("game state edits: unknown card {name:?}")))?;
     let card = pack.definition(definition).expect("registered card");
-    // Back faces and meld results are never in an off-battlefield zone as a
-    // card's base (`cards/pool.rs`); rules fixtures stay usable in Rust tests.
-    if pack.front_face(definition).is_some() || (card.key.is_empty() && card.scryfall_id.is_some())
-    {
+    if pack.front_face(definition).is_some() || card.is_meld_result() {
         return Err(AgentError(format!(
             "game state edits: {name:?} is not a front-face card"
         )));
     }
-    let face = &card.printed;
-    if face.types.is_instant_or_sorcery() {
+    if card.types.is_instant_or_sorcery() {
         return Err(AgentError(format!(
             "game state edits: {name:?} cannot enter the battlefield"
         )));
     }
-    match (face.has_subtype("Aura"), attached_to.is_some()) {
+    match (card.has_subtype("Aura"), attached_to.is_some()) {
         (true, false) => Err(AgentError(
             "game state edits: an Aura requires attached_to".into(),
         )),
@@ -344,11 +340,7 @@ impl Game {
                 let token = self
                     .prepare_token(key, controller)
                     .expect("validated token key");
-                let entry = ZoneEntry {
-                    tapped,
-                    ..Default::default()
-                };
-                self.quiet_enter(token, controller, ready, entry);
+                self.quiet_enter(token, controller, ready, tapped, None);
             }
             GameStateEdit::MoveToBattlefield {
                 player,
@@ -376,39 +368,10 @@ impl Game {
                     .map(|id| original.edit_permanent(id))
                     .transpose()?
                     .map(|id| original.permanent_object(id).expect("validated host"));
-                let entry = ZoneEntry {
-                    tapped,
-                    attached_to: host,
-                    inspected_library_departure: true,
-                    ..Default::default()
-                };
-                self.quiet_move_to_battlefield(object, controller, ready, entry);
+                self.quiet_enter(object, controller, ready, tapped, host);
             }
         }
         Ok(())
-    }
-
-    fn quiet_move_to_battlefield(
-        &mut self,
-        object: ObjectId,
-        controller: PlayerId,
-        ready: bool,
-        entry: ZoneEntry,
-    ) {
-        let card_id = self.state[object].id;
-        let from = self
-            .state
-            .zones
-            .zone_of(object)
-            .expect("selected source card");
-        self.forget_zone_departure(object, Some(from), ZoneType::Battlefield, &entry);
-        if from == ZoneType::Exile {
-            self.state
-                .exile_links
-                .retain(|link| link.exiled_object != object);
-        }
-        policy_history::expire_links(self, card_id, None);
-        self.quiet_enter(object, controller, ready, entry);
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {
@@ -439,8 +402,6 @@ impl Game {
     ) -> Option<ObjectId> {
         let zone_type = ZoneType::from(zone);
         let objects = self.state.zones.zone_objects(zone_type, player);
-        let known = &self.state.players[player.0].known_library;
-        let pins = &self.state.library_order_pins[player.0];
         let mut fallback = None;
         for (index, &object) in objects.iter().enumerate() {
             let card = &self.state[object];
@@ -450,11 +411,11 @@ impl Game {
             {
                 continue;
             }
-            fallback.get_or_insert(object);
             let preferred = match zone {
                 SourceZone::Library => {
+                    let known = &self.state.players[player.0].known_library;
                     let position = objects.len() - 1 - index;
-                    !pins.contains(&object)
+                    !self.state.library_order_pins[player.0].contains(&object)
                         && !known.public.contains_key(&position)
                         && !known.own.contains_key(&position)
                         && !(position == 0 && self.looks_at_library_top(player))
@@ -473,6 +434,7 @@ impl Game {
             if preferred {
                 return Some(object);
             }
+            fallback.get_or_insert(object);
         }
         fallback
     }
@@ -482,9 +444,26 @@ impl Game {
         object: ObjectId,
         controller: PlayerId,
         ready: bool,
-        mut entry: ZoneEntry,
+        tapped: bool,
+        attached_to: Option<ObjectId>,
     ) {
         let from = self.state.zones.zone_of(object);
+        let mut entry = ZoneEntry {
+            tapped,
+            attached_to,
+            inspected_library_departure: from == Some(ZoneType::Library),
+            ..Default::default()
+        };
+        // A newly prepared token has no departing appearance.
+        if let Some(zone) = from {
+            self.forget_zone_departure(object, from, ZoneType::Battlefield, &entry);
+            if zone == ZoneType::Exile {
+                self.state
+                    .exile_links
+                    .retain(|link| link.exiled_object != object);
+            }
+            policy_history::expire_links(self, self.state[object].id, None);
+        }
         let face = self.state.entry_object(object).retained_base().1;
         if let Some(loyalty) = face
             .loyalty
