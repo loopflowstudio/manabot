@@ -16,9 +16,11 @@ refreshed:
 ```python
 edits = [
     managym.GameStateEdit.create_token("token.spirit", obs.agent.player_index),
-    managym.GameStateEdit.add_to_battlefield(hand_card.id),                    # observed Card.id
-    managym.GameStateEdit.add_from_library(1, "Gray Ogre", ready=False),
-    managym.GameStateEdit.add_to_battlefield(pacifism.id, attached_to=ogre.id),
+    managym.GameStateEdit.move_to_battlefield(obs.agent.player_index, "Gray Ogre", zone="hand"),
+    managym.GameStateEdit.move_to_battlefield(1, "Gray Ogre", zone="library", ready=False),
+    managym.GameStateEdit.move_to_battlefield(
+        obs.agent.player_index, "Pacifism", zone="hand", attached_to=ogre.id
+    ),
 ]
 obs = probe.edit_game_state(edits)
 branch = game.snapshot().restore(managym.RestoreOptions.exact(game_state_edits=edits))
@@ -29,60 +31,88 @@ The new permanents appear in the returned observation with fresh
 DeclareAttacker joins the remaining prompts, and the batch journals as one
 `game_state_edits` intervention that cold replay reapplies.
 
-## API (choices made for review)
+## API (decided in ship-review, 2026-11-28)
+
+Jack Heart selected Option A in `ship-review` (see `scratch/ship-review-notes.md`):
+two new constructors total (`create_token` + `move_to_battlefield`), replacing
+both `add_to_battlefield(card)` and `add_from_library(player, name)`.
 
 ```python
 GameStateEdit.create_token(
     key: str, controller: int, *, ready: bool = True, tapped: bool = False
 ) -> GameStateEdit
-GameStateEdit.add_to_battlefield(      # a card by its Card.id: hand, graveyard,
-    card: int, *, controller: int | None = None, ready: bool = True,   # exile, or an
-    tapped: bool = False, attached_to: int | None = None,              # inspected library top
-) -> GameStateEdit
-GameStateEdit.add_from_library(        # one copy of a deck-entry name from `player`'s library
-    player: int, name: str, *, controller: int | None = None, ready: bool = True,
-    tapped: bool = False, attached_to: int | None = None,
+GameStateEdit.move_to_battlefield(
+    player: int,
+    name: str,
+    zone: Literal["library", "hand", "graveyard", "exile"] = "library",
+    *,
+    controller: int | None = None,
+    ready: bool = True,
+    tapped: bool = False,
+    attached_to: int | None = None,
 ) -> GameStateEdit
 ```
 
 Rust (`managym/src/flow/state_edit.rs`), flat like the existing variants
-(`tag = "kind"`, snake_case, `deny_unknown_fields`); the wire keys are
-permanent replay surface once shipped:
+(`tag = "kind"`, snake_case, `deny_unknown_fields`); mirrors
+`PermanentDestination` with a `SourceZone` enum (`Library`, `Hand`,
+`Graveyard`, `Exile`):
 
 ```rust
-CreateToken { key: String, controller: usize, ready: bool, tapped: bool }
-AddToBattlefield { card: i32, controller: Option<usize>, ready: bool,
-                   tapped: bool, attached_to: Option<i32> }
-AddFromLibrary { player: usize, name: String, controller: Option<usize>,
-                 ready: bool, tapped: bool, attached_to: Option<i32> }
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceZone {
+    Library,
+    Hand,
+    Graveyard,
+    Exile,
+}
+
+CreateToken {
+    key: String,
+    controller: usize,
+    ready: bool,
+    tapped: bool,
+}
+MoveToBattlefield {
+    player: usize,
+    name: String,
+    zone: SourceZone,
+    controller: Option<usize>,
+    ready: bool,
+    tapped: bool,
+    attached_to: Option<i32>,
+}
 ```
 
 `GameStateEdit` stops being `Copy` (it already sits behind
 `Arc<[GameStateEdit]>`); the `for &edit in edits` loops iterate by reference.
 
-Choices and what was passed over (concept review, adopted headless, open to
-reversal before the PR lands):
+Choices:
 
-- **Three monomorphic constructors.** `add_to_battlefield(card)` takes the
-  observed `Object.id` (`agent/observation.rs:2074`), which names the
-  physical card across zones (the id `policy_history::expire_links` takes)
-  and covers an inspected library top (`observation.rs:1667`).
-  `add_from_library(player, name)` names the zone, mirrors
-  `set_life(player, ...)`, and uses the name because "a deck entry names the
-  one eligible card of that name" (CLAUDE.md). Passed over: one overloaded
-  `add_to_battlefield(int | str, owner=)` with a nested
-  `CardSource::{Observed, Library}` (hides the library zone, puts a
-  viewer-relative "observed" tag in a viewer-independent journal), and one
-  `(owner, zone, name)` selector (cannot tell same-named graveyard/exile
-  copies apart).
+- **Two constructors (`create_token` + `move_to_battlefield`), mirroring
+  `move_permanent(permanent, to=...)`.** `move_to_battlefield(player, name,
+  zone="library", ...)` makes deck-card conservation explicit and handles all
+  four off-battlefield source zones (`"library"`, `"hand"`, `"graveyard"`,
+  `"exile"`) in one flat JSON variant (`move_to_battlefield`).
+- **Deterministic copy selection per zone** (always skipping copies already
+  consumed earlier in the batch, matching `retained_base().0 == definition`):
+  - `"library"`: bottom-most copy that is neither pinned nor covered by
+    `known_library.public`/`own` nor visible via `looks_at_library_top` at
+    position 0, falling back to the bottom-most copy.
+  - `"exile"`: prefer a copy not referenced by `state.exile_links`
+    (`!exile_links.iter().any(|l| l.exiled_object == object)`), falling back
+    to any unconsumed copy (and pruning `exile_links` when moving a linked copy).
+  - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
+  - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`.
 - **Tokens by key**, never printed name (four tokens share "Spirit"). One per
   edit; no `count`.
 - **Auras take `attached_to`** (an observed `Permanent.id`), checked after
   the batch by the real state-based rule; refusing Auras would make "what if
   this creature were Pacified?" unaskable.
 - **A batch that strands an added Aura is refused**, including
-  `[add(pacifism, attached_to=ogre), move_permanent(ogre)]`. Passed over:
-  checking at installation and letting the next SBA drop it.
+  `[move_to_battlefield(0, "Pacifism", zone="hand", attached_to=ogre.id), move_permanent(ogre.id)]`.
+  Error message names the Aura card (e.g. `added Aura "Pacifism" has an illegal attachment`).
 - **A permanent added in a batch cannot be edited later in the same batch**
   (its id is unknown to the caller); use a second batch.
 
@@ -133,17 +163,16 @@ checking that its target is still available. Check Aura legality on the
 edited board after the batch. Refusals leave state and journal untouched:
 
 - unknown token key (a card key or a printed name included; checked before
-  `prepare_token`, which `debug_assert!`s); invalid seat
-- unknown card id; a card on the battlefield, stack, command zone or
-  sideboard; a non-card object (spell copy, prepared inset copy); the same
-  card named twice
-- no copy of `name` left in `player`'s library, counting earlier claims
+  `prepare_token`, which `debug_assert!`s); invalid seat or invalid `zone`
+- no copy of `name` left in `player`'s `zone`, counting earlier claims in the
+  same batch
 - instant or sorcery; Aura without `attached_to`; `attached_to` on a
   non-Aura or an unknown/phased-out host; after the batch, an illegal
   attachment
 
 The Python constructors reject what they can see without a game (unknown
-token key, seat outside 0/1), as `set_counters` rejects an unknown counter.
+token key, invalid `zone`, seat outside 0/1), as `set_counters` rejects an
+unknown counter and `move_permanent` rejects an unknown `to`.
 
 **Reshape `commit_zone_move` (`flow/zones.rs:883`) first**, no behavior
 change to real moves:
@@ -161,14 +190,18 @@ change to real moves:
 (it resets history on purpose) but builds its permanent through the shared
 installation instead of its own copy (`scenario.rs:183–199`).
 
-**Quiet card entry:** `add_from_library` takes the bottom-most copy that is
-neither pinned nor covered by `known_library.public`/`own`, falling back to
-the bottom-most copy, so scry and `move_permanent(..., "library_bottom")`
-facts survive. Then the departure-knowledge function (a library departure
-calls `known_library.remove_position`, `state/knowledge.rs:39`; a hand
-departure `forget_hand_card`), `policy_history::expire_links(game,
-object.id, None)` (`agent/policy_history.rs:126`), `mint_appearance(...,
-Battlefield, false)`, and the shared installation.
+**Quiet card entry:** `move_to_battlefield(player, name, zone=...)` resolves an
+unconsumed copy of `name` in `player`'s `zone`: for `"library"`, the bottom-most
+copy that is neither pinned nor covered by `known_library.public`/`own` nor
+visible via `looks_at_library_top` at position 0, falling back to the
+bottom-most copy, so scry and `move_permanent(..., "library_bottom")` facts
+survive; for `"exile"`, preferring a copy with no `exile_link`; for `"hand"`
+and `"graveyard"`, the first unconsumed copy in zone order. Then the
+departure-knowledge function (a library departure calls
+`known_library.remove_position`, `state/knowledge.rs:39`; a hand departure
+`forget_hand_card`), `policy_history::expire_links(game, object.id, None)`
+(`agent/policy_history.rs:126`), `mint_appearance(..., Battlefield, false)`,
+and the shared installation.
 
 **Quiet token:** `prepare_token(key, controller)`, `mint_appearance`, and
 shared installation. All quiet zone changes use `capture_object_move`, which
@@ -206,9 +239,10 @@ uv run python scripts/public_api.py check
 ```
 
 One Python scenario carries the whole path: at a DeclareAttacker decision,
-a batch creates a `token.spirit`, adds a creature from the hand
-(`add_to_battlefield`) and one from the opponent's library with `ready=False`
-(`add_from_library`); the returned observation shows
+a batch creates a `token.spirit`, moves a creature from the hand
+(`move_to_battlefield(..., zone="hand")`) and one from the opponent's library
+with `ready=False` (`move_to_battlefield(..., zone="library", ready=False)`);
+the returned observation shows
 all three with the requested tap and readiness, the hand and library counts
 drop by one each, the spirit is offered as an attacker and the unready
 creature is not; `snapshot().to_replay_json()` round-trips through
@@ -228,29 +262,32 @@ Rust, `flow/state_edit/tests.rs` and `agent/env/state_edit_tests.rs`, debug:
   summoning sickness
 - hand source lowers a `known_hand` minimum; library source keeps a known
   top fact true and skips a pinned known bottom copy for an unknown one;
-  graveyard and exile sources work
+  graveyard and exile sources work (exile prefers unlinked copies and clears
+  `exile_links` when moving a linked copy); moving two copies of the same name
+  in one batch works and requesting more copies than exist fails atomically
 - history rows that linked the departed card lose their live link
 - Liliana enters with printed loyalty and survives the next state-based
   check; Pacifism with `attached_to` stays attached and stops the attack;
-  Pacifism without it, Pacifism whose host a later edit moves, an instant, a
-  battlefield card and a doubled card id are refused at Priority and at a
-  declaration and leave the state digest unchanged
+  Pacifism without it, Pacifism whose host a later edit moves, an instant, and
+  an exhausted zone copy count are refused at Priority and at a declaration
+  and leave the state digest unchanged
 - cold replay of a journal containing both kinds reproduces the digest
 
 Python, `tests/env/test_game_state_edits.py`: the acceptance scenario,
-error cases through `managym.AgentError`, pydantic `GameStateEdits` accepts
-the three new kinds and still rejects untyped payloads.
+error cases through `managym.AgentError` (including invalid `zone` at
+construction), pydantic `GameStateEdits` accepts `create_token` and
+`move_to_battlefield` and still rejects untyped payloads or removed kinds.
 
 ## Affected surfaces
 
 | Surface | Change |
 |---|---|
-| `managym/src/flow/state_edit.rs` (+ `tests.rs`) | three variants, one transaction for both decisions, validation, quiet entry |
+| `managym/src/flow/state_edit.rs` (+ `tests.rs`) | `SourceZone`, `CreateToken` and `MoveToBattlefield` variants, one transaction for both decisions, validation, quiet entry |
 | `managym/src/flow/zones.rs`, `scenario.rs`, `sba.rs`, `card_capture.rs` | two extracted functions; scenario uses the shared installation; `aura_attachment_illegal` visible to `state_edit` |
-| `managym/src/python/bindings.rs` | three constructors, `repr`, native token validation |
-| `managym/__init__.pyi`, `tests/public_api.json` | additive; `uv run python scripts/public_api.py record` |
-| `managym/recording.py` | `CreateToken`, `AddToBattlefield`, `AddFromLibrary` models in the union |
-| `docs/engine-python.md`, `.lf/qa/engine.md` | constructor table rows, entry-behavior paragraph, refusal list, token keys from `managym.content_pool("world")`, the library-only limit under `determinize` |
+| `managym/src/python/bindings.rs` | `create_token` and `move_to_battlefield` constructors, `repr`, eager token/seat/zone validation |
+| `managym/__init__.pyi`, `tests/public_api.json` | additive relative to `main`; `uv run python scripts/public_api.py record` |
+| `managym/recording.py` | `CreateToken`, `MoveToBattlefield` models in the union |
+| `docs/engine-python.md`, `.lf/qa/engine.md` | constructor table rows, entry-behavior paragraph, refusal list, token keys from `managym.content_pool("world")`, the hidden-zone limit under `determinize` |
 | Academy UI, `trace.py`, `protocol/` | none |
 
 ## Exclusions
@@ -279,23 +316,29 @@ the three new kinds and still rejects untyped payloads.
 1. **Engine complete** (`4e2a85351`). 14 focused debug tests passed.
 2. **Python surface complete** (`fddd9a4d8`). 20 focused Python/Academy tests and `public_api.py check` passed.
 3. **Review fixes complete** (`853464096`). 15 native tests, 21 Python/Academy tests and the public API check passed. Edited replay yields complete card facts, live and retained statistics agree, and rejected batches preserve state and capture.
+4. **Ship-review API consolidation (pending):** Replace `add_to_battlefield(card)` and `add_from_library(player, name)` with `move_to_battlefield(player, name, zone="library", *, controller=None, ready=True, tapped=False, attached_to=None)` across:
+   - `managym/src/flow/state_edit.rs` (+ `tests.rs`) and `managym/src/agent/env/state_edit_tests.rs`: `SourceZone` enum (`Library`, `Hand`, `Graveyard`, `Exile`), single `MoveToBattlefield` variant, delete `AddToBattlefield` / `AddFromLibrary` / `edit_card`, deterministic per-zone lookup (keeping bottom-most unpinned/unknown for `library`, preferring unlinked for `exile`, consistent `"no {name:?} in player {player}'s {zone}"` error), updated `check_added_auras` error message.
+   - `managym/src/python/bindings.rs`: replace `add_to_battlefield` and `add_from_library` with `move_to_battlefield`, eager validation for `player`, `controller`, and `zone` (same pattern as `move_permanent`'s `to`), updated `__repr__`.
+   - `managym/__init__.pyi` and `tests/public_api.json`: replace the two methods with `move_to_battlefield`; re-record `tests/public_api.json` cleanly relative to `main` so `scripts/public_api.py check` passes (still purely additive over `main`).
+   - `managym/recording.py`: replace `AddToBattlefield` + `AddFromLibrary` (and `BattlefieldCardEditFields` if unused) with `MoveToBattlefield` (`kind: Literal["move_to_battlefield"]`, `player`, `name`, `zone: Literal["library", "hand", "graveyard", "exile"]`, `controller`, `ready`, `tapped`, `attached_to`).
+   - `docs/engine-python.md` and `.lf/qa/engine.md`: update constructor table, examples, refusal list, and QA recipe to `create_token` + `move_to_battlefield`.
+   - `tests/env/test_game_state_edits.py` and `tests/academy/test_game_records.py`: update to `move_to_battlefield` across all four zones (`library`, `hand`, `graveyard`, `exile`), including moving two copies of the same name in one batch and refusing when copies are exhausted, invalid `zone` rejection at construction, and exile-link preference/cleanup.
 
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
 ## Docs written
 
-- `docs/engine-python.md` (`### Counterfactual state edits`): updated example,
-  constructor table (`create_token`, `add_to_battlefield`, `add_from_library`),
-  token-key discovery via `managym.content_pool("world")["definitions"]`, entry
-  behavior, refusal list, and the `add_from_library` limit under `determinize`.
+- `docs/engine-python.md` (`### Counterfactual state edits`): needs update in
+  pass 4 to reflect `create_token` + `move_to_battlefield(..., zone=...)`.
 
 ## Done when
 
-A Python caller can add a token, a hand card, a library card and an attached
-Aura to a live decision in one batch, read them in the returned observation,
-keep playing, and replay the branch cold to the same digest; an invalid
-batch raises `managym.AgentError` and changes nothing.
+A Python caller can add a token and move cards from hand, library, graveyard,
+or exile (including an attached Aura) onto the battlefield at a live decision
+in one batch using `create_token` and `move_to_battlefield`, read them in the
+returned observation, keep playing, and replay the branch cold to the same
+digest; an invalid batch raises `managym.AgentError` and changes nothing.
 
 ## Concept reviews — disposition
 
@@ -304,23 +347,24 @@ batch raises `managym.AgentError` and changes nothing.
   links, and the one-pass transaction. Quiet moves use plain
   `capture_object_move` with the existing capture cause and replay keys.
   Token-catalog discovery and the hidden-hand limit are deferred below.
-- Post-fix (`e9d68bb7a5`): no fix-here findings. One open question goes to
-  ship-review: confirm the three flat constructors and their wire keys before
-  they become permanent in `managym-snapshot-v1` (the first entry in
-  `scratch/questions.md`). Its other two items are the deferred findings below.
+- Post-fix (`e9d68bb7a5`): no fix-here findings.
+- Ship-review (`de1aae07bf`, 2026-11-28): Jack Heart chose Option A
+  (`create_token` + `move_to_battlefield(player, name, zone="library", ...)`),
+  sending MTG-505 back to `build` for pass 4.
 
-No passes remain.
+Pass 4 remains.
 
 ## Deferred findings
 
-- **Counterfactual card the opponent holds in a hidden hand.**
-  `RestoreOptions` applies `game_state_edits` before `determinize`
-  (`agent/env/snapshot.rs:167–180`), so `add_from_library` refuses when every
-  remaining copy sits in the opponent's true hand, and the refusal leaks that.
-  Fix needs one of: `add_from_hand(player, name)`, a catalog conjure edit
-  (breaks deck-copy conservation), or edits applied after determinization.
-  Separate Task if counterfactual callers need it; this change documents the
-  limit.
+- **Counterfactual card the opponent holds in an unknown hidden zone under
+  `determinize`.** `RestoreOptions` applies `game_state_edits` before
+  `determinize` (`agent/env/snapshot.rs:167–180`). While `zone="hand"` now
+  allows moving a card from a player's hand when the caller asks for hand,
+  `zone="library"` still refuses when every remaining copy sits in the
+  opponent's true hidden hand (and reveals that fact). Supporting
+  zone-agnostic hidden counterfactuals needs either post-determinize edit
+  ordering or a non-conserving catalog conjure edit. Separate Task if needed;
+  this change documents the limit.
 - **Token discovery.** `content_pool("world")["definitions"]` gives key and
   name only ("Spirit" x4), so `token.spirit` and `token.plain_spirit` cannot
   be told apart without reading Rust. Expose token P/T, colors, keywords and
