@@ -114,10 +114,16 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
 - Decklists are open by default, set on `GameSetup.decklists`. A closed
-  opponent's list is absent from observations, search and possible worlds alike.
+  opponent's list is absent from observations, search and possible worlds alike,
+  and setup allocates each player's main deck and sideboard cards in a seeded
+  order independent of card names so a revealed card's `PublicId` and storage
+  slot do not rank the unseen list. A given seed still deals the same card
+  names open or closed, and open games keep canonical name order.
 - Two states that look the same to a viewer produce byte-identical
   observations, which is what makes replay and the learnability checks
-  meaningful.
+  meaningful. Under closed decklists, a revealed opposing card's id and slot
+  are independent of unseen card names across seeds rather than equal for one
+  fixed seed.
 - The same observation feeds the policy tensor, the LLM text and Academy. A
   mechanic that reaches one reaches all three in the same change
   ([observations and the policy network](observation-and-model.md)).
@@ -1569,14 +1575,15 @@ vector, with no hash map. The store grows only when
 a token or copy is created, and a zone change allocates nothing.
 
 Slots are private to the store, the zone lists and the match-state hash. Cards
-take the first slots in setup order (main decks, then sideboards), followed by
-tokens and copies in creation order, which is the numbering recorded states
-already use. A field recorded as a row number writes its slot, and a field
-recorded as `{"entity", "incarnation"}` writes slot and generation under those
-keys. The match-state hash therefore cannot tell a current id from a stale one
-in the fields that used to hold a bare row; a later hash version writes whole
-ids. Version 17 adds, with whole ids, the object that produced each pooled
-unit of mana and each unit a payment spent.
+take the first slots in setup order (main decks, then sideboards — in card-name
+order when open, and in a per-section seeded order when decklists are closed),
+followed by tokens and copies in creation order, which is the numbering
+recorded states already use. A field recorded as a row number writes its slot,
+and a field recorded as `{"entity", "incarnation"}` writes slot and generation
+under those keys. The match-state hash therefore cannot tell a current id from
+a stale one in the fields that used to hold a bare row; a later hash version
+writes whole ids. Version 17 adds, with whole ids, the object that produced
+each pooled unit of mana and each unit a payment spent.
 Observations, replays and the Python API are unchanged.
 
 ### Zones
