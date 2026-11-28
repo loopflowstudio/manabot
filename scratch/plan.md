@@ -70,6 +70,10 @@ pub(crate) struct HiddenSlotDeal {
   and `apply_hidden_slots`. `shuffle_known_library` adds
   `hidden_manifests(owner, viewer)` to its pool (keep the fast path when
   none, canonical `(retained_base().0, slot)` sort otherwise).
+- When it deals hidden slots, `shuffle_known_library` holds exact library
+  commitments out of the pool. Unreserved pins rejoin the library after the
+  draw and before the remaining positions are filled. A shuffle confined to
+  the library uses the original seed stream.
 
 **For review (reversible, internal rng stream only):**
 - Unified fix of findings 1–5 in this Task (review option 2a) rather than
@@ -115,7 +119,7 @@ the test, each seen failing on the base commit first:
 
 ```
 cd managym && CARGO_BUILD_JOBS=2 cargo nextest run --profile ci --test-threads 2 \
-  -E 'test(foretold) | test(foretell) | test(manifest) | test(hidden_selection) | test(determinize) | test(possible_worlds) | test(sampled)'
+  -E 'test(foretold) | test(foretell) | test(manifest) | test(hidden_selection) | test(determinize) | test(possible_worlds) | test(sampled) | test(known_library)'
 ```
 
 passes in debug with existing tests unedited unless one pinned a seeded deal
@@ -154,25 +158,12 @@ Python belief suite and the versioned policy-search receipt check had
 98 passes and four skips that require the optional MLX backend.
 Engine Budget runs in CI.
 
-2. **Next:** `shuffle_known_library` (`managym/src/flow/knowledge.rs:220`)
-   takes the pinned-library boundary the other two callers use. Concept
-   review at `00d099f2a2` (verified by reading the code): it pools every
-   Library object, so a pinned object outside `library_facts` (a pending
-   face-up battlefield mover, or a known captured binding in Library) can be
-   dealt to a hidden manifest (`replace_manifest_backings` overwrites its
-   printing) or to face-down exile (it leaves Library). The face-down exile
-   half predates this branch; pass 1 added the manifest half. Fix: filter
-   `commitments.pinned_library_objects(self, owner)` out of `pool` before
-   `reserve_library_facts`; after `apply_hidden_slots`, extend `pool` with
-   pinned objects not already in `reserved` and shuffle only if any. No rng
-   change when nothing is pinned. Keep the block inline, matching
-   `search.rs:~201` and `possible_worlds.rs:~628` (review option 2a; a shared
-   helper such as `finish_library_deal` was passed over to keep the diff
-   local). Add a regression beside
-   `sampled_known_library_redeals_a_manifest_the_owner_cannot_see`: stolen
-   manifest plus a pinned library object outside `library_facts`; the pinned
-   object stays in Library with its printing across seeds. See it fail first,
-   then rerun the focused nextest filter above plus `test(known_library)`.
+2. `d4659cf0f` — kept pinned library cards out of known-library hidden-slot deals.
+
+The regression reproduced a pending Gray Ogre taking the stolen manifest's
+Lightning Bolt printing at seed 0 before the fix. The corrected shuffle
+preserves both printings across all 16 fixture seeds. The focused debug
+nextest filter passed all 76 cases.
 
 ## Deferred findings
 
