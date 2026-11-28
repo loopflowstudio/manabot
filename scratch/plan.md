@@ -23,38 +23,13 @@ Jack Heart added MLX in steer `d440244b`: prefer CUDA, then MLX, then MPS,
 then CPU. Measure MLX against the same Apple Silicon MPS and CPU arms while
 the Etude binding and its deployment are evaluated separately.
 
-## Upstream state (checked 2026-11-27)
+## Upstream state (checked 2026-11-28)
 
-- The dependency pin and latest published [etude-sdk on PyPI](https://pypi.org/project/etude-sdk/)
-  are `0.4.7` (verified 2026-11-27). That release has only synchronous
-  `EvalRun.play`. The pass 6 checks used the editable 6db832 checkout at
-  `154b8db`.
-- Etude EXP-77 (`~/src/etude.exp-77-saturate-the-gpu`) committed `play_many`
-  (`2469c00`) and merged `main` at `c5923cf` (clean tree, unreleased). Its
-  `docs/evaluation.md` states the contract: `EvalJob(play=...)` xor
-  `EvalJob(play_many=...)`; synchronous `play` is refused at declaration (so
-  every Manabot `play` callback becomes `async def`); `max_delay_seconds` is
-  gone (not used in our `Agents(...)` declarations; only frozen `EvalCompute`
-  models retain it); game side awaits `Forward(inputs, *, rows=...)` (pass
-  `rows=prepared.batch` for pre-collated inputs); `ForwardError` carries
-  `.checkpoint`, and catching it in `play_many` drops affected slots and yields
-  `(match, error)` while unrelated matches continue; `Matches` lives in
-  `etude.eval.game` with `await matches.take(n)` -> `(match, agents)` pairs;
-  yield `(match, tables | Result | Exception)` as each finishes; an uncaught
-  exception fails every held match; `run.should_stop` stops new grants.
-  Reference examples: `examples/vector_game.py` and `examples/vectorized.py`.
-- Etude `310ac1` (`~/src/etude.310ac1-enable-shared-gpu`, committed at
-  `de0c927`, unreleased) adds shared-GPU eval inference on Apple Silicon with
-  `ETUDE_EVAL_SHARED=0|1`.
-- `manabot` `origin/main` added three Academy/action-folding commits since our
-  base (`080ea64372`, `65dcf2340a`, `b611abb3d7`); none touch eval, batching,
-  or `SlotLoad`. (`57d4ea59b5` GRU bf16 fix is already in our base.)
-- Jack Heart redirected the release dependency in steer `44a4f9bb`
-  (2026-11-27). Build on editable EXP-77 (`c5923cf`) and
-  6db832 (`49b085a`) now, while keeping `pyproject.toml` and `uv.lock`
-  pinned. The merge gate is a published `etude-sdk 0.5.0`. At release, update
-  the dependency bounds and exact play-runtime pin, then run
-  `uv lock --upgrade-package etude-sdk` and check the locked environment.
+- [Etude SDK 0.5.0](https://pypi.org/project/etude-sdk/0.5.0/) is published
+  from `1b2bf4c3`. It provides `MatchStream`, async scalar play and vector
+  play, and shares accelerator inference over a Unix socket on CUDA and
+  Apple Silicon. The zero-copy Gate 1 results used editable Etude 6db832
+  and keep their original revision in the report.
 
 ## What exists
 
@@ -97,7 +72,7 @@ the Etude binding and its deployment are evaluated separately.
   (`AGENTS`, `AGENTS_TF32`, `AGENTS_BF16`) and the tournament precision.
   The float32 compute envelope and the paired seeds stay stable across
   precision comparisons.
-- **Vector runner:** TLA trophies adapt Etude's `Matches` to
+- **Vector runner:** TLA trophies adapt Etude's `MatchStream` to
   `play_pairings`, which passes `rows=prepared.batch` to the awaited forward
   and isolates `ForwardError` to held matches drawing on that checkpoint.
   Each decision round divides its elapsed time among live slots. The game
@@ -130,7 +105,7 @@ and marked for review:
   120.0 like `tla_trophies`. Passed over 4a's extra per-slot wall ceiling: a
   second budget beside the per-active-slot charge, while `max_commands` and
   Etude's `max_hours` already bound a pathological slot.
-- **F4 / Q2 (host overhead) -> deferred**, below; Q2 (live frames) stays open.
+- **F4 / Q2 (host overhead) -> deferred**, below. Live viewer frames stay.
 - **S1, S2, S3 -> deferred** (unchanged).
 
 ## Passes
@@ -147,11 +122,11 @@ see "What exists".
    The MPS compilation probe favored eager execution. See `scratch/qa.html`
    and `experiments/reports/eval_throughput.md`.
 8. Done (`0c9594273`). Precision-specific trophy names and reports, shared vector layout compatibility, error delivery before backfill, and a 120-second throughput game budget. All 42 focused tests and the API check passed with the rebuilt debug extension. The trained `w160l8` CPU smoke replayed all four legs with three slots.
-9. **Release (blocked on `etude-sdk 0.5.0`).** [PyPI](https://pypi.org/project/etude-sdk/)
-   still lists 0.4.7 on 2026-11-27. Once 0.5.0 publishes, update the three
-   `etude-sdk` bounds and the exact play-runtime pin in `pyproject.toml`, then
-   run `uv lock --upgrade-package etude-sdk`, a locked sync and the managed
-   eval tests.
+9. Done (`06a20e086`). Locked the published Etude SDK 0.5.0, adopted
+   `MatchStream`, and fixed premature completion on empty grants while
+   holding a match. Locked sync, focused tests, package boundaries and the
+   public API check passed. Shared MPS smoke replayed eight games per
+   precision, including a bf16 worker limited to one held match.
 
 ## Docs
 
@@ -162,20 +137,16 @@ Managed loading, precision and Apple device selection are documented in
 
 - **Vector host work (review F1).** Native per-slot heuristic policies in
   `SlotLoad.fresh` (L4 fill 9.9–18.6 of 64 rows), replay and retention off the
-  event loop, and the open trace choice: keep live viewer frames (1b, current)
-  or record compact annotations verified at replay (1a, changes stored
-  traces). Host arena + replay is 72–89% of L4 wall, 56–67% on M4 Max
-  zero-copy Gate 1. Trace-preserving first: `RecordedVectorEnv._step`
+  event loop. Live viewer frames stay. Host arena + replay is 72–89% of L4
+  wall and 56–67% on the M4 Max zero-copy Gate 1. `RecordedVectorEnv._step`
   (`managym/recording.py:1853–1886`) builds a second
   `semantic_decision_frames_json` and calls `current_action_summaries()`
   again each round; `finalize_match` runs replay on the event loop with 3×
-  `bind_record`. Needs a Task and the trace decision.
+  `bind_record`. A separate Infrastructure Task tracks this work.
 - **L4 `w160l8` bf16 slower than float32** (forward 24.0 -> 40.5 s). Needs a
   CUDA profile on a rental.
 - **Scalar host overhead (S2)** in `scratch/questions.md`.
-- **Etude (S3):** `etude-sdk 0.5.0` release (merge gate), Apple shared GPU
-  (`310ac1`, `de0c927`), never evicting the only checkpoint in
-  `Forwards._evict`.
+- **Etude (S3):** Never evict the only checkpoint in `Forwards._evict`.
 
 ## Done when
 

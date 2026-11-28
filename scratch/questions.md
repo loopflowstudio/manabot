@@ -42,8 +42,9 @@ Assumptions taken during planning (headless, 2026-11-26). Each is reversible.
 - **Seeded per-slot load (resolved in pass 2, `dd11bd0a3f`).** Added
   optional keyword-only `seed: int | None = None` to `SlotLoad.fresh` in Rust
   and `managym/__init__.pyi` (non-breaking; recorded in `tests/public_api.json`).
-- **Sync `play` removal and `play_many` committed in EXP-77 (`c5923cf`, unreleased).** When `etude-sdk > 0.4.7` ships,
-  every Manabot `play` callback converts to `async def` (or `play_many=`) in pass 5.
+- **Empty Etude grants (resolved in pass 9).** Etude SDK 0.5.0 can
+  withhold grants while a worker holds its share. The runner retries
+  after yielding an outcome, when Etude releases that match's grant.
 
 Ideas outside this Task:
 
