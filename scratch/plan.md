@@ -320,20 +320,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 ## Passes
 
-1. **The leak test and the rewrite** (could prove the plan wrong; rerun —
-   pass 1 produced no native code). Start with review2 #1 (unconditional
-   off-turn publish + test change) and #2 (mid-cast refusal). Metamorphic
-   harness with its negative control; `hypothesized_for`, `may_sample`,
-   `require_sampling_authority`; commitments-from-source, roster rewrite and
-   re-derivation, roster-safe `fill_manifest_slots`; the full scrub helper;
-   typed errors; `KnownDecklist` from the current `visible` only. Whole-state
-   comparison also covers `snapshot().seed` and `semantic_object_candidates`.
-   Shows: two truths, one branch; `flat_mc_scores`/`RolloutPool` run on the
-   branch and refuse on the source; a branch rollout observation has no
-   opponent decklist; an opponent-acting root and a terminal root both
-   branch. Off-turn root asserts revision + 1 and stale source Command.
-   Scrub includes `heuristics[opponent]`; open games use the same path.
-   Any unexpected hidden-truth carrier grows the scrub here.
+1. **Native rewrite and leak test** — `3ee8061a70` implemented viewer-scoped sampling, roster replacement and scrubbing, and whole-state equivalence at viewer, opponent and terminal roots.
 2. **The monotone ledger.** `SeenLedger` (COW `Arc`), per-zone-deduplicated
    `visible`, fold at reveal sites and Learn, digest/interchangeable
    exclusions. Legal-play tests: seen then shuffled stays; hand reveal then
@@ -351,16 +338,6 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
    `tests/env/test_hypothesize_decklist.py` (decision memory on/off, token and
    unknown-name rejection), `docs/engine.md`, wheel rebuild, debug
    `cargo nextest`, `cargo fmt --all`, Engine Budget.
-
-## State after pass 1 (`df4a23f43b`)
-
-No native hypothesis code exists yet; pass 1 delivered only the user docs
-(`472d36d6d2`) and the test `off_turn_determinize_revises_changed_opponent_offers`
-(`managym/tests/search_tests.rs:271`, debug-green). Pass 1 stopped because one
-counter, `Game.decision_epoch`, stamps both `DecisionFrame.revision` and a
-non-acting viewer's `ObservationIdentity.revision`, and
-`refresh_sampled_decision` (`flow/search.rs:286-295`) bumps it only
-`if !unchanged` against the source's private opponent offers.
 
 ## Concept review 2 (2026-11-28 15:28) — folded in
 
@@ -414,9 +391,21 @@ commitments from visible state only, mid-cast refusal) and "Closed-decklist
 hypotheses" (mid-cast boundary, revision rule, heuristic scrub, open games
 scrub the same way).
 
-## Deferred findings
+## Findings for the remaining passes
 
-None yet.
+- `managym/src/known_decklist.rs` currently reads visible counts and records Learn
+  sideboard copies. Extend its existing COW ledger with the main-deck maxima and
+  wire the reveal and forgetting sites. Audit the existing sampling pins as a
+  source of name evidence before folding them: evaluated discard replacements
+  are among those pins. A sampling constraint can exist before a name becomes
+  visible to this viewer.
+- Pass 3 also needs to cover hidden exile and manifests when a named search
+  exposes the whole hand and library. The current `inspects_library` shortcut
+  skips dealing all of the opponent's hidden zones, including foretold slots.
+  A library-only search must still place public hand minima as well.
+- The control that sorts by old printing needs two proposed unseen printings.
+  Its first run used only Island, so both assignments produced one deal even
+  when the slot order depended on the real deck.
 
 ## Done when
 

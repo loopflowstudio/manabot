@@ -37,3 +37,5 @@ Made without anyone to ask; each is reversible.
 - **Open-game hypotheses run the full scrub** (review2 #4).
 - **`KnownDecklist.source_observation` stays opaque in Python** (review2 #5;
   alternative: typed `revision` property, addable later).
+- **Rust deck counts use `usize`**, matching `Deck` and roster lengths.
+  Python still receives ordinary integers.

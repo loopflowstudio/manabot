@@ -1,0 +1,14 @@
+at: 3ee8061a7011dae729dfc824374817761b7f070e
+first:
+  - path: docs/engine.md
+    why: Search from a viewer's known opponent deck facts
+  - path: managym/src/known_decklist.rs
+    why: Viewer-bound deck knowledge and the physical roster rewrite
+  - path: managym/src/flow/search.rs
+    why: Sampling authority and decision invalidation after a redraw
+  - path: managym/src/agent/env.rs
+    why: Fork the environment and clear private opponent memory
+  - path: managym/src/flow/selection_sampling.rs
+    why: Roster membership follows printings through manifest exchanges
+  - path: managym/tests/rules/hypothesize_decklist.rs
+    why: Two hidden truths yield the same whole branch
