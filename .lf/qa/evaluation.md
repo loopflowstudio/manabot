@@ -67,7 +67,9 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
   `games[].actions`, `digests` and `end` keyed by
   `context.evaluation.(deal_seed, leg)`; float32 arms must be identical,
-  bf16 may differ. The CLI's Match differs from a managed one, so player
+  bf16 may differ. Receipts from before an engine merge can differ in every
+  `digests` while `actions` stay identical (the state hash moved); compare
+  `actions` and the first differing digest index before calling it a regression. The CLI's Match differs from a managed one, so player
   seeds (and games) differ between the CLI and a managed run of a deal.
 - Managed `play_many` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
