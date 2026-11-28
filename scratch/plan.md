@@ -344,6 +344,30 @@ kinds.
 
 7. **Hidden-zone edits and token catalog discovery complete** (`6d8b700052`). 18 native tests, 35 Python and Academy tests on the rebuilt debug extension, and the additive public API check passed.
 
+8. **Batch-order hand refill (next).** Concept review after pass 7 (f1):
+   `apply_game_state_edit` runs `replace_hand_card(player)` inside the edit
+   loop, so a later edit can no longer find a pre-batch library card the refill
+   drew (reproduced: seed 1, player 1 with one "Aang, at the Crossroads" in hand
+   and one "Arcane Amphisbaena" in library, batch
+   `[move_to_battlefield(1, "Aang, at the Crossroads", "hand_or_library"), move_to_battlefield(1, "Arcane Amphisbaena", "hand_or_library")]`
+   raises `no "Arcane Amphisbaena" in player 1's hand or library`; success is
+   RNG-dependent), and with an empty pre-batch library the fallback pulls a card
+   just placed by `move_permanent(..., "library_bottom")` back into hand.
+   Fix (adopted for review, option 1a): in `flow/state_edit.rs` queue each seat
+   that took from hand under `HandOrLibrary` during the loop, then call
+   `edited.replace_hand_card(self, player)` after all edits; restrict both
+   candidate and fallback cards to pre-batch library objects
+   (`original.state.zones.zone_of(obj) == Some(ZoneType::Library)`). Single-edit
+   batches keep identical RNG draws and digests. Tests (Rust debug + Python):
+   the two-edit repro (also with the second edit `zone="library"`, and the
+   1-card-hand + 1-card-library case), and `move_permanent(..., "library_bottom")`
+   + `hand_or_library` from an empty pre-batch library in both orders. Update the
+   `docs/engine-python.md` sentence on hand replacement to say it happens after
+   the batch, from cards in the library before the batch. Passed over: letting
+   `edit_source_card` search the refilled hand (still fails for
+   `zone="library"`); refusing several `hand_or_library` edits per batch (adds a
+   precondition).
+
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
@@ -382,6 +406,11 @@ replay the branch cold to the same digest; an invalid batch raises
   random library replacement when taking from hand) and `f2` (Python token
   catalog discovery), and **Drop** for `f3` (Academy History rail truncation).
   Sending MTG-505 back to `build` for pass 7.
+- Post-pass-7 (`f7d0fb502f`, `scratch/concept-review.html`): f1 (mid-batch
+  hand refill breaks the pre-batch copy rule) becomes pass 8 with option 1a
+  adopted for review. Question 2 (freeze the replay wire schema:
+  `create_token`, `move_to_battlefield`, `SourceZone` spellings including
+  `"hand_or_library"`, and `token_definitions()`) is for `ship-review`.
 
 ## Deferred findings
 
