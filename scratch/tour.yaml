@@ -1,0 +1,15 @@
+at: 8669fff7e34fb547a794827ad04a1f9da4f06a02
+first:
+  - path: docs/engine.md
+    why: Explains the deal and which facts it preserves
+  - path: managym/src/flow/selection_sampling.rs
+    why: Draws and applies ordered hidden slot assignments
+  - path: managym/src/flow/search.rs
+    why: Deals the unknown hand and library from the remainder
+  - path: managym/src/possible_worlds.rs
+    why: Materializes hidden slots for a fixed hand
+  - path: managym/src/flow/knowledge.rs
+    why: Includes hidden manifests in known library shuffles
+  - path: managym/src/flow/resolution_tests.rs
+    why: Compares seeded frequencies with exhaustive labeled deals
+hide: []
