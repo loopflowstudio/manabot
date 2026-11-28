@@ -209,7 +209,7 @@ class MoveToBattlefield(StateEditFields):
     kind: Literal["move_to_battlefield"]
     player: int = Field(ge=0, le=1)
     name: str
-    zone: Literal["library", "hand", "graveyard", "exile"]
+    zone: Literal["library", "hand", "graveyard", "exile", "hand_or_library"]
     controller: int | None = Field(default=None, ge=0, le=1)
     ready: bool
     tapped: bool

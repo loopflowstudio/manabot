@@ -592,10 +592,12 @@ of `GameStateEdit` values to compare choices on a different board. Address an
 existing permanent by its observed `Permanent.id` (`permanent.characteristics.name`
 gives its effective name) and an off-battlefield card by the seat whose zone
 contains it, its deck-entry name, and its source zone. Use native seat indices
-(`obs.agent.player_index` or `obs.opponent.player_index`). Tokens take a catalog
-`"token.*"` key from `managym.content_pool("world")["definitions"]`; back faces
-have no key, so filter with `(row["key"] or "").startswith("token.")` and read
-the printed name from `row["registry_name"]`.
+(`obs.agent.player_index` or `obs.opponent.player_index`). Use
+`managym.token_definitions()` to find the catalog key for `create_token`. Each
+entry includes `key`, `name`, `power`, `toughness`, `colors` (mana symbols such
+as `"W"`), `types`, `supertypes`, `subtypes`, `keywords`, and `text_box`.
+For example, the Spirit keyed `"token.spirit"` has a blocking restriction in
+its rules text, while `"token.plain_spirit"` has an empty text box.
 
 ```python
 import managym
@@ -631,7 +633,7 @@ assert managym.GameSnapshot.from_replay_json(replay).state_digest == branch.stat
 | Constructor | Effect |
 |---|---|
 | `create_token(key, controller, *, ready=True, tapped=False)` | Creates one token per edit under `controller`, using its catalog key (for example `"token.spirit"`). |
-| `move_to_battlefield(player, name, zone="library", *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s `"library"`, `"hand"`, `"graveyard"`, or `"exile"`. |
+| `move_to_battlefield(player, name, zone="library", *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s `"library"`, `"hand"`, `"graveyard"`, `"exile"`, or `"hand_or_library"`. |
 | `move_permanent(permanent, to="graveyard")` | Moves a card to its owner's `"graveyard"`, `"exile"`, or `"library_bottom"`. A melded permanent moves both cards. Tokens cease to exist. Cards exiled until the permanent leaves stay in exile. A bottom placement stays pinned through `shuffle_libraries`. |
 | `set_tapped(permanent, tapped)` | Sets tap state directly, bypassing stun counters and tap or untap triggers. |
 | `set_damage(permanent, damage)` | Sets nonnegative marked damage. Zero also clears the deathtouch mark. `dealt_damage_this_turn` keeps its value. |
@@ -653,7 +655,13 @@ those already moved.
 |---|---|
 | Hand or graveyard | First in zone order. |
 | Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
+| `"hand_or_library"` | Uses the library selection first. If there is no copy in the library, takes the first copy in hand and quietly moves a random library card into that hand. |
 | Exile | First copy without an exile link, play grant (such as foretell), or counters, falling back to the first copy. Moving a linked copy clears its exile link. |
+
+The hand replacement samples uniformly among unpinned library cards unknown
+to both players when available. Otherwise it samples from the whole library.
+With an empty library, the hand shrinks by one. The replacement uses the game
+RNG for replay and is recorded as a quiet library selection.
 
 Pass a permanent card's front-face name. The constructor raises
 `managym.AgentError` for an unknown name, catalog key, token name, back face,
@@ -694,9 +702,10 @@ permanent is unknown, phased out or already moved, or an added Aura has an
 illegal attachment.
 
 Snapshot restore applies edits before reseeding, shuffling or determinizing.
-The specified source zone must contain the card in the original snapshot.
-For example, `zone="library"` raises `managym.AgentError` if every remaining
-copy is in the opponent's hidden hand in that snapshot.
+Use `zone="hand_or_library"` with `RestoreOptions.determinize` when the
+named card may be in the opponent's hidden hand or library in the original
+snapshot. Taking it from hand preserves the hand size whenever the library
+has a card to replace it.
 `SlotLoad.snapshot` accepts the same options for a vector slot. A non-empty
 batch excludes `forced_first_action` because the action indices can
 change. For recorded counterfactuals, export via `snapshot().to_replay_json()`

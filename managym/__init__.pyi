@@ -147,6 +147,21 @@ class ContentPool(TypedDict):
 def content_pool(name: str) -> ContentPool:
     """The world pool (``"world"``, the only pool): every catalog card and its support."""
 
+class TokenDefinition(TypedDict):
+    key: str
+    name: str
+    power: int | None
+    toughness: int | None
+    colors: list[str]
+    types: list[str]
+    supertypes: list[str]
+    subtypes: list[str]
+    keywords: list[str]
+    text_box: str
+
+def token_definitions() -> list[TokenDefinition]:
+    """Catalog token keys and their printed characteristics. Colors use W/U/B/R/G."""
+
 class WorldIdentity(TypedDict):
     card_digest: str
 
@@ -237,7 +252,7 @@ class GameStateEdit:
     def move_to_battlefield(
         player: int,
         name: str,
-        zone: Literal["library", "hand", "graveyard", "exile"] = "library",
+        zone: Literal["library", "hand", "graveyard", "exile", "hand_or_library"] = "library",
         *,
         controller: int | None = None,
         ready: bool = True,

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use super::{GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone};
 use crate::{
     agent::{
@@ -225,7 +227,8 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
     let before = game.policy_history.clone();
     game.refresh_priority_actions(HERO);
     let library_size = game.state.zones.size(ZoneType::Library, HERO);
-    let ogre = move_card(HERO, "Gray Ogre", SourceZone::Library, None);
+    let ogre = move_card(HERO, "Gray Ogre", SourceZone::HandOrLibrary, None);
+    let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
     game.edit_game_state(&[
         ogre.clone(),
         ogre,
@@ -236,6 +239,7 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
     .unwrap();
     let library = game.state.zones.zone_objects(ZoneType::Library, HERO);
     assert_eq!(library.len(), library_size - 2);
+    assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), hand_size - 1);
     let pinned = game.state.object_of(pinned_card);
     assert_eq!(library[0], pinned);
     assert!(game.state.library_order_pins[HERO.0].contains(&pinned));
@@ -330,6 +334,107 @@ fn enable_exposure_and_statistics(game: &mut Game) {
     let initial = snapshots(game);
     game.statistics = Some(Statistics::new(&initial, true));
     game.card_capture = Some(CardCapture::new(game, initial, CaptureMode::Exposure));
+}
+
+#[test]
+fn hand_or_library_replaces_a_hand_card_quietly_without_using_marked_library_cards() {
+    let mut game = game();
+    let mut card = outside_battlefield(&game, HERO, "Pacifism");
+    if game.state.zones.zone_of(card) == Some(ZoneType::Library) {
+        card = game
+            .state
+            .mint_appearance(card, HERO, ZoneType::Hand, false);
+    }
+    let host = put_on_board(&mut game, OPPONENT, "Gray Ogre");
+    game.process_game_events();
+    let definition = game.state[card].definition_id;
+    game.set_known_hand_count(HERO, definition, 1);
+    let pinned = game.library_from_top(HERO).last().unwrap();
+    game.state.library_order_pins_mut(HERO).insert(pinned);
+    let top = game.reveal_library_top(HERO).unwrap();
+    game.process_game_events();
+    game.refresh_priority_actions(HERO);
+    enable_exposure_and_statistics(&mut game);
+
+    let known_library = game.state.players[HERO.0].known_library.clone();
+    let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
+    let library = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, HERO)
+        .to_vec();
+    let events = game.state.events.len();
+    let draws = game.state.turn.history[HERO.0].cards_drawn;
+    let host = observed_id(&game, host);
+    let edit = move_card(HERO, "Pacifism", SourceZone::HandOrLibrary, Some(host));
+    let before = game.state.deterministic_hash();
+
+    let error = game
+        .edit_game_state(&[edit.clone(), edit.clone()])
+        .unwrap_err();
+    assert_eq!(
+        error.0,
+        "game state edits: no \"Pacifism\" in player 0's hand or library"
+    );
+    assert_eq!(game.state.deterministic_hash(), before);
+    assert!(game.card_capture.as_ref().unwrap().moves.is_empty());
+
+    let mut replacements = BTreeSet::new();
+    for seed in 0..8 {
+        let mut branch = game.rollback_snapshot();
+        branch.reseed(seed);
+        branch.edit_game_state(std::slice::from_ref(&edit)).unwrap();
+        assert_eq!(branch.state.zones.size(ZoneType::Hand, HERO), hand_size);
+        assert_eq!(
+            branch.state.zones.size(ZoneType::Library, HERO),
+            library.len() - 1
+        );
+        assert_eq!(branch.state.players[HERO.0].known_library, known_library);
+        assert_eq!(branch.library_from_top(HERO).next(), Some(top));
+        assert_eq!(branch.library_from_top(HERO).last(), Some(pinned));
+        assert!(branch.state.library_order_pins[HERO.0].contains(&pinned));
+        assert!(!branch.state.players[HERO.0]
+            .known_hand
+            .contains_key(&definition));
+        assert_eq!(branch.state.turn.history[HERO.0].cards_drawn, draws);
+        assert_eq!(branch.state.events.len(), events);
+        let capture = branch.card_capture.as_ref().unwrap();
+        let [entry, replacement] = capture.moves.as_slice() else {
+            panic!("expected the battlefield entry and hand replacement");
+        };
+        assert_eq!(entry.from, Some(ZoneType::Hand));
+        assert_eq!(entry.object.zone, Some(ZoneType::Battlefield));
+        assert_eq!(replacement.from, Some(ZoneType::Library));
+        assert_eq!(replacement.object.zone, Some(ZoneType::Hand));
+        assert_eq!(replacement.cause, "selection");
+        assert!(library
+            .iter()
+            .any(|object| object.slot() == replacement.object.copy));
+        replacements.insert(replacement.object.copy);
+        let retained = reduce_capture(&serde_json::to_string(capture).unwrap()).unwrap();
+        let live = branch.statistics.as_ref().unwrap().rows();
+        assert_eq!(
+            serde_json::to_value(live).unwrap(),
+            serde_json::to_value(retained).unwrap()
+        );
+    }
+    assert!(replacements.len() > 1);
+}
+
+#[test]
+fn hand_or_library_still_moves_the_card_with_an_empty_library() {
+    let mut game = game();
+    let library: Vec<_> = game.library_from_top(HERO).collect();
+    for object in library {
+        game.state
+            .mint_appearance(object, HERO, ZoneType::Hand, false);
+    }
+    let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
+    let edit = move_card(HERO, "Gray Ogre", SourceZone::HandOrLibrary, None);
+    game.edit_game_state(&[edit]).unwrap();
+    assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), hand_size - 1);
+    assert_eq!(game.state.zones.size(ZoneType::Library, HERO), 0);
+    assert_eq!(game.state.zones.size(ZoneType::Battlefield, HERO), 1);
 }
 
 #[test]

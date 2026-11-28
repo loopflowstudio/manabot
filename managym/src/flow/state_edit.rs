@@ -4,6 +4,8 @@
 
 use std::collections::BTreeSet;
 
+use rand::Rng;
+
 use crate::{
     agent::{
         action::{ActionSpaceKind, AgentError},
@@ -38,6 +40,7 @@ pub enum SourceZone {
     Hand,
     Graveyard,
     Exile,
+    HandOrLibrary,
 }
 
 impl SourceZone {
@@ -47,17 +50,18 @@ impl SourceZone {
             Self::Hand => "hand",
             Self::Graveyard => "graveyard",
             Self::Exile => "exile",
+            Self::HandOrLibrary => "hand_or_library",
         }
     }
-}
 
-impl From<SourceZone> for ZoneType {
-    fn from(zone: SourceZone) -> Self {
-        match zone {
-            SourceZone::Library => Self::Library,
-            SourceZone::Hand => Self::Hand,
-            SourceZone::Graveyard => Self::Graveyard,
-            SourceZone::Exile => Self::Exile,
+    fn zones(self) -> &'static [ZoneType] {
+        use ZoneType::*;
+        match self {
+            Self::Library => &[Library],
+            Self::Hand => &[Hand],
+            Self::Graveyard => &[Graveyard],
+            Self::Exile => &[Exile],
+            Self::HandOrLibrary => &[Library, Hand],
         }
     }
 }
@@ -353,13 +357,19 @@ impl Game {
             } => {
                 let player = edit_player(player, seats)?;
                 let definition = validate_edit_card(name, attached_to)?;
-                let object = original
-                    .edit_source_card(self, player, definition, zone)
+                let (from, object) = zone
+                    .zones()
+                    .iter()
+                    .find_map(|&from| {
+                        original
+                            .edit_source_card(self, player, definition, from)
+                            .map(|object| (from, object))
+                    })
                     .ok_or_else(|| {
                         AgentError(format!(
                             "game state edits: no {name:?} in player {}'s {}",
                             player.0,
-                            zone.as_str()
+                            zone.as_str().replace('_', " ")
                         ))
                     })?;
                 let owner = self.state[object].owner;
@@ -369,6 +379,9 @@ impl Game {
                     .transpose()?
                     .map(|id| original.permanent_object(id).expect("validated host"));
                 self.quiet_enter(object, controller, ready, tapped, host);
+                if zone == SourceZone::HandOrLibrary && from == ZoneType::Hand {
+                    self.replace_hand_card(player);
+                }
             }
         }
         Ok(())
@@ -398,29 +411,23 @@ impl Game {
         edited: &Game,
         player: PlayerId,
         definition: CardDefId,
-        zone: SourceZone,
+        zone: ZoneType,
     ) -> Option<ObjectId> {
-        let zone_type = ZoneType::from(zone);
-        let objects = self.state.zones.zone_objects(zone_type, player);
+        let objects = self.state.zones.zone_objects(zone, player);
         let mut fallback = None;
         for (index, &object) in objects.iter().enumerate() {
             let card = &self.state[object];
             if !card.is_card()
                 || card.retained_base().0 != definition
-                || edited.state.zones.zone_of(object) != Some(zone_type)
+                || edited.state.zones.zone_of(object) != Some(zone)
             {
                 continue;
             }
             let preferred = match zone {
-                SourceZone::Library => {
-                    let known = &self.state.players[player.0].known_library;
-                    let position = objects.len() - 1 - index;
-                    !self.state.library_order_pins[player.0].contains(&object)
-                        && !known.public.contains_key(&position)
-                        && !known.own.contains_key(&position)
-                        && !(position == 0 && self.looks_at_library_top(player))
+                ZoneType::Library => {
+                    self.unmarked_library_card(player, object, objects.len() - 1 - index)
                 }
-                SourceZone::Exile => {
+                ZoneType::Exile => {
                     !edited.state.object_counters.contains_key(&object)
                         && edited.grants_naming(object).next().is_none()
                         && !edited
@@ -429,7 +436,7 @@ impl Game {
                             .iter()
                             .any(|link| link.exiled_object == object)
                 }
-                SourceZone::Hand | SourceZone::Graveyard => true,
+                _ => true,
             };
             if preferred {
                 return Some(object);
@@ -437,6 +444,71 @@ impl Game {
             fallback.get_or_insert(object);
         }
         fallback
+    }
+
+    fn unmarked_library_card(&self, player: PlayerId, object: ObjectId, position: usize) -> bool {
+        let known = &self.state.players[player.0].known_library;
+        !self.state.library_order_pins[player.0].contains(&object)
+            && !known.public.contains_key(&position)
+            && !known.own.contains_key(&position)
+            && !(position == 0 && self.looks_at_library_top(player))
+    }
+
+    fn replace_hand_card(&mut self, player: PlayerId) {
+        let library = self.state.zones.zone_objects(ZoneType::Library, player);
+        if library.is_empty() {
+            return;
+        }
+        let mut candidates: Vec<_> = library
+            .iter()
+            .rev()
+            .enumerate()
+            .filter_map(|(position, &object)| {
+                self.unmarked_library_card(player, object, position)
+                    .then_some(object)
+            })
+            .collect();
+        if candidates.is_empty() {
+            candidates.extend(library.iter().rev().copied());
+        }
+        let object = candidates[self.state.rng_mut().gen_range(0..candidates.len())];
+        let known = self.quiet_depart(object, ZoneType::Library, ZoneType::Hand);
+        let arrival = self
+            .state
+            .mint_appearance(object, player, ZoneType::Hand, false);
+        if let Some(definition) = known {
+            *self
+                .state
+                .known_hand_mut(player)
+                .entry(definition)
+                .or_default() += 1;
+        }
+        self.capture_object_move(
+            arrival,
+            Some(ZoneType::Library),
+            Some(ZoneType::Hand),
+            player,
+        );
+    }
+
+    fn quiet_depart(
+        &mut self,
+        object: ObjectId,
+        from: ZoneType,
+        to: ZoneType,
+    ) -> Option<CardDefId> {
+        let entry = ZoneEntry {
+            inspected_library_departure: from == ZoneType::Library,
+            ..Default::default()
+        };
+        let known = self.forget_zone_departure(object, Some(from), to, &entry);
+        if from == ZoneType::Exile {
+            self.state
+                .exile_links
+                .retain(|link| link.exiled_object != object);
+        }
+        policy_history::expire_links(self, self.state[object].id, None);
+        known
     }
 
     fn quiet_enter(
@@ -451,18 +523,11 @@ impl Game {
         let mut entry = ZoneEntry {
             tapped,
             attached_to,
-            inspected_library_departure: from == Some(ZoneType::Library),
             ..Default::default()
         };
         // A newly prepared token has no departing appearance.
         if let Some(zone) = from {
-            self.forget_zone_departure(object, from, ZoneType::Battlefield, &entry);
-            if zone == ZoneType::Exile {
-                self.state
-                    .exile_links
-                    .retain(|link| link.exiled_object != object);
-            }
-            policy_history::expire_links(self, self.state[object].id, None);
+            self.quiet_depart(object, zone, ZoneType::Battlefield);
         }
         let face = self.state.entry_object(object).retained_base().1;
         if let Some(loyalty) = face

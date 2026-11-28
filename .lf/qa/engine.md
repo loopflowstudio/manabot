@@ -203,7 +203,10 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   Confirm a batch that requests more copies than the zone holds leaves the
   replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
   in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
-  after the same action.
+  after the same action. With the only copy in the opponent's hidden hand,
+  `zone="hand_or_library"` moves it to the board before determinizing,
+  preserving hand size by taking a random library card. Cold replay should
+  reproduce the same digest, with a quiet library-to-hand movement in capture.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel
@@ -223,9 +226,8 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   on the debug wheel, mostly in those replays; 10 games take about 10 s.
   Run these scripts from `.runs/<dir>` as `PYTHONPATH=site:. ../../.venv/bin/python -P x.py`:
   `-I` ignores `PYTHONPATH` and silently loads the checkout's editable `managym`
-  (print `managym.__file__`). Token keys: filter `content_pool("world")["definitions"]`
-  with `(row["key"] or "").startswith("token.")` (back faces have no key); the
-  printed name is `row["registry_name"]`. A 30-game sweep took about 22 s.
+  (print `managym.__file__`). `managym.token_definitions()` lists token keys
+  with their names and printed characteristics. A 30-game sweep took about 22 s.
   For the Academy view, `npm --prefix academy/ui ci` and the static build
   take about a minute; a Playwright script must sit inside `academy/ui` to
   resolve `@playwright/test`.

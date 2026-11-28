@@ -46,6 +46,7 @@ use crate::{
         shared_effects,
         vector_env::ObservationRead,
     },
+    cards::content_pack::default_content_pack,
     decision::Command as SemanticCommand,
     experience::{
         Command as ExperienceCommand, CommandId, MatchId, OfferId as ExperienceOfferId, PromptId,
@@ -62,6 +63,7 @@ use crate::{
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
+        game_object::ObjectKind,
         mana::ManaCost,
         permanent::CounterKind,
         player::{DecklistDisclosure, PlayerConfig},
@@ -5812,6 +5814,46 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
+/// Printed characteristics for the catalog keys accepted by GameStateEdit.create_token.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
+    let definitions = PyList::empty_bound(py);
+    for token in default_content_pack()
+        .definitions()
+        .filter(|row| row.kind == ObjectKind::Token)
+    {
+        let item = PyDict::new_bound(py);
+        item.set_item("key", token.key)?;
+        item.set_item("name", &token.name)?;
+        item.set_item("power", token.power)?;
+        item.set_item("toughness", token.toughness)?;
+        item.set_item(
+            "colors",
+            token
+                .colors()
+                .into_iter()
+                .map(|color| color.symbol())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "types",
+            token
+                .types
+                .types
+                .iter()
+                .map(|kind| format!("{kind:?}"))
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item("supertypes", &token.supertypes)?;
+        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item("keywords", token.keywords.names())?;
+        item.set_item("text_box", &token.text_box)?;
+        definitions.append(item)?;
+    }
+    Ok(definitions)
+}
+
 /// The installed world's card digest.
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -6014,6 +6056,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::deck_bindings::register(py, m)?;
     m.add_function(wrap_pyfunction!(authored_deck_keys, m)?)?;
     m.add_function(wrap_pyfunction!(content_pool, m)?)?;
+    m.add_function(wrap_pyfunction!(token_definitions, m)?)?;
     m.add_function(wrap_pyfunction!(world_identity, m)?)?;
     m.add_function(wrap_pyfunction!(set_cards, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_tokens, m)?)?;

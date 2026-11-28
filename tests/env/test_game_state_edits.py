@@ -503,6 +503,118 @@ def test_move_to_battlefield_from_public_zone(
     assert returned.id != land.id
 
 
+def test_hand_or_library_replaces_the_hidden_hand_card_before_determinize(
+    tmp_path: Path,
+) -> None:
+    players = managym.GameSetup(
+        [
+            managym.PlayerConfig("a", {"Mountain": 40}),
+            managym.PlayerConfig(
+                "b", {"Mountain": 38, "Hill Giant": 1, "Gray Ogre": 1}
+            ),
+        ]
+    )
+    env = managym.Env(seed=2, decision_memory_include_own=True)
+    env.reset(players)
+    for _ in range(2):
+        env.step(0)
+    before = chooser(env)
+    assert before.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY
+    assert before.agent.player_index == 0
+    hand = managym.ZoneEnum.HAND
+    library = managym.ZoneEnum.LIBRARY
+    opponent_hand = {
+        card.id: card.characteristics.name
+        for card in env.observation_for_player(1).agent_cards
+        if card.zone == hand
+    }
+    [ogre] = [card_id for card_id, name in opponent_hand.items() if name == "Gray Ogre"]
+    root = env.snapshot()
+
+    edit = managym.GameStateEdit.move_to_battlefield
+    with pytest.raises(managym.AgentError, match="no .* in player 1's library"):
+        root.restore(
+            managym.RestoreOptions.determinize(
+                0, 19, game_state_edits=[edit(1, "Gray Ogre")]
+            )
+        )
+    edits = [edit(1, "Gray Ogre", "hand_or_library")]
+    exact = root.restore(managym.RestoreOptions.exact(game_state_edits=edits))
+    new_hand = {
+        card.id: card.characteristics.name
+        for card in exact.observation_for_player(1).agent_cards
+        if card.zone == hand
+    }
+    assert opponent_hand.keys() - new_hand.keys() == {ogre}
+    [replacement] = new_hand.keys() - opponent_hand.keys()
+
+    options = managym.RestoreOptions.determinize(0, 19, game_state_edits=edits)
+    sampled = root.restore(options)
+    for branch in (exact, sampled):
+        edited = chooser(branch)
+        [permanent] = edited.opponent_permanents
+        assert permanent.characteristics.name == "Gray Ogre"
+        assert edited.opponent.zone_counts[hand] == before.opponent.zone_counts[hand]
+        assert (
+            edited.opponent.zone_counts[library]
+            == before.opponent.zone_counts[library] - 1
+        )
+        raw = branch.snapshot().to_replay_json()
+        assert (
+            managym.GameSnapshot.from_replay_json(raw).state_digest
+            == branch.state_digest()
+        )
+
+    path = tmp_path / "hand-replacement.json"
+    path.write_text(exact.snapshot().to_replay_json())
+    replay = walk(read_record(path), capture_cards=True)
+    for _ in replay:
+        pass
+    entry, refill = replay.cards().capture.moves[-2:]
+    assert (entry.card.name, entry.from_, entry.card.zone) == (
+        "Gray Ogre",
+        "Hand",
+        "Battlefield",
+    )
+    assert (refill.card.name, refill.from_, refill.card.zone, refill.cause) == (
+        new_hand[replacement],
+        "Library",
+        "Hand",
+        "selection",
+    )
+
+    inputs = check_vector_restore(players, root, options, sampled)
+    [intervention] = [
+        item for item in inputs.interventions if isinstance(item, GameStateEdits)
+    ]
+    [move] = intervention.edits
+    assert move.kind == "move_to_battlefield"
+    assert move.zone == "hand_or_library"
+
+
+def test_token_definitions_describe_same_name_tokens_by_key() -> None:
+    tokens = {row["key"]: row for row in managym.token_definitions()}
+    assert tokens.keys() == {
+        row["key"]
+        for row in managym.content_pool("world")["definitions"]
+        if (row["key"] or "").startswith("token.")
+    }
+    spirit, plain, flying = (
+        tokens[f"token.{key}"] for key in ("spirit", "plain_spirit", "flying_spirit")
+    )
+    assert spirit["name"] == plain["name"] == flying["name"] == "Spirit"
+    assert "non-Spirit" in spirit["text_box"]
+    assert plain["text_box"] == ""
+    assert flying["colors"] == ["W"]
+    assert flying["keywords"] == ["flying"]
+    assert flying["types"] == ["Creature"]
+    assert flying["subtypes"] == ["Spirit"]
+    assert (flying["power"], flying["toughness"]) == (1, 1)
+    assert tokens["token.treasure"]["power"] is None
+    for token in tokens.values():
+        managym.GameStateEdit.create_token(token["key"], 0)
+
+
 def test_battlefield_edit_constructor_errors() -> None:
     edit = managym.GameStateEdit
     for key in ("Spirit", "lea.gray_ogre"):
@@ -609,7 +721,12 @@ def test_edits_read_as_their_constructor_calls() -> None:
         managym.GameStateEdit.create_token("token.spirit", 0),
         managym.GameStateEdit.move_to_battlefield(0, "Pacifism", "hand", attached_to=7),
         managym.GameStateEdit.move_to_battlefield(
-            1, "Bender's Waterskin", controller=0, ready=False, tapped=True
+            1,
+            "Bender's Waterskin",
+            "hand_or_library",
+            controller=0,
+            ready=False,
+            tapped=True,
         ),
     ]
     namespace = {"GameStateEdit": managym.GameStateEdit}
