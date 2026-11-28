@@ -1,19 +1,19 @@
-at: d0d6035ecc0fbb62f8d64037b62a3c7f45afe982
+at: 6d8b7000525d83c4109980dfc9a0cd8cee4eed7b
 first:
   - path: docs/engine-python.md
-    why: Live edit example and copy selection by zone
+    why: Live edit example, hidden zones, and token lookup
   - path: managym/__init__.pyi
-    why: Token and card move constructor signatures
+    why: Python token discovery and state edit signatures
   - path: managym/recording.py
     why: Typed replay payloads for each edit
   - path: managym/src/flow/state_edit.rs
-    why: Atomic edits, source selection, and quiet battlefield entry
+    why: Atomic edits, library preference, and random hand replacement
+  - path: managym/src/python/bindings.rs
+    why: Constructor validation and printed token metadata
   - path: managym/state/src/card.rs
     why: How the catalog identifies meld results
   - path: managym/src/cards/pool.rs
     why: Deck eligibility uses the same meld rule
-  - path: managym/src/python/bindings.rs
-    why: Constructor validation and printable Python literals
   - path: managym/src/flow/cast_permission.rs
     why: Grants naming a specific exiled appearance
   - path: managym/src/flow/zones.rs
@@ -23,13 +23,13 @@ first:
   - path: managym/src/agent/observation.rs
     why: Exile links follow the live appearance
   - path: tests/env/test_game_state_edits.py
-    why: Python construction, four source zones, and replay
+    why: Python token discovery, hidden hand determinization, and replay
   - path: managym/src/flow/state_edit/tests.rs
-    why: Knowledge, attachments, exile preferences, and card capture
+    why: Knowledge, attachments, hand replacement, and card capture
   - path: managym/src/agent/env/state_edit_tests.rs
     why: Declaration refresh and cold replay
   - path: tests/academy/test_game_records.py
     why: Academy displays the recorded branch
 hide:
   - path: tests/public_api.json
-    why: Generated snapshot of the constructor signatures
+    why: Generated snapshot of the Python API

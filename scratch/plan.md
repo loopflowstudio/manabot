@@ -95,7 +95,8 @@ Choices:
   `move_permanent(permanent, to=...)`.** `move_to_battlefield(player, name,
   zone="library", ...)` makes deck-card conservation explicit and handles all
   four off-battlefield source zones (`"library"`, `"hand"`, `"graveyard"`,
-  `"exile"`) in one flat JSON variant (`move_to_battlefield`).
+  `"exile"`) and the combined `"hand_or_library"` selection in one flat JSON
+  variant (`move_to_battlefield`).
 - **Deterministic copy selection per zone** (always skipping copies already
   consumed earlier in the batch, matching `retained_base().0 == definition`):
   - `"library"`: bottom-most copy that is neither pinned nor covered by
@@ -109,12 +110,14 @@ Choices:
     preference); if none is in `library`, pull an unconsumed copy from `"hand"`
     and quietly replace it in `player`'s hand with a random card from
     `player`'s remaining library (preferring unpinned, unknown library cards
-    and sampling with `self.rng_mut()` so cold replay is deterministic; if
-    `library` is empty, skip the replacement). Replacement updates departure
+    and sampling with the game RNG so cold replay is deterministic; if
+    all positions are marked, sample the whole library; if it is empty, skip
+    the replacement). Replacement updates departure
     knowledge (`forget_zone_departure` with `inspected_library_departure = true`),
     expires live `policy_history` links, mints the new hand appearance, and
     records `capture_object_move` without draw triggers or `cards_drawn_this_turn`
-    changes.
+    changes. A publicly known replacement retains its definition as a known
+    hand minimum.
   - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`
     (for `"hand_or_library"`, `"hand or library"`).
 - **Tokens by key**, never printed name (four tokens share "Spirit"). One per
@@ -302,7 +305,7 @@ kinds.
 | `managym/src/python/bindings.rs` | `create_token` and `move_to_battlefield` constructors, `repr`, eager token, card, seat and zone validation |
 | `managym/__init__.pyi`, `tests/public_api.json` | additive relative to `main`; `uv run python scripts/public_api.py record` |
 | `managym/recording.py` | `CreateToken`, `MoveToBattlefield` models in the union |
-| `docs/engine-python.md`, `.lf/qa/engine.md` | constructor table rows, entry-behavior paragraph, refusal list, token keys from `managym.content_pool("world")`, the hidden-zone limit under `determinize` |
+| `docs/engine-python.md`, `.lf/qa/engine.md` | constructors, quiet entry, `managym.token_definitions()`, and hidden-zone edits under `determinize` |
 | Academy UI, `trace.py`, `protocol/` | none |
 
 ## Exclusions
@@ -339,37 +342,15 @@ kinds.
    refuses DFC back faces and meld results ("not a front-face card"); 16 native
    state_edit tests and 33 Python/Academy tests on the rebuilt debug extension passed.
 
-7. **Ship-review round 2 fixes (pending):**
-   - **Hidden-zone `"hand_or_library"` source (`f1`):** Add `SourceZone::HandOrLibrary`
-     (`"hand_or_library"`) across `managym/src/flow/state_edit.rs`,
-     `managym/src/python/bindings.rs`, `managym/__init__.pyi`,
-     `managym/recording.py`, `docs/engine-python.md`, and `.lf/qa/engine.md`.
-     Search `library` first; if absent, take from `hand` and quietly replace
-     the taken hand card with a random card from `player`'s remaining library
-     (preferring unpinned/unknown library positions, chosen via `self.rng_mut()`
-     so rollback and cold replay are exact; no-op replacement if library is
-     empty). Verify with Rust debug tests (hand fallback + replacement, RNG
-     cold-replay determinism, `known_library`/`known_hand` invariants, empty
-     library, `CardCapture` parity) and Python tests (including
-     `RestoreOptions.determinize` when all copies sit in the opponent's hidden
-     hand).
-   - **Python token catalog discovery (`f2`):** Expose token stats (`power`,
-     `toughness`), `colors`, types/subtypes, `keywords`, and rules text in
-     Python catalog discovery so callers can distinguish tokens sharing a
-     printed name (such as `"token.spirit"` vs `"token.plain_spirit"`) without
-     reading Rust. Keep `scripts/public_api.py check` patch-clean relative to
-     `main` (e.g. a dedicated `managym.token_definitions()` or patch-safe
-     catalog metadata — verify with `public_api.py record` + `check`), update
-     `docs/engine-python.md` to point callers to it, and cover with Python tests.
+7. **Hidden-zone edits and token catalog discovery complete** (`6d8b700052`). 18 native tests, 35 Python and Academy tests on the rebuilt debug extension, and the additive public API check passed.
 
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
 ## Docs written
 
-- `docs/engine-python.md` (`### Counterfactual state edits`): needs update in
-  pass 7 for `zone="hand_or_library"` (including hand replacement) and the new
-  Python token catalog discovery surface.
+- `docs/engine-python.md` (`### Counterfactual state edits`) documents
+  `zone="hand_or_library"`, hand replacement, and `managym.token_definitions()`.
 
 ## Done when
 
@@ -402,9 +383,6 @@ replay the branch cold to the same digest; an invalid batch raises
   catalog discovery), and **Drop** for `f3` (Academy History rail truncation).
   Sending MTG-505 back to `build` for pass 7.
 
-Pass 7 remains.
-
 ## Deferred findings
 
-None — `f1` and `f2` moved into pass 7; `f3` (pre-existing Academy History
-truncation) was dropped in ship-review round 2.
+Ship-review round 2 dropped the Academy History truncation finding (`f3`).
