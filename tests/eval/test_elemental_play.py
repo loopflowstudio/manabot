@@ -6,7 +6,7 @@ from typing import Literal, cast
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
-from etude.eval.records import Match, checkpoint_player
+from etude.eval.records import Code, Match, checkpoint_player
 from etude.records import ArtifactRef
 import numpy as np
 import pytest
@@ -26,6 +26,7 @@ from manabot.eval.agents import build
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.prepare import Prepared
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import AuthoredMatchup
 import managym
 from tests.fixtures.evaluation_callbacks import PanicException
@@ -101,7 +102,10 @@ def test_match_retry_preserves_failure_journal(
         ),
     )
     match = Match[Conditions](
-        players=(checkpoint_player(ref), elemental_play.heuristic_code()),
+        players=(
+            checkpoint_player(ref),
+            Code(name="heuristic", config={"version": HEURISTIC_VERSION}),
+        ),
         config=Conditions(
             kind="full" if launched else "subset",
             deck="elemental_ur",
