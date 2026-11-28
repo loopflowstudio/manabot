@@ -1,33 +1,39 @@
-at: 2192a34b3c27edf94f36751a36e4ad804b92733d
+at: bf8125a832a251f4ef28e491be35ba8309c52f5d
 first:
   - path: experiments/reports/eval_throughput.md
     why: Throughput and replay parity on Apple and L4
   - path: docs/evaluation.md
     why: Heuristic versions, decision evidence and replay scheduling
   - path: docs/engine-python.md
-    why: Per-slot policies, isolated failures and native choice capture
+    why: Per-slot policies, isolated failures and committed choices
   - path: docs/academy.md
-    why: Open vector evaluation games in Replay
+    why: Inspect both seats in imported evaluation games
   - path: managym/__init__.pyi
-    why: Vector seating and scalar choice inspection APIs
+    why: Vector seating and scalar choice capture APIs
   - path: managym/src/agent/player_policy.rs
     why: Recorded seat names and heuristic action caps
   - path: managym/src/agent/env.rs
-    why: Setup admission, native opening settlement and choice capture
+    why: Opening settlement and per-game choice capture
   - path: managym/src/flow/tick.rs
-    why: Record published choices after reaching the next boundary
+    why: Execute a published action and record its choice
   - path: managym/src/agent/decision_surface.rs
-    why: Semantic Commands use the same choice recording hook
+    why: Structured Commands resolve to the same published actions
   - path: managym/src/agent/vector_env.rs
     why: Per-slot opening and step isolation
   - path: managym/src/agent/vector_env/slots.rs
     why: Replacement policies and snapshot restoration
-  - path: manabot/sim/evaluation_records.py
-    why: Decision identity, annotations and derived audit commands
+  - path: managym/src/python/bindings.rs
+    why: Choice capture bindings and scalar replay GIL release
   - path: managym/recording.py
     why: Reset and step evidence belongs to each slot
   - path: managym/replay.py
-    why: Restore choice logs on divergence and diagnose failures
+    why: Verified prefixes, captured choices and per-slot failure diagnostics
+  - path: managym/academy/watch.py
+    why: Bind live and recorded choices to acting-seat Commands
+  - path: managym/academy/server.py
+    why: Preserve original Commands and replay random draws
+  - path: manabot/sim/evaluation_records.py
+    why: Decision identity, annotations and derived audit commands
   - path: manabot/eval/agents.py
     why: Checkpoint samplers and per-game code players
   - path: manabot/eval/pairing.py
@@ -42,38 +48,24 @@ first:
     why: Card evidence reads setup and outcome directly
   - path: manabot/infra/provenance.py
     why: Process fingerprints and per-game identities
-  - path: managym/src/python/bindings.rs
-    why: Scalar replay releases the GIL
-  - path: managym/academy/watch.py
-    why: Expand native choices, mark branches and index stops
-  - path: managym/academy/server.py
-    why: Reproduce random draws at recorded commitment
-  - path: managym/academy/launch.py
-    why: Open native-seat games through the file launcher
   - path: experiments/eval_throughput.py
-    why: Wall time, background replay and corpus check
+    why: Main-loop and background replay measurements
+  - path: tests/academy/test_game_records.py
+    why: Committed choices, viewer safety, branches and divergence
+  - path: tests/academy/test_configured_launch.py
+    why: File launch and reimport preserve source identity
   - path: tests/eval/test_vector_eval.py
     why: Paired-game parity, crash isolation and replay capacity
   - path: tests/env/test_record_reducers.py
     why: Verified card exposure and mixed-slot failure records
   - path: tests/eval/test_evaluation_match.py
     why: Scalar capture, audit projection and fingerprint reuse
-  - path: tests/academy/test_configured_launch.py
-    why: File launch and reimport preserve source identity
-  - path: tests/academy/test_game_records.py
-    why: Edited positions, forced choices, viewer safety and divergence
 hide:
   - path: tests/public_api.json
     why: Generated additive signatures
-  - path: scratch/concept-review.page.html
-    why: Generated review page
   - path: scratch/concept-review.html
-    why: Generated review page
-  - path: scratch/qa.page.html
-    why: Generated review page
+    why: Compiled concept review
   - path: scratch/qa.html
-    why: Generated review page
-  - path: scratch/ship-review.page.html
-    why: Generated review page
+    why: Compiled QA page
   - path: scratch/ship-review.html
-    why: Generated review page
+    why: Compiled ship review
