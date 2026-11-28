@@ -1,4 +1,4 @@
-# MTG-505 — `create_token` and `add_to_battlefield` on `GameStateEdit`
+# MTG-505 — `create_token` and `move_to_battlefield` on `GameStateEdit`
 
 Follow-up to MTG-502 (PR #637, `23212c88f5`), which added `GameStateEdit`
 (`move_permanent`, `set_tapped`, `set_damage`, `set_counters`, `set_life`).
@@ -118,11 +118,11 @@ Choices:
 
 ## Entry behavior
 
-All three edits are quiet, like `move_permanent`: no replacement effects, no
-`CardMoved`/`CountersPut` events, so no ETB, landfall or constellation
-triggers, no policy-history arrival row, no turn-history change
-(`land_entered`, lands played). Other state-based actions (legend rule, 0
-toughness) wait for the next ordinary check.
+Both battlefield additions are quiet, like `move_permanent`. They skip
+replacement effects and `CardMoved`/`CountersPut` events, preserving the
+policy-history rows and turn history without firing ETB, landfall or
+constellation triggers. Other state-based actions (legend rule, 0 toughness)
+wait for the next ordinary check.
 
 | Aspect | Behavior |
 |---|---|
@@ -316,21 +316,15 @@ construction), pydantic `GameStateEdits` accepts `create_token` and
 1. **Engine complete** (`4e2a85351`). 14 focused debug tests passed.
 2. **Python surface complete** (`fddd9a4d8`). 20 focused Python/Academy tests and `public_api.py check` passed.
 3. **Review fixes complete** (`853464096`). 15 native tests, 21 Python/Academy tests and the public API check passed. Edited replay yields complete card facts, live and retained statistics agree, and rejected batches preserve state and capture.
-4. **Ship-review API consolidation (pending):** Replace `add_to_battlefield(card)` and `add_from_library(player, name)` with `move_to_battlefield(player, name, zone="library", *, controller=None, ready=True, tapped=False, attached_to=None)` across:
-   - `managym/src/flow/state_edit.rs` (+ `tests.rs`) and `managym/src/agent/env/state_edit_tests.rs`: `SourceZone` enum (`Library`, `Hand`, `Graveyard`, `Exile`), single `MoveToBattlefield` variant, delete `AddToBattlefield` / `AddFromLibrary` / `edit_card`, deterministic per-zone lookup (keeping bottom-most unpinned/unknown for `library`, preferring unlinked for `exile`, consistent `"no {name:?} in player {player}'s {zone}"` error), updated `check_added_auras` error message.
-   - `managym/src/python/bindings.rs`: replace `add_to_battlefield` and `add_from_library` with `move_to_battlefield`, eager validation for `player`, `controller`, and `zone` (same pattern as `move_permanent`'s `to`), updated `__repr__`.
-   - `managym/__init__.pyi` and `tests/public_api.json`: replace the two methods with `move_to_battlefield`; re-record `tests/public_api.json` cleanly relative to `main` so `scripts/public_api.py check` passes (still purely additive over `main`).
-   - `managym/recording.py`: replace `AddToBattlefield` + `AddFromLibrary` (and `BattlefieldCardEditFields` if unused) with `MoveToBattlefield` (`kind: Literal["move_to_battlefield"]`, `player`, `name`, `zone: Literal["library", "hand", "graveyard", "exile"]`, `controller`, `ready`, `tapped`, `attached_to`).
-   - `docs/engine-python.md` and `.lf/qa/engine.md`: update constructor table, examples, refusal list, and QA recipe to `create_token` + `move_to_battlefield`.
-   - `tests/env/test_game_state_edits.py` and `tests/academy/test_game_records.py`: update to `move_to_battlefield` across all four zones (`library`, `hand`, `graveyard`, `exile`), including moving two copies of the same name in one batch and refusing when copies are exhausted, invalid `zone` rejection at construction, and exile-link preference/cleanup.
+4. **Ship-review API consolidation complete** (`5af235dfe`). One card move covers four zones in the engine, Python API and replay journal. 15 focused native cases, 15 Python/Academy cases on the debug extension and the public API check passed.
 
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
 ## Docs written
 
-- `docs/engine-python.md` (`### Counterfactual state edits`): needs update in
-  pass 4 to reflect `create_token` + `move_to_battlefield(..., zone=...)`.
+- `docs/engine-python.md` (`### Counterfactual state edits`) shows both
+  constructors, deterministic copy selection and the snapshot source-zone limit.
 
 ## Done when
 
@@ -351,8 +345,6 @@ digest; an invalid batch raises `managym.AgentError` and changes nothing.
 - Ship-review (`de1aae07bf`, 2026-11-28): Jack Heart chose Option A
   (`create_token` + `move_to_battlefield(player, name, zone="library", ...)`),
   sending MTG-505 back to `build` for pass 4.
-
-Pass 4 remains.
 
 ## Deferred findings
 
