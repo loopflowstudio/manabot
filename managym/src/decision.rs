@@ -347,12 +347,7 @@ impl Game {
         };
 
         let observation = Observation {
-            identity: ObservationIdentity {
-                schema_version: SEMANTIC_DECISION_VERSION,
-                revision: self.decision_epoch,
-                viewer: viewer.0 as u8,
-                viewer_state_hash,
-            },
+            identity: self.observation_identity(viewer, viewer_state_hash),
             viewer_state,
             events: Vec::new(),
             decision,
@@ -360,6 +355,19 @@ impl Game {
         #[cfg(feature = "benchmark")]
         drop(composite_timer);
         Ok((observation, agent_obs))
+    }
+
+    pub(crate) fn observation_identity(
+        &self,
+        viewer: PlayerId,
+        viewer_state_hash: String,
+    ) -> ObservationIdentity {
+        ObservationIdentity {
+            schema_version: SEMANTIC_DECISION_VERSION,
+            revision: self.decision_epoch,
+            viewer: viewer.0 as u8,
+            viewer_state_hash,
+        }
     }
 
     /// The composite observation's SHA-256 identity without constructing its

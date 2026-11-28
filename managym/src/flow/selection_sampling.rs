@@ -304,13 +304,36 @@ impl Game {
             .filter(|(from, to)| from != to)
             .map(|(from, to)| {
                 let (id, row) = self.state[*from].retained_definition();
-                (*to, id, row.clone())
+                (*from, *to, id, row.clone())
             })
             .collect();
-        for (to, id, row) in assignments {
-            let card = self.state.card_of(to).expect("sampled physical card");
-            self.state.cards.assign_printing(card, id);
-            self.state.objects[to.slot()].assign_hidden_printing(id, row);
+        let player = &self.state.players[owner.0];
+        let mut roster_moves = Vec::new();
+        for &(from, to, ..) in &assignments {
+            let source = self.state.card_of(from).expect("sampled physical card");
+            let target = self.state.card_of(to).expect("sampled physical card");
+            if player.sideboard.contains(&source) != player.sideboard.contains(&target) {
+                roster_moves.push((source, target));
+            }
+        }
+        if !roster_moves.is_empty() {
+            let player = &mut self.state.players[owner.0];
+            for (card, target) in player
+                .deck
+                .iter_mut()
+                .chain(&mut player.sideboard)
+                .filter_map(|card| {
+                    roster_moves
+                        .iter()
+                        .find(|(from, _)| from == card)
+                        .map(|(_, to)| (card, *to))
+                })
+            {
+                *card = target;
+            }
+        }
+        for (_, to, id, row) in assignments {
+            self.assign_sampled_printing(to, id, row);
         }
         rebind(
             pool.iter_mut()
@@ -318,6 +341,23 @@ impl Game {
                 .chain(reserved.iter_mut().map(|(_, o)| o)),
             &mapping,
         );
+    }
+
+    pub(crate) fn assign_sampled_printing(
+        &mut self,
+        object: ObjectId,
+        id: CardDefId,
+        row: std::sync::Arc<crate::state::card::PrintedCharacteristics>,
+    ) {
+        let card = self
+            .state
+            .objects
+            .card_id(object)
+            .expect("sampled physical card");
+        self.state
+            .entry_object_mut(object)
+            .assign_hidden_printing(id, row);
+        self.state.cards.assign_printing(card, id);
     }
 
     /// Capture current membership once. Re-capturing Remembered preserves its

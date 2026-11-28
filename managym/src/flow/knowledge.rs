@@ -266,7 +266,10 @@ impl Game {
             let public = self.state.players[opponent.0].known_library.public.clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.
-            if !self.state.library_order_pins[opponent.0].is_empty() || !public.is_empty() {
+            if self.state.hypothesized_for[viewer.0]
+                || !self.state.library_order_pins[opponent.0].is_empty()
+                || !public.is_empty()
+            {
                 let mut pins = self.pinned_objects(viewer);
                 pins.retain(|object| {
                     self.state
@@ -303,23 +306,27 @@ impl Game {
         })
     }
 
+    pub(crate) fn hand_knowledge_holds(&self, owner: PlayerId) -> bool {
+        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
+        self.state.players[owner.0]
+            .known_hand
+            .iter()
+            .all(|(definition, minimum)| {
+                hand.iter()
+                    .filter(|object| self.state[**object].definition_id == *definition)
+                    .count()
+                    >= *minimum as usize
+            })
+    }
+
     pub(crate) fn assert_library_knowledge(&self) {
         #[cfg(debug_assertions)]
         for owner in [PlayerId(0), PlayerId(1)] {
+            assert!(
+                self.hand_knowledge_holds(owner),
+                "false known hand minimum for {owner:?}"
+            );
             let player = &self.state.players[owner.0];
-            for (definition, minimum) in &player.known_hand {
-                let count = self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Hand, owner)
-                    .iter()
-                    .filter(|object| self.state[**object].definition_id == *definition)
-                    .count();
-                assert!(
-                    *minimum as usize <= count,
-                    "false known hand minimum for {owner:?}"
-                );
-            }
             let knowledge = &player.known_library;
             for facts in [&knowledge.public, &knowledge.own] {
                 for (position, definition) in facts {

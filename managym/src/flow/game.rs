@@ -8,6 +8,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
+    sync::Arc,
 };
 
 use rand_chacha::ChaCha8Rng;
@@ -99,6 +100,9 @@ impl LossCauses {
 pub struct GameState {
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
+    /// Seats entitled to sample the opponent from a caller-supplied deck.
+    pub(crate) hypothesized_for: [bool; 2],
+    pub(crate) seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     /// Immutable physical cards, in deal order, including both sideboards.
     pub cards: CardVec,
     /// Every object a game has made: its cards, tokens and copies of spells,

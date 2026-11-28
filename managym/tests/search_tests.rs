@@ -225,6 +225,10 @@ fn determinize_preserves_public_state_and_hand_sizes() {
 fn determinize_resamples_opponent_hand() {
     let mut game = make_game(17);
     advance_random(&mut game, 40, 23);
+    // Finish the current announcement or payment before sampling the other seat.
+    while game.pending_choice.is_some() {
+        game.step(0).unwrap();
+    }
     assert!(!game.is_game_over());
 
     let villain = PlayerId(1);
@@ -309,9 +313,11 @@ fn off_turn_determinize_revises_changed_opponent_offers() {
     let mut already_dealt = sampled.clone();
     already_dealt.determinize(viewer, sample_seed).unwrap();
     assert_eq!(already_dealt.action_space(), sampled.action_space());
+    let dealt_again = already_dealt.semantic_observation(viewer).unwrap();
+    assert_eq!(dealt_again.identity.revision, after.identity.revision + 1);
     assert_eq!(
-        already_dealt.semantic_observation(viewer).unwrap().identity,
-        after.identity
+        dealt_again.identity.viewer_state_hash,
+        after.identity.viewer_state_hash
     );
 
     let pass = frame

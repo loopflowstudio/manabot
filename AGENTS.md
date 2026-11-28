@@ -424,9 +424,11 @@ change already touches it; do not rewrite a module only for style. Rust in
   every `Observation` field's tensor or fact mapping.
 - Decklist disclosure (open by default, or closed) lives on native
   `GameSetup.decklists` and the resolved `GameState.disclosure`, written by
-  `MatchConfig.decklists` and Academy `GameConfig.decklists`. Observations, search and possible worlds read it
-  through `Game::decklist_known`/`require_open_decklist`; never filter decklist
-  information in an encoder or the browser. The policy input encodes the lists in
+  `MatchConfig.decklists` and Academy `GameConfig.decklists`. Observations read
+  `Game::decklist_known`. Search and possible worlds use
+  `Game::require_sampling_authority`, which also admits the viewer who supplied
+  a deck hypothesis for a closed branch. Keep disclosure at the engine
+  authority. The policy input encodes the lists in
   the `decklists` block (2 seats × max cards × 5); a closed opponent's rows are zero.
   Academy's server keeps a closed opponent's deck name, the matchup's asset pack
   and unseen definition names out of its frames and viewer trace exports.

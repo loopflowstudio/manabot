@@ -429,8 +429,8 @@ impl HiddenHandConstraints {
         );
         let opponent = PlayerId((viewer.0 + 1) % 2);
         assert!(
-            game.decklist_known(opponent, viewer),
-            "possible worlds require the opponent's open decklist"
+            game.may_sample(viewer),
+            "possible worlds require sampling authority"
         );
         let commitments = game.hidden_commitments(viewer);
         let unseen = commitments.unseen_objects(game, opponent);

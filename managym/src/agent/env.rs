@@ -23,9 +23,11 @@ use crate::{
     },
     flow::{card_capture::CaptureMode, game::Game, search::mix_seed, state_edit::GameStateEdit},
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
+    known_decklist::{HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
     search_state::{witness, SearchStateWitness},
     state::{
+        deck::Deck,
         game_object::PlayerId,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
         zone::ZoneType,
@@ -273,7 +275,7 @@ impl Env {
         game: &Game,
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
-        game.require_open_decklist(viewer)?;
+        game.require_sampling_authority(viewer)?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -1133,7 +1135,7 @@ impl Env {
                 "hidden_hand_constraints: invalid viewer".to_string(),
             ));
         }
-        game.require_open_decklist(PlayerId(viewer))?;
+        game.require_sampling_authority(PlayerId(viewer))?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -1205,6 +1207,35 @@ impl Env {
         space
             .condition_projection(query)
             .map_err(|error| AgentError(format!("possible_world_condition: {error:?}")))
+    }
+
+    /// The opponent deck facts currently available to this viewer.
+    pub fn known_decklist(&self, viewer: usize) -> Result<KnownDecklist, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.known_decklist called before reset".into()))?;
+        game.known_decklist(PlayerId(viewer))
+    }
+
+    /// Deal a search branch from the viewer's deck hypothesis.
+    pub fn hypothesize_decklist(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+    ) -> Result<Env, HypothesisError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.hypothesize_decklist called before reset".into()))?;
+        let mut branch = self.branch_from_game(game.hypothesize_decklist(known, deck, seed)?);
+        branch.heuristics[known.opponent.0] = None;
+        branch.heuristic_events.clear();
+        branch.reset_setup = None;
+        branch.reset_seed = seed;
+        branch.seed = seed;
+        Ok(branch)
     }
 
     /// Direct sampled-hand materialization; never enumerates possible worlds.
@@ -1885,7 +1916,7 @@ impl Env {
                 actor.0
             )));
         }
-        game.require_open_decklist(actor)?;
+        game.require_sampling_authority(actor)?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(
@@ -1938,7 +1969,7 @@ impl Env {
         let hero = action_space
             .player
             .ok_or_else(|| AgentError("no agent player in current action space".to_string()))?;
-        game.require_open_decklist(hero)?;
+        game.require_sampling_authority(hero)?;
         let num_actions = action_space.actions.len();
         if num_actions == 0 {
             return Err(AgentError("no valid actions available".to_string()));
@@ -2407,3 +2438,7 @@ mod content_pack_contract_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/rules/hypothesize_decklist.rs"]
+mod hypothesize_decklist_tests;

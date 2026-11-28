@@ -14,6 +14,7 @@ use crate::{
         game::{Game, GameState},
         selection_sampling::HiddenCommitments,
     },
+    known_decklist::SamplingExhausted,
     state::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
@@ -113,9 +114,8 @@ impl Game {
     /// Sample one world consistent with `perspective`'s observation.
     ///
     /// Resample the opponent's residual unknown hand and both library orders.
-    /// The opponent's decklist must be open to `perspective` (callers check
-    /// [`Self::require_open_decklist`]); outside sideboard copies never enter
-    /// this pool. Accordingly:
+    /// Requires an open opponent decklist or a deck hypothesis for this
+    /// viewer. Outside sideboard copies never enter the pool. Accordingly:
     /// - public known-hand definition counts are reserved; unknown slots are
     ///   sampled uniformly from the residual hand ∪ library pool, with the
     ///   remainder becoming their shuffled library;
@@ -131,9 +131,20 @@ impl Game {
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
     pub fn determinize(&mut self, perspective: PlayerId, seed: u64) -> Result<(), AgentError> {
-        // Rejection is needed only when a retained unknown choice constrains
-        // the deal. Ordinary priority/search roots pay no extra full clone.
+        self.require_sampling_authority(perspective)?;
+        self.require_sampleable_prompt(perspective)?;
         let commitments = self.hidden_commitments(perspective);
+        self.determinize_with_commitments(perspective, &commitments, seed)
+            .map_err(|error| AgentError(error.to_string()))
+    }
+
+    pub(crate) fn determinize_with_commitments(
+        &mut self,
+        perspective: PlayerId,
+        commitments: &HiddenCommitments,
+        seed: u64,
+    ) -> Result<(), SamplingExhausted> {
+        // Ordinary priority/search roots pay no extra rollback clone.
         let original = commitments.constrains().then(|| self.rollback_snapshot());
         for attempt in 0..64 {
             if attempt > 0 {
@@ -147,9 +158,9 @@ impl Game {
             } else {
                 mix_seed(seed, attempt)
             };
-            self.determinize_zones(perspective, &commitments, sample_seed);
+            self.determinize_zones(perspective, commitments, sample_seed);
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
-            if self.rebind_commitments(&commitments, &mut rng) {
+            if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);
                 self.assert_library_knowledge();
                 self.refresh_sampled_decision(perspective);
@@ -157,9 +168,7 @@ impl Game {
             }
         }
         *self = original.expect("constrained selection");
-        Err(AgentError(
-            "no sampled deal satisfies retained selection commitments".into(),
-        ))
+        Err(SamplingExhausted)
     }
 
     fn determinize_zones(
@@ -170,10 +179,7 @@ impl Game {
     ) {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let opponent = PlayerId((perspective.0 + 1) % 2);
-        assert!(
-            self.decklist_known(opponent, perspective),
-            "determinize requires the opponent's open decklist"
-        );
+        assert!(self.may_sample(perspective));
         // Searching an opponent's library (with or without their hand) fixes
         // their exact membership for the searcher until the instruction
         // finishes.
@@ -279,20 +285,26 @@ impl Game {
         } else {
             None
         };
+        let opponent_chooses = !self.is_game_over()
+            && self.action_space().and_then(|current| current.player) == Some(opponent);
         if let Some(space) = space {
-            // Fold before comparing so identical decisions don't spuriously
-            // advance `decision_epoch` and invalidate live Commands.
             let (space, aliases) = self.fold_action_space(space);
-            let unchanged = self.action_space().is_some_and(|current| {
-                current.kind == space.kind
-                    && current.actions == space.actions
-                    && current.focus == space.focus
-            });
-            if !unchanged {
+            // Comparing against private offers must never affect the revision
+            // a non-acting viewer sees.
+            if opponent_chooses
+                || !self.action_space().is_some_and(|current| {
+                    current.kind == space.kind
+                        && current.actions == space.actions
+                        && current.focus == space.focus
+                })
+            {
                 self.publish_folded_action_space(space, aliases);
             } else if let Some(decision) = self.published_decision.as_mut() {
                 decision.aliases = aliases;
             }
+        } else if opponent_chooses {
+            let current = self.published_decision.clone().expect("active chooser");
+            self.publish_folded_action_space(current.space, current.aliases);
         }
     }
 
@@ -302,10 +314,24 @@ impl Game {
         owner == viewer || self.state.disclosure.is_open()
     }
 
-    /// Refuse hidden-information sampling for `viewer` when the opponent's
-    /// decklist is closed: its unseen pool would be read from the true deck.
-    pub fn require_open_decklist(&self, viewer: PlayerId) -> Result<(), AgentError> {
+    /// Whether the sampler has a disclosed deck or a caller-supplied deck.
+    pub fn may_sample(&self, viewer: PlayerId) -> bool {
+        self.state.may_sample(viewer)
+    }
+
+    pub fn require_sampling_authority(&self, viewer: PlayerId) -> Result<(), AgentError> {
         self.state.sampling_viewer(viewer.0).map(|_| ())
+    }
+
+    pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
+        if self.pending_choice.is_some()
+            && self.action_space().and_then(|space| space.player) != Some(viewer)
+        {
+            return Err(AgentError(
+                "cannot sample while the opponent is casting or activating".into(),
+            ));
+        }
+        Ok(())
     }
 
     /// Canonical physical witnesses for public definition counts, plus the
@@ -434,13 +460,19 @@ impl Game {
 }
 
 impl GameState {
+    fn may_sample(&self, viewer: PlayerId) -> bool {
+        self.hypothesized_for
+            .get(viewer.0)
+            .is_some_and(|hypothesized| *hypothesized || self.disclosure.is_open())
+    }
+
     pub(crate) fn sampling_viewer(&self, viewer: usize) -> Result<PlayerId, AgentError> {
         if viewer >= self.players.len() {
             return Err(AgentError(format!(
                 "determinize: perspective {viewer} out of range"
             )));
         }
-        if !self.disclosure.is_open() {
+        if !self.may_sample(PlayerId(viewer)) {
             return Err(AgentError(format!(
                 "decklist closed: player {viewer} cannot sample the opponent's hidden cards"
             )));

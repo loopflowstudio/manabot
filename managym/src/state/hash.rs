@@ -270,6 +270,8 @@ impl<'a> CanonicalMatchState<'a> {
             // Immutable roster facts already occur in the v16 object rows.
             cards: _,
             // Sampling history has no effect on ordinary rules execution.
+            hypothesized_for: _,
+            seen: _,
             library_order_pins: _,
             objects,
             permanents,

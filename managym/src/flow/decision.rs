@@ -3847,6 +3847,7 @@ impl Game {
                         "card is not an available owned sideboard Lesson".to_string(),
                     ));
                 }
+                self.remember_sideboard_card(*player, self.state[*object_id].retained_base().0);
                 self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
                 self.run_frame(suspended.frame);
                 Ok(())

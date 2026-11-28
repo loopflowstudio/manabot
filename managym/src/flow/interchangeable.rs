@@ -241,7 +241,9 @@ impl<'a> ReferenceCensus<'a> {
             object_lki: _,          // vouched history (departed objects)
             spell_lki,              // history except live `copiable` retained for copy triggers
             players,
-            zones: _,              // zone storage
+            zones: _, // zone storage
+            hypothesized_for: _,
+            seen: _,
             library_order_pins: _, // vouched: private branch sampling only, rules never read it
             turn,
             priority,
