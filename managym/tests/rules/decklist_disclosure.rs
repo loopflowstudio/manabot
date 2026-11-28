@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use managym::{
     agent::{
-        observation::{Observation, PlayerData},
+        observation::{EventEntityKind, EventType, Observation, PlayerData},
         observation_encoder::{encode, ObservationEncoderConfig, DECKLIST_DIM},
     },
     cards::setups::authored_setup,
@@ -139,6 +139,155 @@ fn closed_decklists_hide_the_opponents_lists_but_never_ones_own() {
         assert_eq!(json.matches("\"main_counts\"").count(), 1);
         assert_eq!(json.matches("\"sideboard_counts\"").count(), 1);
     }
+}
+
+#[test]
+fn closed_card_ids_do_not_rank_the_unseen_list() {
+    let (viewer, opponent) = (PlayerId(0), PlayerId(1));
+    let deck_size = 40;
+    let half = deck_size / 2;
+    for (unseen, open_lower_share) in [("Evolving Wilds", 0.0), ("Island", 1.0)] {
+        for disclosure in [DecklistDisclosure::Open, DecklistDisclosure::Closed] {
+            let mut setup = GameSetup::from(vec![
+                PlayerConfig::new("viewer", BTreeMap::from([("Mountain".into(), deck_size)])),
+                PlayerConfig::new(
+                    "opponent",
+                    BTreeMap::from([("Forest".into(), half), (unseen.into(), half)]),
+                ),
+            ]);
+            setup.decklists = disclosure.into();
+            let seeds = if disclosure.is_open() { 1 } else { 64 };
+            let mut lower = [0; 2];
+            let mut contiguous = [0; 2];
+            for seed in 0..seeds {
+                let mut game = Game::new(setup.clone(), seed, true);
+                let offset = |seat, card| {
+                    let block_start = seat * deck_size;
+                    [
+                        game.state.cards[card].public_id.0 as usize - 2 - block_start,
+                        game.state.object_of(card).slot() - block_start,
+                    ]
+                };
+                for (seat, player) in game.state.players.iter().enumerate() {
+                    let offsets: Vec<_> =
+                        player.deck.iter().map(|&card| offset(seat, card)).collect();
+                    for axis in 0..2 {
+                        let mut rows: Vec<_> = offsets.iter().map(|row| row[axis]).collect();
+                        rows.sort_unstable();
+                        assert!(rows.into_iter().eq(0..deck_size));
+                    }
+                }
+
+                let forests: Vec<_> = game.state.players[opponent.0]
+                    .deck
+                    .iter()
+                    .copied()
+                    .filter(|&card| game.state[game.state.object_of(card)].name == "Forest")
+                    .collect();
+                assert_eq!(forests.len(), half);
+                for axis in 0..2 {
+                    let mut rows: Vec<_> = forests
+                        .iter()
+                        .map(|&card| offset(opponent.0, card)[axis])
+                        .collect();
+                    rows.sort_unstable();
+                    lower[axis] += rows.iter().filter(|&&row| row < half).count();
+                    contiguous[axis] += usize::from(rows[half - 1] - rows[0] == half - 1);
+                }
+
+                if seed == 0 {
+                    let forest = forests[0];
+                    let [id_offset, slot_offset] = offset(opponent.0, forest);
+                    let moved =
+                        game.move_object(game.state.object_of(forest), ZoneType::Battlefield);
+                    assert_eq!(moved.slot(), deck_size + slot_offset);
+                    let view = Observation::for_player(&game, viewer);
+                    assert_eq!(view.opponent_permanents.len(), 1);
+                    let land = &view.opponent_permanents[0];
+                    assert_eq!(land.characteristics.name, "Forest");
+                    assert_eq!(land.object_id, Some((2 + deck_size + id_offset) as i32));
+
+                    // The acting view carries the committed event window.
+                    assert_eq!(game.agent_player(), viewer);
+                    let events = game.take_observation_events();
+                    let view = Observation::new(&game, &events);
+                    let movement = view
+                        .recent_events
+                        .iter()
+                        .find(|event| {
+                            event.event_type == EventType::CardMoved as i32
+                                && event.to_zone == ZoneType::Battlefield as i32
+                        })
+                        .expect("viewer sees the land enter");
+                    assert_eq!(movement.source_kind, EventEntityKind::Card as i32);
+                    assert_eq!(movement.source_id, (deck_size + slot_offset) as i32);
+                }
+            }
+            for count in lower {
+                let share = count as f64 / (seeds as usize * half) as f64;
+                if disclosure.is_open() {
+                    assert_eq!(share, open_lower_share, "{unseen}");
+                } else {
+                    assert!((0.45..=0.55).contains(&share), "{unseen}: {share}");
+                }
+            }
+            assert_eq!(contiguous, [usize::from(disclosure.is_open()); 2]);
+        }
+    }
+}
+
+#[test]
+fn closed_and_open_deal_the_same_names() {
+    for seed in 0..8 {
+        let open = Game::new(configs(DecklistDisclosure::Open), seed, true);
+        let closed = Game::new(configs(DecklistDisclosure::Closed), seed, true);
+        for seat in [PlayerId(0), PlayerId(1)] {
+            for zone in [ZoneType::Hand, ZoneType::Library] {
+                let open_names = open
+                    .state
+                    .zones
+                    .zone_objects(zone, seat)
+                    .iter()
+                    .map(|id| &open.state[*id].name);
+                let closed_names = closed
+                    .state
+                    .zones
+                    .zone_objects(zone, seat)
+                    .iter()
+                    .map(|id| &closed.state[*id].name);
+                assert!(
+                    open_names.eq(closed_names),
+                    "seed {seed}, {seat:?}, {zone:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn closed_sideboard_keeps_name_order_for_the_owner_but_shuffles_ids() {
+    let mut shuffled = [false; 2];
+    for seed in 0..8 {
+        let open = Game::new(configs(DecklistDisclosure::Open), seed, true);
+        let closed = Game::new(configs(DecklistDisclosure::Closed), seed, true);
+        for seat in [PlayerId(0), PlayerId(1)] {
+            let open_view = Observation::for_player(&open, seat);
+            let closed_view = Observation::for_player(&closed, seat);
+            let open_sideboard = &open_view.agent_sideboard;
+            let closed_sideboard = &closed_view.agent_sideboard;
+            assert!(open_sideboard
+                .iter()
+                .map(|card| &card.name)
+                .eq(closed_sideboard.iter().map(|card| &card.name),));
+            assert!(open_sideboard.windows(2).all(|pair| {
+                pair[0].name <= pair[1].name && pair[0].candidate_id < pair[1].candidate_id
+            }));
+            shuffled[seat.0] |= closed_sideboard
+                .windows(2)
+                .any(|pair| pair[0].candidate_id > pair[1].candidate_id);
+        }
+    }
+    assert_eq!(shuffled, [true; 2]);
 }
 
 #[test]
