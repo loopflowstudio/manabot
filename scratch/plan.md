@@ -219,7 +219,8 @@ callers and is fixed forever once published.
 plus library creature minima pass each count alone). Alternative: counting
 only, documenting that rare infeasibility surfaces as `SamplingExhausted`.
 
-Open game: validate `deck ==` the disclosed deck, clone, `determinize`.
+Open game: validate `deck ==` the disclosed deck, then steps 1–6 as on a
+closed game (roster rewrite is a no-op on the true deck) **[review2]**.
 
 Closed game, on a clone, in this order:
 
@@ -246,7 +247,7 @@ Closed game, on a clone, in this order:
    open-game Learn + manifest roster corruption.
 4. **Scrub, one helper.** Opponent `DecisionLog` blanked, viewer's kept;
    `reset_setup` dropped (`player_configs()` empty); `Env.reset_seed` and
-   `Env.seed` set to `seed`; `heuristic_events` and `payment_cache` cleared;
+   `Env.seed` set to `seed`; `heuristic_events`, `heuristics[opponent]` and `payment_cache` cleared;
    `semantic_object_candidates` cleared except current-epoch viewer entries
    when the viewer acts; rules rng reseeded; opponent library knowledge
    rebuilt by `refresh_sampled_library_knowledge`.
@@ -267,19 +268,14 @@ Closed game, on a clone, in this order:
 - `docs/engine.md` ("Observations", "Determinize", "Remembered library positions", new "Closed-decklist hypotheses", "Choosing a Python API")
 - `docs/engine-python.md` (`RestoreOptions.determinize` row)
 
-Open Python-surface detail from writing the docs (settle in pass 4):
-- Does `KnownDecklist` expose `source_observation` directly as a Python
-  property (e.g., `dict[str, Any]` or `revision: int`), or keep
-  `source_observation` opaque on the record and visible only in `to_dict()`?
-  Docs currently treat the binding as part of the record (`to_dict()` /
-  `from_dict()`) without promising a separate property name.
-
 ## Absent and error states
 
 - Before reset: `AgentError`, as the neighbours.
 - Viewer out of range: error, never a panic.
 - Terminal game: `known_decklist` answers; `hypothesize_decklist` works (a
   branch of a finished game), matching `materialize_sampled_hand`.
+- Opponent mid-cast/mid-activation `PendingChoice`: `hypothesize_decklist`
+  and `determinize` raise `AgentError` **[review2]**.
 - Decision memory off: logs are empty either way; the test runs both settings.
 - A hypothesized branch asked to sample for the *opponent* seat still refuses.
 - Rejection must not leak: every `InvalidDeck`/`InfeasibleHypothesis` verdict
@@ -324,7 +320,9 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 ## Passes
 
-1. **The leak test and the rewrite** (could prove the plan wrong). Metamorphic
+1. **The leak test and the rewrite** (could prove the plan wrong; rerun —
+   pass 1 produced no native code). Start with review2 #1 (unconditional
+   off-turn publish + test change) and #2 (mid-cast refusal). Metamorphic
    harness with its negative control; `hypothesized_for`, `may_sample`,
    `require_sampling_authority`; commitments-from-source, roster rewrite and
    re-derivation, roster-safe `fill_manifest_slots`; the full scrub helper;
@@ -333,7 +331,9 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
    Shows: two truths, one branch; `flat_mc_scores`/`RolloutPool` run on the
    branch and refuse on the source; a branch rollout observation has no
    opponent decklist; an opponent-acting root and a terminal root both
-   branch. Any unexpected hidden-truth carrier grows the scrub here.
+   branch. Off-turn root asserts revision + 1 and stale source Command.
+   Scrub includes `heuristics[opponent]`; open games use the same path.
+   Any unexpected hidden-truth carrier grows the scrub here.
 2. **The monotone ledger.** `SeenLedger` (COW `Arc`), per-zone-deduplicated
    `visible`, fold at reveal sites and Learn, digest/interchangeable
    exclusions. Legal-play tests: seen then shuffled stays; hand reveal then
@@ -343,43 +343,80 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
    and sideboard; stale handle after one more action.
 3. **Sampler corrections.** Opponent library-search pin and
    `inspects_library` deletion (open-game behavior change, test both games);
-   discard commitment signature; retained selections; counting + exact
-   matching for `InfeasibleHypothesis` vs `SamplingExhausted`; scoped
-   postconditions incl. opponent mid-cast.
+   discard commitment signature; `LookAndSelect` commitments from pinned
+   cards only (review2 #3); retained selections; counting + exact
+   matching for `InfeasibleHypothesis` vs `SamplingExhausted`.
 4. **Surface.** PyO3 `KnownDecklist` record, methods, `AgentError`-based
    exceptions, `.pyi`, `public_api.py record`,
    `tests/env/test_hypothesize_decklist.py` (decision memory on/off, token and
    unknown-name rejection), `docs/engine.md`, wheel rebuild, debug
    `cargo nextest`, `cargo fmt --all`, Engine Budget.
 
-### Pass 1 finding: an off-turn observation shares the command revision
+## State after pass 1 (`df4a23f43b`)
 
-Pass 1 stopped at the publication boundary. The preceding work left the user
-docs in `472d36d6d2`; there was no native hypothesis implementation or
-whole-state comparison in the checkout.
+No native hypothesis code exists yet; pass 1 delivered only the user docs
+(`472d36d6d2`) and the test `off_turn_determinize_revises_changed_opponent_offers`
+(`managym/tests/search_tests.rs:271`, debug-green). Pass 1 stopped because one
+counter, `Game.decision_epoch`, stamps both `DecisionFrame.revision` and a
+non-acting viewer's `ObservationIdentity.revision`, and
+`refresh_sampled_decision` (`flow/search.rs:286-295`) bumps it only
+`if !unchanged` against the source's private opponent offers.
 
-`off_turn_determinize_revises_changed_opponent_offers` in
-`managym/tests/search_tests.rs` exercises the existing sampler on a legal
-priority decision. Redrawing the actor's hand changes their offers. The
-non-acting viewer still has the same `viewer_state_hash` and no decision
-frame, but its observation revision advances. The old actor command receives
-`StaleRevision`. Resampling the already-dealt world with the same seed keeps
-its offers and revision. The focused debug test passed.
+## Concept review 2 (2026-11-28 15:28) — folded in
 
-The revision in `managym/src/decision.rs` comes from `Game.decision_epoch` for
-both viewers. `refresh_sampled_decision` in `managym/src/flow/search.rs`
-republishes only if the sampled offers differ from the source's private
-offers. Preserving the full off-turn `ObservationIdentity` as specified in §4
-would reject a valid deal or misuse the source command revision. Taking the
-existing conditional revision bump as-is would also allow a hypothesis branch
-to expose whether its offers happened to match the source's private offers.
+`scratch/concept-review.html` reviewed the whole off-turn sampling and scrub
+boundary. Its five findings, each taken as recommended (reversible until
+published; marked **[review2]**):
 
-Realign §4 before building the branch. The user docs already promise full
-observation identity and decision-frame equality at viewer-acting roots.
-For off-turn roots, check the viewer-state hash and publish the branch's
-derived opponent offers with a revision chosen independently of the source's
-private offers. Keep stale command rejection and add an off-turn case to the
-whole-state test. The terminal case still needs its planned check.
+1. **Off-turn revision leaks one bit.** The `if !unchanged` comparison tells a
+   non-acting viewer whether the redraw matched the opponent's real hand; the
+   pass-1 test's `already_dealt` assertion (`search_tests.rs:309-315`) pins that
+   leak. Fix: in `refresh_sampled_decision`, keep `if !unchanged` only when
+   `space.player == Some(perspective)` (the viewer's own live Command on
+   `DiscardFromRevealedHand` must survive); otherwise publish unconditionally,
+   as `possible_worlds.rs:682,684,716` already do. Change the test to assert
+   `already_dealt` advances to `after.revision + 1` with the same
+   `viewer_state_hash`. Applies to open-game `determinize` too.
+2. **Opponent mid-cast/mid-activation `PendingChoice` refuses.** The announced
+   card stays in `ZoneType::Hand` until `commit_spell_payment`,
+   `continuation_frames` hides it from the non-acting viewer, `pinned_objects`
+   misses it and `refresh_sampled_decision` does not refresh
+   `pending_choice_action_space`. `hypothesize_decklist` and `Game::determinize`
+   raise `AgentError` when `pending_choice` is active with actor ≠ viewer
+   (like `possible_worlds.rs:679-719`, `state_edit.rs:65`). Alternative passed
+   over: restrict hypotheses to viewer-acting + terminal roots (blocks off-turn
+   belief rollouts). Failing closed in `determinize` changes behavior only at
+   positions that were corrupting the game; check no existing test samples there.
+3. **`hidden_commitments` reads unpinned truth.** `LookAndSelect`'s `required`
+   (`selection_sampling.rs:730-762`) runs `object_matches_predicate` on unpinned
+   opponent library cards. Drop the unpinned match filter; `LookAndSelect`
+   offers `Decline` when nothing matches (`decision.rs:2403`), so every deal
+   stays legal. Open-game deals under an opponent `LookAndSelect` change
+   (record in Engine Budget only if a bench hits it).
+4. **One scrub for both games, heuristics included.** `Env::branch_from_game`
+   (`agent/env.rs:282`) clones `heuristics[opponent]` (`kicked`, `held`,
+   `trick_reserved` from the true hand). The scrub resets it, and open-game
+   `hypothesize_decklist` runs the same scrub + deal + postconditions as the
+   closed path (only validation differs). The metamorphic test runs with
+   `player_policies=("agent","heuristic")`.
+5. **`KnownDecklist.source_observation` stays opaque in Python**, serialized
+   only in `to_dict()`/`from_dict()` (settles the open Python-surface detail).
+   Alternative: a typed `revision: int` property; addable later without a break.
+
+Postconditions (replaces §4 step 6): always `viewer_state_hash` equal; full
+`ObservationIdentity` and `DecisionFrame` equal on viewer-acting roots; full
+`ObservationIdentity` equal on terminal roots; on opponent-acting roots,
+revision = source revision + 1 (independent of offers), and a source Command
+is `StaleRevision` on the branch.
+
+Docs fixed in this realign: `docs/engine.md` "Determinize" (off-turn revision,
+commitments from visible state only, mid-cast refusal) and "Closed-decklist
+hypotheses" (mid-cast boundary, revision rule, heuristic scrub, open games
+scrub the same way).
+
+## Deferred findings
+
+None yet.
 
 ## Done when
 

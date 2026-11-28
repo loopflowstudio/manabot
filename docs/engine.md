@@ -251,7 +251,13 @@ shuffled. When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
 face-down exile and hidden manifests still resample; only a private search over
 graveyard, hand and library fixes the opponent's hand too. Everything the
-viewer can see is preserved. If 64 seeded attempts cannot satisfy retained
+viewer can see is preserved. When the opponent is choosing, their offers are
+rebuilt from the new deal and the decision revision always advances, so the
+revision never says whether the redraw matched their real hand; commands
+issued before the redraw are stale. Hidden selection commitments come only from
+what the viewer can see and the rules' obligations, never from unseen cards.
+While the opponent is part-way through casting or activating, determinization
+raises `managym.AgentError`. If 64 seeded attempts cannot satisfy retained
 hidden selection commitments, determinization leaves the state unchanged and
 raises `managym.SamplingExhausted` (a subclass of `managym.AgentError`).
 [`possible_worlds.rs`](../managym/src/possible_worlds.rs) defines the same domain exactly, with compatible-deal counts as weights, for beliefs that
@@ -402,7 +408,11 @@ decklist on the observation is authoritative.
 
 `Env.hypothesize_decklist(known, deck, seed)` leaves `game` untouched and
 returns a new `Env` dealt for `known.viewer`. It works at any post-reset state,
-including when the opponent is choosing or the game is terminal:
+including when the opponent is choosing or the game is terminal, except while
+the opponent is part-way through casting a spell or activating an ability
+(announcing, choosing targets or paying costs). That position raises
+`managym.AgentError`: the announced card is still in the opponent's hand and
+hidden from `viewer`, so no branch can be dealt without it.
 
 - **Sampling authority without disclosure.** On `branch`, every hidden-world
   sampler (`determinize`, `hidden_hand_constraints_json`,
@@ -417,13 +427,18 @@ including when the opponent is choosing or the game is terminal:
 - **Viewer equivalence and scrubbing.** Two closed games indistinguishable to
   `viewer` produce identical `KnownDecklist` records, identical errors for
   rejected decks, and identical branches for the same `(known, deck, seed)`.
-  When `known.viewer` is the chooser, `branch` preserves the viewer's
-  observation identity and decision frame. `branch` blanks the opponent's
-  decision log and drops the original `reset_setup`, so it supports in-memory
-  `snapshot().restore(...)` and cannot export with `snapshot().to_replay_json()`.
+  `branch` always keeps the viewer's `viewer_state_hash`. When `known.viewer`
+  is the chooser, or the game is over, it also keeps the viewer's full
+  observation identity and decision frame. When the opponent is choosing,
+  their offers are rebuilt from the dealt cards and the decision revision
+  always advances, whether or not the offers changed, so a Command issued
+  against `game` is rejected as stale on `branch`. `branch` blanks the
+  opponent's decision log and heuristic memory and drops the original
+  `reset_setup`, so it supports in-memory `snapshot().restore(...)` and cannot
+  export with `snapshot().to_replay_json()`.
 - **Open games.** When `known.complete` is `True`, `hypothesize_decklist`
-  requires `deck` to match the disclosed opponent deck exactly, clones `game`,
-  and determinizes it with `seed`.
+  requires `deck` to match the disclosed opponent deck exactly, then scrubs and
+  deals the branch exactly as on a closed game.
 - **Errors.** Calling either method before reset or with a viewer outside
   `0..1`, passing a stale `known` after `game` advances, or passing an invalid
   `deck` (unknown card name, token or fixture, wrong `main_size` or

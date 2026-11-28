@@ -1,0 +1,39 @@
+# Questions and assumptions (MTG-510)
+
+Made without anyone to ask; each is reversible.
+
+- **Ledger counts names, not physical cards.** The brief says "proven opponent
+  card identities"; read as names. Per-`CardId` seen bits would tell the
+  viewer whether two sightings were the same copy.
+- **Roster membership of in-game opponent cards is re-derived on the branch**
+  so a deck with X only in the sideboard stays valid when the visible X is
+  really the main copy. Simpler alternative: preserve true membership.
+- **The ledger is not in `state_digest`** (treated as sampling history, like
+  `library_order_pins`), so Engine Budget digests do not move.
+- **`hypothesize_decklist` returns a new `Env`**, following
+  `materialize_sampled_hand`, not an in-place mutation like `determinize`.
+- **`InfeasibleHypothesis` and `SamplingExhausted` subclass `managym.AgentError`**
+  (concept review Q1, recommended; was `ValueError`). Irreversible once
+  published in 0.2.x.
+- **Python gets a typed `KnownDecklist` record** and
+  `hypothesize_decklist(known, deck, seed)` (review Q2; alternative: JSON
+  string + `viewer` arg). Irreversible once published.
+- **`hypothesize_decklist` admits terminal and opponent-acting roots** (review
+  Q3); the decision-frame postcondition applies only when the viewer chooses.
+- **Infeasibility is counting plus exact matching when commitments constrain**
+  (review Q4; alternative: counting only, rare cases surface as
+  `SamplingExhausted`).
+- **Library-only opponent search now resamples the opponent's hand on open
+  games too**: an existing leak, fixed by pinning the searched library.
+- **The ledger is not observed** by the policy, LLM text or learning tokens in
+  this Task. If it should be, that is a policy-input column change and its own Task.
+- **Open games:** `known_main` is still only what was seen; `complete: true`
+  is the signal to use the disclosed list.
+- **Off-turn branches always advance the decision revision** (review2 #1);
+  open-game `determinize` changes the same way. Alternative: keep conditional
+  bump (leaks one bit of the hidden hand).
+- **Opponent mid-cast `PendingChoice` refuses** in `hypothesize_decklist` and
+  `determinize` (review2 #2; alternative: viewer-acting + terminal roots only).
+- **Open-game hypotheses run the full scrub** (review2 #4).
+- **`KnownDecklist.source_observation` stays opaque in Python** (review2 #5;
+  alternative: typed `revision` property, addable later).
