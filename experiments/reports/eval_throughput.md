@@ -31,6 +31,8 @@ measurements ran at `08a854747f` on 2026-11-27 on an Apple M4 Max
   is the remaining wall time, including observation preparation, viewer frames,
   and native steps. Forward batch size counts only decisions served by the
   checkpoint. A 256-slot arm on this 32-deal corpus has at most 128 live games.
+- The runs did not sample hardware GPU utilization. Forward time measures the
+  full loader call, including host work.
 
 ## Apple Silicon results
 
