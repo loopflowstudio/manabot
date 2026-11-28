@@ -193,11 +193,15 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   actions after it; the original `state_digest()` must not move. Gray Ogre /
   Hill Giant mirrors (seed 11, always attack) reach `DeclareBlocker` by turn 7.
   At `DeclareAttacker`, batch `create_token("token.spirit", seat)` with a
-  tapped creature from hand and an unready creature from the opposing library
-  under your control. Decline each attack to see the Spirit offered in the
-  remaining prompts. The tapped and unready creatures should stay out of those
-  prompts. If an Aura is in hand, add it with `attached_to` set to a surviving
-  host's `Permanent.id`. Restore the same batch with `RestoreOptions.determinize`
+  tapped creature via `move_to_battlefield(seat, name, "hand", tapped=True)`
+  and an unready creature via
+  `move_to_battlefield(opponent, name, "library", controller=seat, ready=False)`.
+  Decline each attack to see the Spirit offered in the remaining prompts.
+  The tapped and unready creatures should stay out of those prompts.
+  If an Aura is in hand, move it with `attached_to` set to a surviving
+  host's `Permanent.id`. Try `zone="graveyard"` and `zone="exile"` at Priority.
+  Confirm a batch that requests more copies than the zone holds leaves the
+  replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
   in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
   after the same action.
   For Academy, a snapshot replay that ends at the edit shows the edited board

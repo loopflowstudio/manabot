@@ -31,6 +31,37 @@ pub enum PermanentDestination {
     LibraryBottom,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceZone {
+    Library,
+    Hand,
+    Graveyard,
+    Exile,
+}
+
+impl SourceZone {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Library => "library",
+            Self::Hand => "hand",
+            Self::Graveyard => "graveyard",
+            Self::Exile => "exile",
+        }
+    }
+}
+
+impl From<SourceZone> for ZoneType {
+    fn from(zone: SourceZone) -> Self {
+        match zone {
+            SourceZone::Library => Self::Library,
+            SourceZone::Hand => Self::Hand,
+            SourceZone::Graveyard => Self::Graveyard,
+            SourceZone::Exile => Self::Exile,
+        }
+    }
+}
+
 /// An edit to a live game, addressed by observation ids, native seats or catalog names.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -63,16 +94,10 @@ pub enum GameStateEdit {
         ready: bool,
         tapped: bool,
     },
-    AddToBattlefield {
-        card: i32,
-        controller: Option<usize>,
-        ready: bool,
-        tapped: bool,
-        attached_to: Option<i32>,
-    },
-    AddFromLibrary {
+    MoveToBattlefield {
         player: usize,
         name: String,
+        zone: SourceZone,
         controller: Option<usize>,
         ready: bool,
         tapped: bool,
@@ -212,8 +237,8 @@ impl Game {
             {
                 let card = &self.state[row.object];
                 return Err(AgentError(format!(
-                    "game state edits: added Aura {:?} (card {}) has an illegal attachment",
-                    card.name, card.id.0 as i32
+                    "game state edits: added Aura {:?} has an illegal attachment",
+                    card.name
                 )));
             }
         }
@@ -291,49 +316,48 @@ impl Game {
                 };
                 self.quiet_enter(token, controller, ready, entry);
             }
-            GameStateEdit::AddToBattlefield {
-                card,
-                controller,
-                ready,
-                tapped,
-                attached_to,
-            } => {
-                let object = original.edit_card(card)?;
-                self.quiet_add_card(original, object, controller, ready, tapped, attached_to)?;
-            }
-            GameStateEdit::AddFromLibrary {
+            GameStateEdit::MoveToBattlefield {
                 player,
                 ref name,
+                zone,
                 controller,
                 ready,
                 tapped,
                 attached_to,
             } => {
-                let owner = edit_player(player, seats)?;
-                let object = original.edit_library_card(self, owner, name)?;
-                self.quiet_add_card(original, object, controller, ready, tapped, attached_to)?;
+                let player = edit_player(player, seats)?;
+                let object = original.edit_source_card(self, player, name, zone)?;
+                let owner = self.state[object].owner;
+                let controller = edit_player(controller.unwrap_or(owner.0), seats)?;
+                self.quiet_move_to_battlefield(
+                    original,
+                    object,
+                    controller,
+                    ready,
+                    tapped,
+                    attached_to,
+                )?;
             }
         }
         Ok(())
     }
 
-    fn quiet_add_card(
+    fn quiet_move_to_battlefield(
         &mut self,
         original: &Game,
         object: ObjectId,
-        controller: Option<usize>,
+        controller: PlayerId,
         ready: bool,
         tapped: bool,
         attached_to: Option<i32>,
     ) -> Result<(), AgentError> {
-        let card = &original.state[object];
-        let Some(from) = self.state.zones.zone_of(object) else {
-            return Err(AgentError(format!(
-                "game state edits: card {} already added in this batch",
-                card.id.0
-            )));
-        };
-        let controller = edit_player(controller.unwrap_or(card.owner.0), self.state.players.len())?;
+        let card = &self.state[object];
+        let card_id = card.id;
+        let from = self
+            .state
+            .zones
+            .zone_of(object)
+            .expect("selected source card");
         let face = card.retained_base().1;
         if face.types.is_instant_or_sorcery() {
             return Err(AgentError(format!(
@@ -371,7 +395,7 @@ impl Game {
                 .exile_links
                 .retain(|link| link.exiled_object != object);
         }
-        policy_history::expire_links(self, card.id, None);
+        policy_history::expire_links(self, card_id, None);
         self.quiet_enter(object, controller, ready, entry);
         Ok(())
     }
@@ -394,58 +418,58 @@ impl Game {
         Ok(id)
     }
 
-    fn edit_card(&self, id: i32) -> Result<ObjectId, AgentError> {
-        let (object, card) = self
-            .state
-            .latest_objects()
-            .find(|(_, card)| card.id.0 as i32 == id)
-            .ok_or_else(|| AgentError(format!("game state edits: unknown card {id}")))?;
-        if !card.is_card()
-            || !matches!(
-                self.state.zones.zone_of(object),
-                Some(ZoneType::Hand | ZoneType::Library | ZoneType::Graveyard | ZoneType::Exile)
-            )
-        {
-            return Err(AgentError(format!(
-                "game state edits: object {id} must be a card in hand, library, graveyard or exile"
-            )));
-        }
-        Ok(object)
-    }
-
-    /// Use the original library's order and visibility, skipping consumed appearances.
-    fn edit_library_card(
+    /// Read the original zone order and library knowledge, skipping consumed appearances.
+    fn edit_source_card(
         &self,
         edited: &Game,
-        owner: PlayerId,
+        player: PlayerId,
         name: &str,
+        zone: SourceZone,
     ) -> Result<ObjectId, AgentError> {
-        let player = &self.state.players[owner.0];
-        let definition = default_content_pack().definition_id(name);
-        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
+        let missing = || {
+            AgentError(format!(
+                "game state edits: no {name:?} in player {}'s {}",
+                player.0,
+                zone.as_str()
+            ))
+        };
+        let definition = default_content_pack()
+            .definition_id(name)
+            .ok_or_else(missing)?;
+        let zone_type = ZoneType::from(zone);
+        let objects = self.state.zones.zone_objects(zone_type, player);
+        let known = &self.state.players[player.0].known_library;
+        let pins = &self.state.library_order_pins[player.0];
         let mut fallback = None;
-        for (index, &object) in library.iter().enumerate() {
-            if Some(self.state[object].retained_base().0) != definition
-                || edited.state.zones.zone_of(object) != Some(ZoneType::Library)
+        for (index, &object) in objects.iter().enumerate() {
+            let card = &self.state[object];
+            if !card.is_card()
+                || card.retained_base().0 != definition
+                || edited.state.zones.zone_of(object) != Some(zone_type)
             {
                 continue;
             }
             fallback.get_or_insert(object);
-            let position = library.len() - 1 - index;
-            if !self.state.library_order_pins[owner.0].contains(&object)
-                && !player.known_library.public.contains_key(&position)
-                && !player.known_library.own.contains_key(&position)
-                && !(position == 0 && self.looks_at_library_top(owner))
-            {
+            let preferred = match zone {
+                SourceZone::Library => {
+                    let position = objects.len() - 1 - index;
+                    !pins.contains(&object)
+                        && !known.public.contains_key(&position)
+                        && !known.own.contains_key(&position)
+                        && !(position == 0 && self.looks_at_library_top(player))
+                }
+                SourceZone::Exile => !edited
+                    .state
+                    .exile_links
+                    .iter()
+                    .any(|link| link.exiled_object == object),
+                SourceZone::Hand | SourceZone::Graveyard => true,
+            };
+            if preferred {
                 return Ok(object);
             }
         }
-        fallback.ok_or_else(|| {
-            AgentError(format!(
-                "game state edits: no {name:?} in player {}'s library",
-                owner.0
-            ))
-        })
+        fallback.ok_or_else(missing)
     }
 
     fn quiet_enter(

@@ -234,18 +234,10 @@ class GameStateEdit:
         key: str, controller: int, *, ready: bool = True, tapped: bool = False
     ) -> GameStateEdit: ...
     @staticmethod
-    def add_to_battlefield(
-        card: int,
-        *,
-        controller: int | None = None,
-        ready: bool = True,
-        tapped: bool = False,
-        attached_to: int | None = None,
-    ) -> GameStateEdit: ...
-    @staticmethod
-    def add_from_library(
+    def move_to_battlefield(
         player: int,
         name: str,
+        zone: Literal["library", "hand", "graveyard", "exile"] = "library",
         *,
         controller: int | None = None,
         ready: bool = True,

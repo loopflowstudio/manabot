@@ -3,7 +3,7 @@ use crate::{
     agent::action::{Action, ActionSpace, ActionSpaceKind},
     flow::{
         combat::{AttackTarget, CombatState},
-        state_edit::PermanentDestination,
+        state_edit::{PermanentDestination, SourceZone},
         turn::StepKind,
     },
     state::{game_object::PermanentId, permanent::CounterKind},
@@ -101,9 +101,10 @@ fn game_state_edits_replay_a_cold_branch_and_its_next_command() {
             ready: true,
             tapped: false,
         },
-        GameStateEdit::AddFromLibrary {
+        GameStateEdit::MoveToBattlefield {
             player: (1 - owner.0),
             name: "Hill Giant".into(),
+            zone: SourceZone::Library,
             controller: Some(owner.0),
             ready: false,
             tapped: false,
@@ -183,8 +184,9 @@ fn game_state_edits_replay_a_cold_branch_and_its_next_command() {
         assert_eq!(json["interventions"][0]["edits"][3]["key"], "token.spirit");
         assert_eq!(
             json["interventions"][0]["edits"][4]["kind"],
-            "add_from_library"
+            "move_to_battlefield"
         );
+        assert_eq!(json["interventions"][0]["edits"][4]["zone"], "library");
         let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
         assert_eq!(rebuilt.state_digest(), snapshot.state_digest());
         let mut cold = rebuilt.restore(Default::default()).unwrap();

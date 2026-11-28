@@ -3,6 +3,7 @@
 from contextlib import closing
 import json
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from pydantic import ValidationError
@@ -350,11 +351,11 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     land = next(p for p in obs.agent_permanents if p.characteristics.card_types.is_land)
     edits = [
         edit.create_token("token.spirit", seat),
-        edit.add_to_battlefield(hand["Gray Ogre"].id, tapped=True),
-        edit.add_from_library(
+        edit.move_to_battlefield(seat, "Gray Ogre", "hand", tapped=True),
+        edit.move_to_battlefield(
             obs.opponent.player_index, "Hill Giant", controller=seat, ready=False
         ),
-        edit.add_to_battlefield(hand["Pacifism"].id, attached_to=host.id),
+        edit.move_to_battlefield(seat, "Pacifism", zone="hand", attached_to=host.id),
         edit.move_permanent(land.id),
     ]
     with pytest.raises(managym.AgentError, match="attachment"):
@@ -379,7 +380,13 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     assert spirit.is_token and not spirit.tapped and not spirit.is_summoning_sick
     assert not spirit.entered_this_turn
     ogre = added["Gray Ogre"]
-    assert ogre.object_id == hand["Gray Ogre"].id and ogre.tapped
+    assert ogre.object_id in {
+        card.id
+        for card in obs.agent_cards
+        if card.zone == managym.ZoneEnum.HAND
+        and card.characteristics.name == "Gray Ogre"
+    }
+    assert ogre.tapped
     giant = added["Hill Giant"]
     assert giant.owner_id == obs.opponent.player_index and giant.controller_id == seat
     assert giant.is_summoning_sick and giant.entered_this_turn and not giant.tapped
@@ -418,9 +425,9 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     assert isinstance(intervention, GameStateEdits)
     assert [item.kind for item in intervention.edits] == [
         "create_token",
-        "add_to_battlefield",
-        "add_from_library",
-        "add_to_battlefield",
+        "move_to_battlefield",
+        "move_to_battlefield",
+        "move_to_battlefield",
         "move_permanent",
     ]
     assert intervention.model_dump() == json.loads(raw)["interventions"][0]
@@ -457,6 +464,47 @@ def test_battlefield_additions_round_trip_at_declare_attackers(tmp_path: Path) -
     assert env.snapshot().to_replay_json() == before
 
 
+@pytest.mark.parametrize(
+    ("zone", "zone_id"),
+    [
+        ("graveyard", managym.ZoneEnum.GRAVEYARD),
+        ("exile", managym.ZoneEnum.EXILE),
+    ],
+)
+def test_move_to_battlefield_from_public_zone(
+    blocking_game: managym.Env,
+    zone: Literal["graveyard", "exile"],
+    zone_id: managym.ZoneEnum,
+) -> None:
+    env = blocking_game
+    for _ in range(16):
+        obs = chooser(env)
+        if obs.action_space.action_space_type == managym.ActionSpaceEnum.PRIORITY:
+            break
+        env.step(
+            next(i for i, a in enumerate(obs.action_space.actions) if not a.declared)
+        )
+    else:
+        pytest.fail("combat did not reach a priority decision")
+
+    land = next(p for p in obs.agent_permanents if p.characteristics.card_types.is_land)
+    edit = managym.GameStateEdit
+    seat = obs.agent.player_index
+    name = land.characteristics.name
+    outside = env.edit_game_state([edit.move_permanent(land.id, to=zone)])
+    move = edit.move_to_battlefield(seat, name, zone)
+    before = env.snapshot().to_replay_json()
+    with pytest.raises(managym.AgentError, match=f"no .* in player {seat}'s {zone}"):
+        env.edit_game_state([move, move])
+    assert env.snapshot().to_replay_json() == before
+    updated = env.edit_game_state([move])
+    assert updated.agent.zone_counts[zone_id] == outside.agent.zone_counts[zone_id] - 1
+    returned = next(
+        p for p in updated.agent_permanents if p.object_id == land.object_id
+    )
+    assert returned.id != land.id
+
+
 def test_battlefield_edit_constructor_errors() -> None:
     edit = managym.GameStateEdit
     for key in ("Spirit", "lea.gray_ogre"):
@@ -465,11 +513,13 @@ def test_battlefield_edit_constructor_errors() -> None:
     with pytest.raises(managym.AgentError, match="controller"):
         edit.create_token("token.spirit", -1)
     with pytest.raises(managym.AgentError, match="controller"):
-        edit.add_to_battlefield(42, controller=2)
+        edit.move_to_battlefield(0, "Gray Ogre", controller=2)
     with pytest.raises(managym.AgentError, match="player"):
-        edit.add_from_library(2, "Gray Ogre")
+        edit.move_to_battlefield(2, "Gray Ogre")
     with pytest.raises(managym.AgentError, match="controller"):
-        edit.add_from_library(1, "Gray Ogre", controller=-1)
+        edit.move_to_battlefield(1, "Gray Ogre", controller=-1)
+    with pytest.raises(managym.AgentError, match="invalid zone"):
+        edit.move_to_battlefield(1, "Gray Ogre", "stack")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -488,8 +538,10 @@ def test_battlefield_edit_constructor_errors() -> None:
         ),
         (
             {
-                "kind": "add_to_battlefield",
-                "card": 42,
+                "kind": "move_to_battlefield",
+                "player": 0,
+                "name": "Gray Ogre",
+                "zone": "hand",
                 "controller": None,
                 "ready": 1,
                 "tapped": False,
@@ -498,14 +550,20 @@ def test_battlefield_edit_constructor_errors() -> None:
         ),
         (
             {
-                "kind": "add_from_library",
+                "kind": "move_to_battlefield",
                 "player": 0,
                 "name": "Gray Ogre",
+                "zone": "library",
                 "ready": True,
                 "tapped": False,
                 "owner": 1,
             },
             "Extra inputs",
+        ),
+        ({"kind": "add_to_battlefield", "card": 42}, "union_tag_invalid"),
+        (
+            {"kind": "add_from_library", "player": 0, "name": "Gray Ogre"},
+            "union_tag_invalid",
         ),
     ],
 )
@@ -530,8 +588,8 @@ def test_edits_read_as_their_constructor_calls() -> None:
         managym.GameStateEdit.set_counters(7, "plus_one_plus_one", 2),
         managym.GameStateEdit.set_life(1, 5),
         managym.GameStateEdit.create_token("token.spirit", 0),
-        managym.GameStateEdit.add_to_battlefield(42, attached_to=7),
-        managym.GameStateEdit.add_from_library(
+        managym.GameStateEdit.move_to_battlefield(0, "Pacifism", "hand", attached_to=7),
+        managym.GameStateEdit.move_to_battlefield(
             1, "Kyoshi's\u2003Battlefield\n", controller=0, ready=False, tapped=True
         ),
     ]

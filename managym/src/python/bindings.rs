@@ -49,7 +49,7 @@ use crate::{
         Revision,
     },
     flow::{
-        state_edit::{validate_edit_token, GameStateEdit, PermanentDestination},
+        state_edit::{validate_edit_token, GameStateEdit, PermanentDestination, SourceZone},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     python::convert::info_dict_to_pydict,
@@ -140,26 +140,18 @@ impl PyGameStateEdit {
                 py_bool(*ready),
                 py_bool(*tapped)
             ),
-            GameStateEdit::AddToBattlefield {
-                card,
-                controller,
-                ready,
-                tapped,
-                attached_to,
-            } => format!(
-                "GameStateEdit.add_to_battlefield({card}, {})",
-                py_entry(*controller, *ready, *tapped, *attached_to)
-            ),
-            GameStateEdit::AddFromLibrary {
+            GameStateEdit::MoveToBattlefield {
                 player,
                 name,
+                zone,
                 controller,
                 ready,
                 tapped,
                 attached_to,
             } => format!(
-                "GameStateEdit.add_from_library({player}, {}, {})",
+                "GameStateEdit.move_to_battlefield({player}, {}, zone='{}', {})",
                 PyString::new_bound(py, name).repr()?.to_str()?,
+                zone.as_str(),
                 py_entry(*controller, *ready, *tapped, *attached_to)
             ),
         })
@@ -179,38 +171,26 @@ impl PyGameStateEdit {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (card, *, controller=None, ready=true, tapped=false, attached_to=None))]
-    fn add_to_battlefield(
-        card: i32,
-        controller: Option<isize>,
-        ready: bool,
-        tapped: bool,
-        attached_to: Option<i32>,
-    ) -> PyResult<Self> {
-        Ok(Self(GameStateEdit::AddToBattlefield {
-            card,
-            controller: controller
-                .map(|seat| Self::seat(seat, "controller"))
-                .transpose()?,
-            ready,
-            tapped,
-            attached_to,
-        }))
-    }
-
-    #[staticmethod]
-    #[pyo3(signature = (player, name, *, controller=None, ready=true, tapped=false, attached_to=None))]
-    fn add_from_library(
+    #[pyo3(signature = (player, name, zone="library", *, controller=None, ready=true, tapped=false, attached_to=None))]
+    fn move_to_battlefield(
         player: isize,
         name: String,
+        zone: &str,
         controller: Option<isize>,
         ready: bool,
         tapped: bool,
         attached_to: Option<i32>,
     ) -> PyResult<Self> {
-        Ok(Self(GameStateEdit::AddFromLibrary {
+        let zone = SourceZone::deserialize(serde::de::value::StrDeserializer::<
+            serde::de::value::Error,
+        >::new(zone))
+        .map_err(|err| {
+            map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+        })?;
+        Ok(Self(GameStateEdit::MoveToBattlefield {
             player: Self::seat(player, "player")?,
             name,
+            zone,
             controller: controller
                 .map(|seat| Self::seat(seat, "controller"))
                 .transpose()?,

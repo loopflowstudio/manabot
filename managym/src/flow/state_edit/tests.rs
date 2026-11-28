@@ -1,4 +1,4 @@
-use super::{GameStateEdit::*, PermanentDestination::*};
+use super::{GameStateEdit, GameStateEdit::*, PermanentDestination::*, SourceZone};
 use crate::{
     agent::{
         observation::Observation,
@@ -75,24 +75,20 @@ fn outside_battlefield(
         .expect(name)
 }
 
-fn add_card(id: i32, attached_to: Option<i32>) -> super::GameStateEdit {
-    AddToBattlefield {
-        card: id,
+fn move_card(
+    player: PlayerId,
+    name: &str,
+    zone: SourceZone,
+    attached_to: Option<i32>,
+) -> GameStateEdit {
+    MoveToBattlefield {
+        player: player.0,
+        name: name.into(),
+        zone,
         controller: None,
         ready: true,
         tapped: false,
         attached_to,
-    }
-}
-
-fn add_library(player: PlayerId, name: &str) -> super::GameStateEdit {
-    AddFromLibrary {
-        player: player.0,
-        name: name.into(),
-        controller: None,
-        ready: false,
-        tapped: true,
-        attached_to: None,
     }
 }
 
@@ -114,22 +110,43 @@ fn quiet_entry_installs_static_abilities_and_intrinsic_counters() {
     assert!(game.eligible_attackers(OPPONENT).is_empty());
     game.state.permanents[host].as_mut().unwrap().summoning_sick = false;
     assert!(game.eligible_attackers(OPPONENT).contains(&host));
-    let pacifism = outside_battlefield(&game, HERO, "Pacifism");
-    let walker = outside_battlefield(&game, HERO, "Liliana, Dreadhorde General");
-    let saga = outside_battlefield(&game, HERO, "Leaves from the Vine");
+    for name in [
+        "Pacifism",
+        "Liliana, Dreadhorde General",
+        "Leaves from the Vine",
+    ] {
+        let card = outside_battlefield(&game, HERO, name);
+        game.state
+            .mint_appearance(card, HERO, ZoneType::Graveyard, false);
+    }
     let records = game.policy_history.clone();
     let event_count = game.state.events.len();
     let first = game.state.permanents.len();
     game.refresh_priority_actions(HERO);
     game.edit_game_state(&[
         token("token.spirit"),
-        add_card(
-            game.state[pacifism].id.0 as i32,
+        move_card(
+            HERO,
+            "Pacifism",
+            SourceZone::Graveyard,
             Some(observed_id(&game, host)),
         ),
-        add_card(game.state[walker].id.0 as i32, None),
-        add_card(game.state[saga].id.0 as i32, None),
-        add_library(OPPONENT, "Gray Ogre"),
+        move_card(
+            HERO,
+            "Liliana, Dreadhorde General",
+            SourceZone::Graveyard,
+            None,
+        ),
+        move_card(HERO, "Leaves from the Vine", SourceZone::Graveyard, None),
+        MoveToBattlefield {
+            player: OPPONENT.0,
+            name: "Gray Ogre".into(),
+            zone: SourceZone::Library,
+            controller: None,
+            ready: false,
+            tapped: true,
+            attached_to: None,
+        },
     ])
     .unwrap();
     assert_eq!(game.state.events.len(), event_count);
@@ -199,20 +216,25 @@ fn quiet_entry_preserves_hand_and_library_knowledge_and_retires_history_links() 
         .find(|&object| !game.state[object].types.is_instant_or_sorcery())
         .unwrap();
     let known = game.state[hand].definition_id;
+    let hand_name = game.state[hand].name.clone();
     game.set_known_hand_count(HERO, known, 1);
     game.process_game_events();
     let graveyard = game.state[graveyard].id.0 as i32;
     let exile = game.state[exile].id.0 as i32;
     let before = game.policy_history.clone();
     game.refresh_priority_actions(HERO);
+    let library_size = game.state.zones.size(ZoneType::Library, HERO);
+    let ogre = move_card(HERO, "Gray Ogre", SourceZone::Library, None);
     game.edit_game_state(&[
-        add_library(HERO, "Gray Ogre"),
-        add_card(game.state[hand].id.0 as i32, None),
-        add_card(graveyard, None),
-        add_card(exile, None),
+        ogre.clone(),
+        ogre,
+        move_card(HERO, &hand_name, SourceZone::Hand, None),
+        move_card(HERO, "Impact Tremors", SourceZone::Graveyard, None),
+        move_card(HERO, "Gleaming Barrier", SourceZone::Exile, None),
     ])
     .unwrap();
     let library = game.state.zones.zone_objects(ZoneType::Library, HERO);
+    assert_eq!(library.len(), library_size - 2);
     let pinned = game.state.object_of(pinned_card);
     assert_eq!(library[0], pinned);
     assert!(game.state.library_order_pins[HERO.0].contains(&pinned));
@@ -242,15 +264,14 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
     let mut game = game();
     let host = put_on_board(&mut game, HERO, "Gray Ogre");
     let land = put_on_board(&mut game, HERO, "Mountain");
+    for name in ["Pacifism", "Lightning Bolt"] {
+        let card = outside_battlefield(&game, HERO, name);
+        game.move_object(card, ZoneType::Graveyard);
+    }
     game.refresh_priority_actions(HERO);
     enable_exposure_and_statistics(&mut game);
-    let id = |name| {
-        let object = outside_battlefield(&game, HERO, name);
-        game.state[object].id.0 as i32
-    };
-    let pacifism = id("Pacifism");
+    let pacifism = |host| move_card(HERO, "Pacifism", SourceZone::Graveyard, host);
     let host_id = observed_id(&game, host);
-    let ogre = game.state[game.permanent_object(host).unwrap()].id.0 as i32;
     let before = game.state.deterministic_hash();
     let mut probe = game.clone();
     probe.edit_game_state(&[token("token.spirit")]).unwrap();
@@ -262,16 +283,17 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
         }],
         vec![token("Spirit")],
         vec![token("lea.lightning_bolt")],
-        vec![add_card(id("Lightning Bolt"), None)],
-        vec![add_card(ogre, None)],
-        vec![add_card(pacifism, None)],
-        vec![add_card(pacifism, Some(-1))],
+        vec![move_card(
+            HERO,
+            "Lightning Bolt",
+            SourceZone::Graveyard,
+            None,
+        )],
+        vec![move_card(HERO, "Gray Ogre", SourceZone::Graveyard, None)],
+        vec![pacifism(None)],
+        vec![pacifism(Some(-1))],
         vec![
-            add_card(pacifism, Some(host_id)),
-            add_card(pacifism, Some(host_id)),
-        ],
-        vec![
-            add_card(pacifism, Some(host_id)),
+            pacifism(Some(host_id)),
             MovePermanent {
                 permanent: host_id,
                 to: Graveyard,
@@ -284,9 +306,22 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
         assert_eq!(game.state.deterministic_hash(), before);
         assert!(game.card_capture.as_ref().unwrap().moves.is_empty());
     }
-    let illegal_aura = add_card(pacifism, Some(observed_id(&game, land)));
+    let attached = pacifism(Some(host_id));
+    let error = game
+        .edit_game_state(&[attached.clone(), attached])
+        .unwrap_err();
+    assert_eq!(
+        error.0,
+        "game state edits: no \"Pacifism\" in player 0's graveyard"
+    );
+    assert_eq!(game.state.deterministic_hash(), before);
+    assert!(game.card_capture.as_ref().unwrap().moves.is_empty());
+
+    let illegal_aura = pacifism(Some(observed_id(&game, land)));
     let error = game.edit_game_state(&[illegal_aura]).unwrap_err();
-    assert!(error.0.contains(&format!("\"Pacifism\" (card {pacifism})")));
+    assert!(error
+        .0
+        .contains("added Aura \"Pacifism\" has an illegal attachment"));
     assert_eq!(game.state.deterministic_hash(), before);
 }
 
@@ -437,7 +472,7 @@ fn quiet_move_preserves_exile_cards_and_defers_an_unattached_aura() {
 }
 
 #[test]
-fn quiet_exile_departure_clears_observed_link() {
+fn quiet_exile_departure_prefers_unlinked_cards_and_clears_consumed_links() {
     let mut game = game();
     let light = put_on_board(&mut game, HERO, "Banishing Light");
     let source = game.permanent_object(light).unwrap();
@@ -450,6 +485,10 @@ fn quiet_exile_departure_clears_observed_link() {
         returns: true,
     };
     game.state.exile_links.push(link.clone());
+    let unlinked = game.move_object(
+        outside_battlefield(&game, OPPONENT, "Gray Ogre"),
+        ZoneType::Exile,
+    );
     let has_link = |game: &Game| {
         Observation::for_player(game, HERO)
             .agent_permanents
@@ -460,8 +499,19 @@ fn quiet_exile_departure_clears_observed_link() {
     };
 
     assert!(has_link(&game));
-    let add = add_card(game.state[exiled].id.0 as i32, None);
-    game.edit_game_state(&[add]).unwrap();
+    let edit = move_card(OPPONENT, "Gray Ogre", SourceZone::Exile, None);
+    game.edit_game_state(std::slice::from_ref(&edit)).unwrap();
+    assert_eq!(
+        game.state
+            .zones
+            .successor(unlinked)
+            .and_then(|object| game.state.zones.zone_of(object)),
+        Some(ZoneType::Battlefield)
+    );
+    assert!(game.state.zones.contains(exiled, ZoneType::Exile, OPPONENT));
+    assert!(has_link(&game));
+
+    game.edit_game_state(&[edit]).unwrap();
     assert!(game.state.exile_links.is_empty());
     assert!(!has_link(&game));
 
