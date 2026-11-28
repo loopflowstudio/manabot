@@ -190,13 +190,15 @@ with serve(port=0) as academy:
 Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
-For building a deck before play, see [Limited deck building](../docs/deck-building.md):
-`CardPool` holds the cards available, `format.Limited` holds the rules, and a
-build started from both reports the copies still available and when stopping
-is legal. The same rules read and write NumPy arrays over the card axis for
-batched builders.
-Format rules live in `src/format/` (`format::limited`); they build on the
-definitions, decklists and world admission in `src/cards/`.
+For building decks and checking format legality before play, see
+[deck building and format legality](../docs/deck-building.md):
+`format.Limited` pairs with a `CardPool` for pool-based Limited builds,
+`format.SetLimited` checks Limited legality over a fixed card list when the
+pool is unknown, and `format.Constructed` enforces a legal card list, copy
+limit, minimum size and optional sideboard cap. All three read and write NumPy
+arrays over the card axis for batched builders and deck beliefs.
+Format rules live in `src/format/` (`format::limited`, `format::constructed`);
+they build on the definitions, decklists and world admission in `src/cards/`.
 
 [Engine development principles](PRINCIPLES.md) records the lessons from
 Allies–Lessons, Elemental and TLA: shared rule ownership, preserved choices and
@@ -218,7 +220,9 @@ are in the [README](../README.md#contracts-the-code-enforces).
    and their tests, reached by the engine only through `managym_cards::catalog()` and `token_catalog()`;
    **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
-   `limited.rs` adds Limited pool counts and deck size rules to world admission
+   `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
+   `Limited`, `LimitedBuild` and `SetLimited`, and `constructed.rs` provides
+   `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
 

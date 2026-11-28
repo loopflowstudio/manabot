@@ -1,4 +1,4 @@
-# Building Limited decks
+# Deck building and format legality
 
 A pool is the cards a player has to build from. The Limited rules say which
 of those cards a deck may use. A build is one deck being made from one pool,
@@ -26,11 +26,15 @@ assert build.deck == {"Llanowar Elves": 6, "Forest": 34}
 assert limited.issues(pool, build.deck) == []
 ```
 
-This illustrates construction legality, not a recommended deck. The same
-native rules serve Python clients, learned builders and search-based builders.
-The native authority is `managym/src/format/limited.rs`, built on world
-eligibility and admission in `cards/`. Deck building happens before a game;
-selecting a card is not an in-game Command.
+This illustrates construction legality, not a recommended deck. `managym.format`
+provides three rule sets over the engine's card axis: `Limited` for a known
+`CardPool`, `SetLimited` for Limited over a fixed legal card list when the pool
+is unknown, and `Constructed` for a fixed legal card list with a copy limit and
+optional sideboard cap. The same native rules serve Python clients, learned
+builders, search-based builders and closed-decklist deck beliefs. The native
+authority lives in `managym/src/format/`, built on world eligibility and
+admission in `cards/`. Deck building happens before a game; selecting a card is
+not an in-game Command.
 
 ## The Limited rules
 
@@ -45,7 +49,10 @@ Unknown names, tokens and rules fixtures are not pool cards or deck entries.
 neither changes while a deck is built. Constructing a `CardPool` with an
 unsupported card or a malformed count raises `ValueError` naming the card.
 `limited.issues(pool, deck)` returns the construction issues of a finished
-main deck, an empty list when it is legal. It applies no size cap.
+deck, an empty list when it is legal. It accepts a `dict[str, int]` main deck
+or a `managym.Deck`; for a `Deck`, non-basic counts combine main deck and
+sideboard against the pool while the 40-card minimum applies to the main deck.
+It applies no size cap beyond the 1,000-card total setup limit.
 
 ## Selecting cards and stopping
 
@@ -109,12 +116,13 @@ print(limited.legal(pools, decks), limited.min_cards)
 | `limited.legal(pools, decks)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
 
 `pools` and `decks` are integer arrays of shape `[n, cards]`; a single
-`[cards]` row is not broadcast. For a non-basic, `available` is its pool
-count minus its deck count; for a basic, it is the slots left under the cap.
-A deck at the cap has no copies available. The legal-pick mask is
-`available > 0`, so a builder masks its logits with that and reads `can_stop`
-for its stop action. `legal` matches `limited.issues(...) == []` and
-`can_stop` matches `legal`, row by row.
+`[cards]` row is not broadcast. For a non-basic, `Limited.available` returns
+its unclipped pool remainder (`pool - deck`); for a basic, it returns the slots
+left under the cap. (By contrast, `Constructed` and `SetLimited` below clip
+finite offers to the slots left under the cap.) A deck at the cap has no copies
+available. The legal-pick mask is `available > 0`, so a builder masks its
+logits with that and reads `can_stop` for its stop action. `legal` matches
+`limited.issues(...) == []` and `can_stop` matches `legal`, row by row.
 
 `available` takes decks a build could have reached: each non-basic within its
 pool count, only pool cards and basics, and no more than `max_cards` cards.
@@ -135,7 +143,163 @@ arrays and never imports torch.
 Native world admission still applies when starting a game with the resulting
 deck. Construction legality does not establish checkpoint compatibility or
 playing strength. Ordinary custom-game setup retains its existing construction
-rules; selecting Limited is explicit.
+rules; selecting a format rule is explicit.
+
+## Constructed and set-level Limited
+
+When legality is defined by a fixed list of legal cards rather than a known
+`CardPool`, use `Constructed` or `SetLimited`. Both expose the same array and
+validation contract over the engine's card axis:
+
+```python
+import json
+
+import numpy as np
+import managym
+from managym.format import Constructed, SetLimited
+
+names = [d["name"] for d in json.loads(managym.card_definitions_json())]
+elves, bolt, growth, forest = (
+    names.index("Llanowar Elves"),
+    names.index("Lightning Bolt"),
+    names.index("Giant Growth"),
+    names.index("Forest"),
+)
+
+standard = Constructed(["Llanowar Elves", "Lightning Bolt"])  # 60 / 4-of / 15-card sideboard
+decks = np.zeros((3, managym.CARD_DEFINITION_COUNT), dtype=np.int32)
+decks[0, elves] = 3
+decks[1, elves], decks[1, forest] = 4, 56
+decks[2, forest] = 59
+
+copies, can_stop = standard.available(decks)  # max_cards defaults to 60
+print(copies[:, elves], copies[:, forest], can_stop)
+print(standard.legal(decks))
+
+ok = managym.Deck({"Llanowar Elves": 4, "Forest": 56}, {"Lightning Bolt": 4})
+over = managym.Deck({"Llanowar Elves": 3, "Forest": 57}, {"Llanowar Elves": 2})
+print(standard.issues(ok))
+print([(i.code, i.card_name, i.section) for i in standard.issues(over)])
+
+set_limited = SetLimited(["Llanowar Elves", "Lightning Bolt"])  # 40+ / no copy limit
+copies, can_stop = set_limited.available(np.zeros((1, len(names)), dtype=np.int32))
+print(copies[0, elves], copies[0, forest], copies[0, growth], can_stop[0])
+```
+
+```text
+[1 0 1] [57  0  1] [False  True False]
+[False  True False]
+[]
+[('copy_limit', 'Llanowar Elves', None)]
+60 60 0 False
+```
+
+### Constructing a format
+
+- `Constructed(cards, *, min_cards=60, max_copies=4, max_sideboard=15, unlimited=(), include_basics=True)`
+  defines a Constructed format over `cards`. `min_cards` must be in
+  `1..=1000`, `max_copies` in `1..=2_147_483_647` (`1` for Singleton), and
+  `max_sideboard` is a non-negative integer or `None` for no sideboard cap.
+  With `include_basics=True` (the default), the installed world's basic lands
+  are added to both `cards` and `unlimited`. Set `include_basics=False` to
+  omit automatic basics; any basic listed explicitly in `cards` then follows
+  `max_copies` unless also listed in `unlimited`. `unlimited` names cards in
+  `cards` that are exempt from `max_copies`.
+- `SetLimited(cards)` defines Limited legality over `cards` when the draft or
+  sealed pool is unknown (for example, a closed-decklist deck belief over a
+  set). It sets `min_cards=40`, `max_copies=None`, `max_sideboard=None`, and
+  always includes basic lands; every listed card and every basic has no copy
+  limit (`unlimited == cards`). Unlike `CardPool`, it has no 1,000-card pool
+  size limit.
+
+Every name in `cards` (and `unlimited`) is validated against world eligibility
+at construction: unknown names, tokens, rules fixtures and ambiguous names
+raise `ValueError` naming the card. Duplicate names collapse, and lists with
+more than 1,000 cards are accepted. An empty `cards` list is allowed (basics
+only when basics are included, or no legal cards when `include_basics=False`).
+Every name in `unlimited` must be in `cards`.
+
+> **Note on set lists:** `managym.set_cards(["tla"])` filters definitions by
+> their first-printing key, not by set legality. It omits reprints whose first
+> printing came from an earlier set (such as TLA's *Lightning Strike* or
+> older-key bonus-sheet cards). Pass the set's explicit legal card list to
+> `SetLimited` or `Constructed` rather than treating `set_cards` as a set
+> legality list.
+
+### Shared contract
+
+`Constructed` and `SetLimited` expose the same fields and methods:
+
+| Call or field | Shape / type | Meaning |
+| --- | --- | --- |
+| `fmt.cards` | bool `[cards]` | Cards legal to play in this format |
+| `fmt.unlimited` | bool `[cards]` | Legal cards with no copy limit (equal to `cards` on `SetLimited`) |
+| `fmt.basics` | bool `[cards]` | Basic lands supported by the installed world |
+| `fmt.min_cards` | int | Minimum main-deck size (`60` default on `Constructed`, `40` on `SetLimited`) |
+| `fmt.max_copies` | int \| None | Per-card copy limit (`4` default on `Constructed`, `None` on `SetLimited`) |
+| `fmt.max_sideboard` | int \| None | Sideboard size cap (`15` default on `Constructed`, `None` on `SetLimited`) |
+| `fmt.available(decks, max_cards=None)` | int32 `[n, cards]`, bool `[n]` | Copies that can still be added to each main deck, and whether it can stop |
+| `fmt.legal(decks)` | bool `[n]` | Whether each main deck passes the format rules, with no build cap |
+| `fmt.issues(deck)` | `list[DeckIssue]` | Construction issues for a `dict[str, int]` main deck or a `managym.Deck` |
+| `fmt.basic_cards()` | `list[str]` | Names of the installed world's basic lands |
+
+### Clipped offers, errors and GPU masking
+
+`available` and `legal` operate on integer main-deck arrays of shape
+`[n, cards]`; sideboard rows are not part of the array forms.
+
+On `Constructed` and `SetLimited`, `max_cards` defaults to
+`max(min_cards, 60)` (so `Constructed(cards, min_cards=100, max_copies=1)`
+defaults to a 100-card cap) and must lie in `min_cards..=1000`. All three
+formats validate `max_cards` before checking rows, so even a 0-row batch
+raises `ValueError` for an out-of-range cap.
+
+Unlike `Limited.available` — which keeps its unclipped `pool - deck` offer for
+non-basics — `Constructed.available` and `SetLimited.available` clip finite
+offers to the slots remaining under `max_cards`, so every entry in `copies`
+can be added without exceeding the cap:
+
+- An `unlimited` card offers `slots_left` (`max_cards - deck_size`).
+- A finite-limit legal card offers `min(max_copies - deck_count, slots_left)`.
+- Any other card, or any card when `slots_left == 0`, offers `0`.
+
+Both classes match the same branchless GPU mask (zeroed at the cap):
+
+```python
+limit = 0 if fmt.max_copies is None else fmt.max_copies
+copies = where(
+    fmt.unlimited,
+    slots_left,
+    where(fmt.cards, minimum(limit - decks, slots_left), 0),
+)
+```
+
+`available` requires reachable main-deck rows: every card legal in the format,
+every finite-limit card within `max_copies`, and total cards at most
+`max_cards`. An out-of-format card, unsupported card, copy-limit excess,
+over-cap deck, negative/non-integer count or bad shape raises `ValueError`
+naming the row (for example, `row 0: ...: not legal in this format`). `legal`
+accepts any non-negative integer row of shape `[n, cards]` and returns `False`
+for illegal decks (size outside `min_cards..=1000`, out-of-format or
+unsupported cards, or copies over `max_copies`), with no build cap.
+
+### Full-deck validation with `issues`
+
+`fmt.issues(deck)` checks a finished `dict[str, int]` (main deck only) or
+`managym.Deck` (main deck and sideboard) and returns `[]` when legal. For a
+`Deck`, copy limits count main-deck and sideboard copies together (CR 100.4a),
+every sideboard card must be legal in the format, and the sideboard cannot
+exceed `max_sideboard` when set. For main-deck rows, `fmt.legal(decks)[i]`
+agrees with `fmt.issues(managym.Deck(main_i)) == []`.
+
+Returned `DeckIssue` codes:
+
+| Code | Meaning |
+| --- | --- |
+| `format_card` | Card is supported by the world but not legal in this format |
+| `copy_limit` | Total copies exceed `max_copies` (`section` is `None` when main and sideboard together exceed the limit) |
+| `format` | Main deck below `min_cards`, sideboard above `max_sideboard`, or total cards over the 1,000-card setup limit |
+| `unknown`, `unsupported`, `count` | World admission errors (reported once, without also emitting `format_card`) |
 
 ## The TLA pool corpus
 
