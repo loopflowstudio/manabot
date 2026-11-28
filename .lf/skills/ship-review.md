@@ -10,8 +10,8 @@ regresses, inspect the CI artifact's per-seed/per-sim breakdown and the diff's
 hot paths before asking what to do—separate trajectory shifts from per-step
 overhead instead of punting investigation to `deliver`/`gate`.
 
-**Ask what the player sees under each option.** When a rules choice affects
-linked cards, use a named card example and say where each card ends up. Explain
-engine terms on first use. Number each choice the same way in chat and on the
-page so a reply like `4b` settles it. Offer “fix here” or “leave” for deferred
-findings and wait for the answer before filing a follow-up Task.
+**Ask only for decisions that need the person's judgment.** Put settled
+technical defaults under trade-offs. For each open choice, say what the person
+would experience or spend under each option. For linked cards, name the cards
+and where they end up. Explain engine terms on first use and match question
+numbers in chat and on the page.
