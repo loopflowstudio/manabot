@@ -1,14 +1,14 @@
 <header>
   <h1>GPU-batched trophy evaluation</h1>
-  <p>MTG-497 · <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638</a> · <code>0f885b1f43</code></p>
-  <p>The ship-review fixes are in the PR. The remaining release gate is a published Etude SDK 0.5.0 and a fresh locked verification run.</p>
+  <p>MTG-497 · Original ship review at <code>0f885b1f43</code> · <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638</a></p>
+  <p>The branch locks the published Etude SDK 0.5.0. Locked local verification and managed replay checks passed. <a href="qa.html">Published SDK QA</a></p>
 </header>
 
 <section id="outcome">
   <h2>What was built</h2>
   <p>A TLA trophy evaluation can keep up to 64 native games in flight per Etude game process. A finished game frees its slot for the next compatible game. Each deal still crosses both decks and seats, and Etude receives its result after all four games settle and replay. Automatic runtime selection is CUDA, MLX, MPS, then CPU. On Apple Silicon, MLX is selected when the optional extra and Metal are available.</p>
   <p><strong>How to try it</strong> <code>uv run --no-sync python -m experiments.eval_throughput --output-dir ".runs/ship-review-$(date +%s)" --device mlx --runner vector --slots 64 --deals 4 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors</code></p>
-  <p>Use the fetched TLA corpus and trained checkpoint, the MLX extra, and an editable Etude checkout with the async API. Select <code>mps</code> or <code>cpu</code> on a host without MLX. The command writes <code>summary.json</code> and per-deal evidence in <code>arena/</code>. <a href="../experiments/reports/eval_throughput.md#reproduce">Setup and reproduction</a></p>
+  <p>Use the fetched TLA corpus and trained checkpoint with the locked evaluation, artifacts and MLX extras. Select <code>mps</code> or <code>cpu</code> on a host without MLX. The command writes <code>summary.json</code> and per-deal evidence in <code>arena/</code>. <a href="../experiments/reports/eval_throughput.md#reproduce">Setup and reproduction</a></p>
 
   <h3>Post-compression QA on M4 Max</h3>
   <p>The trained float32 checkpoint produced the same actions, digests and endings on the eight shared legs across CPU scalar, CPU vector with three slots, and MLX vector with 64 slots. The three-slot run exercised backfill. Both managed Metal runs completed two deals and replayed all eight games. Float32 took 15.8 s and bf16 took 15.5 s. They used the same player seeds, and bf16 recorded <code>etude-policy-bf16-auto-v1</code>. The CLI now reports an invalid deal count in one line. <a href="qa.html">QA scenarios and receipts</a></p>
@@ -155,9 +155,8 @@ eval stored-trophy-deal: nothing to play</code></pre>
   <h2>Findings</h2>
   <p>The five original transport copies and the sixth exposed by live effects, named benchmark resume, batch-preparation ownership, the internal runtime type and queued failure isolation are resolved in this PR. Earlier dispositions sent host work and the L4 bf16 profile to existing Tasks. The separate slow-slot timeout and the standalone historical trophy identity conflict were dropped. The conflict already reproduces on main. <a href="concept-review.html">Concept review</a> · <a href="plan.md">Plan and deferred findings</a> · <a href="questions.md">Working decisions</a></p>
 
-  <lf-component name="decision" id="sdk-release" title="Published Etude SDK and locked CI" recommendation="Fix here">
-    <p>PyPI still lists 0.4.7 and has no 0.5.0 distribution. On this PR head, locked integration and clean package installs fail before execution on async Etude imports including <code>ForwardError</code>, <code>ModelForward</code> and <code>Matches</code>. Editable 6db832 supplied those APIs for QA. Once 0.5.0 publishes, update the three dependency bounds and exact play-runtime pin in <code>pyproject.toml</code>, run <code>uv lock --upgrade-package etude-sdk</code>, and rerun locked sync, managed evaluation and clean package installation with the published wheel. <a href="https://pypi.org/project/etude-sdk/">PyPI</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46095850847/job/140827067765">Locked evaluation failure</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46095850792/job/140828314018">Package installation failure</a></p>
-  </lf-component>
+  <h3 id="sdk-release">Published Etude SDK and locked CI</h3>
+  <p>Etude SDK 0.5.0 supplies the async imports that failed on 0.4.7. The branch updates the minimum, play runtime pin and lockfile. With the published wheel, managed float32 and bf16 smoke runs completed and replayed, including a worker limited to one held match. GitHub reports package and integration status for the published head. <a href="https://pypi.org/project/etude-sdk/0.5.0/">PyPI release</a> · <a href="qa.html">Locked QA</a> · <a href="https://github.com/loopflowstudio/manabot/pull/638/checks">PR checks</a></p>
 
   <lf-component name="decision" id="stored-traces" title="Viewer evidence and game-side throughput" recommendation="Drop">
     <p><a href="loopflow://manabot/task/MTG-506">MTG-506</a> already owns game-side throughput, including replay and retention, repeated metadata and frame work, and native heuristic stepping. Work outside forward round trips took 56–67% of the zero-copy Gate 1 arms. Arena work and replay took 72–89% of the L4 GPU arms. Keep the current live frame evidence in this PR. Question 1 decides the storage contract for that follow-up.</p>
@@ -168,7 +167,7 @@ eval stored-trophy-deal: nothing to play</code></pre>
   </lf-component>
 
   <lf-component name="decision" id="final-panels" title="Full throughput panels on the locked release candidate" recommendation="Drop">
-    <p>Post-compression QA exercised the current runner on Apple Silicon. Published throughput figures remain tied to their measured revisions and full CUDA runs predate compression. A full rerun would update the figures for this release candidate. The managed smoke and locked checks are already part of the SDK gate. Question 3.</p>
+    <p>Post-compression QA exercised the current runner on Apple Silicon with the published SDK. Published throughput figures remain tied to their measured revisions and full CUDA runs predate compression. A full rerun would update the figures for this release candidate. Question 3.</p>
   </lf-component>
 
   <lf-component name="decision" id="etude-placement" title="Etude shared GPU placement and cache residency" recommendation="Drop">
