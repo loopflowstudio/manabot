@@ -116,18 +116,15 @@ impl Game {
     /// The opponent's decklist must be open to `perspective` (callers check
     /// [`Self::require_open_decklist`]); outside sideboard copies never enter
     /// this pool. Accordingly:
-    /// - public known-hand definition counts are reserved; unknown slots are
-    ///   sampled uniformly from the residual hand ∪ library pool, with the
-    ///   remainder becoming their shuffled library;
+    /// - public known-hand definition counts are reserved;
     /// - viewer-known library positions reserve distinct definition witnesses;
     ///   only the remaining order is shuffled, for both players.
     ///
     /// - face-down exile slots hidden from `perspective` (the opponent's
     ///   foretold cards, either player's unviewable Flameshape cards) are
-    ///   refilled from their owner's unseen pool, foretold slots by its
-    ///   first foretell-bearing cards, as possible-world materialization
-    ///   fills them.
-    ///   Hidden manifests draw from the same pool after reserving foretold cards.
+    ///   drawn from their owner's unseen pool. Foretold slots draw uniformly
+    ///   from cards with foretell. Other face-down slots, hidden manifests,
+    ///   the unknown hand and the library draw uniformly from the remainder.
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
     pub fn determinize(&mut self, perspective: PlayerId, seed: u64) -> Result<(), AgentError> {
@@ -186,34 +183,17 @@ impl Game {
                 let mut reserved = self
                     .reserve_library_facts(opponent, perspective, &mut residual, commitments)
                     .expect("known hand and library have distinct witnesses");
-                if self
-                    .hidden_manifests(opponent, perspective)
-                    .next()
-                    .is_some()
-                {
-                    // A previous private deal can assign different printings to
-                    // the same slots. Equal pools must start the shuffle alike.
-                    residual.sort_unstable_by_key(|object| {
-                        (self.state[*object].retained_base().0, object.slot())
-                    });
-                } else {
-                    residual.sort_unstable_by_key(|object| object.slot());
-                }
-                residual.shuffle(&mut rng);
-                let manifests = self
-                    .draw_manifests(opponent, perspective, &mut residual, &mut rng)
+                self.shuffle_hidden_pool(opponent, perspective, &mut residual, &mut rng);
+                let deal = self
+                    .draw_hidden_slots(opponent, perspective, &mut residual, &mut rng)
                     .expect("hidden slots draw from their own pool");
-                self.fill_manifest_slots(
+                self.apply_hidden_slots(
                     opponent,
                     perspective,
-                    manifests,
+                    deal,
                     &mut residual,
                     &mut known,
                     &mut reserved,
-                );
-                assert!(
-                    self.refill_hidden_exile_slots(opponent, perspective, &mut residual),
-                    "face-down cards are in their own pool"
                 );
                 let unknown_slots = self.state.zones.size(ZoneType::Hand, opponent) - known.len();
                 let mut library = residual.split_off(unknown_slots);

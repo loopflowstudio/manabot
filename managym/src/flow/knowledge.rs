@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rand::{seq::SliceRandom, Rng};
+use rand::Rng;
 
 use crate::{
     flow::{decision::Decision, game::Game, selection_sampling::HiddenCommitments},
@@ -225,9 +225,11 @@ impl Game {
         rng: &mut impl Rng,
     ) {
         let hidden_exile = self.hidden_face_down_exile(owner, viewer);
+        let hidden_manifests: Vec<_> = self.hidden_manifests(owner, viewer).collect();
         if self.library_facts(owner, viewer).is_empty()
             && self.state.suspended_decision.is_none()
             && hidden_exile.is_empty()
+            && hidden_manifests.is_empty()
         {
             self.state
                 .zones
@@ -240,21 +242,21 @@ impl Game {
             .zone_objects(ZoneType::Library, owner)
             .to_vec();
         pool.extend(hidden_exile);
-        pool.sort_unstable_by_key(|object| object.slot());
-        let reserved = self
+        pool.extend(hidden_manifests);
+        let mut reserved = self
             .reserve_library_facts(owner, viewer, &mut pool, commitments)
             .expect("library facts are true in the source world");
-        pool.shuffle(rng);
-        assert!(
-            self.refill_hidden_exile_slots(owner, viewer, &mut pool),
-            "face-down cards are in their own pool"
-        );
-        let library = Self::place_library_facts(pool, reserved).expect("valid library positions");
-        let hand = self
+        self.shuffle_hidden_pool(owner, viewer, &mut pool, rng);
+        let deal = self
+            .draw_hidden_slots(owner, viewer, &mut pool, rng)
+            .expect("hidden slots draw from their own pool");
+        let mut hand = self
             .state
             .zones
             .zone_objects(ZoneType::Hand, owner)
             .to_vec();
+        self.apply_hidden_slots(owner, viewer, deal, &mut pool, &mut hand, &mut reserved);
+        let library = Self::place_library_facts(pool, reserved).expect("valid library positions");
         self.state.reassign_hidden(owner, hand, library);
     }
 

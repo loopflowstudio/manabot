@@ -605,28 +605,25 @@ impl HiddenHandConstraints {
             new_hand.sort_unstable_by_key(|c| c.slot());
             new_library.shuffle(&mut rng);
 
-            let manifests = if commitments.constrains() {
-                source.prepare_selection_hidden_slots(
+            let deal = if commitments.constrains() {
+                source.draw_constrained_hidden_slots(
                     &commitments,
                     &world.hand,
                     &mut new_library,
                     &mut rng,
                 )
             } else {
-                source.draw_manifests(opponent, self.viewer, &mut new_library, &mut rng)
+                source.draw_hidden_slots(opponent, self.viewer, &mut new_library, &mut rng)
             }
             .ok_or(MaterializeError::InconsistentWorld)?;
-            branch.fill_manifest_slots(
+            branch.apply_hidden_slots(
                 opponent,
                 self.viewer,
-                manifests,
+                deal,
                 &mut new_library,
                 &mut new_hand,
                 &mut reserved,
             );
-            if !branch.refill_hidden_exile_slots(opponent, self.viewer, &mut new_library) {
-                return Err(MaterializeError::InconsistentWorld);
-            }
             let pending: Vec<_> = commitments
                 .pinned_library_objects(source, opponent)
                 .into_iter()
@@ -1122,9 +1119,9 @@ impl PossibleWorldSpace {
     /// Materialize `world` into an exact `Game` branch of `source`.
     ///
     /// Clones the source, reassigns only the opponent's hidden split to match
-    /// the world (lowest `ObjectId`s of each name to hand; seeded library
-    /// shuffle; foretold slots refilled from the seeded remainder's
-    /// foretell-bearing cards), using ordinary hidden-zone reassignment.
+    /// the world, assigning the lowest available `ObjectId`s of each name
+    /// to hand. Samples compatible hidden slots and the remaining library
+    /// order from that hand's residual pool.
     /// Public zones and any suspended-decision revealed library cards are
     /// preserved. The viewer's unknown library order is shuffled from the
     /// same seed, as is the opponent's remaining library. Deterministic per
