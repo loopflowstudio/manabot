@@ -1,0 +1,95 @@
+<h1>Choosing evaluation precision on an L4</h1>
+
+<h2>What was built</h2>
+<p>Keep float32 for padded TLA evaluation with 20- or 36-wide attention heads on the tested L4. For aligned heads, use the evaluation guide's measured batch sizes when deciding whether to opt into bf16. The first clear wins were at 4 rows per forward for <code>w256l8</code> and <code>w384l8</code>, and at 16 rows for the aligned 160-wide controls. Float32 stays the default.</p>
+
+<table>
+  <caption>Mean forward time on each checkpoint's identical saved batches, NVIDIA L4 and Torch 2.15.0+cu132</caption>
+  <thead><tr><th scope="col">Checkpoint</th><th scope="col">Mean rows per call</th><th scope="col">Float32</th><th scope="col">bf16</th><th scope="col">bf16 attention</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Trained <code>w160l8</code></th><td>18.59</td><td>39.13 ms</td><td>66.32 ms</td><td>Math, 20-wide heads</td></tr>
+    <tr><th scope="row">Seeded <code>w384l8</code></th><td>9.76</td><td>44.63 ms</td><td>18.12 ms</td><td>Memory-efficient, 48-wide heads</td></tr>
+  </tbody>
+</table>
+<p>Both float32 arms used native multi-head attention. At model width 160, changing to four or five heads switched bf16 to memory-efficient scaled dot-product attention (SDPA). Changing the weights from trained to seeded and swapping captures left the 20-wide heads on math attention. In the sampled trained calls, attention added 48.13 ms per call, casts and copies outside other buckets added 0.20 ms, and linear and feed-forward work saved 8.64 ms. In the separate arena repeats, bf16 changed mean forward time from 24.41 to 40.90 s for trained <code>w160l8</code> and from 30.06 to 13.37 s for seeded <code>w384l8</code>. Mean games per hour moved by −11.3% and +14.0%, respectively.</p>
+
+<p><strong>How to try it</strong> <code>uv run --no-sync python -m experiments.eval_precision_profile render_report --receipts .runs/eval-precision-profile/l4-a468879a7a --output .runs/eval-precision-profile/ship-review-tables.md</code></p>
+<p>That command uses the retained receipts in this checkout and runs without a GPU. The output reproduced the saved report tables byte for byte with the released Etude SDK 0.5.0. QA played a four-game CPU deal and captured 315 calls, then tried CPU replay, MPS replay, wider-model grid replay and refused inputs. QA fixed the empty receipt directory that prevented retrying correct arguments. The historical L4 receipts supply the CUDA, peak-memory and TF32 evidence. The release SDK check used the CPU path and the saved tables.</p>
+<p>MTG-497 merged with Etude SDK 0.5.0 before this pass, satisfying the recorded delivery condition. <a href="https://github.com/loopflowstudio/manabot/pull/638">MTG-497</a> · <a href="https://github.com/loopflowstudio/manabot/pull/642">MTG-507 PR #642</a></p>
+
+<h2>How it works</h2>
+<h3>Capture the policy inputs the arena actually used</h3>
+<p>The vector runner prepares the selected coordinates after applying seat-specific decision-memory settings. The synchronous observer prepares the corresponding single rows before the native view expires, and the local forward records the arena batch and its logits.</p>
+<lf-diff path="manabot/eval/vector.py" lines="399-425">
+  <lf-note line="422">The selection belongs to this synchronous callback. The harness retains prepared arrays.</lf-note>
+</lf-diff>
+<lf-diff path="experiments/eval_precision_profile.py" lines="141-180">
+  <lf-note line="152">Each prepared batch keys its own set of single rows. Several groups can be prepared before any forward runs.</lf-note>
+</lf-diff>
+
+<h3>Replay under the arena's precision settings</h3>
+<lf-diff path="manabot/eval/agent_loader.py" lines="97-153">
+  <lf-note line="132">The catalog program cache and later forwards both use the declared precision context.</lf-note>
+</lf-diff>
+<lf-diff path="experiments/eval_precision_profile.py" lines="264-305">
+  <lf-note line="272">Synchronizing the device around transfer, forward and readback lets each stage own its elapsed time.</lf-note>
+</lf-diff>
+
+<h3>Account for CUDA kernels and arena time</h3>
+<lf-diff path="experiments/eval_precision_profile.py" lines="354-386">
+  <lf-note line="357">An attention operation owns its internal casts. Read the CPU forward scope once because Kineto also mirrors it on the GPU timeline.</lf-note>
+</lf-diff>
+<lf-diff path="experiments/eval_precision_profile.py" lines="447-479">
+  <lf-note line="468">Trace correlation links CUDA work to the scope that launched it. GPU work owns overlap with host dispatch.</lf-note>
+</lf-diff>
+<lf-diff path="experiments/eval_throughput.py" lines="233-275"></lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<ul>
+  <li><code>Prepared[np.ndarray]</code> is the admitted host input. <code>BatchContract</code> records checkpoint SHA-256, model settings, observation settings and saved readings. The gzip capture streams a header tuple, then <code>CapturedCall</code> tuples of batch, singles and arena logits, then a terminator. <code>write_capture</code> publishes the completed file atomically.</li>
+  <li><code>ObservePrepared</code> is the optional synchronous vector-runner callback. <code>load_torch_policy</code> and <code>torch_forward_context</code> are shared evaluation helpers for loading and running the padded Torch policy under the declared precision.</li>
+  <li>Replay's <code>CallTiming</code> records rows, packed GRU rows and seconds by stage. <code>calls.jsonl</code> stores first-touch and repeat calls, <code>summary.json</code> stores the means, memory peak, legal-logit comparison and profiler attribution, and <code>profile.json</code> stores the Chrome trace. The arena's smaller <code>ForwardCall</code> record holds rows and seconds in <code>forwards.jsonl</code> and supplies the aggregates in its summary.</li>
+</ul>
+<lf-file path="manabot/policy/prepare.py" lines="652-675"></lf-file>
+<lf-diff path="experiments/eval_precision_profile.py" lines="68-119"></lf-diff>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+  <li>The arena comparison measures game throughput as policies make their own choices. Synchronized replay fixes the batches to isolate forward cost. The bucket estimates use four deterministic sampled calls per checkpoint and scale trace shares to the uninstrumented time of those same calls. The samples were larger than the average arena batch.</li>
+  <li>Arena replay requires the capturing checkpoint's exact bytes. Grid replay can rebind only width and head count after matching the rest of the model settings, observation config and saved readings. The production batcher concatenates independently prepared singles. The 160-wide controls also change feed-forward size, so trace dispatch proves the backend switch and timing ratios compare each control against its own float32 run.</li>
+  <li>The shipped loader keeps its padded forward and existing compute classes. Pre-casting projection weights matched legal bf16 logits on the L4 captures and changed the attention GEMM kernel. The profile retains that variant for experiments. The cached-autocast trial is retained as evidence and its CLI variant was removed after identical cast counts.</li>
+  <li>The CLI serializes policy inputs and logits locally and reads gzip-compressed Python pickle files. Unpickling can execute code before the input contract is checked. Use captures you generated in a trusted checkout. Run <code>lf security-review</code> before delivery to review that trust boundary.</li>
+</ul>
+
+<h2>Findings</h2>
+<lf-component name="decision" id="training-precision" title="F5. Training guidance still emphasizes total model width" recommendation="File Task">
+  <p>Filed MTG-509 in Infrastructure. The shared width constant controls MLX defaults, while the L4 Torch result depends on attention head width and the workload. Training guidance and frontier head counts belong together because changing a preset requires training evidence. <a href="loopflow://manabot/task/MTG-509">MTG-509</a></p>
+</lf-component>
+<lf-component name="decision" id="precast-projections" title="F6. Pre-cast the wide model's bf16 projection weights" recommendation="Drop">
+  <p>Keep the experiment. Pre-casting saved 14.6% of forward time for seeded <code>w384l8</code>, from 18.12 to 15.48 ms per call. Shipped bf16 forwards accounted for 13.37 of 111.07 mean arena seconds. Revisit if forward cost dominates after host work improves. Shipping would need cross-GPU and cross-shape parity or a new compute class.</p>
+</lf-component>
+<lf-component name="decision" id="bucketed-eval" title="Try bucketed or live-token evaluation forwards" recommendation="Drop">
+  <p>The recorded speedup came from training. Revisit in evaluation when the arena profile makes forward cost a priority. It would need its own matched-batch and arena comparisons, including decision parity.</p>
+</lf-component>
+<lf-component name="decision" id="host-arena" title="Reduce host, replay and heuristic-stepping cost" recommendation="File Task">
+  <p>Already tracked by MTG-506, which owns reducing arena overhead and raising batch fill. <a href="loopflow://manabot/task/MTG-506">MTG-506</a></p>
+</lf-component>
+<lf-component name="decision" id="other-precision-paths" title="Extend the timing guidance to other forward paths" recommendation="Drop">
+  <p>MPS QA established that replay runs there. Local MPS timings under heavy load were excluded. MLX precision and compiled forwards have no comparable evidence from this run. The L4 guidance applies to the padded Torch path and the recorded corpus.</p>
+</lf-component>
+<lf-component name="decision" id="cli-polish" title="Polish the experiment's CLI error and receipt presentation" recommendation="Drop">
+  <p>The help now shows <code>--deals 1-32</code> and current QA setup uses the released SDK. Unsupported precision and malformed gzip inputs still give tracebacks. The shipped-bf16 receipt's self-comparison remains in the existing receipt schema. These rough edges leave a working retry path and do not warrant another Task.</p>
+</lf-component>
+
+<h2>Questions for a later decision</h2>
+<p>This pass advances to delivery with the findings above. These choices remain open if you want to change the follow-up.</p>
+<div data-choice="projection-follow-up" data-label="1. Projection pre-casting">
+  <p><strong>1. When should we spend time verifying projection pre-casting?</strong></p>
+  <button data-value="1a">1a. Leave it in the experiment until wide-model evaluation is forward-bound</button>
+  <button data-value="1b">1b. Prioritize cross-device and batch-shape parity now for wide bf16 evaluation</button>
+</div>
+<div data-choice="bucketed-follow-up" data-label="2. Bucketed evaluation">
+  <p><strong>2. When should we measure bucketed forwards in the evaluation loader?</strong></p>
+  <button data-value="2a">2a. Use the next MTG-506 arena profile to decide</button>
+  <button data-value="2b">2b. Prioritize a matched padded and bucketed evaluation comparison now</button>
+</div>

@@ -46,3 +46,8 @@ Ideas outside this Task:
 
 The MTG-507 sync uses MTG-497's shared trophy pairing and 120-second game
 budget for future captures. The recorded L4 runs keep their original receipts.
+
+At ship review, use the existing arena throughput work in MTG-506 to decide
+whether bucketed forwards or projection pre-casting warrant a measurement.
+The current wide-model bf16 arena spends 13.37 of 111.07 mean seconds in
+forwards.
