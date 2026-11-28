@@ -15,9 +15,7 @@ use crate::{
         turn::TurnState,
     },
     state::{
-        game_object::{
-            Card, CardId, CardVec, IdGenerator, ObjectKind, ObjectVec, PermanentVec, PlayerId,
-        },
+        game_object::{Card, CardId, CardVec, IdGenerator, ObjectVec, PermanentVec, PlayerId},
         player::{DecklistDisclosure, GameSetup, Player},
         zone::{ZoneManager, ZoneType},
     },
@@ -83,33 +81,29 @@ impl Game {
         // seat has a fixed stream, independent of the other rosters' sizes.
         for sideboard in [false, true] {
             for (seat, config) in player_configs.iter().enumerate() {
-                let (counts, roster) = if sideboard {
-                    (&config.deck.sideboard, &mut players[seat].sideboard)
+                let (counts, roster, stream) = if sideboard {
+                    (
+                        &config.deck.sideboard,
+                        &mut players[seat].sideboard,
+                        2 + seat,
+                    )
                 } else {
-                    (&config.deck.main, &mut players[seat].deck)
+                    (&config.deck.main, &mut players[seat].deck, seat)
                 };
                 let names = counts.iter().flat_map(|(name, &qty)| {
-                    if sideboard {
-                        assert!(qty > 0, "sideboard count must be positive: {name}");
-                        let definition_id = content
-                            .definition_id(name)
-                            .unwrap_or_else(|| panic!("unknown card in sideboard: {name}"));
-                        assert!(
-                            content
-                                .definition(definition_id)
-                                .expect("resolved definition")
-                                .kind
-                                == ObjectKind::Card,
-                            "token cannot be a sideboard card: {name}"
-                        );
-                    }
+                    assert!(
+                        !sideboard || qty > 0,
+                        "sideboard count must be positive: {name}"
+                    );
                     std::iter::repeat_n(name.as_str(), qty)
                 });
-                let stream = u64::from(sideboard) * 2 + seat as u64;
-                *roster = allocate_roster(names, disclosure, seed, stream, |name| {
+                *roster = allocate_roster(names, disclosure, seed, stream as u64, |name| {
                     let object = content
                         .instantiate(name, PlayerId(seat), id_gen.next_id())
-                        .unwrap_or_else(|| panic!("unknown card in decklist: {name}"));
+                        .unwrap_or_else(|| {
+                            let section = if sideboard { "sideboard" } else { "decklist" };
+                            panic!("unknown card in {section}: {name}")
+                        });
                     let object_id = zones.allocate();
                     cards.push(Card::of(&object));
                     objects.push(object);
@@ -124,8 +118,7 @@ impl Game {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
 
         for player in [PlayerId(0), PlayerId(1)] {
-            let deck = players[player.0].deck.clone();
-            for card in deck {
+            for &card in &players[player.0].deck {
                 zones.place(&objects, zones.object_of(card), player, ZoneType::Library);
             }
             zones.shuffle(ZoneType::Library, player, &mut rng);
@@ -220,15 +213,14 @@ fn allocate_roster<'a>(
         return names.map(allocate).collect();
     }
 
-    let names: Vec<_> = names.collect();
-    let mut order: Vec<_> = (0..names.len()).collect();
+    let mut copies: Vec<_> = names.enumerate().collect();
     let mut rng = ChaCha8Rng::seed_from_u64(seed ^ u64::from_be_bytes(*b"cardslot"));
     rng.set_stream(stream);
-    order.shuffle(&mut rng);
+    copies.shuffle(&mut rng);
 
-    let mut roster = vec![None; names.len()];
-    for index in order {
-        roster[index] = Some(allocate(names[index]));
+    let mut roster = vec![None; copies.len()];
+    for (index, name) in copies {
+        roster[index] = Some(allocate(name));
     }
     roster
         .into_iter()

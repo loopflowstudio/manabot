@@ -113,18 +113,13 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 - The engine filters hidden information. No encoder, search player or browser
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
-- Decklists are open by default, set on `GameSetup.decklists`. A closed
-  opponent's list is absent from observations, search and possible worlds alike,
-  and setup allocates each player's main deck and sideboard cards in a seeded
-  order independent of card names so a revealed card's `PublicId` and storage
-  slot do not rank the unseen list. A given seed yields the same opening hands
-  and library order by card name in either mode. Open games allocate in
-  canonical name order.
-- Two states that look the same to a viewer produce byte-identical
-  observations, which is what makes replay and the learnability checks
-  meaningful. Under closed decklists, a revealed opposing card's id and slot
-  are independent of unseen card names across seeds rather than equal for one
-  fixed seed.
+- `GameSetup.decklists` defaults to open. Closing the lists hides the
+  opponent's decklist and sideboard list from observations, search and possible
+  worlds. Both modes deal the same card names in the same order for a given seed.
+- States with identical viewer-visible information, including card identities,
+  produce byte-identical observations. Changing unseen names can change a
+  revealed card's `PublicId` and slot for a particular seed. Across seeds,
+  their distribution is independent of the unseen names in a closed list.
 - The same observation feeds the policy tensor, the LLM text and Academy. A
   mechanic that reaches one reaches all three in the same change
   ([observations and the policy network](observation-and-model.md)).

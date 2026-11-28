@@ -36,8 +36,8 @@ touched.
   opponent never reads them. The existing library loop (`setup.rs:131-136`)
   then deals the same names as an open game with no extra list.
 - `allocate_roster` consumes canonical names and returns IDs in that order.
-  Open games stream names directly. Closed games shuffle the allocation
-  indices and write the resulting IDs back at their canonical indices.
+  Open games stream names directly. Closed games shuffle indexed copies and
+  write each resulting ID back at its canonical index.
 - Deterministic in (setup, seed, resolved disclosure), which snapshot
   provenance already records (`agent/env/provenance.rs:88`), so cold replay of
   a closed game rebuilds the same ids. Mixed resolves through
@@ -81,7 +81,7 @@ deterministic.
    one checked.
    Open control in the same test: A's Forests are all in the upper half and
    B's in the lower, which shows the test can see the leak.
-2. `closed_and_open_deal_the_same_names` — for several seeds, hand and library
+2. `closed_allocation_preserves_the_deal_and_sideboard_order` — for several seeds, hand and library
    name sequences of both players are equal between an open and a closed game.
 3. A sideboard case: closed sideboard card ids are not in name order across
    seeds; open ones are.
@@ -125,6 +125,9 @@ rebuilding the extension (root `CLAUDE.md` build line),
 ## Surfaces
 
 - `managym/src/flow/setup.rs` — the only allocation site.
+- `managym/src/agent/env.rs` and `managym/tests/learn_setup_tests.rs` —
+  reset checks sideboard names against the catalog's card index and reports
+  the offending name for invalid entries.
 - `managym/tests/rules/decklist_disclosure.rs` — tests above.
 - `docs/engine.md` (updated in `### Observations` and `#### Storage and
   recorded bytes`): documents seeded per-section card id and slot allocation
