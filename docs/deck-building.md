@@ -277,8 +277,9 @@ copies = where(
 `available` requires reachable main-deck rows: every card legal in the format,
 every finite-limit card within `max_copies`, and total cards at most
 `max_cards`. An out-of-format card, unsupported card, copy-limit excess,
-over-cap deck, negative/non-integer count or bad shape raises `ValueError`
-naming the row (for example, `row 0: ...: not legal in this format`). `legal`
+over-cap deck, negative/non-integer count or bad shape raises `ValueError`.
+Errors specific to a row name it (for example, `row 0: ...: not legal in this
+format`). `legal`
 accepts any non-negative integer row of shape `[n, cards]` and returns `False`
 for illegal decks (size outside `min_cards..=1000`, out-of-format or
 unsupported cards, or copies over `max_copies`), with no build cap.

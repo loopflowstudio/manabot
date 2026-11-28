@@ -11,14 +11,16 @@
 //! and the 40-card minimum. A build's size cap bounds an episode, not Limited
 //! deck legality.
 
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::collections::BTreeMap;
 
 use crate::cards::{
-    content_pack::default_content_pack,
-    deck_admission::{admit_deck, DeckIssue, MAX_SETUP_CARDS},
-    world_pool, ContentError, Eligibility,
+    deck_admission::{admit_deck, DeckIssue},
+    ContentError,
 };
 use crate::state::deck::Deck;
+
+pub use super::{basic_lands, basics, card_count, Available};
+use super::{card_id, card_name, check_cap, check_supported, CopyLimits, DeckRules, FixedList};
 
 pub const LIMITED_MIN_CARDS: usize = 40;
 pub const DEFAULT_BUILD_CAP: usize = 60;
@@ -37,14 +39,6 @@ pub struct CardPool {
 #[cfg_attr(feature = "python", pyo3::pyclass(frozen, module = "managym.format"))]
 pub struct Limited;
 
-/// What a deck may do next: per card, the copies that can still be added
-/// (all zero at the cap), and whether the deck as it stands is legal.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Available {
-    pub copies: Vec<u32>,
-    pub can_stop: bool,
-}
-
 /// One deck being built from one pool; selections commit.
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "python", pyo3::pyclass(module = "managym.format"))]
@@ -54,112 +48,7 @@ pub struct LimitedBuild {
     deck: Vec<u32>,
 }
 
-// ---------------------------------------------------------------------------
-// The card axis
-// ---------------------------------------------------------------------------
-
-struct Axis {
-    names: Vec<String>,
-    /// Deck entries the world supports; tokens, back faces and fixtures are not.
-    eligible: Vec<bool>,
-    /// Eligible basic lands from printed characteristics, never a name allowlist.
-    basics: Vec<bool>,
-}
-
-fn axis() -> &'static Axis {
-    static AXIS: OnceLock<Axis> = OnceLock::new();
-    AXIS.get_or_init(|| {
-        let catalog = default_content_pack();
-        let mut eligible = vec![false; catalog.len()];
-        for row in &world_pool().definitions {
-            eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;
-        }
-        let (names, basics) = catalog
-            .definition_entries()
-            .map(|(id, card)| {
-                let basic = eligible[id.0 as usize]
-                    && card.supertypes.iter().any(|s| s == "basic")
-                    && card.types.is_land();
-                (card.name.clone(), basic)
-            })
-            .unzip();
-        Axis {
-            names,
-            eligible,
-            basics,
-        }
-    })
-}
-
-/// Entries on the card axis: one per catalog definition.
-pub fn card_count() -> usize {
-    axis().names.len()
-}
-
-/// Which cards a pool does not limit, over the card axis.
-pub fn basics() -> &'static [bool] {
-    &axis().basics
-}
-
-/// Names of the basic lands, in name order.
-pub fn basic_lands() -> Vec<String> {
-    let axis = axis();
-    let mut names = (0..axis.names.len())
-        .filter(|&i| axis.basics[i])
-        .map(|i| axis.names[i].clone())
-        .collect::<Vec<_>>();
-    names.sort();
-    names
-}
-
-fn card_name(id: usize) -> &'static str {
-    &axis().names[id]
-}
-
-fn card_id(name: &str) -> Option<usize> {
-    default_content_pack()
-        .definition_id(name)
-        .map(|id| id.0 as usize)
-}
-
-fn check_len(row: &[u32]) -> Result<(), ContentError> {
-    if row.len() == card_count() {
-        Ok(())
-    } else {
-        Err(ContentError(format!(
-            "a count row has {} entries; the card axis has {}",
-            row.len(),
-            card_count()
-        )))
-    }
-}
-
-/// A row may hold only cards the world supports for deck entry.
-fn check_supported(row: &[u32]) -> Result<(), ContentError> {
-    check_len(row)?;
-    match (0..row.len()).find(|&i| row[i] > 0 && !axis().eligible[i]) {
-        Some(i) => Err(ContentError(format!(
-            "{}: not supported for deck entry",
-            card_name(i)
-        ))),
-        None => Ok(()),
-    }
-}
-
-fn total(row: &[u32]) -> usize {
-    row.iter().map(|&n| n as usize).sum()
-}
-
-/// The pool rule: non-basics the deck holds beyond their pool counts, with
-/// each card's pool count.
-fn over_pool<'a>(pool: &'a [u32], deck: &'a [u32]) -> impl Iterator<Item = (usize, u32)> + 'a {
-    let basics = basics();
-    (0..deck.len())
-        .filter(move |&i| !basics[i] && deck[i] > pool[i])
-        .map(move |i| (i, pool[i]))
-}
-
-fn pool_count_issue(id: usize, available: u32) -> DeckIssue {
+pub(super) fn pool_count_issue(id: usize, available: u32) -> DeckIssue {
     let name = card_name(id);
     let message = if available == 0 {
         format!("{name}: not in the pool")
@@ -229,9 +118,16 @@ impl CardPool {
 }
 
 impl Limited {
+    fn rules(pool: &[u32]) -> DeckRules<'_> {
+        DeckRules {
+            limits: CopyLimits::Pool(pool),
+            min_cards: LIMITED_MIN_CARDS,
+        }
+    }
+
     /// Construction issues of a finished main deck, independent of any cap.
     pub fn issues(&self, pool: &CardPool, deck: &BTreeMap<String, usize>) -> Vec<DeckIssue> {
-        // Ordinary admission names unknown, unsupported and zero-count cards.
+        // Preserve the diagnostics of the published name-map form.
         let mut issues = if deck.is_empty() {
             Vec::new()
         } else {
@@ -243,71 +139,52 @@ impl Limited {
                 row[id] = u32::try_from(count).unwrap_or(u32::MAX);
             }
         }
-        issues.extend(over_pool(pool.counts(), &row).map(|(i, n)| pool_count_issue(i, n)));
-        if total(&row) < LIMITED_MIN_CARDS {
-            issues.push(DeckIssue::format(
-                "Limited requires at least 40 main-deck cards",
-            ));
-        }
+        let rules = Self::rules(pool.counts());
+        issues.extend(
+            rules
+                .excess(&row)
+                .map(|(id, limit)| rules.copy_issue(id, limit)),
+        );
+        issues.extend(rules.minimum_issue(super::total(&row)));
         issues
+    }
+
+    /// Construction issues across the main deck and sideboard.
+    pub fn deck_issues(&self, pool: &CardPool, deck: &Deck) -> Vec<DeckIssue> {
+        Self::rules(pool.counts()).issues(deck, None)
     }
 
     /// Whether a deck row passes the Limited rules, with no cap. Fails only
     /// for a malformed row or a pool holding an unsupported card.
     pub fn legal(&self, pool: &[u32], deck: &[u32]) -> Result<bool, ContentError> {
         check_supported(pool)?;
-        check_len(deck)?;
-        let size = total(deck);
-        Ok(check_supported(deck).is_ok()
-            && over_pool(pool, deck).next().is_none()
-            && (LIMITED_MIN_CARDS..=MAX_SETUP_CARDS).contains(&size))
+        Self::rules(pool).legal(deck)
     }
 
-    /// The copies of each card that can still be added to `deck`, and whether
-    /// it can stop. Non-basics may add their pool count minus their deck
-    /// count, unclipped by the cap; basics may fill the slots left. A deck no
-    /// build could reach (beyond a pool count, unsupported, over the cap)
-    /// fails rather than truncates.
+    /// Non-basics offer their unclipped pool remainder, and basics offer the
+    /// slots left. At the cap all offers are zero. Unreachable rows fail.
     pub fn available(
         &self,
         pool: &[u32],
         deck: &[u32],
         max_cards: usize,
     ) -> Result<Available, ContentError> {
-        check_cap(max_cards)?;
+        check_cap(max_cards, LIMITED_MIN_CARDS)?;
+        self.available_at_cap(pool, deck, max_cards)
+    }
+
+    pub(crate) fn available_at_cap(
+        &self,
+        pool: &[u32],
+        deck: &[u32],
+        max_cards: usize,
+    ) -> Result<Available, ContentError> {
         check_supported(pool)?;
-        check_supported(deck)?;
-        if let Some((id, n)) = over_pool(pool, deck).next() {
-            return Err(ContentError(pool_count_issue(id, n).message));
-        }
-        let size = total(deck);
-        if size > max_cards {
-            return Err(ContentError(format!(
-                "deck of {size} cards exceeds the build's size cap of {max_cards}"
-            )));
-        }
-        let slots = (max_cards - size) as u32;
-        let basics = basics();
-        let copies = (0..deck.len())
-            .map(|i| {
-                if slots == 0 {
-                    0
-                } else if basics[i] {
-                    slots
-                } else {
-                    pool[i] - deck[i]
-                }
-            })
-            .collect();
-        Ok(Available {
-            copies,
-            // Support, pool counts and the cap passed above; only the minimum remains.
-            can_stop: size >= LIMITED_MIN_CARDS,
-        })
+        Self::rules(pool).available(deck, max_cards)
     }
 
     pub fn build(&self, pool: CardPool, max_cards: usize) -> Result<LimitedBuild, ContentError> {
-        check_cap(max_cards)?;
+        check_cap(max_cards, LIMITED_MIN_CARDS)?;
         Ok(LimitedBuild {
             pool,
             max_cards,
@@ -316,20 +193,25 @@ impl Limited {
     }
 }
 
-fn check_cap(max_cards: usize) -> Result<(), ContentError> {
-    if (LIMITED_MIN_CARDS..=MAX_SETUP_CARDS).contains(&max_cards) {
-        Ok(())
-    } else {
-        Err(ContentError(format!(
-            "build size cap must be in {LIMITED_MIN_CARDS}..={MAX_SETUP_CARDS}"
-        )))
+/// Limited legality over a fixed list when the player's pool is unknown.
+#[derive(Clone, Debug)]
+#[cfg_attr(feature = "python", pyo3::pyclass(frozen, module = "managym.format"))]
+pub struct SetLimited(FixedList);
+
+impl SetLimited {
+    pub fn new(cards: &[String]) -> Result<Self, ContentError> {
+        FixedList::new(cards, LIMITED_MIN_CARDS, None, None, &[], true).map(Self)
+    }
+
+    pub fn rules(&self) -> &FixedList {
+        &self.0
     }
 }
 
 impl LimitedBuild {
     pub fn available(&self) -> Available {
         Limited
-            .available(self.pool.counts(), &self.deck, self.max_cards)
+            .available_at_cap(self.pool.counts(), &self.deck, self.max_cards)
             .expect("a build only commits available cards")
     }
 
@@ -357,6 +239,7 @@ impl LimitedBuild {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::format::axis;
 
     fn pool(cards: &[(&str, usize)]) -> CardPool {
         CardPool::new(cards.iter().map(|&(n, c)| (n.into(), c)).collect()).unwrap()
