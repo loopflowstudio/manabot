@@ -1,9 +1,13 @@
-at: 6e8e100ff3b24b5bd59b90f0129b7b6409f0a4d9
+at: 4419fccd1fe0ff05816470c5e41759edc1b7f66a
 first:
   - path: docs/engine.md
-    why: Closed-decklist behavior and replay compatibility
+    why: Visible card identities and replay compatibility
   - path: managym/src/flow/setup.rs
-    why: Allocate card identities with independent seeded streams
+    why: Seeded allocation preserves canonical roster order
+  - path: managym/src/agent/env.rs
+    why: Reset checks sideboard entries against catalog card names
   - path: managym/tests/rules/decklist_disclosure.rs
-    why: Check visible IDs, slots, deals and sideboard order
+    why: Revealed Forest slots, opening deals and sideboard order
+  - path: managym/tests/learn_setup_tests.rs
+    why: Invalid sideboards through reset and direct construction
 hide: []
