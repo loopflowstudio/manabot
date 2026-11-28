@@ -13,5 +13,5 @@ Questions raised during planning.
 Implementation choices for review:
 
 - A sideboard cap accepts zero and None. Caps above 1,000 are accepted because the total setup limit applies independently.
-- With automatic basics disabled, an explicitly listed basic follows max_copies unless named in unlimited. With automatic basics enabled, the automatically added basics also qualify for an unlimited override.
-- Limited's existing dict diagnostics keep their wording and order. The Deck form uses the same section-aware diagnostics as the fixed-list formats.
+- With automatic basics disabled, an explicitly listed basic stays unlimited (CR 100.2a); `include_basics` controls only automatic inclusion. Chosen in realign pass 1 over the earlier max_copies behavior.
+- Limited's dict diagnostics now go through the Deck path (codes and wording unchanged, section becomes "main", rules fixtures no longer double-report).
