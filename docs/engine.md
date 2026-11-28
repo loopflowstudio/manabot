@@ -237,9 +237,11 @@ purpose.
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. [`Game::determinize`](../managym/src/flow/search.rs)
 requires an open opposing decklist. Public hand minima and exact viewer-known
-library positions reserve distinct definition witnesses. The remaining pool
-includes unseen hand and library cards, hidden face-down exile cards and the
-printings behind manifests the viewer cannot inspect.
+library positions reserve distinct definition witnesses. A library card whose
+identity is committed to the viewer by a pending effect keeps its printing
+and stays in the library. The remaining pool includes unseen hand and library
+cards, hidden face-down exile cards and the printings behind manifests the
+viewer cannot inspect.
 
 Foretold slots draw uniformly from the cards with foretell. The remaining cards
 are dealt uniformly to the other hidden slots, hand and library. Manifested

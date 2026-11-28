@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use rand::Rng;
+use rand::{seq::SliceRandom, Rng};
 
 use crate::{
     flow::{decision::Decision, game::Game, selection_sampling::HiddenCommitments},
@@ -226,10 +226,10 @@ impl Game {
     ) {
         let hidden_exile = self.hidden_face_down_exile(owner, viewer);
         let hidden_manifests: Vec<_> = self.hidden_manifests(owner, viewer).collect();
+        let has_hidden_slots = !hidden_exile.is_empty() || !hidden_manifests.is_empty();
         if self.library_facts(owner, viewer).is_empty()
             && self.state.suspended_decision.is_none()
-            && hidden_exile.is_empty()
-            && hidden_manifests.is_empty()
+            && !has_hidden_slots
         {
             self.state
                 .zones
@@ -241,6 +241,15 @@ impl Game {
             .zones
             .zone_objects(ZoneType::Library, owner)
             .to_vec();
+        // A shuffle confined to the library already preserves exact objects.
+        let mut pinned_library = if has_hidden_slots {
+            commitments.pinned_library_objects(self, owner)
+        } else {
+            Vec::new()
+        };
+        if !pinned_library.is_empty() {
+            pool.retain(|object| !pinned_library.contains(object));
+        }
         pool.extend(hidden_exile);
         pool.extend(hidden_manifests);
         let mut reserved = self
@@ -256,6 +265,11 @@ impl Game {
             .zone_objects(ZoneType::Hand, owner)
             .to_vec();
         self.apply_hidden_slots(owner, viewer, deal, &mut pool, &mut hand, &mut reserved);
+        pinned_library.retain(|object| !reserved.iter().any(|(_, fixed)| fixed == object));
+        if !pinned_library.is_empty() {
+            pool.extend(pinned_library);
+            pool.shuffle(rng);
+        }
         let library = Self::place_library_facts(pool, reserved).expect("valid library positions");
         self.state.reassign_hidden(owner, hand, library);
     }

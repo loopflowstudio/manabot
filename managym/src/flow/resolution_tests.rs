@@ -5716,6 +5716,66 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
 }
 
 #[test]
+fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
+    use crate::flow::{
+        decision::{Decision, EffectFrame},
+        proposed_event::{EventBinding, ZoneEntry},
+    };
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    let owner = PlayerId(0);
+    let (mut root, objects) = emptied_root(owner);
+    counter_replacement_drivers(&mut root, owner);
+    let ogre = named(&root, &objects, "Gray Ogre", 1)[0];
+    let bolt = named(&root, &objects, "Lightning Bolt", 1)[0];
+    let bolt = root.move_object(bolt, ZoneType::Library);
+    let manifest = root.manifest(bolt, PlayerId(1));
+    let ogre = root.move_object(ogre, ZoneType::Library);
+    let printing = root.state[ogre].definition_id;
+    root.state.players[owner.0].known_library.forget_order();
+    let mut entry = ZoneEntry::default();
+    entry.counters.change(CounterKind::PlusOnePlusOne, 1);
+    let mut frame = EffectFrame::new(owner, vec![]);
+    frame.batch = Some(root.event_batch(
+        EventBinding::None,
+        [root.zone_move_proposal(ogre, ZoneType::Battlefield, entry)],
+    ));
+    root.run_frame(frame);
+    assert!(matches!(
+        root.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    assert!(root.library_facts(owner, owner).is_empty());
+    assert_eq!(
+        root.hidden_manifests(owner, owner).collect::<Vec<_>>(),
+        [manifest]
+    );
+    let commitments = root.hidden_commitments(owner);
+    assert_eq!(commitments.pinned_library_objects(&root, owner), [ogre]);
+
+    for seed in 0..16 {
+        let mut branch = root.clone();
+        branch.shuffle_known_library(
+            owner,
+            owner,
+            &commitments,
+            &mut ChaCha8Rng::seed_from_u64(seed),
+        );
+        assert_eq!(
+            branch.library_from_top(owner).collect::<Vec<_>>(),
+            [ogre],
+            "seed {seed}"
+        );
+        assert_eq!(branch.state[ogre].definition_id, printing, "seed {seed}");
+        assert_eq!(
+            branch.state[manifest].retained_base().1.name,
+            "Lightning Bolt"
+        );
+    }
+}
+
+#[test]
 fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
     use crate::flow::cast_permission::PlayGrant;
 
