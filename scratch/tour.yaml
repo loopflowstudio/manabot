@@ -1,4 +1,4 @@
-at: 5af235dfe649fefdb8ab49fbc2db1daae9953818
+at: ba5ded4bf4575bd0aa584589bc9211f8a4f1f998
 first:
   - path: docs/engine-python.md
     why: Live edit example and quiet entry behavior
@@ -6,20 +6,22 @@ first:
     why: Token and source-zone constructor signatures
   - path: managym/recording.py
     why: Strict replay payloads for both battlefield additions
+  - path: managym/src/python/bindings.rs
+    why: Eager constructor validation and printable calls
   - path: managym/src/flow/state_edit.rs
-    why: Source-zone copy selection, atomic moves, and Aura checks
+    why: Shared card validation, copy selection, and atomic edits
+  - path: managym/src/flow/cast_permission.rs
+    why: Grants name the current exile appearance
   - path: managym/src/flow/zones.rs
     why: Shared departure knowledge and permanent installation
   - path: managym/src/flow/scenario.rs
     why: Scenario setup uses the same installation
   - path: managym/src/agent/observation.rs
     why: Exile links follow the live appearance
-  - path: managym/src/python/bindings.rs
-    why: Constructor validation and printable calls
   - path: tests/env/test_game_state_edits.py
-    why: Four sources, atomic refusal, and replay across environments
+    why: Eager refusals, four sources, and replay across environments
   - path: managym/src/flow/state_edit/tests.rs
-    why: Attachment legality, copy preference, and card capture
+    why: Exile copy preference, attachment legality, and card capture
   - path: managym/src/agent/env/state_edit_tests.rs
     why: Declaration refresh and replay at the next command
   - path: tests/academy/test_game_records.py

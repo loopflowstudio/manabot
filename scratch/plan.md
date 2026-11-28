@@ -100,9 +100,9 @@ Choices:
   - `"library"`: bottom-most copy that is neither pinned nor covered by
     `known_library.public`/`own` nor visible via `looks_at_library_top` at
     position 0, falling back to the bottom-most copy.
-  - `"exile"`: prefer a copy not referenced by `state.exile_links`
-    (`!exile_links.iter().any(|l| l.exiled_object == object)`), falling back
-    to any unconsumed copy (and pruning `exile_links` when moving a linked copy).
+  - `"exile"`: prefer a copy without an exile link, play grant or object
+    counters, falling back to the first unconsumed copy. Moving a linked copy
+    prunes its exile link.
   - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
   - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`.
 - **Tokens by key**, never printed name (four tokens share "Spirit"). One per
@@ -163,16 +163,17 @@ checking that its target is still available. Check Aura legality on the
 edited board after the batch. Refusals leave state and journal untouched:
 
 - unknown token key (a card key or a printed name included; checked before
-  `prepare_token`, which `debug_assert!`s); invalid seat or invalid `zone`
+  `prepare_token`, which `debug_assert!`s); unknown card name, invalid seat
+  or invalid `zone`
 - no copy of `name` left in `player`'s `zone`, counting earlier claims in the
   same batch
 - instant or sorcery; Aura without `attached_to`; `attached_to` on a
   non-Aura or an unknown/phased-out host; after the batch, an illegal
   attachment
 
-The Python constructors reject what they can see without a game (unknown
-token key, invalid `zone`, seat outside 0/1), as `set_counters` rejects an
-unknown counter and `move_permanent` rejects an unknown `to`.
+The Python constructors validate token key, card name, permanent type, Aura
+arguments, zone and seat before the edit is applied. Native application
+shares the catalog checks for edits loaded from a journal.
 
 **Reshape `commit_zone_move` (`flow/zones.rs:883`) first**, no behavior
 change to real moves:
@@ -195,9 +196,9 @@ unconsumed copy of `name` in `player`'s `zone`: for `"library"`, the bottom-most
 copy that is neither pinned nor covered by `known_library.public`/`own` nor
 visible via `looks_at_library_top` at position 0, falling back to the
 bottom-most copy, so scry and `move_permanent(..., "library_bottom")` facts
-survive; for `"exile"`, preferring a copy with no `exile_link`; for `"hand"`
-and `"graveyard"`, the first unconsumed copy in zone order. Then the
-departure-knowledge function (a library departure calls
+survive; for `"exile"`, preferring a copy without an exile link, play grant
+or counters; for `"hand"` and `"graveyard"`, the first unconsumed copy in zone
+order. Then the departure-knowledge function (a library departure calls
 `known_library.remove_position`, `state/knowledge.rs:39`; a hand departure
 `forget_hand_card`), `policy_history::expire_links(game, object.id, None)`
 (`agent/policy_history.rs:126`), `mint_appearance(..., Battlefield, false)`,
@@ -262,9 +263,10 @@ Rust, `flow/state_edit/tests.rs` and `agent/env/state_edit_tests.rs`, debug:
   summoning sickness
 - hand source lowers a `known_hand` minimum; library source keeps a known
   top fact true and skips a pinned known bottom copy for an unknown one;
-  graveyard and exile sources work (exile prefers unlinked copies and clears
-  `exile_links` when moving a linked copy); moving two copies of the same name
-  in one batch works and requesting more copies than exist fails atomically
+  graveyard and exile sources work (exile prefers plain copies and clears
+  `exile_links` when moving a linked copy, with separate coverage for play
+  grants and stash counters); moving two copies of the same name in one batch
+  works and requesting more copies than exist fails atomically
 - history rows that linked the departed card lose their live link
 - Liliana enters with printed loyalty and survives the next state-based
   check; Pacifism with `attached_to` stays attached and stops the attack;
@@ -274,9 +276,10 @@ Rust, `flow/state_edit/tests.rs` and `agent/env/state_edit_tests.rs`, debug:
 - cold replay of a journal containing both kinds reproduces the digest
 
 Python, `tests/env/test_game_state_edits.py`: the acceptance scenario,
-error cases through `managym.AgentError` (including invalid `zone` at
-construction), pydantic `GameStateEdits` accepts `create_token` and
-`move_to_battlefield` and still rejects untyped payloads or removed kinds.
+error cases through `managym.AgentError` (including invalid zone, card name,
+type and Aura arguments at construction). Pydantic `GameStateEdits` accepts
+`create_token` and `move_to_battlefield` and rejects untyped payloads or removed
+kinds.
 
 ## Affected surfaces
 
@@ -284,7 +287,7 @@ construction), pydantic `GameStateEdits` accepts `create_token` and
 |---|---|
 | `managym/src/flow/state_edit.rs` (+ `tests.rs`) | `SourceZone`, `CreateToken` and `MoveToBattlefield` variants, one transaction for both decisions, validation, quiet entry |
 | `managym/src/flow/zones.rs`, `scenario.rs`, `sba.rs`, `card_capture.rs` | two extracted functions; scenario uses the shared installation; `aura_attachment_illegal` visible to `state_edit` |
-| `managym/src/python/bindings.rs` | `create_token` and `move_to_battlefield` constructors, `repr`, eager token/seat/zone validation |
+| `managym/src/python/bindings.rs` | `create_token` and `move_to_battlefield` constructors, `repr`, eager token, card, seat and zone validation |
 | `managym/__init__.pyi`, `tests/public_api.json` | additive relative to `main`; `uv run python scripts/public_api.py record` |
 | `managym/recording.py` | `CreateToken`, `MoveToBattlefield` models in the union |
 | `docs/engine-python.md`, `.lf/qa/engine.md` | constructor table rows, entry-behavior paragraph, refusal list, token keys from `managym.content_pool("world")`, the hidden-zone limit under `determinize` |
@@ -318,34 +321,7 @@ construction), pydantic `GameStateEdits` accepts `create_token` and
 3. **Review fixes complete** (`853464096`). 15 native tests, 21 Python/Academy tests and the public API check passed. Edited replay yields complete card facts, live and retained statistics agree, and rejected batches preserve state and capture.
 4. **Ship-review API consolidation complete** (`5af235dfe`). One card move covers four zones in the engine, Python API and replay journal. 15 focused native cases, 15 Python/Academy cases on the debug extension and the public API check passed.
 
-5. **Review fixes: exile selection and eager card validation** (remaining,
-   from the post-pass-4 concept review at `a8f19b61a9`):
-   - *Exile copy selection.* In `edit_source_card` (`flow/state_edit.rs`,
-     `SourceZone::Exile` arm) prefer a copy with no `exile_links` entry,
-     no active `PlayGrant` naming it (`grants_naming(object)`,
-     `flow/cast_permission.rs`, covering face-down foretell/flameshape,
-     airbend, adventure and impulse permissions) and no `object_counters`
-     entry (stash counters); fall back to any unconsumed copy. Debug test in
-     `flow/state_edit/tests.rs`: with a foretold (face-down) copy and a plain
-     face-up copy exiled, `move_to_battlefield(..., zone="exile")` takes the
-     plain one and the foretell grant survives. Update the exile sentence in
-     `docs/engine-python.md` (`### Counterfactual state edits`).
-   - *Eager card validation.* Add `validate_edit_card(name, attached_to) ->
-     Result<CardDefId, AgentError>` beside `validate_edit_token`: unknown name,
-     catalog key or token name → `game state edits: unknown card {name:?}`;
-     instant/sorcery → `{name:?} cannot enter the battlefield`; Aura without
-     `attached_to` / `attached_to` on a non-Aura → the existing messages. Call
-     it from `PyGameStateEdit::move_to_battlefield` (`python/bindings.rs`) and
-     from apply (`edit_source_card` takes its `CardDefId`), deleting the
-     duplicate checks in `quiet_move_to_battlefield`. Python tests: a catalog
-     key (`"lea.gray_ogre"`), a typo and `"Lightning Bolt"` fail at
-     construction with `managym.AgentError` (or the binding's error type).
-     The repr test (`tests/env/test_game_state_edits.py`, `Kyoshi's\u2003Battlefield\n`)
-     needs a real catalog name with an apostrophe; keep quote escaping covered.
-   - Done when: the focused native `state_edit` tests in debug, the rebuilt
-     extension's `tests/env/test_game_state_edits.py` and
-     `tests/academy/test_game_records.py`, and `public_api.py check` pass. No
-     wire-schema or public-API shape change.
+5. **Exile selection and eager card validation complete** (`ba5ded4bf4`). 16 focused native tests, 31 Python and Academy tests on the rebuilt debug extension, and the public API check passed.
 
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
@@ -375,7 +351,7 @@ digest; an invalid batch raises `managym.AgentError` and changes nothing.
   (`create_token` + `move_to_battlefield(player, name, zone="library", ...)`),
   sending MTG-505 back to `build` for pass 4.
 - Post-pass-4 (`a8f19b61a9`, `scratch/concept-review.html`): exile selection
-  ignoring grants/counters and lazy card-name validation go to pass 5. Its
+  ignoring grants/counters and lazy card-name validation were fixed in pass 5. Its
   question 1 (freeze the `create_token`/`move_to_battlefield` wire shape) is
   answered by Jack Heart's Option A. Hidden-zone determinize ordering and
   token discovery stay deferred below; whether to file them is ship-review's
