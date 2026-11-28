@@ -1,37 +1,27 @@
-at: 06a20e08683d2c42c6998cadd96d90c74670f064
+at: 9e24e052be20c48a106bfc5ed16fcf93419c037f
 first:
   - path: docs/evaluation.md
     why: Managed callbacks, runtime targets, precision and game budgets
   - path: experiments/reports/eval_throughput.md
-    why: Throughput, replay parity, zero-copy rerun and compilation probe
-  - path: pyproject.toml
-    why: Published Etude requirements and the exact runtime pin
-  - path: scripts/release/validate.py
-    why: Package metadata validation for the Etude minimum
-  - path: .github/workflows/release.yml
-    why: Release smoke installs the same pinned SDK
-  - path: scratch/qa.html
-    why: Post-compression backfill, replay and managed Metal verification
-  - path: .lf/qa/evaluation.md
-    why: Named benchmark resume procedure and stored experiment names
+    why: Throughput, replay parity and published SDK smoke
   - path: experiments/tla_trophies.py
-    why: Trophy pairings, async callback and precision-specific tournament identity
+    why: Declares the match stream and precision-specific tournaments
   - path: manabot/eval/pairing.py
     why: Pairing contract shared by scalar and vector evaluation
   - path: managym/__init__.pyi
     why: Public seeded slot loads and opt-in decision events
   - path: manabot/eval/vector.py
-    why: Owns queued legs and retries withheld match grants
+    why: Seats queued legs and resumes grants after yielding outcomes
   - path: manabot/eval/agents.py
-    why: Admits checkpoint batches independently of seeded seat sampling
+    why: Admits checkpoint batches and samples seeded actions
   - path: manabot/policy/prepare.py
     why: Builds contiguous lookup and attention arrays
   - path: manabot/eval/agent_loader.py
-    why: Loads eager batch inference on each runtime target
+    why: Runs batched inference on the selected device
   - path: manabot/sim/native_game.py
-    why: Shared viewer frames and decision evidence
+    why: Shares viewer frames and decision evidence across runners
   - path: managym/recording.py
-    why: Detaches recording evidence before a slot is reused
+    why: Detaches game records before slot reuse
   - path: managym/src/agent/vector_env/slots.rs
     why: Explicit deals preserve the automatic seed sequence
   - path: manabot/eval/match.py
@@ -40,14 +30,24 @@ first:
     why: Times paired deals using the shared game budget
   - path: experiments/tla_trophies_floor.py
     why: Preserves stored floor and colab environment identity
+  - path: pyproject.toml
+    why: Shared SDK minimum and exact play runtime pin
+  - path: scripts/release/validate.py
+    why: Verifies the SDK minimum in package metadata
+  - path: .github/workflows/release.yml
+    why: Exercises the pinned SDK outside the checkout
   - path: tests/eval/test_vector_eval.py
-    why: Trace parity, withheld grants and mixed-layout failure isolation
+    why: Covers withheld grants, replay parity and checkpoint failures
   - path: tests/eval/test_experiment_files.py
     why: Float32 and BF16 tournaments coexist with paired seeds
   - path: tests/model/test_prepare_rows.py
-    why: Verifies contiguous prepared arrays including live effect kinds
+    why: Checks contiguous prepared arrays including live effect kinds
+  - path: .lf/qa/evaluation.md
+    why: Reproduces managed evaluation and named benchmark resume
+  - path: scratch/qa.html
+    why: Earlier backfill, replay and shared Metal results
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of optional native arguments
   - path: uv.lock
-    why: Generated lock for the published Etude wheel
+    why: Generated dependency lock
