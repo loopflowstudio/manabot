@@ -44,7 +44,7 @@ GameStateEdit.create_token(
 GameStateEdit.move_to_battlefield(
     player: int,
     name: str,
-    zone: Literal["library", "hand", "graveyard", "exile"] = "library",
+    zone: Literal["library", "hand", "graveyard", "exile", "hand_or_library"] = "library",
     *,
     controller: int | None = None,
     ready: bool = True,
@@ -56,7 +56,7 @@ GameStateEdit.move_to_battlefield(
 Rust (`managym/src/flow/state_edit.rs`), flat like the existing variants
 (`tag = "kind"`, snake_case, `deny_unknown_fields`); mirrors
 `PermanentDestination` with a `SourceZone` enum (`Library`, `Hand`,
-`Graveyard`, `Exile`):
+`Graveyard`, `Exile`, `HandOrLibrary`):
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -66,6 +66,7 @@ pub enum SourceZone {
     Hand,
     Graveyard,
     Exile,
+    HandOrLibrary,
 }
 
 CreateToken {
@@ -104,7 +105,18 @@ Choices:
     counters, falling back to the first unconsumed copy. Moving a linked copy
     prunes its exile link.
   - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
-  - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`.
+  - `"hand_or_library"`: try `"library"` first (same unpinned/unknown
+    preference); if none is in `library`, pull an unconsumed copy from `"hand"`
+    and quietly replace it in `player`'s hand with a random card from
+    `player`'s remaining library (preferring unpinned, unknown library cards
+    and sampling with `self.rng_mut()` so cold replay is deterministic; if
+    `library` is empty, skip the replacement). Replacement updates departure
+    knowledge (`forget_zone_departure` with `inspected_library_departure = true`),
+    expires live `policy_history` links, mints the new hand appearance, and
+    records `capture_object_move` without draw triggers or `cards_drawn_this_turn`
+    changes.
+  - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`
+    (for `"hand_or_library"`, `"hand or library"`).
 - **Tokens by key**, never printed name (four tokens share "Spirit"). One per
   edit; no `count`.
 - **Auras take `attached_to`** (an observed `Permanent.id`), checked after
@@ -327,21 +339,47 @@ kinds.
    refuses DFC back faces and meld results ("not a front-face card"); 16 native
    state_edit tests and 33 Python/Academy tests on the rebuilt debug extension passed.
 
+7. **Ship-review round 2 fixes (pending):**
+   - **Hidden-zone `"hand_or_library"` source (`f1`):** Add `SourceZone::HandOrLibrary`
+     (`"hand_or_library"`) across `managym/src/flow/state_edit.rs`,
+     `managym/src/python/bindings.rs`, `managym/__init__.pyi`,
+     `managym/recording.py`, `docs/engine-python.md`, and `.lf/qa/engine.md`.
+     Search `library` first; if absent, take from `hand` and quietly replace
+     the taken hand card with a random card from `player`'s remaining library
+     (preferring unpinned/unknown library positions, chosen via `self.rng_mut()`
+     so rollback and cold replay are exact; no-op replacement if library is
+     empty). Verify with Rust debug tests (hand fallback + replacement, RNG
+     cold-replay determinism, `known_library`/`known_hand` invariants, empty
+     library, `CardCapture` parity) and Python tests (including
+     `RestoreOptions.determinize` when all copies sit in the opponent's hidden
+     hand).
+   - **Python token catalog discovery (`f2`):** Expose token stats (`power`,
+     `toughness`), `colors`, types/subtypes, `keywords`, and rules text in
+     Python catalog discovery so callers can distinguish tokens sharing a
+     printed name (such as `"token.spirit"` vs `"token.plain_spirit"`) without
+     reading Rust. Keep `scripts/public_api.py check` patch-clean relative to
+     `main` (e.g. a dedicated `managym.token_definitions()` or patch-safe
+     catalog metadata — verify with `public_api.py record` + `check`), update
+     `docs/engine-python.md` to point callers to it, and cover with Python tests.
+
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
 ## Docs written
 
-- `docs/engine-python.md` (`### Counterfactual state edits`) shows both
-  constructors, deterministic copy selection and the snapshot source-zone limit.
+- `docs/engine-python.md` (`### Counterfactual state edits`): needs update in
+  pass 7 for `zone="hand_or_library"` (including hand replacement) and the new
+  Python token catalog discovery surface.
 
 ## Done when
 
-A Python caller can add a token and move cards from hand, library, graveyard,
-or exile (including an attached Aura) onto the battlefield at a live decision
-in one batch using `create_token` and `move_to_battlefield`, read them in the
-returned observation, keep playing, and replay the branch cold to the same
-digest; an invalid batch raises `managym.AgentError` and changes nothing.
+A Python caller can discover catalog tokens with their stats/colors/keywords/text,
+add a token and move cards from hand, library, graveyard, exile, or
+`hand_or_library` (replacing a card taken from hand with a random library card)
+onto the battlefield at a live decision in one batch using `create_token` and
+`move_to_battlefield`, read them in the returned observation, keep playing, and
+replay the branch cold to the same digest; an invalid batch raises
+`managym.AgentError` and changes nothing.
 
 ## Concept reviews — disposition
 
@@ -355,29 +393,18 @@ digest; an invalid batch raises `managym.AgentError` and changes nothing.
   (`create_token` + `move_to_battlefield(player, name, zone="library", ...)`),
   sending MTG-505 back to `build` for pass 4.
 - Post-pass-4 (`a8f19b61a9`, `scratch/concept-review.html`): exile selection
-  ignoring grants/counters and lazy card-name validation were fixed in pass 5. Its
-  question 1 (freeze the `create_token`/`move_to_battlefield` wire shape) is
-  answered by Jack Heart's Option A. Hidden-zone determinize ordering and
-  token discovery stay deferred below; whether to file them is ship-review's
-  question.
+  ignoring grants/counters and lazy card-name validation were fixed in pass 5.
 - Post-pass-5 (`9624094baa`, `scratch/concept-review.html`): f1 (back faces and
-  meld results passed construction, then failed as missing from the zone) fixed
-  in pass 6 with the review's recommended rule. Q1 (wire shape) answered by
-  Option A. f2/f3 are the two deferred findings below; Q3 (file them?) is
-  ship-review's.
+  meld results) fixed in pass 6.
+- Ship-review round 2 (`d0d6035ecc`, 2026-11-28): Jack Heart confirmed quiet
+  entry defaults (`1a`), chose **Fix here** for `f1` (`"hand_or_library"` with
+  random library replacement when taking from hand) and `f2` (Python token
+  catalog discovery), and **Drop** for `f3` (Academy History rail truncation).
+  Sending MTG-505 back to `build` for pass 7.
+
+Pass 7 remains.
 
 ## Deferred findings
 
-- **Counterfactual card the opponent holds in an unknown hidden zone under
-  `determinize`.** `RestoreOptions` applies `game_state_edits` before
-  `determinize` (`agent/env/snapshot.rs:167–180`). While `zone="hand"` now
-  allows moving a card from a player's hand when the caller asks for hand,
-  `zone="library"` still refuses when every remaining copy sits in the
-  opponent's true hidden hand (and reveals that fact). Supporting
-  zone-agnostic hidden counterfactuals needs either post-determinize edit
-  ordering or a non-conserving catalog conjure edit. Separate Task if needed;
-  this change documents the limit.
-- **Token discovery.** `content_pool("world")["definitions"]` gives key and
-  name only ("Spirit" x4), so `token.spirit` and `token.plain_spirit` cannot
-  be told apart without reading Rust. Expose token P/T, colors, keywords and
-  text in Python catalog discovery; separate small Task.
+None — `f1` and `f2` moved into pass 7; `f3` (pre-existing Academy History
+truncation) was dropped in ship-review round 2.
