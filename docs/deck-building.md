@@ -251,8 +251,10 @@ Every name in `unlimited` must be in `cards`.
 On `Constructed` and `SetLimited`, `max_cards` defaults to
 `max(min_cards, 60)` (so `Constructed(cards, min_cards=100, max_copies=1)`
 defaults to a 100-card cap) and must lie in `min_cards..=1000`. All three
-formats validate `max_cards` before checking rows, so even a 0-row batch
-raises `ValueError` for an out-of-range cap.
+formats validate `max_cards` before checking rows, so a cap of 0 or 1,001
+raises `ValueError` even for a 0-row batch. The pool-based
+`Limited.available` uses an unsigned cap and raises `OverflowError` for a
+negative value.
 
 Unlike `Limited.available` — which keeps its unclipped `pool - deck` offer for
 non-basics — `Constructed.available` and `SetLimited.available` clip finite
