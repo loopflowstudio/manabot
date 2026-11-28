@@ -1,17 +1,17 @@
 <header>
-  <h1>GPU-batched trophy evaluation</h1>
-  <p>MTG-497 · Original ship review at <code>0f885b1f43</code> · <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638</a></p>
-  <p>The branch locks the published Etude SDK 0.5.0. Locked local verification and managed replay checks passed. <a href="qa.html">Published SDK QA</a></p>
+  <h1 style="font-family: Spectral, Georgia, serif">GPU-batched trophy evaluation</h1>
+  <p>MTG-497 · <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638</a></p>
 </header>
 
 <section id="outcome">
-  <h2>What was built</h2>
+  <h2>What ships</h2>
   <p>A TLA trophy evaluation can keep up to 64 native games in flight per Etude game process. A finished game frees its slot for the next compatible game. Each deal still crosses both decks and seats, and Etude receives its result after all four games settle and replay. Automatic runtime selection is CUDA, MLX, MPS, then CPU. On Apple Silicon, MLX is selected when the optional extra and Metal are available.</p>
-  <p><strong>How to try it</strong> <code>uv run --no-sync python -m experiments.eval_throughput --output-dir ".runs/ship-review-$(date +%s)" --device mlx --runner vector --slots 64 --deals 4 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors</code></p>
-  <p>Use the fetched TLA corpus and trained checkpoint with the locked evaluation, artifacts and MLX extras. Select <code>mps</code> or <code>cpu</code> on a host without MLX. The command writes <code>summary.json</code> and per-deal evidence in <code>arena/</code>. <a href="../experiments/reports/eval_throughput.md#reproduce">Setup and reproduction</a></p>
 
-  <h3>Post-compression QA on M4 Max</h3>
-  <p>The trained float32 checkpoint produced the same actions, digests and endings on the eight shared legs across CPU scalar, CPU vector with three slots, and MLX vector with 64 slots. The three-slot run exercised backfill. Both managed Metal runs completed two deals and replayed all eight games. Float32 took 15.8 s and bf16 took 15.5 s. They used the same player seeds, and bf16 recorded <code>etude-policy-bf16-auto-v1</code>. The CLI now reports an invalid deal count in one line. <a href="qa.html">QA scenarios and receipts</a></p>
+  <h3>Managed run on the published Etude SDK</h3>
+  <pre><code data-no-check>etude: agents: shared inference for 24871655f62a3d66 (metal); 3 game processes, play_many (initial target_matches=1); 13 inference threads
+etude: 24871655f62a3d66: 3/3 matches played, 15s elapsed
+etude: agents: stopped; 1 checkpoints loaded, 1259 rows in 776 batches</code></pre>
+  <p>Float32 and bf16 each completed three deals and replayed all 12 games. A bf16 worker limited to one held match also completed all three deals in 29.9 s. The two precisions used the same player seeds. In the standalone smoke, actions, digest sequences and endings matched on all 16 legs across CPU scalar, CPU vector, MLX and MPS on the same engine revision. <a href="qa.html">Published SDK QA</a></p>
   <details>
     <summary>Four-deal MLX receipt and CLI output</summary>
     <pre><code>{
@@ -20,15 +20,16 @@
   "precision": "float32",
   "runner": "vector",
   "slots": 64,
-  "seconds": 28.78772687498713,
-  "games_per_hour": 2000.8526637109048,
+  "games": 16,
+  "seconds": 25.92698637500871,
+  "games_per_hour": 2221.6234145716694,
   "forward_calls": 400,
   "mean_rows_per_forward": 3.535,
   "max_rows_per_forward": 11,
-  "largest_stage": "replay"
+  "largest_stage": "other_arena"
 }</code></pre>
     <pre><code>eval_throughput.py: error: --deals must be between 1 and 32</code></pre>
-    <p>All 16 games replayed. This small run includes startup and replay costs. <a href="../.runs/qa-pass9/w160-mlx-64/summary.json">Local receipt</a></p>
+    <p>All 16 games replayed. The 27.4 s end-to-end QA timing includes process startup. <a href="../.runs/qa-pass10/mlx-64/summary.json">Local receipt</a></p>
   </details>
 
   <h3>Live resume of a named benchmark</h3>
@@ -61,11 +62,56 @@ eval stored-trophy-deal: nothing to play</code></pre>
       <tr><th scope="row">L4 · seeded</th><td>195 · 1</td><td>3,380 · 9.91</td><td>3,908 · 9.91</td></tr>
     </tbody>
   </table>
-  <p>Float32 GPU arms matched their CPU baselines leg for leg. All games replayed, including the trained L4 bf16 arm, which matched 117 of 128 float32 action traces and 127 of 128 scores. The full panels were captured at the revisions in the report. The later M4 Max smoke matched the pass 8 smoke. The older standalone receipts precede the engine-base update and game-budget alignment, and CUDA was last measured before compression. <a href="../experiments/reports/eval_throughput.md">Per-arm evidence</a> · <a href="qa.html">Post-compression comparison</a></p>
+  <p>Float32 GPU arms matched their CPU baselines leg for leg. All games replayed, including the trained L4 bf16 arm, which matched 117 of 128 float32 action traces and 127 of 128 scores. These full panels predate the engine-base update and game-budget alignment. The standalone panels recorded forward time. Hardware GPU utilization was sampled in the companion RTX 4090 run below. <a href="../experiments/reports/eval_throughput.md">Per-arm evidence</a></p>
 </section>
 
-<section id="implementation">
-  <h2>How it works</h2>
+<section id="try-it">
+  <h2>How to try it</h2>
+  <p>Run from the checkout with the locked evaluation, artifacts and MLX extras, the TLA corpus, and the trained checkpoint. Use <code>mps</code> or <code>cpu</code> on a host without MLX. Inspect <code>summary.json</code> and the per-deal evidence under <code>arena/</code> in the new output directory. <a href="../experiments/reports/eval_throughput.md#reproduce">Install and fetch commands</a> · <a href="../.lf/qa/evaluation.md">Managed run and named resume</a></p>
+  <pre><code>uv run --no-sync python -m experiments.eval_throughput \
+  --output-dir ".runs/ship-review-$(date +%s)" \
+  --device mlx --runner vector --slots 64 --deals 4 \
+  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors</code></pre>
+</section>
+
+<section id="invariants">
+  <h2>What may surprise you</h2>
+  <ul>
+    <li><strong>Stable seeds and evidence.</strong> Float32 retains its existing environment and compute-class identities. BF16 and TF32 get their own trophy results under names ending in <code>-bf16</code> and <code>-tf32</code>. The paired-deal and player seeds stay stable across precisions. BF16 can choose a different action even when only the batch composition changes. Replay verifies the actions each run actually took. Scalar and vector evidence is compared field by field because raw record hashes also contain runner mode and timings.</li>
+    <li><strong>Optional inference and training extensions.</strong> Evaluation keeps eager Torch. On MPS, full-graph compilation failed the binding check. A permissive run matched eager logits within <code>1e-5</code>, took 19.0 s on the first call, and took 1.620 s over 36 warm calls versus 1.315 s eager. Checkpoints carry no training-precision field, so evaluation precision stays a job declaration with float32 as the default. Evaluation joins ordinary memory rows. Training’s retained memory fold trees keep their own preparation and checkpoint compatibility. <a href="../experiments/reports/eval_throughput.md#torch-compilation-on-mps">Compilation probe</a> · <a href="../manabot/policy/batching.py#L182">Fold-tree boundary</a></li>
+    <li><strong>Scheduling and limits.</strong> The oldest held deal chooses the next vector layout after a drain. Each game’s 120-second gameplay budget accrues its share of live round time. The throughput CLI uses the same budget. The Command cap and Etude job deadline also bound a trophy run.</li>
+    <li><strong>Data boundaries.</strong> The game worker admits Etude checkpoint artifacts and caches metadata by path, SHA256 and size under Etude’s immutable artifact contract. Etude 0.5.0 moves prepared observations to the shared inference process over a Unix socket. Replay evidence retains the acting viewer’s frame identity. Run <code>lf security-review</code> before delivery to check checkpoint admission, the inference boundary and viewer disclosure.</li>
+  </ul>
+
+  <h3>More slots can leave fewer workers active</h3>
+  <p>Etude’s companion RTX 4090 panel ran 128 games per arm before fair-share grants. At 64 slots, two workers claimed the 32 deals. At 16 slots, eight workers advanced the seeded <code>w384l8</code> panel and kept CUDA busier. The published SDK includes fair-share grants. These earlier utilization numbers describe the measured scheduler and slot counts. <a href="https://github.com/loopflowstudio/etude/blob/59d4565c36068bb5ace9eaba705826e6d6ef9389/docs/dev/evaluation.md#measuring-cuda-evaluation">Etude’s CUDA measurements</a></p>
+  <table>
+    <caption>RTX 4090 companion panel, games/hour · sampled GPU busy</caption>
+    <thead><tr><th scope="col">Checkpoint</th><th scope="col">Scalar callback</th><th scope="col">Streaming, 64 slots</th><th scope="col">Streaming, 16 slots</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Trained <code>w160l8</code></th><td>11,686 · 20.1%</td><td>8,017 · 13.3%</td><td>—</td></tr>
+      <tr><th scope="row">Seeded <code>w384l8</code></th><td>11,506 · 23.6%</td><td>9,488 · 17.4%</td><td>17,995 · 33.1%</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Engine Budget on <code>aa124b0953</code></h3>
+  <table>
+    <caption>Same-runner reference <code>4c85b7f32</code> and PR candidate</caption>
+    <thead><tr><th scope="col">Metric</th><th scope="col">Reference</th><th scope="col">Candidate</th><th scope="col">Change</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Steps throughput</th><td>32,326.6/s</td><td>32,323.4/s</td><td>−0.01%</td></tr>
+      <tr><th scope="row">Search total</th><td>63.433 s</td><td>63.221 s</td><td>−0.33% time</td></tr>
+      <tr><th scope="row">Worst search reply</th><td>1.693 s</td><td>1.688 s</td><td>−0.28% time</td></tr>
+      <tr><th scope="row">Digests</th><td>Steps and search seeds 1–3</td><td>All identical</td><td>0 changes</td></tr>
+    </tbody>
+  </table>
+  <p>The artifact reports the same 119,453 steps over 512 games. The two measured samples per side overlap, from 32,209 to 32,439 steps/s overall. Search seeds 1–3 each kept 40 decisions and the same action counts and score digests. Search time per simulation was 4.126 → 4.111 ms over 6,208 simulations, 2.461 → 2.453 ms over 7,424, and 2.803 → 2.794 ms over 6,976. The earlier candidate’s 0.43% total-search and 1.05% worst-reply increases were also on identical trajectories. The tiny steps difference is within the observed sample spread. The native step adds a flag check and copies decision events for opted-in recording, using the existing heuristic event buffer. Seed bookkeeping and record detachment happen at slot replacement. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46109498986/job/140869665341">Engine Budget job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46109498986/artifacts/15249416663">Per-seed and per-sample artifact</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46095850847/artifacts/15243691834">Earlier candidate artifact</a></p>
+  <p>The published head’s Engine Budget was still running at review. QA’s cross-revision state digests changed at decision zero after the base’s hash update. Within the new revision, all four float32 smoke arms matched each other. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46183111476/job/141097067071">Published head’s Engine Budget</a> · <a href="qa.html">QA digest comparison</a></p>
+  <lf-diff path="managym/src/agent/env.rs" lines="735-762">
+    <lf-note line="750">Vector recording opts in to the same post-step chooser events used in scalar trace evidence.</lf-note>
+  </lf-diff>
+<details id="implementation">
+  <summary>How it works</summary>
   <h3>Etude streams deals into the native arena</h3>
   <lf-diff path="experiments/tla_trophies.py" lines="236-255">
     <lf-note line="245">Closing the callback also closes the game stream.</lf-note>
@@ -90,25 +136,26 @@ eval stored-trophy-deal: nothing to play</code></pre>
   </details>
 
   <h3>Each match owns its queued legs and its failure</h3>
-  <lf-diff path="manabot/eval/vector.py" lines="515-563">
+  <lf-diff path="manabot/eval/vector.py" lines="515-550">
     <lf-note line="529">A compatible match supplies its next queued leg. On a fresh vector, the oldest waiting deal picks the layout.</lf-note>
+    <lf-note line="546">An empty grant can mean the worker has reached its share of held matches.</lf-note>
   </lf-diff>
-  <lf-diff path="manabot/eval/vector.py" lines="725-735">
-    <lf-note line="730">Removing the affected match also removes its queued legs. Slots belonging to unrelated checkpoints stay live.</lf-note>
+  <lf-diff path="manabot/eval/vector.py" lines="730-741">
+    <lf-note line="735">Removing the affected match also removes its queued legs. Slots belonging to unrelated checkpoints stay live.</lf-note>
   </lf-diff>
-  <lf-diff path="manabot/eval/vector.py" lines="626-655">
-    <lf-note line="635">The seed travels with the deal to the free slot.</lf-note>
-    <lf-note line="654">Etude receives held failures before the runner requests replacement grants.</lf-note>
+  <lf-diff path="manabot/eval/vector.py" lines="630-671">
+    <lf-note line="639">The seed travels with the deal to the free slot.</lf-note>
+    <lf-note line="650">After yielding any outcome, the runner can request replacement grants.</lf-note>
   </lf-diff>
-  <p>The pass 7 regression reproduced a negative grant with 10 failures and nine slots. After admission and reuse adopted one layout key, the final nine-slot test queues eight healthy deals with a genuinely different layout, fails two deals sharing one checkpoint, and checks that both errors arrive before a new grant. The unrelated active deal completes and replays all four legs, and the deferred deals succeed. The checkpoint failure is injected in the fixture. <a href="../tests/eval/test_vector_eval.py#L869">Final regression</a></p>
-</section>
+  <p>The pass 7 regression reproduced a negative grant with 10 failures and nine slots. The final nine-slot fixture queues eight healthy deals with a different layout, fails two deals sharing one checkpoint, and checks that both errors arrive before a new grant. The unrelated active deal completes and replays all four legs, and the deferred deals succeed. The checkpoint failure is injected in the fixture. <a href="../tests/eval/test_vector_eval.py#L920">Final regression</a></p>
+</details>
 
-<section id="contracts">
-  <h2>Key data structures and APIs</h2>
+<details id="contracts">
+  <summary>Key data structures and APIs</summary>
   <dl>
     <dt><code>Deal</code> and <code>PairingSpec</code></dt>
     <dd><code>Deal</code> supplies the trophy pools, seed and precision. Scalar and vector play share <code>PairingSpec</code> for the matchup, four-leg crossing, limits and precision.</dd>
-    <dt><code>Matches.take(n)</code> and <code>play_many</code></dt>
+    <dt><code>MatchStream.take(n)</code> and <code>play_many</code></dt>
     <dd>Etude grants matches with seat agents. The async generator yields <code>(match, Result | Exception)</code> when a deal settles. Scalar jobs declare an async <code>play</code> callback.</dd>
     <dt><code>ObservationBatch</code>, <code>ObservationSelection</code> and <code>Prepared</code></dt>
     <dd>Managym supplies packed v11 observation rows. The worker gathers checkpoint-specific row coordinates, resolves joins and legal masks through <code>prepare_batch</code>, and sends <code>Forward([prepared], rows=prepared.batch)</code>. Backends return float32 masked logits with shape <code>[batch, action slots]</code>.</dd>
@@ -123,73 +170,36 @@ eval stored-trophy-deal: nothing to play</code></pre>
     <summary>The existing backend input contract</summary>
     <lf-file path="manabot/policy/prepare.py" lines="652-682"></lf-file>
   </details>
-</section>
+</details>
 
-<section id="invariants">
-  <h2>Trade-offs and invariants going forward</h2>
-  <ul>
-    <li><strong>Stable seeds and evidence.</strong> Float32 retains its existing environment and compute-class identities. BF16 and TF32 use suffixed tournament names and carry declared precision. The paired-deal and player seeds stay stable across precisions. A precision can choose a different action and still replay the exact action it recorded. Scalar and vector evidence is compared field by field because raw record hashes also contain runner mode and timings.</li>
-    <li><strong>Optional inference and training extensions.</strong> Evaluation keeps eager Torch. On MPS, full-graph compilation failed the binding check. A permissive run matched eager logits within <code>1e-5</code>, took 19.0 s on the first call, and took 1.620 s over 36 warm calls versus 1.315 s eager. Checkpoints carry no training-precision field, so evaluation precision stays a job declaration with float32 as the default. Evaluation joins ordinary memory rows. Training’s retained memory fold trees keep their own preparation and checkpoint compatibility. <a href="../experiments/reports/eval_throughput.md#torch-compilation-on-mps">Compilation probe</a> · <a href="../manabot/policy/batching.py#L182">Fold-tree boundary</a></li>
-    <li><strong>Scheduling and limits.</strong> The oldest held deal chooses the next vector layout after a drain. Each game’s 120-second gameplay budget accrues its share of live round time. The throughput CLI uses the same budget. The Command cap and Etude job deadline also bound a trophy run.</li>
-    <li><strong>Data boundaries.</strong> The game worker caches metadata by path, SHA256 and size under Etude’s immutable artifact contract, forwards prepared observations, and delivers viewer-safe replay evidence. Run <code>lf security-review</code> before delivery to check artifact admission and the observation and evidence boundaries.</li>
-  </ul>
-
-  <h3>Engine Budget on <code>0f885b1f43</code></h3>
-  <table>
-    <caption>Same-runner reference <code>4c85b7f32</code> and PR candidate</caption>
-    <thead><tr><th scope="col">Metric</th><th scope="col">Reference</th><th scope="col">Candidate</th><th scope="col">Change</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">Steps throughput</th><td>17,687.6/s</td><td>17,993.6/s</td><td>+1.73%</td></tr>
-      <tr><th scope="row">Search total</th><td>110.467 s</td><td>110.944 s</td><td>+0.43% time</td></tr>
-      <tr><th scope="row">Worst search reply</th><td>2.924 s</td><td>2.954 s</td><td>+1.05% time</td></tr>
-      <tr><th scope="row">Digests</th><td>Steps and search seeds 1–3</td><td>All identical</td><td>0 changes</td></tr>
-    </tbody>
-  </table>
-  <p>The artifact reports the same 119,453 steps over 512 games. Each search seed had 40 decisions and identical action counts and score digests. Per-simulation times were 7.147 → 7.155 ms over 6,208 simulations, 4.327 → 4.350 ms over 7,424, and 4.871 → 4.907 ms over 6,976. Seed 3 still had the worst reply. The search differences are small timing increases on the same trajectories. The native step checks a flag before copying decision events, with the copy already used for native heuristic play. Seed bookkeeping and detaching the completed recording run at slot replacement. The benchmark does not isolate a cause for the timing differences. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46095850847/job/140827067691">Engine Budget job</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46095850847/artifacts/15243691834">Per-seed and per-sample artifact</a></p>
-  <lf-diff path="managym/src/agent/env.rs" lines="735-762">
-    <lf-note line="750">Vector recording opts in to the same post-step chooser events used in scalar trace evidence.</lf-note>
-  </lf-diff>
 </section>
 
 <section id="findings">
   <h2>Findings</h2>
-  <p>The five original transport copies and the sixth exposed by live effects, named benchmark resume, batch-preparation ownership, the internal runtime type and queued failure isolation are resolved in this PR. Earlier dispositions sent host work and the L4 bf16 profile to existing Tasks. The separate slow-slot timeout and the standalone historical trophy identity conflict were dropped. The conflict already reproduces on main. <a href="concept-review.html">Concept review</a> · <a href="plan.md">Plan and deferred findings</a> · <a href="questions.md">Working decisions</a></p>
+  <p>This pass closes the published SDK gate in the dependency lock and exercises the empty-grant fix with one held match. Prior passes handled the six transport copies, named benchmark resume, batch preparation, runtime selection and checkpoint failure isolation. The extra per-slot timeout and the pre-existing standalone trophy identity conflict were dropped in the earlier review. <a href="concept-review.html">Concept review</a> · <a href="plan.md">Plan and deferred findings</a> · <a href="ship-review-replies.md">Verbatim replies</a></p>
 
   <h3 id="sdk-release">Published Etude SDK and locked CI</h3>
   <p>Etude SDK 0.5.0 supplies the async imports that failed on 0.4.7. The branch updates the minimum, play runtime pin and lockfile. With the published wheel, managed float32 and bf16 smoke runs completed and replayed, including a worker limited to one held match. GitHub reports package and integration status for the published head. <a href="https://pypi.org/project/etude-sdk/0.5.0/">PyPI release</a> · <a href="qa.html">Locked QA</a> · <a href="https://github.com/loopflowstudio/manabot/pull/638/checks">PR checks</a></p>
 
-  <lf-component name="decision" id="stored-traces" title="Viewer evidence and game-side throughput" recommendation="Drop">
-    <p><a href="loopflow://manabot/task/MTG-506">MTG-506</a> already owns game-side throughput, including replay and retention, repeated metadata and frame work, and native heuristic stepping. Work outside forward round trips took 56–67% of the zero-copy Gate 1 arms. Arena work and replay took 72–89% of the L4 GPU arms. Keep the current live frame evidence in this PR. Question 1 decides the storage contract for that follow-up.</p>
-  </lf-component>
+  <h3>Game-side throughput · existing Task MTG-506</h3>
+  <p>Work outside forward round trips took 56–67% of the zero-copy Gate 1 arms. Arena work and replay took 72–89% of the L4 GPU arms. The stacked PR covers native heuristic stepping, background replay and compact records with viewer evidence reconstructed on replay. MTG-497 retains live frame evidence. The repeated scalar metadata and digest work belongs with the host-throughput work if it still shows up after the stacked change. <a href="https://github.com/loopflowstudio/manabot/pull/643">MTG-506’s PR</a></p>
 
-  <lf-component name="decision" id="l4-bf16" title="Trained L4 bf16 performance" recommendation="Drop">
-    <p><a href="loopflow://manabot/task/MTG-507">MTG-507</a> already owns the profile. The trained arm’s forward time rose from 24.0 to 40.5 s in bf16, while the wider seeded arm fell from 29.5 to 12.6 s. The measured result stays in the report and float32 stays the default. <a href="../experiments/reports/eval_throughput.md#runpod-l4">L4 evidence</a></p>
-  </lf-component>
+  <h3>Trained L4 bf16 performance · existing Task MTG-507</h3>
+  <p>The trained arm’s forward time rose from 24.0 to 40.5 s in bf16, while the wider seeded arm fell from 29.5 to 12.6 s. The stacked profiling PR reproduced the attention kernel switch by varying head width. Float32 stays the default. <a href="https://github.com/loopflowstudio/manabot/pull/642">MTG-507’s PR</a> · <a href="../experiments/reports/eval_throughput.md#runpod-l4">L4 throughput evidence</a></p>
 
-  <lf-component name="decision" id="final-panels" title="Full throughput panels on the locked release candidate" recommendation="Drop">
-    <p>Post-compression QA exercised the current runner on Apple Silicon with the published SDK. Published throughput figures remain tied to their measured revisions and full CUDA runs predate compression. A full rerun would update the figures for this release candidate. Question 3.</p>
-  </lf-component>
+  <h3>Additional release panels · drop</h3>
+  <p>Keep the revisioned 128-game panels and the published-SDK smoke. A full CUDA rerun on this head and Apple hardware utilization remain unmeasured. The companion CUDA panel supplies hardware samples for its historical configuration.</p>
 
-  <lf-component name="decision" id="etude-placement" title="Etude shared GPU placement and cache residency" recommendation="Drop">
-    <p>Etude owns shared Apple GPU placement and the <code>Forwards._evict</code> edge case where the only resident checkpoint can be evicted. QA exercised shared Metal with the editable SDK. In direct mode each game process can hold a checkpoint copy. <code>MANABOT_EVAL_DEVICE=cpu</code> remains available on memory-constrained hosts. <a href="plan.md">Etude companion and cache findings</a></p>
-  </lf-component>
+  <h3>Oversized checkpoint residency · existing Etude Task</h3>
+  <p>When one checkpoint exceeds its cache allowance, Etude can reload it on each forward. Etude Task <code>cee922</code> owns that behavior. Shared Apple placement itself was exercised on published 0.5.0. In direct mode each game process can hold its own copy, and <code>MANABOT_EVAL_DEVICE=cpu</code> is available on memory-constrained hosts. <a href="loopflow://etude/task/cee922">Etude follow-up</a></p>
 </section>
 
 <section id="questions">
-  <h2>Decisions for Jack</h2>
-  <div data-choice="q1" data-label="1 · Stored decision evidence">
-    <p><strong>1. What should MTG-506 retain for each stored decision?</strong></p>
-    <button data-value="1a">1a · Keep live viewer frame evidence and remove redundant work around it</button>
-    <button data-value="1b">1b · Store compact decision annotations and reconstruct viewer evidence on replay</button>
-  </div>
-  <div data-choice="q2" data-label="2 · Precision-specific tournament names">
-    <p><strong>2. Which names should Etude use when you first score reduced-precision trophies?</strong> The name becomes part of the stored benchmark identity after scoring.</p>
-    <button data-value="2a">2a · Use the implemented -bf16 and -tf32 suffixes and keep the existing float32 name</button>
-    <button data-value="2b">2b · Choose different reduced-precision names before any such tournament is scored</button>
-  </div>
-  <div data-choice="q3" data-label="3 · Throughput evidence at release">
-    <p><strong>3. Do you need games/hour measured on the locked release candidate?</strong></p>
-    <button data-value="3a">3a · Keep the revisioned panels and rerun the managed smoke with the published SDK</button>
-    <button data-value="3b">3b · Repeat the complete M4 Max and CUDA panels after the SDK pin and update the report</button>
-  </div>
+  <h2>Numbered decisions</h2>
+  <p>The review record adopts 1a, 2a and 3a for this delivery. No questions remain open on MTG-497. <a href="ship-review-replies.md">Recorded replies</a></p>
+  <ol>
+    <li><strong>What will a stored decision contain?</strong> <strong>1a</strong> keeps live viewer frame evidence in MTG-497. <strong>1b</strong> stores compact annotations and reconstructs viewer evidence during replay. MTG-506 later chose that compact format for its own change.</li>
+    <li><strong>Where will reduced-precision results appear?</strong> <strong>2a</strong> uses the <code>-bf16</code> and <code>-tf32</code> names alongside the existing float32 tournament. <strong>2b</strong> picks different names before those tournaments are scored.</li>
+    <li><strong>Which throughput figures accompany delivery?</strong> <strong>3a</strong> keeps revisioned full panels and adds the completed published-SDK managed smoke. <strong>3b</strong> would run fresh full M4 Max and CUDA panels against the release candidate.</li>
+  </ol>
 </section>

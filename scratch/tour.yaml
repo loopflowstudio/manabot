@@ -1,4 +1,4 @@
-at: 9e24e052be20c48a106bfc5ed16fcf93419c037f
+at: d088efd7a1f1e9c076fff1d2055fb9b0813416c5
 first:
   - path: docs/evaluation.md
     why: Managed callbacks, runtime targets, precision and game budgets
@@ -45,7 +45,7 @@ first:
   - path: .lf/qa/evaluation.md
     why: Reproduces managed evaluation and named benchmark resume
   - path: scratch/qa.html
-    why: Earlier backfill, replay and shared Metal results
+    why: Published SDK replay, grant and backend comparisons
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of optional native arguments
