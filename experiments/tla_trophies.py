@@ -12,7 +12,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from etude.eval.game import Matches as MatchStream
+from etude.eval.game import MatchStream
 from etude.eval.records import (
     Benchmark,
     CheckpointSlot,

@@ -242,3 +242,8 @@ The headless ship review keeps the Pass 8 opt-in choice log and leaves both
 QA messages outside MTG-506. Delivery owns syncing with the merged MTG-497
 and checking the resulting head. Which baselines to rerun belongs to the
 next named `native-v3` campaign.
+
+The delivery sync kept MTG-506's scratch files together because the plan,
+review pages, and QA screenshots refer to one another. The evaluation runner
+resumes Etude grants after yielding a result or error, including outcomes
+delivered by background replay.

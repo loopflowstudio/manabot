@@ -416,9 +416,8 @@ print(corpus.sql("""
 
 ## Etude agents
 
-The async evaluation callbacks require Etude SDK 0.5.0. To try them before
-that release, install an editable Etude checkout that supports `play_many`
-and use `uv run --no-sync`. See the [throughput reproduction setup](../experiments/reports/eval_throughput.md#reproduce).
+Install the evaluation extra with `uv sync --locked --extra evaluation`.
+The locked Etude SDK 0.5.0 supports async scalar and vector evaluation.
 
 Managed evaluations declare an agent set from `manabot.eval.agents` on each
 `EvalJob`. Etude owns game processes, checkpoint grouping, batching, model
@@ -427,15 +426,17 @@ residency, retries and performance records. A scalar job declares
 `play_scalar` to run the native game and Command replay in a worker thread
 while the Etude event loop handles checkpoint forwards.
 
-TLA trophy evaluation declares `play_many(matches)`:
+TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])`.
 
 ```python
 from contextlib import aclosing
 
+from etude.eval.game import MatchStream
+
 from manabot.eval.vector import play_pairings
 
 
-async def play_many(matches):
+async def play_many(matches: MatchStream[Deal]):
     async with aclosing(play_pairings(matches, pairing_spec)) as stream:
         async for outcome in stream:
             yield outcome
@@ -463,8 +464,10 @@ mana settings differ. Finished deals verify on two background replay threads
 while the main loop continues stepping active slots. The runner yields each
 `(match, Result)` as its replay completes and pauses new leg seating while
 `slots` settled deals wait in replay. If all live legs finish at that limit,
-the runner keeps the idle vector open until a replay completes. A checkpoint
-forward failure settles the affected matches as errors before the runner
+the runner keeps the idle vector open until a replay completes. When Etude
+withholds a grant while the worker holds matches, the runner retries after
+yielding an outcome. A checkpoint forward failure settles the affected
+matches as errors before the runner
 requests replacement legs. Unrelated games continue.
 For a local Etude run, pass the generator and agent set to `active.play_many`,
 or run the local throughput probe on held-out trophy deals:
@@ -514,6 +517,16 @@ merges admitted rows, rebasing their object, frame, fact and effect routes;
 it never selects an action. `build(player, leaves)` creates the heuristic or
 checkpoint sampler without importing Torch. Each decision's recorded seed
 controls NumPy PCG64 sampling in the game process.
+
+For padded TLA evaluation on an NVIDIA L4 with Torch 2.15.0+cu132, bf16
+attention reaches memory-efficient SDPA only when the head width
+`hidden_dim // num_attention_heads` is a multiple of 8; otherwise it falls
+back to the math backend and is slower than float32, so keep float32 there.
+The tested 20- and 36-wide heads fell back; 32-, 40- and 48-wide heads used
+memory-efficient attention. Bfloat16 was faster at 4, 16 and 64 rows per call for
+`w256l8` and `w384l8`, and at 16 and 64 rows for the aligned 160-wide
+four- and five-head controls. See the
+[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
 
 A checkpoint with a decision-memory encoder has its log prepared with the
 observation. The loader joins these memory rows and rebuilds their packed

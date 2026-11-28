@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import AsyncIterable
+from dataclasses import asdict, dataclass
 from importlib.metadata import version
 import json
 import os
@@ -18,6 +18,7 @@ import platform
 import time
 
 from etude.checkpoints import CheckpointRef
+from etude.eval.agents import ModelForward
 from etude.eval.records import Code, Match, checkpoint_player
 from etude.eval.result import Result
 from etude.records import ArtifactRef
@@ -55,39 +56,54 @@ DEALS = 32
 RANDOM_SEED = 1
 
 
-@dataclass
-class ForwardTiming:
-    """Counts and wall time at the synchronous loader boundary."""
-
-    calls: int = 0
-    rows: int = 0
-    max_rows: int = 0
-    seconds: float = 0.0
+@dataclass(frozen=True)
+class ForwardCall:
+    rows: int
+    seconds: float
 
 
-def timed_forward(
-    forward: Callable[[list[object]], list[object]], timing: ForwardTiming
-) -> Callable[[list[object]], list[object]]:
+def timed_forward(forward: ModelForward, calls: list[ForwardCall]) -> ModelForward:
+    """Append one timing per completed loader call."""
+
     def call(inputs: list[object]) -> list[object]:
         rows = sum(item.batch for item in inputs if isinstance(item, Prepared))
         start = time.perf_counter()
         output = forward(inputs)
-        timing.seconds += time.perf_counter() - start
-        timing.calls += 1
-        timing.rows += rows
-        timing.max_rows = max(timing.max_rows, rows)
+        calls.append(ForwardCall(rows, time.perf_counter() - start))
         return output
 
     return call
 
 
-def random_checkpoint(path: Path, width: int) -> None:
+def random_checkpoint(
+    path: Path, width: int, heads: int = 8, *, template: Path | None = None
+) -> None:
+    """Generate seeded weights, optionally keeping another policy's input contract."""
     torch.manual_seed(RANDOM_SEED)
-    space = ObservationSpace(OBSERVATION)
+    if template is None:
+        space, config, readings = ObservationSpace(OBSERVATION), model("w160l8"), None
+    else:
+        source = read_container(template)
+        space, config, readings = source.space, source.model, source.readings
     policy = ActorCritic(
-        space, model("w160l8").model_copy(update={"hidden_dim": width})
+        space,
+        config.model_copy(update={"hidden_dim": width, "num_attention_heads": heads}),
+        readings=readings,
     )
     save_checkpoint(policy, space, path, player_configs=None)
+
+
+def checkpoint_ref(path: Path, experiment: str) -> CheckpointRef:
+    path = path.resolve(strict=True)
+    digest = file_sha256(path)
+    return CheckpointRef(
+        experiment=experiment,
+        job="policy",
+        name=digest,
+        artifact=ArtifactRef(
+            uri=path.as_uri(), sha256=digest, size_bytes=path.stat().st_size
+        ),
+    )
 
 
 def trophy_deals(
@@ -130,13 +146,11 @@ def completed_games(match: Match, result: Result) -> int:
     return len(plays)
 
 
-async def run_vector(
-    matches: LocalMatches, specs: dict[str, PairingSpec], slots: int, out: Path
+async def count_vector_games(
+    results: AsyncIterable[tuple[Match, Result | Exception]],
 ) -> int:
     games = 0
-    async for match, outcome in play_pairings(
-        matches, lambda match: specs[match.key], slots=slots, output_dir=out
-    ):
+    async for match, outcome in results:
         if isinstance(outcome, Exception):
             raise RuntimeError(f"deal {match.key} failed") from outcome
         games += completed_games(match, outcome)
@@ -182,16 +196,7 @@ def main() -> None:
     if path is None:
         path = out / f"w{args.random_width}l8.safetensors"
         random_checkpoint(path, args.random_width)
-    path = path.resolve(strict=True)
-    digest = file_sha256(path)
-    ref = CheckpointRef(
-        experiment=ARENA,
-        job="policy",
-        name=digest,
-        artifact=ArtifactRef(
-            uri=path.as_uri(), sha256=digest, size_bytes=path.stat().st_size
-        ),
-    )
+    ref = checkpoint_ref(path, ARENA)
     checkpoint = read_container(path)
     if not checkpoint.space.one_token:
         raise ValueError("the throughput comparison requires a v11 checkpoint")
@@ -200,8 +205,8 @@ def main() -> None:
     del checkpoint
 
     heuristic, specs, matches = trophy_deals(ref, args.deals, args.precision)
-    timing = ForwardTiming()
-    forward = timed_forward(load_with_precision(ref, args.precision), timing)
+    calls: list[ForwardCall] = []
+    forward = timed_forward(load_with_precision(ref, args.precision), calls)
     agents = (forward, build(heuristic, {}))
     started = time.perf_counter()
     if args.runner == "scalar":
@@ -222,7 +227,10 @@ def main() -> None:
     else:
         vector_agents = (local_forward(forward), agents[1])
         source = LocalMatches([(match, vector_agents) for match in matches])
-        games = asyncio.run(run_vector(source, specs, args.slots, out))
+        results = play_pairings(
+            source, lambda match: specs[match.key], slots=args.slots, output_dir=out
+        )
+        games = asyncio.run(count_vector_games(results))
     seconds = time.perf_counter() - started
     if games != 4 * len(matches):
         raise RuntimeError(f"completed {games} games across {len(matches)} deals")
@@ -231,9 +239,8 @@ def main() -> None:
         json.loads((out / "arena" / match.key / "replay.json").read_bytes())["seconds"]
         for match in matches
     )
-    stages = {
-        "forward": timing.seconds,
-    }
+    forward_rows = sum(call.rows for call in calls)
+    stages = {"forward": sum(call.seconds for call in calls)}
     if args.runner == "scalar":
         stages["replay"] = replay_seconds
     stages["other_arena"] = seconds - sum(stages.values())
@@ -247,16 +254,16 @@ def main() -> None:
         "slots": 1 if args.runner == "scalar" else args.slots,
         "model": model_name,
         "parameters": parameters,
-        "checkpoint_sha256": digest,
+        "checkpoint_sha256": ref.artifact.sha256,
         "random_seed": RANDOM_SEED if args.checkpoint is None else None,
         "deals": len(matches),
         "games": games,
         "seconds": seconds,
         "games_per_hour": 3600 * games / seconds,
-        "forward_calls": timing.calls,
-        "forward_rows": timing.rows,
-        "mean_rows_per_forward": timing.rows / timing.calls if timing.calls else 0,
-        "max_rows_per_forward": timing.max_rows,
+        "forward_calls": len(calls),
+        "forward_rows": forward_rows,
+        "mean_rows_per_forward": forward_rows / len(calls) if calls else 0,
+        "max_rows_per_forward": max((call.rows for call in calls), default=0),
         "stage_seconds": stages,
         "largest_stage": max(stages, key=stages.__getitem__),
     }
@@ -268,6 +275,9 @@ def main() -> None:
     if args.device == "cuda":
         summary["gpu"] = torch.cuda.get_device_name()
         summary["cuda"] = torch.version.cuda
+    with (out / "forwards.jsonl").open("w") as receipt:
+        for call in calls:
+            receipt.write(json.dumps(asdict(call)) + "\n")
     atomic_json(out / "summary.json", summary)
     print(json.dumps(summary, indent=2))
 
