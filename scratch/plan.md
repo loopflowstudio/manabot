@@ -148,7 +148,26 @@ rebuilding the extension (root `CLAUDE.md` build line),
   `tests/env/test_decklist_disclosure.py` and
   `tests/academy/test_played_replay.py`.
 
+## Review (post-implementation concept review of `74d7df5187`)
+
+No defect in MTG-511 itself: canonical roster order, independent
+`set_stream(0..4)` streams, viewer-slot and sideboard tests and the doc
+qualification are all in place. Nothing remains to implement.
+
 ## Deferred findings
+
+- Hand→Library moves leak raw slots in viewer events (pre-existing, separate
+  Task). `Observation::event_data` (`managym/src/agent/observation.rs:2362-2390`)
+  masks Library→Hand draws, None→Hand takes and face-down moves, but not
+  Hand→Library (London mulligan redraw, bottoming at `opening.rs:108,184`), so
+  `EventEntity::Card(object.slot())` reaches the opponent's `recent_events` /
+  `Table::Events`. In open games the slot is the name rank, so it names the
+  bottomed cards; in closed games it links that copy when later drawn. Fix:
+  mask `CardMoved` source when `!shares_information(viewer, controller)` and
+  both endpoints are hidden (Hand/Library/outside-game), test that an
+  opponent's mulligan bottom emits `EventEntityKind::None` (`source_id = -1`),
+  and check pinned pilots/fixtures for mulliganed open games. Separate because
+  it changes open-game observation bytes.
 
 - Viewer-scoped / reveal-time card identity: only if same-seed byte equality
   after reveals or bounce unlinkability is ever required. Would split
