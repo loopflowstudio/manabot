@@ -1,0 +1,198 @@
+<h1>MTG-508 Ship Review · Coupled mana payments, fixed-tap bonus choices, and owned activations</h1>
+
+<p><strong>PR #644:</strong> Finish mana payments whose steps change each other (<code>e408b2c4ff</code> against <code>origin/main</code> <code>606e79e90a</code>).</p>
+
+<h2>1 · What was built</h2>
+
+<p>Three mana-payment rules gaps left after MTG-500 (PR #639) are closed so every offered payment action leads to a completed payment instead of stranding in <code>AgentError("empty non-terminal action space")</code>, panicking in debug, or mis-indexing an activated ability:</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Before</h4>
+    <ul>
+      <li><b>Coupled sources:</b> Payment feasibility froze sources at the start of the payment. Paying Tarnished Citadel, The Great Henge, or Sunbaked Canyon beside Raucous Audience + Angel of Vitality (or changing counters/life/graveyard mid-payment) either hid legal casts or offered a first step that stranded the rest of the cost.</li>
+      <li><b>Payer replacement order:</b> During an enclosing payment, <code>Decision::OrderReplacement</code> offered every order, including ones that broke the remaining cost.</li>
+      <li><b>Fixed taps with bonus choices:</b> A multi-color fixed tap beside Heartbeat of Spring panicked in debug (<code>an automatic tap's bonuses need no choice</code>), and hover preview did not report <code>needs_choice</code>.</li>
+      <li><b>Owned non-mana activations:</b> If a static grant ended while paying mana for an announced non-mana activation, completion re-indexed live <code>activated_abilities</code> and failed with <code>invalid ability index</code> (or resolved a different ability).</li>
+    </ul>
+  </div>
+  <div slot="after">
+    <h4>After</h4>
+    <ul>
+      <li><b>Coupled sources:</b> When any mana source or help step can mutate what another step reads, <code>PaymentModel</code> searches exact native transitions on a <code>Game</code> fork with structural memoization and pure-solver handoff. Ordinary uncoupled boards stay on the pure cached solver with zero forks.</li>
+      <li><b>Payer replacement order:</b> Orders that strand an enclosing payment are omitted from offers and rejected on execution; opponent orders stay unfiltered and require every branch to complete.</li>
+      <li><b>Fixed taps with bonus choices:</b> Choice-opening fixed taps suspend into <code>ManaProduction::Bonus</code> and complete cleanly; hover preview reports <code>PaymentPreviewState::NeedsChoice</code>.</li>
+      <li><b>Owned non-mana activations:</b> Announced non-mana abilities carry their finalized definition and acquired grant key through X, targeting, payment, and snapshot restore (hash v36).</li>
+    </ul>
+  </div>
+</lf-component>
+
+<p><strong>How to try it:</strong> <code>cargo nextest run --manifest-path managym/Cargo.toml -p managym -p managym-cards -E 'test(manual_payment) | test(tarnished_citadel) | test(coupled) | test(owned_activation)'</code></p>
+
+<p>Real-card walks from QA through the installed Python wheel (stepping every offered action on cloned games until the spell hit the stack or the game ended):</p>
+
+<pre>2xTarnished Citadel+Audience+Angel @28: complete=103 empty=0 error=0
+   completing first steps: PayCost, Activate Raucous Audience, Activate Tarnished Citadel, TapForCost Citadel
+2xTarnished Citadel+Audience+Angel @27: complete=53 empty=0 error=0
+   completing first steps: PayCost, Activate Raucous Audience, TapForCost Citadel   (colored Citadel-first withheld: 3 damage drops Angel below 25)
+1xThe Great Henge+Audience+Angel @22:   complete=1 empty=0 error=0
+   completing first steps: Activate The Great Henge   final lives: [25]
+1xThe Great Henge+Audience+Angel @21:   cast never offered   (Henge's 2+1 life reaches only 24)
+1xSunbaked Canyon+Audience+Angel @25:   complete=6 empty=0 error=0
+   completing first steps: Activate Raucous Audience, TapForCost Island   final lives: [24]</pre>
+
+<p>Release throughput on ordinary boards (Engine Budget candidate vs. reference <code>4c85b7f3</code> rebuilt on the same runner, 512 games / 119,453 steps, all digests identical):</p>
+
+<table>
+  <thead>
+    <tr><th>Metric</th><th>Reference</th><th>PR #644</th><th>Delta</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Steps throughput</td><td>17,793.2/s</td><td>17,683.5/s</td><td>-0.6%</td></tr>
+    <tr><td>Search total</td><td>110.405 s</td><td>110.718 s</td><td>+0.3%</td></tr>
+    <tr><td>Search worst reply</td><td>2.945 s</td><td>2.948 s</td><td>+0.1%</td></tr>
+  </tbody>
+</table>
+
+<h2>2 · How it works</h2>
+
+<h3>Board classification &amp; zero-fork fast path</h3>
+<p><code>BoardArithmeticProfile</code> is built per permanent and merged on <code>LayerBoard</code> via a closed positive whitelist—anything unrecognized marks the board stateful. If no activation or help step can mutate what the profile reads, <code>CoupledPayment::new</code> returns <code>None</code> and the existing pure cached solver handles the query untouched.</p>
+
+<lf-diff path="managym/src/flow/mana/profile.rs" lines="8-49">
+  <lf-note line="9">Small <code>Copy</code> flag struct cached on <code>LayerBoard</code>; subsumes <code>has_triggered_mana_abilities</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana/profile.rs" lines="134-163">
+  <lf-note line="146">Closed coupling predicate: life/sacrifice/counter/unverified-suffix writes only trigger coupled mode when a board reader or Delve cares.</lf-note>
+</lf-diff>
+
+<h3>Coupled fork search &amp; unified helped costs</h3>
+<p>Behind <code>PaymentModel</code>, <code>CoupledPayment::plan</code> runs native game transitions on a fork whose real <code>mana_pool</code> tracks spent and produced mana, hands off to <code>pure_finish</code> with Mutators stripped whenever possible, and memoizes failed states on <code>CoupledMemoKey</code>. Convoke, Improvise, Waterbend, and Delve stay together inside one <code>Obligation::Helped(Box&lt;HelpedCost&gt;)</code> so help taps, Delve exiles, and mana activations interleave in any legal order.</p>
+
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="110-143">
+  <lf-note line="119">Classifies once per <code>PaymentModel</code>; returns <code>None</code> on ordinary uncoupled boards.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana/help.rs" lines="68-85">
+  <lf-note line="76">Coupled queries keep the cost whole in <code>Obligation::Helped</code>; uncoupled queries keep the pure tier split.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana/coupled.rs" lines="762-819">
+  <lf-note line="771">Delve forks natively on <code>stateful_delve()</code> boards; otherwise <code>cost_after_delve</code> folds graveyard cards into the spend.</lf-note>
+  <lf-note line="798">Help taps re-query <code>game.tap_payments</code> against the fork's current characteristics so type/graveyard changes immediately update legality.</lf-note>
+</lf-diff>
+
+<h3>Fixed-tap bonus continuations &amp; hover preview</h3>
+<p>Exact fixed taps remain on <code>ManaSource.fixed</code> for fast batching. A fixed tap whose triggered bonus opens a color choice enters <code>ManaActivationKind::FixedTap</code> and suspends via <code>produce_fixed_tap</code>; hovering it returns <code>PaymentPreviewState::NeedsChoice</code>.</p>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="819-832">
+  <lf-note line="820">Replaces raw <code>ability_index</code> on <code>ManaActivation</code> so choice-opening fixed taps reuse the same continuation machinery.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana.rs" lines="4601-4628">
+  <lf-note line="4615">Only moves the enclosing caller into <code>ManaChoice.resume</code> when a triggered bonus actually suspends.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/mana/preview.rs" lines="166-178">
+  <lf-note line="172">Preview executes the tap on a copy and surfaces <code>NeedsChoice</code> if it suspends on a bonus decision.</lf-note>
+</lf-diff>
+
+<h3>Payer replacement-order filtering</h3>
+<p>During an enclosing payment, <code>Decision::OrderReplacement</code> omits and rejects any payer order that fails <code>replacement_order_payable</code>; opponent orders remain unfiltered and the coupled search requires every opponent branch to succeed.</p>
+
+<lf-diff path="managym/src/flow/decision.rs" lines="2620-2635">
+  <lf-note line="2630">Execution guard matches the offer filter while the full continuation is still attached.</lf-note>
+</lf-diff>
+
+<h3>Owned non-mana activations &amp; hash v36</h3>
+<p><code>PendingChoice::ActivationX</code>, <code>ActivatedTargeting&lt;A&gt;</code>, and <code>Operation&lt;A&gt;</code> now carry the finalized ability (including its acquired grant key) as <code>Box&lt;ActivatedAbilityDefinition&gt;</code> on live state while priority scans borrow <code>&amp;ActivatedAbilityDefinition</code> with zero clones.</p>
+
+<lf-diff path="managym/src/flow/payment.rs" lines="66-90">
+  <lf-note line="69">Generic over <code>A: Borrow&lt;ActivatedAbilityDefinition&gt;</code> so feasibility probes avoid cloning.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/flow/game.rs" lines="403-428">
+  <lf-note line="414">Finalized ability + acquired grant key serialized into canonical match state.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/state/hash.rs" lines="27-31">
+  <lf-note line="29">Irreversible once released: v35 is already on <code>main</code> from MTG-500.</lf-note>
+</lf-diff>
+
+<h2>3 · Key data structures and APIs</h2>
+
+<table>
+  <thead>
+    <tr><th>Type / Constant</th><th>Where</th><th>Role</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>BoardArithmeticProfile</code></td><td><code>managym/src/flow/mana/profile.rs</code></td><td>Closed whitelist of triggers, statics, replacements, and <code>StateReads</code> cached on <code>LayerBoard</code>.</td></tr>
+    <tr><td><code>CoupledPayment</code> / <code>CoupledSearch</code></td><td><code>managym/src/flow/mana/coupled.rs</code></td><td>Fork-based exact feasibility search behind <code>PaymentModel</code>; bypassed completely when <code>None</code>.</td></tr>
+    <tr><td><code>CoupledMemoKey</code></td><td><code>managym/src/flow/mana/coupled.rs</code></td><td>Structural failed-state key (permanents, life, turn histories, effects, graveyard/exile, pool, obligations, continuation, <code>prefix_taps</code>); omits events, priority, and <code>id_gen</code>.</td></tr>
+    <tr><td><code>Obligation::Helped(Box&lt;HelpedCost&gt;)</code></td><td><code>managym/src/flow/mana.rs</code>, <code>coupled.rs</code></td><td>Single unsplit remaining cost + help permissions + life for coupled Convoke/Improvise/Waterbend/Delve.</td></tr>
+    <tr><td><code>PaymentCandidate</code></td><td><code>managym/src/flow/mana/coupled.rs</code></td><td>Structured step probe (<code>Produce</code>, <code>CountedTap</code>, <code>HelpTap</code>, <code>DelveExile</code>, <code>Mode</code>, <code>Spend</code>) replacing frozen model edits on coupled boards.</td></tr>
+    <tr><td><code>ManaActivationKind::{FixedTap, Activated(usize)}</code></td><td><code>managym/src/flow/mana.rs</code></td><td>Unifies choice-opening fixed taps with activated mana abilities.</td></tr>
+    <tr><td><code>Operation&lt;A = Box&lt;ActivatedAbilityDefinition&gt;&gt;</code> &amp; <code>ActivatedTargeting&lt;A&gt;</code></td><td><code>managym/src/flow/payment.rs</code>, <code>game.rs</code></td><td>Owns finalized ability + acquired grant key across announcement, X, targeting, payment, and snapshot restore.</td></tr>
+    <tr><td><code>MATCH_STATE_HASH_VERSION = 36</code></td><td><code>managym/src/state/hash.rs</code></td><td>Bumped from v35 because <code>PendingChoice</code> and suspended payment continuations now serialize owned non-mana abilities.</td></tr>
+    <tr><td><code>PaymentPreviewState::NeedsChoice</code></td><td><code>managym/src/flow/mana/preview.rs</code></td><td>Returned when hovering a fixed tap that suspends on a triggered bonus choice.</td></tr>
+  </tbody>
+</table>
+
+<h2>4 · Trade-offs and invariants going forward</h2>
+
+<h3>Choices made headless on your behalf</h3>
+<ul>
+  <li><b>Hash v35 → v36 (irreversible once released):</b> <code>main</code> already shipped v35 in MTG-500. Keeping v35 would break mid-activation digest compatibility between MTG-500 and MTG-508; skipping serialization of the capture would omit announced ability identity from canonical state hashes.</li>
+  <li><b>Structural <code>CoupledMemoKey</code> + live fork pool</b> instead of <code>deterministic_hash()</code> or an abstract pool: avoids O(match) JSON + BLAKE3 per node and preserves <code>Condition::UnspentManaAtLeast</code>. <em>Invariant:</em> any new board fact that a coupled mana source can read must be added to both <code>BoardArithmeticProfile</code> and <code>CoupledMemoKey</code>, or two distinct states could collide in the failed set.</li>
+  <li><b>Structured <code>PaymentCandidate</code> queries + unified <code>Obligation::Helped</code></b> instead of intercepting <code>cached_plan</code> or keeping a separate <code>DelveCost</code> side-channel: removes frozen-model mutations that would otherwise strand coupled offers and lets help taps and Delve interleave arbitrarily.</li>
+  <li><b><code>ManaActivationKind::FixedTap</code></b> instead of replacing <code>source.fixed: Option&lt;Mana&gt;</code> with a two-variant <code>FixedOutput</code>: keeps all ~38 exact-tap call sites untouched while reusing <code>ManaActivation</code>'s suspension path.</li>
+  <li><b>Single finalized <code>Box&lt;ActivatedAbilityDefinition&gt;</code></b> (including acquired grant key) across <code>ActivationX</code>, <code>ActivatedTargeting</code>, and <code>Operation::Activation</code> instead of storing priced cost + unfinalized definition separately.</li>
+</ul>
+
+<h3>Intentional behavior &amp; invariants</h3>
+<ul>
+  <li><b>Signed <code>LifeBudget</code> at 2–3 life:</b> Orders that kill the payer (life ≤ 0, <code>game_over = True</code>) remain legal offers rather than empty decisions (matches MTG-500's rules contract).</li>
+  <li><b>Zero-fork ordinary boards:</b> Engine Budget stayed within 0.6% with identical digests. Any future card effect added to <code>StaticAbility</code>, <code>ReplacementEffect</code>, or <code>Modification</code> must keep the exhaustive whitelist in <code>profile.rs</code> accurate.</li>
+  <li><b>Coupled-board cost:</b> Coupled boards bypass <code>PaymentCache</code> and clone <code>Game</code> per transition; the 14-permanent <code>{15}</code> unpayable stress test is pinned at 207 fork states (10 Forests stay <code>Invariant</code>), and QA's worst real coupled board (2× Heartbeat + Henge + Citadel + Angel + 18 lands) peaked at 308 ms in debug (~30 ms estimated release).</li>
+  <li><b>No recording side-effects on forks:</b> Search forks carry no recording sinks and append no decision-memory records.</li>
+  <li><b>Security surface:</b> Pure in-process Rust rules engine and canonical digest/snapshot format; no auth, credentials, telemetry, or deployment changes.</li>
+</ul>
+
+<h2>5 · Findings left outside this PR</h2>
+
+<lf-component name="decision" id="f1" title="F1 · Coupled-board release timing and CoupledMemoKey allocations" recommendation="Drop">
+  <p><b>What is outside the PR:</b> QA measured coupled-mix decks only in debug (308 ms worst step on an 18-land 2-Heartbeat/Henge/Citadel/Angel board; 30 s for 150 auto games at load ~9, after an earlier 7 min / 5.8 s outlier under load ~27). <code>CoupledMemoKey::new</code> clones the full <code>state.permanents.0</code> vector and <code>effects</code> at every visited node, and coupled queries bypass <code>PaymentCache</code>. Ordinary boards (TLA / Engine Budget) never enter coupled search (-0.6% delta).</p>
+  <p><b>Why Drop is recommended:</b> No current training set or Engine Budget deck triggers coupled search, and the 14-permanent unpayable case is already bounded at 207 fork states. File a Task only if you want a release-mode coupled benchmark or compact memo key before coupled cards enter training.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2 · No manual Academy walkthrough and two synthetic-only fixtures" recommendation="Drop">
+  <p><b>What is outside the PR:</b> QA exercised coupled payments through the Python env and Rust fixtures; Academy's browser UI was not walked by hand (though Academy contract/UI tests cover the wire surface and no Academy code changed). Two behaviors have no live catalog card yet—multi-color fixed tap beside Heartbeat of Spring, and a static grant that ends mid-payment—so only constructed Rust fixtures exercise them.</p>
+  <p><b>Why Drop is recommended:</b> No Academy UI behavior or card catalog changed in this PR; existing contract checks cover the v36 fixtures.</p>
+</lf-component>
+
+<h2>6 · Questions</h2>
+
+<div data-choice="q1" data-label="1 · Hash v36 and headless designs">
+  <h3>1. Confirm irreversible <code>MATCH_STATE_HASH_VERSION = 36</code> and the headless design choices (structural <code>CoupledMemoKey</code>, unified <code>Obligation::Helped</code>, <code>ManaActivationKind::FixedTap</code>, owned finalized <code>ActivatedAbilityDefinition</code>)?</h3>
+  <button data-value="1a">1a · (Recommended) Confirm v36 and all adopted designs</button>
+  <button data-value="1b">1b · Revisit a design choice before delivery (specify below)</button>
+</div>
+
+<div data-choice="q2" data-label="2 · Coupled-board perf (F1)">
+  <h3>2. What should happen to F1 (coupled-board release benchmark &amp; <code>CoupledMemoKey</code> allocation overhead)?</h3>
+  <button data-value="2a">2a · (Recommended) Drop for now; revisit if coupled cards enter a training set</button>
+  <button data-value="2b">2b · File a follow-up Task for a release coupled benchmark and compact memo key</button>
+  <button data-value="2c">2c · Fix here before delivering</button>
+</div>
+
+<div data-choice="q3" data-label="3 · Next step">
+  <h3>3. Ready to send MTG-508 to <code>deliver</code>, or return to <code>build</code>?</h3>
+  <button data-value="3a">3a · (Recommended) Go on to <code>deliver</code></button>
+  <button data-value="3b">3b · Return to <code>build</code> (specify changes below)</button>
+</div>
+
+<div data-question="notes" data-label="Notes">
+  <p>Any edits, follow-up direction, or design changes to record before continuing:</p>
+  <textarea></textarea>
+</div>

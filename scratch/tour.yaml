@@ -1,9 +1,11 @@
-at: 51730e1dde479f94d9fac6c882b9e4125f512257
+at: e408b2c4ffdc4846de4226d59119dde7f920a3bf
 first:
   - path: managym/README.md
     why: Payment choices and the rules behind them
   - path: docs/engine.md
     why: Snapshot replay compatibility across hash versions
+  - path: managym/src/state/hash.rs
+    why: Match-state hash version bumped to v36
   - path: managym/src/flow/game.rs
     why: The finalized ability owned by an announcement
   - path: managym/src/flow/payment.rs
@@ -30,4 +32,8 @@ first:
     why: Restoring a pending activation with a bound target
   - path: managym/cards/tests/cards/ody.rs
     why: Life-dependent offers with Tarnished Citadel
-hide: []
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy digests for match-state v36
+  - path: conformance/semantic_kernel/
+    why: Regenerated conformance digests for match-state v36
