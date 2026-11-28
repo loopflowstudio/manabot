@@ -165,6 +165,14 @@ Lightning Bolt printing at seed 0 before the fix. The corrected shuffle
 preserves both printings across all 16 fixture seeds. The focused debug
 nextest filter passed all 76 cases.
 
+Decision pass 2 (realign): pass 2 fixed the only finding of the
+concept review at `00d099f2a2` (pinned library cards dealt into hidden
+slots). No concept review ran on `d4659cf0f`; read by hand, held-out pins
+rejoin a uniformly ordered remainder and one shuffle keeps the library
+order uniform, so no rework is queued. No implementation work remains.
+Deferred to CI: `Engine Budget` (digest should not move; adopt with
+`scripts/engine_budget.py record --reason` if it does).
+
 ## Deferred findings
 
 None.
