@@ -407,9 +407,8 @@ print(corpus.sql("""
 
 ## Etude agents
 
-The async evaluation callbacks require Etude SDK 0.5.0. To try them before
-that release, install an editable Etude checkout that supports `play_many`
-and use `uv run --no-sync`. See the [throughput reproduction setup](../experiments/reports/eval_throughput.md#reproduce).
+Install the evaluation extra with `uv sync --locked --extra evaluation`.
+The locked Etude SDK 0.5.0 supports async scalar and vector evaluation.
 
 Managed evaluations declare an agent set from `manabot.eval.agents` on each
 `EvalJob`. Etude owns game processes, checkpoint grouping, batching, model
@@ -418,12 +417,14 @@ residency, retries and performance records. A scalar job declares
 `play_scalar` to run the native game and Command replay in a worker thread
 while the Etude event loop handles checkpoint forwards.
 
-TLA trophy evaluation declares `play_many(matches)`. The async generator
-pulls matches into 64 native game slots, replaces finished legs as new matches
-arrive, and yields a replay-checked result for each completed deal. The
-vector runner groups v11 observations by checkpoint key and prepares one
-host batch per checkpoint per round, including seats that blank decision
-memory. It awaits `Forward([prepared], rows=prepared.batch)`. The game worker
+TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])`. The
+async generator pulls matches into 64 native game slots, replaces finished
+legs as new matches arrive, and yields a replay-checked result for each
+completed deal. When Etude withholds a grant while the worker holds matches,
+the runner retries after yielding an outcome. The vector runner groups v11
+observations by checkpoint key and prepares one host batch per checkpoint per
+round, including seats that blank decision memory. It awaits
+`Forward([prepared], rows=prepared.batch)`. The game worker
 reuses verified checkpoint metadata across deals.
 A checkpoint forward failure settles the affected matches as errors before
 the runner requests replacements for those slots. Unrelated games continue.

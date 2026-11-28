@@ -45,7 +45,10 @@ use crate::{
     state::{
         ability::{AbilitySet, Effect, GrantKey, LinkedAbilitySource},
         binding::ObjectBinding,
-        card::{AbilityGrant, CardDefId, CardType, SpellProfile, StaticAbility},
+        card::{
+            AbilityGrant, ActivatedAbilityDefinition, CardDefId, CardType, SpellProfile,
+            StaticAbility,
+        },
         effect::{Affected, ContinuousEffect, Modification},
         game_object::{CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, Target},
         permanent::{Permanent, SpellEntry},
@@ -945,6 +948,7 @@ impl<'a> ReferenceCensus<'a> {
             player: _,
             source,
             ability_index: _,
+            ability,
             chosen,
             target_req_indices: _,
             target_divisions: _,
@@ -952,9 +956,17 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
         } = targeting;
         self.walk_activation_source(*source);
+        self.walk_announced_ability(ability);
         for &target in chosen {
             self.mark_target(target);
         }
+    }
+
+    fn walk_announced_ability(&mut self, ability: &ActivatedAbilityDefinition) {
+        if let Some(AbilityGrant { grantor, index: _ }) = ability.granted_by {
+            self.mark_object(grantor);
+        }
+        self.mark_opt_grant_key(ability.acquired);
     }
 
     fn walk_spell_targeting(&mut self, targeting: &SpellTargeting) {
@@ -1001,7 +1013,11 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 permanent,
                 ability_index: _,
-            } => self.mark_permanent(*permanent),
+                ability,
+            } => {
+                self.mark_permanent(*permanent);
+                self.walk_announced_ability(ability);
+            }
             PendingChoice::DivideAmongTargets { player: _, spell } => {
                 self.walk_announced_spell(spell);
             }
@@ -1050,12 +1066,14 @@ impl<'a> ReferenceCensus<'a> {
             Operation::Activation {
                 source,
                 ability_index: _,
+                ability,
                 targets,
                 target_req_indices: _,
                 target_divisions: _,
                 x: _,
             } => {
                 self.walk_activation_source(*source);
+                self.walk_announced_ability(ability);
                 for &target in targets {
                     self.mark_target(target);
                 }
@@ -1250,6 +1268,13 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_effect_frame(frame);
             }
             FrameCompletion::Decision(caller) => self.walk_suspended(caller, false),
+            FrameCompletion::ManaOutput(output) => {
+                self.mark_opt_object(output.source);
+                self.walk_effect_frame(&output.caller);
+                if let Some(resume) = &output.resume {
+                    self.walk_decision(resume, false);
+                }
+            }
             FrameCompletion::Spell { object, attach_to } => {
                 self.mark_object(*object);
                 self.mark_opt_object(*attach_to);
@@ -1511,11 +1536,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             Decision::ManaUpfront {
-                player: _,
-                permanent,
-                ability_index: _,
-                tap_remaining: _,
-                resume,
+                permanent, resume, ..
             } => {
                 self.mark_permanent(*permanent);
                 if let Some(resume) = resume.as_deref() {
@@ -1535,6 +1556,7 @@ impl<'a> ReferenceCensus<'a> {
                         tapped,
                         produced: _,
                         pending,
+                        commit_start: _,
                     } => {
                         self.mark_object(*source);
                         self.mark_object(*tapped);

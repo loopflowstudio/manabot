@@ -311,7 +311,10 @@ impl Game {
         effects: &[crate::state::ability::Effect],
     ) -> bool {
         let definition = if let Some(grant) = grant {
-            self.state[grant.grantor].attached_grants().nth(grant.index)
+            self.state
+                .object(grant.grantor)
+                .ok()
+                .and_then(|source| source.attached_grants().nth(grant.index))
         } else {
             self.source_face(object, face).and_then(|source| {
                 source.activated_abilities.get(index).or_else(|| {
@@ -1096,6 +1099,7 @@ impl Game {
             Decision::ManaUpfront {
                 permanent,
                 ability_index,
+                activation,
                 tap_remaining,
                 ..
             } => {
@@ -1104,9 +1108,7 @@ impl Game {
                 if *tap_remaining > 0 {
                     frame.mode = Some(*tap_remaining);
                 }
-                frame.cost(
-                    &self.characteristics(*permanent).activated_abilities[*ability_index].mana_cost,
-                );
+                frame.cost(&activation.mana_cost);
             }
             Decision::ManaSpend { cost, .. } => frame.cost(cost),
             Decision::ManaChoice {
@@ -1193,6 +1195,7 @@ impl Game {
                 target_req_indices,
                 target_divisions,
                 x,
+                ..
             } => {
                 frame.source = self.activation_reference(*source, viewer);
                 frame.ability = Some(*ability_index);
@@ -1611,6 +1614,16 @@ mod tests {
                 player,
                 permanent: PermanentId(0),
                 ability_index: 0,
+                activation: Box::new(crate::flow::decision::ManaUpfrontActivation::new(
+                    ManaCost::default(),
+                    &crate::state::card::ActivatedAbilityDefinition {
+                        tap_source: true,
+                        effects: vec![crate::state::ability::Effect::add_mana(
+                            crate::state::mana::Mana::parse("G"),
+                        )],
+                        ..Default::default()
+                    },
+                )),
                 tap_remaining: 0,
                 resume: None,
             },

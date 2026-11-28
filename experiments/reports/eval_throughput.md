@@ -31,6 +31,8 @@ measurements ran at `08a854747f` on 2026-11-27 on an Apple M4 Max
   is the remaining wall time, including observation preparation, viewer frames,
   and native steps. Forward batch size counts only decisions served by the
   checkpoint. A 256-slot arm on this 32-deal corpus has at most 128 live games.
+- The runs did not sample hardware GPU utilization. Forward time measures the
+  full loader call, including host work.
 
 ## Apple Silicon results
 
@@ -224,14 +226,20 @@ policy's binding check. Allowing graph breaks matched eager logits within
 calls with synchronous logits readback, eager took 1.315 s and compiled took
 1.620 s. The managed loader uses eager execution.
 
+## Published SDK smoke
+
+On 2026-11-28, the published Etude SDK 0.5.0 ran two held-out deals with
+the trained `w160l8` checkpoint and shared MPS inference. All eight games
+replayed in the float32 run and in a bf16 run limited to one game process
+and one held match. The limited worker took the second deal after yielding
+the first. Both bf16 results recorded `etude-policy-bf16-auto-v1`.
+
 ## Reproduce
 
 Install the evaluation and artifact dependencies with
-`uv sync --extra evaluation --extra artifacts`. Add `--extra mlx` on Apple
-Silicon for the MLX arm. While the lock uses Etude SDK 0.4.7, install an
-editable Etude checkout that supports `play_many` with
-`uv pip install --no-deps -e PATH`. Use `uv run --no-sync` to keep that
-checkout in use.
+`uv sync --locked --extra evaluation --extra artifacts`. Add `--extra mlx` on
+Apple Silicon for the MLX arm. The commands below use the environment from
+that sync.
 
 Fetch the corpus and the trained policy into local files.
 
@@ -266,7 +274,8 @@ each checkpoint, keeping the same checkpoint file and 32 deals. Use
 
 The CLI writes `summary.json` alongside the per-deal diagnostics in `arena/`.
 For the managed comparison, use `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` and `AGENTS`. The Gate 1 harness, receipts,
+`experiments.tla_trophies.play_many` and `AGENTS`. Published Etude SDK 0.5.0
+uses a Unix socket for shared accelerator inference. The Gate 1 harness, receipts,
 and per-leg comparison are under `.runs/eval-throughput/gate1-92a578b417/`.
 The zero-copy rerun uses the same harness with the original environment digest
 held fixed and an editable 6db832 at `d876a7b`. Its receipts and comparison

@@ -33,8 +33,8 @@ RECEIPT_PATH = (
     ROOT
     / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-planeswalkers.json"
 )
-AUTHORITY_SHA256 = "a2eb4df25ac2651be7121644aff8d27d13ca02188308bd74c70c79d2c538441e"
-TERMINAL_STATE = "7579635e057980ae75908fc77f25300fa96cc1ed4fb45184b83ca595bd754dff"
+AUTHORITY_SHA256 = "68595d590ef1eecdd90421cedd81755836bbf9034b865ce73c3f4dd00a50bf80"
+TERMINAL_STATE = "c431f48ea5208dc45e1dd93ed72b0ae0c4b65395c37fe5be660c6077a04eb242"
 
 COMMAND_COUNT = 174
 

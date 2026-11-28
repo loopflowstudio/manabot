@@ -510,15 +510,19 @@ waterbend {1}; the receipt's `Toward` keeps which. That choice's mode names
 the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 {W}/{U}/{B}/{R}/{G} pip by convoke, 5 {1} by convoke, 6 {1} by improvise and 7
 {1} of the waterbend part. Only payable modes are offered, so they are sparse,
-and the choice focuses the permanent just tapped. The payment model splits
-a cost's generic mana into what those taps may pay (`help_obligations`), so
-castability, offers and execution agree. `AdditionalCost::{Convoke, Improvise, Delve}` give a
-spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
-Offers and affordability ask the payment model with the help included
-(`payable_with_help`, `while_paying`), so a spell castable only with help is
-offered and a tap that would strand the cost is not; the automatic payer never
-takes help, so when mana alone cannot pay the taps and exiles are the player's
-picks.
+and the choice focuses the permanent just tapped. The pure solver splits a
+cost's generic mana into what those taps may pay (`help_obligations`).
+Coupled payments keep the whole remaining cost and recalculate legal taps
+and Delve exiles after each step. An Improvise tap can enable a source to make
+the color a spell needs, and a creature can Convoke before being sacrificed
+for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
+The same witness reserves a creature tapped for a colored pip, including
+while a nested mana ability is being paid. For example, Airship Engine Room
+can supply generic mana while a white creature remains available to convoke
+a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
+and delve contributions even with automatic mana payment.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -619,11 +623,17 @@ create stack objects. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
-The announced activation's own tap, sacrifice and unpaid life fee remain
-reserved throughout waterbend and nested mana decisions, including a saved
-spending caller. A nested mana ability cannot consume those resources and
-leave the announcement without a complete payment. Its own upfront life fee
-is counted once, on that ability's output obligation.
+An announced mana ability keeps its priced cost and rules text even if its
+source loses the ability during payment. It reserves the source’s owed tap,
+counters and sacrifice through nested decisions. Its unpaid life fee
+follows its mana, including when a spending decision holds the announcement.
+Mana output reads the board after all activation costs and their replacements
+resolve. A sacrificed source keeps its entry choice for output that depends
+on its chosen color or type. An announced non-mana activated ability likewise
+keeps its finalized definition through X selection, targeting and payment: if
+paying its mana cost ends a static effect that granted it or shifts ability
+indices on the permanent, the announced ability still goes on the stack (card
+activations still verify the card remains in its activation zone).
 
 Most payment questions never reach the search. With four untapped Islands and
 an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
@@ -703,6 +713,22 @@ caller obligations, source policy and the selected counted tap. Forks own
 independent FIFOs but share immutable entries, source lists, output alternatives
 and tap-candidate lists. Reservations detach source lists on writes. The cache
 stays outside hashes and observations; debug builds recompute every hit.
+
+A cached board profile identifies payments where one step can change a later
+cost or mana output. For those payments, `PaymentModel` tries activations,
+taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
+and can finish with the pure solver once its remaining sources suffice. The
+search remembers failed payment states within the query. Its key includes the
+remaining obligations, board resources and continuation. Ordinary boards use
+the pure solver and its shared `PaymentCache`.
+
+For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
+replacement that adds life gained this turn, only Citadel first lets the payer
+finish at 1 life. If paying opens `Decision::OrderReplacement`, the payer sees
+only orders that can complete the payment. An opponent keeps every choice,
+so the payment must succeed in every order the opponent can choose.
+`skip_trivial` takes a sole completing order. Outside a payment, all
+replacement orders remain available.
 
 Automatic-prefix searches start at the fewest taps whose largest fixed outputs
 or waterbend contributions could cover the pool shortfall, conservatively
@@ -1102,7 +1128,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 - **What always stops.** Non-simple mana abilities (sacrifices such as
   Treasure, life payments such as pain lands, mana fees such as filter lands,
   counted taps, once-per-turn limits, non-mana side effects, or triggered mana
-  bonuses that alter a choice ability's output), extra taps under
+  bonuses that open a color choice on either a choice ability or a fixed-output
+  tap), extra taps under
   `mana_floats="usable"` or `"all"`, and costs needing help taps keep the
   payment open.
 - **Actions and wording.** When a payment stops, each class of
@@ -1130,7 +1157,30 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   sources: when only one outcome exists, turning a creature face up pays
   immediately and ward offers only pay or decline; when there is a real source
   choice, both fixed and simple choice taps are offered alongside pay (and
-  non-simple mana abilities such as Treasure remain explicit).
+  non-simple mana abilities such as Treasure remain explicit). On coupled
+  boards, completing choice taps stay available alongside Pay.
+
+Cast, activation and resolution payments use the same feasibility check.
+Each offered payment step leaves a way to finish.
+The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
+`{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
+Spring opens the blue/red bonus choice before committing the new mana. The
+automatic payer also completes through that choice. In an ordinary Academy
+game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
+A Delve exile that would weaken a needed mana source becomes available after
+the source produces its mana or another source can cover the cost.
+
+The check carries signed life through production, self-damage, life gain and
+their replacements. Paying zero life is always legal. Positive
+fees require a life total that can change and covers the fee (CR 119.4, 119.8).
+A life fee on the announced cost follows mana production, so life gained along
+the way can fund it. State-based loss for zero or less life is
+checked after the payment completes. An empty non-terminal choice returns a
+step error under either skipping setting.
+
+While a resolution payment such as ward can still be declined, the payer may
+float mana before declining. Paying still requires enough life for the full
+cost when the player commits to it.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
@@ -1178,16 +1228,16 @@ or phase, as any floating mana does. There is no undo.
   actions dropped.
 - **Manual payments.** During cast, activation and resolution payments,
   extra fixed-source taps follow the ordinary payment choices. A tap must
-  leave reserved resources available and the committed cost payable. Mana
-  made while a cast or activation is being paid pays toward it at once: the
-  cost owed shrinks and the receipt names the unit's source, as a convoke tap
-  does. Mana that was floating before, a source's surplus and mana that can
-  pay nothing still owed stay in the pool for the spend choice, and so does
-  new mana when pooled mana of another class (a rider, a restriction) or
-  another color could pay the same pip. A payment ends as soon as no mana
-  is owed, whatever is still untapped: surplus waits for the priority that
-  follows, and a cost whose mana is {0} from the start never opens its mana
-  step.
+  leave reserved resources available and the committed cost payable. During a
+  cast or activation payment, mana from a source joins the pool while any
+  triggered mana bonuses resolve. Once production is complete, uncontested
+  units from that production pay toward the cost and the receipt names each
+  unit's source. Previously floated mana stays pooled for spending, and any
+  choice between colors or mana classes (such as riders or restrictions)
+  remains available. For example, with Heartbeat of Spring, {U}{R} from a land
+  and a bonus {U} can pay {1}{U} by spending two blue and floating red. Surplus
+  stays in the pool for the priority that follows. A cost whose mana is {0}
+  from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
   the sources, their outputs, any waterbend contributions and the units to
   spend. The player still chooses X, optional costs and spell targets.
@@ -1239,7 +1289,7 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `state` | Meaning |
 | --- | --- |
 | `exact` | `sources` is the plan, in tapping order; empty when the cost is zero or the pool covers it. `pool_after_production` is always present. `pool_after_spending` is present only when every unit spend is forced. |
-| `needs_choice` | X, an optional, alternative or additional cost, or an open target can still change the cost, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
+| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
 | `unavailable` | Automatic payment cannot fund the cost; only activated mana abilities could. |
 | `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend and activating a mana ability (whether it has a color choice or its own fee). |
 
@@ -1260,9 +1310,10 @@ exile.") until the payer's own taps and exiles leave a remainder mana covers.
 
 A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending
-payment. A fixed source-tap offer previews tapping that source and then paying automatically,
-with the chosen source first. Each source carries its object reference, name
-and output; pools carry the six amounts and the restriction, spend-effect and
+payment. A fixed source-tap offer previews tapping that source and then paying
+automatically, with the chosen source first; if tapping that source triggers a
+bonus mana choice, the preview reports `needs_choice`. Each source carries its
+object reference, name and output. Pools carry the six amounts and the restriction, spend-effect and
 combat-expiry classes of the mana in them.
 
 This is an inspection API for Academy and tools. It adds no action,

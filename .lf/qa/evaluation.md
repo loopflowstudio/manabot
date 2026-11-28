@@ -46,10 +46,11 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
 - Benchmarks on `play_pairing` and the card page: as the author, train
   `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
   (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
-  `.runs/` directory on `PYTHONPATH`: a callback module (`play(match, agents)`
-  returning `play_pairing(...)` with `AuthoredMatchup("ur-lessons-vs-gw-allies",
-  "ur_lessons", "gw_allies", world=managym.WORLD_SETUP)`), and `NAME.py`
-  importing it, whose `eval_jobs` seats each run's last checkpoint against
+  `.runs/` directory on `PYTHONPATH`. In the callback module, follow
+  `experiments/mana_taps.py` for the async `play_scalar` wrapper. Call
+  `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
+  role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
+  In `NAME.py`, import the callback and seat each run's last checkpoint against
   `Code(name="heuristic")` in a `Benchmark` with a literal
   `Environment(name="fixture", files="0"*64)` (ignored files cannot be digested). A callback
   defined in the discovered file itself is `<run_path>` and cannot be
@@ -59,11 +60,6 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   stored before a change, put the base's `pairing.py` in that directory under
   another module name. Changing an existing seating's configs raises
   `seating_conflict`; add a new seating instead.
-- Editable Etude: a plain `uv run` re-syncs the venv to the locked
-  `etude-sdk` and silently drops an editable checkout. Reinstall with
-  `uv pip install -e <etude checkout>` and run everything with
-  `uv run --no-sync` (or `.venv/bin/python`). For pytest, set `UV_NO_SYNC=1`
-  so the CLI tests' own `uv run` subprocesses keep the editable SDK too.
 - Vector trophy evaluation (`play_pairings`): drive
   `experiments/eval_throughput.py` as in its report's Reproduce section
   with `--deals 4` (16 games): CPU scalar about 55 s, MPS/MLX vector-64
@@ -71,7 +67,9 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
   `games[].actions`, `digests` and `end` keyed by
   `context.evaluation.(deal_seed, leg)`; float32 arms must be identical,
-  bf16 may differ. The CLI's Match differs from a managed one, so player
+  bf16 may differ. Receipts from before an engine merge can differ in every
+  `digests` while `actions` stay identical (the state hash moved); compare
+  `actions` and the first differing digest index before calling it a regression. The CLI's Match differs from a managed one, so player
   seeds (and games) differ between the CLI and a managed run of a deal.
 - Managed `play_many` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
@@ -96,10 +94,10 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `stored_runs(...).tournaments[name].tournament.environment` with the
   declaration's). Check `tla_trophies_floor`, `tla_frontier_snapshots` and
   `experiments/tla_trophies_colab.py` under its stored experiment name
-  `tla_trophies_colab_500k_v2` (about 129 tournaments, all "nothing to
-  play"); the file's own name has no stored runs and plans 64 new matches. `tla_trophies` already conflicts on `main`.
+  `tla_trophies_colab_500k_v2`. The file's own name has no stored runs.
+  `tla_trophies` already conflicts on `main`.
 - To verify live resume, run a named `Benchmark` with one
-  `CheckpointSlot` seating through `uv run --no-sync etude eval FILE --source DIR`.
+  `CheckpointSlot` seating through `uv run --locked --extra evaluation etude eval FILE --source DIR`.
   Add a distinct checkpoint to the same declaration and rerun. Expect one new
   played deal with the new checkpoint, the old result block's checksum to
   match and all four new legs to replay. A third pass reports

@@ -84,9 +84,9 @@ from managym.recording import GameEnd, RecordedVectorEnv
 
 
 class MatchSource(Protocol):
-    """Abstract asynchronous match feed matching Etude's `Matches` contract."""
+    """Match feed with Etude's `MatchStream` grant semantics."""
 
-    async def take(self, limit: int) -> Sequence[tuple[Match, Sequence[object]]]: ...
+    async def take(self, limit: int, /) -> Sequence[tuple[Match, Sequence[object]]]: ...
 
 
 class LocalMatches:
@@ -515,7 +515,7 @@ async def play_pairings(
     ready_errors: deque[tuple[Match, Exception]] = deque()
     completed_matches: deque[ActiveMatch] = deque()
     current_space: ObservationSpace | None = None
-    source_exhausted = False
+    grants_paused = False
     legs_per_match_hint = 4
     # Each live slot gets its share of a decision round. A new slot starts at
     # the current total, so replay, result delivery and admission cost nothing.
@@ -527,7 +527,7 @@ async def play_pairings(
 
     async def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg]:
         """Fill a new vector from the oldest layout, or backfill an existing one."""
-        nonlocal source_exhausted, legs_per_match_hint
+        nonlocal grants_paused, legs_per_match_hint
         layout = vector_layout_key(space) if space is not None else None
         selected: list[PendingLeg] = []
         deferred = 0
@@ -547,16 +547,20 @@ async def play_pairings(
 
         for active_match, queue in held.items():
             select(active_match, queue)
-        while len(selected) < limit and not source_exhausted and not ready_errors:
-            if deferred >= slots:
-                break
+        while (
+            len(selected) < limit
+            and deferred < slots
+            and not grants_paused
+            and not ready_errors
+        ):
             missing = limit - len(selected)
             request_count = min(
                 slots - deferred, math.ceil(missing / legs_per_match_hint)
             )
             batch = await matches.take(request_count)
             if not batch:
-                source_exhausted = True
+                # Etude can withhold grants until this worker yields a held match.
+                grants_paused = True
                 break
             for match, agents in batch:
                 try:
@@ -659,6 +663,8 @@ async def play_pairings(
 
     try:
         while True:
+            if completed_matches or ready_errors:
+                grants_paused = False
             while completed_matches:
                 done = completed_matches.popleft()
                 try:
@@ -673,17 +679,16 @@ async def play_pairings(
             if vector is None:
                 legs = await take_legs(slots, None)
                 if not legs:
-                    if source_exhausted and not ready_errors:
-                        break
-                    continue
+                    if ready_errors:
+                        continue
+                    break
 
                 current_space = legs[0].active_match.space
-                num_envs = len(legs) if source_exhausted else slots
-                vector, state_buffers = open_vector(num_envs, current_space)
-                slot_states = [None] * num_envs
-                seated = seat_legs(range(num_envs), legs)
+                vector, state_buffers = open_vector(slots, current_space)
+                slot_states = [None] * slots
+                seated = seat_legs(range(slots), legs)
                 # Native reset needs a setup for each slot, including idle ones.
-                idle = num_envs - len(seated)
+                idle = slots - len(seated)
                 vector.reset_each_into_buffers(
                     [state.leg.setup for state in seated]
                     + [seated[-1].leg.setup] * idle,

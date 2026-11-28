@@ -671,11 +671,7 @@ impl ClassSearch<'_, '_> {
 impl PaymentModel<'_> {
     /// This board after tapping `taps`.
     pub(super) fn tapped(&self, taps: impl Iterator<Item = usize>) -> PaymentModel<'_> {
-        let mut after = PaymentModel {
-            sources: self.sources.clone(),
-            life: self.life,
-            cache: self.cache,
-        };
+        let mut after = self.clone();
         for index in taps {
             after.reserve(SourceReservation::tap(self.sources[index].permanent));
         }
@@ -850,13 +846,14 @@ mod tests {
 
     fn lands(outputs: &[&str]) -> PaymentModel<'static> {
         PaymentModel {
+            coupled: None,
             sources: outputs
                 .iter()
                 .enumerate()
                 .map(|(index, output)| source(index, Some(output), Vec::new()))
                 .collect::<Vec<_>>()
                 .into(),
-            life: 20,
+            life: super::super::tests::life_budget(20),
             cache: None,
         }
     }
@@ -1453,6 +1450,7 @@ mod tests {
             12,
             None,
             vec![ManaActivation {
+                facts: Default::default(),
                 cost: ManaCost::parse("1"),
                 life_cost: 1,
                 ..tapping_ability(vec![Mana::parse("UU")])
@@ -1462,6 +1460,7 @@ mod tests {
             13,
             None,
             vec![ManaActivation {
+                facts: Default::default(),
                 tap_source: false,
                 tap_count: 2,
                 tap_candidates: (6..12).map(PermanentId).collect::<Vec<_>>().into(),
