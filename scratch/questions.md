@@ -237,3 +237,8 @@ fail one with "database is locked; open the trace with the revision that wrote
 it" (catch-all at `managym/academy/launch.py:576`). An edited record's
 divergence note prints identical recorded and running builds
 (`managym/replay.py:129`), which reads as a version mismatch. Neither is filed.
+
+The headless ship review keeps the Pass 8 opt-in choice log and leaves both
+QA messages outside MTG-506. Delivery owns syncing with the merged MTG-497
+and checking the resulting head. Which baselines to rerun belongs to the
+next named `native-v3` campaign.

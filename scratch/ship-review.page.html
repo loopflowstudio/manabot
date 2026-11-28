@@ -1,7 +1,7 @@
 <header>
   <h1>Cut game-side host, replay, and heuristic-stepping overhead in vectorized eval</h1>
-  <p>MTG-506 · <a href="https://github.com/loopflowstudio/manabot/pull/643">PR #643</a> · <code>e0be48a1e8</code> · stacked on <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638 (MTG-497)</a></p>
-  <p>Includes Passes 7–8 (Academy Replay import of native-seat evaluation records, added per your <code>3b</code> ship-review steer). Vector evaluation against the built-in heuristic reaches 11,959 games/hr on M4 Max MPS (6.0× MTG-497) and 12,029–20,661 games/hr on RunPod L4, and every native-seat record now opens cleanly in Academy Replay with both seats choosing.</p>
+  <p>MTG-506 · Published for delivery · <a href="https://github.com/loopflowstudio/manabot/pull/643">PR #643</a></p>
+  <p>The trained checkpoint reached 11,959 games/hr on M4 Max MPS, 6.0× the historical rate. The L4 arms reached 8,413–20,661 games/hr depending on checkpoint and precision. In Academy Replay you can step through both the checkpoint’s choices and the built-in heuristic’s choices.</p>
 </header>
 
 <section id="outcome">
@@ -12,11 +12,11 @@
     <li><strong>Academy Replay for native-seat records (Passes 7–8, your <code>3b</code> steer):</strong> Native-seat records (<code>("agent", "heuristic:64")</code>, <code>("heuristic:64", "agent")</code>, <code>heuristic</code>, <code>random</code>) now open directly in Academy Replay and configured launch. A lightweight opt-in committed-choice log in Rust expands both seats through Academy's Command authority while preserving hidden hands, acting-viewer History, Study forks, branching interventions (<code>determinize</code>, <code>game_state_edits</code>, <code>force_action</code>), and Replay-coordinate divergence banners.</li>
   </ul>
 
-  <p><strong>How to try it:</strong> <code>uv run --no-sync python -m experiments.eval_throughput --output-dir ".runs/ship-review-$(date +%s)" --device mps --runner vector --slots 64 --deals 4 --checkpoint /tmp/mtg497-local-policy/00002000-raw.safetensors</code></p>
+  <p><strong>How to try it</strong> · <code>uv run --no-sync python -m experiments.eval_throughput --output-dir ".runs/ship-review-$(date +%s)" --device mps --runner vector --slots 64 --deals 32 --checkpoint /tmp/mtg497-local-policy/00002000-raw.safetensors</code></p>
   <p>Then open any recorded leg directly in Academy Replay: <code>uv run --no-sync managym academy replay &lt;deal-file&gt; --game 0</code></p>
 
   <h3>32-deal release throughput panel (M4 Max &amp; RunPod L4, 128 games/arm)</h3>
-  <p>Measured at <code>ad8b9dbaab</code> with one release build per host and one Torch CPU thread. Every arm finished 128/128 games with 128/128 replay passes; every float32 vector arm matched CPU scalar on all 128 checkpoint action traces, pre-decision digests, final digests, and scores. <a href="../experiments/reports/eval_throughput.md#native-heuristic-and-background-replay-mtg-506">Full report</a></p>
+  <p>Measured at <code>ad8b9dbaab</code> with one release build per host and one Torch CPU thread. Within this panel, every float32 vector arm matched CPU scalar on checkpoint actions, pre-decision digests, final digests, and scores. The trained L4 bf16 arm matched all scores and 109 of 128 checkpoint action traces. Every game replayed. Historical speedups span the change to the stateful <code>native-v3</code> heuristic and its seed cohort. <a href="../experiments/reports/eval_throughput.md#native-heuristic-and-background-replay-mtg-506">Full report</a></p>
 
   <table>
     <thead>
@@ -98,7 +98,7 @@
   </table>
 
   <h3>Academy Replay QA on native-seat records (after Pass 8 &amp; compress)</h3>
-  <p>All four legs of trophy deal 40900 opened via <code>managym academy replay &lt;deal&gt; --game N</code> with both seats choosing, zero console/network errors, byte-identical source files, and identical acting-viewer History with "Show both hands" on or off. Tampering with checkpoint action 20 stopped cleanly at Academy decision 35 of the combined two-seat sequence. <a href="qa.html">Full QA receipts</a></p>
+  <p>All four legs of trophy deal 40900 opened via <code>managym academy replay &lt;deal&gt; --game N</code> with both seats choosing. The source file stayed byte-identical and acting-viewer History matched with "Show both hands" on or off. Editing checkpoint action 20 stopped Replay at decision 35 of the combined two-seat sequence. Live Play on the rebuilt engine reached turn 9, including a blocked attack, damage, and resume by game id. The release throughput panel predates this QA. <a href="qa.html">Full QA receipts</a></p>
 
   <table>
     <thead>
@@ -169,6 +169,7 @@ unedited leg 0                 Finished · candidate wins                      D
     <lf-note line="674">Native random seats draw from the rules RNG after cloning the Study root in GameSession._step_and_record.</lf-note>
     <lf-note line="696">Branching interventions carry across ForceAction onto the first affected choice.</lf-note>
   </lf-diff>
+  <lf-file path="managym/academy/launch.py" lines="555-566"></lf-file>
 
   <h3>Per-slot native heuristic seats and <code>native-v3</code> version enforcement</h3>
   <p><code>PlayerPolicy::Heuristic { max_actions }</code> serializes as <code>heuristic</code> or <code>heuristic:&lt;N&gt;</code>, keeping the existing record string format while honouring the registered 64-action cap. <code>SlotLoad::Fresh</code> carries a per-slot policy pair so deals swap seats across legs without resetting the vector.</p>
@@ -206,6 +207,19 @@ unedited leg 0                 Finished · candidate wins                      D
   <lf-diff path="manabot/infra/provenance.py" lines="76-99">
     <lf-note line="77">Matched 16-deal profile cut runtime_fingerprints from 1.782 s to 0.027 s across 80 calls.</lf-note>
   </lf-diff>
+
+  <h3>Engine Budget</h3>
+  <p>At <code>e0be48a1e8</code>, compared with <code>4c85b7f32</code> rebuilt on the same Ubuntu runner:</p>
+  <table>
+    <thead><tr><th scope="col">Metric</th><th scope="col">Reference</th><th scope="col">PR</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Steps per second</th><td>32,349.5</td><td>32,376.0</td></tr>
+      <tr><th scope="row">Search total</th><td>63.554 s</td><td>63.496 s</td></tr>
+      <tr><th scope="row">Worst search reply</th><td>1.697 s</td><td>1.694 s</td></tr>
+      <tr><th scope="row">Digest changes</th><td colspan="2">None across the 512-game stepping panel and all three search seeds</td></tr>
+    </tbody>
+  </table>
+  <p>The identical step count (119,453) and digests show that the budget exercised the same trajectories. Per-seed search medians moved by less than 0.2% and the raw sample ranges overlap. Positional steps now borrow the published action, and the opt-in choice log allocates only during capture. The eval speedup comes from settling heuristic turns within each native slot, removing live viewer projection, and running replay off the stepping loop. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46170413904/job/141057351416">Engine Budget job and artifact</a></p>
 </section>
 
 <section id="contracts">
@@ -235,13 +249,13 @@ unedited leg 0                 Finished · candidate wins                      D
     <li><strong>Pass 8 headless API choice:</strong> Added <code>Env.enable_choice_capture()</code> / <code>committed_choices()</code> and <code>walk(..., capture_choices=True)</code> / <code>RecordWalker.choices()</code> rather than reading <code>CapturedCards.exposure.choices</code>, because card-conservation telemetry fails on counterfactual <code>determinize</code> / <code>move_permanent</code> interventions and incurs unnecessary JSON overhead.</li>
     <li><strong>Choice-capture isolation:</strong> <code>committed_choices</code> is kept across <code>Game::rollback_snapshot</code> via <code>Arc::make_mut</code> and explicitly left <code>None</code> on <code>Game::clone</code>, <code>Env::fork</code>, and <code>GameSnapshot::restore</code> so search clones never pollute or allocate it.</li>
     <li><strong>Native random seats in Replay:</strong> Re-executing a native <code>random</code> seat in <code>GameSession._step_and_record</code> clones the Study root before drawing from the rules RNG, keeping Study branches aligned with the verified game while skipping RNG draws on <code>ForceAction</code> overrides.</li>
-    <li><strong>Security &amp; trust boundaries:</strong> Touches process-cached provenance (<code>@cache</code> on <code>process_fingerprints</code> / <code>arena_source_sha256</code>), untrusted policy-string parsing in Rust (<code>PlayerPolicy::from_str</code>), replay verification, and Academy Replay viewer projection of untrusted/native-seat game files (QA verified hidden hands remain card backs and acting-viewer History is unchanged with reveal on/off). You can run <code>lf security-review</code> before delivering if you want a formal pass over these boundaries.</li>
+    <li>Imported game files supply native policy strings and recorded actions. The replay verifier checks those actions against the recorded digests before Academy projects the verified choices. QA checked hidden hands and acting-viewer History. Run <code>lf security-review</code> before delivering to review these boundaries.</li>
   </ul>
 </section>
 
 <section id="findings">
   <h2>5. Findings left outside this PR</h2>
-  <p>Concept review at <code>d470b1bc5e</code> found <strong>zero</strong> remaining findings inside MTG-506. Everything below is either already settled or pre-existing outside MTG-506's scope:</p>
+  <p>Pass 8 resolved the three Pass 7 findings. The two QA issues below predate this work and the existing optimization Tasks cover the next performance work. <a href="concept-review.html">Concept review</a></p>
 
   <lf-component name="decision" id="f1" title="Pre-existing Academy / replay UX warts surfaced in Pass 8 QA" recommendation="Drop">
     <p>Neither was introduced by MTG-506 (logged in <code>scratch/questions.md</code>):</p>
@@ -259,31 +273,26 @@ unedited leg 0                 Finished · candidate wins                      D
     <p>Confirmed in steer <code data-no-check>0b2a547d</code> (<code>4a</code>): dropped from MTG-506 (predates this Task; scalar eval always uses <code>("agent", "agent")</code>).</p>
   </lf-component>
 
-  <lf-component name="decision" id="f4" title="Etude SDK 0.5.0 release pin and Matches → MatchStream sync" recommendation="Drop">
-    <p>Owned by stacked parent <a href="https://github.com/loopflowstudio/manabot/pull/638">PR #638 (MTG-497)</a>. Locked CI fails on unreleased <code>etude-sdk 0.5.0</code> async imports; once MTG-497 lands with the published SDK, sync MTG-506 onto main and deliver.</p>
+  <lf-component name="decision" id="f4" title="Etude SDK import failures on the published branch" recommendation="Fix here">
+    <p>MTG-497 merged at <code>c473063c80</code> with the SDK 0.5.0 pin. PR #643 still uses the earlier base, and its existing runs show missing SDK imports. Delivery must sync with main, keep the merged SDK and precision changes, and rerun the affected evaluation checks and Engine Budget. GitHub reports merge conflicts and has no checks for the current head. <a href="https://github.com/loopflowstudio/manabot/pull/638">MTG-497 merge</a></p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Default stacked evaluation path" recommendation="File Task">
+    <p>MTG-513 already tracks measuring the stacked path and defaulting to wins where they hold for the device and checkpoint. The L4 panel gives concrete reason to select precision by workload. <a href="https://linear.app/loopflow/issue/MTG-513/make-bf16-and-compiled-mlx-inference-the-default-stacked-path-for-high">MTG-513</a></p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="Overlap stepping with inference and tune batching" recommendation="File Task">
+    <p>MTG-514 already tracks overlapping native stepping with GPU forwards, keeping batches full, and tuning the remaining replay and retention cost. The scalar digest timing difference belongs with this broader profiling if it shows up in the stacked workload. <a href="https://linear.app/loopflow/issue/MTG-514/overlap-vector-stepping-with-gpu-forwards-and-tune-steady-state-eval">MTG-514</a></p>
   </lf-component>
 </section>
 
 <section id="questions">
-  <h2>6. Questions</h2>
-
-  <div data-choice="q1" data-label="1 · Pass 8 additive choice-capture API">
-    <p><strong>1. Pass 8 added <code>Env.enable_choice_capture()</code> / <code>committed_choices()</code> and <code>walk(..., capture_choices=True)</code> / <code>RecordWalker.choices()</code> (additive in <code>tests/public_api.json</code>) so Academy Replay expands native-seat records cleanly across <code>determinize</code> and <code>game_state_edits</code>. Keep this API?</strong></p>
-    <button data-value="1a">1a · (Recommended) Keep the additive choice-capture API as built</button>
-    <button data-value="1b">1b · Rework Replay import without exposing choice capture on <code>Env</code> / <code>RecordWalker</code></button>
-  </div>
-
-  <div data-choice="q2" data-label="2 · Pre-existing QA warts (F1)">
-    <p><strong>2. What should happen to the two pre-existing Academy/replay UX warts surfaced in Pass 8 QA (concurrent SQLite lock hint in <code>launch.py</code>, identical-build dump in <code>replay.py</code>)?</strong></p>
-    <button data-value="2a">2a · (Recommended) Drop from MTG-506 (pre-existing, out of scope)</button>
-    <button data-value="2b">2b · Fix both small messages here before delivering</button>
-    <button data-value="2c">2c · File one small follow-up polish Task for both</button>
-  </div>
-
-  <div data-choice="q3" data-label="3 · Next step for MTG-506">
-    <p><strong>3. Prior decisions (<code>1a</code>, <code>2a</code>, <code>4a</code>) stand and <code>3b</code> (Academy Replay native-seat import) is built and QA'd. How do you want to proceed?</strong></p>
-    <button data-value="3a">3a · (Recommended) Move on to <code>deliver</code> (syncing on <code>MTG-497</code> / <code>etude-sdk 0.5.0</code> as needed)</button>
-    <button data-value="3b">3b · Run <code>lf security-review</code> first, then <code>deliver</code></button>
-    <button data-value="3c">3c · Return to <code>build</code> for another pass</button>
-  </div>
+  <h2>6. Questions and disposition</h2>
+  <ol>
+    <li><strong>Keep the Pass 8 choice API?</strong> <code>1a</code> · Keep it. QA verified both native seats, viewer History, and divergence at the correct decision. Capture stays opt-in.</li>
+    <li><strong>Fix the two existing QA messages here?</strong> <code>2a</code> · Drop them from this Task. The affected replay behavior passed and the messages do not justify a separate Task.</li>
+    <li><strong>Advance to delivery?</strong> <code>3a</code> · Advance. Sync against main and verify the merged result in delivery. The broad checks on that result are pending.</li>
+    <li><strong>Which baselines should the next <code>native-v3</code> evaluation campaign rerun?</strong> This remains a campaign decision. <code>4a</code> · Rerun the full matched baseline set for cross-cohort reporting. <code>4b</code> · Rerun only the baselines needed for that campaign’s named comparisons.</li>
+  </ol>
+  <p>The first three answers record the headless review’s judgment. Earlier replies are preserved verbatim. <a href="ship-review-notes.md">Ship-review notes</a></p>
 </section>

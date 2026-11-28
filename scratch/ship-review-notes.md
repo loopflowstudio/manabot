@@ -29,3 +29,18 @@ Recorded in `.lf/wave/infrastructure/MEMORY.md` under `## Stacking performance w
 
 - Move MTG-506 on to `deliver` with `auto` on (Pass 8 choice-capture API kept, pre-existing Pass 8 QA warts dropped, prior `1a`/`2a`/`4a` standing, `3b` completed in Passes 7–8).
 - Follow-up optimization Tasks filed in `infrastructure` wave.
+
+## Headless decision pass (2026-11-28)
+
+Advance to delivery. Pass 8 and the subsequent compression preserved both
+choosing seats, acting-viewer History, and the expanded stop coordinate
+(checkpoint action 20 stops at Academy decision 35). Keep the opt-in
+committed-choice API. The pre-existing SQLite lock hint and identical-build
+divergence message are outside the delivered behavior, and neither warrants
+a Task. The optimization follow-ups already exist as MTG-513 and MTG-514.
+
+Engine Budget at `e0be48a1e8` retained all digests and the same step count.
+The release throughput panel predates Pass 8. MTG-497 has merged with Etude
+SDK 0.5.0, and GitHub reports conflicts on #643. Delivery needs to sync main,
+carry forward its SDK and precision changes, and verify the synchronized
+head. No additional feature build is needed.
