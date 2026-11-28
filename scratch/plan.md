@@ -318,6 +318,35 @@ construction), pydantic `GameStateEdits` accepts `create_token` and
 3. **Review fixes complete** (`853464096`). 15 native tests, 21 Python/Academy tests and the public API check passed. Edited replay yields complete card facts, live and retained statistics agree, and rejected batches preserve state and capture.
 4. **Ship-review API consolidation complete** (`5af235dfe`). One card move covers four zones in the engine, Python API and replay journal. 15 focused native cases, 15 Python/Academy cases on the debug extension and the public API check passed.
 
+5. **Review fixes: exile selection and eager card validation** (remaining,
+   from the post-pass-4 concept review at `a8f19b61a9`):
+   - *Exile copy selection.* In `edit_source_card` (`flow/state_edit.rs`,
+     `SourceZone::Exile` arm) prefer a copy with no `exile_links` entry,
+     no active `PlayGrant` naming it (`grants_naming(object)`,
+     `flow/cast_permission.rs`, covering face-down foretell/flameshape,
+     airbend, adventure and impulse permissions) and no `object_counters`
+     entry (stash counters); fall back to any unconsumed copy. Debug test in
+     `flow/state_edit/tests.rs`: with a foretold (face-down) copy and a plain
+     face-up copy exiled, `move_to_battlefield(..., zone="exile")` takes the
+     plain one and the foretell grant survives. Update the exile sentence in
+     `docs/engine-python.md` (`### Counterfactual state edits`).
+   - *Eager card validation.* Add `validate_edit_card(name, attached_to) ->
+     Result<CardDefId, AgentError>` beside `validate_edit_token`: unknown name,
+     catalog key or token name → `game state edits: unknown card {name:?}`;
+     instant/sorcery → `{name:?} cannot enter the battlefield`; Aura without
+     `attached_to` / `attached_to` on a non-Aura → the existing messages. Call
+     it from `PyGameStateEdit::move_to_battlefield` (`python/bindings.rs`) and
+     from apply (`edit_source_card` takes its `CardDefId`), deleting the
+     duplicate checks in `quiet_move_to_battlefield`. Python tests: a catalog
+     key (`"lea.gray_ogre"`), a typo and `"Lightning Bolt"` fail at
+     construction with `managym.AgentError` (or the binding's error type).
+     The repr test (`tests/env/test_game_state_edits.py`, `Kyoshi's\u2003Battlefield\n`)
+     needs a real catalog name with an apostrophe; keep quote escaping covered.
+   - Done when: the focused native `state_edit` tests in debug, the rebuilt
+     extension's `tests/env/test_game_state_edits.py` and
+     `tests/academy/test_game_records.py`, and `public_api.py check` pass. No
+     wire-schema or public-API shape change.
+
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
@@ -345,6 +374,12 @@ digest; an invalid batch raises `managym.AgentError` and changes nothing.
 - Ship-review (`de1aae07bf`, 2026-11-28): Jack Heart chose Option A
   (`create_token` + `move_to_battlefield(player, name, zone="library", ...)`),
   sending MTG-505 back to `build` for pass 4.
+- Post-pass-4 (`a8f19b61a9`, `scratch/concept-review.html`): exile selection
+  ignoring grants/counters and lazy card-name validation go to pass 5. Its
+  question 1 (freeze the `create_token`/`move_to_battlefield` wire shape) is
+  answered by Jack Heart's Option A. Hidden-zone determinize ordering and
+  token discovery stay deferred below; whether to file them is ship-review's
+  question.
 
 ## Deferred findings
 
