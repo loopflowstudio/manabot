@@ -1,13 +1,13 @@
-at: 6d8b7000525d83c4109980dfc9a0cd8cee4eed7b
+at: 4f38e523826c8a4070f17e423499b9bf0865dd5b
 first:
   - path: docs/engine-python.md
-    why: Live edit example, hidden zones, and token lookup
+    why: Live edit example, automatic source order, and token lookup
   - path: managym/__init__.pyi
-    why: Python token discovery and state edit signatures
+    why: Python token discovery and optional source zone
   - path: managym/recording.py
-    why: Typed replay payloads for each edit
+    why: Typed replay payloads and the nullable source zone
   - path: managym/src/flow/state_edit.rs
-    why: Atomic edits, library preference, and random hand replacement
+    why: Six source tiers and deferred hand replacement
   - path: managym/src/python/bindings.rs
     why: Constructor validation and printed token metadata
   - path: managym/state/src/card.rs
@@ -23,9 +23,9 @@ first:
   - path: managym/src/agent/observation.rs
     why: Exile links follow the live appearance
   - path: tests/env/test_game_state_edits.py
-    why: Python token discovery, hidden hand determinization, and replay
+    why: Batch refill regressions, determinization, and cold replay
   - path: managym/src/flow/state_edit/tests.rs
-    why: Knowledge, attachments, hand replacement, and card capture
+    why: Full search order, hand knowledge, and refill eligibility
   - path: managym/src/agent/env/state_edit_tests.rs
     why: Declaration refresh and cold replay
   - path: tests/academy/test_game_records.py

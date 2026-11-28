@@ -33,9 +33,10 @@ DeclareAttacker joins the remaining prompts, and the batch journals as one
 
 ## API (decided in ship-review, 2026-11-28)
 
-Jack Heart selected Option A in `ship-review` (see `scratch/ship-review-notes.md`):
-two new constructors total (`create_token` + `move_to_battlefield`), replacing
-both `add_to_battlefield(card)` and `add_from_library(player, name)`.
+Ship review selected `create_token` and `move_to_battlefield` to replace
+`add_to_battlefield(card)` and `add_from_library(player, name)`. The Pass 8
+steers (comments `58e79334` and `8ddb6f5f`, 2026-11-28) make the zone optional
+and specify the default search order.
 
 ```python
 GameStateEdit.create_token(
@@ -44,7 +45,7 @@ GameStateEdit.create_token(
 GameStateEdit.move_to_battlefield(
     player: int,
     name: str,
-    zone: Literal["library", "hand", "graveyard", "exile", "hand_or_library"] = "library",
+    zone: Literal["library", "hand", "graveyard", "exile"] | None = None,
     *,
     controller: int | None = None,
     ready: bool = True,
@@ -56,7 +57,7 @@ GameStateEdit.move_to_battlefield(
 Rust (`managym/src/flow/state_edit.rs`), flat like the existing variants
 (`tag = "kind"`, snake_case, `deny_unknown_fields`); mirrors
 `PermanentDestination` with a `SourceZone` enum (`Library`, `Hand`,
-`Graveyard`, `Exile`, `HandOrLibrary`):
+`Graveyard`, `Exile`). Automatic selection serializes as `"zone": null`.
 
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -66,7 +67,6 @@ pub enum SourceZone {
     Hand,
     Graveyard,
     Exile,
-    HandOrLibrary,
 }
 
 CreateToken {
@@ -78,7 +78,7 @@ CreateToken {
 MoveToBattlefield {
     player: usize,
     name: String,
-    zone: SourceZone,
+    zone: Option<SourceZone>,
     controller: Option<usize>,
     ready: bool,
     tapped: bool,
@@ -92,11 +92,9 @@ MoveToBattlefield {
 Choices:
 
 - **Two constructors (`create_token` + `move_to_battlefield`), mirroring
-  `move_permanent(permanent, to=...)`.** `move_to_battlefield(player, name,
-  zone="library", ...)` makes deck-card conservation explicit and handles all
-  four off-battlefield source zones (`"library"`, `"hand"`, `"graveyard"`,
-  `"exile"`) and the combined `"hand_or_library"` selection in one flat JSON
-  variant (`move_to_battlefield`).
+  `move_permanent(permanent, to=...)`.** An explicit zone restricts selection
+  to that zone. One flat JSON variant covers both explicit and automatic
+  selection.
 - **Deterministic copy selection per zone** (always skipping copies already
   consumed earlier in the batch, matching `retained_base().0 == definition`):
   - `"library"`: bottom-most copy that is neither pinned nor covered by
@@ -106,20 +104,21 @@ Choices:
     counters, falling back to the first unconsumed copy. Moving a linked copy
     prunes its exile link.
   - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
-  - `"hand_or_library"`: try `"library"` first (same unpinned/unknown
-    preference); if none is in `library`, pull an unconsumed copy from `"hand"`
-    and quietly replace it in `player`'s hand with a random card from
-    `player`'s remaining library (preferring unpinned, unknown library cards
-    and sampling with the game RNG so cold replay is deterministic; if
-    all positions are marked, sample the whole library; if it is empty, skip
-    the replacement). Replacement updates departure
+  - `None`: search library, hand if matching copies outnumber the known
+    minimum, plain exile, graveyard, known hand, then marked exile. A plain
+    exiled copy has no exile link, play grant or object counters. An unknown
+    hand selection preserves the known count. A known hand selection reduces
+    it. Either hand selection queues a quiet replacement after the batch. Sample
+    from cards in `player`'s library before the batch that are still there,
+    preferring unpinned, unknown cards and using the game RNG so cold replay
+    is deterministic. If all eligible cards are marked, sample from all of
+    them. If none remain, skip the replacement. Replacement updates departure
     knowledge (`forget_zone_departure` with `inspected_library_departure = true`),
     expires live `policy_history` links, mints the new hand appearance, and
     records `capture_object_move` without draw triggers or `cards_drawn_this_turn`
     changes. A publicly known replacement retains its definition as a known
     hand minimum.
-  - Missing copy error: `"game state edits: no {name:?} in player {player}'s {zone}"`
-    (for `"hand_or_library"`, `"hand or library"`).
+  - Missing copy errors name the card, player and searched zones.
 - **Tokens by key**, never printed name (four tokens share "Spirit"). One per
   edit; no `count`.
 - **Auras take `attached_to`** (an observed `Permanent.id`), checked after
@@ -207,17 +206,10 @@ change to real moves:
 installation instead of its own copy (`scenario.rs:183–199`).
 
 **Quiet card entry:** `move_to_battlefield(player, name, zone=...)` resolves an
-unconsumed copy of `name` in `player`'s `zone`: for `"library"`, the bottom-most
-copy that is neither pinned nor covered by `known_library.public`/`own` nor
-visible via `looks_at_library_top` at position 0, falling back to the
-bottom-most copy, so scry and `move_permanent(..., "library_bottom")` facts
-survive; for `"exile"`, preferring a copy without an exile link, play grant
-or counters; for `"hand"` and `"graveyard"`, the first unconsumed copy in zone
-order. Then the departure-knowledge function (a library departure calls
-`known_library.remove_position`, `state/knowledge.rs:39`; a hand departure
-`forget_hand_card`), `policy_history::expire_links(game, object.id, None)`
-(`agent/policy_history.rs:126`), `mint_appearance(..., Battlefield, false)`,
-and the shared installation.
+unconsumed copy of `name` using the selection rules above. Library departures
+call `known_library.remove_position`. Explicit or known hand departures call
+`forget_hand_card`. Each departure expires live policy history links. The
+entry mints a new appearance and uses the shared permanent installation.
 
 **Quiet token:** `prepare_token(key, controller)`, `mint_appearance`, and
 shared installation. All quiet zone changes use `capture_object_move`, which
@@ -344,29 +336,7 @@ kinds.
 
 7. **Hidden-zone edits and token catalog discovery complete** (`6d8b700052`). 18 native tests, 35 Python and Academy tests on the rebuilt debug extension, and the additive public API check passed.
 
-8. **Batch-order hand refill (next).** Concept review after pass 7 (f1):
-   `apply_game_state_edit` runs `replace_hand_card(player)` inside the edit
-   loop, so a later edit can no longer find a pre-batch library card the refill
-   drew (reproduced: seed 1, player 1 with one "Aang, at the Crossroads" in hand
-   and one "Arcane Amphisbaena" in library, batch
-   `[move_to_battlefield(1, "Aang, at the Crossroads", "hand_or_library"), move_to_battlefield(1, "Arcane Amphisbaena", "hand_or_library")]`
-   raises `no "Arcane Amphisbaena" in player 1's hand or library`; success is
-   RNG-dependent), and with an empty pre-batch library the fallback pulls a card
-   just placed by `move_permanent(..., "library_bottom")` back into hand.
-   Fix (adopted for review, option 1a): in `flow/state_edit.rs` queue each seat
-   that took from hand under `HandOrLibrary` during the loop, then call
-   `edited.replace_hand_card(self, player)` after all edits; restrict both
-   candidate and fallback cards to pre-batch library objects
-   (`original.state.zones.zone_of(obj) == Some(ZoneType::Library)`). Single-edit
-   batches keep identical RNG draws and digests. Tests (Rust debug + Python):
-   the two-edit repro (also with the second edit `zone="library"`, and the
-   1-card-hand + 1-card-library case), and `move_permanent(..., "library_bottom")`
-   + `hand_or_library` from an empty pre-batch library in both orders. Update the
-   `docs/engine-python.md` sentence on hand replacement to say it happens after
-   the batch, from cards in the library before the batch. Passed over: letting
-   `edit_source_card` search the refilled hand (still fails for
-   `zone="library"`); refusing several `hand_or_library` edits per batch (adds a
-   precondition).
+8. **Automatic source selection and batch-order hand refill complete** (`4f38e52382`). The six-tier default journals as `"zone": null`. The refill runs after edits and uses pre-batch library cards. 20 debug Rust tests, 40 Python and Academy tests, and the public API check passed. Two single-edit digests matched Pass 7.
 
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
@@ -374,17 +344,16 @@ suites are deferred to CI.
 ## Docs written
 
 - `docs/engine-python.md` (`### Counterfactual state edits`) documents
-  `zone="hand_or_library"`, hand replacement, and `managym.token_definitions()`.
+  automatic source selection, hand replacement, and `managym.token_definitions()`.
 
 ## Done when
 
-A Python caller can discover catalog tokens with their stats/colors/keywords/text,
-add a token and move cards from hand, library, graveyard, exile, or
-`hand_or_library` (replacing a card taken from hand with a random library card)
-onto the battlefield at a live decision in one batch using `create_token` and
-`move_to_battlefield`, read them in the returned observation, keep playing, and
-replay the branch cold to the same digest; an invalid batch raises
-`managym.AgentError` and changes nothing.
+A Python caller can discover catalog tokens with their stats, colors, keywords
+and text. The caller can create tokens and move cards from hand, library,
+graveyard or exile onto the battlefield in one batch at a live decision.
+Automatic source selection can refill the hand after the batch. The caller can
+read the added permanents, keep playing, and replay the branch cold to the same
+digest. An invalid batch raises `managym.AgentError` and leaves the game intact.
 
 ## Concept reviews — disposition
 
@@ -408,9 +377,9 @@ replay the branch cold to the same digest; an invalid batch raises
   Sending MTG-505 back to `build` for pass 7.
 - Post-pass-7 (`f7d0fb502f`, `scratch/concept-review.html`): f1 (mid-batch
   hand refill breaks the pre-batch copy rule) becomes pass 8 with option 1a
-  adopted for review. Question 2 (freeze the replay wire schema:
-  `create_token`, `move_to_battlefield`, `SourceZone` spellings including
-  `"hand_or_library"`, and `token_definitions()`) is for `ship-review`.
+  adopted for review. Pass 8 steers replace `"hand_or_library"` with the
+  optional source zone. Ship review reads the resulting replay spellings
+  (`create_token`, `move_to_battlefield`, and `zone` as a zone string or null).
 
 ## Deferred findings
 

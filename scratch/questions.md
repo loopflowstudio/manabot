@@ -31,10 +31,11 @@ each is reversible before the PR lands, but the first fixes replay wire keys.
 - Quiet edits record their zone moves in card capture with the ordinary
   `capture_object_move` (no `cause = "edit"`), so retained statistics match
   live ones; the edit boundary is already in `GameInputs.interventions`.
-- Hand replacement for `hand_or_library` runs after the whole batch and draws
-  only from cards that were in the library before the batch (pass 8, concept
+- An automatic hand replacement runs after the whole batch and takes only
+  from cards that were in the library before the batch (pass 8, concept
   review option 1a). Alternative (1b): also fall back to a card the same batch
   bottomed with `move_permanent` when the pre-batch library is empty.
-- Before landing, ship-review should confirm the replay wire spellings
-  (`create_token`, `move_to_battlefield`, `SourceZone` values) — they freeze
-  into `managym-snapshot-v1` journals.
+- The Pass 8 steers (comments `58e79334` and `8ddb6f5f`) replaced the
+  combined zone with `zone=None` and fixed the six search tiers. Ship review
+  reads the wire spelling `"zone": null` for automatic selection alongside
+  the four explicit zone strings in `managym-snapshot-v1` journals.
