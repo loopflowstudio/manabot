@@ -585,6 +585,14 @@ def test_branch_record_reproduces_commands_interventions_and_failed_suffix(
     )
 
 
+def test_empty_vector_keeps_serial_construction_and_reset() -> None:
+    vector = managym.VectorEnv(0)
+    assert vector.reset_all(setup()) == []
+    assert vector.current_game_seeds() == []
+    with pytest.raises(ValueError, match="threads must be between 1 and num_envs"):
+        managym.VectorEnv(0, threads=2)
+
+
 def test_vector_supports_uneven_thread_ranges() -> None:
     space = ObservationSpace()
     for threads in (-1, 0, 7):

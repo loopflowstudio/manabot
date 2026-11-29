@@ -159,7 +159,7 @@ impl PackedWriters {
             .chunks
             .into_iter()
             .map(|chunk| chunk.into_inner().unwrap());
-        let mut first = chunks.next().expect("vector has at least one slot");
+        let mut first = chunks.next().expect("vector has at least one writer");
         if chunks.len() > 0 {
             let rest = chunks
                 .map(|mut chunk| {
@@ -308,14 +308,10 @@ impl PyVectorEnv {
         decision_events: bool,
         threads: i64,
     ) -> PyResult<Self> {
-        let threads = usize::try_from(threads)
-            .ok()
-            .filter(|&count| (1..=num_envs).contains(&count))
-            .ok_or_else(|| PyValueError::new_err("threads must be between 1 and num_envs"))?;
         let policies = parse_player_policies(player_policies, opponent_policy)?;
         let mut inner = VectorEnv::new(num_envs, seed, skip_trivial, policies)
-            .with_threads(threads)
-            .map_err(map_agent_err)?
+            .with_threads(usize::try_from(threads).unwrap_or(0))
+            .map_err(|err| PyValueError::new_err(err.to_string()))?
             .with_decision_memory(decision_memory)
             .with_decision_memory_include_own(decision_memory_include_own);
         if decision_events {

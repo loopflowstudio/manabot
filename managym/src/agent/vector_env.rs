@@ -572,7 +572,7 @@ impl VectorEnv {
     }
 
     pub fn with_threads(mut self, threads: usize) -> Result<Self, AgentError> {
-        if threads == 0 || threads > self.len() {
+        if threads == 0 || threads > self.len().max(1) {
             return Err(AgentError("threads must be between 1 and num_envs".into()));
         }
         self.threads = threads;
