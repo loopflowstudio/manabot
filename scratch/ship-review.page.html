@@ -1,0 +1,142 @@
+<h1>Evaluate checkpoints with resident workers</h1>
+<p>One vector command now runs the deals across workers that each load their own checkpoint, play their own games and replay each finished deal to verify its recorded Commands. On the M4 Max, omitting the worker count selected two MLX bf16 workers and finished 512 games at <strong>27,181 games/hour</strong> with the trained <code>w160l8</code> checkpoint and <strong>25,294 games/hour</strong> with the seeded <code>w384l8</code> checkpoint. One worker ran at 23,078 and 18,302 respectively in the same release panel. The recipe table covers the M4 Max, Mini M1 and RunPod L4. <a href="https://github.com/loopflowstudio/manabot/pull/651">PR #651</a> · <a href="https://github.com/loopflowstudio/manabot/blob/b16b0455a/experiments/reports/eval_throughput.md#maximum-throughput-evaluation-recipes">Recipe table and reproduction</a></p>
+
+<p><strong>How to try it</strong> on Apple Silicon after fetching the corpus and trained checkpoint. <code>uv run --no-sync python -m experiments.eval_throughput --runner vector --device mlx --workers 2 --deals 8 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors --output-dir .runs/eval-throughput/try-two-workers</code></p>
+<p>In QA after the native vector changes, this configuration wrote the following fields to <code>summary.json</code>. Each deal's replay and receipt are under <code>arena/&lt;match.key&gt;/</code>. The one-worker run on the same setup recorded 16,391 games/hour. An earlier mixed-opponent QA run submitted two batches to the same pool. Each replayed 32 games, and the second batch reported <code>load_s [0.0, 0.0]</code>. <a href="qa.html">Threaded collection and evaluation QA</a></p>
+<pre><code>{
+  "runner": "vector",
+  "device": "mlx",
+  "precision": "bf16",
+  "workers": 2,
+  "deals": 8,
+  "games": 32,
+  "games_per_hour": 21917.67321481659,
+  "play_games_per_hour": 25627.18402947053,
+  "process_peak_rss_bytes": [476397568, 470482944],
+  "replay": {"passed": true}
+}</code></pre>
+
+<p>Self-play now uses one recorded vector and journal when a training recipe sets <code>SelfPlay.workers</code>. That setting controls Rust stepping threads, while evaluation's <code>--workers</code> controls processes. QA compared release builds at one and four threads against the merge base. Complete-game, one-seat exact-quota and snapshot self-play produced identical policy tensors. An old four-worker save resumed from update 3 through update 5 with the earlier policies intact. The two-process downstream fixture called <code>as_trajectories()</code> for one-seat exact quota, then concatenated 128 rows into eight seat trajectories and prepared learner minibatches and bootstrap observations.</p>
+
+<h2>How it works</h2>
+
+<h3>Admit deals against checkpoint residency</h3>
+<p>The pool resolves each deal once, sorts by checkpoint set and precision, and splits contiguous shards of almost equal size. The parent transports deals, outcomes and timing reports. Inference stays in each worker. One worker uses the same batch function directly. When a child exits, unfinished deals on that shard emit errors and the following batch can replace it.</p>
+<lf-diff path="manabot/eval/workers.py" lines="124-144">
+  <lf-note line="136">Keep neighboring deals on the same checkpoint and precision where the balanced shard boundaries allow.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/eval/batch_play.py" lines="231-275">
+  <lf-note line="241">Every unsettled deal reserves its policy keys. New grants fit alongside those reservations.</lf-note>
+  <lf-note line="270">Bind the forward after host admission, before the game budget starts.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/eval/vector.py" lines="423-442">
+  <lf-note line="429">Rows sharing a checkpoint key and precision go to the same forward in the current round.</lf-note>
+</lf-diff>
+
+<h3>Step one vector and keep global slot order</h3>
+<p>Rust owns the disjoint ranges of game slots and skips idle ranges on masked calls. Each range writes its packed observations, then the binding joins those writes in slot order. A packed observation stores only live elements in its variable-length tables. The recording wrapper consumes one vector's ordered results and keeps one journal cursor.</p>
+<lf-diff path="managym/src/agent/vector_env.rs" lines="997-1037">
+  <lf-note line="1009">An idle range starts no thread. The join restores inactive outcome positions so callers still index by global slot.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/python/vector_env_bindings.rs" lines="130-173">
+  <lf-note line="170">Append each range's rows into the first packed write before publishing the batch to Python.</lf-note>
+</lf-diff>
+
+<h3>Gather surviving learner rows together</h3>
+<p>Collection retains behavior log probabilities in blocks per step and gathers only the surviving rows in the order the learner will use them. The trajectory view applies the same permutation to actions, values, rewards, legal-offer logs, observations and provenance. A live cut keeps the frozen observation of the seat that needs a value estimate.</p>
+<lf-diff path="manabot/training/rollout/collection.py" lines="646-719">
+  <lf-note line="658">Keep the bootstrap observations indexed by unfinished spans.</lf-note>
+  <lf-note line="688">Convert the compatibility layout from time-major columns to contiguous seat trajectories.</lf-note>
+</lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<table>
+  <thead><tr><th>Entry point or record</th><th>Contract</th></tr></thead>
+  <tbody>
+    <tr><td><code>play_batch(batch, emit, policies=…)</code> and <code>eval_workers(…)</code></td><td>Synchronous runner and reusable pool. A resolved deal is <code>(Match, PairingSpec)</code>. <code>emit(match, outcome)</code> receives a finished <code>Result</code> or the deal's exception. <code>BatchReport</code> carries match count, load and play times, forward rows and process-lifetime peak RSS.</td></tr>
+    <tr><td><code>PolicyCache</code></td><td>One cache per process. Host entries remember the verified file identity, digest and byte count. The four-entry default for loaded forwards is keyed by digest and precision. Under pressure, eviction releases the least recently used idle forward.</td></tr>
+    <tr><td><code>VectorEnv(…, threads=…)</code> and <code>RecordedVectorEnv</code></td><td>One native vector with ordered slots. The recording wrapper keeps the shared cursor, game inputs and live replay coordinates.</td></tr>
+    <tr><td><code>RolloutBatch.as_trajectories()</code> and <code>TrajectorySpan</code></td><td>Produce one <code>[rows, 1]</code> action column. A span has half-open <code>[start, stop)</code> rows, a <code>seat</code> and an optional <code>bootstrap_index</code> into <code>next_obs</code>. <code>RolloutBatch.concatenate</code> offsets row ranges, bootstrap indexes and worker-local branch groups.</td></tr>
+    <tr><td><code>ObservationSelection</code>, <code>policy_rows(indexes)</code> and <code>observations(indexes)</code></td><td>Immutable native row coordinates and optional decision-memory prefixes follow <code>actions.ravel()</code>. Learners read through <code>policy_rows</code>. Inspection uses <code>observations</code> with indexes to export editable NumPy rows. Native <code>ObservationBatch</code> transport continues to work over a trusted worker's pickle queue.</td></tr>
+  </tbody>
+</table>
+<lf-file path="manabot/eval/pairing.py" lines="55-67"></lf-file>
+<lf-file path="manabot/policy/spans.py" lines="157-174"></lf-file>
+
+<h2>Trade-offs and invariants going forward</h2>
+<ul>
+  <li><strong>Worker defaults.</strong> Evaluation uses two on MLX, one on MPS, up to four on CUDA with CPU and GPU-memory bounds, and up to the usable CPU or deal count on CPU. Accelerators cap the default at one worker per full vector of legs, with a minimum of one. Pass <code>--workers 2</code> to exercise two processes on an eight-deal smoke. The CUDA sizing estimate uses 3 GiB per worker and remains unverified against live GPU memory in this Task.</li>
+  <li><strong>What the recipes measure.</strong> The M4 release panel predates the change from round-robin to contiguous sharding. The final QA used contiguous sharding at eight deals. The Mini and seeded L4 entries reuse the brief's independent-process measurements. Original summaries, exact Mini arm sizes and per-worker Mini RSS are unavailable. The trained L4 entry is a 12,099 games/hour single-worker result timed after loading weights. End-to-end and play rates have separate clocks. Process RSS measures host memory high-water marks.</li>
+  <li><strong>Identity and replay.</strong> Every measured arm replayed its own recorded Commands. Seeded MLX action traces and digests matched across workers. Trained bf16 traces varied between runs, including at the same worker count. Backfill changes which rows can share a forward. Keep replay verification and cross-run identity as separate claims.</li>
+  <li><strong>Threading costs.</strong> Scoped threads launch on each call with multiple active ranges, and each packed range gets a writer before the join. One active range runs on the caller's thread. The 128-stream buffered step and refill benchmark rose from 27.0k to 44.3k to 67.6k steps/s at one, two and four threads with identical digests. At eight streams in QA, release training collection timings were close and most time went to inference. The earlier 2× collection slowdown came from a debug extension.</li>
+  <li><strong>0.2.7 compatibility.</strong> One-seat exact quota keeps its time-major array layout and flat row indexes. Convert before reading spans or concatenating rectangular batches. Complete-game packed batches can join explicit spans. Legacy dataclass fields carry API deprecation metadata, so reading them stays quiet and standard dataclass operations and pickle remain quiet. Legacy methods slated for removal warn. The existing Etude 0.5.0 managed entry points still run.</li>
+  <li><strong>Security boundaries.</strong> Checkpoint paths are verified against recorded byte count and SHA-256 before model loading. The warm cache rechecks file identity. The new worker channel carries pickled objects over local child connections and belongs between trusted processes. Threaded legacy buffer registration verifies disjoint writable extents before native writes. Run <code>lf security-review</code> before delivery with attention to those boundaries.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<p>The paired Linux release run for <code>996e5b12a</code> compares to the committed reference <code>4c85b7f32</code> rebuilt on the same runner. The published head <code>12f8e8f20</code> adds the empty-vector compatibility fix. Its Engine Budget artifact was pending during review. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46317568094/job/141518030805">Earlier Engine Budget run</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46319037989/job/141522771360">Published-head Engine Budget run</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Headless scalar steps/s</td><td>38,605.1</td><td>37,651.9</td><td>−2.5%</td></tr>
+    <tr><td>Search total</td><td>53.336 s</td><td>55.950 s</td><td>+4.9%</td></tr>
+    <tr><td>Worst search reply</td><td>1.412 s</td><td>1.462 s</td><td>+3.6%</td></tr>
+    <tr><td>Step and search digests</td><td colspan="3">Identical across 119,453 steps and all three search seeds</td></tr>
+  </tbody>
+</table>
+<p>The raw samples show 40 replies per seed, identical action-count sequences and score digests, 6,208 / 7,424 / 6,976 simulations and zero cap hits on both sides. Search was slower per simulation at every seed (3.45→3.63, 2.09→2.18 and 2.35→2.46 ms). Seed 3 supplied the worst reply. The scalar budget examples drive <code>Env::step</code> and <code>Env::flat_mc_scores</code>. The PR's thread creation, range-local allocation and packed joins run in <code>VectorEnv</code> and its Python bindings, outside those timed calls. This identifies a same-work timing difference within the 10% budget. The older reference and candidate also differ by intervening main changes, so the sample supplies no attribution to this PR's vector path. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46317568094#artifacts">Raw candidate and reference samples</a></p>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="learner-test-hook" title="Exercise learner admission at the new row reader" recommendation="Fix here">
+  <p>Two training integration assertions still monkeypatched <code>observations()</code> after learning moved to <code>policy_rows()</code>. This review updates the two test hooks, including malformed-row rejection and bounded minibatch materialization. Both were reproduced before the edit and verified locally afterward. The published-head CI run predates this repair. Delivery will verify the new commit.</p>
+</lf-component>
+
+<lf-component name="decision" id="small-pool-help" title="Explain why a small accelerator run starts one worker" recommendation="Fix here">
+  <p>The throughput help now explains the full-vector cap.</p>
+</lf-component>
+
+<lf-component name="decision" id="persistent-threads" title="Reuse native vector threads across calls" recommendation="File Task">
+  <p>Added the persistent pool to <a href="loopflow://manabot/task/MTG-526">MTG-526 · Move hot host observation preparation to Rust and remove CUDA host syncs for GIL-free 2-cohort overlap</a>. Measure it alongside the Rust preparation and CUDA synchronization work, with independent timing for each. One vector owns and joins its threads.</p>
+</lf-component>
+
+<lf-component name="decision" id="arbitrary-matchups" title="Expose fast local evaluation for arbitrary matchups" recommendation="File Task">
+  <p>Added the standalone worker path to <a href="loopflow://manabot/task/MTG-452">MTG-452 · Unify local and launched evaluation on Etude and retire parallel monitoring</a>. Its compute envelope and output contract must preserve the historical deadline-bounded CLI's identities and receipts. The throughput experiment and library runner cover this PR's local path.</p>
+</lf-component>
+
+<lf-component name="decision" id="etude-migration" title="Move the trophy runner to Etude's synchronous contract" recommendation="File Task">
+  <p><a href="loopflow://manabot/task/MTG-527">MTG-527 · Upgrade to Etude 0.5.1 and migrate evals to sync play_batch / play</a> already owns this migration, including the trophy and throughput runners. It depends on the Etude release and can reuse the worker-local policy cache.</p>
+</lf-component>
+
+<lf-component name="decision" id="dense-rollover" title="Retire the legacy rollout accessors at the minor release" recommendation="File Task">
+  <p>The dense incident-capture fallbacks, quiet field reads and rectangular compatibility remain for the 0.2.7 window. The dense removal is already on <a href="loopflow://manabot/task/MTG-433">MTG-433 · Remove 0.3.0-deprecated APIs, policy inputs v9/v10, and dense transport</a>. The <code>jace</code>-like queue smoke passed. QA did not run a real <code>jace</code> checkout. The full installed 3.12 consumer checks belong to release CI.</p>
+</lf-component>
+
+<lf-component name="decision" id="hardware-evidence" title="Refresh the historical Mini and L4 evidence" recommendation="Drop">
+  <p>Keep the evidence labels and refresh the rows when there is a matched run on the relevant machine. A new rental is unnecessary for this delivery. The trained L4 multi-worker recipe and live CUDA worker sizing are still unverified, and additional MPS worker counts were outside this panel.</p>
+</lf-component>
+
+<lf-component name="decision" id="qa-errors" title="Shorten checkpoint errors and report worker failures earlier" recommendation="Drop">
+  <p>The truncated-checkpoint traceback predates the change. The CLI lets the surviving workers finish and retain their deals after a crash. The pool already emits unfinished deals with the failed child's exit code.</p>
+</lf-component>
+
+<lf-component name="decision" id="dynamic-deal-queue" title="Dynamically assign deals to idle workers" recommendation="Drop">
+  <p>Keep balanced checkpoint-local shards. Revisit work stealing if an end-to-end panel shows a costly slow-worker tail.</p>
+</lf-component>
+
+<lf-component name="decision" id="async-learner" title="Separate actors and learner with policy lag" recommendation="Drop">
+  <p>Keep training synchronous with the current policy. A learning ablation showing value from one update of policy lag would precede an async redesign.</p>
+</lf-component>
+
+<h2>Questions still open</h2>
+<p>This headless review advances to delivery with the dispositions above. The choices below remain yours for the next release or measurement. No answer was recorded.</p>
+<div data-choice="q1" data-label="1. Downstream consumer check before 0.3.0">
+  <p><strong>1.</strong> Which downstream verification should the release use?</p>
+  <button data-value="1a">1a. Keep the installed-consumer checks and the worker-queue fixture as the release evidence.</button>
+  <button data-value="1b">1b. Add a named real jace workflow to the 0.3.0 release check. Specify the call or compatibility requirement.</button>
+</div>
+<div data-choice="q2" data-label="2. Trained checkpoint on the L4">
+  <p><strong>2.</strong> How soon do you need a measured worker count for the trained L4 checkpoint?</p>
+  <button data-value="2a">2a. Wait for the next scheduled L4 run and keep the single-worker evidence label.</button>
+  <button data-value="2b">2b. Ask for a dedicated matched L4 sweep and record free GPU memory per arm.</button>
+</div>

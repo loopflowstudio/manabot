@@ -64,3 +64,7 @@ Kickoff ran headless; these were decided without anyone to ask.
 
 - Compression kept the benchmark command at `scripts/bench_sharded_collection.py`
   because the published allocator measurements cite that path.
+
+- Ship review added the persistent vector pool to MTG-526 and the
+  arbitrary-matchup fast local path to MTG-452. MTG-527 already covers the
+  Etude adapter. No additional Task was filed or started.
