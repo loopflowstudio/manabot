@@ -113610,6 +113610,26 @@
    "sha256": "eca5de00c954425a2c688645e2360af5d01823fa79a4f91ef1111062c636df7e",
    "bytes": 818632
   },
+  "experiments/data/tla_learning_utilization/cost_and_utilization_breakdown.svg": {
+   "sha256": "045a2268f993c6fb927f058bfcce5af52fd2f79e888f06d519439d063afeb3c1",
+   "bytes": 5715
+  },
+  "experiments/data/tla_learning_utilization/eval_summary.json": {
+   "sha256": "37b7c482b4969e94e3e9ce32951513be846eadd5f0338f184682ba88fcd05d86",
+   "bytes": 74166
+  },
+  "experiments/data/tla_learning_utilization/strength_by_updates_and_time.svg": {
+   "sha256": "85825d9ae25f3fb84125d4bcd0146e73079229d61674c5e0907416cc97fe50b6",
+   "bytes": 10273
+  },
+  "experiments/data/tla_learning_utilization/training_health_and_combat.svg": {
+   "sha256": "37244ce3d7033ebe4656ee8dbb7870ddb9e75b5a0b5d4429fd4923cfae251821",
+   "bytes": 11889
+  },
+  "experiments/data/tla_learning_utilization/training_summary.json": {
+   "sha256": "aa3dd13c23b06a07139a9ccbe21d6abd6b58c45b210dc060c2afed8ace9fd8d6",
+   "bytes": 185183
+  },
   "experiments/data/token_stream/fill-tla-e1.json": {
    "sha256": "3c7dcf52a81e54e459f1712119fe6dd9f62a7cb72e871539de6e79e15606ec1a",
    "bytes": 14809
