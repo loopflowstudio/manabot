@@ -203,8 +203,15 @@ an empty list, duplicate entries, or lists larger than 1,000 cards. Each
 name must resolve to an eligible world definition. An invalid name raises
 `ValueError` identifying the card.
 
-Pass the set's explicit legal list. `managym.set_cards(["tla"])` selects by
-first-printing key and omits earlier-key reprints such as *Lightning Strike*.
+Pass the set's explicit legal list of names. `managym.set_cards(["tla"])`
+returns definition records, not names, and selects by first-printing key, so
+it omits earlier-key reprints such as *Lightning Strike*. To start from it, add
+the reprints yourself:
+
+```python
+tla = [c["registry_name"] for c in managym.set_cards(["tla"])]
+set_limited = SetLimited([*tla, "Lightning Strike"])
+```
 
 ### Shared contract
 
