@@ -100,13 +100,14 @@ Choices:
   - `"library"`: bottom-most copy that is neither pinned nor covered by
     `known_library.public`/`own` nor visible via `looks_at_library_top` at
     position 0, falling back to the bottom-most copy.
-  - `"exile"`: prefer a copy without an exile link, play grant or object
-    counters, falling back to the first unconsumed copy. Moving a linked copy
+  - `"exile"`: prefer a copy without an exile link, play grant, object
+    counters or a waiting, pending or stacked trigger that remembers it
+    (`Game::plain_exiled_card`), falling back to the first unconsumed copy. Moving a linked copy
     prunes its exile link.
   - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
   - `None`: search library, hand if matching copies outnumber the known
     minimum, plain exile, graveyard, known hand, then marked exile. A plain
-    exiled copy has no exile link, play grant or object counters. An unknown
+    exiled copy passes `plain_exiled_card`. An unknown
     hand selection preserves the known count. A known hand selection reduces
     it. Either hand selection queues a quiet replacement after the batch. Sample
     from cards in `player`'s library before the batch that are still there,
@@ -338,6 +339,10 @@ kinds.
 
 8. **Automatic source selection and batch-order hand refill complete** (`4f38e52382`). The six-tier default journals as `"zone": null`. The refill runs after edits and uses pre-batch library cards. 20 debug Rust tests, 40 Python and Academy tests, and the public API check passed. Two single-edit digests matched Pass 7.
 
+9. **Return-trigger exile is marked** (realign after pass 8). `plain_exiled_card`
+   also skips copies remembered by delayed, pending or stacked triggers
+   (Kykar, Charming Prince); docs updated; 21 debug state_edit tests passed (`cargo nextest --profile ci`).
+
 Synced with MTG-500 (`606e79e90a`). The native performance budget and full
 suites are deferred to CI.
 
@@ -380,6 +385,11 @@ digest. An invalid batch raises `managym.AgentError` and leaves the game intact.
   adopted for review. Pass 8 steers replace `"hand_or_library"` with the
   optional source zone. Ship review reads the resulting replay spellings
   (`create_token`, `move_to_battlefield`, and `zone` as a zone string or null).
+- Post-pass-8 (`c88c7feb72`, `scratch/concept-review.html`): f1 (exiled
+  cards remembered by a delayed or stacked return trigger counted as plain
+  exile) fixed in realign as pass 9. Question 2 (freezing the
+  `managym-snapshot-v1` spellings and `token_definitions()`) is for ship
+  review.
 
 ## Deferred findings
 

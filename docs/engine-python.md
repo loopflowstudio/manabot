@@ -655,17 +655,17 @@ those already moved.
 |---|---|
 | Hand or graveyard | First in zone order. |
 | Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
-| Exile | First copy without an exile link, play grant (such as foretell), or counters, falling back to the first copy. Moving a linked copy clears its exile link. |
+| Exile | First copy without an exile link, play grant (such as foretell), counters, or a trigger that will return it (Kykar's end-step return), falling back to the first copy. Moving a linked copy clears its exile link. |
 
 Omit the zone or pass `None` to search in this order.
 
 1. Library, using the selection above.
 2. Hand, if the remaining matching copies outnumber the publicly known copies.
    The known count is preserved.
-3. Exile copies without a link, play grant, or counters.
+3. Exile copies without a link, play grant, counters, or return trigger.
 4. Graveyard.
 5. The remaining hand copies, decreasing the known count.
-6. Exile copies with a link, play grant, or counters.
+6. Exile copies with a link, play grant, counters, or return trigger.
 
 Replay journals write the automatic source as `"zone": null`.
 

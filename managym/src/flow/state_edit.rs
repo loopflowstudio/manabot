@@ -17,10 +17,12 @@ use crate::{
         trigger::DelayedTriggerEvent,
     },
     state::{
+        binding::ObjectBinding,
         card::CardDefId,
         game_object::{ObjectId, PermanentId, PlayerId},
         knowledge::LibraryKnowledge,
         permanent::CounterKind,
+        stack_object::StackObject,
         zone::ZoneType,
     },
 };
@@ -462,15 +464,7 @@ impl Game {
                 ZoneType::Library => {
                     self.unmarked_library_card(player, object, objects.len() - 1 - index)
                 }
-                ZoneType::Exile => {
-                    !edited.state.object_counters.contains_key(&object)
-                        && edited.grants_naming(object).next().is_none()
-                        && !edited
-                            .state
-                            .exile_links
-                            .iter()
-                            .any(|link| link.exiled_object == object)
-                }
+                ZoneType::Exile => edited.plain_exiled_card(object),
                 _ => true,
             };
             if preferred {
@@ -482,6 +476,35 @@ impl Game {
             return None;
         }
         fallback
+    }
+
+    /// An exiled card nothing in the game still refers to: no object counters,
+    /// play grant, exile link, or waiting, pending or stacked trigger that
+    /// remembers it (Kykar's "return it at the beginning of the next end step").
+    fn plain_exiled_card(&self, object: ObjectId) -> bool {
+        let remembers = |remembered: &[ObjectBinding]| {
+            remembered.iter().any(|binding| binding.object == object)
+        };
+        !self.state.object_counters.contains_key(&object)
+            && self.grants_naming(object).next().is_none()
+            && !self
+                .state
+                .exile_links
+                .iter()
+                .any(|link| link.exiled_object == object)
+            && !self
+                .state
+                .delayed_triggers
+                .iter()
+                .any(|trigger| remembers(&trigger.remembered))
+            && !self
+                .state
+                .pending_triggers
+                .iter()
+                .any(|trigger| remembers(&trigger.remembered))
+            && !self.state.stack_objects.iter().any(|item| {
+                matches!(item, StackObject::TriggeredAbility(trigger) if remembers(&trigger.remembered))
+            })
     }
 
     fn unmarked_library_card(&self, player: PlayerId, object: ObjectId, position: usize) -> bool {

@@ -12,12 +12,13 @@ use crate::{
         game::Game,
         proposed_event::ZoneEntry,
         statistics::{reduce_capture, Statistics},
-        trigger::ExileLink,
+        trigger::{DelayedEffects, DelayedTrigger, DelayedTriggerEvent, ExileLink},
     },
     state::{
-        ability::AbilitySet,
+        ability::{AbilitySet, DelayedExpiry, DelayedFrequency},
+        binding::ObjectBinding,
         effect::{Affected, EffectDuration, Modification},
-        game_object::{PermanentId, PlayerId},
+        game_object::{AbilitySource, PermanentId, PlayerId},
         permanent::CounterKind,
         player::PlayerConfig,
         zone::ZoneType,
@@ -843,6 +844,50 @@ fn quiet_exile_departure_prefers_a_copy_without_grants_or_counters() {
         .state
         .zones
         .contains(arrival, ZoneType::Battlefield, HERO));
+}
+
+#[test]
+fn quiet_exile_departure_skips_a_card_a_waiting_trigger_will_return() {
+    let mut game = game();
+    let name = "Gray Ogre";
+    let ogre = put_on_board(&mut game, HERO, name);
+    let flickered = game.move_object(game.permanent_object(ogre).unwrap(), ZoneType::Exile);
+    let source = game.state.zones.zone_objects(ZoneType::Library, HERO)[0];
+    // Kykar's mode: "exile ... return it at the beginning of the next end step".
+    game.state.delayed_triggers.push(DelayedTrigger {
+        remembered: vec![ObjectBinding {
+            object: flickered,
+            selection: None,
+            known_to: [true, true],
+        }],
+        event: DelayedTriggerEvent::EndStep { your_turn: false },
+        controller: HERO,
+        source_identity: AbilitySource::exact(source),
+        effects: DelayedEffects::new(Vec::new()),
+        frequency: DelayedFrequency::Once,
+        expiry: DelayedExpiry::Never,
+    });
+    let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
+    game.refresh_priority_actions(HERO);
+    let edit = move_card(HERO, name, Some(SourceZone::Exile), None);
+
+    game.edit_game_state(std::slice::from_ref(&edit)).unwrap();
+    assert!(game.state.zones.contains(flickered, ZoneType::Exile, HERO));
+    let arrival = game.state.zones.successor(plain).unwrap();
+    assert!(game
+        .state
+        .zones
+        .contains(arrival, ZoneType::Battlefield, HERO));
+
+    // With no other exiled copy, the remembered card is still the fallback.
+    game.edit_game_state(&[edit]).unwrap();
+    assert_eq!(
+        game.state
+            .zones
+            .successor(flickered)
+            .and_then(|object| game.state.zones.zone_of(object)),
+        Some(ZoneType::Battlefield)
+    );
 }
 
 #[test]
