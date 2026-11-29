@@ -1,5 +1,13 @@
-at: b7348b4399a62faab7e7ccae8ba9ffbec01a043e
+at: 5018e15030423806244a1f7f648aa3b8007212a2
 first:
+  - path: docs/training-loop.md
+    why: Packed rollout usage, native worker transport and compatibility
+  - path: manabot/training/rollout/collection.py
+    why: Assemble surviving decisions and expose seat trajectories
+  - path: manabot/training/rollout/actions.py
+    why: Pack behavior by step and gather surviving rows
+  - path: tests/training/test_rollout_transport.py
+    why: Round-trip memory, worker batches and rectangular bootstrap credit
   - path: experiments/reports/eval_throughput.md
     why: Measured recipes, replay results and comparison limits
   - path: docs/evaluation.md
@@ -16,8 +24,6 @@ first:
     why: Weight limits, warm reuse and scalar replay parity
   - path: tests/eval/test_eval_workers.py
     why: Multiworker replay parity, recovery and shutdown
-  - path: docs/training-loop.md
-    why: Native collection workers and their seed contract
   - path: managym/src/agent/vector_env.rs
     why: Split steps and resets into ordered slot ranges
   - path: managym/src/python/vector_env_bindings.rs
@@ -26,8 +32,6 @@ first:
     why: Prepare replacements concurrently and admit in request order
   - path: managym/recording.py
     why: Retain one journal and global replay identities
-  - path: manabot/training/rollout/collection.py
-    why: Bind the collector to one recorded vector
   - path: tests/env/test_vector_snapshot_slots.py
     why: Packed byte parity and atomic sparse replacement
   - path: tests/training/test_training_game_journals.py

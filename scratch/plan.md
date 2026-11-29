@@ -366,52 +366,16 @@ cutting `0.3.0`:
 
 **Done in `b7348b439`.** One threaded recorded vector replaces the Python shard pool, emits one slot-ordered packed batch per call and owns one recording journal. At 128 streams, 1/2/4 threads returned the same digest at 27.0k/44.3k/67.6k buffered steps/s. Debug Rust vector tests, the release Python extension, focused rollout, snapshot, recording, evaluation and public API checks passed.
 
-### Pass 6: 0.3.0-ready unified `RolloutBatch` API + flat collection internals + 0.2.7 deprecations
+### Pass 6
 
-1. **Patch-clean `0.2.7` constraint (`scripts/public_api.py check` MUST pass without `--allow-break`):**
-   - `RolloutBatch`, `RecordedObservations`, `PackedActions`, `ActionRows`,
-     `AdmittedRollout`, `open_collector`, `collect`, and `close_collector` are
-     published in `tests/public_api.json`. Existing dataclass fields MUST keep
-     their `kind` (`field`, never swapped to `property`) and backward-compatible
-     runtime behavior on `0.2.7` (`tests/infra/test_external_consumer.py` stays
-     green, including `batch.actions.shape == (8, 2)` for 1-seat exact-quota).
-   - Add the new `0.3.0` fields/methods/types as non-breaking additions, mark
-     superseded `0.2.x` surfaces with `DeprecationWarning` targeting `0.3.0`
-     (one cleanly tagged deletable compatibility graph for PR #612), and update
-     `tests/public_api.json` with plain `uv run python scripts/public_api.py record`.
-2. **Eliminate collection-side boxing and redundant owners (`manabot/training/rollout/collection.py`, `actions.py`, `admission.py`):**
-   - Stop slicing `packed.row(j)` into 1-row `PackedActions` + 1-row
-     `ObservationSelection` per `_Pending` decision; store per-step packed
-     behavior logs and coordinates in flat step buffers and assemble once at
-     batch build in trajectory order, dropping dead failed-game rows from the
-     retained `ObservationSelection`.
-   - Make a single trajectory-ordered `ObservationSelection` (carrying its single
-     `memory: PrefixObservation | None`) the canonical observation owner for v11
-     batches, exposed via the new `0.3.0` additive API on `RolloutBatch` (with
-     `trajectories` / `TrajectorySpan` cleanly available across modes, and
-     `RolloutBatch.concatenate` working cleanly on unified flat `TrajectorySpan`
-     batches and pickled `ObservationBatch`es).
-   - Keep `RolloutBatch.recorded` (`RecordedObservations`) populated as a thin
-     zero-copy compatibility view over the single canonical trajectory-ordered
-     `ObservationSelection` (`index = np.arange(N)`), and mark
-     `RecordedObservations` (along with its redundant `.index`/`.memory`
-     contract), `PackedActions.native`, and rectangular `[T, E]` batch usage
-     deprecated for removal in `0.3.0`.
-   - Update internal consumers (`AdmittedRows`, `damped_policy.py`, `ppo.py`,
-     `targets.py`, `health.py`, `combat_probe.py`) to use the new `0.3.0`
-     unified accessors without triggering deprecation warnings.
-   - Update `docs/training-loop.md` and `manabot/README.md` with the new
-     `0.3.0`-ready APIs and `0.2.7` deprecation guidance.
+**Done in `5018e1503`.** Collection assembles surviving native decisions and behavior blocks in seat trajectory order. `RolloutBatch.as_trajectories()` supplies explicit spans and live bootstraps for every closure mode. The 0.2.7 fields, rectangular coordinates and legacy worker merges remain covered by the public API check and external consumer.
 
-### Additional acceptance checks (Passes 5–6)
+A 128-stream synthetic assembly check retained 32,278 rows and 324,489 offers.
+The old per-row and new per-step assembly produced identical offsets, slots
+and logs in 111 ms and 5 ms, respectively. This times behavior assembly only.
 
-- `cargo test` in `managym/` and release/dev extension build succeed; `threads=1`
-  vs `threads=2`/`4` produce identical game seeds, observations, and rollouts.
-- `uv run python scripts/public_api.py check` passes with zero `--allow-break`
-  entries; `tests/test_public_api_contract.py`, `tests/infra/test_external_consumer.py`,
-  and `tests/test_package_boundaries.py` pass.
-- Focused rollout, transport (`test_rollout_transport.py`), batch-closure
-  (`test_batch_closure.py`), snapshot (`test_snapshot_rollouts.py`), journal,
-  and evaluation tests pass, including zero `DeprecationWarning`s from internal
-  callers and explicit `DeprecationWarning` tests for the `0.3.0`-deprecated
-  surfaces.
+Worker queue transport, exact-quota error refill, snapshot targets, combat
+probe, memory incident capture, training journals and vector evaluation passed
+in focused checks. The public API contract, package boundaries and external
+consumer passed with deprecation warnings treated as errors. Full suites
+remain for CI.

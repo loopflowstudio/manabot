@@ -43,3 +43,8 @@ Kickoff ran headless; these were decided without anyone to ask.
   128-stream packed benchmark, 1, 2 and 4 threads produced the same digest
   at 27.0k, 44.3k and 67.6k steps/s. The command times buffered engine calls
   and slot refills without policy inference.
+
+- Pass 6 keeps the 0.2.7 one-seat exact-quota arrays and learner row IDs
+  time-major. Its compatibility view maps those IDs into the canonical
+  trajectory order. The packed view from `as_trajectories()` uses identity
+  observation indexes like the other packed batches.
