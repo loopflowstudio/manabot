@@ -1,20 +1,22 @@
-at: 979675ba182422612e136544ca5f3f7f00c23619
+at: bacabdaaba1d20d68231d6a2d2c1aabe8bfb00de
 first:
   - path: experiments/reports/eval_throughput.md
-    why: Managed panel, batch sizes, and fill-and-drain workload
+    why: Measured defaults, warm repeats, and replay parity
   - path: docs/evaluation.md
-    why: Managed benchmark options and the default merge limit
+    why: Worker sizing, benchmark options, and timing units
   - path: docs/experiments.md
-  - path: manabot/eval/agents.py
-    why: Agent precision and merge limit
   - path: manabot/eval/vector.py
-    why: Match-source contract, slot allocation, and replay backpressure
+    why: Vector capacity and games awaiting replay
+  - path: manabot/eval/agents.py
+    why: Precision selection and validated merge overrides
   - path: experiments/eval_throughput.py
-    why: Runner-specific deal setup and batch size summaries
-  - path: tests/eval/test_eval_throughput.py
-    why: Single-peak batches and sweep environment restoration
-  - path: tests/eval/test_etude_agents.py
-    why: Default merge limit and overrides
+    why: Match scheduling, playback, and receipt aggregation
+  - path: experiments/eval_precision_profile.py
+    why: Local consumer of the same trophy matches
   - path: tests/eval/test_vector_eval.py
-    why: Replay and grant handling
+    why: Backfill under grant and replay limits
+  - path: tests/eval/test_eval_throughput.py
+    why: Match transport, worker settings, and timing receipts
+  - path: tests/eval/test_etude_agents.py
+  - path: tests/eval/test_eval_precision_profile.py
 hide: []
