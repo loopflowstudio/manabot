@@ -50,9 +50,12 @@ neither changes while a deck is built. Constructing a `CardPool` with an
 unsupported card or a malformed count raises `ValueError` naming the card.
 `limited.issues(pool, deck)` returns the construction issues of a finished
 deck, an empty list when it is legal. It accepts a `dict[str, int]` main deck
-or a `managym.Deck`; for a `Deck`, non-basic counts combine main deck and
-sideboard against the pool while the 40-card minimum applies to the main deck.
+or a `managym.Deck`. A dictionary gives the same issues as a `Deck` with an
+empty sideboard. Non-basic counts combine main deck and sideboard against
+the pool while the 40-card minimum applies to the main deck.
 It applies no size cap beyond the 1,000-card total setup limit.
+Dictionary keys must be card names and counts must be non-negative
+integers. A zero count produces a `count` issue.
 
 ## Selecting cards and stopping
 
@@ -115,20 +118,19 @@ print(limited.legal(pools, decks), limited.min_cards)
 | `limited.available(pools, decks, max_cards=60)` | int `[n, cards]`, bool `[n]` | Copies that can still be added, and whether each deck can stop |
 | `limited.legal(pools, decks)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
 
-`pools` and `decks` are integer arrays of shape `[n, cards]`; a single
-`[cards]` row is not broadcast. For a non-basic, `Limited.available` returns
-its unclipped pool remainder (`pool - deck`); for a basic, it returns the slots
-left under the cap. (By contrast, `Constructed` and `SetLimited` below clip
-finite offers to the slots left under the cap.) A deck at the cap has no copies
-available. The legal-pick mask is `available > 0`, so a builder masks its
+`pools` and `decks` are integer arrays of shape `[n, cards]` with counts in
+`0..=2_147_483_647`. A single `[cards]` row is not broadcast. For a non-basic,
+`Limited.available` returns its unclipped pool remainder (`pool - deck`).
+For a basic, it returns the slots left under the cap. A deck at the cap has no
+copies available. The legal-pick mask is `available > 0`, so a builder masks its
 logits with that and reads `can_stop` for its stop action. `legal` matches
 `limited.issues(...) == []` and `can_stop` matches `legal`, row by row.
 
 `available` takes decks a build could have reached: each non-basic within its
 pool count, only pool cards and basics, and no more than `max_cards` cards.
 Any other row, a negative count, a mismatched shape or a card axis of the
-wrong length raises `ValueError` naming the row. `legal` accepts any
-non-negative counts and reports an illegal deck as `False`. A pool row, and
+wrong length raises `ValueError`. Count errors identify the row. `legal` accepts
+counts in the same range and reports an illegal deck as `False`. A pool row, and
 `CardPool.from_counts`, may not hold tokens, rules fixtures or other cards
 the world does not support; both forms raise `ValueError`, as the name form
 does.
@@ -202,9 +204,8 @@ print(copies[0, elves], copies[0, forest], copies[0, growth], can_stop[0])
   `max_sideboard` is a non-negative integer or `None` for no sideboard cap.
   With `include_basics=True` (the default), the installed world's basic lands
   are added to both `cards` and `unlimited`. Set `include_basics=False` to
-  omit automatic basics; any basic listed explicitly in `cards` then follows
-  `max_copies` unless also listed in `unlimited`. `unlimited` names cards in
-  `cards` that are exempt from `max_copies`.
+  omit automatic basics. Basic lands explicitly listed in `cards` still have
+  no copy limit. Use `unlimited` to exempt other legal cards from `max_copies`.
 - `SetLimited(cards)` defines Limited legality over `cards` when the draft or
   sealed pool is unknown (for example, a closed-decklist deck belief over a
   set). It sets `min_cards=40`, `max_copies=None`, `max_sideboard=None`, and
@@ -217,7 +218,8 @@ at construction: unknown names, tokens, rules fixtures and ambiguous names
 raise `ValueError` naming the card. Duplicate names collapse, and lists with
 more than 1,000 cards are accepted. An empty `cards` list is allowed (basics
 only when basics are included, or no legal cards when `include_basics=False`).
-Every name in `unlimited` must be in `cards`.
+Every name in `unlimited` must be legal in the format, either listed in
+`cards` or included as a basic land.
 
 > **Note on set lists:** `managym.set_cards(["tla"])` filters definitions by
 > their first-printing key, not by set legality. It omits reprints whose first
@@ -243,23 +245,23 @@ Every name in `unlimited` must be in `cards`.
 | `fmt.issues(deck)` | `list[DeckIssue]` | Construction issues for a `dict[str, int]` main deck or a `managym.Deck` |
 | `fmt.basic_cards()` | `list[str]` | Names of the installed world's basic lands |
 
+`fmt.basics` describes the installed world even with
+`include_basics=False`. Use `fmt.unlimited` for the format's copy-limit mask.
+
 ### Clipped offers, errors and GPU masking
 
 `available` and `legal` operate on integer main-deck arrays of shape
-`[n, cards]`; sideboard rows are not part of the array forms.
+`[n, cards]` with counts in `0..=2_147_483_647`.
 
 On `Constructed` and `SetLimited`, `max_cards` defaults to
 `max(min_cards, 60)` (so `Constructed(cards, min_cards=100, max_copies=1)`
 defaults to a 100-card cap) and must lie in `min_cards..=1000`. All three
-formats validate `max_cards` before checking rows, so a cap of 0 or 1,001
-raises `ValueError` even for a 0-row batch. The pool-based
-`Limited.available` uses an unsigned cap and raises `OverflowError` for a
-negative value.
+formats validate `max_cards` before checking rows, so a cap of -1, 0 or
+1,001 raises `ValueError` even for a 0-row batch.
 
-Unlike `Limited.available` — which keeps its unclipped `pool - deck` offer for
-non-basics — `Constructed.available` and `SetLimited.available` clip finite
-offers to the slots remaining under `max_cards`, so every entry in `copies`
-can be added without exceeding the cap:
+`Constructed.available` and `SetLimited.available` clip finite offers to the
+slots remaining under `max_cards`, so every entry in `copies` can be added
+without exceeding the cap.
 
 - An `unlimited` card offers `slots_left` (`max_cards - deck_size`).
 - A finite-limit legal card offers `min(max_copies - deck_count, slots_left)`.
@@ -281,15 +283,15 @@ every finite-limit card within `max_copies`, and total cards at most
 `max_cards`. An out-of-format card, unsupported card, copy-limit excess,
 over-cap deck, negative/non-integer count or bad shape raises `ValueError`.
 Errors specific to a row name it (for example, `row 0: ...: not legal in this
-format`). `legal`
-accepts any non-negative integer row of shape `[n, cards]` and returns `False`
+format`). `legal` validates the same count range and shape and returns `False`
 for illegal decks (size outside `min_cards..=1000`, out-of-format or
 unsupported cards, or copies over `max_copies`), with no build cap.
 
 ### Full-deck validation with `issues`
 
 `fmt.issues(deck)` checks a finished `dict[str, int]` (main deck only) or
-`managym.Deck` (main deck and sideboard) and returns `[]` when legal. For a
+`managym.Deck` (main deck and sideboard) and returns `[]` when legal. A
+dictionary gives the same issues as a `Deck` with an empty sideboard. For a
 `Deck`, copy limits count main-deck and sideboard copies together (CR 100.4a),
 every sideboard card must be legal in the format, and the sideboard cannot
 exceed `max_sideboard` when set. For main-deck rows, `fmt.legal(decks)[i]`
@@ -300,7 +302,7 @@ Returned `DeckIssue` codes:
 | Code | Meaning |
 | --- | --- |
 | `format_card` | Card is supported by the world but not legal in this format |
-| `copy_limit` | Total copies exceed `max_copies` (`section` is `None` when main and sideboard together exceed the limit) |
+| `copy_limit` | Total copies exceed `max_copies`. If both sections contain the card, `section` is `None`. Otherwise it names the section holding the card. |
 | `format` | Main deck below `min_cards`, sideboard above `max_sideboard`, or total cards over the 1,000-card setup limit |
 | `unknown`, `unsupported`, `count` | World admission errors (reported once, without also emitting `format_card`) |
 

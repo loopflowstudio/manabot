@@ -127,26 +127,7 @@ impl Limited {
 
     /// Construction issues of a finished main deck, independent of any cap.
     pub fn issues(&self, pool: &CardPool, deck: &BTreeMap<String, usize>) -> Vec<DeckIssue> {
-        // Preserve the diagnostics of the published name-map form.
-        let mut issues = if deck.is_empty() {
-            Vec::new()
-        } else {
-            admit_deck(&Deck::new(deck.clone(), BTreeMap::new()))
-        };
-        let mut row = vec![0u32; card_count()];
-        for (name, &count) in deck {
-            if let Some(id) = card_id(name) {
-                row[id] = u32::try_from(count).unwrap_or(u32::MAX);
-            }
-        }
-        let rules = Self::rules(pool.counts());
-        issues.extend(
-            rules
-                .excess(&row)
-                .map(|(id, limit)| rules.copy_issue(id, limit)),
-        );
-        issues.extend(rules.minimum_issue(super::total(&row)));
-        issues
+        self.deck_issues(pool, &Deck::new(deck.clone(), BTreeMap::new()))
     }
 
     /// Construction issues across the main deck and sideboard.

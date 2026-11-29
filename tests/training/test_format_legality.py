@@ -1,5 +1,7 @@
 """The native format rules agree across count rows, masks and named decks."""
 
+from typing import cast
+
 import numpy as np
 import pytest
 
@@ -83,15 +85,19 @@ def test_constructed_limits_and_unreachable_rows() -> None:
     ids = _card_ids()
     copies, can_stop = fmt.available(_rows({}))
     assert not can_stop[0]
-    assert copies[0, ids["Forest"]] == 1
+    assert copies[0, ids["Forest"]] == 100
+    assert fmt.cards[ids["Forest"]] and fmt.unlimited[ids["Forest"]]
     assert copies[0, ids["Island"]] == 0
+    assert fmt.basics[ids["Island"]] and not fmt.unlimited[ids["Island"]]
     assert copies[0, ids["Lightning Bolt"]] == 100
+    assert fmt.legal(_rows({"Forest": 100}))[0]
+    assert fmt.issues({"Forest": 100}) == []
 
     unreachable = [
         ({"Giant Growth": 1, "Lightning Bolt": 99}, "Giant Growth: not legal"),
         (
-            {"Forest": 2, "Lightning Bolt": 98},
-            "Forest: deck exceeds the copy limit of 1",
+            {"Llanowar Elves": 2, "Lightning Bolt": 98},
+            "Llanowar Elves: deck exceeds the copy limit of 1",
         ),
     ]
     for deck, message in unreachable:
@@ -138,6 +144,9 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
         Constructed([], max_sideboard=-1)
     with pytest.raises(ValueError, match="Llanowar Elves"):
         Constructed([], unlimited=["Llanowar Elves"])
+    assert Constructed([], unlimited=["Forest"]).unlimited[_card_ids()["Forest"]]
+    with pytest.raises(ValueError, match="Forest"):
+        Constructed([], unlimited=["Forest"], include_basics=False)
 
     empty = _rows()
     for fmt in (Constructed([], include_basics=False), SetLimited([])):
@@ -152,14 +161,95 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
             fmt.available(empty[:, :-1])
         with pytest.raises(ValueError, match="row 0: counts"):
             fmt.available(_rows({"Forest": -1}))
-    with pytest.raises(ValueError, match="^build size cap"):
-        Limited().available(empty, empty, 39)
-
     limited = Limited()
     pool = _rows({"Llanowar Elves": 6})
     copies, can_stop = limited.available(pool, _rows({"Forest": 39}), 40)
     assert copies[0, _card_ids()["Llanowar Elves"]] == 6
     assert not can_stop[0]
+
+
+@pytest.mark.parametrize("cap", [-1, 0, 39, 1001])
+def test_limited_rejects_invalid_caps_before_building(cap: int) -> None:
+    limited = Limited()
+    empty = _rows()
+    with pytest.raises(ValueError, match=r"build size cap must be in 40\.\.=1000"):
+        limited.available(empty, empty, cap)
+    with pytest.raises(ValueError, match=r"build size cap must be in 40\.\.=1000"):
+        limited.build(managym.CardPool({}), cap)
+
+
+def test_limited_offers_fit_signed_int32() -> None:
+    decks = _rows({})
+    pools = decks.astype(np.int64)
+    elves = _card_ids()["Llanowar Elves"]
+    limited = Limited()
+    pools[0, elves] = 2**31 - 1
+    copies, _ = limited.available(pools, decks)
+    assert copies.dtype == np.int32
+    assert copies[0, elves] == 2**31 - 1
+    pools[0, elves] = 2**31
+    with pytest.raises(ValueError, match=r"pools row 0: counts.*2147483647"):
+        limited.available(pools, decks)
+
+
+@pytest.mark.parametrize(
+    ("deck", "expected"),
+    [
+        (
+            {"Crossroads of Destiny": 40},
+            [("unsupported", "Crossroads of Destiny"), ("format", None)],
+        ),
+        ({"Forest": 39}, [("format", None)]),
+        ({"Forest": 40}, []),
+        ({"Forest": 40, "Llanowar Elves": 1}, [("pool_count", "Llanowar Elves")]),
+        ({"Forest": 0}, [("count", "Forest"), ("format", None)]),
+        ({}, [("format", None)]),
+    ],
+)
+def test_named_deck_issues_match_deck_records(
+    deck: dict[str, int], expected: list[tuple[str, str | None]]
+) -> None:
+    limited = Limited()
+    pool = managym.CardPool({})
+    record = managym.Deck(deck)
+    issues = limited.issues(pool, deck)
+    assert issues == limited.issues(pool, record)
+    assert [(i.code, i.card_name, i.section) for i in issues] == [
+        (code, name, "main") for code, name in expected
+    ]
+    for fmt in (Constructed([]), SetLimited([])):
+        assert fmt.issues(deck) == fmt.issues(record)
+
+
+@pytest.mark.parametrize(
+    ("deck", "error", "message"),
+    [
+        ({1: 2}, TypeError, "(?i)str"),
+        ({"Forest": True}, ValueError, "Forest"),
+        ({"Forest": 2.0}, ValueError, "Forest"),
+        ({"Forest": -1}, ValueError, "Forest"),
+    ],
+)
+def test_issues_reject_malformed_card_counts(
+    deck: dict[object, object], error: type[Exception], message: str
+) -> None:
+    malformed = cast("dict[str, int]", deck)
+    limited = Limited()
+    pool = managym.CardPool({})
+    with pytest.raises(error, match=message):
+        limited.issues(pool, malformed)
+    for fmt in (Constructed([]), SetLimited([])):
+        with pytest.raises(error, match=message):
+            fmt.issues(malformed)
+
+
+def test_fixed_list_reprs_describe_the_format() -> None:
+    fmt = Constructed(["Llanowar Elves"], include_basics=False, max_sideboard=None)
+    assert repr(fmt) == (
+        "Constructed(cards=1, min_cards=60, max_copies=4, max_sideboard=None)"
+    )
+    limited = SetLimited([])
+    assert repr(limited) == f"SetLimited(cards={len(limited.basic_cards())})"
 
 
 def test_full_deck_diagnostics_cover_both_sections() -> None:
@@ -176,10 +266,20 @@ def test_full_deck_diagnostics_cover_both_sections() -> None:
         ("format_card", "Giant Growth", "sideboard"),
         ("format", None, "sideboard"),
     }
-    issues = fmt.issues({"Llanowar Elves": 5, "Forest": 55})
-    assert [(i.code, i.card_name, i.section) for i in issues] == [
-        ("copy_limit", "Llanowar Elves", "main")
-    ]
+    for main_copies, sideboard_copies, section in (
+        (5, 0, "main"),
+        (0, 5, "sideboard"),
+        (5, 1, None),
+        (1, 5, None),
+    ):
+        main = {"Forest": 60 - main_copies}
+        if main_copies:
+            main["Llanowar Elves"] = main_copies
+        sideboard = {"Llanowar Elves": sideboard_copies} if sideboard_copies else {}
+        issues = fmt.issues(managym.Deck(main, sideboard))
+        assert [(i.code, i.card_name, i.section) for i in issues] == [
+            ("copy_limit", "Llanowar Elves", section)
+        ]
     issues = fmt.issues(
         managym.Deck({}, {"Crossroads of Destiny": 1, "Not a Card": 1, "Forest": 0})
     )

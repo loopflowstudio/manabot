@@ -248,7 +248,7 @@ impl DeckRules<'_> {
                     return None;
                 }
                 let mut issue = self.copy_issue(id, limit);
-                issue.section = match (main > limit, sideboard > limit) {
+                issue.section = match (main > 0, sideboard > 0) {
                     (true, false) => Some(DeckSection::Main),
                     (false, true) => Some(DeckSection::Sideboard),
                     _ => None,
@@ -332,7 +332,12 @@ impl FixedList {
         let mut limits = vec![CopyLimit::Finite(0); card_count()];
         let default_limit = max_copies.map_or(CopyLimit::Unlimited, CopyLimit::Finite);
         for name in cards {
-            limits[format_card_id(name)?] = default_limit;
+            let id = format_card_id(name)?;
+            limits[id] = if basics()[id] {
+                CopyLimit::Unlimited
+            } else {
+                default_limit
+            };
         }
         if include_basics {
             for (limit, &basic) in limits.iter_mut().zip(basics()) {
