@@ -12,8 +12,9 @@ Choices made with nobody present; each is reversible unless marked.
   three land offers in the seed-42 authored TLA matchup before scoring.
   Each arm uses three decks and four rollouts per deck per action.
 - **Hidden foretold count is "opponent exile count minus visible opponent
-  exile cards"**, drawn on top of `known_main` (which is current evidence,
-  matching the engine's `free` rule). Overcounts a non-foretold face-down
+  exile cards"**, drawn on top of `known_main`. `known_main` includes seen
+  history, so a seen-then-hidden-then-foretold bearer forces a phantom copy
+  (zero support for a true 1-copy deck) until the engine exposes it. Overcounts a non-foretold face-down
   exile card (`hob.rs`; none in TLA) until `Env.hidden_slot_classes`.
 - **`pad_sideboard` pads with the first unlimited basic by name.**
 - **No fitted mixture artifact is committed**; the fit takes 0.26 s.
@@ -24,3 +25,7 @@ Choices made with nobody present; each is reversible unless marked.
 - Concept review options taken: `DeckBinding | None` (2a), safetensors (3a),
   demo kept (4a), Rust-free (5a). Review f1's deficit formula rejected — see
   plan finding 10.
+- Second concept review options taken: belief-owned `log_probability` (1a),
+  delete `DeckEvidence.off_format` (2a; the Task brief listed the field, kept
+  behavior instead — changes the evidence digest, hard to undo after Slice 3),
+  validation in `hypothesized_worlds` (3a), `samples=0` baselines (4a).

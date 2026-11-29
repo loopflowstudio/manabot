@@ -110,60 +110,65 @@ throwaway.
    so no fitted artifact is committed and tests fit small synthetic corpora.
    Train main sizes are 40–48 plus one 60.
 
-10. **`known_main` is current evidence, not seen history.**
-    `KnownDecklist::from_evidence` (`managym/src/known_decklist.rs:360`) sums
-    `exact + unlocated` copies (`DeckEvidence::read`, `:135`), the same
-    quantity `rewrite` subtracts before counting free foretell bearers
-    (`:251-266`). So "draw `count` bearers on top of `known_main`" is exactly
-    the engine's rule, and every true deck stays feasible. The concept
-    review's deficit correction (`max(0, hidden − unlocated known bearers)`)
-    assumed a monotone ledger and would make the beliefs disagree with the
-    engine; it is not adopted.
+10. **`known_main` includes seen history** (corrected by the second concept
+    review). `KnownDecklist::from_evidence` (`managym/src/known_decklist.rs:349`)
+    starts from the monotone `seen.main` ledger and takes the max with current
+    `exact + unlocated`; `VisibleDeck::rewrite` (`:251-266`) subtracts only the
+    current copies before counting free bearers. So drawing `hidden_exile`
+    bearers on top of `known_main` matches the engine while every known bearer
+    is still located, but a bearer seen earlier, hidden again and then foretold
+    forces a phantom extra copy: a true 1-copy deck gets zero support. Python
+    cannot read the current located count exactly; the fix is the deferred
+    engine surface below. Documented as a limit, not patched in Python.
 
-## Concept review (2026-11-29), settled
+## Second concept review (2026-11-29, on `5b767eafd`) — queued for pass 4
 
-Recommended options taken in this headless run; each is marked for
-`ship-review`.
+First review's choices (binding, safetensors, ordered-draw density, sequential
+sightings, `min_cards` cap, guards) are built and stay. The second review found
+five mismatches; recommended options taken headless, each marked for
+`ship-review`:
 
-- **Sightings step one card at a time** (review f1, partly): draw each
-  virtual bearer from the predictive over `fmt.available ∧ bearers`,
-  add it to `taken`, re-condition (`π(z | taken)` for the mixture), and stop
-  early at no mask mass or no remaining main slot — the engine then rejects
-  the deck honestly. The mixture draws `z` *after* the sightings. Count stays
-  `hidden_exile` on top of `known_main` (finding 10).
-- **Mask cap** (f2): `max_cards = max(fmt.min_cards, in_format_taken +
-  remaining_main + known_sideboard_in_format)`; the plan's
-  `main + side − removed` raised below `min_cards` on its own off-format test.
-  `DeckFormat` gains `min_cards`, and `format_identity` includes it. The card
-  axis probes `fmt.available` once so unscoped `Limited()` fails at
-  construction.
-- **`log_probability` is ordered-draw density for every `DeckBelief`**
-  (f3, option 1a; Task 2B's completer converts with `log(R!/∏ r_c!)`).
-  Multiset NLL lives only in `deck_fit` helpers. Passed over: a
-  `density_space` tag (two units under one field). **Hard to undo once Slice
-  3 freezes receipts** — listed in `questions.md`.
-- **`DeckEvidence.binding: DeckBinding | None`** (f4, 2a) holding `viewer`,
-  `history_identity`, `known_json`; `deck_evidence` sets it,
-  `hypothesized_worlds` requires it, offline scoring passes `None` through
-  the same `sample`. Staleness is checked against
-  `known.to_dict()["source_observation"]` (no `semantic_observation_json`
-  read); `sample` checks `evidence.format_identity`; names come from
-  `catalog_tokens()["registry_names"]`.
-- **Mixture persisted with `encode_safetensors`/`decode_safetensors`**
-  (`manabot/policy/checkpoint.py:619`; f5, 3a), not `.npz`. It stores a
-  `[Z]` `unseen_probability` (`alpha / denom_z`) for reindexing cards the fit
-  never saw.
-- **`SideboardFill` is a Protocol** with `identity: str` and
-  `__call__(axis, evidence, main_counts, rng) -> (sideboards, log_probs)`;
-  `pad_sideboard` needs an unlimited basic only when the known sideboard is
-  short.
-- **Guards** (f6): `closed_flat_mc_scores` raises `ValueError` on game over
-  or `current_agent_index() != binding.viewer` before sampling, and
-  `EmptyDeckSupport` when every branch exhausts during rollouts; optional
-  `check`. Scores are win rates in [0, 1]. `validate_deck` rejects
-  non-positive counts and allows `log_probability ≤ 1e-8`
-  (as `validate_hand`). `hypothesized_worlds` rejects an empty batch.
-- Demo command kept (4a); Rust stays untouched (5a).
+- **Likelihood is a belief verb** (q1a). Delete `ExchangeableDeckBelief` and
+  `exchangeable_deck_log_probability` (`manabot/belief/deck_fit.py:15,40`).
+  `FormatDeckBelief` and `MixtureDeckBelief` gain
+  `log_probability(evidence, residual) -> float` behind a small
+  `ScorableDeckBelief` protocol in `deck_fit.py` (Task 2B's completer
+  satisfies the same one); drop the floor's fake `probabilities`/
+  `log_posterior`. `score_deck_arm(belief, reveals, *, samples=0, ...)` uses
+  it; calibration metrics are `None` when `samples == 0`. The floor's
+  likelihood must stay correct on copy-limited formats (Constructed no
+  longer raises), or raise a clear `ValueError` there. Passed over: keeping
+  the callback (two protocols, mixture internals in tests and the experiment).
+- **Delete `DeckEvidence.off_format`** (q2a; `deck_belief.py:88,116,248,282`).
+  It mixes out-of-format names with over-limit in-format counts, offline
+  callers omit it, and `MixtureDeckBelief.log_posterior`
+  (`deck_mixture.py:251`) drops genuine in-format counts through it. Posterior
+  iterates `axis.names` (counts clamped to `max_copies` if needed). Offer a
+  pure `off_format_cards(evidence, fmt)` only if a test or the demo needs it.
+  Changes `DeckEvidence.digest`; free now, hard once Slice 3 freezes
+  receipts. Passed over: keep the field informational (q2b) — the Task brief
+  lists the field, but the behavior it asked for (off-format cards kept in
+  every deck, no crash) holds without it.
+- **`hypothesized_worlds` owns the trust boundary** (q3a). Before opening a
+  branch: decode `binding.known_json` and check viewer, sizes, `known_main`,
+  `known_sideboard` against `batch.evidence`; run `validate_deck` on every
+  sample (requires a `fmt` argument or `batch`-carried format). Remove the
+  second validation loop in `closed_flat_mc_scores` (`deck_worlds.py:136`).
+  Test: a tampered batch (negative weight, positive log-probability, edited
+  evidence) raises before any branch opens.
+- **Baselines skip unused sampling** (q4a): `experiments/deck_belief.py`
+  calls `score_deck_arm(..., samples=0)`; arms typed `ScorableDeckBelief`,
+  `show_closed_root` takes `Mapping[str, DeckBelief]`; drop `partial`.
+- **Static metadata and equality**: cache `catalog_tokens()`-derived names and
+  the foretell-bearer set (`functools.cache`) so `deck_evidence` does not parse
+  `card_definitions_json()` per root; cache the axis per format identity if
+  cheap. `ArchetypeMixture` (`deck_mixture.py:35`, `eq=False`) compares and
+  hashes by `identity`; `DeckAxis` (`deck_belief.py:51`) gets `eq=False` or
+  identity equality so comparing two axes cannot raise. Test
+  `load_archetype_mixture(path) == mixture`.
+- **Docs**: correct finding 10's claim wherever `manabot/README.md` /
+  `docs/engine.md` state the foretell rule, naming the seen-then-foretold
+  limit.
 
 ## Design
 
@@ -176,8 +181,8 @@ Recommended options taken in this headless run; each is marked for
   (keys, `unlimited`, `min_cards`, `max_copies`, `max_sideboard`).
 - `ClassSighting(kind="foretold", cards, count)`; `DeckBinding(viewer,
   history_identity, known_json)`; `DeckEvidence(format_identity, main_size,
-  sideboard_size, known_main, known_sideboard, class_sightings, off_format,
-  binding)` with `.digest` over every field.
+  sideboard_size, known_main, known_sideboard, class_sightings, binding)` with
+  `.digest` over every field (`off_format` removed in pass 4).
 - `deck_evidence(engine, history, fmt)`: `known_decklist(viewer)` and one
   `observation_for_player(viewer)` for the hidden-exile count. Raises
   `ValueError` on stale history or `known.complete`. A sighting whose format
@@ -212,7 +217,8 @@ Recommended options taken in this headless run; each is marked for
 
 - `DeckWorld(sample, engine, deal_seed)`, `DeckWorlds(worlds, infeasible,
   exhausted)`, `EmptyDeckSupport`.
-- `hypothesized_worlds(engine, batch, *, seed, attempts=4, check)`.
+- `hypothesized_worlds(engine, batch, *, seed, attempts=4, check)` — the one
+  admission point: known-vs-evidence check and `validate_deck` per sample.
 - `closed_flat_mc_scores(engine, belief, history, *, decks, rollouts, seed,
   max_steps, check=None)` → `ClosedScores(scores, ess, batch, infeasible,
   exhausted, simulations, cap_hits, seconds)`; pooled `Σ w·v / Σ w`, length
@@ -225,7 +231,8 @@ Recommended options taken in this headless run; each is marked for
 | History behind the engine | `ValueError` from `deck_evidence` |
 | Open decklist | `ValueError`: open games use open search |
 | Evidence from another format | `ValueError` from `sample` |
-| Off-format or over-limit known card | kept in every deck, listed in `off_format` |
+| Off-format or over-limit known card | kept in every deck; in-format counts still condition the mixture |
+| Tampered or invalid batch | `ValueError` from `hypothesized_worlds` before any branch |
 | K = N | every sample is the known main |
 | Batch after the root moved | engine `AgentError` |
 | Not the viewer's decision, or game over | `ValueError` before sampling |
@@ -262,7 +269,10 @@ claim; `Env.hidden_slot_classes`; any Rust change; the viewer's own deck.
   `commitments.hidden_slots(...).exile_counts()`
   (`managym/src/possible_worlds.rs:451`) so evidence reads exact foretold
   counts; removes the observation read, the `Foretell` statics scrape and the
-  `hob.rs` face-down false positive. A Rust Task of its own.
+  `hob.rs` face-down false positive. Also expose the current located bearer
+  count (or the extra bearer copies required above `known_main`) so the
+  seen-then-foretold zero-support case (finding 10) goes away. A Rust Task of
+  its own.
 
 ## Docs
 
@@ -284,6 +294,13 @@ Details pinned down while writing the examples:
 1. **Evidence, floor and plumbing** — `a6050c202`, including the floor's sequential sightings and all 20 focused tests.
 2. **Mixture and sightings** — `6d279a20a`; 28 focused tests and six Torch-free import checks passed. Over all 873 held-out trophy decks at K=12, the floor, unigram, and 64-component mixture scored 5.8493, 4.5483, and 3.7333 nats per draw.
 3. **Baselines command** — `5809935f0`, verified against the full trophy corpus and with a synthetic-corpus CLI smoke test.
+4. **Next: second-review fixes** (section above), one pass. Delivers a
+   belief-owned likelihood, `off_format`-free evidence, a single admission
+   point in `hypothesized_worlds`, cached metadata and value equality; teaches
+   whether the floor's exact likelihood holds on Constructed. Rerun the three
+   focused test files, `tests/belief/test_deck_belief_demo.py`,
+   `tests/test_package_boundaries.py`, `scripts/public_api.py check`, and the
+   baselines command; the K=12 numbers (5.849 / 4.548 / 3.733) must not move.
 
 Use `uv run --no-sync` with this checkout's debug engine and locked environment.
 
