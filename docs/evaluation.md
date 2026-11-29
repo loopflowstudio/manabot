@@ -665,6 +665,8 @@ before any weights load, caches verified host inputs (`policies.read`) so warm
 batches skip disk hashing, and retains at most `capacity` forwards keyed by
 `(sha256, precision)` under LRU eviction. A reference without a digest or with
 a digest mismatch is emitted as that match's error without reaching the device.
+Set `capacity` to cover the checkpoint and precision combinations used
+together. An active seat reloads its forward if it was evicted.
 `play_batch` feeds `play_pairings` lazily, admitting and loading checkpoints
 only for matches entering the active window (`target_matches = len(batch)` so
 small shards open no idle slots). Both checkpoint-versus-heuristic and
