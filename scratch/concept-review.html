@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: managym.format legality and set printings at 1a93c99bc (MTG-515)</title>
+<title>Concept review: managym.format, set printings, and booster pools at bed3ba057 (MTG-515)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,90 +848,101 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: <code>managym.format</code> legality and set printings at <code>1a93c99bc</code> (MTG-515)</h1>
+<h1>Concept review: <code>managym.format</code>, set printings, and booster pools at <code>bed3ba057</code> (MTG-515)</h1>
 
 <p>
-  <strong>Area reviewed:</strong> <code>managym.format</code>, per-set printings, and their
+  <strong>Area reviewed:</strong> <code>managym.format</code> (<code>Limited</code>,
+  <code>LimitedBuild</code>, <code>Constructed</code>), set and booster printing indexes
+  (<code>managym/cards/src/printings.rs</code>, <code>reprints.tsv</code>,
+  <code>boosters.tsv</code>, <code>scripts/cards/refresh_printings.py</code>), and their
   world-pool, deck-admission, PyO3, stub, documentation, and public-API boundaries
-  (<code>managym/src/format/</code>, <code>managym/cards/src/reprints.rs</code>,
-  <code>managym/src/world.rs</code>, <code>managym/src/python/deck_bindings.rs</code>,
+  (<code>managym/src/format/</code>, <code>managym/src/world.rs</code>,
+  <code>managym/src/python/deck_bindings.rs</code>,
   <code>managym/src/python/bindings.rs</code>, <code>managym/format.pyi</code>,
-  <code>managym/__init__.pyi</code>, <code>docs/deck-building.md</code>, and
-  <code>scripts/public_api.py</code>). Reviewed as built at <code>1a93c99bc</code> against
-  freshly fetched <code>origin/main</code> (<code>c2c4724bb</code>, already merged at
-  <code>71cca6d30</code> — no sync needed).
+  <code>managym/__init__.pyi</code>, <code>docs/deck-building.md</code>,
+  <code>scripts/public_api.py</code>). Reviewed as built at <code>bed3ba057</code> against
+  freshly fetched <code>origin/main</code> (<code>a1d4667d9</code>, already merged at
+  <code>9cc98dfc2</code> — no sync needed), including alignment with
+  <code>a1d4667d9</code>'s newly landed <code>KnownDecklist</code> /
+  <code>Env.hypothesize_decklist</code> vocabulary.
 </p>
 
 <p>
-  <strong>Result: no remaining fixes in this Task.</strong> Pass 6 (<code>6ab430470</code>)
-  closed all three unfinished seams from the <code>46c4ea18a</code> review:
-  <code>Limited::rules</code> now unifies pool admission across all four <code>Limited</code>
-  methods (<code>build</code>, <code>available</code>, <code>legal</code>, and
-  <code>issues</code>), <code>DeckRules::issues</code> names <code>"Limited"</code> consistently
-  with or without <code>pool=</code>, <code>managym.set_cards</code> shares the
-  <code>sets</code> sequence guard and stub widening with <code>of_sets</code>, and
-  <code>managym/cards/tests/cards/scryfall.rs</code> validates <code>reprints.tsv</code> offline.
-  Only the already-filed consumer Task (<code>MTG-518</code>) and two reversible-until-release
-  design choices remain for confirmation at ship-review.
+  <strong>Result: 1 fix-here finding in Pass 7's booster index.</strong> Splitting
+  <code>Limited.of_boosters(sets)</code> from <code>Constructed.of_sets(sets)</code>
+  is the right public API shape, and the core <code>DeckRules</code> /
+  <code>Limited</code> / <code>Constructed</code> / <code>CardPool</code> /
+  <code>Deck</code> contract is sound and lines up cleanly with
+  <code>KnownDecklist</code>. However, <code>scripts/cards/refresh_printings.py</code>
+  builds <code>boosters.tsv</code> directly from Scryfall's raw
+  <code>card["booster"]</code> boolean plus one hardcoded read of
+  <code>managym/cards/tests/fixtures/tle-bonus-sheet.jsonl</code>. Because Scryfall's
+  <code>booster</code> flag is <code>false</code> on every 2026 Premier set released after
+  <code>ecl</code> (Jan 2026) and <code>true</code> on non-standalone bonus slots like
+  <code>plst</code> (<em>The List</em>), <code>Limited.of_boosters</code> currently
+  rejects all five post-<code>ecl</code> sets in the catalog — including <code>fra</code>
+  (105 supported cards, third-largest authored set) and <code>sos</code> (38 cards) — with
+  the same <code>unknown booster set</code> error as a typo, while accepting
+  <code>plst</code> (210 cards) as a standalone booster set and silently omitting non-TLA
+  bonus sheets.
 </p>
 
 <h2>One concrete interaction, end to end</h2>
 
 <p>
-  Walk one caller serving TLA across all three visibility regimes — totally closed
-  (<code>Limited.of_sets(["tla", "tle"])</code> and <code>Constructed.of_sets(["tla"], ...)</code>),
-  open pool / closed decklist (<code>Limited.of_sets(["tla", "tle"])</code> with
-  <code>pools=</code> / <code>pool=</code>), and open decklist (<code>issues(Deck)</code>) —
-  including invalid pools, malformed inputs, and recovery, verified live at
-  <code>1a93c99bc</code>:
+  Walk one caller using <code>managym.format</code> across open-decklist validation,
+  open-pool / closed-decklist play, and set-level closed-decklist search (paired with
+  <code>Env.known_decklist</code> / <code>Env.hypothesize_decklist</code>), verified live
+  at <code>bed3ba057</code>:
 </p>
 
 <ol>
   <li>
-    <strong>Construct formats from set printings (reprints included).</strong>
-    <code>Limited.of_sets(["tla", "tle"])</code> resolves 396 eligible cards including reprints
-    such as <em>Lightning Strike</em> (<code>ths.lightning_strike</code>) and bonus-sheet
-    <em>Bloodchief Ascension</em>. <code>Constructed.of_sets(["tla"], max_copies=1,
-    include_basics=False)</code> resolves 281 non-basic TLA cards, filtering basics out cleanly
-    while still rejecting explicit basics passed to <code>Constructed(["Forest"],
-    include_basics=False)</code>.
+    <strong>TLA and FDN work as promised.</strong>
+    <code>Limited.of_boosters(["tla"])</code> admits 347 cards (286 TLA + 61 TLE Source
+    Material bonus sheet), accepts <em>Force of Negation</em> and
+    <em>Bloodchief Ascension</em> alongside TLA reprints like <em>Lightning Strike</em>,
+    rejects non-booster TLE cards like <em>Aang, Air Nomad</em> with
+    <code>('format_card', 'Aang, Air Nomad', 'main')</code>, and rejects
+    <code>Limited.of_boosters(["tle"])</code>.
+    <code>Limited.of_boosters(["fdn"])</code> admits 276 Play Booster cards while excluding
+    241 FDN Beginner Box / Starter Collection cards that remain legal in
+    <code>Constructed.of_sets(["fdn"])</code> (517 cards).
   </li>
   <li>
-    <strong>Unified offer law and full-deck validation.</strong>
-    <code>DeckRules::available</code> applies one <code>(limit - count).min(slots)</code> rule
-    across <code>Constructed</code>, set-level <code>Limited</code>, pool-based
-    <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.
-    <code>issues(Deck(main, sideboard))</code> checks combined main+sideboard counts against
-    <code>pool</code> (Limited) or <code>max_copies</code> (Constructed) and enforces
-    <code>max_sideboard</code> and the 1,000-card setup limit.
+    <strong>Unified offer law, pool admission, and <code>KnownDecklist</code> fit together.</strong>
+    A closed-decklist sampler seeds a row from <code>known.known_main</code>, queries
+    <code>tla_limited.available(decks, max_cards=known.main_size)</code> (or passes
+    <code>pools=</code> when the pool is open), gets offers clipped to
+    <code>slots_left</code> under one <code>(limit - count).min(slots)</code> law, validates
+    main + sideboard together via <code>issues(Deck)</code>, and hands the finished
+    <code>Deck</code> to <code>env.hypothesize_decklist(known, deck, seed)</code>.
   </li>
   <li>
-    <strong>Failure &amp; recovery — consistent across every surface at <code>1a93c99bc</code>:</strong>
-    Off-set pools fail identically on all four <code>Limited</code> methods, short Limited decks
-    report identical wording with and without <code>pool=</code>, and bare strings fail cleanly
-    across every format constructor, set factory, and <code>managym.set_cards</code>:
+    <strong>Failure &amp; recovery — where the booster-set concept breaks down:</strong>
+    A caller moves from TLA or FDN to any 2026 Premier set released after <code>ecl</code>,
+    or checks another bonus-sheet set, or accidentally passes <code>"plst"</code>:
   </li>
 </ol>
 
-<pre><code>tla_lim: Limited(cards=396)
-tla_con: Constructed(cards=281, min_cards=60, max_copies=1, max_sideboard=15)
+<pre><code># Live at bed3ba057:
+Limited.of_boosters(['tla'])   -&gt; Limited(cards=347)
+Limited.of_boosters(['fdn'])   -&gt; Limited(cards=276)
+Limited.of_boosters(['tle'])   -&gt; ValueError: unknown booster set "tle"
 
-# Off-set pool rejected consistently on all four Limited methods:
-build(bad_pool)              -&gt; ValueError: Giant Growth: not legal in this format
-available(bad_pool)          -&gt; ValueError: row 0: Giant Growth: not legal in this format
-legal(bad_pool)              -&gt; ValueError: row 0: Giant Growth: not legal in this format
-issues(bad_pool)             -&gt; ValueError: Giant Growth: not legal in this format
+# Every 2026 Premier set after ecl fails identically to a typo:
+Constructed.of_sets(['fra'])   -&gt; Constructed(cards=105, min_cards=60, max_copies=4, max_sideboard=15)
+Limited.of_boosters(['fra'])   -&gt; ValueError: unknown booster set "fra"   # 98 authored / 105 printed!
+Limited.of_boosters(['sos'])   -&gt; ValueError: unknown booster set "sos"   # 30 authored / 38 printed!
+Limited.of_boosters(['hob'])   -&gt; ValueError: unknown booster set "hob"   # 16 authored / 21 printed!
+Limited.of_boosters(['msh'])   -&gt; ValueError: unknown booster set "msh"   # 11 printed!
+Limited.of_boosters(['tmt'])   -&gt; ValueError: unknown booster set "tmt"   # 8 printed!
 
-# Consistent Limited minimum-size diagnostics with and without pool=:
-issues(39 Forest)            -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
-issues(39 Forest, good_pool) -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
+# Non-standalone bonus slot leaks in as a standalone booster set:
+Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a booster product
 
-# Bare strings rejected cleanly across constructors, set factories, and set_cards:
-Limited.of_sets("tla")       -&gt; TypeError: sets must be a sequence of set codes, not str
-Constructed.of_sets("tla")   -&gt; TypeError: sets must be a sequence of set codes, not str
-managym.set_cards("tla")     -&gt; TypeError: sets must be a sequence of set codes, not str
-Limited("Forest")            -&gt; TypeError: cards must be a sequence of card names, not str
-Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a sequence of card names, not str</code></pre>
+# Other bonus sheets are absent from their host booster pools (all 0 in host):
+# stx &lt;- sta (0/9), bro &lt;- brr (0/7), woe &lt;- wot (0/6), mom &lt;- mul (0/2), fin &lt;- fca (0/6)</code></pre>
 
 <h2>Do domain concepts and code concepts line up?</h2>
 
@@ -939,183 +950,212 @@ Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a 
   <thead>
     <tr>
       <th>Domain concept (what people know &amp; do)</th>
-      <th>Code concept (at <code>1a93c99bc</code>)</th>
+      <th>Code concept (at <code>bed3ba057</code>)</th>
       <th>Match?</th>
       <th>Notes / what is wrong where No</th>
     </tr>
   </thead>
   <tbody>
     <tr>
-      <td><strong>Limited format (closed set, open pool, or both)</strong></td>
-      <td><code>Limited(cards=None)</code> + <code>Limited.of_sets(sets)</code></td>
+      <td><strong>Limited format (closed booster pool, open pool, or both)</strong></td>
+      <td><code>Limited(cards=None)</code> + <code>Limited.of_boosters(sets)</code></td>
       <td><strong>Yes</strong></td>
-      <td>One class covers open-pool (<code>pools=</code>), set-level (<code>Limited(cards)</code>), and set-validated pool play with decks-first methods matching <code>Constructed</code>.</td>
+      <td>One class covers open-pool (<code>pools=</code>), set-level (<code>Limited(cards)</code>), and set-validated pool play; dropping <code>Limited.of_sets</code> prevents set-code vs. Play-Booster confusion by construction.</td>
     </tr>
     <tr>
       <td><strong>Constructed format (card list, copy limits, sideboard cap)</strong></td>
       <td><code>Constructed(cards, ...)</code> + <code>Constructed.of_sets(sets, ...)</code></td>
       <td><strong>Yes</strong></td>
-      <td>Stores its limits directly (no leftover wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>.</td>
+      <td>Direct fields (no wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>; shares <code>DeckRules</code> and sequence guards.</td>
     </tr>
     <tr>
-      <td><strong>Unified offer law across all formats</strong></td>
-      <td><code>DeckRules::available</code> in <code>managym/src/format/mod.rs</code></td>
+      <td><strong>Unified offer law &amp; full-deck diagnostics</strong></td>
+      <td><code>DeckRules::available</code>, <code>DeckRules::legal</code>, <code>DeckRules::issues</code>, <code>Limited::rules</code></td>
       <td><strong>Yes</strong></td>
-      <td>One <code>(limit - count).min(slots)</code> rule across <code>Constructed</code>, set-level <code>Limited</code>, pool-based <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Set-scoped <code>Limited(cards)</code> rejects off-set pools everywhere</strong></td>
-      <td><code>Limited::rules</code> + <code>Limited::check_pool</code> in <code>managym/src/format/limited.rs</code></td>
-      <td><strong>Yes</strong></td>
-      <td>Single choke point routes <code>deck_issues</code>, <code>legal</code>, and <code>available_at_cap</code> (plus <code>build</code>) through <code>check_pool</code>; <code>legal</code> matches <code>issues == []</code> everywhere.</td>
-    </tr>
-    <tr>
-      <td><strong>Full-deck main + sideboard validation and diagnostics</strong></td>
-      <td><code>DeckRules::issues</code> over <code>Deck</code> (and <code>dict</code> via one adapter)</td>
-      <td><strong>Yes</strong></td>
-      <td>Combines main + sideboard counts against <code>pool</code> or <code>max_copies</code> (CR 100.4a), sets <code>section=None</code> when both contribute, emits consistent <code>"Limited"</code> wording with/without <code>pool=</code>, enforces <code>max_sideboard</code> and the 1,000-card setup limit.</td>
+      <td>One <code>(limit - count).min(slots)</code> rule across both formats and <code>LimitedBuild</code>; pool admission unified across all four <code>Limited</code> methods; main + sideboard copy limits (CR 100.4a) and 1,000-card setup cap enforced together.</td>
     </tr>
     <tr>
       <td><strong>Set printings including reprints</strong></td>
       <td><code>managym_cards::cards_printed_in</code> + <code>reprints.tsv</code> + <code>world::set_cards</code></td>
       <td><strong>Yes</strong></td>
-      <td>Authored keys plus Scryfall reprint metadata kept outside card digests; <code>of_sets</code> and <code>managym.set_cards</code> share <code>deck_bindings::set_codes</code>; offline test in <code>scryfall.rs</code> guards table invariants.</td>
+      <td>Authored keys plus Scryfall reprint metadata kept outside card digests; <code>of_sets</code> and <code>managym.set_cards</code> share <code>deck_bindings::set_codes</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Booster-openable card pool of a Limited environment</strong></td>
+      <td><code>managym_cards::cards_in_booster</code> + <code>boosters.tsv</code> from <code>scripts/cards/refresh_printings.py</code></td>
+      <td><strong>No</strong></td>
+      <td><strong>Biggest mismatch (<code>f1</code>).</strong> One code fact (Scryfall's raw <code>card["booster"]</code> boolean) is used as the domain concept "Limited booster pool". It silently drops all 5 post-<code>ecl</code> 2026 Premier sets (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>), admits non-standalone <code>plst</code> (<em>The List</em>, 210 cards) as a booster set, omits non-TLA bonus sheets (<code>sta</code>, <code>brr</code>, <code>wot</code>, <code>mul</code>, <code>fca</code>) while docs say "cataloged bonus sheets", and reads production input from <code>tests/fixtures/tle-bonus-sheet.jsonl</code>.</td>
     </tr>
     <tr>
       <td><strong>Unscoped <code>Limited()</code> masks vs. pool requirement</strong></td>
       <td><code>Limited().cards</code> &amp; <code>Limited().unlimited</code> return all 1,127 world-eligible cards while <code>available</code>/<code>legal</code>/<code>issues</code> require <code>pools=</code></td>
       <td><strong>No (trade-off)</strong></td>
-      <td><strong>Documented trade-off for ship-review confirmation (Question 1).</strong> <code>Limited()</code> refuses pool-less calls so omitting <code>pools=</code> never treats all world cards as unlimited, while <code>Limited().cards</code> / <code>.unlimited</code> still return non-optional world-eligible bool arrays (documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>).</td>
+      <td><strong>Documented trade-off for ship-review confirmation (Question 2).</strong> Preserves non-optional <code>np.ndarray</code> typing across formats; documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>, irreversible once shipped on <code>0.2.x</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Pass 6 resolution &amp; the one remaining design trade-off</h2>
+<h2>Biggest mismatch: Scryfall's raw <code>booster</code> flag is not a Limited booster-pool ontology</h2>
 
 <p>
-  <code>Limited::rules</code> now gives all four <code>Limited</code> entry points one owner
-  for pool admission and unscoped-pool checks:
+  <code>Limited.of_boosters(sets)</code> is the right public verb, and keeping
+  <code>boosters.tsv</code> beside <code>reprints.tsv</code> outside card digests is the
+  right storage boundary. The mismatch is inside
+  <code>scripts/cards/refresh_printings.py</code>: it treats Scryfall's per-card
+  <code>card["booster"]</code> boolean as the complete definition of Limited booster sets,
+  patching only <code>tle</code> by hand and reading production data from
+  <code>managym/cards/tests/fixtures/tle-bonus-sheet.jsonl</code>:
 </p>
 
-<div class="lf-codeblock" data-path="managym/src/format/limited.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/limited.rs:148-221</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -54,125 +50,6 @@ pub struct LimitedBuild {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="148"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="149"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn total(row: &amp;[u32]) -&gt; usize {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="150"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    row.iter().map(|&amp;n| n as usize).sum()</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="151"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="152"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="153"><td class="lf-ln lf-ln-old">153</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// The pool rule: non-basics the deck holds beyond their pool counts, with</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="154"><td class="lf-ln lf-ln-old">154</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// each card&#39;s pool count.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="155"><td class="lf-ln lf-ln-old">155</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn over_pool&lt;&#39;a&gt;(pool: &amp;&#39;a [u32], deck: &amp;&#39;a [u32]) -&gt; impl Iterator&lt;Item = (usize, u32)&gt; + &#39;a {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="156"><td class="lf-ln lf-ln-old">156</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let basics = basics();</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="157"><td class="lf-ln lf-ln-old">157</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    (0..deck.len())</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="158"><td class="lf-ln lf-ln-old">158</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .filter(move |&amp;i| !basics[i] &amp;&amp; deck[i] &gt; pool[i])</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="159"><td class="lf-ln lf-ln-old">159</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .map(move |i| (i, pool[i]))</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="160"><td class="lf-ln lf-ln-old">160</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="161"><td class="lf-ln lf-ln-old">161</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="162"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn pool_count_issue(id: usize, available: u32) -&gt; DeckIssue {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="163"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let name = card_name(id);</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="164"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let message = if available == 0 {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="165"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        format!(&quot;{name}: not in the pool&quot;)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="166"><td class="lf-ln lf-ln-old">166</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    } else {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="167"><td class="lf-ln lf-ln-old">167</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        format!(&quot;{name}: deck exceeds the pool count of {available}&quot;)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="168"><td class="lf-ln lf-ln-old">168</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    };</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="169"><td class="lf-ln lf-ln-old">169</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    DeckIssue {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="170"><td class="lf-ln lf-ln-old">170</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        card_name: Some(name.to_owned()),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="171"><td class="lf-ln lf-ln-old">171</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        code: &quot;pool_count&quot;.into(),</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="172"><td class="lf-ln lf-ln-old">172</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        ..DeckIssue::format(message)</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="173"><td class="lf-ln lf-ln-old">173</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    }</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="174"><td class="lf-ln lf-ln-old">174</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="175"><td class="lf-ln lf-ln-old">175</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="176" data-line="53"><td class="lf-ln lf-ln-old">176</td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign"> </td><td>fn reject(issues: &amp;[DeckIssue]) -&gt; Result&lt;(), ContentError&gt; {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="177" data-line="54"><td class="lf-ln lf-ln-old">177</td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign"> </td><td>    if issues.is_empty() {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="178" data-line="55"><td class="lf-ln lf-ln-old">178</td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign"> </td><td>        Ok(())</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -229,85 +106,113 @@ impl CardPool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>    fn rules&lt;&#39;a&gt;(</td></tr>
-<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>        &amp;&#39;a self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;&#39;a [u32]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        pool_parameter: &amp;str,</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;DeckRules&lt;&#39;a&gt;, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>        let set = self.set.as_deref();</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>        if let Some(pool) = pool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>            self.check_pool(pool)?;</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Single pool-admission choke point: every method taking an optional pool runs check_pool before constructing DeckRules::Pool.</td></tr>
-<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>            Ok(DeckRules::Pool { pool, set })</td></tr>
-<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>        } else if let Some(set) = set {</td></tr>
-<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>            Ok(DeckRules::SetLimited(set))</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>        } else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>            Err(ContentError(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>                &quot;Limited() without cards requires {pool_parameter}; pass {pool_parameter} or construct Limited(cards)&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>            )))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="163"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    /// Construction issues of a finished main deck, independent of any cap.</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>    pub fn issues(</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>        deck: &amp;BTreeMap&lt;String, usize&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;CardPool&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>        self.deck_issues(&amp;Deck::new(deck.clone(), BTreeMap::new()), pool)</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>    /// Construction issues across the main deck and sideboard.</td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    pub fn deck_issues(</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>        deck: &amp;Deck,</td></tr>
-<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;CardPool&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>        Ok(self.rules(pool.map(CardPool::counts), &quot;pool&quot;)?.issues(deck))</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">deck_issues now shares Limited::rules with legal and available_at_cap.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="182"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="254" data-line="183"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="184"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign"> </td><td>    /// Whether a deck row passes the Limited rules, with no cap. Fails only</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>    /// for a malformed row, a missing pool on unscoped `Limited()`, or a pool</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    /// holding an unsupported or out-of-set card.</td></tr>
-<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    pub fn legal(&amp;self, deck: &amp;[u32], pool: Option&lt;&amp;[u32]&gt;) -&gt; Result&lt;bool, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        self.rules(pool, &quot;pools&quot;)?.legal(deck)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="189"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="190"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>    /// Copies that may still be added and whether stopping is legal. With a</td></tr>
-<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>    /// pool, non-basics offer their pool remainder up to the slots left.</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    /// Basics and legal set cards without a pool offer all slots left.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="271" data-line="194"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>    pub fn available(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="272" data-line="195"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>        deck: &amp;[u32],</td></tr>
-<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>        max_cards: Option&lt;usize&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;[u32]&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Available, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>        let cap = self.build_cap(max_cards)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>        self.available_at_cap(deck, cap, pool)</td></tr>
-<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    pub(crate) fn available_at_cap(</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="274" data-line="206"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        deck: &amp;[u32],</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="275" data-line="207"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        max_cards: usize,</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;[u32]&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="276" data-line="209"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign"> </td><td>    ) -&gt; Result&lt;Available, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        self.rules(pool, &quot;pools&quot;)?.available(deck, max_cards)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="307" data-line="211"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="308" data-line="212"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="309" data-line="213"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>    pub fn build(&amp;self, pool: CardPool, max_cards: usize) -&gt; Result&lt;LimitedBuild, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>        check_cap(max_cards, LIMITED_MIN_CARDS)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>        self.check_pool(pool.counts())?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="311" data-line="216"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>        Ok(LimitedBuild {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="312" data-line="217"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td>            pool,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="313" data-line="218"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign"> </td><td>            max_cards,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -316,21 +221,14 @@ impl Limited {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="316" data-line="221"><td class="lf-ln lf-ln-old">316</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>    }</td></tr>
+<div class="lf-codeblock" data-path="scripts/cards/refresh_printings.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scripts/cards/refresh_printings.py:16-59</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,84 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>CARDS = Path(__file__).resolve().parents[2] / &quot;managym/cards&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>TLA_BONUS_SHEET = CARDS / &quot;tests/fixtures/tle-bonus-sheet.jsonl&quot;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Production table generator reads from tests/fixtures/tle-bonus-sheet.jsonl — test fixture becomes build input for src/boosters.tsv.</td></tr>
+<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>def refresh(bulk: Path) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>    rows = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>        row[&quot;scryfall_id&quot;]: row[&quot;key&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>        for row in managym.content_pool(&quot;world&quot;)[&quot;definitions&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        if row[&quot;eligibility&quot;] == &quot;eligible&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    oracle_by_key: dict[str, str] = {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>    sets_by_oracle: dict[str, set[str]] = defaultdict(set)</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>    boosters_by_oracle: dict[str, set[str]] = defaultdict(set)</td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    # TLA Play Boosters carry the TLE Source Material sheet. TLE has no</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>    # standalone booster pool.</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    # https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    tla_bonus_ids = {</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>        json.loads(line)[&quot;tle_printing_id&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>        for line in TLA_BONUS_SHEET.read_text(encoding=&quot;utf-8&quot;).splitlines()</td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    with gzip.open(bulk, &quot;rt&quot;, encoding=&quot;utf-8&quot;) as source:</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>        for line in source:</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>            card = json.loads(line)</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>            oracle = card.get(&quot;oracle_id&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td>            if oracle is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="41"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign">+</td><td>                continue</td></tr>
+<tr class="lf-add lf-code-row" data-line="42"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign">+</td><td>            set_code = card[&quot;set&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="43"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign">+</td><td>            printing = card[&quot;id&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="44"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign">+</td><td>            sets_by_oracle[oracle].add(set_code)</td></tr>
+<tr class="lf-add lf-code-row" data-line="45"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign">+</td><td>            if (key := rows.get(printing)) is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>                oracle_by_key[key] = oracle</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>            if card[&quot;booster&quot;] and set_code != &quot;tle&quot;:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only excludes "tle"; "plst" (The List, 210 cards) passes booster=true and becomes a standalone booster set, while fra/sos/hob/msh/tmt all have booster=false in Scryfall and vanish silently.</td></tr>
+<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>                boosters_by_oracle[oracle].add(set_code)</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>            if printing in tla_bonus_ids:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only TLA's bonus sheet is mapped; sta, brr, wot, mul, fca stay unmapped while docs/deck-building.md says "cataloged bonus sheets".</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>                boosters_by_oracle[oracle].add(&quot;tla&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>                tla_bonus_ids.remove(printing)</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>    keys = {key for key in rows.values() if key is not None}</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>    if missing := sorted(keys - oracle_by_key.keys()):</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>        raise ValueError(f&quot;No Oracle ID in {bulk.name} for {&#39;, &#39;.join(missing)}&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>    if tla_bonus_ids:</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>        raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>            f&quot;Missing TLA bonus printings in {bulk.name}: {sorted(tla_bonus_ids)}&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>        )</td></tr>
 </tbody></table></div></div>
 
 <p>
-  The one remaining conceptual trade-off is what <code>Limited().cards</code> and
-  <code>Limited().unlimited</code> return when <code>Limited()</code> is constructed without
-  <code>cards</code>. Keeping non-optional bool arrays avoids <code>ndarray | None</code> typing
-  for callers that share one protocol across formats, at the cost of making unscoped
-  <code>Limited()</code> look like <code>Limited(all_world_cards)</code> through those two
-  properties. <code>format.pyi</code> and <code>docs/deck-building.md</code> now explain that
-  pool-based GPU masking uses <code>fmt.basics</code> rather than <code>fmt.unlimited</code>:
+  Because <code>managym/cards/tests/cards/scryfall.rs</code> only checks
+  <code>cards_in_booster("tla")</code> and <code>cards_in_booster("tle").is_none()</code>,
+  refreshing against a fresh Scryfall bulk file silently loses every post-<code>ecl</code>
+  2026 Premier set (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>,
+  <code>tmt</code>) and silently ships <code>plst</code> as a Limited booster pool:
+</p>
+
+<div class="lf-codeblock" data-path="managym/cards/tests/cards/scryfall.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/tests/cards/scryfall.rs:101-120</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -57,6 +57,68 @@ fn every_card_key_names_its_set_and_is_unique() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>#[test]</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    let tla = cards_printed_in(&quot;tla&quot;).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    let tle = cards_printed_in(&quot;tle&quot;).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    let mut expected = tla.clone();</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    assert_eq!(tla.len(), 286);</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>    for line in include_str!(&quot;../fixtures/tle-bonus-sheet.jsonl&quot;).lines() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>        let row: serde_json::Value = serde_json::from_str(line).unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>        let name = row[&quot;card_name&quot;].as_str().unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>        let card = catalog()</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>            .find(|card| card.printed.name == name)</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>            .unwrap();</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>        assert!(tle.contains(card.key), &quot;{name} has no TLE printing&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>        assert!(expected.insert(card.key), &quot;{name} is already in the pool&quot;);</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>    assert_eq!(expected.len(), 347);</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>    assert_eq!(cards_in_booster(&quot;tla&quot;).unwrap(), &amp;expected);</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Only verifies TLA and TLE; never guards against non-standalone pseudo-sets like plst or missing expansion sets like fra/sos.</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>    assert!(cards_in_booster(&quot;tle&quot;).is_none());</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>}</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <h4>As built (<code>624f19768</code>)</h4>
+    <pre><code># scripts/cards/refresh_printings.py
+TLA_BONUS_SHEET = CARDS / "tests/fixtures/tle-bonus-sheet.jsonl"
+...
+if card["booster"] and set_code != "tle":
+    boosters_by_oracle[oracle].add(set_code)
+if printing in tla_bonus_ids:
+    boosters_by_oracle[oracle].add("tla")
+
+# Result in managym/cards/src/boosters.tsv:
+# - plst (The List) -&gt; 210 cards (bogus standalone set)
+# - fra, sos, hob, msh, tmt -&gt; absent ("unknown booster set")
+# - sta, brr, wot, mul, fca -&gt; unmapped bonus sheets
+# - docs/deck-building.md claims "cataloged bonus sheets"</code></pre>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <h4>Recommended (<code>1a</code>): explicit booster rules &amp; honest invariants</h4>
+    <pre><code># 1. Own booster-environment metadata outside tests/fixtures/
+#    (e.g. managym/cards/src/ or scripts/cards/ manifest shared
+#    with tests, not vice versa).
+# 2. Exclude non-standalone bonus-slot sets (plst, tle, and
+#    Scryfall non-booster set_types such as memorabilia/promo).
+# 3. Handle sets with unpopulated Scryfall booster flags
+#    (post-ecl 2026 sets: fra, sos, hob, msh, tmt) explicitly
+#    — either via verified collector/promo rules or by scoping
+#    boosters.tsv to curated/verified booster environments and
+#    documenting that scope + bonus-sheet table honestly.
+# 4. Offline test in scryfall.rs asserts non-standalone sets
+#    (tle, plst) are absent and every paired bonus sheet matches.</code></pre>
+  
+  </div>
+</div>
+
+
+<p>
+  <strong>Counterexample check:</strong>
+  (1) If a caller builds a <em>Reality Fracture</em> (<code>fra</code>) Limited model using
+  the 105 supported <code>fra</code> cards already authored in the engine,
+  <code>Limited.of_boosters(["fra"])</code> fails with
+  <code>ValueError: unknown booster set "fra"</code>, indistinguishable from a typo.
+  (2) If we naively fell back from <code>booster: false</code> to "all cards printed in
+  <code>set</code>" for unpopulated sets, that would wrongly include Foundations Starter
+  Collection / Collector-only promos in any set where Scryfall hasn't backfilled
+  <code>booster</code> yet — which is why unpopulated sets need either verified non-promo
+  filtering against Scryfall's bulk fields (<code>set_type</code>, <code>promo</code>,
+  collector-number / frame rules) or explicit scoping with honest docs and error wording.
+  (3) Leaving <code>plst</code> in <code>boosters.tsv</code> lets
+  <code>Limited.of_boosters(["plst"])</code> silently construct a 210-card "The List
+  Limited" format that does not exist in Magic.
+</p>
+
+<p>
+  <strong>Retained trade-off from earlier review (Question 2):</strong> Unscoped
+  <code>Limited()</code> still returns all 1,127 world-eligible cards from
+  <code>.cards</code> and <code>.unlimited</code> while refusing pool-less calls to
+  <code>available</code>/<code>legal</code>/<code>issues</code>. Because changing
+  <code>np.ndarray</code> to <code>np.ndarray | None</code> breaks callers on
+  <code>0.2.x</code>, keep this explicit for ship-review confirmation:
 </p>
 
 <div class="lf-codeblock" data-path="managym/format.pyi"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/format.pyi:13-34</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
@@ -1127,13 +1167,13 @@ Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a 
 <tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>    Pass ``cards`` for set-level Limited (no pool required). Unscoped</td></tr>
 <tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>    ``Limited()`` requires ``pools=`` for ``available`` and ``legal``, and</td></tr>
 <tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>    ``pool=`` for ``issues``. Its ``cards`` and ``unlimited`` contain all</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Documents the current 1a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Current 2a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</td></tr>
 <tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>    world-eligible cards. For GPU masks over a pool, use ``basics`` as the</td></tr>
 <tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>    exemption from pool counts.&quot;&quot;&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>    def __init__(self, cards: Sequence[str] | None = None) -&gt; None: ...</td></tr>
 <tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>    @staticmethod</td></tr>
-<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>    def of_sets(sets: Sequence[str]) -&gt; Limited:</td></tr>
-<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Set-level Limited over the supported printings in these set codes.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>    def of_boosters(sets: Sequence[str]) -&gt; Limited:</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Set-level Limited over the supported cards in these booster pools.&quot;&quot;&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    @property</td></tr>
 <tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    def cards(self) -&gt; np.ndarray:</td></tr>
 <tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Legal cards, bool ``[cards]``.&quot;&quot;&quot;</td></tr>
@@ -1164,77 +1204,26 @@ Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a 
 <tr class="lf-ctx lf-code-row" data-old-line="31" data-line="61"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
 
-<div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-    <h4>Option 1a (as built, recommended for <code>0.2.x</code> typing)</h4>
-    <pre><code># managym/format.pyi
-class Limited:
-    @property
-    def cards(self) -&gt; np.ndarray: ...      # all world-eligible on Limited()
-    @property
-    def unlimited(self) -&gt; np.ndarray: ...  # all world-eligible on Limited()
-    @property
-    def basics(self) -&gt; np.ndarray: ...     # pool exemption mask
-
-# Caller shares non-optional ndarray typing across formats;
-# pool-based GPU masking uses fmt.basics (documented in guide + stub).</code></pre>
-  
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-    <h4>Option 1b (alternative: explicit <code>None</code> for unscoped <code>Limited()</code>)</h4>
-    <pre><code># managym/format.pyi
-class Limited:
-    @property
-    def cards(self) -&gt; np.ndarray | None: ...      # None on Limited()
-    @property
-    def unlimited(self) -&gt; np.ndarray | None: ...  # None on Limited()
-    @property
-    def basics(self) -&gt; np.ndarray: ...            # always bool [cards]
-
-# fmt.cards is None makes pool-only Limited() impossible to confuse
-# with set-scoped Limited(all_world_cards), at the cost of optional types.</code></pre>
-  
-  </div>
-</div>
-
-
-<p>
-  <strong>Counterexample check on 1a vs. 1b:</strong> If a GPU deck-builder writes the
-  pool-free mask formula <code>np.where(fmt.unlimited, slots, ...)</code> and accidentally passes
-  unscoped <code>Limited()</code> instead of a set-scoped <code>Limited(cards)</code>, 1a
-  silently offers all 1,127 world cards on GPU until validated against <code>limited.available</code>
-  (which raises <code>ValueError: Limited() without cards requires pools</code>), whereas 1b fails
-  immediately with a <code>TypeError</code> on <code>None</code>. Conversely, 1a keeps
-  <code>Limited</code> and <code>Constructed</code> strictly uniform in their property types for
-  callers that inspect <code>fmt.cards</code> without narrowing <code>None</code>. Because changing
-  <code>ndarray</code> to <code>ndarray | None</code> breaks callers on the <code>0.2.x</code>
-  patch line, confirm 1a vs. 1b before shipping.
-</p>
-
 <h2>Findings</h2>
-
-<p>
-  No <strong>Fix here</strong> findings remain at <code>1a93c99bc</code>. All three findings from
-  <code>46c4ea18a</code> are resolved in <code>6ab430470</code>.
-</p>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers</span>
-    <span class="lf-decision-rec">Recommended: File Task</span>
+    <span class="lf-decision-title">Tighten booster-pool generation and metadata ownership in refresh_printings.py / boosters.tsv</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope: separate outcome (already filed as <code>MTG-518</code>).</strong> No action
-    needed here; recorded for completeness so the boundary between engine format rules and training
-    belief consumers stays explicit.
+    <strong>Scope: this Task.</strong> Pass 7 introduced <code>Limited.of_boosters</code>
+    and <code>boosters.tsv</code>, so the booster-pool index should match what the API and
+    docs promise before shipping:
   </p>
+  <ul>
+    <li>Exclude non-standalone bonus-slot sets like <code>plst</code> (<em>The List</em>, 210 cards) from <code>boosters.tsv</code> and guard them in <code>managym/cards/tests/cards/scryfall.rs</code> alongside <code>tle</code>.</li>
+    <li>Resolve how <code>boosters.tsv</code> treats post-<code>ecl</code> 2026 Premier sets whose Scryfall <code>booster</code> flag is unpopulated (<code>fra</code> 105 cards, <code>sos</code> 38, <code>hob</code> 21, <code>msh</code> 11, <code>tmt</code> 8) and other bonus sheets (<code>sta</code>, <code>brr</code>, <code>wot</code>, <code>mul</code>, <code>fca</code>) — see Question 1.</li>
+    <li>Move the authoritative bonus-sheet list out of <code>managym/cards/tests/fixtures/</code> (or share one non-test data location) so production code generation does not depend on a test fixture, and make <code>docs/deck-building.md</code> state accurately which sets and bonus sheets <code>Limited.of_boosters</code> covers.</li>
+  </ul>
 </div>
-  <div data-choice="f1" data-label="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers">
+  <div data-choice="f1" data-label="Tighten booster-pool generation and metadata ownership in refresh_printings.py / boosters.tsv">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1242,37 +1231,71 @@ class Limited:
 </div>
 
 
-<h2>Questions for ship-review</h2>
-
-<div data-choice="q1" data-label="1. Unscoped Limited().cards / Limited().unlimited">
-  <h4>1. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
   <p>
-    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changing the property return
-    type later would break callers). Currently implemented as <strong>1a</strong> with doc notes in
-    <code>managym/format.pyi</code> and <code>docs/deck-building.md</code>.
+    <strong>Scope: separate outcome (already filed as <code>MTG-518</code>).</strong>
+    <code>origin/main</code> (<code>a1d4667d9</code>) now exposes
+    <code>Env.known_decklist</code> / <code>Env.hypothesize_decklist</code>; wiring
+    <code>Limited.of_boosters</code> and <code>Constructed.of_sets</code> into
+    <code>manabot.belief</code> remains cleanly scoped to <code>MTG-518</code>.
   </p>
-  <button data-value="1a"><strong>1a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
-  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> cannot be confused with <code>Limited(all_world_cards)</code>.</button>
+</div>
+  <div data-choice="f2" data-label="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
 </div>
 
-<div data-choice="q2" data-label="2. Case sensitivity of set codes">
-  <h4>2. Should set codes in <code>cards_printed_in</code> (<code>set_cards</code>, <code>Limited.of_sets</code>, <code>Constructed.of_sets</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. Booster-pool coverage for unpopulated Scryfall sets and bonus sheets">
+  <h4>1. How should <code>scripts/cards/refresh_printings.py</code> and <code>boosters.tsv</code> handle Scryfall's unpopulated <code>booster</code> flag on post-<code>ecl</code> 2026 sets (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>), non-standalone <code>plst</code>, and non-TLA bonus sheets?</h4>
   <p>
-    17Lands exports uppercase <code>"TLA"</code> while Scryfall and <code>managym-cards</code> use
-    lowercase <code>"tla"</code>. Strictly lowercase fails fast in <code>of_sets</code>
-    (<code>ValueError: unknown set "TLA"</code>) while <code>set_cards(["TLA"])</code> returns
-    <code>[]</code>. Normalizing case is additive and patch-safe later.
+    Patch-safe to add sets or bonus sheets later; dropping <code>plst</code> now prevents
+    shipping a bogus standalone booster set on <code>0.2.x</code>.
   </p>
-  <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
-  <button data-value="2b"><strong>2b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> now so <code>"TLA"</code> works in both <code>set_cards</code> and <code>of_sets</code>.</button>
+  <button data-value="1a"><strong>1a (Recommended):</strong> Exclude non-standalone sets (<code>plst</code>, <code>tle</code>), pair catalog bonus sheets cleanly from a non-test manifest, and populate post-<code>ecl</code> 2026 expansion booster pools using verified Scryfall fields (or explicit per-set rules) so <code>Limited.of_boosters(["fra"])</code> and <code>["sos"]</code> work now.</button>
+  <button data-value="1b"><strong>1b:</strong> Exclude <code>plst</code> and move the TLA bonus-sheet manifest out of <code>tests/fixtures/</code>, keep Scryfall's <code>booster: true</code> filter for now, and document plainly in <code>docs/deck-building.md</code> that post-<code>ecl</code> 2026 sets and non-TLA bonus sheets are not yet indexed in <code>of_boosters</code> (use <code>Limited(cards)</code> until indexed).</button>
 </div>
 
-<div data-question="q3" data-label="3. Other notes">
-  <h4>3. Any other constraints or adjustments before shipping?</h4>
+<div data-choice="q2" data-label="2. Unscoped Limited().cards / Limited().unlimited">
+  <h4>2. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
+  <p>
+    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changing the property
+    return type later breaks callers). Currently implemented as <strong>2a</strong> with doc
+    notes in <code>managym/format.pyi</code> and <code>docs/deck-building.md</code>.
+  </p>
+  <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
+  <button data-value="2b"><strong>2b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> fails fast if passed to a pool-free GPU mask.</button>
+</div>
+
+<div data-choice="q3" data-label="3. Case sensitivity of set codes">
+  <h4>3. Should set codes in <code>cards_printed_in</code> and <code>cards_in_booster</code> (<code>set_cards</code>, <code>Constructed.of_sets</code>, <code>Limited.of_boosters</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
+  <p>
+    17Lands exports uppercase <code>"TLA"</code> while Scryfall and
+    <code>managym-cards</code> use lowercase <code>"tla"</code>. Strictly lowercase raises
+    <code>ValueError</code> in <code>of_sets</code> / <code>of_boosters</code> while
+    <code>set_cards(["TLA"])</code> returns <code>[]</code> (preserving <code>0.2.x</code>
+    compatibility on <code>set_cards</code>). Normalizing case is additive and patch-safe
+    later.
+  </p>
+  <button data-value="3a"><strong>3a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
+  <button data-value="3b"><strong>3b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> and <code>cards_in_booster</code> now so <code>"TLA"</code> works across <code>set_cards</code>, <code>of_sets</code>, and <code>of_boosters</code>.</button>
+</div>
+
+<div data-question="q4" data-label="4. Other notes">
+  <h4>4. Any other constraints or adjustments before shipping?</h4>
   <textarea placeholder="Optional notes..."></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"46c2abf3910a15b36007d822a0b9c033609ba736","head":"1a93c99bc","path":"scratch/concept-review.html","build_id":"9b827f70c5cc9e80","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"c93ad82a907fcbc1ccdfd62afdd14a6d3747c29c","head":"bed3ba057","path":"scratch/concept-review.html","build_id":"908b40100eb1998f","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
