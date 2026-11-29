@@ -325,6 +325,7 @@ def size_evaluations(
                     }
                 ),
                 "checkpoints": checkpoints,
+                "max_hours": 3,
             }
         )
 
