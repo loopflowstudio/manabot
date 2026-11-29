@@ -30,3 +30,7 @@
 - In the sync with MTG-514, all throughput runners use the same automatic
   precision rule. The managed probe passes the resolved value to both the
   loader and the deal. Local probe match keys remain shared across precisions.
+- Headless ship review advanced with the alignment check in recipe builders.
+  Direct experiment declarations can call the documented validator when they
+  choose a new architecture. Moving the check into `SelfPlay` would reject
+  frozen 20-wide recipes. MTG-516 already holds whole-forward compilation.

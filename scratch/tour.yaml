@@ -1,4 +1,4 @@
-at: 3d8a45f24a1cd5e0c79fb0be88bafecd269ca99b
+at: 328803980d6840ce995a18d47cdc1d7eace2ca3a
 first:
   - path: docs/evaluation.md
     why: Throughput defaults and managed tournament declarations
@@ -11,7 +11,7 @@ first:
   - path: manabot/eval/agent_loader.py
     why: Device selection and precision checks
   - path: experiments/eval_throughput.py
-    why: Applies recommendations to the actual checkpoint
+    why: Resolves precision for both vector and managed probes
   - path: manabot/recipes/builders.py
     why: Validates head widths when declaring training recipes
   - path: manabot/recipes/baseline.py
@@ -22,6 +22,8 @@ first:
     why: Default precision for unconfigured MLX policies
   - path: manabot/backends/mlx/policy.py
     why: Eager attention and fixed-weight catalog caching
+  - path: manabot/backends/mlx.md
+    why: MLX compute precision and cache lifecycle
   - path: tests/eval/test_etude_agents.py
     why: Device precedence, precision recommendations and loader errors
   - path: tests/training/test_recipe_etude.py
