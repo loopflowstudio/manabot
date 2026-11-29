@@ -31,6 +31,13 @@ Concept review at `6432bb9cf2` (2026-11-28): no concept mismatches remain;
 all three earlier findings resolved in `9a0ff4262`; origin/main has not moved
 in this area and the public API matches `tests/public_api.json`.
 
+After syncing MTG-514 in `012c00e05`, 238 targeted tests, the public API
+check, and Ruff lint and format checks passed. The one-deal smokes replayed
+all four games per run. The default vector runner used MLX float32 at w152.
+The managed runner used MLX bf16 at w160 with `--device mlx` overriding
+`MANABOT_EVAL_DEVICE=cpu`. Both used 64 slots. Receipts are under
+`.runs/eval-throughput/mtg513/publish.2f1Go1/`.
+
 ## Deferred findings
 
 All three earlier deferred findings were dropped in ship review (2026-11-28):
