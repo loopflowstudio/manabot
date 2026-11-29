@@ -1,0 +1,13 @@
+at: a6050c2020e7b27f87eda3d86eb930ca3469ee68
+first:
+  - path: manabot/README.md
+    why: Closed search examples and the evidence contract.
+  - path: manabot/belief/deck_belief.py
+    why: Viewer evidence, format masks, and uniform deck completion.
+  - path: manabot/sim/search/deck_worlds.py
+    why: Seeded branch materialization and weighted action scores.
+  - path: tests/sim/test_closed_deck_search.py
+    why: Closed TLA search, hidden Foretell, and equal viewer evidence.
+  - path: tests/belief/test_deck_belief.py
+    why: Format legality and ordered completion density.
+hide: []
