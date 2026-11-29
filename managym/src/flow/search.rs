@@ -180,63 +180,57 @@ impl Game {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let opponent = PlayerId((perspective.0 + 1) % 2);
         assert!(self.may_sample(perspective));
-        // Searching an opponent's library (with or without their hand) fixes
-        // their exact membership for the searcher until the instruction
-        // finishes.
-        let searching_opponent = self.inspects_library(perspective, opponent);
-        if !searching_opponent {
-            if self.shares_information(perspective, opponent) {
-                self.shuffle_known_library(opponent, perspective, commitments, &mut rng);
+        if self.shares_information(perspective, opponent) {
+            self.shuffle_known_library(opponent, perspective, commitments, &mut rng);
+        } else {
+            let (mut known, mut residual) = self.hidden_hand_partition(opponent, commitments);
+            let mut reserved = self
+                .reserve_library_facts(opponent, perspective, &mut residual, commitments)
+                .expect("known hand and library have distinct witnesses");
+            if self
+                .hidden_manifests(opponent, perspective)
+                .next()
+                .is_some()
+            {
+                // A previous private deal can assign different printings to
+                // the same slots. Equal pools must start the shuffle alike.
+                residual.sort_unstable_by_key(|object| {
+                    (self.state[*object].retained_base().0, object.slot())
+                });
             } else {
-                let (mut known, mut residual) = self.hidden_hand_partition(opponent, commitments);
-                let mut reserved = self
-                    .reserve_library_facts(opponent, perspective, &mut residual, commitments)
-                    .expect("known hand and library have distinct witnesses");
-                if self
-                    .hidden_manifests(opponent, perspective)
-                    .next()
-                    .is_some()
-                {
-                    // A previous private deal can assign different printings to
-                    // the same slots. Equal pools must start the shuffle alike.
-                    residual.sort_unstable_by_key(|object| {
-                        (self.state[*object].retained_base().0, object.slot())
-                    });
-                } else {
-                    residual.sort_unstable_by_key(|object| object.slot());
-                }
-                residual.shuffle(&mut rng);
-                let manifests = self
-                    .draw_manifests(opponent, perspective, &mut residual, &mut rng)
-                    .expect("hidden slots draw from their own pool");
-                self.fill_manifest_slots(
-                    opponent,
-                    perspective,
-                    manifests,
-                    &mut residual,
-                    &mut known,
-                    &mut reserved,
-                );
-                assert!(
-                    self.refill_hidden_exile_slots(opponent, perspective, &mut residual),
-                    "face-down cards are in their own pool"
-                );
-                let unknown_slots = self.state.zones.size(ZoneType::Hand, opponent) - known.len();
-                let mut library = residual.split_off(unknown_slots);
-                let pending: Vec<_> = commitments
-                    .pinned_library_objects(self, opponent)
-                    .into_iter()
-                    .filter(|object| !reserved.iter().any(|(_, fixed)| fixed == object))
-                    .collect();
-                if !pending.is_empty() {
-                    library.extend(pending);
-                    library.shuffle(&mut rng);
-                }
-                known.extend(residual);
-                let library = Self::place_library_facts(library, reserved)
-                    .expect("valid known library positions");
-                self.state.reassign_hidden(opponent, known, library);
+                residual.sort_unstable_by_key(|object| object.slot());
             }
+            residual.shuffle(&mut rng);
+            let manifests = self
+                .draw_manifests(opponent, perspective, &mut residual, &mut rng)
+                .expect("hidden slots draw from their own pool");
+            self.fill_manifest_slots(
+                opponent,
+                perspective,
+                manifests,
+                &mut residual,
+                &mut known,
+                &mut reserved,
+            );
+            assert!(
+                self.refill_hidden_exile_slots(opponent, perspective, &mut residual),
+                "face-down cards are in their own pool"
+            );
+            let unknown_slots = self.state.zones.size(ZoneType::Hand, opponent) - known.len();
+            let mut library = residual.split_off(unknown_slots);
+            let pending: Vec<_> = commitments
+                .pinned_library_objects(self, opponent)
+                .into_iter()
+                .filter(|object| !reserved.iter().any(|(_, fixed)| fixed == object))
+                .collect();
+            if !pending.is_empty() {
+                library.extend(pending);
+                library.shuffle(&mut rng);
+            }
+            known.extend(residual);
+            let library = Self::place_library_facts(library, reserved)
+                .expect("valid known library positions");
+            self.state.reassign_hidden(opponent, known, library);
         }
         self.shuffle_known_library(perspective, perspective, commitments, &mut rng);
     }
@@ -355,6 +349,11 @@ impl Game {
             .collect();
         pool.extend(self.hidden_manifests(player, commitments.viewer));
         pool.extend(self.hidden_face_down_exile(player, commitments.viewer));
+        if self.inspects_opponent_zone(commitments.viewer, player, ZoneType::Hand) {
+            let hand = self.state.zones.zone_objects(ZoneType::Hand, player);
+            pool.retain(|object| !hand.contains(*object));
+            return (hand.to_vec(), pool);
+        }
         pool.sort_unstable_by_key(|object| object.slot());
         let mut counts = self.state.players[player.0].known_hand.clone();
         let mut known = Vec::new();
@@ -415,7 +414,10 @@ impl Game {
         let inspections: Vec<_> = suspended
             .decisions()
             .filter_map(Decision::library_inspection)
-            .filter(|(owner, _)| !self.shares_information(viewer, *owner))
+            .filter(|(owner, _)| {
+                !self.shares_information(viewer, *owner)
+                    && !self.inspects_opponent_zone(viewer, *owner, ZoneType::Library)
+            })
             .map(|(owner, objects)| (owner, objects.to_vec()))
             .collect();
         for (owner, objects) in inspections {

@@ -139,6 +139,40 @@ impl Game {
         pool: &mut Vec<ObjectId>,
         commitments: &HiddenCommitments,
     ) -> Option<Vec<(usize, ObjectId)>> {
+        if self.inspects_opponent_zone(viewer, owner, ZoneType::Library) {
+            let reserved: Vec<_> = self.library_from_top(owner).enumerate().collect();
+            pool.retain(|object| !self.state.zones.contains(*object, ZoneType::Library, owner));
+            return Some(reserved);
+        }
+        let mut reserved = Vec::new();
+        for (position, definition) in self.library_deal_facts(owner, viewer) {
+            let original = self.library_from_top(owner).nth(position)?;
+            if self.keeps_library_witness(owner, viewer, position, original, commitments) {
+                if let Some(index) = pool.iter().position(|object| *object == original) {
+                    pool.remove(index);
+                }
+                reserved.push((position, original));
+                continue;
+            }
+            let index = pool
+                .iter()
+                .enumerate()
+                .filter(|(_, object)| {
+                    self.state[**object].retained_base().0 == definition
+                        && !commitments.pins(**object)
+                })
+                .min_by_key(|(_, object)| object.slot())
+                .map(|(index, _)| index)?;
+            reserved.push((position, pool.remove(index)));
+        }
+        Some(reserved)
+    }
+
+    pub(super) fn library_deal_facts(
+        &self,
+        owner: PlayerId,
+        viewer: PlayerId,
+    ) -> BTreeMap<usize, CardDefId> {
         let mut facts = self.library_facts(owner, viewer);
         if self.shares_information(viewer, owner) {
             if let Some(suspended) = &self.state.suspended_decision {
@@ -165,37 +199,22 @@ impl Game {
                 }
             }
         }
-        if facts.is_empty() {
-            return Some(Vec::new());
-        }
-        let mut reserved = Vec::new();
-        for (position, definition) in facts {
-            let original = self.library_from_top(owner).nth(position)?;
-            // Shared inspections already pin their exact objects through
-            // HiddenCommitments; ordinary facts reserve definition witnesses.
-            if commitments.pins(original)
-                || position == 0
-                    && self.shares_information(viewer, owner)
-                    && self.looks_at_library_top(owner)
-            {
-                if let Some(index) = pool.iter().position(|object| *object == original) {
-                    pool.remove(index);
-                }
-                reserved.push((position, original));
-                continue;
-            }
-            let index = pool
-                .iter()
-                .enumerate()
-                .filter(|(_, object)| {
-                    self.state[**object].retained_base().0 == definition
-                        && !commitments.pins(**object)
-                })
-                .min_by_key(|(_, object)| object.slot())
-                .map(|(index, _)| index)?;
-            reserved.push((position, pool.remove(index)));
-        }
-        Some(reserved)
+        facts
+    }
+
+    /// Ordinary positional facts pin a printing; inspections can pin its object.
+    pub(super) fn keeps_library_witness(
+        &self,
+        owner: PlayerId,
+        viewer: PlayerId,
+        position: usize,
+        original: ObjectId,
+        commitments: &HiddenCommitments,
+    ) -> bool {
+        commitments.pins(original)
+            || position == 0
+                && self.shares_information(viewer, owner)
+                && self.looks_at_library_top(owner)
     }
 
     /// Fill the remaining slots without changing the order of the random

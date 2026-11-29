@@ -2224,6 +2224,15 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
     for player in [PlayerId(0), PlayerId(1)] {
         let opponent = PlayerId(1 - player.0);
         let (mut game, _, _) = fixture(player);
+        let manifests = ["Gray Ogre", "Lightning Bolt"].map(|name| {
+            let object = game
+                .state
+                .zone_cards(ZoneType::Library, opponent)
+                .map(|card| game.state.object_of(card))
+                .find(|&object| game.state[object].name == name)
+                .unwrap();
+            game.manifest(object, opponent)
+        });
         let hand = game
             .state
             .zones
@@ -2261,7 +2270,11 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
                 .count(),
             library.len()
         );
-        game.determinize(player, 242).unwrap();
+        let first_printing = game.state[manifests[0]].retained_base().0;
+        assert!((242..258).any(|seed| {
+            game.determinize(player, seed).unwrap();
+            game.state[manifests[0]].retained_base().0 != first_printing
+        }));
         assert_eq!(
             game.state
                 .zones
@@ -2292,6 +2305,407 @@ fn retained_search_permission_preserves_decision_membership_until_caller_finishe
             .iter()
             .all(|object| object.zone != ZoneType::Hand && object.zone != ZoneType::Library));
     }
+}
+
+#[test]
+fn hypothesize_decklist_library_only_search_redraws_unseen_hand_and_manifest() {
+    use crate::{
+        flow::decision::{EffectFrame, ResolutionTarget},
+        possible_worlds::{HiddenHandConstraints, MaterializeMode, PossibleWorldSpace},
+        state::{
+            deck::Deck,
+            player::{DecklistDisclosure, GameSetup},
+        },
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let main = BTreeMap::from([("Gray Ogre".into(), 1), ("Mountain".into(), 19)]);
+    for disclosure in [DecklistDisclosure::Open, DecklistDisclosure::Closed] {
+        let mut setup = GameSetup::from(vec![
+            PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 20)])),
+            PlayerConfig::new("owner", main.clone()),
+        ]);
+        setup.decklists = disclosure.into();
+        let mut source = Game::new(setup, 44, false);
+        source.keep_opening_hands();
+        let ogre = fixture_card(&source, owner, "Gray Ogre");
+        source.state.place_object(ogre, owner, ZoneType::Library);
+        let manifested = source.manifest(ogre, owner);
+        let mountain = source.state.zones.zone_objects(ZoneType::Library, owner)[0];
+        source.reveal_object_to_hand(mountain, owner, Default::default());
+        let mut search = EffectFrame::new(
+            viewer,
+            vec![Effect::SelectCards {
+                from: ObjectSelector::TargetPlayersZone {
+                    spec: Box::new(TargetSpec::Opponent),
+                    zone: ZoneType::Library,
+                },
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                min: 0,
+                max: 1.into(),
+                effects: vec![Effect::exile(ObjectSelector::Selected)],
+                if_declined: vec![],
+            }],
+        );
+        search.targets.push(ResolutionTarget {
+            target: Target::Player(owner),
+            requirement: 0,
+            legal: true,
+            share: 0,
+            division: 0,
+        });
+        source.run_frame(search);
+        source.publish_action_space(source.suspended_decision_action_space().unwrap());
+        let before = source.semantic_decision_frame().unwrap();
+        let library = source
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec();
+        let mut branch = if disclosure == DecklistDisclosure::Closed {
+            let known = source.known_decklist(viewer).unwrap();
+            assert!(source.determinize(viewer, 4).is_err());
+            let mut hypothesis = main.clone();
+            hypothesis.remove("Gray Ogre");
+            hypothesis.insert("Hill Giant".into(), 1);
+            source
+                .hypothesize_decklist(&known, &Deck::new(hypothesis, BTreeMap::new()), 12)
+                .unwrap()
+        } else {
+            source.clone()
+        };
+        let hidden_name = if disclosure == DecklistDisclosure::Closed {
+            "Hill Giant"
+        } else {
+            "Gray Ogre"
+        };
+        let constraints = HiddenHandConstraints::for_viewer(&branch, viewer);
+        assert_eq!(
+            constraints.known_hand,
+            BTreeMap::from([("Mountain".into(), 1)])
+        );
+        assert_eq!(constraints.pool[hidden_name], 1);
+        assert_eq!(
+            constraints.pool.values().sum::<u32>(),
+            constraints.hand_size + 1
+        );
+        let space = PossibleWorldSpace::for_viewer(&branch, viewer);
+        let world = space
+            .worlds()
+            .iter()
+            .position(|world| world.hand.contains_key(hidden_name))
+            .unwrap();
+        let exact = space
+            .materialize_index(&branch, world, 91, MaterializeMode::PreserveViewerRoot)
+            .unwrap();
+        let hand_has_hidden_name = |game: &Game| {
+            game.state
+                .zones
+                .zone_objects(ZoneType::Hand, owner)
+                .iter()
+                .any(|object| game.state[*object].name == hidden_name)
+        };
+        assert!(hand_has_hidden_name(&exact));
+        assert!((0..16).any(|seed| {
+            branch.determinize(viewer, seed).unwrap();
+            hand_has_hidden_name(&branch)
+        }));
+        for sampled in [branch, exact] {
+            assert_eq!(
+                sampled
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Library, owner)
+                    .to_vec(),
+                library
+            );
+            assert_eq!(sampled.state[manifested].retained_base().1.name, "Mountain");
+            assert_eq!(
+                sampled.semantic_decision_frame().unwrap().fingerprint,
+                before.fingerprint
+            );
+            assert!(sampled.hand_knowledge_holds(owner));
+        }
+    }
+}
+
+#[test]
+fn hypothesize_decklist_private_look_can_decline_after_eligible_card_disappears() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{
+            deck::Deck,
+            player::{DecklistDisclosure, GameSetup},
+        },
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 20)])),
+        PlayerConfig::new("owner", BTreeMap::from([("Gray Ogre".into(), 20)])),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut source = Game::new(setup, 7, false);
+    source.keep_opening_hands();
+    source.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::LookAndSelect {
+            max_mana_value: None,
+            look: 3.into(),
+            min_select: 1,
+            max_select: 1,
+            predicate: CardPredicate::creature(),
+            reveal: false,
+            to_battlefield: false,
+            random_order: true,
+        }],
+    ));
+    source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    assert!(source
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { .. })));
+    let known = source.known_decklist(viewer).unwrap();
+    let deck = Deck::new(BTreeMap::from([("Mountain".into(), 20)]), BTreeMap::new());
+    let mut branch = source.hypothesize_decklist(&known, &deck, 72).unwrap();
+    assert_eq!(
+        branch.action_space().unwrap().actions,
+        [Action::Decline { player: owner }]
+    );
+    checked_command(&mut branch, Action::Decline { player: owner });
+}
+
+#[test]
+fn hypothesize_decklist_discard_replacements_accept_new_printings_with_the_same_options() {
+    use crate::{
+        flow::{
+            decision::{Decision, EffectFrame},
+            proposed_event::{DiscardCause, EventBinding},
+        },
+        state::{
+            card::{GraveyardMover, Redirect, ReplacementEffect},
+            deck::Deck,
+            player::{DecklistDisclosure, GameSetup},
+        },
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", BTreeMap::from([("Gray Ogre".into(), 20)])),
+        PlayerConfig::new(
+            "owner",
+            BTreeMap::from([("Gray Ogre".into(), 19), ("Mountain".into(), 1)]),
+        ),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut source = Game::new(setup, 7, false);
+    source.keep_opening_hands();
+    for to in [
+        Redirect::Exile,
+        Redirect::OwnerLibraryShuffled { reveal: false },
+    ] {
+        let permanent = source
+            .scenario_force_battlefield(viewer, "Gray Ogre", true)
+            .unwrap();
+        let object = source.permanent_object(permanent).unwrap();
+        source.state[object]
+            .replacement_effects
+            .push(ReplacementEffect::GraveyardInstead {
+                what: GraveyardMover::Matching(CardPredicate::creature()),
+                to,
+            });
+        if to == Redirect::Exile {
+            source.state[object]
+                .replacement_effects
+                .push(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::Matching(CardPredicate {
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    }),
+                    to,
+                });
+        }
+    }
+    let land = fixture_card(&source, owner, "Mountain");
+    let creature = fixture_card(&source, owner, "Gray Ogre");
+    for object in [land, creature] {
+        source.state.place_object(object, owner, ZoneType::Hand);
+    }
+    let mut frame = EffectFrame::new(owner, vec![]);
+    frame.batch =
+        Some(source.discard_batch(EventBinding::None, DiscardCause::Cleanup, [land, creature]));
+    source.run_frame(frame);
+    assert!(
+        matches!(&source.state.suspended_decision.as_ref().unwrap().decision, Decision::OrderReplacement { candidates, .. } if candidates.len() == 2)
+    );
+    source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    let known = source.known_decklist(viewer).unwrap();
+    assert!(known.known_main.is_empty());
+    let deck = |name: &str| Deck::new(BTreeMap::from([(name.into(), 20)]), BTreeMap::new());
+    let feasible = Deck::new(
+        BTreeMap::from([("Plains".into(), 4), ("Hill Giant".into(), 16)]),
+        BTreeMap::new(),
+    );
+    let mut branch = source.hypothesize_decklist(&known, &feasible, 11).unwrap();
+    let before = branch.state.zones.size(ZoneType::Hand, owner);
+    checked_command(
+        &mut branch,
+        Action::ChooseMode {
+            player: owner,
+            mode: 0,
+        },
+    );
+    assert_eq!(branch.state.zones.size(ZoneType::Hand, owner), before - 2);
+    assert!(branch
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, owner)
+        .iter()
+        .any(|&object| branch.state[object].name == "Plains"));
+    for name in ["Mountain", "Hill Giant"] {
+        assert!(matches!(
+            source.hypothesize_decklist(&known, &deck(name), 11),
+            Err(crate::known_decklist::HypothesisError::InfeasibleHypothesis)
+        ));
+    }
+}
+
+#[test]
+fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict() {
+    use crate::{
+        flow::decision::EffectFrame,
+        known_decklist::HypothesisError,
+        state::{
+            deck::Deck,
+            player::{DecklistDisclosure, GameSetup},
+        },
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let deck = |comets: usize| {
+        Deck::new(
+            BTreeMap::from([
+                ("Sozin's Comet".into(), comets),
+                ("Mountain".into(), 20 - comets),
+            ]),
+            BTreeMap::new(),
+        )
+    };
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 20)])),
+        PlayerConfig::new("owner", deck(3).main),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut source = Game::new(setup, 12, false);
+    source.keep_opening_hands();
+    let comets: Vec<_> = source
+        .state
+        .latest_objects()
+        .filter_map(|(object, state)| {
+            (state.owner == owner && state.name == "Sozin's Comet").then_some(object)
+        })
+        .collect();
+    source.state.place_object(comets[0], owner, ZoneType::Hand);
+    source.complete_foretell(owner, source.state.card_of(comets[0]).unwrap());
+    for &comet in &comets[1..] {
+        source.state.place_object(comet, owner, ZoneType::Library);
+    }
+    source.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::search_library(
+            CardPredicate {
+                named: Some("Sozin's Comet".into()),
+                ..Default::default()
+            },
+            2.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
+    ));
+    source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    checked_command(
+        &mut source,
+        Action::SelectCard {
+            player: owner,
+            object: comets[1],
+        },
+    );
+    let known = source.known_decklist(viewer).unwrap();
+    assert!(known.known_main.is_empty());
+    assert!(matches!(
+        source.hypothesize_decklist(&known, &deck(1), 2),
+        Err(HypothesisError::InfeasibleHypothesis)
+    ));
+    let mut branch = source.hypothesize_decklist(&known, &deck(2), 2).unwrap();
+    checked_command(&mut branch, Action::Decline { player: owner });
+    assert_eq!(branch.hidden_face_down_counts(owner, viewer), (1, 0));
+    assert!(branch
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, owner)
+        .iter()
+        .any(|object| branch.state[*object].name == "Sozin's Comet"));
+}
+
+#[test]
+fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() {
+    use crate::{
+        flow::decision::EffectFrame,
+        known_decklist::HypothesisError,
+        state::{
+            binding::ZoneSelection,
+            deck::Deck,
+            player::{DecklistDisclosure, GameSetup},
+        },
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let deck = Deck::new(
+        BTreeMap::from([("Hill Giant".into(), 7), ("Mountain".into(), 33)]),
+        BTreeMap::new(),
+    );
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)])),
+        PlayerConfig::new("owner", deck.main.clone()),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut source = Game::new(setup, 64, false);
+    source.keep_opening_hands();
+    for object in source
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, owner)
+        .to_vec()
+    {
+        source.state.place_object(object, owner, ZoneType::Library);
+    }
+    let giants: Vec<_> = source
+        .state
+        .zone_cards(ZoneType::Library, owner)
+        .map(|card| source.state.object_of(card))
+        .filter(|&object| source.state[object].name == "Hill Giant")
+        .collect();
+    for &giant in &giants {
+        source.state.place_object(giant, owner, ZoneType::Hand);
+    }
+    // The real hidden deal is a witness. A redraw needs all seven creatures
+    // in the seven hand slots to resume this already-completed selection.
+    let mut frame = EffectFrame::new(owner, vec![pause()]);
+    frame.selected = giants;
+    frame.selected_from = Some(ZoneSelection {
+        owner,
+        zone: ZoneType::Hand,
+        predicate: CardPredicate::creature(),
+    });
+    source.run_frame(frame);
+    source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    let known = source.known_decklist(viewer).unwrap();
+    assert!(matches!(
+        source.hypothesize_decklist(&known, &deck, 5),
+        Err(HypothesisError::SamplingExhausted)
+    ));
 }
 
 #[test]
@@ -3156,6 +3570,7 @@ fn hidden_selection_partial_discard_survives_both_samplers_and_divergent_command
             let Decision::SelectCards {
                 selected,
                 candidates,
+                pool,
                 ..
             } = &branch.state.suspended_decision.as_ref().unwrap().decision
             else {
@@ -3168,6 +3583,7 @@ fn hidden_selection_partial_discard_survives_both_samplers_and_divergent_command
                 player
             )));
             assert!(selected.iter().all(|object| candidates.contains(object)));
+            assert_eq!(*pool, branch.selection_zone_objects(player, ZoneType::Hand));
             let first = selected[0];
             let second = branch
                 .action_space()

@@ -446,9 +446,7 @@ impl HiddenHandConstraints {
             .semantic_observation(viewer)
             .expect("valid viewer has a semantic observation")
             .identity;
-        let known_hand = if game.shares_information(viewer, opponent)
-            || game.inspects_library(viewer, opponent)
-        {
+        let known_hand = if game.shares_information(viewer, opponent) {
             name_counts(
                 game,
                 game.state
@@ -566,11 +564,7 @@ impl HiddenHandConstraints {
         let commitments = source.hidden_commitments(self.viewer);
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        // An active search exposes exact cards and their zones. Preserve
-        // those physical witnesses, not merely the hand's name multiset.
-        if !source.inspects_library(self.viewer, opponent)
-            && !source.shares_information(self.viewer, opponent)
-        {
+        if !source.shares_information(self.viewer, opponent) {
             // Group the opponent's unseen ObjectIds by name, sorted ascending so
             // the lowest ObjectIds of each name go to the hand deterministically.
             let mut pool = commitments.unseen_objects(&branch, opponent);
@@ -602,7 +596,15 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            new_hand.sort_unstable_by_key(|c| c.slot());
+            if source.inspects_opponent_zone(self.viewer, opponent, ZoneType::Hand) {
+                new_hand = source
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, opponent)
+                    .to_vec();
+            } else {
+                new_hand.sort_unstable_by_key(|c| c.slot());
+            }
             new_library.shuffle(&mut rng);
 
             let manifests = if commitments.constrains() {
@@ -642,10 +644,7 @@ impl HiddenHandConstraints {
             branch
                 .state
                 .reassign_hidden(opponent, new_hand, new_library);
-        }
-        if source.shares_information(self.viewer, opponent)
-            && !source.inspects_library(self.viewer, opponent)
-        {
+        } else {
             branch.shuffle_known_library(opponent, self.viewer, &commitments, &mut rng);
         }
         branch.shuffle_known_library(self.viewer, self.viewer, &commitments, &mut rng);

@@ -1676,7 +1676,14 @@ impl Game {
                             crate::state::binding::ZoneSelection {
                                 owner,
                                 zone,
-                                predicate: predicate.clone(),
+                                predicate: CardPredicate {
+                                    max_mana_value: predicate
+                                        .max_mana_value
+                                        .into_iter()
+                                        .chain(max_mv.and_then(|limit| u8::try_from(limit).ok()))
+                                        .min(),
+                                    ..predicate.clone()
+                                },
                             }
                         }),
                         inspected: library_top,

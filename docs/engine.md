@@ -249,13 +249,15 @@ identities across deals. Public hand minima and exact viewer-known library
 positions reserve distinct definition witnesses; the remaining cards are
 shuffled. When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
-face-down exile and hidden manifests still resample; only a private search over
-graveyard, hand and library fixes the opponent's hand too. Everything the
-viewer can see is preserved. When the opponent is choosing, their offers are
+face-down exile and hidden manifests still resample. A search that also
+inspects the hand keeps it fixed. When the opponent is choosing, their offers are
 rebuilt from the new deal and the decision revision always advances, so the
 revision never says whether the redraw matched their real hand; commands
 issued before the redraw are stale. Hidden selection commitments come only from
 what the viewer can see and the rules' obligations, never from unseen cards.
+An evaluated discard retains the replacements already applied and any choices
+still pending. A private look can offer Decline if the sampled cards contain
+no eligible choice.
 While the opponent is part-way through casting or activating, determinization
 raises `managym.AgentError`. If 64 seeded attempts cannot satisfy retained
 hidden selection commitments, determinization leaves the state unchanged and

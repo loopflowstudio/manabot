@@ -481,6 +481,9 @@ impl Game {
                 .expect("active chooser")
         });
         visible.rewrite(&mut branch, known, deck, seed)?;
+        if !branch.hidden_commitments_feasible(&commitments) {
+            return Err(HypothesisError::InfeasibleHypothesis);
+        }
         branch.scrub_hypothesis(
             known,
             frame.as_ref().map(|frame| frame.fingerprint.as_str()),
