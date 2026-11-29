@@ -25,3 +25,7 @@ Kickoff ran headless; these were decided without anyone to ask.
 - Model residency is a hard cache bound. An active seat looks up its forward
   at dispatch, so a working set larger than the cache can trigger reloads.
   The default capacity of four covers the planned throughput arms.
+- Worker sizing applies a lower cgroup CPU quota even when affinity is
+  present. CUDA sizing uses the smallest free VRAM reported by `nvidia-smi`
+  on a multi-GPU host. Explicit worker counts cap the pool at the number of
+  valid deals to avoid starting empty children.

@@ -279,12 +279,7 @@ summary; other Graphs on the laptop can depress absolute numbers.
 ## Passes
 
 1. **Done in `bfe8e94ce`.** Two-checkpoint CPU play matched all four scalar action streams, digests and endings with passing replay; the warm batch performed no additional loads or hashes. Mixed-precision routing, LRU eviction and invalid receipts passed.
-2. **Workers and CLI.** `workers.py`, `--workers`, summary fields. Tests in
-   `tests/eval/test_eval_workers.py`: K=2 equals K=1 through real
-   `ChildProcess` children; a killed child reports its matches and the next
-   call succeeds after respawn; locality sharding on a 4-checkpoint ladder;
-   `recommended_workers` table incl. CPU uncapped by `legs // slots`;
-   `tests/eval/test_eval_throughput.py` argument tests extended.
+2. **Done in `fe7e52c73`.** One and two CPU workers matched actions, digests and endings and reused warm policies. A killed child reported its unfinished deal and was replaced. The local vector, scalar and Etude 0.5.0 managed CLI smokes replayed all 16 games.
 3. **Measure and write.** M4 Max arms (`w384l8` and trained `w160l8`, K=1, 2
    and default; one CPU arm at default K), report table and section, docs,
    Wave memory.
@@ -294,10 +289,14 @@ Checks before delivery: `uv run python scripts/public_api.py check`,
 tests/eval/test_batch_play.py tests/eval/test_eval_workers.py
 tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py -q`.
 
-Next is pass 2. Use `manabot/eval/batch_play.py` in the new worker entry point
-and route the vector CLI through it. The current checkout has a locked Python
-3.13 environment and a dev engine for targeted checks. Build the release
-engine for pass 3 measurements.
+Next is pass 3. Build and install a release extension per AGENTS.md in the
+locked Python 3.13 environment. The digest-verified trophy corpus is in
+`experiments/data/mtg409/pools-v2/corpus.json`; fetch the trained checkpoint
+with the report's Reproduce command. The dev-engine smoke summaries under
+`.runs/eval-throughput/mtg523/` are admission evidence. Keep each model's
+checkpoint bytes fixed across its measured arms and retain each arm's summary.
+The CUDA sizing query passed a mocked test. Live CUDA and the broader test
+suites are deferred to CI or review.
 
 ## Done when
 

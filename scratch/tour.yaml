@@ -1,11 +1,17 @@
-at: bfe8e94ced2526958d8d4078fcd60ba9fa3f673d
+at: fe7e52c73e2cd54b823721312cf32f2d8431d339
 first:
   - path: docs/evaluation.md
-    why: Direct batch usage and checkpoint residency contract
+    why: Worker defaults, throughput measurements, and library usage
+  - path: experiments/eval_throughput.py
+    why: CLI admission and summary from completed worker reports
+  - path: manabot/eval/workers.py
+    why: Locality sharding, process lifetime, and failure recovery
   - path: manabot/eval/batch_play.py
     why: Verified checkpoint reuse and synchronous batch entry point
   - path: manabot/eval/vector.py
     why: Shared checkpoint reader and precision-aware round grouping
+  - path: tests/eval/test_eval_workers.py
+    why: Process parity, warm policies, and crash recovery
   - path: tests/eval/test_batch_play.py
     why: Scalar parity, replay, warm reuse and failure isolation
 hide: []
