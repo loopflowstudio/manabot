@@ -400,7 +400,8 @@ On a closed game, the branch admits determinization, hand constraints,
 possible worlds and their materializers, flat Monte Carlo scoring, rollout
 pools, and in-memory determinized snapshot restores for the viewer who
 supplied the deck. The live game and the branch's other seat retain their
-sampling restrictions. Rollout policies still see a closed opponent decklist
+sampling restrictions, and calling `hypothesize_decklist` on an
+already-hypothesized branch is refused for either seat. Rollout policies still see a closed opponent decklist
 and zero opponent `decklists` rows. On an open game the proposed deck must
 match the disclosed list exactly.
 

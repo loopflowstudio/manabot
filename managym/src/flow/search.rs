@@ -11,7 +11,7 @@ use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
-        game::{Game, GameState, PendingChoice},
+        game::{Game, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
     known_decklist::SamplingExhausted,
@@ -344,11 +344,18 @@ impl Game {
 
     /// Whether the sampler has a disclosed deck or a caller-supplied deck.
     pub fn may_sample(&self, viewer: PlayerId) -> bool {
-        self.state.may_sample(viewer)
+        viewer.0 < self.state.players.len()
+            && (self.state.disclosure.is_open() || self.hypothesized_for.matches(viewer))
     }
 
     pub fn require_sampling_authority(&self, viewer: PlayerId) -> Result<(), AgentError> {
-        self.state.sampling_viewer(viewer.0).map(|_| ())
+        sampling_viewer(
+            self.state.players.len(),
+            self.state.disclosure,
+            self.hypothesized_for,
+            viewer.0,
+        )
+        .map(|_| ())
     }
 
     pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
@@ -547,23 +554,22 @@ impl Game {
     }
 }
 
-impl GameState {
-    fn may_sample(&self, viewer: PlayerId) -> bool {
-        viewer.0 < self.players.len()
-            && (self.disclosure.is_open() || self.hypothesized_for == Some(viewer))
+pub(crate) fn sampling_viewer(
+    player_count: usize,
+    disclosure: crate::state::player::DecklistDisclosure,
+    hypothesized_for: crate::known_decklist::HypothesisSeat,
+    viewer: usize,
+) -> Result<PlayerId, AgentError> {
+    if viewer >= player_count {
+        return Err(AgentError(format!(
+            "determinize: perspective {viewer} out of range"
+        )));
     }
-
-    pub(crate) fn sampling_viewer(&self, viewer: usize) -> Result<PlayerId, AgentError> {
-        if viewer >= self.players.len() {
-            return Err(AgentError(format!(
-                "determinize: perspective {viewer} out of range"
-            )));
-        }
-        if !self.may_sample(PlayerId(viewer)) {
-            return Err(AgentError(format!(
-                "decklist closed: player {viewer} cannot sample the opponent's hidden cards"
-            )));
-        }
-        Ok(PlayerId(viewer))
+    let seat = PlayerId(viewer);
+    if !disclosure.is_open() && !hypothesized_for.matches(seat) {
+        return Err(AgentError(format!(
+            "decklist closed: player {viewer} cannot sample the opponent's hidden cards"
+        )));
     }
+    Ok(seat)
 }

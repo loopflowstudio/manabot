@@ -100,9 +100,6 @@ impl LossCauses {
 pub struct GameState {
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
-    /// Viewer who supplied the opponent deck for this branch.
-    pub(crate) hypothesized_for: Option<PlayerId>,
-    pub(crate) seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     /// Immutable physical cards, in deal order, including both sideboards.
     pub cards: CardVec,
     /// Every object a game has made: its cards, tokens and copies of spells,
@@ -1175,6 +1172,10 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
+    /// Viewer who supplied the opponent deck for this hypothesized branch.
+    pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
+    /// Monotone opponent deck evidence indexed by `viewer.0` (copy-on-write).
+    pub(crate) seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     pub(crate) decision_memory: [crate::agent::decision_memory::DecisionLog; 2],
     pub(crate) policy_history: crate::agent::policy_history::HistoryWindow,
     pub skip_trivial: bool,
@@ -1231,6 +1232,8 @@ impl Clone for Game {
             // Search branches retain past facts but never record hypothetical choices.
             decision_memory_enabled: false,
             decision_memory_include_own: self.decision_memory_include_own,
+            hypothesized_for: self.hypothesized_for,
+            seen: self.seen.clone(),
             skip_trivial: self.skip_trivial,
             mana_floats: self.mana_floats,
             mana_payment: self.mana_payment,

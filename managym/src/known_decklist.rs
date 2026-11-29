@@ -27,11 +27,37 @@ use crate::{
 
 type Counts = BTreeMap<CardDefId, usize>;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum HypothesisSeat {
+    #[default]
+    None,
+    Player0,
+    Player1,
+}
+
+impl HypothesisSeat {
+    pub(crate) fn from_player(player: PlayerId) -> Self {
+        match player.0 {
+            0 => Self::Player0,
+            1 => Self::Player1,
+            _ => panic!("hypothesis seat out of range: {}", player.0),
+        }
+    }
+
+    pub(crate) fn is_some(self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    pub(crate) fn matches(self, viewer: PlayerId) -> bool {
+        matches!((self, viewer.0), (Self::Player0, 0) | (Self::Player1, 1))
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SeenLedger {
-    /// The most copies of each main-deck name the opponent ever saw together.
+    /// The most copies of each opponent main-deck name this viewer ever saw together.
     main: Counts,
-    /// Each card taken from outside the game is a distinct sideboard copy.
+    /// Each opponent card taken from outside the game is a distinct sideboard copy.
     sideboard: Counts,
 }
 
@@ -319,11 +345,7 @@ impl KnownDecklist {
             .map_err(|error| AgentError(error.to_string()))?;
         let source_observation = game.observation_identity(viewer, viewer_hash);
         let empty = SeenLedger::default();
-        let seen = game
-            .state
-            .seen
-            .as_ref()
-            .map_or(&empty, |seen| &seen[opponent.0]);
+        let seen = game.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
         let mut main = seen.main.clone();
         for (id, count) in evidence.main_counts(&seen.sideboard) {
             let current = main.entry(id).or_default();
@@ -363,8 +385,9 @@ impl KnownDecklist {
                 .iter()
                 .find(|(name, count)| counts.get(*name).copied().unwrap_or(0) < **count)
             {
+                let noun = if *count == 1 { "copy" } else { "copies" };
                 return Err(HypothesisError::InvalidDeck(format!(
-                    "{section} needs {count} copies of {name}"
+                    "{section} needs {count} {noun} of {name}"
                 )));
             }
         }
@@ -381,20 +404,17 @@ impl Game {
     /// Save the lower bounds at a visibility boundary. Explicit reveals
     /// join the current evidence before their objects move or are shuffled.
     pub(crate) fn remember_decklist(&mut self, owner: PlayerId, revealed: &[ObjectId]) {
+        let viewer = PlayerId(1 - owner.0);
         let empty = SeenLedger::default();
-        let seen = self
-            .state
-            .seen
-            .as_ref()
-            .map_or(&empty, |seen| &seen[owner.0]);
+        let seen = self.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
         let evidence = DeckEvidence::read(self, owner, revealed);
         let counts: Vec<_> = evidence
             .main_counts(&seen.sideboard)
             .filter(|(id, count)| *count > seen.main.get(id).copied().unwrap_or(0))
             .collect();
         if !counts.is_empty() {
-            let seen = self.state.seen.get_or_insert_with(Default::default);
-            Arc::make_mut(seen)[owner.0].main.extend(counts);
+            let seen = self.seen.get_or_insert_with(Default::default);
+            Arc::make_mut(seen)[viewer.0].main.extend(counts);
         }
     }
 
@@ -422,8 +442,9 @@ impl Game {
 
     pub(crate) fn remember_sideboard_card(&mut self, owner: PlayerId, definition: CardDefId) {
         self.remember_decklist(owner, &[]);
-        let seen = self.state.seen.get_or_insert_with(Default::default);
-        *Arc::make_mut(seen)[owner.0]
+        let viewer = PlayerId(1 - owner.0);
+        let seen = self.seen.get_or_insert_with(Default::default);
+        *Arc::make_mut(seen)[viewer.0]
             .sideboard
             .entry(definition)
             .or_default() += 1;
@@ -446,6 +467,12 @@ impl Game {
         deck: &Deck,
         seed: u64,
     ) -> Result<Self, HypothesisError> {
+        if self.hypothesized_for.is_some() {
+            return Err(AgentError(
+                "cannot hypothesize_decklist on an already-hypothesized branch".into(),
+            )
+            .into());
+        }
         if known.viewer.0 > 1 {
             return Err(HypothesisError::StaleSource);
         }
@@ -516,7 +543,7 @@ impl Game {
     }
 
     fn scrub_hypothesis(&mut self, known: &KnownDecklist, fingerprint: Option<&str>, seed: u64) {
-        self.state.hypothesized_for = Some(known.viewer);
+        self.hypothesized_for = HypothesisSeat::from_player(known.viewer);
         self.decision_memory[known.opponent.0] = Default::default();
         *self.payment_cache.get_mut() = Default::default();
         self.semantic_object_candidates

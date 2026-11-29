@@ -22,6 +22,8 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
+    hypothesized_for: crate::known_decklist::HypothesisSeat,
+    seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
     memory_enabled: bool,
     include_own: bool,
@@ -115,6 +117,8 @@ impl Env {
         Ok(GameSnapshot {
             digest: OnceLock::new(),
             state: game.state.clone(),
+            hypothesized_for: game.hypothesized_for,
+            seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
             memory_enabled: game.decision_memory_enabled,
             include_own: game.decision_memory_include_own,
@@ -154,7 +158,12 @@ impl GameSnapshot {
             .into());
         }
         if let BranchMode::Determinize { viewer, .. } = options.mode {
-            self.state.sampling_viewer(viewer)?;
+            crate::flow::search::sampling_viewer(
+                self.state.players.len(),
+                self.state.disclosure,
+                self.hypothesized_for,
+                viewer,
+            )?;
         }
         let forced = if let Some(index) = options.forced_first_action {
             let space = self
@@ -217,6 +226,8 @@ impl GameSnapshot {
     fn live_env(&self) -> Env {
         let game = Game {
             state: self.state.clone(),
+            hypothesized_for: self.hypothesized_for,
+            seen: self.seen.clone(),
             decision_memory: self
                 .decision_memory
                 .each_ref()

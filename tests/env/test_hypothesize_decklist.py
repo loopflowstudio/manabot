@@ -111,7 +111,7 @@ def test_known_decklist_round_trip_and_viewer_scoped_search(
     assert retained == known
     assert retained.known_main == {"Mountain": 1}
 
-    with pytest.raises(managym.AgentError, match="main needs 1 copies of Mountain"):
+    with pytest.raises(managym.AgentError, match="main needs 1 copy of Mountain"):
         env.hypothesize_decklist(known, managym.Deck({"Island": 40}, {"Swamp": 2}), 5)
 
     deck = managym.Deck({"Mountain": 1, "Island": 39}, {"Swamp": 2})
@@ -151,6 +151,15 @@ def test_known_decklist_round_trip_and_viewer_scoped_search(
             root.determinize(perspective=viewer, seed=3)
         with pytest.raises(managym.AgentError, match="decklist closed"):
             root.hidden_hand_constraints_json(viewer)
+
+    for seat in (0, 1):
+        seat_known = branch.known_decklist(seat)
+        seat_deck = managym.Deck(
+            {"Plains": seat_known.main_size},
+            {"Forest": seat_known.sideboard_size},
+        )
+        with pytest.raises(managym.AgentError, match="already-hypothesized"):
+            branch.hypothesize_decklist(seat_known, seat_deck, seed=3)
 
     _play_land(env, observation)
     with pytest.raises(managym.AgentError, match="stale or inconsistent"):
