@@ -456,8 +456,8 @@ contributes a row to each round's forward batch. Custom or registered `Code`
 players remain Python seats (`("agent", "agent")`), and both runners keep one
 code-player instance per game so per-game state persists across decisions.
 
-The vector runner groups v11 observations by checkpoint key and prepares one
-host batch per checkpoint per round, including seats that blank decision
+The vector runner groups v11 observations by `(checkpoint_key, precision)` and
+prepares one host batch per key per round, including seats that blank decision
 memory. It awaits `Forward([prepared], rows=prepared.batch)`. The game worker
 reuses verified checkpoint metadata across deals. Checkpoints in one deal
 must agree on the vector observation layout, action overflow and decision-memory
@@ -474,8 +474,8 @@ the affected matches as errors before the runner requests replacement legs.
 Unrelated games continue.
 
 For a local Etude run, pass the generator and agent set to `active.play_many`.
-To measure throughput on the held-out trophy deals, fetch the corpus and run the
-probe with a fresh output directory.
+To evaluate throughput on the held-out trophy deals, fetch the corpus and run
+the probe with a fresh output directory.
 
 ```bash
 uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
@@ -484,50 +484,222 @@ uv run --no-sync python -m experiments.eval_throughput \
   --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
 
-`--runner managed` uses Etude's game processes and shares accelerator
-inference across them. Etude 0.5.0 sizes the worker pool from the host CPUs.
-The `vector` and `scalar` runners use one process. Managed runs use the
-`tla-trophies` arena and local runs use `eval-throughput`. Use
-`--precision float32` for trace comparisons and keep the runner fixed when
-changing hardware. Use `--device cpu --runner scalar` for the scalar
-reference. An unsupported explicit precision fails before the probe creates
-the output directory.
+On Apple Silicon with `--extra mlx`, this runs 128 held-out deals (512 games)
+in `bf16` across two independent MLX worker processes (64 slots and two replay
+threads each), verifies every game through Command replay, writes per-deal
+diagnostics under `.runs/eval-throughput/w160/arena/`, and prints `summary.json`
+with `device: "mlx"`, `precision: "bf16"`, `workers: 2`, `deals: 128`,
+`games: 512`, `replay.passed: true`, end-to-end `games_per_hour`, steady-state
+`play_games_per_hour`, per-worker `process_peak_rss_bytes`, and
+`policy_load_seconds`. Pass `--workers 1` with a fresh `--output-dir` to
+compare against one in-process worker on the same deals.
+
+`--runner vector` (the default) runs `K` independent Manabot worker processes
+through `manabot.eval.workers.eval_workers`: each worker loads its own policy
+and steps its own 64-slot vector, with no inference crossing a process
+boundary. `--workers 1` runs the same `play_batch` loop in the parent process
+without spawning a child. `--runner scalar` uses one process. `--runner managed`
+uses Etude's game processes and shares accelerator inference across them; Etude
+0.5.0 sizes its worker pool from the host CPUs. Managed runs use the
+`tla-trophies` arena and local runs (`vector` and `scalar`) use
+`eval-throughput`. Use `--precision float32` for trace comparisons and keep the
+runner fixed when changing hardware. Use `--device cpu --runner scalar` for the
+scalar reference. An unsupported explicit precision, `--workers` below 1, or
+`--workers` with `scalar` or `managed` fails before the probe creates the
+output directory.
 
 | Option | Default and meaning |
 | --- | --- |
-| `--runner` | `vector` with the native heuristic, compact records and background replay. |
+| `--runner` | `vector` with independent worker processes, the native heuristic, compact records and background replay. |
 | `--device` | Uses `MANABOT_EVAL_DEVICE` if set, then the first available device in the order CUDA, MLX, MPS, CPU. |
-| `--deals` | 128 managed, 32 local. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
+| `--workers` | Vector only. Independent Manabot worker processes; defaults to `recommended_workers` for the resolved device, CPUs, deals, slots, and CUDA free VRAM. Rejected with `scalar` or `managed`. |
+| `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
 | `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
 | `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
 
+When `--workers` is omitted on `--runner vector`, `recommended_workers` picks
+the worker count from the resolved target:
+
+| Device | Default `--workers` |
+| --- | --- |
+| `mlx` | `2`, capped at `max(1, legs // slots)` |
+| `cuda` | `min(4, cpus // 3, VRAM // 3 GiB)` (at least `1`), capped at `max(1, legs // slots)` |
+| `mps` | `1` |
+| `cpu` | `min(cpus, deals)` |
+
+`usable_cpus()` reads process CPU affinity, then cgroup `cpu.max`, then
+`os.cpu_count()`. On CUDA, free VRAM is queried via `nvidia-smi` without
+creating a CUDA context in the parent process (falling back to
+`torch.cuda.get_device_properties(0).total_memory` only if `nvidia-smi` fails).
+
 The CLI writes and prints `summary.json` alongside the `arena/` diagnostics.
-It records game counts, games per hour, device, resolved precision, replay
-verification and host load averages at the start and end.
+It records game counts, end-to-end `games_per_hour`, device, resolved
+precision, replay verification and host load averages at the start and end.
 It reports mean rows per forward. When per-call batch sizes are available,
 `row_weighted_mean_rows` gives the mean batch size experienced by a policy
 row, and `p50_rows` and `p90_rows` describe the distribution across calls.
+Vector runs also record `workers`, `play_games_per_hour` (games divided by the
+slowest worker's `play_seconds`, which excludes process startup and policy-load
+skew), per-worker `process_peak_rss_bytes` (process-lifetime high-water RSS in
+bytes, normalized across macOS and Linux), and `policy_load_seconds` (the
+slowest worker's policy load time). Single-worker vector runs (`--workers 1`)
+and scalar runs report `stage_seconds` and `largest_stage` (for `--workers 1`,
+`other_arena` includes any wait for replay). Multi-worker vector runs
+(`--workers` > 1) report `worker_forward_seconds` (the sum of overlapping
+worker forward durations, mirroring managed's `background_forward_seconds`) and
+omit `stage_seconds` and `other_arena`.
 Managed accelerator runs read Etude's `artifacts/agents/batches.json` and
 per-worker `game-{pid}.json` for GPU `forward_seconds`, `queue_wait_seconds`,
 their shares of wall time, and `largest_stage`. Queue wait is the time the
 agent process spent selecting for requests before recorded forwards.
 `outside_agent_loop` is the wall time left after subtracting the timed
 agent stages. It includes startup, result sealing, and the run's tail. Managed
-CPU workers record aggregate forward counts and times. In vector runs,
-`background_replay_seconds` sums replay durations across workers, which can
-overlap each other and gameplay. For the single-process vector runner, the
-wall-clock `other_arena` stage includes any wait for replay. Each live decision
-round divides its elapsed time among
-the active slots. A game's budget and recorded execution time use its share.
-The Etude run deadline covers admission, replay and result delivery too.
+CPU workers record aggregate forward counts and times. In vector and managed
+runs, `background_replay_seconds` sums replay durations across workers, which
+can overlap each other and gameplay. Each live decision round divides its
+elapsed time among the active slots. A game's budget and recorded execution
+time use its share. The Etude run deadline covers admission, replay and result
+delivery too.
 
-On the L4, the reference settings of 64 slots, a 32-row merge limit, and two
-replay threads delivered about 28,000 games/hour across 128 held-out deals.
-Recheck the reference and the fastest candidate after checkpoint loading has
-warmed up. [Managed batching panel](../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+For measured per-machine throughput recipes across Apple Silicon and RunPod L4,
+see [paired evaluation throughput](../experiments/reports/eval_throughput.md).
+On the L4 under `--runner managed`, the reference settings of 64 slots, a
+32-row merge limit, and two replay threads delivered about 28,000 games/hour
+across 128 held-out deals. Recheck the reference and the fastest candidate
+after checkpoint loading has warmed up.
+[Managed batching panel](../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+
+### In-process batched evaluation
+
+`manabot.eval.batch_play` and `manabot.eval.workers` run vectorized evaluation
+without an Etude agent server, keeping policy loading and inference inside each
+game process.
+
+Use `eval_workers` to evaluate one or more batches across independent
+`ChildProcess` workers on a single machine:
+
+```python
+from pathlib import Path
+
+from manabot.eval.agent_loader import select_device
+from manabot.eval.workers import eval_workers, recommended_workers, usable_cpus
+
+device = select_device()
+workers = recommended_workers(
+    device,
+    cpus=usable_cpus(),
+    deals=len(matches),
+    legs=4 * len(matches),
+    slots=64,
+)
+
+outcomes = []
+with eval_workers(
+    workers,
+    device=device,
+    slots=64,
+    replay_workers=2,
+    output_dir=Path(".runs/eval-batch"),
+    cache=4,
+) as play:
+    reports = play(
+        matches,
+        lambda match, outcome: outcomes.append((match, outcome)),
+        spec_for,
+    )
+```
+
+`play(matches, emit, spec_for)` resolves `spec_for(match)` once per match in
+the parent process (so workers never parse deck corpora), emits any failing
+spec directly via `emit(match, exc)`, and ships pickled `(Match, PairingSpec)`
+shards to the workers. When there are at least `workers` distinct checkpoint
+sets in the batch, whole groups go to the least-loaded worker (largest first)
+to keep resident caches warm; with fewer groups (such as a single checkpoint
+against the heuristic), each group splits evenly across workers. Each deal
+writes its retained files under `<output_dir>/arena/<match.key>/`, so workers
+safely share one `output_dir`.
+
+Calling `play(...)` again inside the same `with` block reuses the live workers
+and their resident policies without re-hashing or reloading cached checkpoints.
+When `workers == 1`, `eval_workers` executes `play_batch` directly in the
+parent process with one `PolicyCache` and spawns no child, so callers do not
+branch on worker count. If a child exits mid-batch, its unfinished matches are
+emitted as errors naming the exit code while the other workers finish, and dead
+children are respawned before the next `play(...)` call. Exiting the `with`
+block closes every child. `reports` contains one `BatchReport` per worker with
+`matches`, `seconds`, `play_seconds` (excluding policy loads), `load_seconds`,
+`forward_seconds`, per-call `forward_rows`, and `process_peak_rss_bytes`.
+
+For direct single-process use (without spawning children), call `play_batch`
+with a `PolicyCache`:
+
+```python
+from pathlib import Path
+
+from manabot.eval.agent_loader import load_with_precision
+from manabot.eval.batch_play import PolicyCache, play_batch
+
+policies = PolicyCache(
+    lambda ref, precision: load_with_precision(ref, precision, device="cpu"),
+    capacity=4,
+)
+report = play_batch(
+    [(match, spec_for(match)) for match in matches],
+    emit,
+    policies=policies,
+    slots=64,
+    replay_workers=2,
+    output_dir=Path(".runs/eval-batch"),
+)
+```
+
+`manabot.eval.batch_play` is framework-free: callers supply the
+`load(ref, precision) -> ModelForward` function and an optional `on_evict`
+callback to release backend allocator caches (such as `mx.clear_cache()` or
+`torch.cuda.empty_cache()`, which `eval_workers` wires up for its workers).
+`PolicyCache` verifies checkpoint bytes (`artifact.sha256` and `size_bytes`)
+before any weights load, caches verified host inputs (`policies.read`) so warm
+batches skip disk hashing, and retains at most `capacity` forwards keyed by
+`(sha256, precision)` under LRU eviction. A reference without a digest or with
+a digest mismatch is emitted as that match's error without reaching the device.
+`play_batch` feeds `play_pairings` lazily, admitting and loading checkpoints
+only for matches entering the active window (`target_matches = len(batch)` so
+small shards open no idle slots). Both checkpoint-versus-heuristic and
+checkpoint-versus-checkpoint matches share one vector, and rounds group active
+rows by `(checkpoint_key, precision)` so mixed-precision batches route each
+seat to its own forward.
+
+Etude 0.5.0 managed evaluation (`play_many`, `agents_for`, `--runner managed`)
+continues unchanged. When a future Etude worker contract calls a synchronous
+`play_batch(matches, emit)` directly, wrap `play_batch` in a worker-scoped
+factory called once at worker startup—never a module-level `functools.partial`
+that would hold mutable device state or probe hardware at import time:
+
+```python
+# Intended adapter shape for a future Etude worker contract (not yet wired).
+def batch_player(spec_for, *, device=None, cache=4):
+    target = select_device(device)
+    policies = PolicyCache(
+        lambda ref, precision: load_with_precision(ref, precision, device=target),
+        capacity=cache,
+        on_evict=clear_backend_cache(target),
+    )
+
+    def play(matches, emit):
+        batch = []
+        for match in matches:
+            try:
+                batch.append((match, spec_for(match)))
+            except Exception as exc:
+                emit(match, exc)
+        if batch:
+            play_batch(batch, emit, policies=policies)
+
+    return play
+```
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -883,7 +1055,8 @@ remain unselected designs; see
 Simulation (`manabot.sim`) owns native games, Commands and bounded local replay.
 Evaluation (`manabot.eval`) owns admission (`eval.admission`), requests and
 results (`eval.evaluation`, `eval.results`), paired cells (`eval.match`),
-ratings (`eval.rating`, seat-aware Bradley-Terry with paired-block bootstrap)
+ratings (`eval.rating`, seat-aware Bradley-Terry with paired-block bootstrap),
+in-process batched evaluation (`eval.batch_play`, `eval.workers`),
 and Etude player loading/building (`eval.agent_loader`, `eval.agents`). Training monitoring (`manabot.eval.monitor`) holds
 the request and result of one measured checkpoint; local execution does not
 import the managed player loader. `manabot.eval.models` holds only the identities

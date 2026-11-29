@@ -112,8 +112,8 @@ def play_batch(
 ### `manabot/eval/workers.py`
 
 ```python
-def recommended_workers(device: EvalTarget, *, cpus: int, legs: int, slots: int,
-                        accelerator_bytes: int | None) -> int
+def recommended_workers(device: EvalTarget, *, cpus: int, deals: int, legs: int,
+                        slots: int, accelerator_bytes: int | None = None) -> int
 def usable_cpus() -> int      # affinity, then cgroup cpu.max, then os.cpu_count
 
 @contextmanager
@@ -163,7 +163,8 @@ not. VRAM is read without creating a CUDA context in the parent (`nvidia-smi
   keys across precisions and `arena="eval-throughput"`).
 - Summary gains `workers`, `play_games_per_hour` (games over the slowest
   worker's `play_seconds`; excludes start-up and load skew, stated in the
-  report), `process_peak_rss_bytes` per worker, `policy_load_seconds`.
+  report), `process_peak_rss_bytes` per worker, `policy_load_seconds`
+  (`max(r.load_seconds)` across workers, avoiding summing overlapping clocks).
   `games_per_hour` stays end to end. `stage_metrics` is computed only for
   K=1; K>1 reports `worker_forward_seconds` (sum, like managed's
   `background_forward_seconds`) and never derives `other_arena` from it.
@@ -192,8 +193,24 @@ Etude's contract exists.
 - `docs/evaluation.md`: `--workers` in the CLI section and option table;
   replace "The `vector` and `scalar` runners use one process" and the "32
   local" default; short section on `play_batch`, `eval_workers` and the Etude
-  adapter shape.
+  adapter shape. (Written ahead of implementation in `docs/evaluation.md` and
+  `manabot/README.md`; `experiments/reports/eval_throughput.md` waits for
+  Pass 3 measurements.)
 - `.lf/wave/infrastructure/MEMORY.md`: one entry for the K-worker finding.
+
+### Docs written ahead of implementation
+
+- `docs/evaluation.md` (updated `--runner vector` CLI section, option table,
+  default worker table, `summary.json` fields, Ownership, and added
+  `### In-process batched evaluation`)
+- `manabot/README.md` (updated `### Managed evaluation inference` to reference
+  `manabot.eval.batch_play` and `manabot.eval.workers`)
+- Design details settled from writing the docs:
+  - `recommended_workers` takes `deals: int` alongside `legs: int` (with
+    `accelerator_bytes: int | None = None`) so the CPU cap `min(cpus, deals)`
+    is expressible without guessing legs per deal.
+  - `summary.json` reports `policy_load_seconds` as `max(r.load_seconds)` across
+    workers so parallel load durations are not summed as wall time.
 
 ## Choices made for review
 
