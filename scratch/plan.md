@@ -101,13 +101,12 @@ Choices:
     `known_library.public`/`own` nor visible via `looks_at_library_top` at
     position 0, falling back to the bottom-most copy.
   - `"exile"`: prefer a copy without an exile link, play grant, object
-    counters or a waiting, pending or stacked trigger that remembers it
-    (`Game::plain_exiled_card`), falling back to the first unconsumed copy. Moving a linked copy
-    prunes its exile link.
+    counters or a waiting, pending or stacked trigger that remembers it.
+    Fall back to the first unconsumed copy. Moving a linked copy prunes its
+    exile link.
   - `"hand"` / `"graveyard"`: first unconsumed copy in zone order.
   - `None`: search library, hand if matching copies outnumber the known
-    minimum, plain exile, graveyard, known hand, then marked exile. A plain
-    exiled copy passes `plain_exiled_card`. An unknown
+    minimum, plain exile, graveyard, known hand, then marked exile. An unknown
     hand selection preserves the known count. A known hand selection reduces
     it. Either hand selection queues a quiet replacement after the batch. Sample
     from cards in `player`'s library before the batch that are still there,

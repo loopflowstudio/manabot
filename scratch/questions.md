@@ -39,3 +39,5 @@ each is reversible before the PR lands, but the first fixes replay wire keys.
   combined zone with `zone=None` and fixed the six search tiers. Ship review
   reads the wire spelling `"zone": null` for automatic selection alongside
   the four explicit zone strings in `managym-snapshot-v1` journals.
+- The compress pass treats the order of eligible refill cards and the RNG
+  index draw as part of replay compatibility.

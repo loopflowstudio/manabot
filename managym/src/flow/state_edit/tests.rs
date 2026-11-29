@@ -363,16 +363,11 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-    let place = |game: &mut Game, object, zone| {
-        if game.state.zones.zone_of(object) == Some(zone) {
-            object
-        } else {
-            game.state.mint_appearance(object, HERO, zone, false)
-        }
-    };
+    let place =
+        |game: &mut Game, object, zone| game.state.mint_appearance(object, HERO, zone, false);
     let library = place(&mut game, library, ZoneType::Library);
-    place(&mut game, first_hand, ZoneType::Hand);
-    place(&mut game, second_hand, ZoneType::Hand);
+    let unknown = place(&mut game, first_hand, ZoneType::Hand);
+    let known = place(&mut game, second_hand, ZoneType::Hand);
     let linked = place(&mut game, linked, ZoneType::Exile);
     let granted = place(&mut game, granted, ZoneType::Hand);
     let granted_card = game.state.card_of(granted).unwrap();
@@ -391,16 +386,6 @@ fn automatic_source_uses_all_six_tiers_and_preserves_the_known_hand_minimum() {
         returns: true,
     });
 
-    let [unknown, known] = game
-        .state
-        .zones
-        .zone_objects(ZoneType::Hand, HERO)
-        .iter()
-        .copied()
-        .filter(|&object| game.state[object].name == name)
-        .collect::<Vec<_>>()
-        .try_into()
-        .unwrap();
     let definition = game.state[known].definition_id;
     game.set_known_hand_count(HERO, definition, 1);
     game.refresh_priority_actions(HERO);
@@ -520,32 +505,39 @@ fn automatic_source_replaces_a_hand_card_quietly_without_using_marked_library_ca
     assert!(replacements.len() > 1);
 }
 
+fn empty_library_into_hand(game: &mut Game) {
+    for object in game.library_from_top(HERO).collect::<Vec<_>>() {
+        game.state
+            .mint_appearance(object, HERO, ZoneType::Hand, false);
+    }
+}
+
 #[test]
 fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
     let mut game = game();
-    let hand_card = outside_battlefield(&game, HERO, "Gleaming Barrier");
+    empty_library_into_hand(&mut game);
     let library_card = outside_battlefield(&game, HERO, "Liliana, Dreadhorde General");
-    // Keep exactly one card in each zone so the old refill always took Liliana.
-    let objects: Vec<_> = [ZoneType::Hand, ZoneType::Library]
-        .into_iter()
-        .flat_map(|zone| game.state.zones.zone_objects(zone, HERO).iter().copied())
-        .collect();
-    for object in objects {
-        let destination = if object == hand_card {
-            ZoneType::Hand
-        } else if object == library_card {
-            ZoneType::Library
-        } else {
-            ZoneType::Exile
-        };
-        if game.state.zones.zone_of(object) != Some(destination) {
-            game.state.mint_appearance(object, HERO, destination, false);
-        }
-    }
-    assert_eq!(game.state.zones.size(ZoneType::Hand, HERO), 1);
-    assert_eq!(game.state.zones.size(ZoneType::Library, HERO), 1);
+    let top = game
+        .state
+        .mint_appearance(library_card, HERO, ZoneType::Library, false);
+    game.reveal_library_top(HERO);
+    game.process_game_events();
     game.refresh_priority_actions(HERO);
+    let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
     let take_hand = move_card(HERO, "Gleaming Barrier", None, None);
+
+    // With no second edit, even the publicly known last card refills the hand.
+    let mut refilled = game.rollback_snapshot();
+    refilled
+        .edit_game_state(std::slice::from_ref(&take_hand))
+        .unwrap();
+    let definition = game.state[top].definition_id;
+    assert_eq!(
+        refilled.state.players[HERO.0].known_hand.get(&definition),
+        Some(&1)
+    );
+    assert_eq!(refilled.state.zones.size(ZoneType::Hand, HERO), hand_size);
+
     let mut explicit = game.rollback_snapshot();
     explicit
         .edit_game_state(&[
@@ -564,7 +556,7 @@ fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
         branch
             .edit_game_state(&[take_hand.clone(), take_library])
             .unwrap();
-        assert_eq!(branch.state.zones.size(ZoneType::Hand, HERO), 0);
+        assert_eq!(branch.state.zones.size(ZoneType::Hand, HERO), hand_size - 1);
         assert_eq!(branch.state.zones.size(ZoneType::Library, HERO), 0);
         assert_eq!(branch.state.zones.size(ZoneType::Battlefield, HERO), 2);
         assert_eq!(
@@ -578,11 +570,7 @@ fn hand_refill_leaves_the_last_library_card_available_to_later_edits() {
 fn automatic_source_still_moves_the_card_with_an_empty_library() {
     let mut game = game();
     let land = put_on_board(&mut game, HERO, "Mountain");
-    let library: Vec<_> = game.library_from_top(HERO).collect();
-    for object in library {
-        game.state
-            .mint_appearance(object, HERO, ZoneType::Hand, false);
-    }
+    empty_library_into_hand(&mut game);
     game.refresh_priority_actions(HERO);
     let hand_size = game.state.zones.size(ZoneType::Hand, HERO);
     let edit = move_card(HERO, "Gray Ogre", None, None);

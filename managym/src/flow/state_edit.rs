@@ -55,31 +55,12 @@ impl SourceZone {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum EditSource {
-    Zone(SourceZone),
-    UnknownHand,
-    PlainExile,
-}
-
-impl EditSource {
-    const AUTOMATIC_ORDER: [Self; 6] = [
-        Self::Zone(SourceZone::Library),
-        Self::UnknownHand,
-        Self::PlainExile,
-        Self::Zone(SourceZone::Graveyard),
-        Self::Zone(SourceZone::Hand),
-        Self::Zone(SourceZone::Exile),
-    ];
-
-    fn zone(self) -> ZoneType {
-        match self {
-            Self::Zone(SourceZone::Library) => ZoneType::Library,
-            Self::Zone(SourceZone::Hand) | Self::UnknownHand => ZoneType::Hand,
-            Self::Zone(SourceZone::Graveyard) => ZoneType::Graveyard,
-            Self::Zone(SourceZone::Exile) | Self::PlainExile => ZoneType::Exile,
-        }
-    }
+/// A pre-batch appearance selected for a quiet move. An automatic hand
+/// selection can leave enough other copies to satisfy the public minimum.
+struct SourceCard {
+    object: ObjectId,
+    from: ZoneType,
+    preserve_hand_minimum: bool,
 }
 
 /// An edit to a live game, addressed by observation ids, native seats or catalog names.
@@ -204,9 +185,7 @@ impl Game {
         let mut edited = self.rollback_snapshot();
         let mut hand_refills = Vec::new();
         for edit in edits {
-            if let Some(player) = edited.apply_game_state_edit(self, edit)? {
-                hand_refills.push(player);
-            }
+            edited.apply_game_state_edit(self, edit, &mut hand_refills)?;
         }
         for player in hand_refills {
             edited.replace_hand_card(self, player);
@@ -305,7 +284,8 @@ impl Game {
         &mut self,
         original: &Game,
         edit: &GameStateEdit,
-    ) -> Result<Option<PlayerId>, AgentError> {
+        hand_refills: &mut Vec<PlayerId>,
+    ) -> Result<(), AgentError> {
         let seats = self.state.players.len();
         let live_permanent = |permanent| {
             let id = original.edit_permanent(permanent)?;
@@ -379,19 +359,8 @@ impl Game {
             } => {
                 let player = edit_player(player, seats)?;
                 let definition = validate_edit_card(name, attached_to)?;
-                let explicit = zone.map(EditSource::Zone);
-                let sources = if explicit.is_some() {
-                    explicit.as_slice()
-                } else {
-                    &EditSource::AUTOMATIC_ORDER
-                };
-                let (source, object) = sources
-                    .iter()
-                    .find_map(|&source| {
-                        original
-                            .edit_source_card(self, player, definition, source)
-                            .map(|object| (source, object))
-                    })
+                let card = self
+                    .edit_source_card(original, player, definition, zone)
                     .ok_or_else(|| {
                         AgentError(format!(
                             "game state edits: no {name:?} in player {}'s {}",
@@ -399,20 +368,21 @@ impl Game {
                             zone.map_or("library, hand, exile, or graveyard", SourceZone::as_str)
                         ))
                     })?;
+                let object = card.object;
                 let owner = self.state[object].owner;
                 let controller = edit_player(controller.unwrap_or(owner.0), seats)?;
                 let host = attached_to
                     .map(|id| original.edit_permanent(id))
                     .transpose()?
                     .map(|id| original.permanent_object(id).expect("validated host"));
-                self.quiet_depart(object, source, ZoneType::Battlefield);
-                self.quiet_enter(object, controller, ready, tapped, host);
-                if zone.is_none() && source.zone() == ZoneType::Hand {
-                    return Ok(Some(player));
+                if zone.is_none() && card.from == ZoneType::Hand {
+                    hand_refills.push(player);
                 }
+                self.quiet_depart(card, ZoneType::Battlefield);
+                self.quiet_enter(object, controller, ready, tapped, host);
             }
         }
-        Ok(None)
+        Ok(())
     }
 
     fn edit_permanent(&self, permanent: i32) -> Result<PermanentId, AgentError> {
@@ -433,76 +403,105 @@ impl Game {
         Ok(id)
     }
 
-    /// Read the original zone order and library knowledge, skipping consumed appearances.
+    /// Search each original zone once, skipping appearances consumed by earlier edits.
     fn edit_source_card(
         &self,
-        edited: &Game,
+        original: &Game,
         player: PlayerId,
         definition: CardDefId,
-        source: EditSource,
-    ) -> Option<ObjectId> {
-        let zone = source.zone();
-        let objects = self.state.zones.zone_objects(zone, player);
-        let mut copies = objects.iter().copied().enumerate().filter(|&(_, object)| {
-            let card = &self.state[object];
-            card.is_card()
-                && card.retained_base().0 == definition
-                && edited.state.zones.zone_of(object) == Some(zone)
-        });
-        if source == EditSource::UnknownHand {
-            let (_, first) = copies.next()?;
-            let known = edited.state.players[player.0]
-                .known_hand
-                .get(&definition)
-                .copied()
-                .unwrap_or(0) as usize;
-            return (copies.count() + 1 > known).then_some(first);
-        }
+        requested: Option<SourceZone>,
+    ) -> Option<SourceCard> {
+        use SourceZone::{Exile, Graveyard, Hand, Library};
+
         let mut fallback = None;
-        for (index, object) in copies {
-            let preferred = match zone {
-                ZoneType::Library => {
-                    self.unmarked_library_card(player, object, objects.len() - 1 - index)
-                }
-                ZoneType::Exile => edited.plain_exiled_card(object),
-                _ => true,
-            };
-            if preferred {
-                return Some(object);
+        for (zone, from) in [
+            (Library, ZoneType::Library),
+            (Hand, ZoneType::Hand),
+            (Exile, ZoneType::Exile),
+            (Graveyard, ZoneType::Graveyard),
+        ] {
+            if requested.is_some_and(|wanted| wanted != zone) {
+                continue;
             }
-            fallback.get_or_insert(object);
-        }
-        if source == EditSource::PlainExile {
-            return None;
+            let objects = original.state.zones.zone_objects(from, player);
+            let mut copies = objects
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|&(_, object)| {
+                    let card = &original.state[object];
+                    card.is_card()
+                        && card.retained_base().0 == definition
+                        && self.state.zones.zone_of(object) == Some(from)
+                })
+                .peekable();
+            let Some(&(_, first)) = copies.peek() else {
+                continue;
+            };
+            let mut card = SourceCard {
+                object: first,
+                from,
+                preserve_hand_minimum: false,
+            };
+            match zone {
+                Library => {
+                    if let Some((_, object)) = copies.find(|&(index, object)| {
+                        original.unmarked_library_card(player, object, objects.len() - 1 - index)
+                    }) {
+                        card.object = object;
+                    }
+                    return Some(card);
+                }
+                Hand if requested.is_none() => {
+                    let known = self.state.players[player.0]
+                        .known_hand
+                        .get(&definition)
+                        .copied()
+                        .unwrap_or(0);
+                    if copies.nth(known as usize).is_some() {
+                        card.preserve_hand_minimum = true;
+                        return Some(card);
+                    }
+                }
+                Exile => {
+                    if let Some((_, object)) =
+                        copies.find(|&(_, object)| !self.marked_exiled_card(object))
+                    {
+                        card.object = object;
+                        return Some(card);
+                    }
+                }
+                Hand | Graveyard => return Some(card),
+            }
+            // Prefer graveyard to known hand, and known hand to marked exile.
+            fallback.get_or_insert(card);
         }
         fallback
     }
 
-    /// An exiled card nothing in the game still refers to: no object counters,
-    /// play grant, exile link, or waiting, pending or stacked trigger that
-    /// remembers it (Kykar's "return it at the beginning of the next end step").
-    fn plain_exiled_card(&self, object: ObjectId) -> bool {
+    /// A return trigger can still remember an exiled card after going on the stack.
+    fn marked_exiled_card(&self, object: ObjectId) -> bool {
         let remembers = |remembered: &[ObjectBinding]| {
             remembered.iter().any(|binding| binding.object == object)
         };
-        !self.state.object_counters.contains_key(&object)
-            && self.grants_naming(object).next().is_none()
-            && !self
+        self.state.object_counters.contains_key(&object)
+            || self.grants_naming(object).next().is_some()
+            || self
                 .state
                 .exile_links
                 .iter()
                 .any(|link| link.exiled_object == object)
-            && !self
+            || self
                 .state
                 .delayed_triggers
                 .iter()
                 .any(|trigger| remembers(&trigger.remembered))
-            && !self
+            || self
                 .state
                 .pending_triggers
                 .iter()
                 .any(|trigger| remembers(&trigger.remembered))
-            && !self.state.stack_objects.iter().any(|item| {
+            || self.state.stack_objects.iter().any(|item| {
                 matches!(item, StackObject::TriggeredAbility(trigger) if remembers(&trigger.remembered))
             })
     }
@@ -516,38 +515,28 @@ impl Game {
     }
 
     fn replace_hand_card(&mut self, original: &Game, player: PlayerId) {
-        let candidates = {
-            let library = self.state.zones.zone_objects(ZoneType::Library, player);
-            // Keep current positions for knowledge checks, excluding new arrivals.
-            let remaining = library
-                .iter()
-                .rev()
-                .copied()
-                .enumerate()
-                .filter(|&(_, object)| {
-                    original.state.zones.zone_of(object) == Some(ZoneType::Library)
-                });
-            let mut candidates: Vec<_> = remaining
-                .clone()
-                .filter_map(|(position, object)| {
-                    self.unmarked_library_card(player, object, position)
-                        .then_some(object)
-                })
-                .collect();
-            if candidates.is_empty() {
-                candidates.extend(remaining.map(|(_, object)| object));
-            }
-            candidates
+        // Replays use a random index in top-to-bottom order. Count new arrivals
+        // when reading knowledge positions, then exclude them from the refill.
+        let (unmarked, marked): (Vec<_>, Vec<_>) = self
+            .library_from_top(player)
+            .enumerate()
+            .filter(|&(_, object)| original.state.zones.zone_of(object) == Some(ZoneType::Library))
+            .partition(|&(position, object)| self.unmarked_library_card(player, object, position));
+        let candidates = if unmarked.is_empty() {
+            marked
+        } else {
+            unmarked
         };
         if candidates.is_empty() {
             return;
         }
-        let object = candidates[self.state.rng_mut().gen_range(0..candidates.len())];
-        let known = self.quiet_depart(
+        let (_, object) = candidates[self.state.rng_mut().gen_range(0..candidates.len())];
+        let card = SourceCard {
             object,
-            EditSource::Zone(SourceZone::Library),
-            ZoneType::Hand,
-        );
+            from: ZoneType::Library,
+            preserve_hand_minimum: false,
+        };
+        let known = self.quiet_depart(card, ZoneType::Hand);
         let arrival = self
             .state
             .mint_appearance(object, player, ZoneType::Hand, false);
@@ -566,21 +555,20 @@ impl Game {
         );
     }
 
-    fn quiet_depart(
-        &mut self,
-        object: ObjectId,
-        source: EditSource,
-        to: ZoneType,
-    ) -> Option<CardDefId> {
-        let from = source.zone();
-        let entry = ZoneEntry {
-            inspected_library_departure: from == ZoneType::Library,
-            ..Default::default()
-        };
-        let known = match source {
-            // The remaining copies still satisfy the public hand minimum.
-            EditSource::UnknownHand => None,
-            _ => self.forget_zone_departure(object, Some(from), to, &entry),
+    fn quiet_depart(&mut self, card: SourceCard, to: ZoneType) -> Option<CardDefId> {
+        let SourceCard {
+            object,
+            from,
+            preserve_hand_minimum,
+        } = card;
+        let known = if preserve_hand_minimum {
+            None
+        } else {
+            let entry = ZoneEntry {
+                inspected_library_departure: from == ZoneType::Library,
+                ..Default::default()
+            };
+            self.forget_zone_departure(object, Some(from), to, &entry)
         };
         if from == ZoneType::Exile {
             self.state

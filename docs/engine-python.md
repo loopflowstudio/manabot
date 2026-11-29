@@ -591,8 +591,8 @@ At a `Priority`, `DeclareAttacker`, or `DeclareBlocker` decision, apply a batch
 of `GameStateEdit` values to compare choices on a different board. Address an
 existing permanent by its observed `Permanent.id` (`permanent.characteristics.name`
 gives its effective name) and an off-battlefield card by the seat whose zone
-contains it, its deck-entry name, and its source zone. Use native seat indices
-(`obs.agent.player_index` or `obs.opponent.player_index`). Use
+contains it and its deck-entry name. The source zone is optional. Use native
+seat indices (`obs.agent.player_index` or `obs.opponent.player_index`). Use
 `managym.token_definitions()` to find the catalog key for `create_token`. Each
 entry includes `key`, `name`, `power`, `toughness`, `colors` (mana symbols such
 as `"W"`), `types`, `supertypes`, `subtypes`, `keywords`, and `text_box`.
@@ -655,26 +655,26 @@ those already moved.
 |---|---|
 | Hand or graveyard | First in zone order. |
 | Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
-| Exile | First copy without an exile link, play grant (such as foretell), counters, or a trigger that will return it (Kykar's end-step return), falling back to the first copy. Moving a linked copy clears its exile link. |
+| Exile | First unmarked copy, falling back to the first copy. An exile link, play grant (such as foretell), object counters, or a trigger that remembers the card (such as Kykar’s end-step return) marks it. Moving a linked copy clears its exile link. |
 
 Omit the zone or pass `None` to search in this order.
 
 1. Library, using the selection above.
 2. Hand, if the remaining matching copies outnumber the publicly known copies.
    The known count is preserved.
-3. Exile copies without a link, play grant, counters, or return trigger.
+3. Unmarked exile copies.
 4. Graveyard.
 5. The remaining hand copies, decreasing the known count.
-6. Exile copies with a link, play grant, counters, or return trigger.
+6. Marked exile copies.
 
 Replay journals write the automatic source as `"zone": null`.
 
-An automatic selection from hand queues a quiet replacement. After the batch,
-it samples from cards that were in the library before the batch and are still
-there. It prefers unpinned cards unknown to both players when available.
-If none remain eligible, the hand shrinks by one. The replacement uses the
-game RNG for replay and is recorded as a quiet library selection. An explicit
-`zone="hand"` takes the card without a replacement.
+When automatic selection takes a hand card, the engine refills the hand after
+the batch. It chooses at random among remaining pre-batch library cards,
+preferring unpinned cards unknown to both players. If every candidate is
+known or pinned, all are eligible. If the batch leaves no candidate, the
+hand shrinks by one. Replay reproduces the choice and records it as a quiet
+library selection. An explicit `zone="hand"` takes the card without a refill.
 
 Pass a permanent card's front-face name. The constructor raises
 `managym.AgentError` for an unknown name, catalog key, token name, back face,
@@ -716,9 +716,7 @@ illegal attachment.
 
 Snapshot restore applies edits before reseeding, shuffling or determinizing.
 Omit the zone with `RestoreOptions.determinize` when the named card's source
-zone is uncertain in the original snapshot. Taking it from hand preserves
-the hand size when a library card is available for the replacement after the
-batch.
+zone is uncertain in the original snapshot.
 `SlotLoad.snapshot` accepts the same options for a vector slot. A non-empty
 batch excludes `forced_first_action` because the action indices can
 change. For recorded counterfactuals, export via `snapshot().to_replay_json()`
