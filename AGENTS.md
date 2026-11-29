@@ -430,22 +430,21 @@ change already touches it; do not rewrite a module only for style. Rust in
   `space.encoder` and `ObservationEncoder` are 0.3.0 warning aliases (kept for
   frozen experiments); `managym/cards/tests/cards/observability.rs` enforces
   every `Observation` field's tensor or fact mapping.
-- Decklist disclosure (open by default, or closed) lives on native
-  `GameSetup.decklists` and the resolved `GameState.disclosure`, written by
-  `MatchConfig.decklists` and Academy `GameConfig.decklists`. Observations read
-  `Game::decklist_known`. Search and possible worlds use
-  `Game::require_sampling_authority`, which also admits the viewer who supplied
-  a deck hypothesis for a closed branch. Keep disclosure at the engine
-  authority. The policy input encodes the lists in
-  the `decklists` block (2 seats × max cards × 5); a closed opponent's rows are zero.
+- `MatchConfig.decklists` and Academy `GameConfig.decklists` set native
+  `GameSetup.decklists` (open by default). `GameState.disclosure` governs
+  observations through `Game::decklist_known`. Keep search evidence on `Game`,
+  keyed by the player who learned it. Bind a branch's sampling authority to
+  the player who supplied the hypothesis. Search and possible worlds check
+  `Game::require_sampling_authority`. Closed opponent rows are zero in the
+  policy's `decklists` block (2 seats × max cards × 5).
   Academy's server keeps a closed opponent's deck name, the matchup's asset pack
   and unseen definition names out of its frames and viewer trace exports.
-  The native known-decklist ledger folds explicit reveal batches and current
-  evidence before rules moves or reorders forget it. Record reveal batches at
-  their rules site so a reveal and shuffle in one resolution retains the names.
-  Reporting and rewriting deck hypotheses share the same viewer evidence,
-  including live captures known to the viewer. Keep unexposed pending moves
-  in their source zones without binding them to their true printings.
+  Record reveals at their rules site and update the ledger before moves or
+  shuffles erase evidence. Use the same viewer evidence, including known live
+  captures, to report and sample a deck. Deal the opponent's unseen hand,
+  library, face-down exile and manifests jointly from the remaining deck copies,
+  respecting each slot's constraints. Unexposed pending moves keep their source
+  zones and draw their printings from that deal.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at
