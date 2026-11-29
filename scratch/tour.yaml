@@ -1,33 +1,27 @@
-at: 4f38e523826c8a4070f17e423499b9bf0865dd5b
+at: c898c51acc97e4aee25218b7e6681bca45f93d3a
 first:
   - path: docs/engine-python.md
-    why: Live edit example, automatic source order, and token lookup
+    why: Live edits, source priorities, and token discovery
   - path: managym/__init__.pyi
-    why: Python token discovery and optional source zone
+    why: Python constructors and printed token characteristics
   - path: managym/recording.py
-    why: Typed replay payloads and the nullable source zone
+    why: Journal payloads for automatic and explicit sources
   - path: managym/src/flow/state_edit.rs
-    why: Six source tiers and deferred hand replacement
-  - path: managym/src/python/bindings.rs
-    why: Constructor validation and printed token metadata
-  - path: managym/state/src/card.rs
-    why: How the catalog identifies meld results
-  - path: managym/src/cards/pool.rs
-    why: Deck eligibility uses the same meld rule
-  - path: managym/src/flow/cast_permission.rs
-    why: Grants naming a specific exiled appearance
+    why: Copy selection, quiet movement, and deferred hand refills
   - path: managym/src/flow/zones.rs
-    why: Shared departure bookkeeping and permanent installation
+    why: Shared departure knowledge and permanent installation
+  - path: managym/src/flow/cast_permission.rs
+    why: Play grants that mark a particular exiled card
   - path: managym/src/flow/scenario.rs
-    why: Scenario setup uses the same installation
-  - path: managym/src/agent/observation.rs
-    why: Exile links follow the live appearance
-  - path: tests/env/test_game_state_edits.py
-    why: Batch refill regressions, determinization, and cold replay
+    why: Scenario setup shares permanent installation
+  - path: managym/src/python/bindings.rs
+    why: Constructor validation and catalog token discovery
   - path: managym/src/flow/state_edit/tests.rs
-    why: Full search order, hand knowledge, and refill eligibility
+    why: Six priorities, remembered exile cards, and refill knowledge
   - path: managym/src/agent/env/state_edit_tests.rs
-    why: Declaration refresh and cold replay
+    why: Declaration refresh and snapshot replay
+  - path: tests/env/test_game_state_edits.py
+    why: Python replay, determinization, and batch ordering
   - path: tests/academy/test_game_records.py
     why: Academy displays the recorded branch
 hide:
