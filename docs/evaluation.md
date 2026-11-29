@@ -473,32 +473,40 @@ runner retries after yielding an outcome. A checkpoint forward failure settles
 the affected matches as errors before the runner requests replacement legs.
 Unrelated games continue.
 
-For a local Etude run, pass the generator and agent set to `active.play_many`,
-or run the throughput probe on held-out trophy deals:
+For a local Etude run, pass the generator and agent set to `active.play_many`.
+To measure throughput on the held-out trophy deals, fetch the corpus and run the
+probe with a fresh output directory.
 
 ```bash
+uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/w384-l4-managed \
-  --device cuda --runner managed --deals 128
+  --output-dir .runs/eval-throughput/w160 \
+  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
 
 `--runner managed` uses Etude's game processes and shares accelerator
 inference across them. Etude 0.5.0 sizes the worker pool from the host CPUs.
 The `vector` and `scalar` runners use one process. Managed runs use the
-`tla-trophies` arena and local runs use `eval-throughput`. Compare float32
-action parity within the same runner.
+`tla-trophies` arena and local runs use `eval-throughput`. Use
+`--precision float32` for trace comparisons and keep the runner fixed when
+changing hardware. Use `--device cpu --runner scalar` for the scalar
+reference. An unsupported explicit precision fails before the probe creates
+the output directory.
 
 | Option | Default and meaning |
 | --- | --- |
+| `--runner` | `vector` with the native heuristic, compact records and background replay. |
+| `--device` | Uses `MANABOT_EVAL_DEVICE` if set, then the first available device in the order CUDA, MLX, MPS, CPU. |
 | `--deals` | 128 managed, 32 local. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
-| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. |
-| `--precision` | `bf16` on CUDA when head width (hidden dimension divided by attention heads) is a multiple of 8. Otherwise `float32`. Either value can be selected explicitly. |
+| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
+| `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
 | `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
 | `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
 | `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
 
-The CLI writes and prints `summary.json` with game counts, games per hour,
-precision, replay verification, and host load averages at the start and end.
+The CLI writes and prints `summary.json` alongside the `arena/` diagnostics.
+It records game counts, games per hour, device, resolved precision, replay
+verification and host load averages at the start and end.
 It reports mean rows per forward. When per-call batch sizes are available,
 `row_weighted_mean_rows` gives the mean batch size experienced by a policy
 row, and `p50_rows` and `p90_rows` describe the distribution across calls.
@@ -509,9 +517,10 @@ agent process spent selecting for requests before recorded forwards.
 `outside_agent_loop` is the wall time left after subtracting the timed
 agent stages. It includes startup, result sealing, and the run's tail. Managed
 CPU workers record aggregate forward counts and times. In vector runs,
-`background_replay_seconds` sums replay durations across workers, which can overlap each other and gameplay. For the
-single-process vector runner, the wall-clock `other_arena` stage includes
-any wait for replay. Each live decision round divides its elapsed time among
+`background_replay_seconds` sums replay durations across workers, which can
+overlap each other and gameplay. For the single-process vector runner, the
+wall-clock `other_arena` stage includes any wait for replay. Each live decision
+round divides its elapsed time among
 the active slots. A game's budget and recorded execution time use its share.
 The Etude run deadline covers admission, replay and result delivery too.
 
@@ -535,35 +544,49 @@ decisions. Readers check `frame_sha256`, `chosen_offer`, and
 Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
-`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` and
-prefers CUDA, followed by MLX, MPS, and CPU. MLX uses
-Metal on Apple Silicon and requires `uv sync --extra evaluation --extra mlx`.
-Set `MANABOT_EVAL_DEVICE` to `cuda`, `mlx`, `mps`, or `cpu` to require a
-specific runtime target. The default loader computes in float32. MLX keeps
-fixed weights in the declared dtype and transfers policy logits to the host.
-Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support,
-or `AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision)`.
+`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` in float32
+(`load_bf16` and `load_tf32` select bfloat16 and CUDA TF32). All three prefer
+CUDA, followed by MLX, MPS, and CPU (`select_device()`; set
+`MANABOT_EVAL_DEVICE` to require a specific runtime target). MLX uses Metal on
+Apple Silicon and requires `uv sync --extra evaluation --extra mlx`. Calling
+`prepare_inference()` on the MLX policy casts fixed weights once to the declared
+dtype and caches the encoded catalog. Attention runs eagerly in both precisions.
+Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support, or
+`AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision)`.
 The shared defaults (`AGENTS`, `AGENTS_TF32`, `AGENTS_BF16`) keep
 `play_scalar` thread concurrency bounded at 32 matches. For vector
 `play_many`, Etude merges workers' requests up to 32 rows per forward by
 default. Use the optional `max_batch=` override to sweep the vector merge
 limit. Each loader returns a deterministic forward
-`list[Prepared] -> list[masked logits]`, preserving length and order. Host
-preparation and admission happen once in the game process. The loader
+`list[Prepared] -> list[masked logits]` on the host, preserving length and
+order. Host preparation and admission happen once in the game process. The loader
 merges admitted rows, rebasing their object, frame, fact and effect routes;
 it never selects an action. `build(player, leaves)` creates the heuristic or
 checkpoint sampler without importing Torch. Each decision's recorded seed
 controls NumPy PCG64 sampling in the game process.
 
-For padded TLA evaluation on an NVIDIA L4 with Torch 2.15.0+cu132, bf16
-attention reaches memory-efficient SDPA only when the head width
-`hidden_dim // num_attention_heads` is a multiple of 8; otherwise it falls
-back to the math backend and is slower than float32, so keep float32 there.
-The tested 20- and 36-wide heads fell back; 32-, 40- and 48-wide heads used
-memory-efficient attention. Bfloat16 was faster at 4, 16 and 64 rows per call for
-`w256l8` and `w384l8`, and at 16 and 64 rows for the aligned 160-wide
-four- and five-head controls. See the
-[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
+Use `manabot.eval.agent_loader.recommended_eval_precision(device, model)` when
+authoring an experiment off-GPU. It chooses from the device family and model shape.
+
+| Device | Recommended precision |
+| --- | --- |
+| CUDA | bf16 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
+| MLX | bf16 at hidden width ≥160. Otherwise float32. |
+| MPS, CPU | float32 |
+
+On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
+20- and 36-wide heads fell back to math SDPA and ran slower than float32.
+The shared CUDA and MLX width floor keeps `w64` in float32.
+[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md)
+
+On the M4 Max, eager MLX bf16 improved median throughput over compiled float32
+by 46% on the trained `w160l8` and 37% on the seeded `w384l8`. On MPS, bf16
+changed throughput by −2% and +3%, with overlapping ranges.
+[Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
+
+At runtime, `resolve_eval_precision(device, model)` falls back to float32 if
+`bf16_supported(device)` is false. Explicit bf16 requires CUDA bf16 support,
+MLX with Metal, or MPS on macOS 14.0 or newer.
 
 A checkpoint with a decision-memory encoder has its log prepared with the
 observation. The loader joins these memory rows and rebuilds their packed
@@ -576,15 +599,45 @@ returns an Etude `Result` carrying outcome rows, heuristic behaviour counts
 and [card data](#card-data).
 
 Managed checkpoint registrations carry the declared precision's compute class
-and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1`. The paired
-arena uses the same player seeds across precision settings. Trophy
-`held_out_jobs(runs, precision=...)` sets the loader, tournament environment
-and per-deal precision from one declaration. Float32 keeps the tournament name
-`tla-trophies-held-out-32`. BF16 and TF32 add their precision as a suffix.
-Pass the same precision to the trophy `report(precision=...)` to select its
-tournament. `manabot.sim.execution` reads the retained `shared-eval-v1` and
-`shared-eval-v2` records. Standalone local evaluation and training monitoring
-retain scalar checkpoint play through bounded local children.
+and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1` as the
+trace-parity reference. Bfloat16 uses `etude-policy-bf16-auto-v1`. Compare
+bfloat16 across devices by score and count matching traces separately. The
+paired arena uses the same player seeds across precision settings.
+Historical trophy declarations use
+`tla-trophies-held-out-32` and their original heuristic. Resume those
+tournaments from the revision that wrote their games. For a fresh tournament,
+choose a precision and heuristic version while authoring the experiment.
+Write both as literals and pass them to `held_out_jobs` and `report` so the
+tournament keeps its name when the recommendation or current heuristic changes.
+
+```python
+from experiments.tla_trophies import held_out_jobs, report as trophy_report
+
+PRECISION = "bf16"
+HEURISTIC_VERSION = "native-v3"
+
+
+def eval_jobs(state):
+    return held_out_jobs(
+        state.runs, precision=PRECISION, heuristic_version=HEURISTIC_VERSION
+    )
+
+
+def report():
+    return trophy_report(precision=PRECISION, heuristic_version=HEURISTIC_VERSION)
+```
+
+The example suits CUDA models with 48-wide attention heads. It selects
+`AGENTS_BF16`, tournament name `tla-trophies-held-out-32-native-v3-bf16`, and
+per-deal `etude-policy-bf16-auto-v1` registrations. The environment and
+heuristic seat both record `native-v3`. On CUDA, the recommendation for
+`w160l8` (20-wide heads) and `w64` is `"float32"`, which would give this
+declaration the name `tla-trophies-held-out-32-native-v3`. Any other precision
+requires a heuristic version.
+`manabot.sim.execution` reads the retained `shared-eval-v1` and
+`shared-eval-v2` records. Standalone local
+evaluation and training monitoring retain scalar checkpoint play through bounded
+local children.
 
 **Failure.** The game loop checks `game_seconds` between decisions and enforces
 `max_commands`. Scalar play fsyncs the pending Command before native execution.

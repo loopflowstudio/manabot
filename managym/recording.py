@@ -208,8 +208,33 @@ class SetLife(StateEditFields):
     life: int
 
 
+class CreateToken(StateEditFields):
+    kind: Literal["create_token"]
+    key: str
+    controller: int = Field(ge=0, le=1)
+    ready: bool
+    tapped: bool
+
+
+class MoveToBattlefield(StateEditFields):
+    kind: Literal["move_to_battlefield"]
+    player: int = Field(ge=0, le=1)
+    name: str
+    zone: Literal["library", "hand", "graveyard", "exile"] | None = None
+    controller: int | None = Field(default=None, ge=0, le=1)
+    ready: bool
+    tapped: bool
+    attached_to: int | None = None
+
+
 GameStateEdit = Annotated[
-    MovePermanent | SetTapped | SetDamage | SetCounters | SetLife,
+    MovePermanent
+    | SetTapped
+    | SetDamage
+    | SetCounters
+    | SetLife
+    | CreateToken
+    | MoveToBattlefield,
     Field(discriminator="kind"),
 ]
 

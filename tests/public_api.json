@@ -2604,9 +2604,17 @@
       "GameStateEdit": {
         "kind": "class",
         "members": {
+          "create_token": {
+            "kind": "staticmethod",
+            "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
           "move_permanent": {
             "kind": "staticmethod",
             "signature": "(permanent, to=...)"
+          },
+          "move_to_battlefield": {
+            "kind": "staticmethod",
+            "signature": "(player, name, zone=..., *, controller=..., ready=..., tapped=..., attached_to=...)"
           },
           "set_counters": {
             "kind": "staticmethod",
@@ -4002,6 +4010,51 @@
           }
         }
       },
+      "TokenDefinition": {
+        "kind": "typed_dict",
+        "members": {
+          "colors": {
+            "kind": "field",
+            "required": true
+          },
+          "key": {
+            "kind": "field",
+            "required": true
+          },
+          "keywords": {
+            "kind": "field",
+            "required": true
+          },
+          "name": {
+            "kind": "field",
+            "required": true
+          },
+          "power": {
+            "kind": "field",
+            "required": true
+          },
+          "subtypes": {
+            "kind": "field",
+            "required": true
+          },
+          "supertypes": {
+            "kind": "field",
+            "required": true
+          },
+          "text_box": {
+            "kind": "field",
+            "required": true
+          },
+          "toughness": {
+            "kind": "field",
+            "required": true
+          },
+          "types": {
+            "kind": "field",
+            "required": true
+          }
+        }
+      },
       "Turn": {
         "kind": "class",
         "members": {
@@ -4376,6 +4429,10 @@
       "set_cards": {
         "kind": "function",
         "signature": "(sets)"
+      },
+      "token_definitions": {
+        "kind": "function",
+        "signature": "()"
       },
       "unrepresentable_state": {
         "kind": "function",
