@@ -416,3 +416,13 @@ reads `batch.recorded.gather(...)` for dense imports, silent under
 `-W error` and removed with the dense path in 0.3.0. The persistent thread
 pool stays in MTG-526. Review question 2 (other `jace`/0.2.7 consumer needs)
 is still unanswered; it blocks nothing shipped here.
+
+### Compression after Pass 7
+
+The rectangular conversion check now ends column zero while column one stays
+live. The second viewer's observation becomes bootstrap zero and its span
+keeps that index. All 12 rollout transport tests, three benchmark tests and
+33 Rust vector tests passed. Three sparse snapshot and admission checks passed
+on the rebuilt CPython 3.13 debug extension. The public API matched the
+existing snapshot. An isolated constructor smoke on CPython 3.12 emitted one
+warning for direct construction and none for dataclass replacement.

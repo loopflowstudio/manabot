@@ -858,7 +858,7 @@ impl VectorEnv {
 
     pub fn step(&mut self, actions: &[i64]) -> Result<Vec<StepResult>, AgentError> {
         self.validate_step(actions, None)?;
-        self.step_slots(
+        self.map_active_slots(
             None,
             || unreachable!("unmasked step has no inactive slots"),
             |slot, env, state| Self::step_slot(env, state, actions[slot]),
@@ -994,7 +994,7 @@ impl VectorEnv {
         }))
     }
 
-    fn step_slots<T: Send, E: Send>(
+    fn map_active_slots<T: Send, E: Send>(
         &mut self,
         active: Option<&[bool]>,
         inactive: impl Fn() -> T + Sync,
@@ -1056,7 +1056,7 @@ impl VectorEnv {
         write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<T, E> + Sync,
     ) -> Result<(Vec<InfoDict>, Vec<T>), E> {
         self.validate_step(actions, active)?;
-        let rows = self.step_slots(active, Default::default, |slot, env, state| {
+        let rows = self.map_active_slots(active, Default::default, |slot, env, state| {
             let result = Self::step_slot(env, state, actions[slot])?;
             let written = write(
                 slot,
@@ -1099,7 +1099,7 @@ impl VectorEnv {
         F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
     {
         self.validate_step(actions, Some(active))?;
-        self.step_slots(Some(active), InfoDict::new, |index, env, state| {
+        self.map_active_slots(Some(active), InfoDict::new, |index, env, state| {
             let frame = serde_json::to_string(&env.semantic_decision_frame()?)
                 .map_err(|error| AgentError(error.to_string()))?;
             // A Rust unwind is contained only around gameplay of a disposable

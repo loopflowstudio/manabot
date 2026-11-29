@@ -1,6 +1,4 @@
 //! Detached slot reads and transactional loading of fresh games and branches.
-#[cfg(feature = "python")]
-use super::join_rows;
 use super::{map_chunks, ObservationWriteError, RootRoster, SlotState, VectorEnv};
 use crate::{
     agent::{
@@ -129,24 +127,14 @@ impl VectorEnv {
         read: impl Fn(&Env) -> Result<T, AgentError> + Sync,
     ) -> Result<Vec<Option<T>>, AgentError> {
         self.validate_actions_len(mask.len())?;
-        let ranges = self.slot_ranges();
-        let states = &self.slots;
-        join_rows(map_chunks(
-            ranges.split(&mut self.envs).enumerate(),
-            |(chunk, envs)| {
-                envs.iter()
-                    .enumerate()
-                    .map(|(offset, env)| {
-                        let slot = ranges.start(chunk) + offset;
-                        if !mask[slot] {
-                            return Ok(None);
-                        }
-                        states[slot].readable()?;
-                        read(env).map(Some)
-                    })
-                    .collect()
+        self.map_active_slots(
+            Some(mask),
+            || None,
+            |_, env, state| {
+                state.readable()?;
+                read(env).map(Some)
             },
-        ))
+        )
     }
 
     pub fn snapshot_slots(

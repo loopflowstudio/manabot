@@ -61,3 +61,6 @@ Kickoff ran headless; these were decided without anyone to ask.
 - Post-Pass 7 concept review (2026-11-29): answered headless with 1a
   (advance). Its question 2 (other `jace` or 0.2.7 consumer requirements)
   is unanswered.
+
+- Compression kept the benchmark command at `scripts/bench_sharded_collection.py`
+  because the published allocator measurements cite that path.

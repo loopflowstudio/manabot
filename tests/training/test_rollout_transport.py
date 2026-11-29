@@ -504,6 +504,18 @@ def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     )
     np.testing.assert_array_equal(packed_advantages[:, 0], advantages.ravel()[order])
 
+    # When column zero ends, the second column's viewer becomes bootstrap zero.
+    dones = legacy.dones.copy()
+    dones[-1, 0] = True
+    mixed = replace(legacy, dones=dones, next_done=dones[-1]).as_trajectories()
+    assert mixed.trajectory_spans == (
+        TrajectorySpan(0, 2, 0),
+        TrajectorySpan(2, 4, 1, 0),
+    )
+    assert_same_inputs(
+        agent, mixed.next_obs, select_rows(legacy.next_obs, np.array([1]))
+    )
+
 
 def test_archive_and_dense_worker_merge(
     workers: tuple[ActorCritic, RolloutBatch, RolloutBatch],

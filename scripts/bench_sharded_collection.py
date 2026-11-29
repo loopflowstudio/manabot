@@ -10,6 +10,7 @@ from time import perf_counter
 import numpy as np
 
 from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.policy.spans import ObservationSelection
 import managym
 from managym.recording import RecordedVectorEnv
 
@@ -60,12 +61,8 @@ def main() -> None:
                     [managym.SlotLoad.fresh(int(s)) for s in done]
                 )
                 seconds += perf_counter() - start
-            rows = env.observation_rows()
-            counts: dict[int, list[int]] = {}
-            for batch, _ in rows:
-                if id(batch) not in counts:
-                    counts[id(batch)] = batch.action_counts
-            action_counts = [counts[id(batch)][index] for batch, index in rows]
+            rows = ObservationSelection(space, tuple(env.observation_rows()))
+            action_counts = rows.action_counts
             actions = [rng.randrange(count) for count in action_counts]
             digest.update(np.asarray(action_counts, dtype="<u4"))
             digest.update(np.asarray(actions, dtype="<u4"))

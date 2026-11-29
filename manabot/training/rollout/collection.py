@@ -345,58 +345,25 @@ class RecordedObservations:
         default=None, metadata={"deprecated": True}
     )
 
-    def __init__(
-        self,
-        rows: ObservationBuffers,
-        index: np.ndarray,
-        needs: np.ndarray | None = None,
-        memory: tuple[Prefix, ...] = (),
-        memory_capacities: tuple[int, int, int, int] | None = None,
-    ) -> None:
-        # dataclasses.replace calls the public constructor with the existing fields.
-        if sys._getframe(1).f_globals is not replace.__globals__:
+    def __post_init__(self) -> None:
+        # The generated dataclass initializer serves external construction,
+        # collection's own compatibility views, and dataclasses.replace.
+        caller = sys._getframe(2).f_globals
+        if caller is not globals() and caller is not replace.__globals__:
             warn(
                 "RecordedObservations is removed in 0.3.0; use RolloutBatch.observation_selection",
                 DeprecationWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
-        self._set_fields(rows, index, needs, memory, memory_capacities)
-
-    def _set_fields(
-        self,
-        rows: ObservationBuffers,
-        index: np.ndarray,
-        needs: np.ndarray | None,
-        memory: tuple[Prefix, ...],
-        memory_capacities: tuple[int, int, int, int] | None,
-    ) -> None:
-        object.__setattr__(self, "rows", rows)
-        object.__setattr__(self, "index", index)
-        object.__setattr__(self, "needs", needs)
-        object.__setattr__(self, "memory", memory)
-        object.__setattr__(self, "memory_capacities", memory_capacities)
-
-    @classmethod
-    def _create(
-        cls,
-        rows: ObservationBuffers,
-        index: np.ndarray,
-        needs: np.ndarray | None,
-        memory: tuple[Prefix, ...],
-        memory_capacities: tuple[int, int, int, int] | None,
-    ) -> RecordedObservations:
-        record = object.__new__(cls)
-        record._set_fields(rows, index, needs, memory, memory_capacities)
-        return record
 
     @classmethod
     def _view(
-        cls, obs: ObservationSelection, needs: np.ndarray | None, indexes: np.ndarray
+        cls, obs: ObservationSelection, needs: np.ndarray | None
     ) -> RecordedObservations:
         memory = obs.memory
-        return cls._create(
+        return cls(
             obs,
-            indexes,
+            np.arange(len(obs.coordinates)),
             needs,
             memory.prefixes if memory is not None else (),
             memory.memory_capacities if memory is not None else None,
@@ -473,7 +440,7 @@ class RecordedObservations:
                     for part, count in zip(parts, counts, strict=True)
                 ]
             )
-        return cls._create(rows, indexes, needs, memory, capacities)
+        return cls(rows, indexes, needs, memory, capacities)
 
     def gather(self, indexes: np.ndarray) -> ObservationBuffers:
         """Rows for flat time-major rollout `indexes`, as [batch, ...]."""
@@ -581,6 +548,19 @@ class TrajectorySpan:
     bootstrap_index: int | None = None
 
 
+# These arrays follow the decision rows through packing and worker concatenation.
+OPTIONAL_DECISION_FIELDS = (
+    "outcome_probabilities",
+    "assignments",
+    "target_residuals",
+    "episode_source",
+    "snapshot_id",
+    "branch_group_id",
+    "is_root_decision",
+    "sample_weight",
+)
+
+
 @dataclass
 class RolloutBatch:
     """On-policy decisions with native observations in flat action order.
@@ -637,25 +617,31 @@ class RolloutBatch:
             )
         if self.trajectories is not None:
             return self.trajectories
-        return self._infer_trajectory_spans()
+        spans, _ = self._infer_trajectories()
+        return spans
 
-    def _infer_trajectory_spans(self) -> tuple[TrajectorySpan, ...]:
+    def _infer_trajectories(self) -> tuple[tuple[TrajectorySpan, ...], list[int]]:
         ranges = tuple(self._trajectory_rows())
         if not ranges:
-            return ()
+            return (), []
         heads = np.asarray([rows.start for rows in ranges], np.intp)
         players = self.recorded.gather(heads)["agent_player"]
         seats = players[:, 0, column("agent_player", "seat")]
         ends = self.dones.ravel()
         start = 0
         spans = []
+        live_columns = []
         for seat, rows in zip(seats, ranges, strict=True):
             stop = start + len(rows)
             tail = rows[-1]
-            index = None if ends[tail] else tail % self.actions.shape[1]
+            index = None
+            if not ends[tail]:
+                # Only the last span of a seat column can need its frozen view.
+                index = len(live_columns)
+                live_columns.append(tail % self.actions.shape[1])
             spans.append(TrajectorySpan(start, stop, int(seat), index))
             start = stop
-        return tuple(spans)
+        return tuple(spans), live_columns
 
     def as_trajectories(self) -> RolloutBatch:
         """Align all learner rows to explicit spans and retain only live bootstraps.
@@ -664,28 +650,10 @@ class RolloutBatch:
         Packed native rows keep their original observation buffers.
         """
         source = self.recorded
-        native = self.observation_selection
-        trajectories, next_obs, next_done = (
-            self.trajectories,
-            self.next_obs,
-            self.next_done,
-        )
+        trajectories = self.trajectories
+        next_obs, next_done = self.next_obs, self.next_done
         if trajectories is None:
-            spans = self._infer_trajectory_spans()
-            bootstrap = sorted(
-                {
-                    span.bootstrap_index
-                    for span in spans
-                    if span.bootstrap_index is not None
-                }
-            )
-            index = {old: new for new, old in enumerate(bootstrap)}
-            trajectories = tuple(
-                replace(span, bootstrap_index=index[span.bootstrap_index])
-                if span.bootstrap_index is not None
-                else span
-                for span in spans
-            )
+            trajectories, bootstrap = self._infer_trajectories()
             next_obs = (
                 select_rows(self.next_obs, np.asarray(bootstrap, np.intp))
                 if bootstrap
@@ -693,12 +661,13 @@ class RolloutBatch:
             )
             next_done = np.zeros(len(bootstrap), bool)
         if self.actions.shape[1] == 1:
+            native = self.observation_selection
             packed = self.action_data
             if native is not None:
                 if native is not source.rows:
                     indexes = np.arange(self.actions.size)
                     source = RecordedObservations._view(
-                        native, source.gather_needs(indexes), indexes
+                        native, source.gather_needs(indexes)
                     )
                 if packed.native is not native:
                     packed = replace(packed, native=native)
@@ -717,15 +686,14 @@ class RolloutBatch:
                 next_done=next_done,
             )
         order = np.arange(self.actions.size).reshape(self.actions.shape).T.ravel()
-        if native is not None:
-            native = native.select(order)
-        record = (
-            RecordedObservations._view(
-                native, source.gather_needs(order), np.arange(len(order))
-            )
-            if native is not None
-            else replace(source, index=source.index[order])
-        )
+        if isinstance(source.rows, ObservationSelection):
+            native = source.rows.select(source.index[order])
+            record = RecordedObservations._view(native, source.gather_needs(order))
+        else:
+            record = replace(source, index=source.index[order])
+            native = self.action_data.native
+            if native is not None:
+                native = native.select(order)
         arrays = {}
         for name in (
             "actions",
@@ -733,31 +701,17 @@ class RolloutBatch:
             "rewards",
             "values",
             "dones",
-            "outcome_probabilities",
-            "assignments",
-            "target_residuals",
-            "episode_source",
-            "snapshot_id",
-            "branch_group_id",
-            "is_root_decision",
-            "sample_weight",
+            *OPTIONAL_DECISION_FIELDS,
         ):
             value = getattr(self, name)
             if value is not None:
                 arrays[name] = value.reshape(self.actions.size, *value.shape[2:])[
                     order, None
                 ]
-        action_native = self.action_data.native
-        if native is None and action_native is not None:
-            action_native = action_native.select(order)
         return replace(
             self,
             recorded=record,
-            action_data=PackedActions._gather(
-                [self.action_data],
-                order,
-                native if native is not None else action_native,
-            ),
+            action_data=PackedActions._gather([self.action_data], order, native),
             trajectories=trajectories,
             next_obs=next_obs,
             next_done=next_done,
@@ -816,16 +770,7 @@ class RolloutBatch:
         if len(batches) == 1:
             return batches[0]
         optional: dict[str, np.ndarray | None] = {}
-        for name in (
-            "outcome_probabilities",
-            "assignments",
-            "target_residuals",
-            "episode_source",
-            "snapshot_id",
-            "branch_group_id",
-            "is_root_decision",
-            "sample_weight",
-        ):
+        for name in OPTIONAL_DECISION_FIELDS:
             values = [getattr(batch, name) for batch in batches]
             present = [value for value in values if value is not None]
             if present and len(present) != len(values):
@@ -3419,11 +3364,9 @@ def _build_batch(
     native = None
     if isinstance(recorded, RecordedSpans):
         native = recorded.arrays(indexes)
-        record = RecordedObservations._view(
-            native, needs[indexes], np.arange(len(indexes))
-        )
+        record = RecordedObservations._view(native, needs[indexes])
     else:
-        record = RecordedObservations._create(
+        record = RecordedObservations(
             recorded.arrays(),
             indexes,
             needs,
