@@ -1,5 +1,6 @@
 """The native format rules agree across count rows, masks and named decks."""
 
+from collections.abc import Callable
 from functools import cache
 from typing import cast
 
@@ -76,7 +77,7 @@ def test_available_matches_mask_and_legal_matches_named_decks(
 
 def test_constructed_limits_and_unreachable_rows() -> None:
     fmt = Constructed(
-        ["Llanowar Elves", "Lightning Bolt", "Forest", "Forest"],
+        ["Llanowar Elves", "Lightning Bolt"],
         min_cards=100,
         max_copies=1,
         max_sideboard=0,
@@ -87,13 +88,12 @@ def test_constructed_limits_and_unreachable_rows() -> None:
     ids = _card_ids()
     copies, can_stop = fmt.available(_rows({}))
     assert not can_stop[0]
-    assert copies[0, ids["Forest"]] == 100
-    assert fmt.cards[ids["Forest"]] and fmt.unlimited[ids["Forest"]]
-    assert copies[0, ids["Island"]] == 0
-    assert fmt.basics[ids["Island"]] and not fmt.unlimited[ids["Island"]]
+    assert copies[0, ids["Forest"]] == 0
+    assert fmt.basics[ids["Forest"]]
+    assert not fmt.cards[ids["Forest"]] and not fmt.unlimited[ids["Forest"]]
     assert copies[0, ids["Lightning Bolt"]] == 100
-    assert fmt.legal(_rows({"Forest": 100}))[0]
-    assert fmt.issues({"Forest": 100}) == []
+    assert fmt.legal(_rows({"Lightning Bolt": 100}))[0]
+    assert fmt.issues({"Lightning Bolt": 100}) == []
 
     unreachable = [
         ({"Giant Growth": 1, "Lightning Bolt": 99}, "Giant Growth: not legal"),
@@ -147,6 +147,8 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
     assert Constructed([], unlimited=["Forest"]).unlimited[_card_ids()["Forest"]]
     with pytest.raises(ValueError, match="Forest"):
         Constructed([], unlimited=["Forest"], include_basics=False)
+    with pytest.raises(ValueError, match="Forest: basic lands are forbidden"):
+        Constructed(["Forest"], include_basics=False)
 
     empty = _rows()
     for fmt in (Constructed([], include_basics=False), Limited([])):
@@ -163,11 +165,12 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
             fmt.available(_rows({"Forest": -1}))
 
 
-def test_limited_offers_unclipped_pool_remainder() -> None:
+def test_limited_offers_clip_pool_remainder_to_slots_left() -> None:
     limited = Limited()
     pool = _rows({"Llanowar Elves": 6})
     copies, can_stop = limited.available(_rows({"Forest": 39}), 40, pools=pool)
-    assert copies[0, _card_ids()["Llanowar Elves"]] == 6
+    assert copies[0, _card_ids()["Llanowar Elves"]] == 1
+    assert copies[0, _card_ids()["Forest"]] == 1
     assert not can_stop[0]
 
 
@@ -181,23 +184,17 @@ def test_limited_rejects_invalid_caps_before_building(cap: int) -> None:
         limited.build(managym.CardPool({}), cap)
 
 
-def test_limited_offers_fit_signed_int32() -> None:
-    decks = _rows({})
-    pools = decks.astype(np.int64)
+def test_limited_offers_fit_signed_int32_with_maximum_pool_count() -> None:
+    decks = _rows({}, {"Llanowar Elves": 1})
+    pools = np.zeros_like(decks, dtype=np.uint32)
     elves = _card_ids()["Llanowar Elves"]
     limited = Limited()
-    pools[0, elves] = 2**31 - 1
+    pools[:, elves] = np.iinfo(np.uint32).max
     copies, _ = limited.available(decks, pools=pools)
     assert copies.dtype == np.int32
-    assert copies[0, elves] == 2**31 - 1
-    pools[0, elves] = 2**31
-    assert not limited.legal(decks, pools=pools)[0]
-    with pytest.raises(ValueError, match=r"row 0: offered copies must fit int32"):
-        limited.available(decks, pools=pools)
-    decks[0, elves] = 1
-    copies, _ = limited.available(decks, pools=pools)
-    assert copies[0, elves] == 2**31 - 1
-    assert not limited.legal(pools, pools=pools)[0]
+    np.testing.assert_array_equal(copies[:, elves], [60, 59])
+    assert not limited.legal(decks, pools=pools).any()
+    assert not limited.legal(pools, pools=pools).any()
 
 
 def test_unscoped_limited_requires_pool_and_set_scoped_validates_pools() -> None:
@@ -365,11 +362,11 @@ def test_set_limited_tla_list_is_not_a_pool() -> None:
         if row["eligibility"] == "eligible"
     ]
     assert len(tla) > 250
-    fmt = Limited(tla)
+    fmt = Limited.of_sets(["tla"])
     assert (fmt.min_cards, fmt.max_copies, fmt.max_sideboard) == (40, None, None)
     np.testing.assert_array_equal(fmt.cards, fmt.unlimited)
     ids = _card_ids()
-    named = ({"Accumulate Wisdom": 39}, {"Accumulate Wisdom": 40}, {"Cat-Gator": 60})
+    named = ({"Accumulate Wisdom": 39}, {"Lightning Strike": 40}, {"Cat-Gator": 60})
     decks = _rows({}, *named)
     copies, can_stop = fmt.available(decks)
     assert (copies[0, [ids[name] for name in tla + fmt.basic_cards()]] == 60).all()
@@ -378,3 +375,50 @@ def test_set_limited_tla_list_is_not_a_pool() -> None:
     assert fmt.issues({"Cat-Gator": 60}) == []
     with pytest.raises(ValueError, match="1000-card resource limit"):
         managym.CardPool(dict.fromkeys(tla, 60))
+
+
+def test_constructed_of_sets_uses_printings_and_constructor_options() -> None:
+    fmt = Constructed.of_sets(
+        ("tla", "tle"),
+        min_cards=30,
+        max_copies=1,
+        max_sideboard=0,
+        unlimited=["Epic Downfall"],
+        include_basics=False,
+    )
+    copies, can_stop = fmt.available(_rows({}))
+    ids = _card_ids()
+    assert copies[0, ids["Lightning Strike"]] == 1
+    assert copies[0, ids["Bloodchief Ascension"]] == 1
+    assert copies[0, ids["Epic Downfall"]] == 60
+    assert copies[0, ids["Forest"]] == 0
+    assert fmt.basics[ids["Forest"]] and not fmt.cards[ids["Forest"]]
+    assert copies[0, ids["Pop Quiz"]] == 0
+    assert not can_stop[0]
+    assert (fmt.min_cards, fmt.max_sideboard) == (30, 0)
+
+
+@pytest.mark.parametrize("factory", [Limited.of_sets, Constructed.of_sets])
+def test_set_factories_reject_typos_and_empty_input(
+    factory: Callable[..., Limited | Constructed],
+) -> None:
+    with pytest.raises(ValueError, match='unknown set "tlx"'):
+        factory(["tla", "tlx"])
+    with pytest.raises(ValueError, match="at least one set code"):
+        factory([])
+    with pytest.raises(
+        TypeError, match="sets must be a sequence of set codes, not str"
+    ):
+        factory("tla")
+
+
+def test_format_constructors_reject_bare_card_names() -> None:
+    for factory in (Limited, Constructed):
+        with pytest.raises(
+            TypeError, match="cards must be a sequence of card names, not str"
+        ):
+            factory("Lightning Strike")
+    with pytest.raises(
+        TypeError, match="unlimited must be a sequence of card names, not str"
+    ):
+        Constructed(["Lightning Strike"], unlimited="Lightning Strike")

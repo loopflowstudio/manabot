@@ -15,8 +15,12 @@
 //! Older worlds run from the git revision that recorded them; this engine
 //! carries no rules compatibility shims for earlier worlds.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
+use managym_cards::cards_printed_in;
+
+#[cfg(feature = "python")]
+use crate::cards::ContentError;
 use crate::cards::{content_pack::default_content_pack, world_pool, Eligibility, PoolDefinition};
 
 /// The public name of the world pool ([`world_pool`]) and of a deck submitted
@@ -63,21 +67,47 @@ pub fn unsupported_cards<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<St
         .collect()
 }
 
-/// This world's descriptor rows for cards from `sets` (key prefixes such
-/// as `"tla"`), sorted by name. Deck generators and validators apply this
-/// filter; the pool itself spans every set.
+/// This world's descriptor rows for cards printed in `sets`, including
+/// reprints, sorted by name. Unknown set codes contribute no cards.
 pub fn set_cards(sets: &[&str]) -> Vec<PoolDefinition> {
+    definitions_in_sets(sets.iter().filter_map(|set| cards_printed_in(set)))
+        .cloned()
+        .collect()
+}
+
+/// Eligible names for a format's set list. Every set code must be recognized
+/// so a typo cannot silently narrow a card list.
+#[cfg(feature = "python")]
+pub(crate) fn set_card_names(
+    sets: &[String],
+    include_basics: bool,
+) -> Result<Vec<String>, ContentError> {
+    if sets.is_empty() {
+        return Err(ContentError(
+            "sets must contain at least one set code".into(),
+        ));
+    }
+    let sets = sets
+        .iter()
+        .map(|set| {
+            cards_printed_in(set).ok_or_else(|| ContentError(format!("unknown set {set:?}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(definitions_in_sets(sets.into_iter())
+        .filter(|row| row.eligibility == Eligibility::Eligible)
+        .filter(|row| include_basics || !crate::format::basics()[row.card_def_id.0 as usize])
+        .map(|row| row.registry_name.clone())
+        .collect())
+}
+
+fn definitions_in_sets(
+    sets: impl Iterator<Item = &'static BTreeSet<&'static str>>,
+) -> impl Iterator<Item = &'static PoolDefinition> {
+    let keys = sets.flatten().copied().collect::<HashSet<_>>();
     world_pool()
         .definitions
         .iter()
-        .filter(|row| {
-            row.key.as_deref().is_some_and(|key| {
-                key.split_once('.')
-                    .is_some_and(|(set, _)| sets.contains(&set))
-            })
-        })
-        .cloned()
-        .collect()
+        .filter(move |row| row.key.as_deref().is_some_and(|key| keys.contains(key)))
 }
 
 #[cfg(test)]
@@ -113,7 +143,7 @@ mod tests {
     }
 
     #[test]
-    fn set_filter_selects_cards_by_key_prefix() {
+    fn set_filter_includes_reprints() {
         let names = |sets: &[&str]| {
             set_cards(sets)
                 .into_iter()
@@ -122,10 +152,14 @@ mod tests {
         };
         let tla = names(&["tla"]);
         assert!(tla.contains(&"Avatar Enthusiasts".to_owned()));
-        assert!(!tla.contains(&"Forest".to_owned()));
+        assert!(tla.contains(&"Forest".to_owned()));
+        assert!(tla.contains(&"Lightning Strike".to_owned()));
         assert!(!tla.contains(&"Pop Quiz".to_owned()));
         let with_basics = names(&["tla", "lea"]);
-        assert!(with_basics.contains(&"Forest".to_owned()));
+        assert_eq!(
+            with_basics.iter().filter(|name| *name == "Forest").count(),
+            1
+        );
         assert!(with_basics.contains(&"Avatar Enthusiasts".to_owned()));
         assert!(names(&["zzz"]).is_empty());
     }

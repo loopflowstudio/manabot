@@ -114,6 +114,7 @@ mod psal;
 mod psnc;
 mod ptk;
 mod rav;
+mod reprints;
 mod rix;
 mod rna;
 mod roe;
@@ -152,6 +153,8 @@ mod zen;
 mod znr;
 
 use std::sync::OnceLock;
+
+pub use reprints::cards_printed_in;
 
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, InsetSpell, PrintedCharacteristics, ReplacementEffect,

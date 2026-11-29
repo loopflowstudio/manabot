@@ -20,7 +20,7 @@ use crate::cards::{
 use crate::state::deck::Deck;
 
 pub use super::{basic_lands, basics, card_count, Available};
-use super::{card_id, card_name, check_cap, check_supported, eligible, DeckRules, FixedList};
+use super::{card_id, card_name, check_cap, check_supported, eligible, legal_card_mask, DeckRules};
 
 pub const LIMITED_MIN_CARDS: usize = 40;
 pub const DEFAULT_BUILD_CAP: usize = 60;
@@ -38,7 +38,7 @@ pub struct CardPool {
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "python", pyo3::pyclass(frozen, module = "managym.format"))]
 pub struct Limited {
-    set: Option<FixedList>,
+    set: Option<Vec<bool>>,
 }
 
 /// One deck being built from one pool; selections commit.
@@ -108,8 +108,7 @@ impl CardPool {
 impl Limited {
     /// Limited rules scoped to a set's legal card list (plus world basics).
     pub fn new(cards: &[String]) -> Result<Self, ContentError> {
-        FixedList::new(cards, LIMITED_MIN_CARDS, None, None, &[], true)
-            .map(|set| Self { set: Some(set) })
+        legal_card_mask(cards, true).map(|set| Self { set: Some(set) })
     }
 
     pub fn has_set(&self) -> bool {
@@ -118,7 +117,7 @@ impl Limited {
 
     pub fn cards(&self) -> Vec<bool> {
         match &self.set {
-            Some(set) => set.cards(),
+            Some(set) => set.clone(),
             None => eligible().to_vec(),
         }
     }
@@ -136,7 +135,7 @@ impl Limited {
     fn check_pool(&self, pool: &[u32]) -> Result<(), ContentError> {
         check_supported(pool)?;
         if let Some(set) = &self.set {
-            if let Some(id) = (0..pool.len()).find(|&i| pool[i] > 0 && !set.allows(i)) {
+            if let Some(id) = (0..pool.len()).find(|&i| pool[i] > 0 && !set[i]) {
                 return Err(ContentError(format!(
                     "{}: not legal in this format",
                     card_name(id)
@@ -146,8 +145,8 @@ impl Limited {
         Ok(())
     }
 
-    fn require_set(&self, missing: &str) -> Result<&FixedList, ContentError> {
-        self.set.as_ref().ok_or_else(|| {
+    fn require_set(&self, missing: &str) -> Result<&[bool], ContentError> {
+        self.set.as_deref().ok_or_else(|| {
             ContentError(format!(
                 "Limited() without cards requires {missing}; pass {missing} or construct Limited(cards)"
             ))
@@ -172,10 +171,10 @@ impl Limited {
         match pool {
             Some(pool) => Ok(DeckRules::Pool {
                 pool: pool.counts(),
-                set: self.set.as_ref(),
+                set: self.set.as_deref(),
             }
             .issues(deck)),
-            None => Ok(self.require_set("pool")?.issues(deck)),
+            None => Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
         }
     }
 
@@ -188,17 +187,17 @@ impl Limited {
                 self.check_pool(pool)?;
                 DeckRules::Pool {
                     pool,
-                    set: self.set.as_ref(),
+                    set: self.set.as_deref(),
                 }
                 .legal(deck)
             }
-            None => self.require_set("pools")?.legal(deck),
+            None => DeckRules::SetLimited(self.require_set("pools")?).legal(deck),
         }
     }
 
     /// Copies that may still be added and whether stopping is legal. With a
-    /// pool, non-basics offer their unclipped pool remainder and basics offer
-    /// slots left; without a pool, every legal set card offers slots left.
+    /// pool, non-basics offer their pool remainder up to the slots left.
+    /// Basics and legal set cards without a pool offer all slots left.
     pub fn available(
         &self,
         deck: &[u32],
@@ -220,11 +219,11 @@ impl Limited {
                 self.check_pool(pool)?;
                 DeckRules::Pool {
                     pool,
-                    set: self.set.as_ref(),
+                    set: self.set.as_deref(),
                 }
                 .available(deck, max_cards)
             }
-            None => self.require_set("pools")?.available_at_cap(deck, max_cards),
+            None => DeckRules::SetLimited(self.require_set("pools")?).available(deck, max_cards),
         }
     }
 
@@ -352,6 +351,12 @@ mod tests {
             let by_name = build.available_cards();
             assert_eq!(names(&available.copies), by_name);
             assert_eq!(
+                available,
+                limited
+                    .available(&build.deck, Some(45), Some(pool.counts()))
+                    .unwrap()
+            );
+            assert_eq!(
                 available.can_stop,
                 limited.legal(&build.deck, Some(pool.counts())).unwrap()
             );
@@ -367,6 +372,11 @@ mod tests {
         // A basic in the pool is still unlimited; the cap stops everything.
         assert_eq!(build.deck()["Island"], 2);
         assert!(build.available().copies.iter().all(|&n| n == 0));
+        let almost_full = row(&[("Forest", 44)]);
+        let offers = limited
+            .available(&almost_full, Some(45), Some(pool.counts()))
+            .unwrap();
+        assert_eq!(offers.copies[id("Llanowar Elves")], 1);
         assert_eq!(
             CardPool::from_counts(pool.counts()).unwrap(),
             pool,

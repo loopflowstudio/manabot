@@ -4,6 +4,7 @@
 
 use std::{collections::BTreeMap, sync::OnceLock};
 
+use self::constructed::Constructed;
 use crate::{
     cards::{
         content_pack::default_content_pack,
@@ -125,9 +126,10 @@ fn total(row: &[u32]) -> usize {
 enum DeckRules<'a> {
     Pool {
         pool: &'a [u32],
-        set: Option<&'a FixedList>,
+        set: Option<&'a [bool]>,
     },
-    Fixed(&'a FixedList),
+    SetLimited(&'a [bool]),
+    Constructed(&'a Constructed),
 }
 
 pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), ContentError> {
@@ -143,29 +145,26 @@ pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), Conten
 impl DeckRules<'_> {
     fn min_cards(&self) -> usize {
         match self {
-            Self::Pool { .. } => limited::LIMITED_MIN_CARDS,
-            Self::Fixed(list) => list.min_cards,
+            Self::Pool { .. } | Self::SetLimited(_) => limited::LIMITED_MIN_CARDS,
+            Self::Constructed(format) => format.min_cards,
         }
     }
 
     fn is_format_illegal(&self, id: usize) -> bool {
         match self {
-            Self::Pool {
-                set: Some(list), ..
-            }
-            | Self::Fixed(list) => list.limits[id] == Some(0),
-            Self::Pool { set: None, .. } => false,
+            Self::Pool { set, .. } => set.is_some_and(|set| !set[id]),
+            Self::SetLimited(set) => !set[id],
+            Self::Constructed(format) => format.limits[id] == Some(0),
         }
     }
 
     fn limit(&self, id: usize) -> Option<u32> {
         match self {
-            Self::Pool {
-                set: Some(list), ..
-            } if list.limits[id] == Some(0) => Some(0),
+            Self::Pool { set, .. } if set.is_some_and(|set| !set[id]) => Some(0),
             Self::Pool { .. } if basics()[id] => None,
             Self::Pool { pool, .. } => Some(pool[id]),
-            Self::Fixed(list) => list.limits[id],
+            Self::SetLimited(set) => (!set[id]).then_some(0),
+            Self::Constructed(format) => format.limits[id],
         }
     }
 
@@ -181,14 +180,15 @@ impl DeckRules<'_> {
         let (code, message) = if self.is_format_illegal(id) {
             ("format_card", format!("{name}: not legal in this format"))
         } else {
-            match (self, limit) {
-                (Self::Pool { .. }, 0) => ("pool_count", format!("{name}: not in the pool")),
-                (Self::Pool { .. }, _) => (
+            match self {
+                Self::Pool { .. } if limit == 0 => {
+                    ("pool_count", format!("{name}: not in the pool"))
+                }
+                Self::Pool { .. } => (
                     "pool_count",
                     format!("{name}: deck exceeds the pool count of {limit}"),
                 ),
-                (Self::Fixed(_), 0) => ("format_card", format!("{name}: not legal in this format")),
-                (Self::Fixed(_), _) => (
+                _ => (
                     "copy_limit",
                     format!("{name}: deck exceeds the copy limit of {limit}"),
                 ),
@@ -224,14 +224,10 @@ impl DeckRules<'_> {
         let copies = if slots == 0 {
             vec![0; deck.len()]
         } else {
-            let offer_ceiling = match self {
-                Self::Pool { .. } => u32::MAX,
-                Self::Fixed(_) => slots,
-            };
             deck.iter()
                 .enumerate()
                 .map(|(id, &count)| match self.limit(id) {
-                    Some(limit) => (limit - count).min(offer_ceiling),
+                    Some(limit) => (limit - count).min(slots),
                     None => slots,
                 })
                 .collect()
@@ -294,7 +290,7 @@ impl DeckRules<'_> {
         if main < self.min_cards() {
             let format = match self {
                 Self::Pool { .. } => "Limited",
-                Self::Fixed(_) => "format",
+                _ => "format",
             };
             issues.push(DeckIssue {
                 section: Some(DeckSection::Main),
@@ -304,8 +300,8 @@ impl DeckRules<'_> {
                 ))
             });
         }
-        if let Self::Fixed(list) = self {
-            if let Some(cap) = list.max_sideboard.filter(|&cap| sideboard > cap) {
+        if let Self::Constructed(format) = self {
+            if let Some(cap) = format.max_sideboard.filter(|&cap| sideboard > cap) {
                 issues.push(DeckIssue {
                     section: Some(DeckSection::Sideboard),
                     ..DeckIssue::format(format!("sideboard exceeds its size cap of {cap} cards"))
@@ -319,108 +315,23 @@ impl DeckRules<'_> {
     }
 }
 
-/// Construction rules over a fixed legal card list, shared by Constructed
-/// and set-level Limited.
-#[derive(Clone, Debug)]
-pub struct FixedList {
-    limits: Vec<Option<u32>>,
-    min_cards: usize,
-    max_copies: Option<u32>,
-    max_sideboard: Option<usize>,
-}
-
-impl FixedList {
-    fn new(
-        cards: &[String],
-        min_cards: usize,
-        max_copies: Option<u32>,
-        max_sideboard: Option<usize>,
-        unlimited: &[String],
-        include_basics: bool,
-    ) -> Result<Self, ContentError> {
-        let mut limits = vec![Some(0); card_count()];
-        for name in cards {
-            let id = format_card_id(name)?;
-            limits[id] = if basics()[id] { None } else { max_copies };
+fn legal_card_mask(cards: &[String], include_basics: bool) -> Result<Vec<bool>, ContentError> {
+    let basics = basics();
+    let mut mask = if include_basics {
+        basics.to_vec()
+    } else {
+        vec![false; card_count()]
+    };
+    for name in cards {
+        let id = format_card_id(name)?;
+        if !include_basics && basics[id] {
+            return Err(ContentError(format!(
+                "{name}: basic lands are forbidden with include_basics=False"
+            )));
         }
-        if include_basics {
-            for (limit, &basic) in limits.iter_mut().zip(basics()) {
-                if basic {
-                    *limit = None;
-                }
-            }
-        }
-        for name in unlimited {
-            let id = format_card_id(name)?;
-            if limits[id] == Some(0) {
-                return Err(ContentError(format!(
-                    "{name}: unlimited cards must be legal in this format"
-                )));
-            }
-            limits[id] = None;
-        }
-        Ok(Self {
-            limits,
-            min_cards,
-            max_copies,
-            max_sideboard,
-        })
+        mask[id] = true;
     }
-
-    pub fn allows(&self, id: usize) -> bool {
-        self.limits[id] != Some(0)
-    }
-
-    pub fn cards(&self) -> Vec<bool> {
-        self.limits.iter().map(|&limit| limit != Some(0)).collect()
-    }
-
-    pub fn unlimited(&self) -> Vec<bool> {
-        self.limits.iter().map(Option::is_none).collect()
-    }
-
-    pub fn min_cards(&self) -> usize {
-        self.min_cards
-    }
-
-    pub fn max_copies(&self) -> Option<u32> {
-        self.max_copies
-    }
-
-    pub fn max_sideboard(&self) -> Option<usize> {
-        self.max_sideboard
-    }
-
-    pub fn issues(&self, deck: &Deck) -> Vec<DeckIssue> {
-        DeckRules::Fixed(self).issues(deck)
-    }
-
-    pub fn legal(&self, deck: &[u32]) -> Result<bool, ContentError> {
-        DeckRules::Fixed(self).legal(deck)
-    }
-
-    pub fn available(
-        &self,
-        deck: &[u32],
-        max_cards: Option<usize>,
-    ) -> Result<Available, ContentError> {
-        let cap = self.build_cap(max_cards)?;
-        self.available_at_cap(deck, cap)
-    }
-
-    pub(crate) fn build_cap(&self, max_cards: Option<usize>) -> Result<usize, ContentError> {
-        let cap = max_cards.unwrap_or_else(|| self.min_cards.max(limited::DEFAULT_BUILD_CAP));
-        check_cap(cap, self.min_cards)?;
-        Ok(cap)
-    }
-
-    pub(crate) fn available_at_cap(
-        &self,
-        deck: &[u32],
-        cap: usize,
-    ) -> Result<Available, ContentError> {
-        DeckRules::Fixed(self).available(deck, cap)
-    }
+    Ok(mask)
 }
 
 fn format_card_id(name: &str) -> Result<usize, ContentError> {

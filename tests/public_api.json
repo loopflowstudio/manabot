@@ -4490,6 +4490,10 @@
           "min_cards": {
             "kind": "property"
           },
+          "of_sets": {
+            "kind": "staticmethod",
+            "signature": "(sets, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
           "unlimited": {
             "kind": "property"
           }
@@ -4536,6 +4540,10 @@
           },
           "min_cards": {
             "kind": "property"
+          },
+          "of_sets": {
+            "kind": "staticmethod",
+            "signature": "(sets)"
           },
           "unlimited": {
             "kind": "property"

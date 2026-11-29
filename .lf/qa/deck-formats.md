@@ -16,8 +16,13 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   "random"))`, `reset` with two `PlayerConfig(name, deck,
   world=managym.WORLD_SETUP)`, then `step(None)` (a built-in chooser rejects an
   action index) until done; about 100 steps.
-- A set list from `managym.set_cards(["tla"])` is definition records: take
-  `c["registry_name"]`. It omits earlier-key reprints (*Lightning Strike*).
+- `managym.set_cards(["tla"])` returns definition records including the
+  reprinted Lightning Strike with its original key. Both `of_sets`
+  factories accept it. Check that unknown set codes, empty set lists and
+  bare strings raise errors.
+- With one main-deck slot left and six copies still in the pool, Limited
+  offers one. A basic listed in `Constructed(cards, include_basics=False)`
+  raises `ValueError`.
 - Input edges worth repeating: unknown name, token name, `min_cards` 0/1001,
   `max_copies` 0, `max_sideboard` -1, `unlimited` outside `cards`, wrong array
   width or rank, float dtype, negative counts, cap below `min_cards`, a zero

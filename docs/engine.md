@@ -1864,9 +1864,9 @@ nonartifact spells. Their decks admit and play under any input, but a v9 policy
 refuses an observation that needs that state; train on them with input v10
 ([policy inputs](observation-and-model.md#input-v10-turn-history-and-powerstone-mana)).
 
-`managym.set_cards(["tla"])` selects definitions by their first-printing set.
-Adding `"tle"` still excludes reprints defined under earlier sets. Admit the
-actual counted decklist against the world to include its bonus-sheet cards.
+`managym.set_cards(["tla", "tle"])` selects installed definitions printed in
+either set, including earlier-key reprints from the bonus sheet. For deck
+legality over those sets, use `managym.format.Limited.of_sets(["tla", "tle"])`.
 
 For unknown names in `DeckImportError`, check spelling and the installed
 engine's definitions. A checkpoint loads when the engine still supplies its recorded input

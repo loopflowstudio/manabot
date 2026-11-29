@@ -9,9 +9,9 @@ use std::{collections::BTreeMap, path::PathBuf};
 
 use pyo3::{
     buffer::{Element, PyBuffer},
-    exceptions::PyValueError,
+    exceptions::{PyTypeError, PyValueError},
     prelude::*,
-    types::{PyBool, PyDict, PyModule, PyTuple, PyType},
+    types::{PyBool, PyDict, PyModule, PyString, PyTuple, PyType},
 };
 use serde::{de::DeserializeOwned, Serialize};
 
@@ -34,12 +34,39 @@ use crate::{
         Available,
     },
     state::deck::Deck,
+    world::set_card_names,
 };
 
 pyo3::create_exception!(_managym, DeckImportError, PyValueError);
 
 fn value_error(error: impl ToString) -> PyErr {
     PyValueError::new_err(error.to_string())
+}
+
+fn string_sequence(
+    value: &Bound<'_, PyAny>,
+    parameter: &str,
+    items: &str,
+) -> PyResult<Vec<String>> {
+    if value.is_instance_of::<PyString>() {
+        return Err(PyTypeError::new_err(format!(
+            "{parameter} must be a sequence of {items}, not str"
+        )));
+    }
+    value.extract()
+}
+
+fn card_names(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    string_sequence(value, "cards", "card names")
+}
+
+fn unlimited_names(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    string_sequence(value, "unlimited", "card names")
+}
+
+fn names_from_sets(sets: &Bound<'_, PyAny>, include_basics: bool) -> PyResult<Vec<String>> {
+    let sets = string_sequence(sets, "sets", "set codes")?;
+    set_card_names(&sets, include_basics).map_err(value_error)
 }
 
 fn to_python(py: Python<'_>, value: &impl Serialize) -> PyResult<PyObject> {
@@ -459,12 +486,8 @@ fn numpy_offers<'py>(
     let mut can_stop = Vec::with_capacity(n);
     for (r, next) in rows.enumerate() {
         let next = next.map_err(|e| value_error(format!("row {r}: {e}")))?;
-        for count in next.copies {
-            copies.push(
-                i32::try_from(count)
-                    .map_err(|_| value_error(format!("row {r}: offered copies must fit int32")))?,
-            );
-        }
+        // Every offer is bounded by the build cap, at most MAX_SETUP_CARDS.
+        copies.extend(next.copies.into_iter().map(|count| count as i32));
         can_stop.push(next.can_stop);
     }
     Ok(PyTuple::new_bound(
@@ -523,11 +546,17 @@ impl CardPool {
 impl Limited {
     #[new]
     #[pyo3(signature = (cards=None))]
-    fn py_new(cards: Option<Vec<String>>) -> PyResult<Self> {
+    fn py_new(cards: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
         match cards {
-            Some(cards) => Self::new(&cards).map_err(value_error),
+            Some(cards) => Self::new(&card_names(cards)?).map_err(value_error),
             None => Ok(Self::default()),
         }
+    }
+
+    /// Set-level Limited over the supported printings in these set codes.
+    #[staticmethod]
+    fn of_sets(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
+        Self::new(&names_from_sets(sets, true)?).map_err(value_error)
     }
 
     #[getter(cards)]
@@ -675,11 +704,11 @@ impl Constructed {
         unlimited=Vec::new(), include_basics=true
     ))]
     fn py_new(
-        cards: Vec<String>,
+        #[pyo3(from_py_with = "card_names")] cards: Vec<String>,
         min_cards: i64,
         max_copies: i64,
         max_sideboard: Option<i64>,
-        unlimited: Vec<String>,
+        #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
         let max_sideboard = max_sideboard
@@ -697,14 +726,40 @@ impl Constructed {
         .map_err(value_error)
     }
 
-    #[getter]
-    fn cards(&self, py: Python<'_>) -> PyResult<PyObject> {
-        numpy_bools(py, &self.rules().cards(), &[card_count()])
+    /// Constructed over the supported printings in these set codes.
+    #[staticmethod]
+    #[pyo3(signature = (
+        sets, *, min_cards=CONSTRUCTED_MIN_CARDS as i64,
+        max_copies=CONSTRUCTED_MAX_COPIES as i64,
+        max_sideboard=Some(CONSTRUCTED_MAX_SIDEBOARD as i64),
+        unlimited=Vec::new(), include_basics=true
+    ))]
+    fn of_sets(
+        sets: &Bound<'_, PyAny>,
+        min_cards: i64,
+        max_copies: i64,
+        max_sideboard: Option<i64>,
+        #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
+        include_basics: bool,
+    ) -> PyResult<Self> {
+        Self::py_new(
+            names_from_sets(sets, include_basics)?,
+            min_cards,
+            max_copies,
+            max_sideboard,
+            unlimited,
+            include_basics,
+        )
     }
 
-    #[getter]
-    fn unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
-        numpy_bools(py, &self.rules().unlimited(), &[card_count()])
+    #[getter(cards)]
+    fn py_cards(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.cards(), &[card_count()])
+    }
+
+    #[getter(unlimited)]
+    fn py_unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.unlimited(), &[card_count()])
     }
 
     #[getter]
@@ -712,19 +767,19 @@ impl Constructed {
         numpy_bools(py, basics(), &[card_count()])
     }
 
-    #[getter]
-    fn min_cards(&self) -> usize {
-        self.rules().min_cards()
+    #[getter(min_cards)]
+    fn py_min_cards(&self) -> usize {
+        self.min_cards()
     }
 
-    #[getter]
-    fn max_copies(&self) -> Option<u32> {
-        self.rules().max_copies()
+    #[getter(max_copies)]
+    fn py_max_copies(&self) -> u32 {
+        self.max_copies()
     }
 
-    #[getter]
-    fn max_sideboard(&self) -> Option<usize> {
-        self.rules().max_sideboard()
+    #[getter(max_sideboard)]
+    fn py_max_sideboard(&self) -> Option<usize> {
+        self.max_sideboard()
     }
 
     #[staticmethod]
@@ -734,40 +789,39 @@ impl Constructed {
 
     /// Copies still addable (int32 `[n, cards]`) and whether each deck
     /// can stop (bool `[n]`). An unreachable deck raises with its row.
-    #[pyo3(signature = (decks, max_cards=None))]
-    fn available<'py>(
+    #[pyo3(name = "available", signature = (decks, max_cards=None))]
+    fn py_available<'py>(
         &self,
         py: Python<'py>,
         decks: &Bound<'py, PyAny>,
         max_cards: Option<i64>,
     ) -> PyResult<Bound<'py, PyTuple>> {
-        let rules = self.rules();
-        let cap = rules
+        let cap = self
             .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
             .map_err(value_error)?;
         let decks = count_rows(decks, "decks", true)?;
         numpy_offers(
             py,
-            decks.iter().map(|deck| rules.available_at_cap(deck, cap)),
+            decks.iter().map(|deck| self.available_at_cap(deck, cap)),
         )
     }
 
-    fn legal(&self, py: Python<'_>, decks: &Bound<'_, PyAny>) -> PyResult<PyObject> {
-        let rules = self.rules();
+    #[pyo3(name = "legal")]
+    fn py_legal(&self, py: Python<'_>, decks: &Bound<'_, PyAny>) -> PyResult<PyObject> {
         let decks = count_rows(decks, "decks", true)?;
-        numpy_legality(py, decks.iter().map(|deck| rules.legal(deck)))
+        numpy_legality(py, decks.iter().map(|deck| self.legal(deck)))
     }
 
-    fn issues(&self, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
-        format_issues(deck, |deck| Ok(self.rules().issues(deck)))
+    #[pyo3(name = "issues")]
+    fn py_issues(&self, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
+        format_issues(deck, |deck| Ok(self.issues(deck)))
     }
 
     fn __repr__(&self) -> String {
-        let rules = self.rules();
-        let cards = rules.cards().into_iter().filter(|&legal| legal).count();
-        let min_cards = rules.min_cards();
-        let max_copies = rules.max_copies().expect("Constructed has a copy limit");
-        let max_sideboard = rules
+        let cards = self.cards().into_iter().filter(|&legal| legal).count();
+        let min_cards = self.min_cards();
+        let max_copies = self.max_copies();
+        let max_sideboard = self
             .max_sideboard()
             .map_or_else(|| "None".to_owned(), |cap| cap.to_string());
         format!("Constructed(cards={cards}, min_cards={min_cards}, max_copies={max_copies}, max_sideboard={max_sideboard})")

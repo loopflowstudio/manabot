@@ -1,8 +1,17 @@
 //! Constructed deck legality over a caller's card list. Each legal card has
 //! a finite copy limit unless the format exempts it from that limit.
 
-use super::FixedList;
-use crate::cards::{deck_admission::MAX_SETUP_CARDS, ContentError};
+use super::{
+    basics, check_cap, format_card_id, legal_card_mask, limited::DEFAULT_BUILD_CAP, Available,
+    DeckRules,
+};
+use crate::{
+    cards::{
+        deck_admission::{DeckIssue, MAX_SETUP_CARDS},
+        ContentError,
+    },
+    state::deck::Deck,
+};
 
 pub const CONSTRUCTED_MIN_CARDS: usize = 60;
 pub const CONSTRUCTED_MAX_COPIES: u32 = 4;
@@ -10,7 +19,12 @@ pub const CONSTRUCTED_MAX_SIDEBOARD: usize = 15;
 
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "python", pyo3::pyclass(frozen, module = "managym.format"))]
-pub struct Constructed(FixedList);
+pub struct Constructed {
+    pub(super) limits: Vec<Option<u32>>,
+    pub(super) min_cards: usize,
+    max_copies: u32,
+    pub(super) max_sideboard: Option<usize>,
+}
 
 impl Constructed {
     pub fn new(
@@ -32,19 +46,80 @@ impl Constructed {
                 i32::MAX
             )));
         }
-        FixedList::new(
-            cards,
+        let mut limits = legal_card_mask(cards, include_basics)?
+            .into_iter()
+            .zip(basics())
+            .map(|(legal, &basic)| match (legal, basic) {
+                (false, _) => Some(0),
+                (true, true) => None,
+                (true, false) => Some(max_copies),
+            })
+            .collect::<Vec<_>>();
+        for name in unlimited {
+            let id = format_card_id(name)?;
+            if limits[id] == Some(0) {
+                return Err(ContentError(format!(
+                    "{name}: unlimited cards must be legal in this format"
+                )));
+            }
+            limits[id] = None;
+        }
+        Ok(Self {
+            limits,
             min_cards,
-            Some(max_copies),
+            max_copies,
             max_sideboard,
-            unlimited,
-            include_basics,
-        )
-        .map(Self)
+        })
     }
 
-    pub fn rules(&self) -> &FixedList {
-        &self.0
+    pub fn cards(&self) -> Vec<bool> {
+        self.limits.iter().map(|&limit| limit != Some(0)).collect()
+    }
+
+    pub fn unlimited(&self) -> Vec<bool> {
+        self.limits.iter().map(Option::is_none).collect()
+    }
+
+    pub fn min_cards(&self) -> usize {
+        self.min_cards
+    }
+
+    pub fn max_copies(&self) -> u32 {
+        self.max_copies
+    }
+
+    pub fn max_sideboard(&self) -> Option<usize> {
+        self.max_sideboard
+    }
+
+    pub fn issues(&self, deck: &Deck) -> Vec<DeckIssue> {
+        DeckRules::Constructed(self).issues(deck)
+    }
+
+    pub fn legal(&self, deck: &[u32]) -> Result<bool, ContentError> {
+        DeckRules::Constructed(self).legal(deck)
+    }
+
+    pub fn available(
+        &self,
+        deck: &[u32],
+        max_cards: Option<usize>,
+    ) -> Result<Available, ContentError> {
+        self.available_at_cap(deck, self.build_cap(max_cards)?)
+    }
+
+    pub(crate) fn build_cap(&self, max_cards: Option<usize>) -> Result<usize, ContentError> {
+        let cap = max_cards.unwrap_or_else(|| self.min_cards.max(DEFAULT_BUILD_CAP));
+        check_cap(cap, self.min_cards)?;
+        Ok(cap)
+    }
+
+    pub(crate) fn available_at_cap(
+        &self,
+        deck: &[u32],
+        cap: usize,
+    ) -> Result<Available, ContentError> {
+        DeckRules::Constructed(self).available(deck, cap)
     }
 }
 
@@ -59,16 +134,15 @@ mod tests {
         let forest = card_id("Forest").unwrap();
         let format =
             Constructed::new(&["Llanowar Elves".into()], 60, 4, Some(15), &[], true).unwrap();
-        let rules = format.rules();
         let mut row = vec![0; card_count()];
         row[elves] = 3;
-        assert_eq!(rules.available(&row, None).unwrap().copies[elves], 1);
+        assert_eq!(format.available(&row, None).unwrap().copies[elves], 1);
         row[elves] = 4;
-        assert_eq!(rules.available(&row, None).unwrap().copies[elves], 0);
+        assert_eq!(format.available(&row, None).unwrap().copies[elves], 0);
         row[elves] = 5;
         row[forest] = 55;
-        assert!(!rules.legal(&row).unwrap());
-        assert!(rules
+        assert!(!format.legal(&row).unwrap());
+        assert!(format
             .available(&row, None)
             .unwrap_err()
             .0
@@ -76,9 +150,9 @@ mod tests {
 
         row[elves] = 0;
         row[forest] = 59;
-        assert_eq!(rules.available(&row, None).unwrap().copies[elves], 1);
+        assert_eq!(format.available(&row, None).unwrap().copies[elves], 1);
         row[forest] = 61;
-        assert!(rules.legal(&row).unwrap());
-        assert!(rules.available(&row, None).is_err());
+        assert!(format.legal(&row).unwrap());
+        assert!(format.available(&row, None).is_err());
     }
 }

@@ -16,6 +16,9 @@ class Limited:
     Pass ``cards`` for set-level Limited (no pool required). Omit ``cards`` for
     pool-based Limited, passing ``pools`` / ``pool`` on each check."""
     def __init__(self, cards: Sequence[str] | None = None) -> None: ...
+    @staticmethod
+    def of_sets(sets: Sequence[str]) -> Limited:
+        """Set-level Limited over the supported printings in these set codes."""
     @property
     def cards(self) -> np.ndarray:
         """Legal cards, bool ``[cards]``."""
@@ -44,7 +47,8 @@ class Limited:
     ) -> tuple[np.ndarray, np.ndarray]:
         """Copies still addable (int32 ``[n, cards]``) and ``can_stop`` (bool ``[n]``).
 
-        Raises ``ValueError`` naming the row for a deck no build could reach."""
+        Offers are bounded by slots left. Raises ``ValueError`` naming the row
+        for a deck no build could reach."""
     def legal(
         self, decks: np.ndarray, *, pools: np.ndarray | None = None
     ) -> np.ndarray:
@@ -64,7 +68,9 @@ class LimitedBuild:
     def deck(self) -> dict[str, int]: ...
 
 class Constructed:
-    """Fixed card list with a minimum main-deck size and copy limits."""
+    """Fixed card list with a minimum main-deck size and copy limits.
+
+    ``include_basics=False`` forbids basics, including those listed in ``cards``."""
     def __init__(
         self,
         cards: Sequence[str],
@@ -75,6 +81,17 @@ class Constructed:
         unlimited: Sequence[str] = (),
         include_basics: bool = True,
     ) -> None: ...
+    @staticmethod
+    def of_sets(
+        sets: Sequence[str],
+        *,
+        min_cards: int = 60,
+        max_copies: int = 4,
+        max_sideboard: int | None = 15,
+        unlimited: Sequence[str] = (),
+        include_basics: bool = True,
+    ) -> Constructed:
+        """Constructed over the supported printings in these set codes."""
     @property
     def cards(self) -> np.ndarray:
         """Legal cards, bool ``[cards]``."""

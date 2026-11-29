@@ -90,18 +90,18 @@ names = [d["name"] for d in json.loads(managym.card_definitions_json())]
 elves, forest = names.index("Llanowar Elves"), names.index("Forest")
 
 pools = np.zeros((2, managym.CARD_DEFINITION_COUNT), dtype=np.int32)
-pools[:, elves] = 6
+pools[:, elves] = [9, 6]
 decks = np.zeros_like(pools)
 decks[0, forest] = 34                       # Deck 0: 34 Forests.
 decks[1, elves], decks[1, forest] = 6, 34   # Deck 1: the deck built above.
 
-available, can_stop = limited.available(decks, pools=pools)
+available, can_stop = limited.available(decks, max_cards=40, pools=pools)
 print(available[:, elves], available[:, forest], can_stop)
 print(limited.legal(decks, pools=pools), limited.min_cards)
 ```
 
 ```text
-[6 0] [26 20] [False  True]
+[6 0] [6 0] [False  True]
 [False  True] 40
 ```
 
@@ -115,12 +115,11 @@ print(limited.legal(decks, pools=pools), limited.min_cards)
 
 `pools` and `decks` are integer arrays of shape `[n, cards]` with counts in
 `0..=4_294_967_295`. A single `[cards]` row is not broadcast. For a non-basic,
-`Limited.available` returns its unclipped pool remainder (`pool - deck`).
-For a basic, it returns the slots left under the cap. A deck at the cap has no
+`Limited.available` returns the remaining pool copies up to the slots left
+under the cap. For a basic, it returns the slots left. A deck at the cap has no
 copies available. The legal-pick mask is `available > 0`, so a builder masks its
 logits with that and reads `can_stop` for its stop action. `legal` matches
 `limited.issues(...) == []` and `can_stop` matches `legal`, row by row.
-A row whose offers exceed the signed int32 range raises `ValueError`.
 
 `available` takes decks a build could have reached: each non-basic within its
 pool count, only pool cards and basics, and no more than `max_cards` cards.
@@ -132,7 +131,7 @@ the world does not support; both forms raise `ValueError`, as the name form
 does.
 
 `limited.basics` and `min_cards` are plain data, so a builder on a GPU can
-compute `where(basics, slots_left, pools - decks)`, zeroed at the cap, without
+compute `where(basics, slots_left, minimum(pools - decks, slots_left))` without
 a round trip; the native forms are the authority it is tested against. The
 name form is the same native function: `build.available` and
 `build.can_stop` read one row of `limited.available`. managym returns NumPy
@@ -195,9 +194,10 @@ and a 15-card sideboard. Set `min_cards` between 1 and 1,000 and
 `max_copies` between 1 and 2,147,483,647 (use 1 for Singleton).
 `max_sideboard` accepts a non-negative cap. Zero forbids sideboards and
 `None` removes the format cap.
-Basic lands are automatically legal. Set `include_basics=False` to include
-only the basics you list. Every legal basic is unlimited. Pass other legal
-names in `unlimited` to exempt them from the copy limit.
+Basic lands are automatically legal and unlimited. Set `include_basics=False`
+to forbid them. Listing a basic in `cards` with that option raises
+`ValueError`. Pass other legal names in `unlimited` to exempt them from
+the copy limit.
 
 `Limited(cards)` requires at least 40 main-deck cards, includes all supported
 basics, and has no copy limit or sideboard cap. Omitting `pools` / `pool` uses
@@ -206,17 +206,25 @@ against that pool and rejects pool cards outside the set. `Limited()` without
 `cards` requires `pools=` / `pool=` on each call. Both constructors accept
 an empty list, duplicate entries, or lists larger than 1,000 cards. Each
 name must resolve to an eligible world definition. An invalid name raises
-`ValueError` identifying the card.
+`ValueError` identifying the card. Pass card names in a sequence, even for
+a single card.
 
-Pass the set's explicit legal list of names. `managym.set_cards(["tla"])`
-returns definition records, not names, and selects by first-printing key, so
-it omits earlier-key reprints such as *Lightning Strike*. To start from it, add
-the reprints yourself:
+Use `of_sets` to build from supported cards printed in one or more sets.
+Both formats include reprints such as *Lightning Strike* in TLA.
+`Constructed.of_sets` takes the same construction options as `Constructed`,
+and excludes all basic lands when `include_basics=False`.
+The factories raise `ValueError` for an empty list or an unrecognized set
+code. List bonus sheets separately when they have their own set code.
 
 ```python
-tla = [c["registry_name"] for c in managym.set_cards(["tla"])]
-set_limited = Limited([*tla, "Lightning Strike"])
+tla_limited = Limited.of_sets(["tla", "tle"])
+tla_constructed = Constructed.of_sets(["tla"], max_copies=1)
+assert tla_limited.issues({"Lightning Strike": 1, "Mountain": 39}) == []
+assert tla_constructed.issues({"Lightning Strike": 1, "Mountain": 59}) == []
 ```
+
+`managym.set_cards(["tla"])` returns the matching world pool records,
+including the original key and Scryfall ID for each definition.
 
 ### Shared contract
 
