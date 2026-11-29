@@ -3,8 +3,8 @@
 Pass the downloaded .jsonl.gz file after rebuilding the extension for the
 current catalog. Join the authored printing by Scryfall ID, then collect the
 sets and booster pools of all printings with the same Oracle ID. Booster pools
-use Scryfall's booster flags for standalone sets and the bonus sheet table for
-cross-set slots. A set without flags has no index.
+use Scryfall's booster flags for standalone sets and the paired bonus sheets
+for cross-set slots. A set without flags has no index.
 """
 
 import argparse
@@ -22,16 +22,24 @@ BOOSTER_SET_TYPES = {"core", "expansion", "draft_innovation", "masters"}
 NON_LIMITED_BOOSTERS = {"acr", "plst"}
 
 
-def bonus_sheets(path: Path) -> dict[tuple[str, str], str]:
-    sheets: dict[tuple[str, str], str] = {}
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if not line or line.startswith("#"):
-            continue
-        host, sheet, printing = line.split("\t")
-        if (sheet, printing) in sheets:
-            raise ValueError(f"Duplicate bonus sheet selector: {sheet} {printing}")
-        sheets[sheet, printing] = host
-    return sheets
+def bonus_sheet_hosts() -> dict[tuple[str, str], str]:
+    """Map (sheet, printing ID) to its host set. A star includes the whole sheet."""
+    hosts = {
+        ("brr", "*"): "bro",  # https://magic.wizards.com/en/news/feature/whats-inside-the-brothers-war-boosters
+        ("fca", "*"): "fin",  # https://magic.wizards.com/en/news/feature/collecting-final-fantasy
+        ("mul", "*"): "mom",  # https://magic.wizards.com/en/news/feature/collecting-march-of-the-machine
+        ("sta", "*"): "stx",  # https://magic.wizards.com/en/news/feature/collecting-strixhaven-school-mages-2021-03-25
+        ("wot", "*"): "woe",  # https://magic.wizards.com/en/news/feature/collecting-wilds-of-eldraine
+    }
+    # Only the Source Material printings from TLE appear in TLA boosters.
+    # https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender
+    source_material = PRINTINGS.parent / "tests/fixtures/tle-bonus-sheet.jsonl"
+    for line in source_material.read_text(encoding="utf-8").splitlines():
+        printing = json.loads(line)["tle_printing_id"]
+        if ("tle", printing) in hosts:
+            raise ValueError(f"Duplicate bonus sheet selector: tle {printing}")
+        hosts["tle", printing] = "tla"
+    return hosts
 
 
 def refresh(bulk: Path) -> None:
@@ -44,9 +52,8 @@ def refresh(bulk: Path) -> None:
     sets_by_oracle: dict[str, set[str]] = defaultdict(set)
     boosters_by_oracle: dict[str, set[str]] = defaultdict(set)
     indexed_sets: set[str] = set()
-    bonus_by_host: dict[str, set[str]] = defaultdict(set)
-    sheets = bonus_sheets(PRINTINGS / "bonus_sheets.tsv")
-    unpaired = set(sheets)
+    bonus_hosts = bonus_sheet_hosts()
+    missing_selectors = set(bonus_hosts)
     with gzip.open(bulk, "rt", encoding="utf-8") as source:
         for line in source:
             card = json.loads(line)
@@ -66,24 +73,21 @@ def refresh(bulk: Path) -> None:
                 boosters_by_oracle[oracle].add(set_code)
                 indexed_sets.add(set_code)
             for selector in ((set_code, "*"), (set_code, printing)):
-                if (host := sheets.get(selector)) is not None:
-                    bonus_by_host[host].add(oracle)
-                    unpaired.discard(selector)
+                if host := bonus_hosts.get(selector):
+                    boosters_by_oracle[oracle].add(host)
+                    missing_selectors.discard(selector)
 
     keys = {key for key in rows.values() if key is not None}
     if missing := sorted(keys - oracle_by_key.keys()):
         raise ValueError(f"No Oracle ID in {bulk.name} for {', '.join(missing)}")
-    if unpaired:
+    if missing_selectors:
         raise ValueError(
-            f"Missing bonus sheet printings in {bulk.name}: {sorted(unpaired)}"
+            f"Missing bonus sheet printings in {bulk.name}: {sorted(missing_selectors)}"
         )
-    if missing_hosts := sorted(bonus_by_host.keys() - indexed_sets):
+    if missing_hosts := sorted(set(bonus_hosts.values()) - indexed_sets):
         raise ValueError(
             f"Bonus sheets have no indexed host in {bulk.name}: {missing_hosts}"
         )
-    for host, oracles in bonus_by_host.items():
-        for oracle in oracles:
-            boosters_by_oracle[oracle].add(host)
 
     header = f"# Scryfall Default Cards ({bulk.name})\n"
     reprint_rows = [header]

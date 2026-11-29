@@ -701,10 +701,11 @@ without an id.
 
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
-generated from Scryfall's booster flags for standalone sets plus the host
-pairings in `managym/cards/src/bonus_sheets.tsv`. A set with unpopulated flags
-has no booster index. Keep printing metadata outside card definitions and
-their digests. After adding cards, rebuild the extension and run
+generated from Scryfall's booster flags for standalone sets, whole bonus
+sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+A set with unpopulated flags has no booster index. Keep printing metadata
+outside card definitions and their digests. After adding cards, rebuild the
+extension and run
 `uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
 a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 

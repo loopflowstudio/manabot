@@ -124,11 +124,10 @@ fn total(row: &[u32]) -> usize {
 /// Both forms borrow their format's limits. A missing copy limit means
 /// unlimited; a limit of zero offers no copies.
 enum DeckRules<'a> {
-    Pool {
-        pool: &'a [u32],
-        set: Option<&'a [bool]>,
+    Limited {
+        cards: &'a [bool],
+        pool: Option<&'a [u32]>,
     },
-    SetLimited(&'a [bool]),
     Constructed(&'a Constructed),
 }
 
@@ -145,25 +144,25 @@ pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), Conten
 impl DeckRules<'_> {
     fn min_cards(&self) -> usize {
         match self {
-            Self::Pool { .. } | Self::SetLimited(_) => limited::LIMITED_MIN_CARDS,
+            Self::Limited { .. } => limited::LIMITED_MIN_CARDS,
             Self::Constructed(format) => format.min_cards,
         }
     }
 
     fn is_format_illegal(&self, id: usize) -> bool {
         match self {
-            Self::Pool { set, .. } => set.is_some_and(|set| !set[id]),
-            Self::SetLimited(set) => !set[id],
+            Self::Limited { cards, .. } => !cards[id],
             Self::Constructed(format) => format.limits[id] == Some(0),
         }
     }
 
     fn limit(&self, id: usize) -> Option<u32> {
         match self {
-            Self::Pool { set, .. } if set.is_some_and(|set| !set[id]) => Some(0),
-            Self::Pool { .. } if basics()[id] => None,
-            Self::Pool { pool, .. } => Some(pool[id]),
-            Self::SetLimited(set) => (!set[id]).then_some(0),
+            Self::Limited { cards, .. } if !cards[id] => Some(0),
+            Self::Limited {
+                pool: Some(pool), ..
+            } if !basics()[id] => Some(pool[id]),
+            Self::Limited { .. } => None,
             Self::Constructed(format) => format.limits[id],
         }
     }
@@ -181,10 +180,10 @@ impl DeckRules<'_> {
             ("format_card", format!("{name}: not legal in this format"))
         } else {
             match self {
-                Self::Pool { .. } if limit == 0 => {
+                Self::Limited { pool: Some(_), .. } if limit == 0 => {
                     ("pool_count", format!("{name}: not in the pool"))
                 }
-                Self::Pool { .. } => (
+                Self::Limited { pool: Some(_), .. } => (
                     "pool_count",
                     format!("{name}: deck exceeds the pool count of {limit}"),
                 ),
@@ -289,7 +288,7 @@ impl DeckRules<'_> {
         let [main, sideboard] = sizes;
         if main < self.min_cards() {
             let format = match self {
-                Self::Pool { .. } | Self::SetLimited(_) => "Limited",
+                Self::Limited { .. } => "Limited",
                 Self::Constructed(_) => "format",
             };
             issues.push(DeckIssue {

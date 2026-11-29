@@ -115,11 +115,12 @@ impl Limited {
         self.set.is_some()
     }
 
+    pub(crate) fn card_mask(&self) -> &[bool] {
+        self.set.as_deref().unwrap_or_else(|| eligible())
+    }
+
     pub fn cards(&self) -> Vec<bool> {
-        match &self.set {
-            Some(set) => set.clone(),
-            None => eligible().to_vec(),
-        }
+        self.card_mask().to_vec()
     }
 
     pub fn unlimited(&self) -> Vec<bool> {
@@ -150,17 +151,17 @@ impl Limited {
         pool: Option<&'a [u32]>,
         pool_parameter: &str,
     ) -> Result<DeckRules<'a>, ContentError> {
-        let set = self.set.as_deref();
         if let Some(pool) = pool {
             self.check_pool(pool)?;
-            Ok(DeckRules::Pool { pool, set })
-        } else if let Some(set) = set {
-            Ok(DeckRules::SetLimited(set))
-        } else {
-            Err(ContentError(format!(
+        } else if !self.has_set() {
+            return Err(ContentError(format!(
                 "Limited() without cards requires {pool_parameter}; pass {pool_parameter} or construct Limited(cards)"
-            )))
+            )));
         }
+        Ok(DeckRules::Limited {
+            cards: self.card_mask(),
+            pool,
+        })
     }
 
     /// Construction issues of a finished main deck, independent of any cap.
@@ -223,9 +224,10 @@ impl Limited {
 
 impl LimitedBuild {
     pub fn available(&self) -> Available {
-        DeckRules::Pool {
-            pool: self.pool.counts(),
-            set: None,
+        // The format already admitted this pool when it opened the build.
+        DeckRules::Limited {
+            cards: eligible(),
+            pool: Some(self.pool.counts()),
         }
         .available(&self.deck, self.max_cards)
         .expect("a build only commits available cards")

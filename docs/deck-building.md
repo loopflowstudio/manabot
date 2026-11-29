@@ -211,10 +211,10 @@ eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
 `Limited.of_boosters` uses supported Scryfall booster-flagged printings from
-indexed Limited sets and the bonus sheets in the
-[bonus sheet table](../managym/cards/src/bonus_sheets.tsv). Pass the host set
-code. For example, `["tla"]` includes the 61 TLE Source Material cards, and
-`["stx"]` includes supported Mystical Archive cards.
+indexed Limited sets and their bonus sheets. Pass the host set code. For
+example, `["tla"]` includes the 61 TLE Source Material cards, and `["stx"]`
+includes supported Mystical Archive cards. See the
+[bonus sheet pairings](../scripts/cards/refresh_printings.py).
 
 Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
 `msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified

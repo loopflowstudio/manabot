@@ -498,21 +498,35 @@ fn count_rows(value: &Bound<'_, PyAny>, what: &str, matrix: bool) -> PyResult<Co
 
 type CountRows = Vec<Vec<u32>>;
 
-/// Pool and deck rows of one shape, paired by row.
-fn paired_rows(
-    pools: &Bound<'_, PyAny>,
+/// Pair each deck with its optional pool, checking batch shape even for zero rows.
+fn limited_rows<T>(
+    format: &Limited,
     decks: &Bound<'_, PyAny>,
-) -> PyResult<(CountRows, CountRows)> {
-    let pools = count_rows(pools, "pools", true)?;
-    let decks = count_rows(decks, "decks", true)?;
-    if pools.len() != decks.len() {
-        return Err(value_error(format!(
-            "pools has {} rows and decks has {}",
-            pools.len(),
-            decks.len()
-        )));
+    pools: Option<&Bound<'_, PyAny>>,
+    check: impl Fn(&[u32], Option<&[u32]>) -> T,
+) -> PyResult<impl ExactSizeIterator<Item = T>> {
+    if pools.is_none() && !format.has_set() {
+        return Err(value_error(
+            "Limited() without cards requires pools; pass pools=... or construct Limited(cards)",
+        ));
     }
-    Ok((pools, decks))
+    let pools = pools
+        .map(|pools| count_rows(pools, "pools", true))
+        .transpose()?;
+    let decks = count_rows(decks, "decks", true)?;
+    if let Some(pools) = &pools {
+        if pools.len() != decks.len() {
+            return Err(value_error(format!(
+                "pools has {} rows and decks has {}",
+                pools.len(),
+                decks.len()
+            )));
+        }
+    }
+    Ok(decks
+        .into_iter()
+        .enumerate()
+        .map(move |(i, deck)| check(&deck, pools.as_ref().map(|rows| rows[i].as_slice()))))
 }
 
 fn numpy_offers<'py>(
@@ -607,12 +621,12 @@ impl Limited {
 
     #[getter(cards)]
     fn py_cards(&self, py: Python<'_>) -> PyResult<PyObject> {
-        numpy_bools(py, &self.cards(), &[card_count()])
+        numpy_bools(py, self.card_mask(), &[card_count()])
     }
 
     #[getter(unlimited)]
     fn py_unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
-        numpy_bools(py, &self.unlimited(), &[card_count()])
+        self.py_cards(py)
     }
 
     /// Basic lands supported by the world (unlimited by any pool), bool `[cards]`.
@@ -671,32 +685,10 @@ impl Limited {
         let cap = self
             .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
             .map_err(value_error)?;
-        match pools {
-            Some(pools) => {
-                let (pools, decks) = paired_rows(pools, decks)?;
-                numpy_offers(
-                    py,
-                    pools
-                        .iter()
-                        .zip(&decks)
-                        .map(|(pool, deck)| self.available_at_cap(deck, cap, Some(pool))),
-                )
-            }
-            None => {
-                if !self.has_set() {
-                    return Err(value_error(
-                        "Limited() without cards requires pools; pass pools=... or construct Limited(cards)",
-                    ));
-                }
-                let decks = count_rows(decks, "decks", true)?;
-                numpy_offers(
-                    py,
-                    decks
-                        .iter()
-                        .map(|deck| self.available_at_cap(deck, cap, None)),
-                )
-            }
-        }
+        let offers = limited_rows(self, decks, pools, |deck, pool| {
+            self.available_at_cap(deck, cap, pool)
+        })?;
+        numpy_offers(py, offers)
     }
 
     /// Whether each main deck passes the Limited rules, with no cap (bool `[n]`).
@@ -707,32 +699,13 @@ impl Limited {
         decks: &Bound<'_, PyAny>,
         pools: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyObject> {
-        match pools {
-            Some(pools) => {
-                let (pools, decks) = paired_rows(pools, decks)?;
-                numpy_legality(
-                    py,
-                    pools
-                        .iter()
-                        .zip(&decks)
-                        .map(|(pool, deck)| self.legal(deck, Some(pool))),
-                )
-            }
-            None => {
-                if !self.has_set() {
-                    return Err(value_error(
-                        "Limited() without cards requires pools; pass pools=... or construct Limited(cards)",
-                    ));
-                }
-                let decks = count_rows(decks, "decks", true)?;
-                numpy_legality(py, decks.iter().map(|deck| self.legal(deck, None)))
-            }
-        }
+        let legal = limited_rows(self, decks, pools, |deck, pool| self.legal(deck, pool))?;
+        numpy_legality(py, legal)
     }
 
     fn __repr__(&self) -> String {
         if self.has_set() {
-            let cards = self.cards().into_iter().filter(|&legal| legal).count();
+            let cards = self.card_mask().iter().filter(|&&legal| legal).count();
             format!("Limited(cards={cards})")
         } else {
             "Limited()".to_owned()
