@@ -235,25 +235,20 @@ compare version and digest together; a content change changes the hash on
 purpose.
 
 **Determinize.** A search over hidden information redraws what the acting seat
-cannot see and keeps everything it can. From `Game::determinize` in
-[`managym/src/flow/search.rs`](../managym/src/flow/search.rs):
+cannot see and keeps everything it can. [`Game::determinize`](../managym/src/flow/search.rs)
+requires an open opposing decklist. Public hand minima and exact viewer-known
+library positions reserve distinct definition witnesses. A library card whose
+identity is committed to the viewer by a pending effect keeps its printing
+and stays in the library. The remaining pool includes unseen hand and library
+cards, hidden face-down exile cards and the printings behind manifests the
+viewer cannot inspect.
 
-```rust
-pub fn determinize(&mut self, perspective: PlayerId, seed: u64) {
-    let mut rng = ChaCha8Rng::seed_from_u64(seed);
-    let opponent = PlayerId((perspective.0 + 1) % 2);
-    assert!(
-        self.decklist_known(opponent, perspective),
-        "determinize requires the opponent's open decklist"
-    );
-```
-
-The unseen pool is the opponent's unknown hand cards, library and face-down
-foretold cards, plus the printings under manifested permanents the viewer cannot inspect. The permanents keep their public identities across deals. Public hand minima and exact viewer-known library positions
-reserve distinct definition witnesses; the remaining cards are shuffled.
-Everything the viewer can see is preserved.
-[`possible_worlds.rs`](../managym/src/possible_worlds.rs) defines the same domain exactly, with compatible-deal counts as weights, for beliefs that
-want more than a uniform redraw ([beside the loop](../README.md#beside-the-loop)).
+Foretold slots draw uniformly from the cards with foretell. The remaining cards
+are dealt uniformly to the other hidden slots, hand and library. Manifested
+permanents keep their public identities, and each exile slot keeps its play
+grants. [Possible worlds](../managym/src/possible_worlds.rs) counts compatible
+deals as weights and uses the same sampling measure when materializing a
+particular hand.
 
 **Snapshot and continuation.** Save a live decision boundary with
 `Env::snapshot`. The immutable `GameSnapshot` is `Send + Sync`, so several
