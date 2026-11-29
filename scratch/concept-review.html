@@ -1,0 +1,3498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept Review: Native Threaded VectorEnv &amp;amp; 0.3.0-Ready RolloutBatch Unification</title>
+<style>
+/* Default review page theme tokens (light and dark).
+ * Override per repository in `.lf/theme.css` (CSS custom properties only). */
+:root {
+  --lf-bg: #faf8f5;
+  --lf-surface: #fffdf9;
+  --lf-surface-muted: #f3eee7;
+  --lf-surface-element: #ece6dd;
+  --lf-border: #e6dfd6;
+  --lf-border-strong: #d6ccc0;
+  --lf-text: #2a2624;
+  --lf-text-secondary: #5f5752;
+  --lf-text-tertiary: #65605d;
+  --lf-accent: #722f37;
+  --lf-accent-hover: #5e2630;
+  --lf-accent-text: #faf8f5;
+  --lf-working-ink: #2f629f;
+  --lf-working-fill: #d5dde6;
+  --lf-warning-ink: #7f5a19;
+  --lf-warning-fill: #e4dccd;
+  --lf-failure-ink: #a64038;
+  --lf-failure-fill: #ecd9d5;
+  --lf-success-ink: #386c48;
+  --lf-success-fill: #d7dfd6;
+  --lf-highlight: rgba(114, 47, 55, 0.14);
+  --lf-highlight-active: rgba(114, 47, 55, 0.28);
+  --lf-highlight-line: rgba(114, 47, 55, 0.45);
+  --lf-shadow: 0 8px 26px rgba(42, 38, 36, 0.14);
+  --lf-shadow-sm: 0 3px 12px rgba(42, 38, 36, 0.08);
+  --lf-bubble-bg: #24201e;
+  --lf-bubble-text: #faf8f5;
+  --lf-bubble-border: #3a3430;
+  --lf-font-serif: "Old Standard TT", Georgia, "Times New Roman", serif;
+  --lf-font-sans: "Atkinson Hyperlegible Next", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --lf-font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --lf-bg: #181615;
+    --lf-surface: #201d1b;
+    --lf-surface-muted: #282422;
+    --lf-surface-element: #312c29;
+    --lf-border: #38322e;
+    --lf-border-strong: #4a423d;
+    --lf-text: #efeae4;
+    --lf-text-secondary: #b9afa6;
+    --lf-text-tertiary: #8f857d;
+    --lf-accent: #c96b76;
+    --lf-accent-hover: #d8838d;
+    --lf-accent-text: #181615;
+    --lf-working-ink: #7eb2f0;
+    --lf-working-fill: #203147;
+    --lf-warning-ink: #e0b25c;
+    --lf-warning-fill: #3d311c;
+    --lf-failure-ink: #e67c73;
+    --lf-failure-fill: #452422;
+    --lf-success-ink: #7cc490;
+    --lf-success-fill: #213828;
+    --lf-highlight: rgba(201, 107, 118, 0.22);
+    --lf-highlight-active: rgba(201, 107, 118, 0.38);
+    --lf-highlight-line: rgba(201, 107, 118, 0.65);
+    --lf-shadow: 0 10px 30px rgba(0, 0, 0, 0.44);
+    --lf-shadow-sm: 0 4px 14px rgba(0, 0, 0, 0.30);
+    --lf-bubble-bg: #efeae4;
+    --lf-bubble-text: #181615;
+    --lf-bubble-border: #d6ccc0;
+  }
+}
+
+/* Base layout and component styles for compiled Loopflow review pages. */
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+main.lf-page {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 44px 24px max(168px, var(--lf-dock-room, 0px));
+}
+
+h1 {
+  font-family: var(--lf-font-serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  font-variant-ligatures: no-common-ligatures;
+  margin: 0 0 12px;
+}
+
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 32px 0 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--lf-border);
+}
+
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 20px 0 8px;
+}
+
+p { margin: 0 0 12px; }
+ul, ol { margin: 0 0 12px; padding-left: 22px; }
+li { margin-bottom: 4px; }
+
+code, pre {
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+}
+
+code {
+  background: var(--lf-surface-muted);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+pre {
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  margin: 12px 0;
+}
+
+pre code {
+  background: none;
+  padding: 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 14px;
+}
+
+th, td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--lf-border);
+  vertical-align: top;
+}
+
+th {
+  color: var(--lf-text-secondary);
+  font-weight: 600;
+  font-size: 12.5px;
+}
+
+/* Meta bar & server status banner */
+.lf-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  color: var(--lf-text-secondary);
+  font-size: 12.5px;
+  margin-bottom: 24px;
+}
+
+.lf-meta code { font-size: 12px; }
+
+.lf-banner {
+  background: var(--lf-warning-fill);
+  color: var(--lf-warning-ink);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 13.5px;
+}
+
+/* Diff and File blocks */
+.lf-codeblock {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  margin: 14px 0;
+  overflow: hidden;
+}
+
+.lf-codeblock-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: var(--lf-surface-muted);
+  border-bottom: 1px solid var(--lf-border);
+  font-size: 12.5px;
+}
+
+.lf-codeblock-path {
+  font-family: var(--lf-font-mono);
+  color: var(--lf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-codeblock-scroll { overflow-x: auto; }
+
+.lf-code-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+  font-family: var(--lf-font-mono);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.lf-code-table td {
+  border: 0;
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.lf-code-table td.lf-ln {
+  width: 1%;
+  min-width: 38px;
+  text-align: right;
+  color: var(--lf-text-tertiary);
+  user-select: none;
+  border-right: 1px solid var(--lf-border);
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+
+.lf-code-table tr.lf-code-row td.lf-ln { cursor: pointer; }
+
+.lf-code-table tr.lf-code-row td.lf-ln-old,
+.lf-code-table tr.lf-code-row td.lf-ln-single {
+  min-width: 52px;
+  padding-left: 24px;
+}
+
+.lf-code-table .lf-gutter-plus {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  border-radius: 4px;
+  border: none;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.lf-code-table tr.lf-code-row:hover .lf-gutter-plus,
+.lf-code-table .lf-gutter-plus:focus-visible {
+  opacity: 1;
+}
+
+/* A noted row keeps its diff tint; only the gutter carries the note. */
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln { background: var(--lf-highlight-active); }
+
+.lf-code-table tr.lf-code-row.lf-row-has-note td.lf-ln:first-child {
+  box-shadow: inset 3px 0 0 var(--lf-accent);
+}
+
+.lf-code-table tr.lf-code-row.lf-row-selecting td { background: var(--lf-working-fill); }
+
+.lf-code-table td.lf-sign {
+  width: 18px;
+  text-align: center;
+  user-select: none;
+  padding: 0 2px;
+}
+
+.lf-code-table tr.lf-add { background: var(--lf-success-fill); }
+.lf-code-table tr.lf-add td.lf-sign { color: var(--lf-success-ink); }
+.lf-code-table tr.lf-del { background: var(--lf-failure-fill); }
+.lf-code-table tr.lf-del td.lf-sign { color: var(--lf-failure-ink); }
+.lf-code-table tr.lf-hunk td {
+  background: var(--lf-surface-muted);
+  color: var(--lf-text-secondary);
+  padding: 3px 10px;
+}
+
+.lf-code-table tr.lf-line-note td {
+  white-space: normal;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text);
+  padding: 6px 12px;
+  border-top: 1px solid var(--lf-border);
+  border-bottom: 1px solid var(--lf-border);
+}
+
+.lf-codeblock.lf-notes-hidden tr.lf-line-note { display: none; }
+
+/* Builtin components */
+.lf-decision {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 14px 16px;
+  margin: 14px 0;
+}
+
+.lf-decision-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.lf-decision-title {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.lf-decision-rec {
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-before-after {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.lf-before-after-pane {
+  border: 1px solid var(--lf-border);
+  border-radius: 8px;
+  background: var(--lf-surface);
+  padding: 12px 14px;
+}
+
+.lf-before-after-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--lf-text-secondary);
+  margin-bottom: 8px;
+}
+
+/* Controls: choices, questions, direct actions */
+[data-choice], [data-multiselect] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* Draw `data-label` as a heading only when the control has no selectable prompt child;
+   a decision card shows its title instead. */
+:is([data-choice], [data-multiselect], [data-question])[data-label]:not(:has(> p, > label, > h3, > h4, > legend))::before {
+  content: attr(data-label);
+  display: block;
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+  font-weight: 600;
+}
+
+:is([data-choice], [data-multiselect]) > :is(p, label, h3, h4, legend) {
+  flex-basis: 100%;
+  margin: 10px 0 2px;
+}
+
+.lf-decision [data-choice][data-label]::before { content: none; }
+
+button {
+  appearance: none;
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  line-height: 1.2;
+  padding: 6px 11px;
+  border-radius: 4px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  cursor: pointer;
+}
+
+button:hover { background: var(--lf-surface-muted); }
+
+button.is-selected,
+button[aria-pressed="true"],
+button.lf-btn-accent {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+button.lf-btn-accent:hover {
+  background: var(--lf-accent-hover);
+  border-color: var(--lf-accent-hover);
+}
+
+button.lf-btn-quiet {
+  font-size: 12px;
+  padding: 3px 8px;
+  border-color: var(--lf-border);
+  color: var(--lf-text-secondary);
+}
+
+button.lf-btn-quiet.is-selected,
+button.lf-btn-quiet[aria-pressed="true"] {
+  background: var(--lf-accent);
+  border-color: var(--lf-accent);
+  color: var(--lf-accent-text);
+}
+
+[data-question] { margin: 14px 0; }
+
+[data-question] textarea, [data-question] input[type="text"] {
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 4px;
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 14px;
+  resize: vertical;
+}
+
+/* Direct action confirmation & receipt */
+.lf-action-confirm,
+.lf-action-receipt,
+.lf-action-error {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  border-radius: 4px;
+}
+
+.lf-action-confirm,
+.lf-action-error {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lf-action-confirm {
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-surface-muted);
+}
+
+.lf-action-summary {
+  font-family: var(--lf-font-mono);
+  font-size: 12px;
+  color: var(--lf-text-secondary);
+}
+
+.lf-action-receipt {
+  gap: 6px;
+  padding: 5px 10px;
+  background: var(--lf-success-fill);
+  color: var(--lf-success-ink);
+  font-weight: 600;
+}
+
+.lf-action-error {
+  padding: 5px 10px;
+  background: var(--lf-failure-fill);
+  color: var(--lf-failure-ink);
+}
+
+/* Warm-underlined cross-element note highlights */
+.lf-hl {
+  background: var(--lf-highlight);
+  border-bottom: 2px solid var(--lf-highlight-line, var(--lf-accent));
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.lf-hl:hover { background: var(--lf-highlight-active, var(--lf-highlight)); }
+
+.lf-pulse-ring {
+  outline: 2px solid var(--lf-accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* Notion-style floating selection bubble */
+.lf-float-pill {
+  position: fixed;
+  z-index: 960;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 8px;
+  background: var(--lf-bubble-bg, var(--lf-text));
+  color: var(--lf-bubble-text, var(--lf-bg));
+  border: 1px solid var(--lf-bubble-border, var(--lf-border-strong));
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.2));
+  font-size: 12px;
+}
+
+.lf-float-pill button {
+  background: transparent;
+  border: none;
+  color: var(--lf-bubble-text, var(--lf-bg));
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lf-float-pill button:hover { background: rgba(128, 128, 128, 0.24); }
+
+.lf-float-pill-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(128, 128, 128, 0.35);
+}
+
+/* Floating comment composer & hover cards */
+.lf-float-composer,
+.lf-hover-card {
+  position: fixed;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lf-float-composer {
+  z-index: 970;
+  width: min(320px, calc(100vw - 16px));
+  padding: 10px;
+  border-radius: 9px;
+}
+
+.lf-hover-card {
+  z-index: 950;
+  width: min(290px, calc(100vw - 16px));
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.lf-anchor-quote {
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  border-left: 2px solid var(--lf-border-strong);
+  padding-left: 7px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lf-card-body {
+  color: var(--lf-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.lf-card-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.lf-float-composer textarea,
+.lf-sidebar-item textarea {
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 5px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13px;
+  resize: vertical;
+}
+
+.lf-sidebar-item textarea { background: var(--lf-surface); }
+
+/* Top-right Comments toggle + collapsible slide-over sidebar */
+.lf-comments-toggle {
+  position: fixed;
+  top: 12px;
+  right: 16px;
+  z-index: 920;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-surface);
+  color: var(--lf-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: var(--lf-shadow-sm, 0 3px 12px rgba(0, 0, 0, 0.08));
+}
+
+.lf-comments-toggle.has-notes { border-color: var(--lf-accent); }
+
+.lf-comments-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--lf-accent);
+  color: var(--lf-accent-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lf-comments-count[hidden] { display: none; }
+
+.lf-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(340px, 92vw);
+  z-index: 940;
+  background: var(--lf-surface);
+  border-left: 1px solid var(--lf-border-strong);
+  box-shadow: var(--lf-shadow, 0 8px 26px rgba(0, 0, 0, 0.18));
+  display: flex;
+  flex-direction: column;
+  transform: translateX(104%);
+  transition: transform 0.18s ease;
+}
+
+.lf-sidebar.is-open { transform: translateX(0); }
+
+.lf-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--lf-border);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.lf-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-sidebar-empty {
+  font-size: 13px;
+  color: var(--lf-text-tertiary);
+  padding: 6px 2px;
+}
+
+.lf-sidebar-item {
+  padding: 9px 11px;
+  border: 1px solid var(--lf-border);
+  border-radius: 7px;
+  background: var(--lf-bg);
+  font-size: 13px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lf-sidebar-item:hover { border-color: var(--lf-accent); }
+
+/* Fixed T3 Code-style attached-chip composer dock (hidden in Loopflow Desktop) */
+.lf-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 1000;
+  width: min(820px, calc(100vw - 24px));
+  padding: 9px 12px;
+  background: var(--lf-surface);
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 11px;
+  box-shadow: var(--lf-shadow, 0 8px 28px rgba(0, 0, 0, 0.16));
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lf-dock-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 92px;
+  overflow-y: auto;
+}
+
+.lf-dock[hidden],
+.lf-dock-chips[hidden] { display: none; }
+
+.lf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--lf-border-strong);
+  background: var(--lf-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.lf-chip:hover { border-color: var(--lf-accent); }
+
+.lf-chip-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--lf-surface-element);
+  color: var(--lf-text-secondary);
+  flex-shrink: 0;
+}
+
+.lf-chip-tag.tag-note { background: var(--lf-highlight); color: var(--lf-accent); }
+.lf-chip-tag.tag-lines { background: var(--lf-working-fill); color: var(--lf-working-ink); }
+.lf-chip-tag.tag-choice { background: var(--lf-success-fill); color: var(--lf-success-ink); }
+.lf-chip-tag.tag-answer { background: var(--lf-warning-fill); color: var(--lf-warning-ink); }
+.lf-chip-tag.tag-run { background: var(--lf-failure-fill); color: var(--lf-failure-ink); }
+
+.lf-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+.lf-chip-x {
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--lf-text-tertiary);
+}
+
+.lf-chip-x:hover {
+  background: transparent;
+  color: var(--lf-failure-ink);
+}
+
+.lf-dock-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lf-dock-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--lf-border-strong);
+  border-radius: 6px;
+  background: var(--lf-bg);
+  color: var(--lf-text);
+  font-family: var(--lf-font-sans);
+  font-size: 13.5px;
+}
+
+.lf-dock-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.lf-dock-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.lf-dock-preview {
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--lf-bg);
+  border: 1px solid var(--lf-border);
+  font-family: var(--lf-font-mono);
+  font-size: 11.5px;
+  color: var(--lf-text-secondary);
+  word-break: break-word;
+  max-height: 84px;
+  overflow-y: auto;
+}
+
+.lf-dock-status {
+  font-size: 12.5px;
+  color: var(--lf-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lf-dock-status.is-error { color: var(--lf-failure-ink); }
+.lf-dock-status.is-ok { color: var(--lf-success-ink); }
+
+</style>
+</head>
+<body>
+<main class="lf-page">
+<h1>Concept Review: Native Threaded VectorEnv &amp; 0.3.0-Ready RolloutBatch Unification</h1>
+
+<p>
+  <strong>Area reviewed:</strong> Self-play native vector threading and <code>0.3.0</code>-ready
+  rollout batch unification across <code>managym/src/agent/vector_env.rs</code>,
+  <code>managym/src/agent/vector_env/slots.rs</code>,
+  <code>managym/src/agent/observation_rows.rs</code>,
+  <code>managym/src/python/vector_env_bindings.rs</code>, <code>managym/recording.py</code>,
+  <code>manabot/training/rollout/collection.py</code>,
+  <code>manabot/training/rollout/actions.py</code>,
+  <code>manabot/training/rollout/snapshot_vector.py</code>, and
+  <code>tests/public_api.json</code> (Passes 5&ndash;6 of MTG-523 at <code>b16298871</code>,
+  reviewed against base <code>671ee0fc7</code> and freshly fetched <code>origin/main</code> at
+  <code>e10b53d70</code>). MTG-523&rsquo;s in-process evaluation runner (<code>manabot/eval/</code>
+  and <code>experiments/eval_throughput.py</code>) was reviewed after Pass 4 and is untouched in
+  Passes 5&ndash;6; <code>origin/main</code> (<code>e10b53d70</code>) added a multi-epoch loop in
+  <code>damped_policy.py</code> with no new rollout surface and merges cleanly.
+</p>
+
+<h2>One Concrete Interaction (Normal, Failure, Recovery)</h2>
+
+<p>
+  Walk two real interactions as the branch stands at <code>b16298871</code>:
+</p>
+
+<ol>
+  <li>
+    <strong>1-seat <code>exact-quota</code> collection &amp; <code>0.3.0</code> consumer migration
+    (<code>num_envs=2</code>, <code>decisions=2</code>, <code>workers=2</code>):</strong>
+    <ul>
+      <li>
+        <em>Normal stepping:</em> <code>open_collector</code> opens one
+        <code>RecordedVectorEnv(num_envs=2, threads=2)</code>. Native Rust threads step both slots
+        and emit one packed <code>ObservationBatch</code> per step (zero cross-shard Python
+        re-gather, one recording journal). <code>_sample_learning_rows</code> appends each step&rsquo;s
+        <code>PackedActions</code> block without per-decision <code>packed.row(j)</code> slicing,
+        and <code>_build_batch</code> retains only surviving decisions (dropping failed-game rows).
+      </li>
+      <li>
+        <em>Failure 1 &mdash; split coordinate systems on one <code>RolloutBatch</code>:</em>
+        Because 0.2.7 keeps 1-seat exact-quota rectangular, <code>batch.actions</code> has shape
+        <code>(2, 2)</code> in <strong>time-major</strong> flat order
+        <code>[(t0,e0), (t0,e1), (t1,e0), (t1,e1)]</code>. So do <code>batch.rewards</code>,
+        <code>batch.dones</code>, <code>batch.action_data</code>,
+        <code>batch.select_observations(idx)</code>, <code>batch.policy_rows(idx)</code>, and
+        <code>batch.export_rows(idx)</code>. Yet on the <strong>same</strong> object,
+        <code>batch.observation_selection</code> and <code>batch.trajectory_spans</code> are in
+        <strong>trajectory (env-major)</strong> order
+        <code>[(t0,e0), (t1,e0), (t0,e1), (t1,e1)]</code>. A caller who iterates
+        <code>for span in batch.trajectory_spans:</code> and slices
+        <code>batch.rewards.ravel()[span.start:span.stop]</code> or
+        <code>batch.select_observations(np.arange(span.start, span.stop))</code> without first
+        calling <code>batch.as_trajectories()</code> gets <strong>no error</strong> and silently
+        reads cross-stream data. Likewise, <code>batch.observation_selection.select(idx)</code> and
+        <code>batch.select_observations(idx)</code> return different rows for the same
+        <code>idx</code>.
+      </li>
+      <li>
+        <em>Failure 2 &mdash; dataclass operations trip deprecations:</em>
+        Because <code>RolloutBatch.__getattribute__</code> warns on <code>recorded</code> (and
+        <code>RecordedObservations</code> / <code>PackedActions</code> warn on
+        <code>index</code> / <code>memory</code> / <code>native</code>), standard Python operations
+        that never touch deprecated fields &mdash; <code>repr(batch)</code>,
+        <code>dataclasses.replace(batch, sample_weight=...)</code>, and <code>batch == other</code>
+        &mdash; all fire <code>DeprecationWarning</code> under <code>-W error</code>. Even
+        <code>RolloutBatch.as_trajectories()</code> had to pass <code>recorded=source</code>,
+        <code>native=native</code>, and <code>memory=source._prefixes</code> into
+        <code>replace()</code> to avoid tripping its own warning.
+      </li>
+      <li>
+        <em>Failure 3 &mdash; incomplete worker merge &amp; un-removable <code>PackedActions.native</code>:</em>
+        Two workers running complete-game collection where one calls <code>collect()</code>
+        (<code>trajectories=None</code>) and another calls <code>collect().as_trajectories()</code>
+        (<code>trajectories=(...)</code>) fail <code>RolloutBatch.concatenate</code> with
+        <code>cannot mix complete-game and explicit trajectories</code>. Meanwhile,
+        <code>RolloutBatch.check_behavior</code> still delegates through
+        <code>PackedActions.check</code> &rarr; <code>backend.rollout.check_packed</code> &rarr;
+        <code>PackedActions.behavior</code> &rarr; <code>PackedActions._native</code>, and none of
+        <code>PackedActions.action_columns</code>, <code>selected_types</code>,
+        <code>unpack</code>, <code>behavior</code>, or <code>check</code> warn &mdash; so callers
+        receive no deprecation signal before 0.3.0 removes <code>PackedActions.native</code> and
+        breaks all five methods on v11 batches.
+      </li>
+    </ul>
+  </li>
+  <li>
+    <strong>Sparse-tail stepping &amp; adaptive collection on <code>VectorEnv(threads=4)</code>:</strong>
+    <ul>
+      <li>
+        <em>Normal &amp; tail path:</em> On 128 streams with 4 threads, every
+        <code>step_into_buffers</code> spawns 3 fresh OS threads via
+        <code>std::thread::scope</code> (~550k thread spawns over a 1,000-update run). During
+        complete-game tails when only 2 streams remain active, <code>step_slots</code> still splits
+        all 4 ranges and spawns 3 OS threads whose chunks do nothing (unlike
+        <code>prepare_slots</code> in <code>slots.rs</code>, which already filters empty chunks).
+      </li>
+      <li>
+        <em>Stale precondition:</em> <code>open_collector(..., adaptive=cfg, workers=4)</code> still
+        raises <code>adaptive collection requires both-seat current-self, one producer and fixed
+        roots</code> &mdash; a guard left over from deleted <code>ShardedVectorEnv</code> even
+        though adaptive collection now uses the single <code>RecordedVectorEnv</code>.
+      </li>
+    </ul>
+  </li>
+</ol>
+
+<p>
+  <strong>The simpler interaction:</strong> Every property and method on a <code>RolloutBatch</code>
+  indexes the <strong>same</strong> flat row order as <code>batch.actions.ravel()</code>;
+  <code>trajectory_spans</code> refuses rectangular batches (pointing straight to
+  <code>as_trajectories()</code>) rather than returning misaligned indices; no duplicate
+  <code>export_rows</code>/<code>select_observations</code> aliases or private
+  <code>_trajectory_seats</code> leak into the published 0.2.7 API; deprecations never break
+  <code>repr</code>/<code>replace</code>/<code>==</code> and cover every <code>PackedActions</code>
+  method that depends on <code>.native</code>; and native vector threading removes the stale
+  <code>adaptive</code> guard and skips empty chunks.
+</p>
+
+<h2>Domain Concepts vs. Code Concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain concept (person&rsquo;s view)</th>
+      <th>Current code concept (at <code>b16298871</code>)</th>
+      <th>Aligned?</th>
+      <th>What is wrong</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Native multi-threaded vector stepping</strong> (one vector, one batch, one journal, N Rust threads)</td>
+      <td><code>managym.VectorEnv(threads=N)</code> + <code>RecordedVectorEnv</code> + <code>RecordedSnapshotVector</code> (<code>producers.py</code> deleted)</td>
+      <td><strong>Mostly yes (2 rough edges)</strong></td>
+      <td>Big win over <code>ShardedVectorEnv</code>. Remaining mismatches: stale <code>workers != 1</code> guard on <code>adaptive</code> in <code>open_collector</code>; <code>step_slots</code> spawns OS threads for inactive chunks (and <code>map_chunks</code> spawns fresh OS threads on every step).</td>
+    </tr>
+    <tr>
+      <td><strong>Row indexing of a <code>RolloutBatch</code></strong> (row <code>i</code> names the same decision across all fields and methods)</td>
+      <td>Time-major flat order on <code>actions</code> / <code>rewards</code> / <code>dones</code> / <code>select_observations</code> / <code>policy_rows</code> vs. trajectory order on <code>observation_selection</code> / <code>trajectory_spans</code></td>
+      <td><strong>No</strong></td>
+      <td><strong>One object with two conflicting coordinate systems.</strong> On rectangular 1-seat exact-quota batches, <code>trajectory_spans</code> and <code>observation_selection</code> silently disagree with <code>actions</code>, <code>rewards</code>, <code>dones</code>, and <code>select_observations</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Trajectory boundaries of a batch</strong> (contiguous spans + bootstrap index per cut)</td>
+      <td><code>RolloutBatch.trajectories</code> (nullable field) + <code>RolloutBatch.trajectory_spans</code> (always-computed property) + <code>_trajectory_seats</code> (leaked kw-only <code>__init__</code> parameter)</td>
+      <td><strong>No</strong></td>
+      <td><strong>One idea under two names + leaked internal cache.</strong> Complete-game batches leave <code>trajectories=None</code>, so <code>concatenate</code> rejects mixing <code>collect()</code> with <code>collect().as_trajectories()</code>; <code>_trajectory_seats</code> entered <code>tests/public_api.json</code> as a published parameter of <code>RolloutBatch.__init__</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>Reading observations from a <code>RolloutBatch</code></strong> (native selection for models, editable NumPy for probes/inspection)</td>
+      <td>7 ways on <code>RolloutBatch</code>: <code>observation_selection</code>, <code>select_observations</code>, <code>observations</code>, <code>export_rows</code>, <code>policy_rows</code>, deprecated <code>ordered_obs</code>, deprecated <code>recorded</code></td>
+      <td><strong>No</strong></td>
+      <td><strong>One idea under multiple public names.</strong> <code>export_rows(indexes)</code> is a 1-line duplicate of existing <code>observations(indexes)</code>; <code>select_observations(indexes)</code> is an internal dense-compat helper that duplicates <code>observation_selection.select(indexes)</code> (and disagrees with it on rectangular batches!).</td>
+    </tr>
+    <tr>
+      <td><strong>Behavior log-probs vs. native legal offers</strong> (<code>PackedActions</code> owns behavior logs; <code>RolloutBatch</code> owns observations)</td>
+      <td><code>PackedActions.native</code> warns on access, but un-deprecated <code>PackedActions.behavior</code> / <code>unpack</code> / <code>action_columns</code> / <code>selected_types</code> / <code>check</code> (and <code>RolloutBatch.check_behavior</code>) still read <code>_native</code></td>
+      <td><strong>No</strong></td>
+      <td><strong>Action with no single owner &amp; incomplete deprecation.</strong> Removing <code>PackedActions.native</code> in 0.3.0 breaks all five un-deprecated <code>PackedActions</code> methods on native batches and makes <code>check_packed</code> tautological. <code>_build_batch</code> still allocates a second <code>ObservationSelection</code> for <code>action_data.native</code> on rectangular batches.</td>
+    </tr>
+    <tr>
+      <td><strong>0.2.7 deprecation warnings</strong> (warn callers using 0.3.0-removed APIs without breaking clean code)</td>
+      <td><code>__getattribute__</code> hooks on <code>RolloutBatch</code>, <code>RecordedObservations</code>, and <code>PackedActions</code></td>
+      <td><strong>No</strong></td>
+      <td><strong>Breaks standard Python dataclass protocol.</strong> <code>repr(batch)</code>, <code>dataclasses.replace(batch, ...)</code>, and <code>batch == other</code> all emit <code>DeprecationWarning</code> even when the caller never touched <code>recorded</code> or <code>native</code>. Also invisible to <code>scripts/public_api.py</code>&rsquo;s <code>deprecated</code> flag.</td>
+    </tr>
+    <tr>
+      <td><strong>Surviving-row batch assembly</strong> (collect steps once, gather surviving rows in bulk)</td>
+      <td><code>collector._behavior_steps</code> + <code>PackedActions._gather</code> + <code>RecordedSpans.arrays(order)</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Clean, fast (111 ms &rarr; 5 ms on 32k rows), drops failed-game rows from retained native observations, and clears per-update stores after assembly.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Biggest Mismatch &amp; Recommendation</h2>
+
+<p>
+  <strong>The biggest mismatch:</strong> Pass 6 tried to preview the <code>0.3.0</code> trajectory
+  surface inside <code>0.2.7</code>&rsquo;s <code>RolloutBatch</code> by bolting 8 new public
+  members, <code>__getattribute__</code> field traps, and a leaked <code>_trajectory_seats</code>
+  constructor parameter onto the existing class. The result is a <strong>split-brain
+  <code>RolloutBatch</code></strong> whose new properties (<code>observation_selection</code>,
+  <code>trajectory_spans</code>) disagree with its own arrays (<code>actions</code>,
+  <code>rewards</code>, <code>select_observations</code>) on rectangular batches, whose
+  <code>__getattribute__</code> traps break <code>repr()</code> and
+  <code>dataclasses.replace()</code>, and whose <code>PackedActions.native</code> deprecation stops
+  short of the methods (<code>check_behavior</code>, <code>check</code>, <code>behavior</code>,
+  <code>unpack</code>, <code>action_columns</code>, <code>selected_types</code>) that still
+  depend on it. Because <code>RolloutBatch</code> and <code>PackedActions</code> are in
+  <code>PUBLIC_MODULES</code>, every extra parameter or duplicate method shipped in
+  <code>0.2.7</code> becomes a patch-line commitment in <code>tests/public_api.json</code>.
+</p>
+
+<div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+    <h4>At <code>b16298871</code> (split coordinates, bloated surface, broken dataclass ops)</h4>
+    <pre><code># Rectangular batch (shape=(2, 2)): TWO row orders on ONE object
+batch.actions.ravel()               # [(t0,e0), (t0,e1), (t1,e0), (t1,e1)]
+batch.select_observations([0, 1])   # [(t0,e0), (t0,e1)]  &lt;- time-major
+batch.observation_selection         # [(t0,e0), (t1,e0), (t0,e1), (t1,e1)] &lt;- env-major!
+batch.trajectory_spans              # (Span(0,2,0,0), Span(2,4,1,1)) &lt;- WRONG for batch.rewards!
+
+# Dataclass protocol broken under -W error::DeprecationWarning:
+repr(batch)                         # DeprecationWarning: RolloutBatch.recorded
+replace(batch, sample_weight=w)     # DeprecationWarning: RolloutBatch.recorded
+
+# Published API bloat + leaked private param:
+RolloutBatch.__init__(..., *, _trajectory_seats=...)  # in tests/public_api.json!
+batch.observations(idx) == batch.export_rows(idx)     # exact duplicate public method
+batch.action_data.selected_types(...)                 # NO warning, breaks when .native goes</code></pre>
+  
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+    <h4>Recommended clean 0.2.7 preparation (patch-clean, 0.3.0-ready)</h4>
+    <pre><code># Single row-order invariant on EVERY RolloutBatch:
+#   observation_selection[i] ALWAYS matches actions.ravel()[i] and policy_rows([i]).
+batch.trajectory_spans              # raises ValueError on [T,E]: "call as_trajectories() first"
+flat = batch.as_trajectories()      # [N,1], trajectories=(...), live next_obs, single order
+RolloutBatch.concatenate([a, b])    # accepts complete-game batches with or without trajectories
+
+# Clean published surface (no duplicates, no leaked private init param):
+#   Keep observations(indexes) (deprecate only indexes=None); drop export_rows &amp; select_observations.
+#   Keep _trajectory_seats init=False (or out of __init__ completely).
+#   Drop __getattribute__ traps -&gt; repr(batch), replace(batch, ...), == all work cleanly.
+#   Check behavior against observation_selection.action_counts; @deprecated on native-coupled
+#   PackedActions methods (action_columns, selected_types, unpack, behavior, check).</code></pre>
+  
+  </div>
+</div>
+
+
+<h3>Real Code Showing the Mismatches</h3>
+
+<p>
+  <strong>1. Split coordinates, leaked <code>_trajectory_seats</code>, and
+  <code>__getattribute__</code> trap in <code>RolloutBatch</code>:</strong>
+</p>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:590-655</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -530,10 +589,176 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="531" data-line="590"><td class="lf-ln lf-ln-old">531</td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign"> </td><td>    is_root_decision: np.ndarray | None = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="532" data-line="591"><td class="lf-ln lf-ln-old">532</td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign"> </td><td>    sample_weight: np.ndarray | None = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>    _trajectory_seats: tuple[int, ...] | None = field(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Private <code>_trajectory_seats</code> is an <code>init=True</code> dataclass field, so it leaked into <code>tests/public_api.json</code> as part of <code>RolloutBatch.__init__</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>        default=None, repr=False, kw_only=True</td></tr>
+<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="533" data-line="595"><td class="lf-ln lf-ln-old">533</td><td class="lf-ln lf-ln-new">595</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="534" data-line="596"><td class="lf-ln lf-ln-old">534</td><td class="lf-ln lf-ln-new">596</td><td class="lf-sign"> </td><td>    def __post_init__(self) -&gt; None:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="535" data-line="597"><td class="lf-ln lf-ln-old">535</td><td class="lf-ln lf-ln-new">597</td><td class="lf-sign"> </td><td>        validate_rollout_metadata(self)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="536" data-line="598"><td class="lf-ln lf-ln-old">536</td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">599</td><td class="lf-sign">+</td><td>    def __getattribute__(self, name: str) -&gt; object:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Intercepting field reads in <code>__getattribute__</code> breaks <code>repr(batch)</code>, <code>dataclasses.replace(batch, ...)</code>, and <code>batch == other</code> under <code>-W error::DeprecationWarning</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign">+</td><td>        if name == &quot;recorded&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign">+</td><td>            warn(</td></tr>
+<tr class="lf-add lf-code-row" data-line="602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign">+</td><td>                &quot;RolloutBatch.recorded is removed in 0.3.0; use observation_selection&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>                DeprecationWarning,</td></tr>
+<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>                stacklevel=2,</td></tr>
+<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, name)</td></tr>
+<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign">+</td><td>    def _record(self) -&gt; RecordedObservations:</td></tr>
+<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, &quot;recorded&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>    def observation_selection(self) -&gt; ObservationSelection | None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Native observations in trajectory order, including any retained memory.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>        source = self._record.rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection):</td></tr>
+<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>            return None</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>        indexes = self._record._indexes</td></tr>
+<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>        if self.actions.shape[1] &gt; 1:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">On rectangular batches, <code>observation_selection</code> and <code>trajectory_spans</code> switch to trajectory order while <code>actions</code>, <code>rewards</code>, <code>dones</code>, and <code>select_observations</code> stay time-major on the same object.</td></tr>
+<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>            indexes = indexes.reshape(self.actions.shape).T.ravel()</td></tr>
+<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        if len(indexes) == len(source.coordinates) and np.array_equal(</td></tr>
+<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>            indexes, np.arange(len(indexes))</td></tr>
+<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>            return source</td></tr>
+<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>        return source.select(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>    def trajectory_spans(self) -&gt; tuple[TrajectorySpan, ...]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Seat trajectories in observation order, with indexes into `next_obs`.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td>        if self.trajectories is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>            return self.trajectories</td></tr>
+<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>        ranges = tuple(self._trajectory_rows())</td></tr>
+<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td>        seats = self._trajectory_seats</td></tr>
+<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>        if seats is None or len(seats) != len(ranges):</td></tr>
+<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>            heads = np.asarray([rows.start for rows in ranges], np.intp)</td></tr>
+<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>            players = self._record.gather(heads)[&quot;agent_player&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>            seats = tuple(</td></tr>
+<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>                int(seat) for seat in players[:, 0, column(&quot;agent_player&quot;, &quot;seat&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>        ends = self.dones.ravel()</td></tr>
+<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>        start = 0</td></tr>
+<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>        spans = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign">+</td><td>        for seat, rows in zip(seats, ranges, strict=True):</td></tr>
+<tr class="lf-add lf-code-row" data-line="644"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign">+</td><td>            stop = start + len(rows)</td></tr>
+<tr class="lf-add lf-code-row" data-line="645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign">+</td><td>            tail = rows[-1]</td></tr>
+<tr class="lf-add lf-code-row" data-line="646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">646</td><td class="lf-sign">+</td><td>            index = None if ends[tail] else tail % self.actions.shape[1]</td></tr>
+<tr class="lf-add lf-code-row" data-line="647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">647</td><td class="lf-sign">+</td><td>            spans.append(TrajectorySpan(start, stop, seat, index))</td></tr>
+<tr class="lf-add lf-code-row" data-line="648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">648</td><td class="lf-sign">+</td><td>            start = stop</td></tr>
+<tr class="lf-add lf-code-row" data-line="649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">649</td><td class="lf-sign">+</td><td>        return tuple(spans)</td></tr>
+<tr class="lf-add lf-code-row" data-line="650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">650</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">651</td><td class="lf-sign">+</td><td>    def as_trajectories(self) -&gt; RolloutBatch:</td></tr>
+<tr class="lf-add lf-code-row" data-line="652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">652</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Align all learner rows to explicit spans and retain only live bootstraps.</td></tr>
+<tr class="lf-add lf-code-row" data-line="653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">653</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">654</td><td class="lf-sign">+</td><td>        The packed column keeps the public array and action interfaces in 0.2.7.</td></tr>
+<tr class="lf-add lf-code-row" data-line="655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">655</td><td class="lf-sign">+</td><td>        Packed native rows keep their original observation buffers.</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -635,6 +860,21 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="635" data-line="860"><td class="lf-ln lf-ln-old">635</td><td class="lf-ln lf-ln-new">860</td><td class="lf-sign"> </td><td>            trajectories = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="636" data-line="861"><td class="lf-ln lf-ln-old">636</td><td class="lf-ln lf-ln-new">861</td><td class="lf-sign"> </td><td>            next_obs = batches[-1].next_obs</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="637" data-line="862"><td class="lf-ln lf-ln-old">637</td><td class="lf-ln lf-ln-new">862</td><td class="lf-sign"> </td><td>            next_done = batches[-1].next_done</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="638" data-line="878"><td class="lf-ln lf-ln-old">638</td><td class="lf-ln lf-ln-new">878</td><td class="lf-sign"> </td><td>        return cls(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="639" data-line="879"><td class="lf-ln lf-ln-old">639</td><td class="lf-ln lf-ln-new">879</td><td class="lf-sign"> </td><td>            recorded=recorded,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="640" data-line="880"><td class="lf-ln lf-ln-old">640</td><td class="lf-ln lf-ln-new">880</td><td class="lf-sign"> </td><td>            actions=np.concatenate([batch.actions for batch in batches]),</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -642,12 +882,13 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="642" data-line="882"><td class="lf-ln lf-ln-old">642</td><td class="lf-ln lf-ln-new">882</td><td class="lf-sign"> </td><td>            rewards=np.concatenate([batch.rewards for batch in batches]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="643" data-line="883"><td class="lf-ln lf-ln-old">643</td><td class="lf-ln lf-ln-new">883</td><td class="lf-sign"> </td><td>            dones=np.concatenate([batch.dones for batch in batches]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="644" data-line="884"><td class="lf-ln lf-ln-old">644</td><td class="lf-ln lf-ln-new">884</td><td class="lf-sign"> </td><td>            values=np.concatenate([batch.values for batch in batches]),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="645"><td class="lf-ln lf-ln-old">645</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            action_data=PackedActions.concatenate(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="646"><td class="lf-ln lf-ln-old">646</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                [batch.action_data for batch in batches]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="647" data-line="887"><td class="lf-ln lf-ln-old">647</td><td class="lf-ln lf-ln-new">887</td><td class="lf-sign"> </td><td>            ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="648" data-line="888"><td class="lf-ln lf-ln-old">648</td><td class="lf-ln lf-ln-new">888</td><td class="lf-sign"> </td><td>            next_obs=next_obs,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="649" data-line="889"><td class="lf-ln lf-ln-old">649</td><td class="lf-ln lf-ln-new">889</td><td class="lf-sign"> </td><td>            next_done=next_done,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="650" data-line="890"><td class="lf-ln lf-ln-old">650</td><td class="lf-ln lf-ln-new">890</td><td class="lf-sign"> </td><td>            trajectories=trajectories,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="651" data-line="892"><td class="lf-ln lf-ln-old">651</td><td class="lf-ln lf-ln-new">892</td><td class="lf-sign"> </td><td>            **optional,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="652" data-line="893"><td class="lf-ln lf-ln-old">652</td><td class="lf-ln lf-ln-new">893</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="653" data-line="894"><td class="lf-ln lf-ln-old">653</td><td class="lf-ln lf-ln-new">894</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
+<p>
+  <strong>2. Duplicate public methods (<code>export_rows</code> vs <code>observations(indexes)</code>,
+  <code>select_observations</code>) and <code>check_behavior</code> still leaning on
+  <code>action_data._native</code>:</strong>
+</p>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:975-1035</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -702,44 +958,83 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="726" data-line="975"><td class="lf-ln lf-ln-old">726</td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign"> </td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="727" data-line="976"><td class="lf-ln lf-ln-old">727</td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign"> </td><td>            rows.log_probabilities = rows.log_probabilities.reshape(</td></tr>
+<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>                *self.actions.shape, -1</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="729" data-line="978"><td class="lf-ln lf-ln-old">729</td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign"> </td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>            return rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>        return self.export_rows(indexes)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>observations(indexes)</code> literally calls <code>export_rows(indexes)</code>: two un-deprecated public methods with identical behavior.</td></tr>
+<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign">+</td><td>    def export_rows(self, indexes: np.ndarray) -&gt; ActionRows:</td></tr>
+<tr class="lf-add lf-code-row" data-line="983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Materialize editable observation and behavior arrays for selected rows.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>        rows = self.policy_rows(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>        if isinstance(rows.observation, ObservationSelection):</td></tr>
+<tr class="lf-add lf-code-row" data-line="986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign">+</td><td>            rows.observation = rows.observation.export()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="730" data-line="987"><td class="lf-ln lf-ln-old">730</td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign"> </td><td>        return rows</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="731" data-line="988"><td class="lf-ln lf-ln-old">731</td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="732" data-line="989"><td class="lf-ln lf-ln-old">732</td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign"> </td><td>    def policy_rows(self, indexes: np.ndarray) -&gt; ActionRows:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="733" data-line="990"><td class="lf-ln lf-ln-old">733</td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;Gather native inputs for learning, retaining full admission on dense imports.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="991"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign">+</td><td>        observed = self.select_observations(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign">+</td><td>        if isinstance(observed, ObservationSelection):</td></tr>
+<tr class="lf-add lf-code-row" data-line="993"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">993</td><td class="lf-sign">+</td><td>            return ActionRows(observed, self.action_data.unpack_logs(indexes))</td></tr>
+<tr class="lf-add lf-code-row" data-line="994"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">994</td><td class="lf-sign">+</td><td>        rows = self.action_data.unpack(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">995</td><td class="lf-sign">+</td><td>        if isinstance(observed, PrefixObservation):</td></tr>
+<tr class="lf-add lf-code-row" data-line="996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">996</td><td class="lf-sign">+</td><td>            observed.update(rows.observation)</td></tr>
+<tr class="lf-add lf-code-row" data-line="997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">997</td><td class="lf-sign">+</td><td>            rows.observation = observed</td></tr>
+<tr class="lf-add lf-code-row" data-line="998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">998</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">999</td><td class="lf-sign">+</td><td>            rows.observation = {**rows.observation, **observed}</td></tr>
+<tr class="lf-add lf-code-row" data-line="1000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1000</td><td class="lf-sign">+</td><td>        return rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="1001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1001</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1002</td><td class="lf-sign">+</td><td>    def check_behavior(self, validator: ActionValidator) -&gt; None:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>check_behavior</code> still delegates to <code>self.action_data.check(...)</code> &rarr; <code>packed._native</code> instead of checking against <code>observation_selection</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1003</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Validate the recorded behavior distributions and sampled log probabilities.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1004</td><td class="lf-sign">+</td><td>        self.action_data.check(self.actions, self.logprobs, validator=validator)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1005</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1006</td><td class="lf-sign">+</td><td>    def selected_action_types(self, type_width: int) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1007</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Action type of each sampled decision in learner row order.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1008</td><td class="lf-sign">+</td><td>        selected = self.action_data._selected_positions(self.actions)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1009</td><td class="lf-sign">+</td><td>        return (</td></tr>
+<tr class="lf-add lf-code-row" data-line="1010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1010</td><td class="lf-sign">+</td><td>            self.action_columns(selected, range(type_width))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1011</td><td class="lf-sign">+</td><td>            .argmax(-1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1012</td><td class="lf-sign">+</td><td>            .reshape(self.actions.shape)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="738" data-line="1013"><td class="lf-ln lf-ln-old">738</td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="739" data-line="1014"><td class="lf-ln lf-ln-old">739</td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1015</td><td class="lf-sign">+</td><td>    def action_columns(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1016</td><td class="lf-sign">+</td><td>        self, positions: np.ndarray, columns: Sequence[int]</td></tr>
+<tr class="lf-add lf-code-row" data-line="1017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1017</td><td class="lf-sign">+</td><td>    ) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1018</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Project legal offers by their indexes in the packed behavior arrays.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1019</td><td class="lf-sign">+</td><td>        source = self._record.rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="1020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1020</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection) or self.action_data.fields:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1021</td><td class="lf-sign">+</td><td>            return self.action_data.action_columns(positions, columns)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1022</td><td class="lf-sign">+</td><td>        rows = self.action_data._decision_rows(positions)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1023</td><td class="lf-sign">+</td><td>        return source.action_columns(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign">+</td><td>            self._record._indexes[rows], self.action_data.slots[positions], columns</td></tr>
+<tr class="lf-add lf-code-row" data-line="1025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="1026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign">+</td><td>    def select_observations(self, indexes: np.ndarray) -&gt; ObservationBuffers:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>select_observations</code> is only called by internal <code>capture_incident</code> and <code>policy_rows</code>, yet is published and disagrees with <code>observation_selection.select()</code> on rectangular batches.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Gather native observations or the non-action fields of a dense import.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1029"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign">+</td><td>        return self._record.gather(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1030"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1031"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign">+</td><td>    def _observation_needs(self, indexes: np.ndarray) -&gt; np.ndarray | None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1032"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign">+</td><td>        return self._record.gather_needs(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign">+</td><td>    @deprecated(&quot;rectangular export removed in 0.3.0; use observation_selection&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="740" data-line="1035"><td class="lf-ln lf-ln-old">740</td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign"> </td><td>    def ordered_obs(self) -&gt; ObservationBuffers:</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1005,6 +1300,7 @@ class Collector:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1005" data-line="1300"><td class="lf-ln lf-ln-old">1005</td><td class="lf-ln lf-ln-new">1300</td><td class="lf-sign"> </td><td>    _buffers: dict[str, np.ndarray]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1006" data-line="1301"><td class="lf-ln lf-ln-old">1006</td><td class="lf-ln lf-ln-new">1301</td><td class="lf-sign"> </td><td>    _observation_keys: list[str]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1007" data-line="1302"><td class="lf-ln lf-ln-old">1007</td><td class="lf-ln lf-ln-new">1302</td><td class="lf-sign"> </td><td>    _observations: RecordedSpans | ObservationRows</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1008" data-line="1304"><td class="lf-ln lf-ln-old">1008</td><td class="lf-ln lf-ln-new">1304</td><td class="lf-sign"> </td><td>    # Shared immutable prefix chunks of the opponent decision log; None when</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1009" data-line="1305"><td class="lf-ln lf-ln-old">1009</td><td class="lf-ln lf-ln-new">1305</td><td class="lf-sign"> </td><td>    # the observation space has no decision-record capacity.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1010" data-line="1306"><td class="lf-ln lf-ln-old">1010</td><td class="lf-ln lf-ln-new">1306</td><td class="lf-sign"> </td><td>    _memory_store: MemoryStore | None</td></tr>
+</tbody></table></div></div>
+
+<p>
+  <strong>3. <code>PackedActions.native</code> warns on access while its un-deprecated public
+  methods still require <code>_native</code>:</strong>
+</p>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/actions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/actions.py:56-75</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -54,9 +55,23 @@ class PackedActions:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="55" data-line="56"><td class="lf-ln lf-ln-old">55</td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign"> </td><td>    log_probabilities: NDArray[np.generic]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="57"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="57"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    # References to the same native owners as RecordedObservations, in trajectory order.</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    # 0.3.0 compatibility: use RolloutBatch.observation_selection.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="59"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>    native: ObservationSelection | None = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="60"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    def __getattribute__(self, name: str) -&gt; object:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Same <code>__getattribute__</code> trap: <code>repr(packed)</code> and <code>replace(packed, ...)</code> warn unless every caller passes <code>native=</code> explicitly.</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        if name == &quot;native&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>            warn(</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>                &quot;PackedActions.native is removed in 0.3.0; use &quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>                &quot;RolloutBatch.observation_selection&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>                DeprecationWarning,</td></tr>
+<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>                stacklevel=2,</td></tr>
+<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, name)</td></tr>
+<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    def _native(self) -&gt; ObservationSelection | None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, &quot;native&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="60" data-line="75"><td class="lf-ln lf-ln-old">60</td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign"> </td><td>    @classmethod</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="61" data-line="76"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign"> </td><td>    def pack(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="77"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign"> </td><td>        cls,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -70,12 +85,25 @@ class PackedActions:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="85"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign"> </td><td>        Distribution/selected-action checks run before learning on every row.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="71" data-line="86"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign"> </td><td>        Padding must be checked here because it is deliberately not retained.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="87"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="73"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        native = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="74" data-line="103"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>        if isinstance(observation, ObservationSelection):</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="75"><td class="lf-ln lf-ln-old">75</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            counts = np.asarray(observation.batch.action_counts, dtype=np.int64)</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/actions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/actions.py:238-317</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    def behavior(self, indexes: NDArray[np.int64]) -&gt; ActionRows:</td></tr>
+<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>        &quot;&quot;&quot;The original legal support and log probabilities for numerical checks.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>        native = self._native</td></tr>
+<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        if native is not None:</td></tr>
+<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>            mask = np.arange(self.capacity) &lt; native.action_counts[indexes, None]</td></tr>
+<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        else:</td></tr>
+<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>            mask = np.zeros((len(indexes), self.capacity), dtype=bool)</td></tr>
+<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            for dest, row in enumerate(indexes):</td></tr>
+<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>                start, stop = self.offsets[row : row + 2]</td></tr>
+<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>                mask[dest, self.slots[start:stop]] = True</td></tr>
+<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        return ActionRows({&quot;actions_valid&quot;: mask}, self.unpack_logs(indexes))</td></tr>
+<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td></td></tr>
+<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>    def unpack(self, indexes: NDArray[np.int64]) -&gt; ActionRows:</td></tr>
+<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>        &quot;&quot;&quot;Restore selected rows at their original coordinates, never renumbering.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>        native = self._native</td></tr>
+<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>        if native is not None:</td></tr>
+<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>            selected = native.select(indexes)</td></tr>
+<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>            return ActionRows(</td></tr>
+<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>                    key: selected.project(key)</td></tr>
+<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>                    for key in ACTION_FIELDS</td></tr>
+<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>                    if key in selected.space.shapes</td></tr>
+<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>                },</td></tr>
+<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>                self.unpack_logs(indexes),</td></tr>
+<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>        obs = {</td></tr>
+<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>            key: np.full(</td></tr>
+<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                (len(indexes), self.capacity, *value.shape[1:]),</td></tr>
+<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>                -1 if key == &quot;action_focus&quot; else 0,</td></tr>
+<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>                dtype=value.dtype,</td></tr>
+<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>            )</td></tr>
+<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>            for key, value in self.fields.items()</td></tr>
+<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>        obs[&quot;actions_valid&quot;] = np.zeros((len(indexes), self.capacity), dtype=np.float32)</td></tr>
+<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>        for dest, row in enumerate(indexes):</td></tr>
+<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>            start, stop = self.offsets[row : row + 2]</td></tr>
+<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            slots = self.slots[start:stop]</td></tr>
+<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>            for key, value in self.fields.items():</td></tr>
+<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>                obs[key][dest, slots] = value[start:stop]</td></tr>
+<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>            obs[&quot;actions_valid&quot;][dest, slots] = 1</td></tr>
+<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>        return ActionRows(obs, self.unpack_logs(indexes))</td></tr>
+<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td></td></tr>
+<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>    def check(</td></tr>
+<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>        self,</td></tr>
+<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>        actions: NDArray[np.generic],</td></tr>
+<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>        selected_logs: NDArray[np.generic],</td></tr>
+<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>        *,</td></tr>
+<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>        validator: ActionValidator,</td></tr>
+<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>    ) -&gt; None:</td></tr>
+<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>        &quot;&quot;&quot;Admit behavior evidence before learning through the chosen backend.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>        validator.check_packed(self, actions, selected_logs)</td></tr>
+<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td></td></tr>
+<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>    def selected_types(</td></tr>
+<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>        self, actions: NDArray[np.generic], type_width: int</td></tr>
+<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    ) -&gt; NDArray[np.generic]:</td></tr>
+<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>        result = self.action_columns(</td></tr>
+<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>            self._selected_positions(actions), range(type_width)</td></tr>
+<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>        return result.argmax(-1).reshape(actions.shape)</td></tr>
+<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td></td></tr>
+<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>    def _selected_positions(self, actions: NDArray[np.generic]) -&gt; np.ndarray:</td></tr>
+<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>        rows = np.repeat(np.arange(actions.size), self.legal_counts)</td></tr>
+<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>        chosen = self.slots == actions.reshape(-1)[rows]</td></tr>
+<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>        if not np.array_equal(rows[chosen], np.arange(actions.size)):</td></tr>
+<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>            raise ValueError(&quot;selected action absent from packed support&quot;)</td></tr>
+<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>        return np.flatnonzero(chosen)</td></tr>
+<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td></td></tr>
+<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>    def _decision_rows(self, positions: np.ndarray) -&gt; np.ndarray:</td></tr>
+<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        return np.searchsorted(self.offsets, positions, side=&quot;right&quot;) - 1</td></tr>
+<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td></td></tr>
+<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>    def action_columns(</td></tr>
+<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>        self, positions: np.ndarray, columns: Sequence[int]</td></tr>
+<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>    ) -&gt; np.ndarray:</td></tr>
+<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        &quot;&quot;&quot;Project only requested legal offers and columns, in packed behavior order.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>        native = self._native</td></tr>
+<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>        if native is None:</td></tr>
+<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>            return self.fields[&quot;actions&quot;][np.ix_(positions, columns)]</td></tr>
+<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        rows = self._decision_rows(positions)</td></tr>
+<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>        return native.action_columns(rows, self.slots[positions], columns)</td></tr>
+<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td></td></tr>
+</tbody></table></div></div>
+
+<p>
+  <strong>4. Native threading rough edges: per-step OS thread spawns, unskipped inactive chunks, and
+  stale <code>adaptive</code> <code>workers != 1</code> guard:</strong>
+</p>
+
+<div class="lf-codeblock" data-path="managym/src/agent/vector_env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env.rs:190-215</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -150,6 +150,77 @@ impl SlotState {</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>/// Run disjoint contiguous ranges and rejoin in range order. The calling</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>/// thread owns the first range, including the entire serial path.</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>fn map_chunks&lt;I: Send, T: Send&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    chunks: impl Iterator&lt;Item = I&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>    run: impl Fn(I) -&gt; T + Sync,</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>) -&gt; Vec&lt;T&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>    let mut chunks = chunks.peekable();</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>    let Some(first) = chunks.next() else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>        return Vec::new();</td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>    };</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>    if chunks.peek().is_none() {</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>        return vec![run(first)];</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    std::thread::scope(|scope| {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>std::thread::scope</code> spawns and joins <code>threads - 1</code> fresh OS threads on every step (~550k spawns per 1,000-update run).</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        let run = &amp;run;</td></tr>
+<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        let siblings: Vec&lt;_&gt; = chunks</td></tr>
+<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>            .map(|chunk| scope.spawn(move || run(chunk)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
+<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        std::iter::once(run(first))</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>            .chain(siblings.into_iter().map(|task| task.join().unwrap()))</td></tr>
+<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>            .collect()</td></tr>
+<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>    })</td></tr>
+<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>}</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>fn join_rows&lt;T, E&gt;(chunks: Vec&lt;Result&lt;Vec&lt;T&gt;, E&gt;&gt;) -&gt; Result&lt;Vec&lt;T&gt;, E&gt; {</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="managym/src/agent/vector_env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env.rs:975-992</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -804,16 +907,87 @@ impl VectorEnv {</td></tr>
+<tr class="lf-add lf-code-row" data-line="975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign">+</td><td>    fn step_slots&lt;T: Send, E: Send&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>        run: impl Fn(usize, &amp;mut Env, &amp;mut SlotState) -&gt; Result&lt;T, E&gt; + Sync,</td></tr>
+<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;T&gt;, E&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>        let ranges = self.slot_ranges();</td></tr>
+<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>        let chunks = ranges</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Unlike <code>prepare_slots</code> in <code>slots.rs</code>, <code>step_slots</code> does not filter out chunks with no active slots during complete-game tails.</td></tr>
+<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td>            .split(&amp;mut self.envs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign">+</td><td>            .zip(ranges.split(&amp;mut self.slots))</td></tr>
+<tr class="lf-add lf-code-row" data-line="983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign">+</td><td>            .enumerate();</td></tr>
+<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>        join_rows(map_chunks(chunks, |(chunk, (envs, states))| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>            envs.iter_mut()</td></tr>
+<tr class="lf-add lf-code-row" data-line="986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign">+</td><td>                .zip(states)</td></tr>
+<tr class="lf-add lf-code-row" data-line="987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign">+</td><td>                .enumerate()</td></tr>
+<tr class="lf-add lf-code-row" data-line="988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign">+</td><td>                .map(|(offset, (env, state))| run(ranges.start(chunk) + offset, env, state))</td></tr>
+<tr class="lf-add lf-code-row" data-line="989"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign">+</td><td>                .collect()</td></tr>
+<tr class="lf-add lf-code-row" data-line="990"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign">+</td><td>        }))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="817" data-line="991"><td class="lf-ln lf-ln-old">817</td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="818" data-line="992"><td class="lf-ln lf-ln-old">818</td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -978,9 +1144,12 @@ impl VectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="978" data-line="1144"><td class="lf-ln lf-ln-old">978</td><td class="lf-ln lf-ln-new">1144</td><td class="lf-sign"> </td><td>        Ok(())</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="979" data-line="1145"><td class="lf-ln lf-ln-old">979</td><td class="lf-ln lf-ln-new">1145</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="980" data-line="1146"><td class="lf-ln lf-ln-old">980</td><td class="lf-ln lf-ln-new">1146</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="981"><td class="lf-ln lf-ln-old">981</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn step_slot(&amp;mut self, slot: usize, action: i64) -&gt; Result&lt;StepResult, AgentError&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="982"><td class="lf-ln lf-ln-old">982</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.slots[slot] = SlotState::Playing;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="983"><td class="lf-ln lf-ln-old">983</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let env = &amp;mut self.envs[slot];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="984" data-line="1153"><td class="lf-ln lf-ln-old">984</td><td class="lf-ln lf-ln-new">1153</td><td class="lf-sign"> </td><td>        let (obs, reward, terminated, truncated, mut info) = env.step(action).map_err(|error| {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="985" data-line="1154"><td class="lf-ln lf-ln-old">985</td><td class="lf-ln lf-ln-new">1154</td><td class="lf-sign"> </td><td>            AgentError(format!(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="986" data-line="1155"><td class="lf-ln lf-ln-old">986</td><td class="lf-ln lf-ln-new">1155</td><td class="lf-sign"> </td><td>                &quot;{}; native_failure={}&quot;,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -989,7 +1158,7 @@ impl VectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="989" data-line="1158"><td class="lf-ln lf-ln-old">989</td><td class="lf-ln lf-ln-new">1158</td><td class="lf-sign"> </td><td>            ))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="990" data-line="1159"><td class="lf-ln lf-ln-old">990</td><td class="lf-ln lf-ln-new">1159</td><td class="lf-sign"> </td><td>        })?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="991" data-line="1160"><td class="lf-ln lf-ln-old">991</td><td class="lf-ln lf-ln-new">1160</td><td class="lf-sign"> </td><td>        if terminated || truncated {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="992"><td class="lf-ln lf-ln-old">992</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            self.slots[slot] = SlotState::Terminal;</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:1587-1597</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="1587"><td class="lf-ln lf-ln-single">1587</td><td>    if adaptive is not None and (</td></tr>
+<tr class="lf-code-row" data-line="1588"><td class="lf-ln lf-ln-single">1588</td><td>        opponent_mode != &quot;self&quot;</td></tr>
+<tr class="lf-code-row" data-line="1589"><td class="lf-ln lf-ln-single">1589</td><td>        or learning_seats == &quot;one&quot;</td></tr>
+<tr class="lf-code-row" data-line="1590"><td class="lf-ln lf-ln-single">1590</td><td>        or workers != 1</td></tr>
+<tr class="lf-code-row" data-line="1591"><td class="lf-ln lf-ln-single">1591</td><td>        or root is not None</td></tr>
+<tr class="lf-code-row" data-line="1592"><td class="lf-ln lf-ln-single">1592</td><td>        or matchup_curriculum != &quot;fixed&quot;</td></tr>
+<tr class="lf-code-row" data-line="1593"><td class="lf-ln lf-ln-single">1593</td><td>    ):</td></tr>
+<tr class="lf-code-row" data-line="1594"><td class="lf-ln lf-ln-single">1594</td><td>        raise ValueError(</td></tr>
+<tr class="lf-code-row" data-line="1595"><td class="lf-ln lf-ln-single">1595</td><td>            &quot;adaptive collection requires both-seat current-self, one producer and fixed roots&quot;</td></tr>
+<tr class="lf-code-row" data-line="1596"><td class="lf-ln lf-ln-single">1596</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="1597"><td class="lf-ln lf-ln-single">1597</td><td>    taps = observation_space.config.mana_floats</td></tr>
+</tbody></table></div></div>
+
+<h2>Findings</h2>
+
+<div class="lf-decision" data-decision-id="f1">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Enforce one row coordinate system per RolloutBatch and trim redundant 0.2.7 public API additions</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>
+    <strong>Scope: This Task (irreversible once <code>0.2.7</code> ships).</strong>
+    <code>tests/public_api.json</code> locks every public method and <code>__init__</code> parameter
+    for the <code>0.2.x</code> line. Before cutting <code>0.2.7</code>:
+  </p>
+  <ul>
+    <li>
+      Make <code>observation_selection</code> always match the batch&rsquo;s own flat row order
+      (<code>actions.ravel()</code>) &mdash; zero-copy on packed batches, flat-ordered on
+      rectangular batches &mdash; so <code>batch.observation_selection</code> and
+      <code>batch.policy_rows(idx)</code> never disagree.
+    </li>
+    <li>
+      Make <code>trajectory_spans</code> raise <code>ValueError</code> on rectangular
+      (<code>actions.shape[1] &gt; 1</code>) batches, directing callers to
+      <code>batch.as_trajectories()</code> (and avoid silently misaligned span ranges). Keep
+      <code>as_trajectories()</code> as the single bridge from rectangular or
+      <code>trajectories=None</code> batches to packed explicit spans.
+    </li>
+    <li>
+      Remove leaked <code>_trajectory_seats</code> from <code>RolloutBatch.__init__</code> (make it
+      <code>init=False</code> or populate <code>trajectories</code> / derive in
+      <code>as_trajectories()</code>), and drop the two redundant public methods
+      <code>export_rows</code> (keep <code>observations(indexes)</code>) and
+      <code>select_observations</code> (internal callers use <code>_record.gather</code> or
+      <code>observation_selection.select</code>).
+    </li>
+    <li>
+      Let <code>RolloutBatch.concatenate</code> normalize complete-game
+      (<code>trajectories=None</code>) batches when mixed with <code>as_trajectories()</code>
+      batches instead of raising <code>cannot mix complete-game and explicit trajectories</code>.
+    </li>
+  </ul>
+  <p>
+    <em>Passed over:</em> Leaving <code>observation_selection</code> and
+    <code>trajectory_spans</code> in trajectory order on rectangular batches &mdash; creates a
+    silent indexing footgun on a single object and locks duplicate public names into
+    <code>0.2.7</code>.
+  </p>
+</div>
+  <div data-choice="f1" data-label="Enforce one row coordinate system per RolloutBatch and trim redundant 0.2.7 public API additions">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f2">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Replace __getattribute__ field traps and complete PackedActions.native deprecation across every native-coupled method</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>
+    <strong>Scope: This Task (irreversible deprecation contract for <code>0.2.7</code> &rarr;
+    <code>0.3.0</code>).</strong>
+  </p>
+  <ul>
+    <li>
+      Remove <code>__getattribute__</code> hooks from <code>RolloutBatch</code>,
+      <code>RecordedObservations</code>, and <code>PackedActions</code> so standard Python
+      <code>repr()</code>, <code>dataclasses.replace()</code>, and <code>==</code> never emit
+      spurious <code>DeprecationWarning</code>s. Emit runtime warnings on deprecated methods and
+      direct external construction of <code>RecordedObservations</code> (bypassed by internal
+      <code>_view</code> via <code>object.__new__</code>), and mark deprecated members with
+      <code>@deprecated</code> so <code>scripts/public_api.py</code> records
+      <code>"deprecated": true</code> accurately.
+    </li>
+    <li>
+      Pass <code>observation_selection</code> (or its <code>action_counts</code>) into
+      <code>RolloutBatch.check_behavior</code> so behavior validation no longer depends on
+      <code>PackedActions._native</code> and <code>_build_batch</code> stops building a second
+      re-permuted <code>ObservationSelection</code> for <code>action_data.native</code>.
+    </li>
+    <li>
+      Mark <code>PackedActions.action_columns</code>, <code>selected_types</code>,
+      <code>unpack</code>, <code>behavior</code>, and <code>check</code> as
+      <code>@deprecated</code> for <code>0.3.0</code> (pointing to the <code>RolloutBatch</code>
+      methods), because all five break on v11 native batches once <code>PackedActions.native</code>
+      is removed.
+    </li>
+  </ul>
+  <p>
+    <em>Passed over:</em> Keeping <code>__getattribute__</code> with custom <code>__repr__</code> /
+    <code>__eq__</code> overrides &mdash; still breaks <code>dataclasses.replace(batch, ...)</code>
+    in every external caller (including <code>jace</code> and tests).
+  </p>
+</div>
+  <div data-choice="f2" data-label="Replace __getattribute__ field traps and complete PackedActions.native deprecation across every native-coupled method">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f3">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Finish native VectorEnv threading on every surface: drop stale adaptive guard, skip empty chunks, remove shared outcomes Mutex</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>
+    <strong>Scope: This Task (finish the rule on every surface it touches).</strong>
+  </p>
+  <ul>
+    <li>
+      Remove the leftover <code>workers != 1</code> rejection for <code>adaptive</code> in
+      <code>open_collector</code> (<code>collection.py:1591</code>): adaptive collection now runs on
+      the single <code>RecordedVectorEnv</code> and already uses
+      <code>load_slots_into_buffers</code>.
+    </li>
+    <li>
+      Filter out ranges with no active slots in <code>VectorEnv::step_slots</code> (and
+      <code>read_observations_for_players</code>), matching <code>prepare_slots</code> in
+      <code>slots.rs</code>, so sparse complete-game tails and sparse reads don&rsquo;t spawn idle
+      threads or skew <code>buffered_call_timings()</code>&rsquo;s division by
+      <code>ranges.len()</code>.
+    </li>
+    <li>
+      In <code>PyVectorEnv::step_observation_batch</code>
+      (<code>vector_env_bindings.rs:398&ndash;408</code>), return each chunk&rsquo;s
+      <code>(reward, done, cut)</code> directly from <code>step_with_writer</code> instead of
+      locking one shared <code>outcomes: Mutex&lt;Vec&lt;...&gt;&gt;</code> on every slot.
+    </li>
+  </ul>
+</div>
+  <div data-choice="f3" data-label="Finish native VectorEnv threading on every surface: drop stale adaptive guard, skip empty chunks, remove shared outcomes Mutex">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f4">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Replace per-step std::thread::scope spawns in managym::VectorEnv with a small persistent worker pool</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>
+    <strong>Scope: Separate Task (or fold into MTG-526).</strong>
+    <code>map_chunks</code> currently creates and joins <code>threads - 1</code> fresh OS threads
+    on every call (<code>step</code>, <code>reset</code>, <code>observations_for_players</code>,
+    <code>snapshot_slots</code>). At 128 streams / 4 threads, Pass 5 measured 27.0k &rarr; 44.3k
+    &rarr; 67.6k steps/s (2.5&times;), so per-call spawn cost (~50&ndash;150 &mu;s) is modest at
+    large stream counts but grows relative to work on smaller vectors (16&ndash;64 slots) and when
+    MTG-526 moves host <code>prepare()</code> into Rust for 2-cohort overlap. A lightweight
+    <code>VectorEnv</code>-owned pool (<code>threads - 1</code> parked threads woken on a condvar,
+    joined in <code>Drop</code>) removes ~550k OS thread spawns per run with zero API change.
+  </p>
+  <p>
+    <em>Passed over:</em> Adding <code>rayon</code> as a workspace dependency &mdash; a global
+    thread pool leaks concurrency across independent <code>VectorEnv</code>s and child workers,
+    whereas an instance-owned pool bounds thread count strictly to each <code>VectorEnv</code>.
+  </p>
+</div>
+  <div data-choice="f4" data-label="Replace per-step std::thread::scope spawns in managym::VectorEnv with a small persistent worker pool">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<div class="lf-decision" data-decision-id="f5">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Sync with origin/main (e10b53d70) before landing PR #651</span>
+    <span class="lf-decision-rec">Recommended: Fix here</span>
+  </div>
+  <div class="lf-decision-body">
+  <p>
+    <strong>Scope: This Task (routine sync).</strong>
+    <code>origin/main</code> moved to <code>e10b53d70</code> (multi-epoch damped-KL in
+    <code>manabot/training/updates/damped_policy.py</code>). Both branches edit
+    <code>damped_policy.py</code>; <code>git merge-tree</code> shows no conflicts and
+    <code>e10b53d70</code> introduced no new <code>RolloutBatch</code> accesses. Sync with
+    <code>lf sync main</code> before publish and re-run <code>public_api.py check</code>.
+  </p>
+</div>
+  <div data-choice="f5" data-label="Sync with origin/main (e10b53d70) before landing PR #651">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+
+<h2>Questions</h2>
+
+<div data-choice="q1" data-label="1. RolloutBatch row coordinates and trimmed 0.2.7 surface">
+  <p><strong>1.</strong> How should we resolve the split row coordinate systems and new public methods on <code>RolloutBatch</code> before <code>0.2.7</code>?</p>
+  <button data-value="1a">1a. (Recommended) Fix here: observation_selection always matches flat batch row order; trajectory_spans rejects rectangular batches (pointing to as_trajectories()); drop duplicate export_rows &amp; select_observations and keep _trajectory_seats out of __init__; let concatenate mix complete-game batches with or without trajectories.</button>
+  <button data-value="1b">1b. Keep export_rows and select_observations as published names, and only fix the rectangular coordinate mismatch + _trajectory_seats __init__ leak.</button>
+  <button data-value="1c">1c. Ship RolloutBatch as-is in 0.2.7 and accept breaking/removing the new names immediately in 0.3.0.</button>
+</div>
+
+<div data-choice="q2" data-label="2. Dataclass-safe deprecations and PackedActions.native">
+  <p><strong>2.</strong> How should <code>0.2.7</code> emit deprecation warnings for <code>RolloutBatch.recorded</code> and <code>PackedActions.native</code>?</p>
+  <button data-value="2a">2a. (Recommended) Fix here: remove __getattribute__ traps (preserving repr/replace/==); warn on deprecated methods &amp; external RecordedObservations construction; decouple RolloutBatch.check_behavior from PackedActions._native and @deprecated the 5 native-coupled PackedActions methods.</button>
+  <button data-value="2b">2b. Keep __getattribute__ warnings on recorded/native (fixing repr/eq only) and accept that dataclasses.replace(batch, ...) emits DeprecationWarning unless callers pass deprecated fields explicitly.</button>
+</div>
+
+<div data-choice="q3" data-label="3. Native VectorEnv threading cleanup and persistent pool">
+  <p><strong>3.</strong> How far should we take the <code>managym::VectorEnv</code> threading refinements in this PR vs. MTG-526?</p>
+  <button data-value="3a">3a. (Recommended) Fix the 3 small surfaces here (drop stale adaptive workers!=1 guard, skip inactive chunks in step_slots/read_observations_for_players, remove shared outcomes Mutex in step_observation_batch) and fold the persistent Rust thread pool into MTG-526.</button>
+  <button data-value="3b">3b. Build the persistent VectorEnv-owned thread pool in this PR as well, alongside the 3 small fixes.</button>
+  <button data-value="3c">3c. Leave VectorEnv as-is for PR #651 and defer even the stale adaptive guard and sparse-chunk skip.</button>
+</div>
+
+<div data-question="q4" data-label="4. Other 0.2.7 / 0.3.0 boundary constraints">
+  <p><strong>4.</strong> Any external <code>jace</code> or <code>0.2.7</code> consumer requirements we should preserve while tightening <code>RolloutBatch</code> and <code>PackedActions</code>?</p>
+  <textarea placeholder="Optional notes..."></textarea>
+</div>
+</main>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-523"},"directory":"/Users/jack/src/manabot.mtg-523-own-in-process","base":"671ee0fc7c73cc6f388a2e869a9f135192c1b2be","head":"b16298871","path":"scratch/concept-review.html","build_id":"b6e15460aabb3fd8","protocol":{"revision":11,"min_revision":10}}</script>
+<script>
+(function () {
+  "use strict";
+
+  const stampEl = document.getElementById("lf-page");
+  if (!stampEl) return;
+  let stamp;
+  try {
+    stamp = JSON.parse(stampEl.textContent || "{}");
+  } catch (_) {
+    return;
+  }
+
+  const pagePath = String(stamp.path || "scratch/page.html");
+  const buildId = String(stamp.build_id || "0");
+  const work = stamp.work || { kind: "repository" };
+  const directory = String(stamp.directory || "");
+  const protocol =
+    stamp.protocol && typeof stamp.protocol === "object" ? stamp.protocol : null;
+  const protocolRevision = Number(protocol && protocol.revision);
+  const protocolMinRevision = Number(protocol && protocol.min_revision);
+  const storageKey = "lf-page:" + pagePath + ":" + buildId;
+  const mainEl =
+    document.querySelector("main.lf-page") || document.querySelector("main") || document.body;
+
+  const desktopHandler =
+    window.webkit &&
+    window.webkit.messageHandlers &&
+    window.webkit.messageHandlers.loopflow;
+
+  let hostMode = desktopHandler ? "desktop" : "clipboard";
+  let socket = null;
+  let nextReqId = 1;
+  const pending = new Map();
+  const cancelledAction = Symbol("cancelled action");
+  let serverDisconnected = false;
+  let sendingReply = false;
+
+  // Draft & receipt state.
+  // Notes (prose & diff/file lines), choices, multiselects, questions, offline actions,
+  // and optional browser overall direction enter the reply queue.
+  // Executed direct `data-lf` receipts stay separate and only ride as a suffix on ⌘↩.
+  function emptyState() {
+    return {
+      notes: [],
+      choices: {},
+      multiselects: {},
+      questions: {},
+      offlineActions: [],
+      overall: "",
+      receipts: [],
+    };
+  }
+
+  let state = emptyState();
+
+  function oneLine(text) {
+    return String(text || "")
+      .replace(/[\r\n\t\x00-\x1f]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function buttonValue(btn) {
+    return btn.getAttribute("data-value") || oneLine(btn.textContent);
+  }
+
+  function resultTaskId(result) {
+    return result && ((result.task && result.task.identifier) || result.identifier);
+  }
+
+  function errorMessage(err) {
+    return String(err && err.message ? err.message : err);
+  }
+
+  function el(tag, opts, ...children) {
+    const node = document.createElement(tag);
+    if (typeof opts === "string") {
+      if (opts) node.className = opts;
+    } else if (opts) {
+      for (const [k, v] of Object.entries(opts)) {
+        if (v == null || v === false) continue;
+        if (k === "cls") node.className = v;
+        else if (k === "text") node.textContent = v;
+        else if (k === "on") {
+          for (const [ev, fn] of Object.entries(v)) node.addEventListener(ev, fn);
+        } else if (k === "attrs") {
+          for (const [ak, av] of Object.entries(v)) node.setAttribute(ak, av);
+        } else {
+          node[k] = v;
+        }
+      }
+    }
+    for (const child of children) {
+      if (child != null && child !== false) node.append(child);
+    }
+    return node;
+  }
+
+  function makeButton(label, onClick, className) {
+    return el("button", { type: "button", cls: className || "", text: label, on: { click: onClick } });
+  }
+
+  function setPressed(btn, active) {
+    btn.classList.toggle("is-selected", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  }
+
+  function focusEnd(ta) {
+    ta.focus();
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+
+  function clearSelection() {
+    try {
+      window.getSelection().removeAllRanges();
+    } catch (_) {}
+  }
+
+  function randomId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "lf-" + Math.random().toString(16).slice(2) + "-" + Date.now().toString(16);
+  }
+
+  function shortPath(path) {
+    const parts = String(path || "").split("/");
+    return parts[parts.length - 1] || path;
+  }
+
+  function truncate(text, max) {
+    const s = oneLine(text);
+    return s.length > max ? s.slice(0, max - 1) + "…" : s;
+  }
+
+  function nearestSection(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== document.body) {
+      let prev = cur.previousElementSibling;
+      while (prev) {
+        if (/^H[1-4]$/.test(prev.tagName)) return oneLine(prev.textContent);
+        prev = prev.previousElementSibling;
+      }
+      cur = cur.parentElement;
+    }
+    const h1 = document.querySelector("h1");
+    return h1 ? oneLine(h1.textContent) : "Top";
+  }
+
+  function formatLineSpan(note) {
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    const span = start === end ? String(start) : start + "–" + end;
+    return note.side === "old" ? "old:" + span : span;
+  }
+
+  function formatLineAnchor(note) {
+    return oneLine(note.path) + ":" + formatLineSpan(note);
+  }
+
+  function formatNoteAnchorLabel(note) {
+    if (note.kind === "line") return formatLineAnchor(note);
+    return "§ " + oneLine(note.section) + ' · "' + truncate(note.quote, 46) + '"';
+  }
+
+  function pulseElement(target) {
+    if (!target) return;
+    try {
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (_) {}
+    target.classList.add("lf-pulse-ring");
+    setTimeout(() => target.classList.remove("lf-pulse-ring"), 950);
+  }
+
+  function rowsForLineNote(note) {
+    const matched = [];
+    const attr = note.side === "old" ? "data-old-line" : "data-line";
+    const start = Number(note.lineStart);
+    const end = Number(note.lineEnd || note.lineStart);
+    for (const block of mainEl.querySelectorAll(".lf-codeblock[data-path]")) {
+      if (block.getAttribute("data-path") !== note.path) continue;
+      block.querySelectorAll("tr.lf-code-row[" + attr + "]").forEach((tr) => {
+        const ln = Number(tr.getAttribute(attr));
+        if (ln >= start && ln <= end) matched.push(tr);
+      });
+    }
+    return matched;
+  }
+
+  function noteAnchorElement(note) {
+    if (note.kind === "line") return rowsForLineNote(note)[0] || null;
+    return mainEl.querySelector('.lf-hl[data-lf-note-id="' + CSS.escape(note.id) + '"]');
+  }
+
+  function notesInDocumentOrder() {
+    if (state.notes.length <= 1) return state.notes.slice();
+    return state.notes
+      .map((note, idx) => ({ note, idx, el: noteAnchorElement(note) }))
+      .sort((a, b) => {
+        if (a.el && b.el && a.el !== b.el) {
+          const pos = a.el.compareDocumentPosition(b.el);
+          if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+          if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+        }
+        if (a.el !== b.el) return a.el ? -1 : 1;
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.note);
+  }
+
+  function deleteNote(id) {
+    state.notes = state.notes.filter((n) => n.id !== id);
+    if (sidebarEditingId === id) sidebarEditingId = null;
+    hideHoverCard();
+    refresh(true);
+  }
+
+  function editNote(id, text) {
+    state.notes = state.notes.map((note) => note.id === id ? { ...note, text } : note);
+    sidebarEditingId = null;
+    refresh(true);
+  }
+
+  function queueEntries() {
+    const entries = [];
+    for (const note of notesInDocumentOrder()) {
+      const text = oneLine(note.text);
+      const jump = () => pulseElement(noteAnchorElement(note));
+      const remove = () => deleteNote(note.id);
+      if (note.kind === "line") {
+        const anchor = formatLineAnchor(note);
+        entries.push({
+          tag: "lines",
+          summary: shortPath(note.path) + ":" + formatLineSpan(note) + " — " + text,
+          title: anchor + " — " + text,
+          ref: "`" + pagePath + "` § " + anchor + " — " + text,
+          jump,
+          remove,
+        });
+      } else {
+        const section = oneLine(note.section);
+        const quote = oneLine(note.quote);
+        entries.push({
+          tag: "note",
+          summary: '"' + truncate(quote, 26) + '" — ' + text,
+          title: section + ' › "' + quote + '" — ' + text,
+          ref: "`" + pagePath + "` § " + section + ' › "' + quote + '" ' + text,
+          jump,
+          remove,
+        });
+      }
+    }
+
+    function pushControl(tag, attr, key, label, val, remove) {
+      const summary = label + ": " + val;
+      entries.push({
+        tag,
+        summary,
+        title: summary,
+        ref: "`" + pagePath + "` § " + summary,
+        jump: () => pulseElement(document.querySelector("[" + attr + '="' + CSS.escape(key) + '"]')),
+        remove: () => {
+          remove();
+          refresh(true);
+        },
+      });
+    }
+
+    for (const [group, entry] of Object.entries(state.choices)) {
+      if (!entry || !entry.value) continue;
+      pushControl(
+        "choice",
+        "data-choice",
+        group,
+        oneLine(entry.label || group),
+        oneLine(entry.value),
+        () => delete state.choices[group]
+      );
+    }
+    for (const [group, entry] of Object.entries(state.multiselects)) {
+      if (!entry || !Array.isArray(entry.values) || entry.values.length === 0) continue;
+      pushControl(
+        "choice",
+        "data-multiselect",
+        group,
+        oneLine(entry.label || group),
+        entry.values.map(oneLine).join(", "),
+        () => delete state.multiselects[group]
+      );
+    }
+    for (const [qid, entry] of Object.entries(state.questions)) {
+      const ans = entry && oneLine(entry.answer);
+      if (!ans) continue;
+      pushControl(
+        "answer",
+        "data-question",
+        qid,
+        oneLine(entry.label || qid),
+        ans,
+        () => delete state.questions[qid]
+      );
+    }
+    for (const act of state.offlineActions) {
+      const summary = oneLine(act.summary);
+      entries.push({
+        tag: "run",
+        summary,
+        title: "Run: " + summary,
+        ref: "`" + pagePath + "` Run: " + summary,
+        jump: () => {
+          const found = actions.find((a) => a.key === act.key);
+          if (found) pulseElement(found.slot);
+        },
+        remove: () => {
+          state.offlineActions = state.offlineActions.filter((a) => a.id !== act.id);
+          refresh(true);
+        },
+      });
+    }
+    return entries;
+  }
+
+  function queueItems(entries) {
+    const items = (entries || queueEntries()).map((e) => e.ref);
+    const overall = oneLine(state.overall);
+    if (!desktopHandler && overall) {
+      items.push("`" + pagePath + "` Overall: " + overall);
+    }
+    return items;
+  }
+
+  function formatReplyMessage(items) {
+    if (!items.length) return "";
+    let message = items.map((ref, idx) => "(" + (idx + 1) + ") " + oneLine(ref)).join(" ");
+    const unreported = state.receipts.filter((r) => !r.reported);
+    if (unreported.length > 0) {
+      const ran = unreported
+        .map((r) => oneLine(r.kind + (r.summary ? " → " + r.summary : "")))
+        .join("; ");
+      message += " [already ran: " + ran + "]";
+    }
+    return oneLine(message);
+  }
+
+  function saveState() {
+    if (desktopHandler) {
+      try {
+        desktopHandler.postMessage({
+          type: "sync",
+          build_id: buildId,
+          state,
+          items: queueItems(),
+        });
+      } catch (_) {}
+      return;
+    }
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(state));
+    } catch (_) {}
+  }
+
+  function loadBrowserState() {
+    if (desktopHandler) return;
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") applyState(parsed);
+    } catch (_) {}
+  }
+
+  // `persist` marks an edit: the last send's sentence no longer describes the queue.
+  function refresh(persist) {
+    if (persist) setStatus("", "");
+    syncControlsFromState();
+    renderHighlights();
+    renderSidebar();
+    if (persist) saveState();
+    renderDock();
+  }
+
+  function applyState(loaded) {
+    if (!loaded || typeof loaded !== "object") {
+      state = emptyState();
+    } else {
+      state = {
+        notes: Array.isArray(loaded.notes) ? loaded.notes : [],
+        choices: loaded.choices && typeof loaded.choices === "object" ? loaded.choices : {},
+        multiselects:
+          loaded.multiselects && typeof loaded.multiselects === "object" ? loaded.multiselects : {},
+        questions: loaded.questions && typeof loaded.questions === "object" ? loaded.questions : {},
+        offlineActions: Array.isArray(loaded.offlineActions) ? loaded.offlineActions : [],
+        overall: typeof loaded.overall === "string" ? loaded.overall : "",
+        receipts: Array.isArray(loaded.receipts) ? loaded.receipts : [],
+      };
+    }
+    refresh(false);
+  }
+
+  // Desktop calls this with `null` after `ReviewComments.insert(into:)` sends the page's items;
+  // Swift has already updated its stored page state, so don't echo a redundant `sync` back.
+  window.__lfDesktopApplyState = function (loaded) {
+    if (loaded) applyState(loaded);
+    else clearDrafts({ markReported: true, persist: false });
+  };
+
+  // --- Loopback WebSocket carrier ---
+
+  function loopbackWsUrl() {
+    if (window.location.protocol !== "http:" || window.location.hostname !== "127.0.0.1") return null;
+    const parts = window.location.pathname.split("/").filter(Boolean);
+    if (parts.length < 3 || parts[1] !== "f" || !/^[A-Za-z0-9_-]{43}$/.test(parts[0])) return null;
+    return "ws://" + window.location.host + "/" + parts[0] + "/machine";
+  }
+
+  function markDisconnected(reason) {
+    hostMode = "clipboard";
+    serverDisconnected = true;
+    showBanner(reason || "Loopflow server disconnected — run lf page open " + pagePath);
+    renderDock();
+  }
+
+  function connectLoopback() {
+    if (desktopHandler) return;
+    const url = loopbackWsUrl();
+    if (!url) return;
+    if (!Number.isInteger(protocolRevision) || !Number.isInteger(protocolMinRevision)) {
+      markDisconnected("Review page is missing server protocol version — rebuild with lf page build");
+      return;
+    }
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (_) {
+      markDisconnected("");
+      return;
+    }
+    let handshakeError = "";
+    let closingForUnload = false;
+    ws.addEventListener("open", () => {
+      ws.send(
+        JSON.stringify({
+          type: "hello",
+          revision: protocolRevision,
+          min_revision: protocolMinRevision,
+          client: { kind: "page", platform: "browser", name: "review-page", version: "1" },
+        })
+      );
+    });
+    ws.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = JSON.parse(event.data);
+      } catch (_) {
+        return;
+      }
+      if (msg.type === "welcome") {
+        socket = ws;
+        hostMode = "loopback";
+        serverDisconnected = false;
+        hideBanner();
+        renderDock();
+        return;
+      }
+      if (msg.type === "error" && !msg.id) {
+        handshakeError = msg.message || msg.code || "Loopflow server rejected connection";
+        showBanner(handshakeError);
+        return;
+      }
+      if ((msg.type === "response" || msg.type === "error") && msg.id && pending.has(msg.id)) {
+        const entry = pending.get(msg.id);
+        pending.delete(msg.id);
+        if (msg.type === "response") entry.resolve(msg.result);
+        else entry.reject(new Error(msg.message || msg.code || "Server error"));
+      }
+    });
+    ws.addEventListener("close", () => {
+      if (socket === ws) socket = null;
+      for (const [, entry] of pending) entry.reject(new Error("Connection closed"));
+      pending.clear();
+      if (!closingForUnload) markDisconnected(handshakeError);
+    });
+    window.addEventListener("pagehide", () => {
+      closingForUnload = true;
+      try {
+        ws.close();
+      } catch (_) {}
+    });
+  }
+
+  function sendOperation(operation, requestId) {
+    if (desktopHandler) {
+      try {
+        return Promise.resolve(
+          desktopHandler.postMessage({
+            type: "operation",
+            operation,
+            request_id: requestId || null,
+          })
+        ).then((result) => {
+          if (result && result.error) throw new Error(result.error);
+          if (result && result.cancelled) return cancelledAction;
+          return result && result.result !== undefined ? result.result : result;
+        });
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    }
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new Error("Loopflow server is not connected"));
+    }
+    return new Promise((resolve, reject) => {
+      const id = "req-" + nextReqId++;
+      pending.set(id, { resolve, reject });
+      try {
+        socket.send(JSON.stringify({
+          type: "request",
+          id,
+          operation,
+          select: null,
+          sender: null,
+          request_id: requestId || null,
+        }));
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
+
+  // --- Banner ---
+
+  let bannerEl = null;
+  function showBanner(text) {
+    if (!bannerEl) {
+      bannerEl = el("div", "lf-banner");
+      mainEl.insertBefore(bannerEl, mainEl.firstChild);
+    }
+    bannerEl.textContent = text;
+    bannerEl.hidden = false;
+  }
+
+  function hideBanner() {
+    if (bannerEl) bannerEl.hidden = true;
+  }
+
+  // --- Controls & direct `data-lf` actions ---
+
+  // Each `data-lf` button and the element now standing in its place.
+  const actions = [];
+
+  function showInSlot(action, node) {
+    if (action.slot !== node) action.slot.replaceWith(node);
+    action.slot = node;
+  }
+
+  function wireControls() {
+    document.querySelectorAll("[data-notes-toggle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const block = btn.closest(".lf-codeblock");
+        if (!block) return;
+        const hidden = block.classList.toggle("lf-notes-hidden");
+        btn.textContent = hidden ? "Show line notes" : "Hide line notes";
+      });
+    });
+
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-choice");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          if (state.choices[group] && state.choices[group].value === value) {
+            delete state.choices[group];
+          } else {
+            state.choices[group] = { label, value };
+          }
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const group = groupEl.getAttribute("data-multiselect");
+      const label = groupEl.getAttribute("data-label") || group;
+      groupEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const value = buttonValue(btn);
+          const current = (state.multiselects[group] && state.multiselects[group].values) || [];
+          const next = current.includes(value)
+            ? current.filter((v) => v !== value)
+            : current.concat([value]);
+          if (next.length === 0) delete state.multiselects[group];
+          else state.multiselects[group] = { label, values: next };
+          refresh(true);
+        });
+      });
+    });
+
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      const qid = box.getAttribute("data-question");
+      const label = box.getAttribute("data-label") || qid;
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      input.addEventListener("input", () => {
+        const answer = input.value;
+        if (!oneLine(answer)) delete state.questions[qid];
+        else state.questions[qid] = { label, answer };
+        setStatus("", "");
+        saveState();
+        renderDock();
+      });
+    });
+
+    document.querySelectorAll("[data-lf]").forEach((btn, idx) => {
+      let template;
+      try {
+        template = JSON.parse(btn.getAttribute("data-lf") || "{}");
+      } catch (_) {
+        return;
+      }
+      const action = {
+        key: btn.getAttribute("data-lf-id") || "action-" + idx,
+        btn,
+        template,
+        slot: btn,
+      };
+      actions.push(action);
+      btn.addEventListener("click", (event) => {
+        if (event.isTrusted) openActionConfirm(action);
+      });
+    });
+  }
+
+  // Receipts and offline-queued actions outlive reloads; an action with neither shows its button.
+  function syncActionsFromState() {
+    for (const action of actions) {
+      const receipt = state.receipts.find((r) => r.key === action.key);
+      const offline = state.offlineActions.find((a) => a.key === action.key);
+      if (receipt) {
+        showInSlot(action, el("span", { cls: "lf-action-receipt", text: receipt.text || receipt.summary }));
+      } else if (offline) {
+        showInSlot(action, el("span", { cls: "lf-action-summary", text: "Offline — added to reply" }));
+      } else if (
+        action.slot.classList.contains("lf-action-receipt") ||
+        action.slot.classList.contains("lf-action-summary")
+      ) {
+        showInSlot(action, action.btn);
+      }
+    }
+  }
+
+  function syncControlsFromState() {
+    syncActionsFromState();
+    document.querySelectorAll("[data-choice]").forEach((groupEl) => {
+      const selected =
+        state.choices[groupEl.getAttribute("data-choice")] &&
+        state.choices[groupEl.getAttribute("data-choice")].value;
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, selected === buttonValue(btn)));
+    });
+    document.querySelectorAll("[data-multiselect]").forEach((groupEl) => {
+      const entry = state.multiselects[groupEl.getAttribute("data-multiselect")];
+      const values = (entry && entry.values) || [];
+      groupEl.querySelectorAll("button").forEach((btn) => setPressed(btn, values.includes(buttonValue(btn))));
+    });
+    document.querySelectorAll("[data-question]").forEach((box) => {
+      let input = box.querySelector("textarea, input");
+      if (!input) {
+        input = el("textarea", { rows: 2 });
+        box.append(input);
+      }
+      const entry = state.questions[box.getAttribute("data-question")];
+      const saved = entry ? entry.answer : "";
+      if (input.value !== saved) input.value = saved;
+    });
+  }
+
+  function summarizeOperation(op) {
+    const parts = [op.kind || "operation"];
+    for (const [k, v] of Object.entries(op)) {
+      if (k === "kind" || k === "directory" || k === "request_id" || v === null || v === false || v === "") {
+        continue;
+      }
+      if (Array.isArray(v) && v.length === 0) continue;
+      parts.push(k + "=" + (typeof v === "string" ? v : JSON.stringify(v)));
+    }
+    return parts.join(" ");
+  }
+
+  function materializeOperation(template, requestId) {
+    const copy = JSON.parse(JSON.stringify(template));
+    if (copy.request_id === "__LF_REQUEST_ID__") copy.request_id = requestId;
+    return copy;
+  }
+
+  function formatReceipt(kind, result) {
+    if (result && typeof result === "object") {
+      const taskId = resultTaskId(result);
+      if (kind === "task.create" && taskId) return "Filed " + taskId;
+      if (result.delivery && result.delivery.sentence) return result.delivery.sentence;
+      if (taskId) return kind + " → " + taskId;
+      if (result.sentence) return result.sentence;
+    }
+    return "Ran " + kind;
+  }
+
+  function openActionConfirm(action) {
+    const template = action.template;
+    if (hostMode === "clipboard") {
+      state.offlineActions.push({ id: randomId(), key: action.key, summary: summarizeOperation(template) });
+      refresh(true);
+      return;
+    }
+
+    const requestId = randomId();
+    if (desktopHandler) execute();
+    else {
+      showInSlot(action, el(
+        "span",
+        "lf-action-confirm",
+        el("span", { cls: "lf-action-summary", text: summarizeOperation(template) }),
+        makeButton("Run", execute, "lf-btn-accent"),
+        makeButton("Cancel", () => showInSlot(action, action.btn))
+      ));
+    }
+
+    function execute(event) {
+      if (event && !event.isTrusted) return;
+      showInSlot(action, el("span", { cls: "lf-action-confirm", text: "Running…" }));
+      const op = materializeOperation(template, requestId);
+      sendOperation(op, requestId).then(
+        (result) => {
+          if (result === cancelledAction) {
+            showInSlot(action, action.btn);
+            return;
+          }
+          const text = formatReceipt(op.kind, result);
+          state.receipts.push({ key: action.key, kind: op.kind, summary: resultTaskId(result) || text, text });
+          refresh(true);
+        },
+        (err) => {
+          showInSlot(
+            action,
+            el("span", "lf-action-error", el("span", { text: errorMessage(err) }), makeButton("Retry", execute))
+          );
+        }
+      );
+    }
+  }
+
+  // --- Cross-element prose highlight anchoring ---
+
+  const EXCLUDED_TEXT_SELECTOR =
+    "button, textarea, input, script, style, .lf-gutter-plus, .lf-ln, .lf-sign, " +
+    ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, " +
+    ".lf-comments-toggle, .lf-banner, .lf-action-confirm, .lf-action-receipt, .lf-action-error";
+
+  const BLOCK_TAGS = new Set([
+    "P", "DIV", "LI", "TR", "TD", "TH", "H1", "H2", "H3", "H4", "H5", "H6",
+    "PRE", "BLOCKQUOTE", "SECTION", "ARTICLE", "ASIDE", "HEADER", "FOOTER", "DT", "DD",
+  ]);
+
+  function nearestBlock(node) {
+    let cur = node && node.nodeType === 1 ? node : node && node.parentElement;
+    while (cur && cur !== mainEl) {
+      if (BLOCK_TAGS.has(cur.tagName)) return cur;
+      cur = cur.parentElement;
+    }
+    return mainEl;
+  }
+
+  function isExcludedTextNode(node) {
+    const parent = node.parentElement;
+    return (
+      !parent ||
+      Boolean(parent.closest(EXCLUDED_TEXT_SELECTOR)) ||
+      Boolean(parent.closest("[hidden]")) ||
+      Boolean(parent.closest(".lf-notes-hidden .lf-line-note"))
+    );
+  }
+
+  function buildNormalizedIndex(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let flat = "";
+    const positions = [];
+    let lastWasSpace = true;
+    let lastBlock = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      const block = nearestBlock(node);
+      if (lastBlock && block !== lastBlock && !lastWasSpace) {
+        flat += " ";
+        positions.push(null);
+        lastWasSpace = true;
+      }
+      lastBlock = block;
+      const val = node.nodeValue;
+      for (let i = 0; i < val.length; i++) {
+        const ch = val[i];
+        if (/\s/.test(ch)) {
+          if (!lastWasSpace) {
+            flat += " ";
+            positions.push({ node, offset: i });
+            lastWasSpace = true;
+          }
+        } else {
+          flat += ch;
+          positions.push({ node, offset: i });
+          lastWasSpace = false;
+        }
+      }
+    }
+    if (flat.endsWith(" ")) {
+      flat = flat.slice(0, -1);
+      positions.pop();
+    }
+    return { flat, positions };
+  }
+
+  function findOccurrenceForRange(range, needle) {
+    if (!needle) return 0;
+    const index = buildNormalizedIndex(mainEl);
+    let rangeFlatPos = -1;
+    for (let i = 0; i < index.positions.length; i++) {
+      const p = index.positions[i];
+      if (!p) continue;
+      try {
+        if (range.comparePoint(p.node, p.offset) === 0) {
+          rangeFlatPos = i;
+          break;
+        }
+      } catch (_) {}
+    }
+    if (rangeFlatPos < 0) return 0;
+    let count = 0;
+    let from = 0;
+    while (from < rangeFlatPos) {
+      const hit = index.flat.indexOf(needle, from);
+      if (hit < 0 || hit >= rangeFlatPos) break;
+      count++;
+      from = hit + 1;
+    }
+    return count;
+  }
+
+  function findNormalizedRange(needle, occurrence) {
+    if (!needle) return null;
+    const index = buildNormalizedIndex(mainEl);
+    let hit = -1;
+    let from = 0;
+    const targetOcc = Math.max(0, Number(occurrence) || 0);
+    for (let occ = 0; occ <= targetOcc; occ++) {
+      const next = index.flat.indexOf(needle, from);
+      if (next < 0) break;
+      hit = next;
+      from = next + 1;
+    }
+    if (hit < 0) return null;
+    let s = hit;
+    let e = hit + needle.length - 1;
+    while (s <= e && !index.positions[s]) s++;
+    while (e >= s && !index.positions[e]) e--;
+    if (s > e || !index.positions[s] || !index.positions[e]) return null;
+    try {
+      const range = document.createRange();
+      range.setStart(index.positions[s].node, index.positions[s].offset);
+      range.setEnd(index.positions[e].node, index.positions[e].offset + 1);
+      return range;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function wrapRange(range, noteId) {
+    const walker = document.createTreeWalker(mainEl, NodeFilter.SHOW_TEXT);
+    const hits = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (!node.nodeValue || isExcludedTextNode(node)) continue;
+      try {
+        if (!range.intersectsNode(node)) continue;
+      } catch (_) {
+        continue;
+      }
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.nodeValue.length;
+      if (end > start && node.nodeValue.slice(start, end).trim()) {
+        hits.push({ node, start, end });
+      }
+    }
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const { node: tn, start, end } = hits[i];
+      const text = tn.nodeValue;
+      const frag = document.createDocumentFragment();
+      if (start > 0) frag.append(text.slice(0, start));
+      frag.append(el("span", { cls: "lf-hl", text: text.slice(start, end), attrs: { "data-lf-note-id": noteId } }));
+      if (end < text.length) frag.append(text.slice(end));
+      if (tn.parentNode) tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+
+  function unwrapAllHighlights() {
+    const spans = Array.from(mainEl.querySelectorAll("span.lf-hl[data-lf-note-id]"));
+    const parents = new Set();
+    for (let i = spans.length - 1; i >= 0; i--) {
+      const span = spans[i];
+      const parent = span.parentNode;
+      if (!parent) continue;
+      parents.add(parent);
+      while (span.firstChild) parent.insertBefore(span.firstChild, span);
+      parent.removeChild(span);
+    }
+    for (const parent of parents) {
+      if (parent.isConnected) parent.normalize();
+    }
+  }
+
+  let lastHighlightSig = "";
+
+  function renderHighlights() {
+    const sig = JSON.stringify(
+      state.notes.map((n) =>
+        n.kind === "line"
+          ? [n.id, "line", n.path, n.side, n.lineStart, n.lineEnd]
+          : [n.id, "prose", n.match || n.quote, n.occurrence || 0]
+      )
+    );
+    if (sig === lastHighlightSig) return;
+    lastHighlightSig = sig;
+
+    unwrapAllHighlights();
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-has-note").forEach((tr) => {
+      tr.classList.remove("lf-row-has-note");
+      tr.removeAttribute("data-lf-line-note-ids");
+    });
+
+    for (const note of state.notes) {
+      if (note.kind === "line") {
+        for (const tr of rowsForLineNote(note)) {
+          tr.classList.add("lf-row-has-note");
+          const existing = tr.getAttribute("data-lf-line-note-ids");
+          const list = existing ? existing.split(",") : [];
+          if (!list.includes(note.id)) list.push(note.id);
+          tr.setAttribute("data-lf-line-note-ids", list.join(","));
+        }
+      } else {
+        const range = findNormalizedRange(oneLine(note.match || note.quote), note.occurrence || 0);
+        if (range) wrapRange(range, note.id);
+      }
+    }
+  }
+
+  // --- Floating selection pill, composer, and hover cards (1c) ---
+
+  let floatPill = null;
+  let floatComposer = null;
+  let pendingSelection = null; // { range, rect, section, quote, match }
+  let hoverCardEl = null;
+  let hoverHideTimer = null;
+
+  function dismissFloatPill() {
+    if (floatPill) {
+      floatPill.remove();
+      floatPill = null;
+    }
+  }
+
+  function clearPendingSelection() {
+    pendingSelection = null;
+    dismissFloatPill();
+  }
+
+  function dismissFloatComposer() {
+    if (floatComposer) {
+      floatComposer.remove();
+      floatComposer = null;
+    }
+    mainEl.querySelectorAll("tr.lf-code-row.lf-row-selecting").forEach((tr) => {
+      tr.classList.remove("lf-row-selecting");
+    });
+  }
+
+  function dismissFloats() {
+    dismissFloatPill();
+    dismissFloatComposer();
+  }
+
+  function hideHoverCard() {
+    clearTimeout(hoverHideTimer);
+    if (hoverCardEl) {
+      hoverCardEl.remove();
+      hoverCardEl = null;
+    }
+  }
+
+  function clampFixedBox(box, rect, preferAbove) {
+    const w = box.offsetWidth;
+    const h = box.offsetHeight;
+    const dockAllowance = desktopHandler ? 12 : 96;
+    let top;
+    if (preferAbove) {
+      top = rect.top - h - 8;
+      if (top < 8) top = Math.min(window.innerHeight - h - dockAllowance, rect.bottom + 8);
+    } else {
+      top = rect.bottom + 8;
+      if (top + h > window.innerHeight - dockAllowance) {
+        top = Math.max(8, rect.top - h - 8);
+      }
+    }
+    top = Math.max(8, Math.min(window.innerHeight - h - 8, top));
+    const centered = preferAbove ? rect.left + rect.width / 2 - w / 2 : rect.left;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, centered));
+    box.style.top = top + "px";
+    box.style.left = left + "px";
+  }
+
+  function buildNoteEditor({ initialText, placeholder, rows, onSave, onCancel, stopProp }) {
+    const ta = el("textarea", { rows: rows || 2, placeholder, value: initialText || "" });
+    const commit = () => {
+      const val = oneLine(ta.value);
+      if (val) onSave(val);
+    };
+    ta.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onCancel();
+      }
+    });
+    const wrap = (fn) => (e) => {
+      if (stopProp) e.stopPropagation();
+      fn();
+    };
+    const actionsEl = el(
+      "div",
+      "lf-card-actions",
+      makeButton("Cancel", wrap(onCancel), "lf-btn-quiet"),
+      makeButton("Save ⌘↩", wrap(commit), "lf-btn-accent")
+    );
+    return { ta, actionsEl };
+  }
+
+  function showFloatPill(rect, buttons) {
+    dismissFloatPill();
+    floatPill = el("div", "lf-float-pill");
+    buttons.forEach((b, idx) => {
+      if (idx > 0) floatPill.append(el("span", "lf-float-pill-sep"));
+      floatPill.append(
+        el("button", {
+          type: "button",
+          text: b.label,
+          on: {
+            mousedown: (e) => e.preventDefault(),
+            click: () => {
+              dismissFloatPill();
+              b.onClick();
+            },
+          },
+        })
+      );
+    });
+    document.body.append(floatPill);
+    clampFixedBox(floatPill, rect, true);
+  }
+
+  function saveProseNote(selInfo, text) {
+    const needle = selInfo.match;
+    state.notes.push({
+      id: randomId(),
+      kind: "prose",
+      section: selInfo.section,
+      quote: selInfo.quote.slice(0, 140),
+      match: needle,
+      occurrence: findOccurrenceForRange(selInfo.range, needle),
+      text: oneLine(text),
+    });
+    pendingSelection = null;
+    clearSelection();
+    refresh(true);
+  }
+
+  function openProseComposer(selInfo) {
+    openFloatingComposer(selInfo.rect, {
+      anchorLabel: formatNoteAnchorLabel({ kind: "prose", section: selInfo.section, quote: selInfo.quote }),
+      onSave: (val) => saveProseNote(selInfo, val),
+    });
+  }
+
+  function openFloatingComposer(rect, opts) {
+    dismissFloats();
+    hideHoverCard();
+
+    if (opts.selectedRows) {
+      for (const tr of opts.selectedRows) tr.classList.add("lf-row-selecting");
+    }
+
+    const { ta, actionsEl } = buildNoteEditor({
+      initialText: opts.initialText,
+      placeholder: opts.placeholder || "Add comment… (⌘↩ to save)",
+      onSave: (val) => {
+        dismissFloatComposer();
+        opts.onSave(val);
+      },
+      onCancel: dismissFloatComposer,
+    });
+
+    floatComposer = el(
+      "div",
+      "lf-float-composer",
+      el("div", { cls: "lf-anchor-quote", text: opts.anchorLabel }),
+      ta,
+      actionsEl
+    );
+    document.body.append(floatComposer);
+    clampFixedBox(floatComposer, rect, false);
+    focusEnd(ta);
+  }
+
+  function showHoverCard(targetEl, note) {
+    if (floatComposer) return;
+    hideHoverCard();
+
+    const editBtn = makeButton("Edit", () => {
+      const r = targetEl.getBoundingClientRect();
+      hideHoverCard();
+      openFloatingComposer(r, {
+        anchorLabel: formatNoteAnchorLabel(note),
+        initialText: note.text,
+        onSave: (val) => editNote(note.id, val),
+      });
+    }, "lf-btn-quiet");
+
+    hoverCardEl = el(
+      "div",
+      {
+        cls: "lf-hover-card",
+        on: {
+          mouseenter: () => clearTimeout(hoverHideTimer),
+          mouseleave: () => {
+            hoverHideTimer = setTimeout(hideHoverCard, 200);
+          },
+        },
+      },
+      el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) }),
+      el("div", { cls: "lf-card-body", text: note.text }),
+      el("div", "lf-card-actions", editBtn, makeButton("Delete", () => deleteNote(note.id), "lf-btn-quiet"))
+    );
+    document.body.append(hoverCardEl);
+    clampFixedBox(hoverCardEl, targetEl.getBoundingClientRect(), false);
+  }
+
+  function wireSelectionNotes() {
+    document.addEventListener("mouseup", (event) => {
+      if (
+        event.target.closest(
+          ".lf-float-pill, .lf-float-composer, .lf-hover-card, .lf-sidebar, .lf-dock, .lf-comments-toggle, button, textarea, input, .lf-action-confirm, td.lf-ln"
+        )
+      ) {
+        return;
+      }
+
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return clearPendingSelection();
+      const quote = oneLine(sel.toString());
+      if (!quote) return clearPendingSelection();
+
+      const range = sel.getRangeAt(0).cloneRange();
+      const containerEl =
+        range.commonAncestorContainer.nodeType === 1
+          ? range.commonAncestorContainer
+          : range.commonAncestorContainer.parentElement;
+      if (!containerEl || !mainEl.contains(containerEl)) return clearPendingSelection();
+
+      const selInfo = {
+        range,
+        rect: range.getBoundingClientRect(),
+        section: nearestSection(containerEl),
+        quote: quote.slice(0, 140),
+        match: quote.slice(0, 240),
+      };
+      pendingSelection = selInfo;
+
+      showFloatPill(selInfo.rect, [
+        { label: "Comment (c)", onClick: () => openProseComposer(selInfo) },
+        { label: "Flag", onClick: () => saveProseNote(selInfo, "Flagged for follow-up") },
+        {
+          label: "Copy",
+          onClick: () => {
+            copyText(quote).catch(() => {});
+            pendingSelection = null;
+            clearSelection();
+          },
+        },
+      ]);
+    });
+
+    document.addEventListener("mousedown", (event) => {
+      if (
+        floatComposer &&
+        !floatComposer.contains(event.target) &&
+        !event.target.closest(".lf-float-pill, .lf-gutter-plus, td.lf-ln")
+      ) {
+        dismissFloatComposer();
+      }
+    });
+
+    mainEl.addEventListener("mouseover", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (hl) {
+        const note = state.notes.find((n) => n.id === hl.getAttribute("data-lf-note-id"));
+        if (note) showHoverCard(hl, note);
+        return;
+      }
+      const lnCell = event.target.closest("tr.lf-code-row.lf-row-has-note td.lf-ln");
+      if (lnCell) {
+        const tr = lnCell.closest("tr.lf-code-row");
+        const firstId = (tr.getAttribute("data-lf-line-note-ids") || "").split(",")[0];
+        const note = firstId ? state.notes.find((n) => n.id === firstId) : null;
+        if (note) showHoverCard(lnCell, note);
+      }
+    });
+
+    mainEl.addEventListener("mouseout", (event) => {
+      if (event.target.closest(".lf-hl[data-lf-note-id], tr.lf-code-row.lf-row-has-note td.lf-ln")) {
+        hoverHideTimer = setTimeout(hideHoverCard, 220);
+      }
+    });
+
+    mainEl.addEventListener("click", (event) => {
+      const hl = event.target.closest(".lf-hl[data-lf-note-id]");
+      if (!hl) return;
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) return;
+      openSidebar(hl.getAttribute("data-lf-note-id"));
+    });
+  }
+
+  // --- Diff & file gutter `+` and Shift+click line ranges (2a) ---
+
+  let lastGutterAnchor = null; // { block, newLine, oldLine }
+
+  function rowLineInfo(tr) {
+    const n = tr.getAttribute("data-line");
+    const o = tr.getAttribute("data-old-line");
+    const newLine = n !== null && n !== "" ? Number(n) : null;
+    const oldLine = o !== null && o !== "" ? Number(o) : null;
+    return newLine !== null || oldLine !== null ? { newLine, oldLine } : null;
+  }
+
+  function wireCodeBlocks() {
+    mainEl.querySelectorAll(".lf-codeblock[data-path]").forEach((block) => {
+      const path = block.getAttribute("data-path") || "";
+      if (!path) return;
+
+      block.querySelectorAll("tr.lf-code-row").forEach((tr) => {
+        const info = rowLineInfo(tr);
+        if (!info) return;
+        const firstLn = tr.querySelector("td.lf-ln");
+        if (!firstLn || firstLn.querySelector(".lf-gutter-plus")) return;
+        const label = info.newLine !== null ? "line " + info.newLine : "old line " + info.oldLine;
+        firstLn.insertBefore(
+          el("button", {
+            type: "button",
+            cls: "lf-gutter-plus",
+            text: "+",
+            title: "Comment on " + label + " (Shift+click for range)",
+            attrs: { "aria-label": "Comment on " + path + " " + label },
+          }),
+          firstLn.firstChild
+        );
+      });
+
+      block.addEventListener("mousedown", (event) => {
+        if (event.shiftKey && event.target.closest("td.lf-ln")) event.preventDefault();
+      });
+
+      block.addEventListener("click", (event) => {
+        const trigger = event.target.closest(".lf-gutter-plus, td.lf-ln");
+        if (!trigger) return;
+        const tr = trigger.closest("tr.lf-code-row");
+        const info = tr && rowLineInfo(tr);
+        if (!info) return;
+        event.preventDefault();
+        dismissFloatPill();
+        hideHoverCard();
+
+        let rangeSide = info.newLine !== null ? "new" : "old";
+        let lineStart = info.newLine !== null ? info.newLine : info.oldLine;
+        let lineEnd = lineStart;
+
+        if (event.shiftKey && lastGutterAnchor && lastGutterAnchor.block === block) {
+          if (lastGutterAnchor.newLine !== null && info.newLine !== null) {
+            rangeSide = "new";
+            lineStart = Math.min(lastGutterAnchor.newLine, info.newLine);
+            lineEnd = Math.max(lastGutterAnchor.newLine, info.newLine);
+          } else if (lastGutterAnchor.oldLine !== null && info.oldLine !== null) {
+            rangeSide = "old";
+            lineStart = Math.min(lastGutterAnchor.oldLine, info.oldLine);
+            lineEnd = Math.max(lastGutterAnchor.oldLine, info.oldLine);
+          }
+        }
+        lastGutterAnchor = { block, newLine: info.newLine, oldLine: info.oldLine };
+
+        const previewNote = { kind: "line", path, side: rangeSide, lineStart, lineEnd };
+        const selectedRows = rowsForLineNote(previewNote);
+        // Span the whole range so a composer that flips above it never covers it.
+        const firstRect = (selectedRows[0] || tr).getBoundingClientRect();
+        const anchorRow = selectedRows[selectedRows.length - 1] || tr;
+        const rowRect = anchorRow.getBoundingClientRect();
+        const codeCell = anchorRow.lastElementChild;
+        const codeLeft = codeCell ? codeCell.getBoundingClientRect().left : rowRect.left + 110;
+        const composerRect = {
+          top: firstRect.top,
+          bottom: rowRect.bottom,
+          left: codeLeft + 12,
+          right: rowRect.right,
+          width: Math.max(0, rowRect.right - codeLeft - 12),
+        };
+
+        openFloatingComposer(composerRect, {
+          anchorLabel: formatLineAnchor(previewNote),
+          placeholder:
+            lineStart === lineEnd
+              ? "Add comment… (Shift+click another line for range, ⌘↩ to save)"
+              : "Add comment… (⌘↩ to save)",
+          selectedRows: selectedRows.length ? selectedRows : [tr],
+          onSave: (val) => {
+            state.notes.push({
+              id: randomId(),
+              kind: "line",
+              path,
+              side: rangeSide,
+              lineStart,
+              lineEnd,
+              text: val,
+            });
+            refresh(true);
+          },
+        });
+      });
+    });
+  }
+
+  // --- Collapsible slide-over Comments sidebar (1c) ---
+
+  let commentsToggleBtn = null;
+  let commentsCountEl = null;
+  let sidebarEl = null;
+  let sidebarTitleEl = null;
+  let sidebarListEl = null;
+  let sidebarOpen = false;
+  let sidebarEditingId = null;
+
+  function closeSidebar() {
+    sidebarOpen = false;
+    sidebarEditingId = null;
+    renderSidebar();
+  }
+
+  function ensureSidebar() {
+    if (sidebarEl) return;
+
+    commentsCountEl = el("span", { cls: "lf-comments-count", hidden: true });
+    commentsToggleBtn = el(
+      "button",
+      {
+        type: "button",
+        cls: "lf-comments-toggle",
+        on: {
+          click: () => {
+            sidebarOpen = !sidebarOpen;
+            renderSidebar();
+          },
+        },
+      },
+      el("span", { text: "Comments" }),
+      commentsCountEl
+    );
+
+    sidebarTitleEl = el("span");
+    sidebarListEl = el("div", "lf-sidebar-list");
+    sidebarEl = el(
+      "aside",
+      { cls: "lf-sidebar", attrs: { "aria-label": "Comments sidebar" } },
+      el("div", "lf-sidebar-head", sidebarTitleEl, makeButton("Close", closeSidebar, "lf-btn-quiet")),
+      sidebarListEl
+    );
+    document.body.append(commentsToggleBtn, sidebarEl);
+  }
+
+  function openSidebar(focusNoteId) {
+    ensureSidebar();
+    sidebarOpen = true;
+    renderSidebar();
+    if (focusNoteId && sidebarListEl) {
+      const card = sidebarListEl.querySelector('[data-lf-sidebar-note="' + CSS.escape(focusNoteId) + '"]');
+      if (card) pulseElement(card);
+    }
+  }
+
+  function renderSidebar() {
+    ensureSidebar();
+    const ordered = notesInDocumentOrder();
+    const count = ordered.length;
+
+    commentsCountEl.textContent = String(count);
+    commentsCountEl.hidden = count === 0;
+    commentsToggleBtn.classList.toggle("has-notes", count > 0);
+    commentsToggleBtn.setAttribute("aria-expanded", sidebarOpen ? "true" : "false");
+
+    sidebarEl.classList.toggle("is-open", sidebarOpen);
+    sidebarTitleEl.textContent = count > 0 ? "Comments (" + count + ")" : "Comments";
+
+    sidebarListEl.innerHTML = "";
+    if (!count) {
+      sidebarListEl.append(
+        el("div", {
+          cls: "lf-sidebar-empty",
+          text: "No comments yet. Drag across text or click + on a code line to leave one.",
+        })
+      );
+      return;
+    }
+
+    for (const note of ordered) {
+      const item = el(
+        "div",
+        {
+          cls: "lf-sidebar-item",
+          attrs: { "data-lf-sidebar-note": note.id },
+          on: {
+            click: (e) => {
+              if (!e.target.closest("button, textarea")) pulseElement(noteAnchorElement(note));
+            },
+          },
+        },
+        el("div", { cls: "lf-anchor-quote", text: formatNoteAnchorLabel(note) })
+      );
+
+      if (sidebarEditingId === note.id) {
+        const { ta, actionsEl } = buildNoteEditor({
+          initialText: note.text,
+          placeholder: "Edit comment… (⌘↩ to save)",
+          stopProp: true,
+          onSave: (val) => editNote(note.id, val),
+          onCancel: () => {
+            sidebarEditingId = null;
+            renderSidebar();
+          },
+        });
+        item.append(ta, actionsEl);
+        setTimeout(() => focusEnd(ta), 0);
+      } else {
+        item.append(
+          el("div", { cls: "lf-card-body", text: note.text }),
+          el(
+            "div",
+            "lf-card-actions",
+            makeButton(
+              "Edit",
+              (e) => {
+                e.stopPropagation();
+                sidebarEditingId = note.id;
+                renderSidebar();
+              },
+              "lf-btn-quiet"
+            ),
+            makeButton(
+              "Delete",
+              (e) => {
+                e.stopPropagation();
+                deleteNote(note.id);
+              },
+              "lf-btn-quiet"
+            )
+          )
+        );
+      }
+      sidebarListEl.append(item);
+    }
+  }
+
+  // --- Browser T3 Code attached-chip composer dock (3b; hidden in Desktop) ---
+
+  let dockEl = null;
+  let dockChipsEl = null;
+  let dockPreviewEl = null;
+  let dockStatusEl = null;
+  let dockOverallInput = null;
+  let dockPreviewBtn = null;
+  let dockClearBtn = null;
+  let dockSendBtn = null;
+  let dockPreviewOpen = false;
+  let statusText = "";
+  let statusKind = "";
+
+  function setStatus(text, kind) {
+    statusText = text;
+    statusKind = kind || "";
+  }
+
+  function steerTargetLabel() {
+    if (work.kind === "task" && work.issue) return work.issue;
+    if (work.kind === "wave" && work.wave) return "wave " + work.wave;
+    if (work.kind === "session" && work.session) return "session";
+    return "repository";
+  }
+
+  function buildSteerOperation(message) {
+    if (work.kind === "task" && work.issue) {
+      return { kind: "task.steer", directory, issue: work.issue, message };
+    }
+    return {
+      kind: "session.steer",
+      directory,
+      session: work.kind === "session" ? work.session || null : null,
+      wave: work.kind === "wave" ? work.wave || null : null,
+      message,
+    };
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const ta = el("textarea", { value: text });
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      try {
+        if (document.execCommand("copy")) resolve();
+        else reject(new Error("Clipboard is unavailable"));
+      } catch (err) {
+        reject(err);
+      } finally {
+        ta.remove();
+      }
+    });
+  }
+
+  // Drop unsent drafts while keeping rendered receipts; mark receipts reported only after a reply is sent.
+  function clearDrafts(options) {
+    const markReported = Boolean(options && options.markReported);
+    const persist = !options || options.persist !== false;
+    const receipts = markReported
+      ? state.receipts.map((r) => Object.assign({}, r, { reported: true }))
+      : state.receipts.slice();
+    state = emptyState();
+    state.receipts = receipts;
+    sidebarEditingId = null;
+    hideHoverCard();
+    refresh(persist);
+  }
+
+  function submitReply() {
+    if (desktopHandler || sendingReply) return;
+    const items = queueItems();
+    if (!items.length) return;
+    const message = formatReplyMessage(items);
+
+    if (hostMode === "loopback") {
+      // Retain edits made after the send, including receipts from actions
+      // that finish while the steer is in flight.
+      const sent = {
+        notes: new Set(state.notes),
+        choices: { ...state.choices },
+        multiselects: { ...state.multiselects },
+        questions: { ...state.questions },
+        offlineActions: new Set(state.offlineActions),
+        overall: state.overall,
+        receipts: new Set(state.receipts),
+      };
+      sendingReply = true;
+      setStatus("Sending…", "");
+      renderDock();
+      sendOperation(buildSteerOperation(message), randomId()).then(
+        (result) => {
+          sendingReply = false;
+          state.notes = state.notes.filter((note) => !sent.notes.has(note));
+          state.offlineActions = state.offlineActions.filter((action) => !sent.offlineActions.has(action));
+          for (const group of ["choices", "multiselects", "questions"]) {
+            for (const [key, value] of Object.entries(sent[group])) {
+              if (state[group][key] === value) delete state[group][key];
+            }
+          }
+          if (state.overall === sent.overall) state.overall = "";
+          for (const receipt of state.receipts) {
+            if (sent.receipts.has(receipt)) receipt.reported = true;
+          }
+          setStatus(result?.delivery?.sentence || "Steer saved.", "ok");
+          saveState();
+          refresh(false);
+        },
+        (err) => {
+          sendingReply = false;
+          setStatus(errorMessage(err), "error");
+          renderDock();
+        }
+      );
+      return;
+    }
+
+    copyText(message).then(
+      () => {
+        setStatus(serverDisconnected ? "Copied reply (server disconnected)" : "Copied reply", "ok");
+        renderDock();
+      },
+      (err) => {
+        setStatus("Copy failed: " + errorMessage(err), "error");
+        renderDock();
+      }
+    );
+  }
+
+  function ensureDock() {
+    if (desktopHandler || dockEl) return;
+
+    dockChipsEl = el("div", "lf-dock-chips");
+    dockPreviewEl = el("div", { cls: "lf-dock-preview", hidden: true });
+    dockStatusEl = el("div", { cls: "lf-dock-status", hidden: true });
+
+    dockOverallInput = el("input", {
+      type: "text",
+      cls: "lf-dock-input",
+      placeholder: "Overall direction (optional)…",
+      attrs: { "aria-label": "Overall direction" },
+      on: {
+        input: () => {
+          state.overall = dockOverallInput.value;
+          setStatus("", "");
+          saveState();
+          updateDockMeta();
+        },
+      },
+    });
+
+    dockPreviewBtn = makeButton("Preview", () => {
+      dockPreviewOpen = !dockPreviewOpen;
+      updateDockMeta();
+    }, "lf-btn-quiet");
+    dockClearBtn = makeButton("Clear", () => clearDrafts({ markReported: false }), "lf-btn-quiet");
+    dockSendBtn = makeButton("", submitReply, "lf-btn-accent");
+
+    dockEl = el(
+      "div",
+      "lf-dock",
+      dockChipsEl,
+      dockPreviewEl,
+      dockStatusEl,
+      el("div", "lf-dock-row", dockOverallInput, el("div", "lf-dock-actions", dockPreviewBtn, dockClearBtn, dockSendBtn))
+    );
+    document.body.append(dockEl);
+    // Reserve the dock's height below the page so the last control stays reachable.
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--lf-dock-room", dockEl.offsetHeight + 40 + "px");
+    }).observe(dockEl);
+  }
+
+  function updateDockMeta(entries) {
+    if (desktopHandler || !dockEl) return;
+    const items = queueItems(entries);
+    const hasItems = items.length > 0;
+
+    if (dockOverallInput.value !== state.overall) dockOverallInput.value = state.overall;
+
+    dockPreviewBtn.hidden = !hasItems;
+    setPressed(dockPreviewBtn, dockPreviewOpen && hasItems);
+    dockClearBtn.hidden = !hasItems;
+
+    dockSendBtn.disabled = !hasItems || sendingReply;
+    dockSendBtn.textContent =
+      hostMode === "loopback" ? "Steer " + steerTargetLabel() + " ⌘↩" : "Copy reply ⌘↩";
+
+    dockPreviewEl.hidden = !(dockPreviewOpen && hasItems);
+    if (dockPreviewOpen && hasItems) dockPreviewEl.textContent = formatReplyMessage(items);
+
+    dockStatusEl.hidden = !statusText;
+    if (statusText) {
+      dockStatusEl.textContent = statusText;
+      dockStatusEl.className =
+        "lf-dock-status" + (statusKind === "error" ? " is-error" : statusKind === "ok" ? " is-ok" : "");
+    }
+  }
+
+  function renderDock() {
+    if (desktopHandler) return;
+    ensureDock();
+
+    const entries = queueEntries();
+    dockChipsEl.innerHTML = "";
+    dockChipsEl.hidden = entries.length === 0;
+    for (const entry of entries) {
+      dockChipsEl.append(
+        el(
+          "span",
+          { cls: "lf-chip", title: entry.title, on: { click: () => entry.jump() } },
+          el("span", { cls: "lf-chip-tag tag-" + entry.tag, text: entry.tag[0].toUpperCase() + entry.tag.slice(1) }),
+          el("span", { cls: "lf-chip-text", text: entry.summary }),
+          el("button", {
+            type: "button",
+            cls: "lf-chip-x",
+            text: "×",
+            title: "Remove",
+            attrs: { "aria-label": "Remove " + entry.tag },
+            on: {
+              click: (e) => {
+                e.stopPropagation();
+                entry.remove();
+              },
+            },
+          })
+        )
+      );
+    }
+
+    updateDockMeta(entries);
+  }
+
+  // --- Global keyboard shortcuts ---
+
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      if (floatComposer && floatComposer.contains(document.activeElement)) return;
+      if (sidebarEl && sidebarEl.contains(document.activeElement) && document.activeElement.tagName === "TEXTAREA") {
+        return;
+      }
+      if (!desktopHandler && queueItems().length > 0) {
+        event.preventDefault();
+        submitReply();
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      if (floatComposer || floatPill || hoverCardEl) {
+        dismissFloats();
+        hideHoverCard();
+      } else if (sidebarOpen) {
+        closeSidebar();
+      }
+      return;
+    }
+
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === "c" &&
+      pendingSelection &&
+      !(document.activeElement && document.activeElement.closest("input, textarea"))
+    ) {
+      event.preventDefault();
+      const selInfo = pendingSelection;
+      dismissFloatPill();
+      openProseComposer(selInfo);
+    }
+  });
+
+  wireControls();
+  wireCodeBlocks();
+  wireSelectionNotes();
+  renderSidebar();
+
+  if (desktopHandler) {
+    try {
+      const reply = desktopHandler.postMessage({
+        type: "ready",
+        build_id: buildId,
+      });
+      if (reply && typeof reply.then === "function") {
+        reply.then((loaded) => applyState(loaded), () => {});
+      }
+    } catch (_) {}
+  } else {
+    renderDock();
+    loadBrowserState();
+    connectLoopback();
+  }
+})();
+
+</script>
+</body>
+</html>

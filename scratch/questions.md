@@ -48,3 +48,7 @@ Kickoff ran headless; these were decided without anyone to ask.
   time-major. Its compatibility view maps those IDs into the canonical
   trajectory order. The packed view from `as_trajectories()` uses identity
   observation indexes like the other packed batches.
+
+- Passes 5–6 concept review (2026-11-29): answered headless with 1a, 2a,
+  3a; the persistent thread pool goes to MTG-526. Question 4 (other `jace`
+  requirements) is unanswered; Pass 7 keeps `concatenate` and batch pickling.
