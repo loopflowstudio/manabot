@@ -4,7 +4,7 @@
 use managym::{
     cards::setups::authored_setup,
     state::{game_object::PlayerId, zone::ZoneType},
-    Game, PlayerConfig,
+    Env, Game, PlayerConfig,
 };
 use std::collections::BTreeMap;
 
@@ -103,8 +103,11 @@ fn learn_sideboard_unknown_token_and_zero_counts_fail_admission() {
         vec![("Clue", 1)],
         vec![("Firebending Lesson", 0)],
     ] {
-        assert!(
-            std::panic::catch_unwind(|| Game::new(configs(counts(&entries)), 9, false)).is_err()
-        );
+        let setup = configs(counts(&entries));
+        let error = Env::new(9, false, false, false)
+            .reset(setup.clone())
+            .unwrap_err();
+        assert_eq!(error.0, format!("invalid sideboard card: {}", entries[0].0));
+        assert!(std::panic::catch_unwind(|| Game::new(setup, 9, false)).is_err());
     }
 }
