@@ -437,6 +437,12 @@ def test_declared_precision_compute_classes_and_loader_guards(
     assert agents_for("float32") == AGENTS
     assert agents_for("tf32") == AGENTS_TF32
     assert agents_for("bf16") == AGENTS_BF16
+    streaming = agents_for("bf16", max_batch=128)
+    assert streaming.max_batch == 128
+    assert streaming.load is AGENTS_BF16.load and streaming.build is AGENTS_BF16.build
+    assert AGENTS_BF16.max_batch == 32
+    with pytest.raises(ValueError, match="max_batch"):
+        agents_for("bf16", max_batch=0)
     assert (AGENTS.load, AGENTS_TF32.load, AGENTS_BF16.load) == (
         load,
         load_tf32,

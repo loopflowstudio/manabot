@@ -969,6 +969,9 @@ Local evaluation and reporting also read the default tracking directory alongsid
 when smoke and full tournaments share a name.
 Etude imports evaluation callbacks by module and qualified name, including local
 runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
+When seating explicit matches with `evaluating(Environment, matches=...)`,
+give each checkpoint an outside address or a fully specified policy reference.
+For an unseeded policy, pass `seed=None` explicitly along with its role.
 Managed jobs select their precision with `manabot.eval.agents.agents_for`.
 `eval.agent_loader` chooses the framework and device. Checkpoint seats carry
 an async forward keyed by checkpoint. Etude shares accelerator inference

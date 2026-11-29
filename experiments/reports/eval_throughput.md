@@ -453,6 +453,104 @@ replayed in the float32 run and in a bf16 run limited to one game process
 and one held match. The limited worker took the second deal after yielding
 the first. Both bf16 results recorded `etude-policy-bf16-auto-v1`.
 
+## Managed batching (MTG-514)
+
+The managed panel at `711c2189c1` used the locked Etude SDK 0.5.0 and a fresh
+release engine on each host. Every arm used the same seeded `w384l8`
+checkpoint (SHA-256 `0eed3a55b17c6e6bdcb13157452b523728b9071c5d24e6132116519c8a7abef5`)
+and the first 128 held-out TLA trophy deals, four crossed legs per deal.
+Native heuristic stepping, compact traces, and background Command replay
+were enabled throughout.
+
+### RunPod L4
+
+The CUDA arms ran in bf16 on one NVIDIA L4 with driver 595.112.07, Torch
+2.15.0+cu132, and an AMD EPYC 7542 host. The 13.6-CPU container quota yielded
+12 Etude game processes and one shared agent process. In the 64-slot arms
+each worker played 10–11 deals (40–44 legs). The vector could seat all of
+those legs at once, so these arms measured a fill and drain. Only the
+eight-slot arm exercised backfill. One-minute host load shows the whole
+Linux host at the start and end of each arm.
+
+Mean rows weights each forward call equally. Row-weighted mean gives a call
+with `r` rows weight `r`, so it describes the batch size experienced by a
+policy row. The p50 and p90 use the upper observed size when the percentile
+falls between calls.
+
+| Arm (slots / max batch / replay threads) | Wall (s) | Games/hr | Forward | Queue wait | Mean rows | Row-weighted mean | p50 / p90 rows | Peak rows | Host load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Reference (64 / 32 / 2) | 65.33 | 28,215 | 68.0% | 4.2% | 25.26 | 33.72 | 28 / 44 | 44 | 6.81 → 7.86 |
+| 64 / 64 / 2 | 63.72 | 28,926 | 70.5% | 4.2% | 31.42 | 44.34 | 40 / 56 | 64 | 7.71 → 8.66 |
+| 64 / 128 / 2 | 63.38 | 29,082 | 72.9% | 4.3% | 48.80 | 103.53 | 17 / 128 | 128 | 8.37 → 8.66 |
+| 8 / 128 / 2 | 63.95 | 28,822 | 71.9% | 3.2% | 35.30 | 45.75 | 40 / 56 | 88 | 8.66 → 13.33 |
+| 64 / 128 / 1 | 66.98 | 27,520 | 71.3% | 4.2% | 48.99 | 103.12 | 19 / 128 | 128 | 12.74 → 11.83 |
+| 64 / 128 / 2 repeat | 65.12 | 28,305 | 71.7% | 4.3% | 48.99 | 102.90 | 20 / 127 | 128 | 11.99 → 13.38 |
+| Reference repeat | 65.03 | 28,344 | 69.8% | 4.2% | 25.44 | 33.83 | 28 / 44 | 44 | 12.79 → 11.03 |
+| 64 / 64 / 2 repeat | 64.00 | 28,800 | 70.4% | 4.5% | 31.34 | 44.53 | 40 / 57 | 64 | 8.68 → 8.55 |
+
+The reference reached 44 rows when a worker sent all 44 live slots in one
+prepared request. Etude applies the cap when merging requests. Widening it
+to 128 nearly doubled the observed mean rows and left the warmed repeat
+0.09 seconds slower than the reference. The first reference spent 5.68
+seconds loading the checkpoint, compared with 3.65–3.90 seconds on the
+repeats. Account for that startup difference when comparing whole-run times.
+The 64-row repeat saved 1.6% against the warmed reference. The measured
+gain fell below the 2% default-change threshold. Both the eight-slot arm
+and the one-thread arm trailed the 64-slot, two-thread arm at 128 rows.
+Use 64 slots, a 32-row merge limit, and two replay threads. Queue wait
+stayed between 3.2% and 4.5%, below the 15% threshold for two-wave stepping.
+
+All 6,144 L4 games passed Command replay. Every arm agreed with the
+reference on the seeds, deck assignments, actions, pre-decision digests,
+endings, winners, and scores of all 512 legs. The compressed card-evidence
+bytes in Etude's sealed blocks matched the SHA-256 references in the deal
+receipts.
+
+Etude rental `exp73-layout-gpu-ae27f81df0a9` used a USD 5 cap and recorded
+about USD 0.29 at close. RunPod confirmed deletion on 2026-11-29 at 02:12 UTC.
+
+### Retention on L4
+
+The 128-deal run wrote a trace shard and an aggregate JSONL for each deal.
+Rewriting all 128 shards once with `write_trace` on the same host's
+`/dev/shm` took a median 0.22 seconds over three attempts and reproduced
+each SHA-256 digest. It included serialization, fsync, and hashing for
+16.31 MB of JSONL.
+
+Recompressing the 512 exact card-evidence payloads from the sealed Etude
+blocks serially took 3.93 seconds at gzip level 9, 2.48 at level 6, and 1.02
+at level 1 (medians of three attempts). The resulting sizes were 7.20 MB,
+7.53 MB, and 9.87 MB. The managed runs compress evidence on background
+replay threads while the games continue.
+
+| Gzip level | Wall (s) | Games/hr | Concurrent replay sum (s) | Host load |
+| --- | ---: | ---: | ---: | --- |
+| 6 | 65.44 | 28,166 | 42.36 | 7.90 → 8.14 |
+| 1 | 62.98 | 29,268 | 38.85 | 8.05 → 9.74 |
+| 9 (reference) | 63.12 | 29,203 | 41.29 | 9.36 → 8.99 |
+| 1 repeat | 64.03 | 28,785 | 40.64 | 11.12 → 11.59 |
+
+Level 1 saved 0.2% against the matched reference, then took 1.5% longer on
+its repeat. It produced 37% more compressed bytes in the serial profile.
+Use both JSONL trace files per deal and gzip level 9 for card evidence.
+
+### M4 Max
+
+The managed MPS reference ran the same 128 deals in float32 with 64 slots, a
+32-row merge limit, two replay threads per worker, and 15 game processes.
+It completed 512 games in 300.56 seconds (6,133 games/hour). Forwards occupied
+78.1% of wall and queue wait 1.1%. The mean was 23.42 rows per forward and
+28.99 rows when weighted by batch size. The p50 was 27, the p90 was 36, and
+the peak was 36. All 25,133 checkpoint decisions passed replay. The
+one-minute load moved from 11.17 to 16.04 on the 16-core
+host. Other builds and evaluation work ran during the arm, and reported GPU
+utilization was 93% after it exited. Treat the run as exploratory. The quiet
+MPS and MLX comparison is pending.
+
+The measuring checkout retains the run summaries, Etude batch and worker
+logs, sealed blocks, replay receipts, and comparison under
+`.runs/eval-throughput/mtg514/`.
+
 ## Reproduce
 
 Install the evaluation and artifact dependencies with
@@ -492,10 +590,24 @@ On the L4 host, run the scalar CPU baseline and both CUDA precision arms with
 each checkpoint, keeping the same checkpoint file and 32 deals. Use
 `--precision float32` and a fresh output directory for the other CUDA arm.
 
+For a managed L4 reference using the seeded `w384l8` checkpoint, run:
+
+```bash
+uv run --no-sync python -m experiments.eval_throughput \
+  --output-dir .runs/eval-throughput/managed-l4-reference --device cuda \
+  --runner managed --deals 128 --precision bf16 --slots 64 --max-batch 32
+```
+
+Reuse the reference's `w384l8.safetensors` with `--checkpoint` and a new
+`--output-dir` for each managed arm. Repeat the reference and the leading
+candidate after the host has warmed up.
+
 The CLI writes `summary.json` alongside the per-deal diagnostics in `arena/`.
-For the managed comparison, use `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` and `AGENTS`. Published Etude SDK 0.5.0
-uses a Unix socket for shared accelerator inference. The Gate 1 harness, receipts,
+Its managed runner calls `EvalRun.play_many` with
+`experiments.tla_trophies.play_many` at default slots and replay concurrency.
+Etude SDK 0.5.0 uses a Unix socket for shared accelerator inference and retains
+its batch and game worker receipts at the summary's `etude_artifacts` path.
+The historical Gate 1 harness, receipts,
 and per-leg comparison are under `.runs/eval-throughput/gate1-92a578b417/`.
 The zero-copy rerun uses the same harness with the original environment digest
 held fixed and an editable 6db832 at `d876a7b`. Its receipts and comparison

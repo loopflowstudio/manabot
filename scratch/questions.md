@@ -27,3 +27,6 @@
   are chosen. Frozen Frontier and Colab both construct the same 20-wide heads
   through ordinary `ModelConfig` and `SelfPlay` calls. This boundary keeps that
   path available without a serialized opt-out or width exception.
+- In the sync with MTG-514, all throughput runners use the same automatic
+  precision rule. The managed probe passes the resolved value to both the
+  loader and the deal. Local probe match keys remain shared across precisions.

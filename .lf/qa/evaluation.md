@@ -105,6 +105,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
   `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
+- For managed throughput tuning, run the
+  [128-deal panel](../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+  in fresh output directories with one checkpoint file and one release
+  engine per host. Repeat the reference and the fastest candidate on the
+  warmed host. Compare the agent's checkpoint-load time alongside wall time
+  and verify all four legs per deal from the retained `arena/*/replay.json`
+  receipts.
 - Returning experiments (changes to `experiments/tla_trophies*.py`,
   `pairing.py` or anything an `Environment` hashes): check that each stored
   experiment still plans without conflict and without replaying, without
@@ -170,3 +177,15 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   must reproduce that directory's `l4-tables.md` byte for byte. A refused
   replay (bf16 on CPU, another checkpoint's arena batches, or an empty grid)
   must leave no `--output-dir`.
+- Throughput CLI smoke on the M4 Max (MTG-514 QA): `--runner managed
+  --deals 2 --device mps` takes about 8 s end to end; `--device cpu`
+  managed takes direct inference (no `batches.json`, null percentiles) and
+  4 deals take about 21 s. Two managed arms of the same deals at different
+  `--slots`/`--replay-workers`/`--max-batch` must match leg for leg in
+  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py
+  A B` does the comparison. To test Ctrl-C, run the module through
+  `.venv/bin/python -c "import signal,runpy,sys; signal.signal(signal.SIGINT,
+  signal.default_int_handler); sys.argv=[...]; runpy.run_module(
+  'experiments.eval_throughput', run_name='__main__')"` in the background;
+  it exits within 2 s and leaves no `multiprocessing` children. The partial
+  output directory then refuses reuse, by design.
