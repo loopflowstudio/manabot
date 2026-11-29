@@ -613,15 +613,15 @@ floor, `components=1`, and `components=64` on held-out TLA trophy decks and
 inspect one closed root:
 
 ```bash
-uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run python -m experiments.deck_belief baselines
 ```
 
 The command prints held-out nats per draw at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
 known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
 ~4.55 for `components=1`, ~3.74 for `components=64`), followed by one closed
-root's known cards, three sampled decks per belief (land count and colors), and
-per-action scores with ESS and feasibility counts.
+root's known cards, three sampled decks per belief (land count and nonland
+copies by printed color), and per-action scores with ESS and feasibility counts.
 
 ### Evidence, protocols, and limits
 
