@@ -197,3 +197,18 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   actions past the edit before `to_replay_json()`, then the History panel
   shows **Branch · game state edited**. Only the branch kind reaches the
   browser, never edit ids or destinations.
+- Closed-decklist identity (card `PublicId`/slot allocation, what a viewer
+  can infer from ids): give seat 1 `{Forest: 20, X: 20}` with `X` sorting
+  before ("Evolving Wilds") and after ("Island") Forest, seat 0 40 Forest,
+  `GameSetup(players, decklists="closed")`, and play 40 random seeds per case,
+  collecting `observation_for_player(0).opponent_permanents[].object_id` and
+  `opponent_cards[].id` for Forests. Subtract the opponent block start
+  (`2 + seat-0 deck size`). Open games give lower-half shares of 0.00 / 1.00
+  (the leak); closed games should give about 0.50 for both. 160 debug games
+  took about 55 s. The checkout's venv has an editable `managym`, so a script run
+  with `-I` from `.runs/` still loads the checkout's `managym/` and its `.so`
+  and ignores `PYTHONPATH`. Replace that `.so` atomically before you run the script.
+  Default `managym academy play` (no `--deck`) uses TLA Trophy pools with
+  closed decklists against a non-search opponent. Restarting the server and
+  reopening `/?game=<id>` or "Review this game" rebuilds the closed game
+  from its record.
