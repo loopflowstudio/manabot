@@ -255,11 +255,12 @@ rebuilt from the new deal and the decision revision always advances, so the
 revision never says whether the redraw matched their real hand; commands
 issued before the redraw are stale. Hidden selection commitments come only from
 what the viewer can see and the rules' obligations, never from unseen cards.
-An evaluated discard retains the replacements already applied and any choices
-still pending. A private look can offer Decline if the sampled cards contain
-no eligible choice.
-While the opponent is part-way through casting or activating, determinization
-raises `managym.AgentError`. If 64 seeded attempts cannot satisfy retained
+A private look can offer Decline if the sampled cards contain no eligible
+choice. Determinization raises `managym.AgentError` while the opponent is
+part-way through casting, activating or foretelling (including paying a
+discard cost), and while an unseen discard from the opponent's hand is still
+resolving its replacements: the card involved is still hidden in the
+opponent's hand, so no deal can keep it without revealing it. If 64 seeded attempts cannot satisfy retained
 hidden selection commitments, determinization leaves the state unchanged and
 raises `managym.SamplingExhausted` (a subclass of `managym.AgentError`).
 [`possible_worlds.rs`](../managym/src/possible_worlds.rs) defines the same domain exactly, with compatible-deal counts as weights, for beliefs that
@@ -412,9 +413,11 @@ decklist on the observation is authoritative.
 `Env.hypothesize_decklist(known, deck, seed)` leaves `game` untouched and
 returns a new `Env` dealt for `known.viewer`. It works at any post-reset state,
 including when the opponent is choosing or the game is terminal, except while
-the opponent is part-way through casting a spell or activating an ability
-(announcing, choosing targets or paying costs). That position raises
-`managym.AgentError`: the announced card is still in the opponent's hand and
+the opponent is part-way through casting a spell, activating an ability or
+foretelling (announcing, choosing targets or paying costs, discard costs
+included), or while an unseen discard from the opponent's hand is still
+resolving its replacements. That position raises
+`managym.AgentError`: the card involved is still in the opponent's hand and
 hidden from `viewer`, so no branch can be dealt without it.
 
 - **Sampling authority without disclosure.** On `branch`, every hidden-world

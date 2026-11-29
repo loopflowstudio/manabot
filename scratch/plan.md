@@ -225,14 +225,9 @@ closed game (roster rewrite is a no-op on the true deck) **[review2]**.
 Closed game, on a clone, in this order:
 
 1. **Commitments first.** Read `hidden_commitments` from the *source* before
-   any rewrite. An evaluated unpinned hand discard (`index <= batch.cursor`,
-   not `names_card`) carries its committed replacement signature from
-   `pending.applied` plus, at the cursor, the active
-   `Decision::OrderReplacement.candidates`; a candidate printing qualifies when
-   `hand_replacements` on it reproduces that signature.
-   `discard_replacement_predicate` stops listing names from the true pool.
-   (Review: reading after the rewrite inspects a random printing, and
-   `PendingEvent` records no candidate list.)
+   any rewrite, from viewer-visible state only. **[review3 Q1a]** An unseen
+   opponent hand discard mid-batch is refused (below), not constrained:
+   `DiscardReplacements` and `ReplacementCandidate::rebind_source` go.
 2. **Rosters.** Outside-game sideboard cards get
    `deck.sideboard − known_sideboard` in card-id order. In-game opponent cards
    the viewer does not currently see (hand, library, hidden face-down exile,
@@ -274,8 +269,9 @@ Closed game, on a clone, in this order:
 - Viewer out of range: error, never a panic.
 - Terminal game: `known_decklist` answers; `hypothesize_decklist` works (a
   branch of a finished game), matching `materialize_sampled_hand`.
-- Opponent mid-cast/mid-activation `PendingChoice`: `hypothesize_decklist`
-  and `determinize` raise `AgentError` **[review2]**.
+- Opponent mid-cast/mid-activation/mid-foretell (any continuation, not only
+  `PendingChoice`) or an unseen opponent hand discard mid-batch:
+  `hypothesize_decklist` and `determinize` raise `AgentError` **[review3]**.
 - Decision memory off: logs are empty either way; the test runs both settings.
 - A hypothesized branch asked to sample for the *opponent* seat still refuses.
 - Rejection must not leak: every `InvalidDeck`/`InfeasibleHypothesis` verdict
@@ -307,6 +303,7 @@ needed.
   `HiddenHandConstraints::for_viewer` (replaced by `may_sample`).
 - The string error at the end of `Game::determinize` (replaced by the typed one).
 - The name-list body of `discard_replacement_predicate`.
+- `DiscardReplacements` and `ReplacementCandidate::rebind_source` (review 3).
 - `Game::inspects_library` and its four arms (replaced by the pin in §3).
 - `Game::require_open_decklist` (renamed `require_sampling_authority`).
 - The definition-id sort in `determinize_zones`' manifest branch, if the
@@ -324,58 +321,86 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 2. **The monotone ledger** — `626dc1002` keeps proven main-deck minima through reveals, temporary inspections and forgetting, with Learn counts tracked separately.
 3. **Sampler corrections** — `7acf11035` pins inspected zones, rebinds retained selections and discard replacements, and matches deal feasibility before sampling. All 68 focused debug checks passed across two runs.
 4. **Python surface** — `61d84c7ca` exports the viewer-bound record, branch methods and typed errors, and records the additive public API.
+5. **Visibility and sampleable-root boundary** (next) — review 3 findings
+   1–4 in one pass: shared exposed-hand helper, continuation refusal with
+   `DiscardReplacements` deleted, branch settings read from `Game`, typed
+   snapshot exhaustion. Teaches whether the refusal set disturbs any open-game
+   test or bench digest. Then rerun the acceptance check (debug nextest
+   filter, Python files, `public_api.py check`; record only if `.pyi` grows).
 
-## Concept review 2 (2026-11-28 15:28) — folded in
+## Settled review rules (reviews 1–2, implemented)
 
-`scratch/concept-review.html` reviewed the whole off-turn sampling and scrub
-boundary. Its five findings, each taken as recommended (reversible until
-published; marked **[review2]**):
+Off-turn branches always advance the revision; opponent mid-cast refuses; no
+unpinned predicate matching in `hidden_commitments`; one scrub (heuristics
+included) for open and closed games; `source_observation` opaque in Python.
+Postconditions: `viewer_state_hash` equal always; full `ObservationIdentity`
+and `DecisionFrame` equal on viewer-acting roots; `ObservationIdentity` equal
+on terminal roots; on opponent-acting roots revision = source + 1 and a source
+Command is `StaleRevision`.
 
-1. **Off-turn revision leaks one bit.** The `if !unchanged` comparison tells a
-   non-acting viewer whether the redraw matched the opponent's real hand; the
-   pass-1 test's `already_dealt` assertion (`search_tests.rs:309-315`) pins that
-   leak. Fix: in `refresh_sampled_decision`, keep `if !unchanged` only when
-   `space.player == Some(perspective)` (the viewer's own live Command on
-   `DiscardFromRevealedHand` must survive); otherwise publish unconditionally,
-   as `possible_worlds.rs:682,684,716` already do. Change the test to assert
-   `already_dealt` advances to `after.revision + 1` with the same
-   `viewer_state_hash`. Applies to open-game `determinize` too.
-2. **Opponent mid-cast/mid-activation `PendingChoice` refuses.** The announced
-   card stays in `ZoneType::Hand` until `commit_spell_payment`,
-   `continuation_frames` hides it from the non-acting viewer, `pinned_objects`
-   misses it and `refresh_sampled_decision` does not refresh
-   `pending_choice_action_space`. `hypothesize_decklist` and `Game::determinize`
-   raise `AgentError` when `pending_choice` is active with actor ≠ viewer
-   (like `possible_worlds.rs:679-719`, `state_edit.rs:65`). Alternative passed
-   over: restrict hypotheses to viewer-acting + terminal roots (blocks off-turn
-   belief rollouts). Failing closed in `determinize` changes behavior only at
-   positions that were corrupting the game; check no existing test samples there.
-3. **`hidden_commitments` reads unpinned truth.** `LookAndSelect`'s `required`
-   (`selection_sampling.rs:730-762`) runs `object_matches_predicate` on unpinned
-   opponent library cards. Drop the unpinned match filter; `LookAndSelect`
-   offers `Decline` when nothing matches (`decision.rs:2403`), so every deal
-   stays legal. Open-game deals under an opponent `LookAndSelect` change
-   (record in Engine Budget only if a bench hits it).
-4. **One scrub for both games, heuristics included.** `Env::branch_from_game`
-   (`agent/env.rs:282`) clones `heuristics[opponent]` (`kicked`, `held`,
-   `trick_reserved` from the true hand). The scrub resets it, and open-game
-   `hypothesize_decklist` runs the same scrub + deal + postconditions as the
-   closed path (only validation differs). The metamorphic test runs with
-   `player_policies=("agent","heuristic")`.
-5. **`KnownDecklist.source_observation` stays opaque in Python**, serialized
-   only in `to_dict()`/`from_dict()` (settles the open Python-surface detail).
-   Alternative: a typed `revision: int` property; addable later without a break.
+## Concept review 3 (2026-11-28 16:43) — pass 5 work
 
-Postconditions (replaces §4 step 6): always `viewer_state_hash` equal; full
-`ObservationIdentity` and `DecisionFrame` equal on viewer-acting roots; full
-`ObservationIdentity` equal on terminal roots; on opponent-acting roots,
-revision = source revision + 1 (independent of offers), and a source Command
-is `StaleRevision` on the branch.
+`scratch/concept-review.html` reviewed the built area against main
+`0954092a62`. Ledger, COW `Arc`, library-only pin, unified scrub: aligned.
+Four live defects, all in scope:
 
-Docs fixed in this realign: `docs/engine.md` "Determinize" (off-turn revision,
-commitments from visible state only, mid-cast refusal) and "Closed-decklist
-hypotheses" (mid-cast boundary, revision rule, heuristic scrub, open games
-scrub the same way).
+1. **Four opponent-visibility predicates disagree.** `Observation::for_player`
+   (`agent/observation.rs:1703-1713`) shows opponent hand cards under
+   `SelectCards(Hand)` and `DiscardFromRevealedHand`, but
+   `semantic_viewer_input` (`decision.rs:394-403`) raises
+   `ViewerSafetyViolation` there, so `known_decklist` fails at Duress/
+   Thoughtseize. `visible_reference` (`agent/continuation.rs:382-394`) and
+   `pinned_objects` (`flow/selection_sampling.rs:551-618`) omit
+   `DiscardFromRevealedHand`, so resampling swaps the exposed hand id, bumps
+   `decision_epoch` on a viewer-acting root, and the true deck is rejected as
+   `InfeasibleHypothesis`. `pinned_objects` also pins
+   `FrameCompletion::DiscardPayment`'s unrevealed spell, which
+   `VisibleDeck::read` passes into `DeckEvidence::read`
+   (`known_decklist.rs:201`): a leak. Fix: one `Game` helper (exposed opponent
+   hand objects: `shares_information`, `searches_private_zones`,
+   `inspects_opponent_zone(_, Hand)`, `pending_public_entries`,
+   `DiscardFromRevealedHand` revealed objects when
+   `shares_information(viewer, decision.player())`), read by all three; drop
+   `DiscardPayment` from `pinned_objects`. Tests: `known_decklist` +
+   `hypothesize_decklist` (true deck accepted, revision stable) at
+   `SelectCards(opponent Hand)` and `DiscardFromRevealedHand`.
+2. **Sampleable-root gate misses continuations; discard replacements leak.**
+   `require_sampleable_prompt` (`flow/search.rs:350-359`) checks only
+   `pending_choice`; `DiscardPayment` (`payment.rs:1172`),
+   `SpendCompletion::Announced`, `FrameCompletion::Paid`/`Activated {
+   source_after_cost: Some(in_hand) }` (`payment.rs:1389`) and
+   `SpendCompletion::Foretell` (`cast_permission.rs:263`, also nested under
+   `ManaUpfront`/`ManaChoice`/`ManaOutput`) clear it with the secret card in
+   hand. `DiscardReplacements` (`selection_sampling.rs:753-806`,
+   `proposed_event.rs:556-607`) reads hidden `pending.applied` and
+   `OrderReplacement.candidates`; `resolution_tests.rs:2482` pins that leak
+   (rejects Hill Giant with empty `known_main`). **Decided 1a (recommended,
+   reversible until published):** walk `suspended_decision.continuation()` in
+   `require_sampleable_prompt(viewer)` and refuse every opponent mid-cast,
+   mid-activation, mid-foretell continuation and every suspended `EventBatch`
+   with an evaluated or replacement-paused unpinned opponent hand discard
+   (public-entrant `OrderReplacement` stays admitted), for both
+   `hypothesize_decklist` and `determinize`. Delete `DiscardReplacements` and
+   `rebind_source`; replace the leaky test with refusal tests per
+   continuation. Alternative 1b (refuse only in `hypothesize_decklist`, keep
+   the open-game constraint) passed over: two contracts and the open-game
+   leak stays. Open-game `determinize` at those positions now refuses; check
+   no existing test or Engine Budget bench samples there. Docs updated.
+3. **Branch settings under two owners.** `hypothesize_decklist` sets
+   `reset_setup = None` (`agent/env.rs:1295`); `Env::decklists()`,
+   `mana_payment()`, `mana_floats()` (`agent/env.rs:585-603`) read it and
+   return Open / Manual / Off on a closed branch, corrupting
+   `VectorEnv.current_decklists()`/`current_player_configs()` after loading a
+   hypothesized snapshot. Fix: read `self.game` (defaults only before reset).
+   Test: branch `decklists()` is closed and mana modes survive, also through
+   a `VectorEnv` slot load if cheap.
+4. **Snapshot restore downgrades `SamplingExhausted`.**
+   `GameSnapshot.restore(RestoreOptions.determinize(...))`
+   (`agent/env/snapshot.rs:176-182`, `python/snapshot_bindings.rs:30-35`)
+   maps `DeterminizeError::Exhausted` to `AgentError`. Fix: internal
+   `restore_checked -> Result<Env, DeterminizeError>`, public Rust signature
+   unchanged; Python maps to `SamplingExhausted` (and any VectorEnv load that
+   forwards `RestoreOptions.determinize`).
 
 ## Pass 4 verification
 
