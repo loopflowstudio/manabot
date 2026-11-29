@@ -1,17 +1,17 @@
-at: 6ab43047087a65365d5eb3651c0805509d783f41
+at: 624f1976819346623e4775945e247b43d1050553
 first:
   - path: docs/deck-building.md
-    why: Worked set factories, deck checks, and array masks.
+    why: Booster and set examples, deck checks, and array masks.
   - path: managym/format.pyi
-    why: Public formats, set factories, and array shapes.
+    why: Public formats, booster and set factories, and array shapes.
   - path: managym/__init__.pyi
     why: Public set lookup accepts sequences of set codes.
   - path: managym/src/world.rs
-    why: Set lookup joins printings to installed definitions.
-  - path: managym/cards/src/reprints.rs
-    why: Indexes authored printings and Scryfall reprints by set.
+    why: Format lookups join printing indexes to eligible definitions.
+  - path: managym/cards/src/printings.rs
+    why: Indexes Scryfall sets and booster pools by set code.
   - path: scripts/cards/refresh_printings.py
-    why: Regenerates the reprints table from Scryfall data.
+    why: Joins printing data and the TLA bonus sheet.
   - path: managym/src/format/mod.rs
     why: Shared card axis, DeckRules offers, and named-deck diagnostics.
   - path: managym/src/format/limited.rs
@@ -25,11 +25,11 @@ first:
   - path: managym/src/python/bindings.rs
     why: Set lookup uses the factories' set-code parser.
   - path: tests/training/test_format_legality.py
-    why: Pool admission, diagnostics, mask parity, and offer bounds.
+    why: Booster membership, pool admission, diagnostics, and offer parity.
   - path: tests/semantic/test_current_content.py
     why: Set lookup preserves reprint identities and rejects strings.
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Offline reprint table invariants.
+    why: Offline printing invariants and exact TLA booster membership.
   - path: scripts/public_api.py
     why: Verifies the format stub against the native module.
   - path: tests/test_public_api_contract.py
@@ -37,6 +37,8 @@ first:
 hide:
   - path: managym/cards/src/reprints.tsv
     why: Generated reprint metadata from the Scryfall snapshot.
+  - path: managym/cards/src/boosters.tsv
+    why: Generated booster membership with the TLA bonus sheet.
   - path: tests/public_api.json
     why: Generated snapshot of published signatures.
   - path: scratch/

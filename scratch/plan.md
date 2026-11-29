@@ -27,6 +27,7 @@ has the runnable examples and the array mask. The review order is in
 4. Simplified native copy limits and kept named-deck counts sparse. All formats now use one Python input conversion for diagnostics.
 5. Added reprints and both set factories, removed `FixedList`, improved sequence errors, enforced `include_basics=False`, and bounded all offers by open slots in b7d4c307d.
 6. Unified Limited pool admission and minimum-size diagnostics, aligned set-code input errors, and added offline reprint checks and pool-mask guidance in 6ab430470.
+7. Added a Scryfall booster index with the TLA Source Material pairing, replaced Limited's set factory with `Limited.of_boosters`, and recorded the API in 624f19768.
 
 ## Checks
 
@@ -42,6 +43,7 @@ has the runnable examples and the array mask. The review order is in
 - Pass 5 passed seven focused Rust tests and all 63 available focused Python tests on CPython 3.13, including v9 and v11 pinned-pilot replays. The optional u1952 checkpoint was unavailable. The world content digest matched the pre-pass extension and the Scryfall refresh reproduced all 682 reprint rows byte for byte.
 - Five guide examples ran as written and both array masks matched native offers. Constructing a TLA and TLE format took 0.3 ms locally, and 512 offer rows took 3.3 ms. The public API check, Ruff, Rust formatting on changed files, and `git diff --check` passed. Full suites and Clippy remain for CI.
 - Pass 6 passed 10 focused Rust tests and 41 focused Python tests on the rebuilt CPython 3.13 release extension. The five guide examples matched their documented output. The pool mask matched native offers, and the public API, Ruff, changed-file Rust formatting and `git diff --check` passed. Clippy and full suites remain for CI.
+- Pass 7 passed six offline Rust catalog tests and 63 focused Python tests, including the API snapshot check and v9/v11 pinned replays on CPython 3.13. The optional u1952 checkpoint was unavailable. The old factory rejected 743 of 8,732 retained TLA trophy decks. The new factory accepted all 8,732 with or without their actual pools. All five guide examples and both offer masks matched. The reprints table and world digest matched their previous bytes, with a median 3.4 ms for 512 offer rows on the debug extension. Ruff, changed-file Rust formatting and `git diff --check` passed. Clippy and full suites remain for CI.
 
 ## Scope
 
@@ -50,20 +52,6 @@ records share one validator per format. Both formats add basics by default,
 and Constructed can forbid them. `fmt.basics` describes the world's basics.
 The sideboard cap can be zero or None, with the setup resource limit
 applying in both cases.
-
-## Next pass (booster-pool modeling, Option 1)
-
-1. **Separate booster pools from Scryfall set printings in `managym-cards`:**
-   - Keep `cards_printed_in(set)` / `managym.set_cards(sets)` / `Constructed.of_sets(sets)` as pure Scryfall set-code membership (`tla` = 286 eligible cards; `tle` = all defined `tle` cards).
-   - Add a booster-pool table in `managym-cards` (e.g. `boosters.tsv` / `cards_in_booster(set)`, refreshed by `scripts/cards/refresh_printings.py` from Scryfall `booster: true` printings plus explicit bonus-sheet pairings such as `tla` ← the 61 TLE Source Material bonus-sheet cards in `managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, and excluding non-booster printings like `fdn` Starter Collection / Beginner Box and non-booster `tle` products).
-   - Keep offline validation in `managym/cards/tests/cards/scryfall.rs` covering the booster table too; verify `cards_in_booster("tla")` produces the exact 347 Play-Booster-legal TLA Limited cards (286 main + 61 TLE bonus sheet) and does not alter `world_identity()` or pinned pilots.
-2. **Replace `Limited.of_sets` with `Limited.of_boosters(sets)`:**
-   - Expose `Limited.of_boosters(sets: Sequence[str]) -> Limited` backed by `cards_in_booster` (rejecting bare `str`, empty `sets`, and unknown booster set codes just like `Constructed.of_sets`).
-   - Drop `Limited.of_sets` so Constructed uses `of_sets` (Scryfall sets) and Limited uses `of_boosters` (Play/Draft Booster pools).
-   - Optionally expose `managym.booster_cards(sets)` only if needed for inspection/consistency, or keep the helper internal if not needed.
-3. **Update stubs, docs, tests, and public API snapshot:**
-   - Update `managym/format.pyi`, `docs/deck-building.md`, `managym/README.md`, `.lf/qa/deck-formats.md`, and Rust + Python tests (verifying `Limited.of_boosters(["tla"])` includes all 61 `tle-bonus-sheet.jsonl` cards, has 347 eligible cards, excludes non-booster `tle` cards, and `Constructed.of_sets(["tla"])` stays at 286 without `tle`).
-   - Restore `tests/public_api.json` from `origin/main` before running `uv run python scripts/public_api.py record` so replacing the unreleased branch method `Limited.of_sets` with `Limited.of_boosters` records cleanly against `origin/main`, and verify `public_api.py check` passes.
 
 ## Choices for ship-review (headless, reversible)
 

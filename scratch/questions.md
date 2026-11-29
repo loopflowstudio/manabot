@@ -5,7 +5,6 @@ Questions raised during planning.
 - Collapsed `SetLimited` into `Limited(cards=None)` with decks-first methods (`available(decks, max_cards=None, *, pools=None)`, `legal(decks, *, pools=None)`, `issues(deck, *, pool=None)`), breaking `v0.2.6` positional `(pools, decks)` on `Limited` after verifying `RyanSaxe/jace` does not call `managym.format`.
 - Both formats clip finite offers to the slots left, including pool-based Limited.
 - `Constructed(include_basics=True)` by default; `SetLimited` always includes basics. Hard to change once shipped.
-- Both formats expose `of_sets`, using the set printing index.
 - The array forms cover the main deck only; sideboard rules live in `issues(Deck)`. Do deck beliefs need sideboard rows?
 - `Constructed(..., max_sideboard=...)`: does it accept `None` (no sideboard cap) and `0` (forbids sideboard), and should an upper bound apply?
 
@@ -19,3 +18,4 @@ Implementation choices for review:
 - Named-deck size checks count every submitted copy. A card-name error can appear alongside a size violation for the same deck.
 - Concept review Q1 (shipping makes it irreversible on 0.2.x): should unscoped `Limited().cards`/`.unlimited` stay world-eligible arrays (1a, as built plus a doc note) or become `None` (1b)? 1a was taken. Ship-review must confirm.
 - Concept review Q2: set codes stay lowercase (2a). Should `set_cards(["TLA"])` raise for an unknown set, like `of_sets` does, instead of returning `[]`?
+- The booster lookup takes the product's set code. It maps TLE Source Material printings by Scryfall printing ID into `tla`; `tle` alone raises because it has no standalone booster pool. Other booster membership follows Scryfall's flag and the catalog's explicit bonus-sheet pairings.
