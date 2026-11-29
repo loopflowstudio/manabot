@@ -60,9 +60,8 @@ checkpoint reader, checkpoint-only grouping) inside a runner Manabot now owns.
 type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], ModelForward]
 
 class PolicyCache:
-    """One resident checkpoint = verified host inputs + loaded device forward.
-    Invariant: at most `capacity` forwards held, keyed (sha256, precision);
-    bytes are verified (sha256 + size) before any weights load."""
+    """Retain up to capacity forwards keyed by digest and precision.
+    Verify checkpoint digests and sizes before loading weights."""
     def __init__(self, load: LoadPolicy, capacity: int = 4,
                  on_evict: Callable[[], None] | None = None) -> None: ...
     def read(self, ref: CheckpointRef) -> CheckpointInputs: ...   # a CheckpointReader
@@ -91,10 +90,10 @@ def play_batch(
 - A ref without `artifact.sha256`/`size_bytes` is rejected by `read`, emitted
   as that match's error; nothing reaches the device.
 - `play_batch` feeds `play_pairings` a lazy `MatchSource` whose `take(limit)`
-  verifies inputs and fetches forwards only for matches being admitted, with
-  `target_matches = len(batch)` so small shards open no idle slots. Resident
-  policies are bounded by the active window, not the batch. Load errors are
-  emitted directly. The generator is drained under `aclosing`.
+  reserves the checkpoint/precision keys for each admitted match. Binding
+  runs after host admission and before gameplay. Outcomes release their
+  reservations and allow the runner to backfill. Host input residency uses
+  `max(capacity, 2 * slots)` and cold reads count toward load time.
 - `on_evict` lets the backend loader release allocator caches
   (`mx.clear_cache()` / `torch.cuda.empty_cache()`); `serve` supplies it.
 - Specs are resolved by the caller (see `eval_workers`), so `play_batch`
@@ -131,14 +130,14 @@ def serve(connection: Connection, ...) -> None   # ChildProcess target, composit
   never parse the corpus.
 - `count == 1` runs `play_batch` in the parent with one `PolicyCache`; no
   child, no caller branch. Both paths run the same function.
-- Sharding: group matches by their sorted checkpoint-key set; with ≥ K groups
-  assign whole groups to workers (largest first, least-loaded worker); with
-  fewer, split each group evenly across workers. A one-checkpoint run is
-  round-robin as measured.
+- Sharding groups by sorted checkpoint keys and precision, then splits the
+  ordered groups into contiguous shards with deal counts differing by at
+  most one. Duplicate keys are rejected before resolving specs.
 - A child that exits mid-batch: its unfinished matches are emitted as errors
   naming the exit code; sends are guarded against `BrokenPipeError`/`OSError`;
-  any dead child is respawned before the next `play()` call. Leaving the
-  context closes every child.
+  any dead child is respawned before the next `play()` call. The pool starts
+  all needed workers before sending shards and closes connections before
+  forcing shutdown.
 
 Worker default:
 
@@ -149,10 +148,10 @@ Worker default:
 | `mps` | 1 | "MPS … doesn't multiplex processes" (exp-07) |
 | `cpu` | `min(cpus, deals)` | brief: "K=N_cpus on CPU-only"; 64-row batching barely helps CPU (MTG-497) |
 
-Accelerator targets are also capped at `legs // slots` (at least 1); CPU is
-not. VRAM is read without creating a CUDA context in the parent (`nvidia-smi
---query-gpu=memory.free`, falling back to `torch.cuda.get_device_properties(0)
-.total_memory` only if that fails); `workers.py` stays Torch-free.
+Accelerator targets are also capped at `legs // slots` (at least 1).
+`workers.cuda_memory_bytes()` queries free VRAM on the first visible device
+with `nvidia-smi`. The backend loader supplies the total capacity of CUDA
+device 0 if the query fails.
 
 ### `experiments/eval_throughput.py`
 
@@ -291,18 +290,13 @@ summary; other Graphs on the laptop can depress absolute numbers.
 2. **Done in `fe7e52c73`.** One and two CPU workers matched actions, digests and endings and reused warm policies. A killed child reported its unfinished deal and was replaced. The local vector, scalar and Etude 0.5.0 managed CLI smokes replayed all 16 games.
 3. **Done in `b16b0455a`.** Two-worker MLX defaults beat one worker at both widths, and all 3,584 games from seven release arms passed Command replay. Seeded MLX traces matched across worker counts, while trained bf16 trajectories varied across runs. The report, guide, and Wave memory now carry the results.
 
-4. **Next: review fixes from the post-build concept review** (`scratch/concept-review.html`, 2026-11-29 10:40, at `3a209d0d3`; options 1a–5a taken headless). Verified in code: `bind_forward` re-fetches `policies.forward` every round (`batch_play.py:153`), `play_batch` feeds an ungated `LocalMatches` (`:182`), `_inputs` shares the GPU cap (`:88`), `shard_batch` groups by checkpoint key only (`workers.py:94`), `cuda_memory_bytes` sits in `experiments/eval_throughput.py:75`. One pass, all in `manabot/eval/batch_play.py`, `manabot/eval/workers.py`, `experiments/eval_throughput.py`, `docs/evaluation.md` and their tests:
-   - **Capacity-gated admission (1a).** Replace `LocalMatches` in `play_batch` with a `MatchSource` that admits a match only while active `(sha256, precision)` keys stay within `policies.capacity`, preferring matches whose keys are resident, returning `[]` when full (vector.py already pauses grants), and releasing keys when the match's outcome is yielded. Bind each admitted match's forward once; no per-round `forward()`/`stat()`. Reject a match needing more than `capacity` keys and duplicate `match.key` with `ValueError`. Load weights only after the match passes the host checks that can be run before admission, or document why not. Cap `_inputs` separately (`max(capacity, 2 * slots)`), time cold `read` inside `load_seconds`, and record `forward_rows`/`forward_seconds` only for successful forwards. Test: a 5-checkpoint batch at `capacity=4` loads each policy once (`loads == 5`) and never exceeds four resident; a 2-checkpoint match at `capacity=1` is rejected.
-   - **Sharding (2a).** Group by `(sorted checkpoint keys, precision)`, sort groups by key, slice contiguously into `count` shards differing by at most one deal. Tests: fp32+bf16 of one checkpoint on K=2 puts each precision on its own worker; 2 checkpoints on K=4 gives 2 workers each; 120+8 on K=2 gives 64/64; same input order yields the same assignment.
-   - **Lifecycle (3a).** Spawn all children before sending any shard; on pool exit close each connection, join with a short timeout, then `close()` stragglers; reject duplicate `match.key` in `eval_workers.play`.
-   - **CUDA probe (4a).** Move `cuda_memory_bytes` into `manabot/eval/workers.py`, query the first `CUDA_VISIBLE_DEVICES` entry (else `-i 0`), call it from the throughput CLI and the `docs/evaluation.md` library example. Keep the mocked test.
-   - **Flaky test (5a).** `test_unverified_checkpoint_never_loads[replaced-file]` replaces via atomic rename (new inode) instead of a same-inode equal-length overwrite.
-   - Re-run the focused eval tests, `scripts/public_api.py check`, `tests/test_package_boundaries.py`, and one short CPU K=2 throughput smoke with replay. Measured recipe numbers stand unless sharding of a one-checkpoint run changes (it should not: one group splits contiguously like round-robin by count).
+4. **Done in `3baa2be6e`.** Five checkpoints each loaded once with four resident slots. Precision-aware shards balanced 120+8 deals at 64/64, workers exited on EOF, and the CUDA query used the first visible device in mocked checks.
 
-The public API and focused package boundary checks passed in pass 2, along
-with the mocked CUDA sizing query. Release run summaries, replay receipts
-and `arm-parity.json` are under `.runs/eval-throughput/mtg523/`. Broader
-suites and live CUDA verification are deferred to CI or review.
+The focused evaluation tests, package boundaries and public API check passed.
+The two-worker CPU smoke replayed all 16 games and 1,593 decisions. Its summary
+is under `.runs/eval-throughput/mtg523/review-fixes-cpu-k2/`. The release panel
+records the original round-robin assignment and timing. Broad suites and
+live CUDA verification remain for CI or review.
 
 ## Done when
 

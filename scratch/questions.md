@@ -24,12 +24,12 @@ Kickoff ran headless; these were decided without anyone to ask.
   imbalance shows up in the M4 Max end-to-end numbers.
 - Concept review (2026-11-29) questions answered headless with its
   recommended options 1a–6a; see the plan's "Choices made for review".
-- Model residency is a hard cache bound. An active seat looks up its forward
-  at dispatch, so a working set larger than the cache can trigger reloads.
-  The default capacity of four covers the planned throughput arms.
+- Model residency is a hard cache bound. Each unsettled deal reserves its
+  checkpoint and precision keys. Bind forwards after vector host admission
+  so setup failures skip weight loading and load time stays outside gameplay.
 - Worker sizing applies a lower cgroup CPU quota even when affinity is
-  present. CUDA sizing uses the smallest free VRAM reported by `nvidia-smi`
-  on a multi-GPU host. Explicit worker counts cap the pool at the number of
-  valid deals to avoid starting empty children.
+  present. CUDA sizing queries the first entry in `CUDA_VISIBLE_DEVICES`, or
+  GPU 0 when unset. Explicit worker counts cap the pool at the number of valid
+  deals to avoid starting empty children.
 - Post-build concept review (2026-11-29 10:40) questions answered headless
   with its recommended options 1a–5a; see the plan's Pass 4.
