@@ -19,3 +19,4 @@ Implementation choices for review:
 - Concept review Q1 (shipping makes it irreversible on 0.2.x): should unscoped `Limited().cards`/`.unlimited` stay world-eligible arrays (1a, as built plus a doc note) or become `None` (1b)? 1a was taken. Ship-review must confirm.
 - Concept review Q2: set codes stay lowercase (2a). Should `set_cards(["TLA"])` raise for an unknown set, like `of_sets` does, instead of returning `[]`?
 - The booster lookup takes the product's set code. It maps TLE Source Material printings by Scryfall printing ID into `tla`; `tle` alone raises because it has no standalone booster pool. Other booster membership follows Scryfall's flag and the catalog's explicit bonus-sheet pairings.
+- Pass 8 (concept review f1/Q1, headless 1a): could the booster rule for post-`ecl` sets that Scryfall leaves unflagged be wrong for a set's Starter or Collector-only printings? The fallback is 1b, which documents exclusion.
