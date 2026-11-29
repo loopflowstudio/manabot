@@ -24,6 +24,7 @@ are `query_proj`/`key_proj`/`value_proj`, and GRUs hold `Wx`, `Wh`, `input_bias`
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
+from functools import partial
 from types import TracebackType
 from typing import Literal, cast
 
@@ -203,6 +204,21 @@ class ObjectAttention(nn.Module):
         return self.norm2(x + self.mlp(x)) * keep
 
 
+def attention_stack(
+    layers: tuple[ObjectAttention, ...],
+    final_norm: nn.LayerNorm | None,
+    objects: mx.array,
+    sign: mx.array,
+    mask: mx.array,
+    keep: mx.array,
+    live: CompactAttention[mx.array] | None = None,
+    summaries: mx.array | None = None,
+) -> mx.array:
+    for layer in layers:
+        objects = layer(objects, sign, mask, keep, live, summaries)
+    return final_norm(objects) * keep if final_norm is not None else objects
+
+
 class AttentionReadout(nn.Module):
     """Pool valid final objects with one learned query for the critic alone."""
 
@@ -304,13 +320,16 @@ class Continuation(nn.Module):
 
 @dataclass
 class _Static:
-    """Per-model constants derived from `Tables`, kept off the parameter tree."""
+    """Per-model constants and inference caches kept off the parameter tree."""
 
     named_rows: mx.array  # program rows of names that have a definition
     named_names: mx.array  # their name rows
     tables: Tables
     space: ObservationSpace
     cache: dict[str, mx.array] = field(default_factory=dict)
+    compiled_attention: (
+        Callable[[mx.array, mx.array, mx.array, mx.array], mx.array] | None
+    ) = None
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
     )
@@ -569,7 +588,10 @@ class MLXActorCritic(nn.Module):
 
     def to(self, device: str) -> "MLXActorCritic":
         """Select the inference stream on MLX's shared-memory devices."""
-        object.__setattr__(self, "_inference_device", mlx_device(device))
+        target = mlx_device(device)
+        if target != self.inference_device:
+            self.clear_cache()
+        object.__setattr__(self, "_inference_device", target)
         return self
 
     def sample(
@@ -813,14 +835,25 @@ class MLXActorCritic(nn.Module):
 
     def clear_cache(self) -> None:
         self._static.cache.clear()
+        self._static.compiled_attention = None
 
     def prepare_inference(self) -> None:
-        """Keep only compute weights on the fixed-weight inference device."""
+        """Keep compute weights and build caches for fixed-weight inference."""
         self.clear_cache()
         with mx.stream(self.inference_device):
             self.set_dtype(precision_dtype(self.precision))
             mx.eval(self.parameters())
         self.cache_programs()
+        if self.config.attention_on and self.precision == "float32":
+            # Padded attention has a stable token width. The M4 Max capture put
+            # eager and compiled bf16 within timing variation at both widths.
+            self._static.compiled_attention = mx.compile(
+                partial(
+                    attention_stack,
+                    (self.attention, *self.extra_attention),
+                    self.get("final_norm"),
+                )
+            )
 
     def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         """Evaluate and transfer only policy logits to the host."""
@@ -1192,10 +1225,24 @@ class MLXActorCritic(nn.Module):
             mask = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(objects.dtype)[
                 :, None, None, :
             ]
-        for layer in (self.attention, *self.extra_attention):
-            attended = layer(attended, sign, mask, keep, live, summaries)
-        encoded_objects = (
-            self.final_norm(attended) * keep if "final_norm" in self else attended
+        compiled = self._static.compiled_attention
+        if (
+            compiled is not None
+            and not self.training
+            and columns is None
+            and live is None
+            and summaries is None
+        ):
+            return compiled(attended, sign, mask, keep)
+        encoded_objects = attention_stack(
+            (self.attention, *self.extra_attention),
+            self.get("final_norm"),
+            attended,
+            sign,
+            mask,
+            keep,
+            live,
+            summaries,
         )
         if index is not None:
             restored = mx.zeros((shape[0] * shape[1], shape[-1]), objects.dtype)
@@ -1214,6 +1261,8 @@ class MLXActorCritic(nn.Module):
         restore [B,N,D]; missing objects read a constant zero vector."""
         hidden = objects.shape[-1]
         encoded = []
+        layers = (self.attention, *self.extra_attention)
+        final_norm = self.get("final_norm")
         for group in packed.groups:
             slots = mx.array(group)
             indices = mx.maximum(slots, 0)
@@ -1222,10 +1271,7 @@ class MLXActorCritic(nn.Module):
             keep = slots >= 0
             mask = mx.where(keep, 0.0, -mx.inf).astype(attended.dtype)[:, None, None, :]
             keep = keep[..., None].astype(attended.dtype)
-            for layer in (self.attention, *self.extra_attention):
-                attended = layer(attended, owners, mask, keep)
-            if "final_norm" in self:
-                attended = self.final_norm(attended) * keep
+            attended = attention_stack(layers, final_norm, attended, owners, mask, keep)
             encoded.append(attended.reshape(-1, hidden))
         encoded.append(mx.zeros((1, hidden), objects.dtype))
         return _take(mx.concatenate(encoded), mx.array(packed.restore))

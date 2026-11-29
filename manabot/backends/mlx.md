@@ -286,12 +286,11 @@ bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
 For fixed-weight inference, `policy.prepare_inference()` casts weights once to
-the selected compute dtype, caches the full encoded catalog, and — when
-`config.attention_on` is true — builds an `mx.compile`d callable for the padded
-`ObjectAttention` stack and final norm (`mx.compile` caches one trace per batch
-size). Padded-layout batches without decision-memory summaries use the compiled
-stack; non-padded layouts (`used_columns`, `live_tokens`, `packed_groups`),
-decision-memory batches, and all training stay eager. To compare against an
+the selected compute dtype and caches the full encoded catalog. With float32
+and `config.attention_on`, it builds an `mx.compile`d callable for the padded
+`ObjectAttention` stack and final norm. MLX caches one trace per batch size.
+Bfloat16, `used_columns`, `live_tokens`, `packed_groups`, decision-memory
+batches, and training use eager attention. To compare against an
 eager reference at the same weights, evaluate before calling
 `prepare_inference()`. `clear_cache()`, `to(device)` when the device changes,
 and `set_precision(...)` drop both the compiled trace and cached catalog

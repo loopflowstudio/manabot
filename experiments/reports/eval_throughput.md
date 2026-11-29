@@ -86,6 +86,28 @@ release extension. Across 80 calls, cumulative time in
 18.9 s and 21.8 s in forwards. Both replayed all 64 games and agreed on
 5,964 checkpoint actions, pre-decision digests and game endings.
 
+## MLX attention compilation (MTG-513)
+
+On 2026-11-28, an M4 Max with MLX 0.32.4 replayed 164 prepared forward
+batches per seeded checkpoint (3,706 decisions each, captured from the
+vector-64 runner on 16 held-out deals at `0954092a62`). Both arms used the
+same fixed weights, encoded catalog, and padded batch. After one compiled
+warmup over every batch, two timed repeats alternated eager and compiled
+first. Times include evaluation and host readback. One-minute load averages
+at the end of repeats ranged from 4.5 to 18.9 across the 16-core host.
+
+| Model | Precision | Eager ms/call | Compiled ms/call | Time saved | Max legal logit delta | Greedy choices changed / 3,706 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Seeded `w160l8` | float32 | 57.01 | 57.87 | -1.5% | 6.05e-9 | 0 |
+| Seeded `w160l8` | bf16 | 27.83 | 27.79 | 0.2% | 1.33e-4 | 16 |
+| Seeded `w384l8` | float32 | 155.11 | 150.30 | 3.1% | 8.85e-9 | 0 |
+| Seeded `w384l8` | bf16 | 95.05 | 96.07 | -1.1% | 9.92e-5 | 21 |
+
+Both bf16 results fell below the planned 10% gain. The loader compiles the
+padded float32 attention stack and uses eager bf16. Float32 timing comparisons
+swapped direction between repeats at each width. MTG-516 covers whole-forward
+compilation on bucketed inputs.
+
 ## Workload
 
 - The first 32 held-out TLA trophy deals from `tla_trophies`, deal seeds
@@ -336,13 +358,14 @@ trophy runner's 120-second game budget.
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/w384-mps-64 --device mps --runner vector --slots 64
+  --output-dir .runs/eval-throughput/w384-mps-64 --device mps --runner vector \
+  --precision float32 --slots 64
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-cpu-scalar --device cpu --runner scalar \
-  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
+  --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-mlx-64 --device mlx --runner vector --slots 64 \
-  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
+  --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-l4-bf16 --device cuda --runner vector --slots 64 \
   --precision bf16 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
