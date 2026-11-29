@@ -23,11 +23,11 @@ from pydantic import ConfigDict, Field, TypeAdapter
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.schema import Strict
 from manabot.training.rollout.adaptive import rank_weights
-from manabot.training.rollout.producers import BufferedStreams
 from manabot.training.rollout.signals import BatchSignals
 from manabot.training.rollout.snapshot_vector import (
     CapturedSnapshot,
     InstalledSlot,
+    RecordedSnapshotVector,
     SlotInstall,
     SnapshotBranch,
     SnapshotRecipe,
@@ -580,7 +580,7 @@ class SnapshotBank:
                     request = replace(request, hot_handle=cached)
                 elif cached is not None and cached[0] is vector:
                     request = replace(request, hot_handle=cached[1])
-                elif isinstance(vector, BufferedStreams):
+                elif isinstance(vector, RecordedSnapshotVector):
                     request = bind_cold_start(request, replayed)
                 installs.append(request)
             results = vector.install_slots(installs)

@@ -983,8 +983,8 @@ with those packages blocked.
   health. `loops/self_play.py` is the self-play loop and its resumable state;
   `learning.py` holds learning settings; `report.py` holds the report panels
   experiments share.
-- `training/rollout/`: on-policy collection, stream producers, matchups and
-  complete-game accounting.
+- `training/rollout/`: on-policy collection from a recorded native vector,
+  matchups and complete-game accounting.
 - `training/updates/`: an update learns from one collected batch. The damped
   policy update (`damped_policy.py`, the default), the PPO control (`ppo.py`)
   and their host-side pieces: numerical health and selection diagnostics.

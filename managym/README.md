@@ -416,7 +416,7 @@ before using its historical Task attribution.
 Native builds use `mimalloc` by default (`default = ["mimalloc"]`). Pass
 `--no-default-features` to Cargo to select the system allocator instead. For a
 Python build, run the following commands from the repository root to build and
-measure four-worker collection.
+measure native four-thread collection.
 
 ```bash
 uv run --extra play maturin develop --release \
@@ -789,12 +789,18 @@ returns the batch from the step together with per-stream rewards, terminated
 flags and truncated flags. Each stream emits its observation and step events
 as it advances. A strict stepping error can leave streams advanced.
 
+Set `VectorEnv(..., threads=4)` to run four native workers. The default is one
+thread, and the maximum is the number of streams. All workers finish before
+the call returns. The same seed gives the same game and roster draw in each
+slot regardless of thread count.
+
 For repeated collection, call `VectorEnv.set_observation_layout(state, layout,
-action_overflow)` with one writable outcome array per stream for each of
-`rewards` (float64), `terminated` and `truncated` (uint8). Use the ordinary
-buffered reset, replacement and step methods. After reset, `observation_rows()`
-returns one `(batch, index)` per stream in slot order. Masked steps preserve
-parked slots. Isolated stepping reports the failed slot and keeps every
+action_overflow)` with separate writable arrays for `rewards` (float64),
+`terminated` and `truncated` (uint8), each with one entry per stream. Use the
+ordinary buffered reset, replacement and step methods. After reset,
+`observation_rows()` returns one `(batch, index)` per stream in slot order,
+with all rows in one owned batch. Masked steps preserve parked slots and
+publish the successful active rows together. Isolated stepping reports the failed slot and keeps every
 successful sibling's observation. A failed snapshot load leaves the prior
 roots and observations available.
 

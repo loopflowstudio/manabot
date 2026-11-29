@@ -42,8 +42,8 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
-from manabot.training.rollout.producers import ShardedVectorEnv
 import managym
+from managym.recording import RecordedVectorEnv
 from tests.model.test_decision_memory import memory_input, policy
 
 
@@ -440,7 +440,7 @@ def test_native_live_suffix_counts_and_viewers_match_dense_capture() -> None:
     assert observed == {0, 1}
 
 
-def test_sharded_native_suffix_metadata_tracks_each_stream() -> None:
+def test_threaded_native_suffix_metadata_tracks_each_stream() -> None:
     capacities = (512, 16384, 256, 8192)
     space = ObservationSpace(
         ObservationConfig(
@@ -451,7 +451,7 @@ def test_sharded_native_suffix_metadata_tracks_each_stream() -> None:
         )
     )
     buffers = allocate_vector_buffers(space, 2)
-    env = ShardedVectorEnv(2, 11, workers=2, decision_memory=True)
+    env = RecordedVectorEnv(num_envs=2, seed=11, threads=2, decision_memory=True)
     try:
         env.set_buffers(buffers, layout=space.layout)
         env.reset_all_into_buffers(Match().to_rust())

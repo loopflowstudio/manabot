@@ -87,9 +87,9 @@ from manabot.training.rollout.matchups import (
     stream_matches,
 )
 from manabot.training.rollout.numerics import CollectionScope, CollectionSession
-from manabot.training.rollout.producers import BufferedStreams, open_native_streams
 from manabot.training.rollout.self_play import GameSetting, SelfPlayCounter
 from manabot.training.rollout.snapshot_vector import (
+    RecordedSnapshotVector,
     SlotInstall,
     SnapshotBranch,
     SnapshotRecipe,
@@ -1092,7 +1092,7 @@ class CollectorSnapshot(BaseModel):
         return self
 
 
-def stream_roots(env: RecordedVectorEnv | BufferedStreams) -> list[StreamRootState]:
+def stream_roots(env: RecordedVectorEnv) -> list[StreamRootState]:
     roots = []
     for game, digest, chooser, cursors in zip(
         env.games,
@@ -1147,7 +1147,7 @@ def capture_collector(collector: Collector) -> CollectorSnapshot:
 
 
 def reconstruct_roots(
-    env: RecordedVectorEnv | BufferedStreams,
+    env: RecordedVectorEnv,
     roots: list[StreamRootState],
     deck_source: UniformDecks | None,
 ) -> None:
@@ -1394,14 +1394,18 @@ def open_collector(
         # Native decision capture is opt-in from the observation's capacity.
         memory = observation_space.config
         capture_decisions = memory.max_decision_records > 0
-        env = open_native_streams(
-            num_envs,
-            seed,
-            workers,
+        vector = RecordedSnapshotVector if snapshots else RecordedVectorEnv
+        env = vector(
+            num_envs=num_envs,
+            seed=seed,
+            threads=workers,
             decision_memory=capture_decisions,
             decision_memory_include_own=memory.decision_memory_include_own,
-            games_path=games_path,
-            record_fraction=record_fraction,
+            **(
+                {"games_path": games_path, "record_fraction": record_fraction}
+                if games_path is not None
+                else {}
+            ),
         )
     else:
         from manabot.env.target_practice import TargetPracticeVector
@@ -1417,9 +1421,7 @@ def open_collector(
                 raise ValueError(
                     "snapshot self-play requires native trivial-decision skipping"
                 )
-        packed = observation_space.one_token and isinstance(
-            env, (RecordedVectorEnv, BufferedStreams)
-        )
+        packed = observation_space.one_token and isinstance(env, RecordedVectorEnv)
         buffers = (
             step_buffers(num_envs)
             if packed
@@ -2783,7 +2785,7 @@ def _stream_at_floor(
 @contextmanager
 def _native_step_split(collector: Collector) -> Iterator[None]:
     """Split the running step phase by the engine's clock; Python envs have none."""
-    if not isinstance(collector._env, (BufferedStreams, RecordedVectorEnv)):
+    if not isinstance(collector._env, RecordedVectorEnv):
         yield
         return
     stepped, encoded = collector._env.buffered_call_timings()

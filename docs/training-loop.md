@@ -289,7 +289,10 @@ seats, complete-game closure and a self-play behavior policy. Snapshot collectio
 and adaptive matchup sampling each own the episode schedule.
 
 Save this recipe as `snapshot_recipe.py`. Plain and snapshot collection support
-`1 <= workers <= streams`. Adaptive collection uses one worker. Single-worker
+`1 <= workers <= streams`. The collector uses one recorded native vector.
+Rust workers step contiguous ranges in parallel and return observations in slot
+order for a single policy batch. Stream seeds and recording selection are
+independent of the worker count. Adaptive collection uses one worker. Single-worker
 snapshot collection also accepts a buffered `SnapshotVector` or a factory taking
 `(observation_space, match, num_envs, seed)`. The deprecated
 `InMemorySnapshotVector.factory` alias will be removed in 0.3.0.
@@ -468,10 +471,10 @@ ending once. `groups_completed`, `groups_discarded` and
 
 Each successful update commits its scores, allocation counters and RNG together.
 A stale or reused receipt is rejected. Live captures store detached native
-`GameSnapshot` handles in `SnapshotBank` and fan them out across all producer
-workers without replaying the prefix; with `decision_memory`, siblings restored
-at the same boundary share their immutable pre-fork `MemoryStore` chunks while
-diverging independently afterwards.
+`GameSnapshot` handles in `SnapshotBank` and load them into multiple slots of
+the native vector without replaying the prefix. With `decision_memory`, siblings
+restored at the same boundary share their immutable pre-fork `MemoryStore`
+chunks while diverging independently afterwards.
 
 Etude saves the generation and cold recipes as `Counts.snapshot_bank` in
 `out/state/save-*/state.json`, beside `learner.safetensors`. New captures store

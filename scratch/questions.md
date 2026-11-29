@@ -38,3 +38,8 @@ Kickoff ran headless; these were decided without anyone to ask.
 - A smaller vector keeps the verified host entries already in its cache.
   Its next cold read can replace the oldest entry. Model residency still
   uses the configured policy capacity.
+
+- Pass 5 uses scoped Rust threads over balanced slot ranges. In one local
+  128-stream packed benchmark, 1, 2 and 4 threads produced the same digest
+  at 27.0k, 44.3k and 67.6k steps/s. The command times buffered engine calls
+  and slot refills without policy inference.
