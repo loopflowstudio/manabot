@@ -335,6 +335,27 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 After pass 8, file new findings confined to paused replacement batches as
 bug Tasks unless they panic or leak on an ordinary published decision.
 
+Seventh concept review (2026-11-28, at `0b96b7efd2`, origin/main unchanged at
+`1419b85da6`): every concept aligned, no findings for this Task, no open
+questions. Implementation is complete; remaining checks are CI's (paired
+Engine Budget timing, full debug suite).
+
+## Deferred findings
+
+- **F1: paused replacement batches, viewer-owned and unevaluated face-down
+  exile movers** (bug Task, per the pass-8 rule). `require_sampleable_prompt`
+  (`managym/src/flow/search.rs:410-433`) filters `evaluated_movers()` on
+  opponent ownership, but `determinize_zones` also resamples the viewer's own
+  library and hidden face-down exile, so an evaluated unpinned hidden move of
+  the viewer's card paused at `OrderReplacement` (self-mill, face-down exile
+  replacement) is not refused. An unevaluated hidden face-down Exile mover
+  past `batch.cursor` is skipped by both `evaluated_movers()` and
+  `hidden_commitments` (which slots Hand | Library only). Would take: extend
+  the guard to the viewer's Library and hidden Exile moves, refuse (or slot in
+  `HiddenSlots`) unevaluated hidden Exile movers, and add `OrderReplacement`
+  regression tests. Not reachable on an ordinary published decision; no panic
+  or leak there.
+
 ## Verification so far
 
 - Pass 8: all 36 debug acceptance cases passed across the first run and
