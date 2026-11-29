@@ -33,3 +33,7 @@
 - Reused the L4 rental through RunPod's PTY proxy when its stock image needed
   OpenSSH for SCP. The measured source, native build, and SDK came from the
   archived checkout and its lockfile.
+- Concept review 2026-11-28 questions taken headlessly: 1a (row-weighted
+  mean + p50/p90 replaces peak-to-peak `steady_state`), 2a (keep separate
+  arenas; managed builds no local specs), 3a (keep optional `max_batch`,
+  document default 32). Review at ship.
