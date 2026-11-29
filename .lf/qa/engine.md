@@ -217,3 +217,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the list and the loop variable). For seed-for-seed claims, hash
   `state_digest()` per seed on roots without hidden slots against a base
   wheel at `.runs/<dir>/base-site`.
+- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`):
+  build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`
+  (about 6 min under load ~20), unzip to `.runs/qa/site` and run scripts from
+  `/tmp` with `PYTHONPATH` there; the checkout's `managym/*.so` may predate the
+  last Rust commit. Play closed `ur-lessons-vs-gw-allies` games with random
+  actions and, at every step for both seats, assert each `known_main[name]`
+  is at most the opponent's true `PlayerConfig.deck.main` count and never
+  decreases; `known_sideboard` fills when the UR seat learns (Firebending
+  Lesson, Accumulate Wisdom, It'll Quench Ya!). Every 25 steps branch with the
+  true deck and with "known cards + Island filler": the branch must keep
+  `semantic_viewer_state_hash` and the decision frame, deal the opponent's hand
+  only from the proposal (sideboard included), and run `flat_mc_scores`,
+  `rollout_pool` and `possible_world_space_json`. 20 games took about 50 s in
+  debug. About 10% of roots refuse with "opponent is casting or activating",
+  which is the documented restriction. The two ur/gw decks never reach
+  `InfeasibleHypothesis` or `SamplingExhausted`; those need foretell or a
+  retained selection (Rust tests in `managym/tests/rules/hypothesize_decklist.rs`).
+  A branch admits a further hypothesis by the other seat, which replaces the
+  sampling seat on the new branch.
