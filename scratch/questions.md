@@ -57,3 +57,7 @@ Kickoff ran headless; these were decided without anyone to ask.
   They remain plain fields so standard dataclass operations stay silent.
   The `RecordedObservations` constructor warns on direct use and recognizes
   reconstruction by `dataclasses.replace` on CPython 3.12 and 3.13.
+
+- Post-Pass 7 concept review (2026-11-29): answered headless with 1a
+  (advance). Its question 2 (other `jace` or 0.2.7 consumer requirements)
+  is unanswered.

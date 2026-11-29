@@ -404,3 +404,15 @@ at 1,566 and 2,271 active steps/s. This times buffered steps only.
 
 Review question 4 about other `jace` requirements is still unanswered.
 `concatenate` and `ObservationBatch` pickling remain covered.
+
+### Post-Pass 7 concept review (2026-11-29, at `70631180f`)
+
+No conceptual mismatch remains; every Passes 5–6 finding is closed. Answered
+headless with its recommended 1a: advance without another pass. Realign fixed
+its docs nit: `docs/training-loop.md` now points rectangular batches to
+`as_trajectories()` instead of the deprecated `trajectory_rows()`. Its other
+nit stays as is: `capture_incident` in `manabot/backends/{mlx,torch}/state.py`
+reads `batch.recorded.gather(...)` for dense imports, silent under
+`-W error` and removed with the dense path in 0.3.0. The persistent thread
+pool stays in MTG-526. Review question 2 (other `jace`/0.2.7 consumer needs)
+is still unanswered; it blocks nothing shipped here.

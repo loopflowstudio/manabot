@@ -367,8 +367,8 @@ At a terminal, each seat that acted receives its own result. At a horizon cut,
 each contributing seat receives a frozen viewer observation at the same game
 revision. For example, choosers 0, 0, 1 yield two spans of lengths two and one.
 Each span indexes its viewer in `next_obs`. Real terminals alone set `dones`.
-Credit and the batch inspector follow these spans. `batch.trajectory_rows()`
-also handles strided rows in rectangular batches.
+Credit and the batch inspector follow these spans. For a rectangular batch,
+call `batch.as_trajectories()` first; it reorders the batch into explicit spans.
 
 For a direct start, use `SnapshotRecipe.from_replay_json(raw, chooser)` with a
 `managym-snapshot-v1` export. It preserves semantic Commands and interventions.
