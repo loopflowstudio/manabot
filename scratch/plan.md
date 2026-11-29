@@ -247,40 +247,7 @@ Details pinned down while writing the examples:
 3. **Baselines command** — `5809935f0`, verified against the full trophy corpus and with a synthetic-corpus CLI smoke test.
 4. **Second-review fixes** — `1248ae6e0`. Beliefs own likelihood, branches admit the whole batch, and baselines skip calibration draws. Focused tests, package boundaries and the public API snapshot passed. The K=12 losses remain 5.849 / 4.548 / 3.733.
 
-5. **Third-review fixes** (next; queued from `scratch/concept-review.html`
-   on `89e752528`, options 1a and 2a taken):
-   - `ScorableDeckBelief.log_probability` (`manabot/belief/deck_fit.py:15`)
-     documents `log P(residual | evidence) - log(R!/∏ r_c!)`, the log of the
-     mean ordered density (not the mean of log densities), which is the
-     identity `score_deck_arm`'s `multiset_nll` assumes and 2B's
-     order-dependent completer must meet.
-   - One `residual_counts(axis, evidence, residual) -> np.ndarray | None` in
-     `deck_belief.py` beside `completion_counts`, used by both
-     `FormatDeckBelief.log_probability` (`deck_belief.py:534`) and
-     `MixtureDeckBelief.log_probability` (`deck_mixture.py:259`): rejects
-     other-format evidence, non-int or negative counts and residuals whose
-     total differs from the remaining main slots; returns zeros when nothing
-     remains (K = N on Constructed scores 0.0 like `sample`); keeps the
-     uncapped/no-sightings `ValueError` only when draws remain; zero-count keys
-     are ignored and a positive off-axis card gives `None` (→ `-inf`) in both.
-     Reproductions: `{"Forest": -2}` gave +3.219 / +1.394; a 1-card residual
-     on 40-card evidence scored; `{"OffFormat": 0}` gave -inf vs 0.0;
-     `{"Forest": 1, "OffA": 1, "OffB": -1}` gave -0.697 on the mixture.
-   - `validate_deck` (`deck_belief.py:290`) excuses a public
-     `evidence.main_size < fmt.min_cards` the way it already excuses
-     `sideboard_size > max_sideboard`, matching `completion_counts`'s cap.
-     Reproduction: 20-card roster under `Limited(cards=["Forest","Island"])`
-     samples then raises "requires at least 40 main-deck cards".
-   - `ClassSighting.__post_init__`: `kind == "foretold"`, positive int
-     `count`, unique names stored sorted (an empty `cards` stays allowed: a
-     format without a bearer, see `deck_evidence`). `DeckEvidence.__post_init__`
-     rejects non-int (including `bool`) section sizes.
-   - Tests for each reproduction in `tests/belief/test_deck_belief.py` and
-     `test_deck_mixture.py`; rerun the three focused files, package
-     boundaries and `scripts/public_api.py check`. Sorted bearer names can
-     change the evidence digest only for multi-bearer formats; TLA has one
-     bearer, so the Foretell seed-2 fixture should hold. If the PR tables
-     move, rerun `experiments.deck_belief baselines` and update them.
+5. **Third-review fixes** — `7a8be67bb`. Both beliefs share residual validation and score a fully known main deck at 0.0. Proposals honor public section sizes and sighting bearer order is canonical. The three focused files and package boundaries yielded 89 passes and one MLX-dependent skip. The public API snapshot matched.
 
 Use `uv run --no-sync` with this checkout's debug engine and locked environment.
 

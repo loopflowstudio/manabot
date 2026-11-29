@@ -1,19 +1,19 @@
-at: 1248ae6e087c21e45f4ec8b8fe5318d9053223c4
+at: 7a8be67bb7431fd69db7adfc23780496033457b8
 first:
   - path: manabot/README.md
     why: Closed search examples and evidence contract.
   - path: docs/engine.md
     why: Native hypothesis admission and Foretell slot accounting.
   - path: manabot/belief/deck_belief.py
-    why: Viewer evidence and shared format-masked deck sampling.
+    why: Viewer evidence, residual validation, and format-masked deck sampling.
+  - path: manabot/belief/deck_fit.py
+    why: Residual likelihood contract, held-out loss, and inclusion calibration.
   - path: manabot/belief/deck_mixture.py
     why: EM fitting, key-bound artifacts, and archetype posterior.
   - path: manabot/sim/search/deck_worlds.py
     why: Batch admission, seeded deals, and weighted action scores.
   - path: manabot/belief/deck_data.py
     why: Frozen draft splits and physical-copy reveals.
-  - path: manabot/belief/deck_fit.py
-    why: Held-out density and residual inclusion calibration.
   - path: experiments/deck_belief.py
     why: Trophy baseline comparison and scored closed TLA decision.
   - path: tests/sim/test_closed_deck_search.py
@@ -21,7 +21,7 @@ first:
   - path: tests/belief/test_deck_mixture.py
     why: Posterior, masked density, artifact rebinding, and held-out metrics.
   - path: tests/belief/test_deck_belief.py
-    why: Format legality and ordered completion density.
+    why: Public roster sizes, sighting invariants, and completion density.
   - path: tests/belief/test_deck_belief_demo.py
     why: Baseline command smoke test with a tiny corpus.
 hide: []
