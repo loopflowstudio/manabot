@@ -373,7 +373,7 @@ def test_backends_refuse_malformed_rows_before_preparing_them(
     weights, batch = captured
     module = installed_backend(name)
     agent = module.load(weights)[0]
-    original = RolloutBatch.observations
+    original = RolloutBatch.policy_rows
     # Each corruption is otherwise a real batch. Check the raw action mask
     # before boolean conversion and semantic joins before any indexing.
     for key, column, value, message in (
@@ -401,9 +401,7 @@ def test_backends_refuse_malformed_rows_before_preparing_them(
             obs[key][index] = value
             return obs
 
-        def malformed(
-            self: RolloutBatch, indexes: np.ndarray | None = None
-        ) -> ActionRows:
+        def malformed(self: RolloutBatch, indexes: np.ndarray) -> ActionRows:
             rows = original(self, indexes)
             return replace(rows, observation=corrupt(rows.observation))
 
@@ -415,7 +413,7 @@ def test_backends_refuse_malformed_rows_before_preparing_them(
         else:
             admitted = module.rollout.AdmittedRollout(agent, batch)
             with monkeypatch.context() as patch:
-                patch.setattr(RolloutBatch, "observations", malformed)
+                patch.setattr(RolloutBatch, "policy_rows", malformed)
                 with pytest.raises(ValueError, match=message):
                     admitted.admit_rows(np.array([0]), 1)
             with pytest.raises(ValueError, match="were not admitted"):

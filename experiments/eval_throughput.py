@@ -494,7 +494,10 @@ def main() -> None:
     parser.add_argument(
         "--workers",
         type=int,
-        help="independent vector workers (default: recommended for the device)",
+        help=(
+            "independent vector workers (default: device recommendation, capped on "
+            "accelerators at one worker per full vector of legs, minimum one)"
+        ),
     )
     parser.add_argument(
         "--deals",
