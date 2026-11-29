@@ -9,10 +9,13 @@ import pytest
 
 from manabot.belief.deck_belief import (
     DeckBatch,
+    DeckBelief,
     DeckEvidence,
     FormatDeckBelief,
+    deck_counts,
     deck_evidence,
 )
+from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import (
     EmptyDeckSupport,
@@ -86,17 +89,32 @@ def _root_after_reveal(main: dict[str, int]) -> managym.Env:
     raise AssertionError("viewer never acted after seeing an opponent land")
 
 
-def test_closed_tla_search_repeats_without_mutating_root() -> None:
+@pytest.fixture(params=["uniform", "mixture"])
+def deck_belief(request: pytest.FixtureRequest) -> DeckBelief:
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    if request.param == "uniform":
+        return FormatDeckBelief(fmt)
+    mains = [
+        managym.authored_deck_setup("ur-lessons-vs-gw-allies", key).deck.main
+        for key in ("ur_lessons", "gw_allies")
+    ]
+    counts, keys = deck_counts(mains, fmt)
+    mixture = fit_archetype_mixture(counts, keys, components=2, alpha=0.0001)
+    return MixtureDeckBelief(mixture, fmt)
+
+
+def test_closed_tla_search_repeats_without_mutating_root(
+    deck_belief: DeckBelief,
+) -> None:
     engine = _tla_root()
     viewer = engine.current_agent_index()
     assert viewer is not None
     history = _history(engine, viewer)
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     root_digest = engine.state_digest()
     args = dict(decks=4, rollouts=2, seed=7, max_steps=35)
 
-    result = closed_flat_mc_scores(engine, belief, history, **args)
-    repeated = closed_flat_mc_scores(engine, belief, history, **args)
+    result = closed_flat_mc_scores(engine, deck_belief, history, **args)
+    repeated = closed_flat_mc_scores(engine, deck_belief, history, **args)
     assert repeated.batch == result.batch
     assert repeated.scores == result.scores
     assert engine.state_digest() == root_digest
@@ -107,18 +125,31 @@ def test_closed_tla_search_repeats_without_mutating_root() -> None:
     assert result.simulations == engine.action_count() * 4 * 2
 
 
-def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal() -> None:
+def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
+    deck_belief: DeckBelief,
+) -> None:
     first = _root_after_reveal({"Mountain": 40})
     second = _root_after_reveal({"Mountain": 24, "Swamp": 16})
     assert first.state_digest() != second.state_digest()
     assert first.semantic_observation_json(0) == second.semantic_observation_json(0)
 
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     left = closed_flat_mc_scores(
-        first, belief, _history(first, 0), decks=4, rollouts=2, seed=89, max_steps=60
+        first,
+        deck_belief,
+        _history(first, 0),
+        decks=4,
+        rollouts=2,
+        seed=89,
+        max_steps=60,
     )
     right = closed_flat_mc_scores(
-        second, belief, _history(second, 0), decks=4, rollouts=2, seed=89, max_steps=60
+        second,
+        deck_belief,
+        _history(second, 0),
+        decks=4,
+        rollouts=2,
+        seed=89,
+        max_steps=60,
     )
     assert left.batch.evidence.known_main == {"Mountain": 1}
     assert left.batch.evidence.digest == right.batch.evidence.digest
@@ -260,7 +291,7 @@ def test_open_stale_and_nonacting_evidence_refused() -> None:
         deck_evidence(opened, _history(opened, viewer), belief.format)
 
 
-def test_hidden_foretell_binds_deck_support() -> None:
+def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     engine, obs = _land_root({"Mountain": 30, "Sozin's Comet": 10}, seed=7)
     for _ in range(30):
         foretell = next(
@@ -278,8 +309,7 @@ def test_hidden_foretell_binds_deck_support() -> None:
     else:
         pytest.fail("opponent never foretold a card")
 
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
-    evidence = deck_evidence(engine, _history(engine, 0), belief.format)
+    evidence = deck_evidence(engine, _history(engine, 0), deck_belief.format)
     [sighting] = evidence.class_sightings
     assert (sighting.kind, sighting.cards, sighting.count) == (
         "foretold",
@@ -288,13 +318,13 @@ def test_hidden_foretell_binds_deck_support() -> None:
     )
     assert "Sozin's Comet" not in evidence.known_main
 
-    batch = belief.sample(evidence, count=4, seed=0)
+    batch = deck_belief.sample(evidence, count=4, seed=0)
     result = hypothesized_worlds(engine, batch, seed=0)
     assert len(result.worlds) == 4
     assert result.infeasible == result.exhausted == 0
 
     without = replace(evidence, class_sightings=())
-    unconditioned = belief.sample(without, count=4, seed=0)
+    unconditioned = deck_belief.sample(without, count=4, seed=0)
     assert all(
         "Sozin's Comet" not in sample.deck.main for sample in unconditioned.samples
     )

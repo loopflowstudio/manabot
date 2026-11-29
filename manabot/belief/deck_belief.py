@@ -430,6 +430,89 @@ def finish_deck_batch(
     return DeckBatch(identity, evidence, seed, samples)
 
 
+def normalise_log_weights(log_weights: np.ndarray) -> np.ndarray:
+    return log_weights - np.logaddexp.reduce(log_weights, axis=-1, keepdims=True)
+
+
+def sample_decks(
+    axis: DeckAxis,
+    evidence: DeckEvidence,
+    *,
+    identity: str,
+    count: int,
+    seed: int,
+    probabilities: np.ndarray,
+    log_posterior: np.ndarray,
+    sideboard: SideboardFill,
+    check: Callable[[], None] | None,
+) -> DeckBatch:
+    """Draw sightings, then a format-masked residual from one component per row.
+
+    The sighting density uses the predictive restricted to the seen class.
+    The residual density marginalises the latent component over the actual
+    sequence of format masks and cards drawn.
+    """
+    rng = deck_rng(axis, identity, evidence, count, seed)
+    taken, cap, remaining = completion_counts(axis, evidence, count)
+    picks = np.zeros_like(taken)
+    logs = np.zeros(count)
+    slots = np.full(count, remaining)
+    log_cards = np.log(probabilities.T)
+    log_components = np.broadcast_to(log_posterior, (count, len(probabilities))).copy()
+    for sighting in evidence.class_sightings:
+        bearers = np.isin(axis.names, sighting.cards)
+        for _ in range(sighting.count):
+            if check is not None:
+                check()
+            mask = available_cards(axis, taken, cap) & bearers
+            rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
+            if not len(rows):
+                break
+            predictive = np.exp(log_components[rows]) @ probabilities
+            cards, logp = draw_cards(predictive * mask[rows], rng)
+            log_components[rows] = normalise_log_weights(
+                log_components[rows] + log_cards[cards]
+            )
+            taken[rows, cards] += 1
+            picks[rows, cards] += 1
+            logs[rows] += logp
+            slots[rows] -= 1
+
+    # A class draw may consume the final slot of some rows but not others.
+    residual_rows = active = np.flatnonzero(slots > 0)
+    weights = np.empty_like(taken, dtype=float)
+    if len(probabilities) == 1:
+        weights[active] = probabilities[0]
+    else:
+        components, _ = draw_cards(np.exp(log_components[active]), rng)
+        weights[active] = probabilities[components]
+
+    while len(active):
+        if check is not None:
+            check()
+        mask = available_cards(axis, taken[active], cap)
+        if not mask.any(axis=1).all():
+            raise ValueError("deck format cannot complete the main deck")
+        cards, logp = draw_cards(weights[active] * mask, rng)
+        if len(probabilities) == 1:
+            logs[active] += logp
+        else:
+            # The same legality mask applies to every component for this prefix.
+            log_components[active] += log_cards[cards] - np.log(mask @ probabilities.T)
+        taken[active, cards] += 1
+        picks[active, cards] += 1
+        slots[active] -= 1
+        active = active[slots[active] > 0]
+    if len(probabilities) > 1:
+        logs[residual_rows] += np.logaddexp.reduce(
+            log_components[residual_rows], axis=1
+        )
+
+    return finish_deck_batch(
+        axis, evidence, identity, seed, picks, logs, sideboard, rng
+    )
+
+
 class FormatDeckBelief:
     """Use uniform next-card weights over the format's available printings."""
 
@@ -441,6 +524,9 @@ class FormatDeckBelief:
         self.format = fmt
         self.axis = deck_axis(fmt)
         self.sideboard = sideboard
+        width = len(self.axis.names)
+        self.probabilities = np.full((1, width), 1 / width)
+        self.probabilities.flags.writeable = False
         self.identity = sampling_digest(
             [
                 "format-sequential-uniform/v1",
@@ -448,6 +534,11 @@ class FormatDeckBelief:
                 sideboard.identity,
             ]
         )
+
+    def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
+        if evidence.format_identity != self.axis.format_identity:
+            raise ValueError("deck evidence belongs to another format")
+        return np.zeros(1)
 
     def sample(
         self,
@@ -457,37 +548,14 @@ class FormatDeckBelief:
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
-        rng = deck_rng(self.axis, self.identity, evidence, count, seed)
-        taken, cap, remaining = completion_counts(self.axis, evidence, count)
-        picks = np.zeros_like(taken)
-        logs = np.zeros(count)
-        slots = np.full(count, remaining)
-        for sighting in evidence.class_sightings:
-            bearers = np.isin(self.axis.names, sighting.cards)
-            for _ in range(sighting.count):
-                if check is not None:
-                    check()
-                mask = available_cards(self.axis, taken, cap) & bearers
-                rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
-                if not len(rows):
-                    break
-                cards, logp = draw_cards(mask[rows].astype(float), rng)
-                taken[rows, cards] += 1
-                picks[rows, cards] += 1
-                logs[rows] += logp
-                slots[rows] -= 1
-        while (slots > 0).any():
-            if check is not None:
-                check()
-            rows = np.flatnonzero(slots > 0)
-            mask = available_cards(self.axis, taken[rows], cap)
-            if not mask.any(axis=1).all():
-                raise ValueError("deck format cannot complete the main deck")
-            cards, logp = draw_cards(mask.astype(float), rng)
-            taken[rows, cards] += 1
-            picks[rows, cards] += 1
-            logs[rows] += logp
-            slots[rows] -= 1
-        return finish_deck_batch(
-            self.axis, evidence, self.identity, seed, picks, logs, self.sideboard, rng
+        return sample_decks(
+            self.axis,
+            evidence,
+            identity=self.identity,
+            count=count,
+            seed=seed,
+            probabilities=self.probabilities,
+            log_posterior=self.log_posterior(evidence),
+            sideboard=self.sideboard,
+            check=check,
         )
