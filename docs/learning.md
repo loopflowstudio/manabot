@@ -272,7 +272,7 @@ a quarter of rows survive.
 
 ## 4. Update
 
-The update makes one pass over the batch, in batch order, with no shuffling.
+The update makes one pass over the batch by default (`epochs=1`), in batch order, with no shuffling.
 Each minibatch is a window of the flattened rows as wide as the stream count.
 Filtered rows are removed within the window, and an empty window is skipped.
 
@@ -528,8 +528,11 @@ becoming a draw; opponent actions are traversed, not trained on.
 
 Optional controls: `filter_scope="actor"` keeps all critic rows;
 `behavior="ema-self"` collects and bootstraps with averaged weights
-([protocol](../experiments/reports/ataraxos-omitted-controls.md)). EMA evaluation
-outputs are selected explicitly at arena registration.
+([protocol](../experiments/reports/ataraxos-omitted-controls.md));
+`epochs` (default `1`, omitted on serialization when `1`) repeats passes over
+the admitted rollout under the same collection-time behavior log-probabilities,
+KL damping and clipping guards. EMA evaluation outputs are selected explicitly
+at arena registration.
 
 ### Fidelity table
 
@@ -545,7 +548,7 @@ outputs are selected explicitly at arena registration.
 | Filtering, S3.4/Table S7 | Inclusive .75 quantile and .01 minimum; ties included | Torch linear quantile; source interpolation unspecified |
 | Optimizer damping, Table S7 | Adam, clip=.2, collection KL=.1, max norm=.267, value weight=1 | Adam betas .9/.999, epsilon 1e-5 (source unspecified) |
 | Schedules, Table S7 | LR clip(.5 / iteration^1.1, 5e-6, 1e-4); tau=.05 / iteration^.3 | One-based iterations; no elapsed-budget substitution |
-| Batch reuse, S3.4 | One epoch, increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536 |
+| Batch reuse, S3.4 | One epoch by default (`epochs=1`), increasing timestep batches, no shuffle | CPU streams replace 202-step GPU batches of 1536; `epochs > 1` opts into repeated passes under the same behavior KL and clip guards |
 | EMA, S3.4 | .999 per iteration including empty filter; parameters averaged, buffers copied | Initialized from learner; evaluation output by default, `behavior="ema-self"` opts in |
 | S3.3 setup learning | Not implemented | MTG has no learned setup |
 | S3.5 belief, S3.7 search | Outside this trainer | See [beside the loop](../README.md#beside-the-loop) |
