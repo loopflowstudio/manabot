@@ -699,6 +699,15 @@ def test_threaded_packed_vector_preserves_slot_order_and_payload(threads: int) -
         rows = vectors[1].observation_rows()
         assert all(rows[slot] == before[slot] for slot, on in enumerate(mask) if not on)
 
+    for vector in vectors:
+        before = vector.observation_rows()
+        _, encode_seconds = vector.buffered_call_timings()
+        vector.step_into_buffers([-1] * streams, [False] * streams)
+        assert vector.observation_rows() == before
+        assert vector.buffered_call_timings()[1] == encode_seconds
+        reads, empty = vector.observations_for_players([None] * streams)
+        assert reads == [] and empty.batch_size == 0
+
     players = [None, None, 0, None, None, None, 1]
     reads, serial = vectors[0].observations_for_players(players)
     parallel_reads, packed = vectors[1].observations_for_players(players)
