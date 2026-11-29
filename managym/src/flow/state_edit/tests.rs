@@ -8,6 +8,7 @@ use crate::{
     },
     flow::{
         card_capture::{snapshots, CaptureMode, CardCapture},
+        cast_permission::PlayGrant,
         combat::{AttackTarget, CombatState},
         game::Game,
         proposed_event::ZoneEntry,
@@ -343,7 +344,7 @@ fn quiet_entry_refuses_invalid_batches_without_publishing_changes() {
 
 fn enable_exposure_and_statistics(game: &mut Game) {
     let initial = snapshots(game);
-    game.statistics = Some(Statistics::new(&initial, true));
+    game.statistics = Some(Box::new(Statistics::new(&initial, true)));
     game.card_capture = Some(CardCapture::new(game, initial, CaptureMode::Exposure));
 }
 
@@ -832,6 +833,38 @@ fn quiet_exile_departure_prefers_a_copy_without_grants_or_counters() {
         .state
         .zones
         .contains(arrival, ZoneType::Battlefield, HERO));
+}
+
+#[test]
+fn quiet_exile_departure_ignores_a_grant_whose_source_left() {
+    let mut game = game();
+    let name = "Gray Ogre";
+    let source = put_on_board(&mut game, HERO, "Mountain");
+    let exiled = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
+    let plain = game.move_object(outside_battlefield(&game, HERO, name), ZoneType::Exile);
+    let source_object = game.permanent_object(source);
+    game.state.cast_permissions.grants.push(PlayGrant {
+        source: source_object,
+        ..PlayGrant::new(exiled, HERO)
+    });
+    let source = observed_id(&game, source);
+    game.refresh_priority_actions(HERO);
+
+    game.edit_game_state(&[
+        MovePermanent {
+            permanent: source,
+            to: Graveyard,
+        },
+        move_card(HERO, name, Some(SourceZone::Exile), None),
+    ])
+    .unwrap();
+
+    let arrival = game.state.zones.successor(exiled).unwrap();
+    assert!(game
+        .state
+        .zones
+        .contains(arrival, ZoneType::Battlefield, HERO));
+    assert!(game.state.zones.contains(plain, ZoneType::Exile, HERO));
 }
 
 #[test]

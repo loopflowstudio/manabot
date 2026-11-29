@@ -485,7 +485,7 @@ impl Game {
             remembered.iter().any(|binding| binding.object == object)
         };
         self.state.object_counters.contains_key(&object)
-            || self.grants_naming(object).next().is_some()
+            || self.play_grants_on(object).next().is_some()
             || self
                 .state
                 .exile_links

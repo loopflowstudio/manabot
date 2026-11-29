@@ -715,7 +715,7 @@ those already moved.
 |---|---|
 | Hand or graveyard | First in zone order. |
 | Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
-| Exile | First unmarked copy, falling back to the first copy. An exile link, play grant (such as foretell), object counters, or a trigger that remembers the card (such as Kykar’s end-step return) marks it. Moving a linked copy clears its exile link. |
+| Exile | First unmarked copy, falling back to the first copy. An exile link, active play grant (such as foretell), object counters, or a trigger that remembers the card (such as Kykar’s end-step return) marks it. Moving a linked copy clears its exile link. |
 
 Omit the zone or pass `None` to search in this order.
 
