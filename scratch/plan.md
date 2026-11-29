@@ -11,6 +11,7 @@ tournament identity and checkpoint registration.
 2. Automatic device, vector runner, precision and up-front validation in `455518515`. Twenty-four focused tests; seeded and trained default CLI smokes selected MLX / bf16 / vector-64 and replayed four games each.
 3. M4 Max, L4 and shared Etude full-game panel at `e8abd4db9f`/`fee5415c93`: 4,608 replays verified; results in `experiments/reports/eval_throughput.md`. Versioned heuristic seat for fresh managed jobs in `e37ba4f6b4`.
 4. Concept-review fixes in `9a0ff4262`. Removed compiled MLX attention after the stale-weight reproduction and inconsistent timings. Froze tournament declaration literals, required a heuristic version for non-float32 jobs, and shared precision validation across the loaders. All 138 focused tests and the public API check passed. The explicit MLX float32 vector-64 smoke replayed four games with zero command or trace mismatches (`.runs/eval-throughput/mtg513/pass-4.vitY3e/explicit-mlx-float32/`).
+5. Ship-review follow-up in `e1d061c2b`. Shared the `hidden_dim >= 160` automatic bf16 floor, kept CUDA's head-width guard, and enforced head widths divisible by 8 in current training recipe builders. All 28 focused tests and the public API, lint and format checks passed. Frozen Frontier and Colab recipe settings round-tripped with their 20-wide heads. The MLX vector-64 CLI selected float32 at w152 and bf16 at w160, with four verified replays each (`.runs/eval-throughput/mtg513/pass-5.ZQSzvB/`).
 
 ## Ship review
 
@@ -37,17 +38,9 @@ All three earlier deferred findings were dropped in ship review (2026-11-28):
 - Separate MLX training stability campaign for `BF16_MIN_HIDDEN_DIM` — dropped.
 - Pre-existing Etude warning that `experiments.tla_trophies` imports Torch — dropped.
 
-## Next pass (from ship-review, 2026-11-28)
+## Delivery
 
 Jack Heart's words (see `scratch/ship-review-notes.md`):
 - `"lets just make sure we are picking 8-aligned head widths going forward. i would prefer an assertion to just convention"`
 - `"ok, so thi goes into again that the \"unified rule would be basicaly hidden_dim >=160 implies bf16; always do head_widht % 8"`
-- Selected `"B"` (return to `build` before `deliver`).
-
-Scope for the next `build` pass:
-1. **Unified bf16 threshold (`hidden_dim >= 160`)**: apply the `hidden_dim >= 160` floor on MLX evaluation as well as CUDA (`recommended_eval_precision`), keeping MPS and CPU in `float32` and keeping the `head_width % 8 == 0` guard on CUDA for legacy checkpoints. Check `BF16_MIN_HIDDEN_DIM` (`manabot/infra/config.py`) / `default_precision` (`manabot/backends/mlx/arrays.py`) and docs (`docs/evaluation.md`, `manabot/backends/mlx.md`, `docs/training.md`) so the `>= 160` rule and its scope are unified and consistent without breaking stored checkpoints or frozen experiments.
-2. **Assertion for 8-aligned head widths going forward**: enforce `head_width % 8 == 0` with an explicit assertion/validation where fresh models / training runs are configured (for example `SelfPlay` or new preset construction with `attention_on`), while preserving:
-   - loading and evaluating stored legacy checkpoints (such as `w160l8` with 8×20 heads),
-   - existing frozen experiment definitions and stored R2 tournament identities, and
-   - tiny CPU test models (`hidden_dim` 4/8/16) in `tests/` (or explicitly distinguishing legacy/tiny test shapes cleanly without weakening the guard for real runs).
-3. Keep MLX attention eager here (whole-forward compilation remains in `MTG-516`) and keep `tests/public_api.json` patch-clean.
+- `"After the build pass for the unified >=160 bf16 rule and 8-aligned head-width assertion, go straight to deliver with no follow-up review."`

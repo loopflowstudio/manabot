@@ -23,3 +23,7 @@
   trophy declarations (2a); MLX bf16 kept unconditional (3a) over a w160 floor.
 - An omitted float32 heuristic version selects the stored tournament. An
   explicitly empty string is a declaration error, including for float32.
+- Put the alignment check in current recipe builders, where new architectures
+  are chosen. Frozen Frontier and Colab both construct the same 20-wide heads
+  through ordinary `ModelConfig` and `SelfPlay` calls. This boundary keeps that
+  path available without a serialized opt-out or width exception.

@@ -1,9 +1,17 @@
-at: feb15a80474565008f6f398cdccbd3dc9bf4fcba
+at: e1d061c2bbbeeb84652466cb141458b0c0c92f9a
 first:
   - path: docs/evaluation.md
     why: Benchmark defaults and managed tournament declarations
+  - path: docs/training.md
+    why: Training head widths and declared precision
   - path: experiments/reports/eval_throughput.md
     why: Measured throughput, replay agreement and compilation results
+  - path: manabot/infra/config.py
+    why: Shared width floor and training model validation
+  - path: manabot/recipes/builders.py
+    why: Alignment checks at recipe construction
+  - path: manabot/recipes/baseline.py
+    why: Alignment checks for the baseline and local recipes
   - path: manabot/eval/agent_loader.py
     why: Device selection and precision admission
   - path: experiments/tla_trophies.py
@@ -13,11 +21,13 @@ first:
   - path: manabot/backends/mlx/policy.py
     why: Eager attention and fixed-weight catalog caching
   - path: manabot/backends/mlx/arrays.py
-    why: Training width rule kept separate from eval precision
+    why: Width rule for unconfigured MLX policies
   - path: manabot/backends/mlx.md
     why: MLX inference caching and precision documentation
   - path: tests/eval/test_etude_agents.py
     why: Device precedence, precision recommendations and loader errors
+  - path: tests/training/test_recipe_etude.py
+    why: Training model alignment admission
   - path: tests/eval/test_experiment_files.py
     why: Stored identities and versioned heuristic seats
   - path: tests/eval/test_eval_throughput.py
