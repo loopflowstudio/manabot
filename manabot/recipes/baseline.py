@@ -11,7 +11,7 @@ from etude.report import Report
 from etude.train.tracking import track
 from pydantic import Field
 
-from manabot.infra.config import ModelConfig
+from manabot.infra.config import ModelConfig, validate_training_model
 from manabot.recipes.builders import PACK, SelfPlayRecipe
 from manabot.sim.matchup import selected_match
 from manabot.training.learning import DampedPolicyLearning, IterationSchedule
@@ -34,19 +34,20 @@ class BaselineConfig(SelfPlayRecipe):
 
 def settings(config: BaselineConfig) -> SelfPlay:
     """The recipe horizon fixes its rates; a later launch target runs past it at the final rates."""
+    model = ModelConfig(
+        hidden_dim=64,
+        attention_layers=2,
+        num_attention_heads=4,
+        world=PACK,
+        value_kind="scalar",
+        value_aggregation="masked_mean",
+        policy_film=True,
+        focus_film=True,
+        stream_norm=True,
+    )
     return SelfPlay(
         match=selected_match(),
-        model=ModelConfig(
-            hidden_dim=64,
-            attention_layers=2,
-            num_attention_heads=4,
-            world=PACK,
-            value_kind="scalar",
-            value_aggregation="masked_mean",
-            policy_film=True,
-            focus_film=True,
-            stream_norm=True,
-        ),
+        model=validate_training_model(model),
         streams=4,
         transitions=64,
         learning_seats=config.learning_seats,

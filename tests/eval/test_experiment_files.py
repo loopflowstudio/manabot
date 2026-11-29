@@ -51,8 +51,10 @@ from experiments import (
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
-from manabot.eval.agents import AGENTS_BF16
+from manabot.eval.agents import AGENTS_BF16, NativeHeuristic, build
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.registration import EvalPrecision
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS = ROOT / "experiments"
@@ -326,6 +328,8 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
     )
     state = ExperimentState(experiment="fixture", runs=(pilot, raw, second))
     (evaluation,) = tla_trophies.eval_jobs(state)
+    assert evaluation.name == "tla-trophies-held-out-32"
+    assert "heuristic_version" not in evaluation.tournament.environment.config
     assert evaluation.max_usd == Decimal("1.30")
     assert evaluation.max_attempts == 1
     assert list(evaluation.checkpoints) == [*raw.checkpoints, *second.checkpoints]
@@ -347,20 +351,33 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("job", ["w64", "w160l8"])
+def test_trophy_job_omitted_precision_keeps_float32_identity(
+    tmp_path: Path, job: str
+) -> None:
+    run = _finished_run(tmp_path, [100], name=job, job=job)
+    (default,) = tla_trophies.held_out_jobs([run])
+    (explicit,) = tla_trophies.held_out_jobs([run], precision="float32")
+    assert default.recorded() == explicit.recorded()
+    assert default.agents == explicit.agents
+
+
 def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
     tmp_path: Path,
 ) -> None:
     raw = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
-    (float32,) = tla_trophies.held_out_jobs([raw])
-    (bf16,) = tla_trophies.held_out_jobs([raw], precision="bf16")
-    assert float32.name == "tla-trophies-held-out-32"
-    assert bf16.name == "tla-trophies-held-out-32-bf16"
+    heuristic_version = "native-v2"
+    (float32,) = tla_trophies.held_out_jobs([raw], heuristic_version=heuristic_version)
+    (bf16,) = tla_trophies.held_out_jobs(
+        [raw], precision="bf16", heuristic_version=heuristic_version
+    )
+    assert float32.name == "tla-trophies-held-out-32-native-v2"
+    assert bf16.name == "tla-trophies-held-out-32-native-v2-bf16"
     assert "precision" not in float32.tournament.environment.config
     assert bf16.agents == AGENTS_BF16
     assert bf16.tournament.environment.config["precision"] == "bf16"
-    assert tla_trophies.report(precision="bf16").evals[0].matches == Matches(
-        tournament=bf16.name
-    )
+    page = tla_trophies.report(precision="bf16", heuristic_version=heuristic_version)
+    assert page.evals[0].matches == Matches(tournament=bf16.name)
 
     # Open both jobs in the same store so Etude sees the float32 definition
     # when scheduling bf16. The deals keep the same pool indices and seeds.
@@ -372,10 +389,67 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             experiment="fixture",
             directory=directory,
         ) as active:
+            assert (
+                job.tournament.environment.config["heuristic_version"]
+                == heuristic_version
+            )
+            assert all(
+                match.players[1].config["version"] == heuristic_version
+                for match in active.matches
+            )
             deals = [tla_trophies.Deal.model_validate(m.config) for m in active.matches]
             assert sorted(deals, key=lambda deal: deal.seed) == [
                 tla_trophies.held_out_deal(i, precision) for i in range(32)
             ]
+
+
+@pytest.mark.parametrize(
+    ("precision", "heuristic_version"),
+    [("float32", ""), ("bf16", None), ("bf16", ""), ("tf32", None), ("tf32", "")],
+)
+def test_trophy_rejects_missing_heuristic_version(
+    precision: EvalPrecision, heuristic_version: str | None
+) -> None:
+    error = (
+        "heuristic_version must not be empty"
+        if heuristic_version == ""
+        else f"precision {precision} requires a heuristic_version"
+    )
+    with pytest.raises(ValueError, match=error):
+        tla_trophies.held_out_jobs(
+            [], precision=precision, heuristic_version=heuristic_version
+        )
+    with pytest.raises(ValueError, match=error):
+        tla_trophies.report(precision=precision, heuristic_version=heuristic_version)
+
+
+def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
+    tmp_path: Path,
+) -> None:
+    run = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
+    (stored,) = tla_trophies.held_out_jobs([run])
+    (current,) = tla_trophies.held_out_jobs([run], heuristic_version=HEURISTIC_VERSION)
+    assert (
+        current.tournament.environment.config["heuristic_version"] == HEURISTIC_VERSION
+    )
+    assert (
+        current.tournament.environment.identity
+        != stored.tournament.environment.identity
+    )
+    page = tla_trophies.report(heuristic_version=HEURISTIC_VERSION)
+    assert page.evals[0].matches == Matches(tournament=current.name)
+
+    with evaluating(
+        current.tournament,
+        checkpoints=current.recorded().checkpoints,
+        experiment="fixture",
+        directory=tmp_path / "tournaments",
+    ) as active:
+        assert len(active.matches) == 32
+        assert all(
+            build(match.players[1], {}) == NativeHeuristic(64)
+            for match in active.matches
+        )
 
 
 def test_trophy_final_environment_keeps_the_stored_identity() -> None:

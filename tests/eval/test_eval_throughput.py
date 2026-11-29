@@ -1,4 +1,4 @@
-"""Throughput receipt aggregation uses the same units as Etude's batch log."""
+"""Throughput CLI admission, managed match identity and receipt aggregation."""
 
 import json
 import os
@@ -9,7 +9,7 @@ from etude.eval.records import Match
 import pytest
 
 from experiments import eval_throughput, tla_trophies
-from experiments.eval_throughput import default_precision, managed_metrics
+from experiments.eval_throughput import managed_metrics
 from manabot.sim.registration import EvalPrecision
 
 
@@ -108,10 +108,20 @@ def test_managed_sweep_restores_environment_on_failure(
     assert replay_key not in os.environ
 
 
-def test_default_bf16_requires_cuda_and_aligned_heads() -> None:
-    assert default_precision("cuda", 48) == "bf16"
-    assert default_precision("cuda", 20) == "float32"
-    assert default_precision("mps", 48) == "float32"
+def test_unsupported_explicit_precision_leaves_no_output_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "refused"
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setattr(
+        "sys.argv",
+        ["eval_throughput", "--output-dir", str(out), "--precision", "bf16"],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert "precision bf16 requires CUDA, MLX, or MPS" in capsys.readouterr().err
+    assert not out.exists()
 
 
 @pytest.mark.parametrize(
