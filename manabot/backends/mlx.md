@@ -285,7 +285,19 @@ anywhere in the batch. It restores the
 bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
-Inference can cache the full catalog while the weights are fixed.
+For fixed-weight inference, `policy.prepare_inference()` casts weights once to
+the selected compute dtype, caches the full encoded catalog, and — when
+`config.attention_on` is true — builds an `mx.compile`d callable for the padded
+`ObjectAttention` stack and final norm (`mx.compile` caches one trace per batch
+size). Padded-layout batches without decision-memory summaries use the compiled
+stack; non-padded layouts (`used_columns`, `live_tokens`, `packed_groups`),
+decision-memory batches, and all training stay eager. To compare against an
+eager reference at the same weights, evaluate before calling
+`prepare_inference()`. `clear_cache()`, `to(device)` when the device changes,
+and `set_precision(...)` drop both the compiled trace and cached catalog
+encodings; because `prepare_inference()` casts weights in place, calling
+`set_precision("float32")` after a bfloat16 `prepare_inference()` raises
+`ValueError`.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ
@@ -395,8 +407,11 @@ Results, machine and cost are in
 
 A policy built without a precision follows the
 [one width rule](../../docs/training.md#reduced-precision) every GPU backend
-shares: bfloat16 at `hidden_dim` 256 or more (`BF16_MIN_HIDDEN_DIM`), float32
-below it (`manabot.backends.mlx.arrays.default_precision`). An explicit
+shares for unconfigured and training policies: bfloat16 at `hidden_dim` 256 or
+more (`BF16_MIN_HIDDEN_DIM`), float32 below it
+(`manabot.backends.mlx.arrays.default_precision`). Evaluation precision
+selection is separate and lives in `manabot.eval.agent_loader`
+([Etude agents](../../docs/evaluation.md#etude-agents)). An explicit
 precision always wins. Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on
 `resolve("mlx", precision=...)` must agree with the recipe. Resuming any tracked
@@ -416,8 +431,9 @@ learner = Learner(policy, minibatch_rows=64)  # inherits the policy's precision
 `precision="bfloat16"`. An omitted precision follows the model width.
 `runtime.create_policy` also accepts the training spelling `bf16`. The parity command always names its precision (float32 unless
 `--precision` says otherwise). It is an execution option, not a change
-to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes
-both inference and learning and invalidates cached catalog encodings.
+to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes both inference and learning and invalidates
+cached catalog encodings and any compiled inference attention trace (raising
+after an in-place bfloat16 `prepare_inference()`).
 
 Weights and floating activations use the selected compute dtype inside the
 forward; gradients return through those casts to float32 master weights.

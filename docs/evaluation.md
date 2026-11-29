@@ -470,23 +470,52 @@ yielding an outcome. A checkpoint forward failure settles the affected
 matches as errors before the runner
 requests replacement legs. Unrelated games continue.
 For a local Etude run, pass the generator and agent set to `active.play_many`,
-or run the local throughput probe on held-out trophy deals:
+or run the local throughput probe on held-out trophy deals (fetch the corpus
+first with `uv run python -m manabot.data fetch
+experiments/data/mtg409/pools-v2/corpus.json`; omit `--checkpoint` to generate a
+seeded `w384l8` via `--random-width {160,384}`):
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/w160-mps-64 --device mps \
-  --runner vector --slots 64 \
+  --output-dir .runs/eval-throughput/w160 \
   --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
 
-It prints a JSON summary with `games`, `mean_rows_per_forward`, `largest_stage`,
-and separate timings for wall-clock stages and background replay. In vector
-runs, `background_replay_seconds` sums replay durations across workers, which
-can overlap each other and gameplay. The wall-clock `other_arena` stage
-includes any wait for replay. Each live decision round divides its elapsed
-time among the active slots. A game's budget and recorded execution time use
-its share. The Etude run deadline covers admission, replay and result delivery
-too.
+```text
+{
+  "device": "mlx",
+  "precision": "bf16",
+  "runner": "vector",
+  "slots": 64,
+  "model": "w160l8",
+  "games": 128,
+  "mean_rows_per_forward": 36.3,
+  "largest_stage": "forward",
+  "stage_seconds": { "forward": ..., "other_arena": ... },
+  "background_replay_seconds": ...
+}
+```
+
+With no flags beyond `--output-dir`, the probe selects the default stacked path:
+`--device` defaults to `select_device()` (`cuda` → `mlx` → `mps` → `cpu`,
+honoring `MANABOT_EVAL_DEVICE` when `--device` is omitted), `--runner` defaults
+to `vector` (`--slots 64`, native heuristic seats, compact records, and
+background replay), and `--precision` defaults to `auto` (`auto`, `float32`, or
+`bf16`), resolved from the checkpoint's `ModelConfig` through
+`resolve_eval_precision`. Pass `--precision float32` (and `--device cpu --runner
+scalar` for a scalar reference) for trace-parity checks. An explicit precision
+unsupported on the selected device fails before `--output-dir` is created,
+leaving no directory behind.
+
+The probe prints and saves `summary.json` (recording the resolved `device` and
+`precision`, `games`, `games_per_hour`, `mean_rows_per_forward`,
+`largest_stage`, and separate timings for wall-clock stages and background
+replay) alongside `arena/` diagnostics. In vector runs,
+`background_replay_seconds` sums replay durations across workers, which can
+overlap each other and gameplay. The wall-clock `other_arena` stage includes any
+wait for replay. Each live decision round divides its elapsed time among the
+active slots. A game's budget and recorded execution time use its share. The
+Etude run deadline covers admission, replay and result delivery too.
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -503,30 +532,45 @@ decisions. Readers check `frame_sha256`, `chosen_offer`, and
 Academy Replay shows the checkpoint's recorded decisions and the heuristic's
 reconstructed choices, each from the seat that made it.
 
-`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` and
-prefers CUDA, followed by MLX, MPS, and CPU. MLX uses
-Metal on Apple Silicon and requires `uv sync --extra evaluation --extra mlx`.
-Set `MANABOT_EVAL_DEVICE` to `cuda`, `mlx`, `mps`, or `cpu` to require a
-specific runtime target. The default loader computes in float32. MLX keeps
-fixed weights in the declared dtype and transfers policy logits to the host.
-Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support,
-or `AGENTS_TF32` for TF32 on CUDA. Each loader returns a deterministic forward
+`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` in float32
+(`load_bf16` and `load_tf32` select bfloat16 and CUDA TF32). All three prefer
+CUDA, followed by MLX, MPS, and CPU (`select_device()`; set
+`MANABOT_EVAL_DEVICE` to require a specific runtime target). MLX uses Metal on
+Apple Silicon and requires `uv sync --extra evaluation --extra mlx`. Calling
+`prepare_inference()` on the MLX policy casts fixed weights once to the declared
+dtype, caches the encoded catalog, compiles the padded attention stack via
+`mx.compile` (one trace per batch size; non-padded layouts and decision-memory
+batches stay eager), and transfers policy logits to the host. Declare
+`AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support, or
+`AGENTS_TF32` for TF32 on CUDA. Each loader returns a deterministic forward
 `list[Prepared] -> list[masked logits]`, preserving length and order. Host
-preparation and admission happen once in the game process. The loader
-merges admitted rows, rebasing their object, frame, fact and effect routes;
-it never selects an action. `build(player, leaves)` creates the heuristic or
-checkpoint sampler without importing Torch. Each decision's recorded seed
-controls NumPy PCG64 sampling in the game process.
+preparation and admission happen once in the game process. The loader merges
+admitted rows, rebasing their object, frame, fact and effect routes; it never
+selects an action. `build(player, leaves)` creates the heuristic or checkpoint
+sampler without importing Torch. Each decision's recorded seed controls NumPy
+PCG64 sampling in the game process.
 
-For padded TLA evaluation on an NVIDIA L4 with Torch 2.15.0+cu132, bf16
-attention reaches memory-efficient SDPA only when the head width
-`hidden_dim // num_attention_heads` is a multiple of 8; otherwise it falls
-back to the math backend and is slower than float32, so keep float32 there.
-The tested 20- and 36-wide heads fell back; 32-, 40- and 48-wide heads used
-memory-efficient attention. Bfloat16 was faster at 4, 16 and 64 rows per call for
-`w256l8` and `w384l8`, and at 16 and 64 rows for the aligned 160-wide
-four- and five-head controls. See the
-[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
+Evaluation precision selection lives in `manabot.eval.agent_loader` (Torch- and
+MLX-free at import):
+
+- `recommended_eval_precision(device, model)` is a pure rule usable off-GPU and
+  at experiment declaration time:
+  - `cuda`: `bf16` when `model.attention_on`, `model.hidden_dim >= 160`, and
+    `hidden_dim // num_attention_heads` is a multiple of 8; otherwise `float32`.
+    On an NVIDIA L4 with Torch 2.15.0+cu132, padded bf16 attention reaches
+    memory-efficient SDPA only on 8-aligned head widths (32-, 40-, and 48-wide
+    heads); 20- and 36-wide heads fall back to math SDPA and run slower than
+    float32, and the 160-wide floor keeps unmeasured `w64` in float32. See the
+    [L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
+  - `mlx`: `bf16`.
+  - `mps` and `cpu`: `float32`.
+- `bf16_supported(device)` checks host bfloat16 support
+  (`torch.cuda.is_bf16_supported()` on CUDA, macOS 14.0+ on MPS, MLX
+  availability on Apple Silicon, `False` on CPU).
+- `resolve_eval_precision(device, model)` applies `recommended_eval_precision`
+  and falls back to `float32` when `bf16_supported(device)` is false, so
+  `--precision auto` never selects an unsupported dtype while explicit `bf16`
+  still fails loudly.
 
 A checkpoint with a decision-memory encoder has its log prepared with the
 observation. The loader joins these memory rows and rebuilds their packed
@@ -539,15 +583,41 @@ returns an Etude `Result` carrying outcome rows, heuristic behaviour counts
 and [card data](#card-data).
 
 Managed checkpoint registrations carry the declared precision's compute class
-and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1`. The paired
-arena uses the same player seeds across precision settings. Trophy
-`held_out_jobs(runs, precision=...)` sets the loader, tournament environment
-and per-deal precision from one declaration. Float32 keeps the tournament name
-`tla-trophies-held-out-32`. BF16 and TF32 add their precision as a suffix.
-Pass the same precision to the trophy `report(precision=...)` to select its
-tournament. `manabot.sim.execution` reads the retained `shared-eval-v1` and
-`shared-eval-v2` records. Standalone local evaluation and training monitoring
-retain scalar checkpoint play through bounded local children.
+and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1` as the
+trace-parity reference; bfloat16 uses `etude-policy-bf16-auto-v1` (spanning
+devices and compiled vs. eager MLX, which round differently and are compared by
+score rather than bit-equal traces). The paired arena uses the same player seeds
+across precision settings. Because precision enters a tournament's frozen
+environment identity and name, `held_out_jobs(runs, precision="float32")` and
+`report(precision="float32")` keep their explicit float32 default so stored
+tournaments keep `tla-trophies-held-out-32` unchanged. A new wide-model
+experiment computes its precision once at module level and passes it to both:
+
+```python
+from experiments.tla_frontier import model
+from experiments.tla_trophies import held_out_jobs, report as trophy_report
+from manabot.eval.agent_loader import recommended_eval_precision
+
+MODEL = model("w160l8").model_copy(update={"hidden_dim": 384, "num_attention_heads": 8})
+PRECISION = recommended_eval_precision("cuda", MODEL)  # "bf16"
+
+
+def eval_jobs(state):
+    return held_out_jobs(state.runs, precision=PRECISION)
+
+
+def report():
+    return trophy_report(precision=PRECISION)
+```
+
+For `MODEL` above (48-wide heads), `PRECISION` resolves to `"bf16"`, which sets
+`AGENTS_BF16`, tournament name `tla-trophies-held-out-32-bf16`, its environment
+config, and per-deal `etude-policy-bf16-auto-v1` registrations from one
+declaration; for `w160l8` (20-wide heads) or `w64`, the same line resolves to
+`"float32"` and keeps `tla-trophies-held-out-32`. `manabot.sim.execution` reads
+the retained `shared-eval-v1` and `shared-eval-v2` records. Standalone local
+evaluation and training monitoring retain scalar checkpoint play through bounded
+local children.
 
 **Failure.** The game loop checks `game_seconds` between decisions and enforces
 `max_commands`. Scalar play fsyncs the pending Command before native execution.
