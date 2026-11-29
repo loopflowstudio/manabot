@@ -323,6 +323,63 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 4. **Python surface** — `61d84c7ca` exports the viewer-bound record, branch methods and typed errors, and records the additive public API.
 5. **Visibility and sampleable-root boundary** — `fb2cd513c` shares exposed-hand visibility, refuses retained hidden payments and evaluated discards, and preserves branch settings and typed snapshot errors.
 
+6. **Sync MTG-512 and close the library side** — next; from concept review 4
+   (`scratch/concept-review.html`, 2026-11-28, at `56546b5664` against
+   origin/main `1419b85da6`). See "Pass 6" below.
+
+## Pass 6 (next): review 4 findings
+
+One pass, in this order; each item is in scope.
+
+1. **Sync origin/main `1419b85da6` (MTG-512)** with `lf sync main`. Main
+   replaced `hidden_hand_partition`, `draw_manifests`, `fill_manifest_slots`,
+   `refill_hidden_exile_slots`, `shuffle_known_library` and
+   `prepare_selection_hidden_slots` with `HiddenSlots`, `sample_hidden_zones`,
+   `reserve_known_hand`, `replace_manifest_backings` and
+   `draw_constrained_hidden_slots` (uniform foretell deal). Conflicts in
+   `search.rs`, `selection_sampling.rs`, `knowledge.rs`, `possible_worlds.rs`,
+   `docs/engine.md`. Keep: (a) the `Player.deck`/`Player.sideboard` roster
+   swap and sampled-printing assignment inside `replace_manifest_backings`;
+   (b) `inspects_library` deleted (main's `determinize_zones` and
+   `possible_worlds.rs` still call it; use `inspects_opponent_zone` +
+   `pinned_objects`); (c) main's uniform-foretell wording beside the
+   hypothesis docs. Rerun the slot-only-order negative control after the sync.
+2. **One library-visibility owner on `Game`**, parallel to
+   `exposed_opponent_hand`, read by `visible_reference`
+   (`agent/continuation.rs`), `pinned_objects` and `DeckEvidence::read`
+   (drop its `ZoneType::Library => has_decision` shortcut). Covers
+   `OpponentSplitsRevealed.revealed`, `looks_at_library_top(opponent)` under
+   `shares_information`, `ChoosePile`, inspected library objects,
+   `inspects_opponent_zone(_, Library)` and `pending_public_entries`. Breaks
+   today: revealed split cards dealt into hand (`ViewerSafetyViolation`), a
+   visible controlled top card overwritten by `VisibleDeck::rewrite`.
+   Add the `CastDuringResolution { offer: LibraryTop { object } }` arm to
+   `rebind_decision_selection`.
+3. **Opponent mid-`SearchDistinctNames` with `!selected.is_empty()` refuses**
+   in `require_sampleable_prompt` unless `shares_information` **[review4 Q1a]**.
+   Alternative 1b (distinct-name constrained slots in all three samplers)
+   passed over: a new solver path for a rare root.
+4. **`require_sampleable_prompt` reads ownership, not the chooser.** Add
+   `PendingChoice::player()`; refuse when `!shares_information(viewer, opp)`
+   and the pending choice is the opponent's (survives nested mana
+   replacements that ask the viewer), or any opponent `DiscardPayment`,
+   `Paid`, `Activated`, `SpendCompletion::Announced`/`Foretell` frame is in
+   the continuation or `state.cast_caller`. Drop the `in_hand` filter
+   (admits hidden foretold-exile and library-top casts today).
+5. **`SamplingExhausted` everywhere Python determinizes**: `PyEnv::flat_mc_scores`,
+   `PyEnv::rollout_pool`, `PySelectedBranchRuntime::determinize` map
+   `DeterminizeError::Exhausted` via `map_determinize_err` through
+   crate-internal checked paths; public Rust signatures keep `AgentError`.
+   Delete the stale `DiscardReplacements` comment (`possible_worlds.rs:703`).
+6. Regression tests: OpponentSplitsRevealed, controlled library top,
+   CastDuringResolution(LibraryTop), mid-SearchDistinctNames refusal,
+   nested-mana opponent Pay, foretold-exile mid-cast, and a Python
+   `flat_mc_scores` exhaustion case. Then the acceptance check and an Engine
+   Budget digest run (main's foretell change may move search digests; record
+   with reason only if so).
+
+Teaches: whether the merged sampler keeps every prior equivalence check green.
+
 ## Settled review rules (reviews 1–2, implemented)
 
 Off-turn branches always advance the revision; opponent mid-cast refuses; no

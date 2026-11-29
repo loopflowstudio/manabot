@@ -55,3 +55,6 @@ Made without anyone to ask; each is reversible.
   same refusal as determinization after removing the hidden replacement matcher.
   An unevaluated discard retains its hand slot, and the rules evaluate its
   replacements when play resumes.
+- **Opponent mid-`SearchDistinctNames` with chosen cards refuses sampling**
+  (review4 Q1a). Alternative 1b: model `selected` as distinct-name constrained
+  slots in `hidden_commitments`, feasibility and `PossibleWorldSpace`.
