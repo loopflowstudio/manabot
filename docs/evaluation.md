@@ -426,16 +426,15 @@ residency, retries and performance records. A scalar job declares
 `play_scalar` to run the native game and Command replay in a worker thread
 while the Etude event loop handles checkpoint forwards.
 
-TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])` and an
-agent set with the default 32-row merge limit on `EvalJob`:
+TLA trophy evaluation sets `play_many=play_many` on its `EvalJob`.
+For bfloat16, set `agents=agents_for("bf16")` on the same job.
 
 ```python
 from contextlib import aclosing
 
 from etude.eval.game import MatchStream
-from etude.jobs import EvalJob
 
-from manabot.eval.agents import agents_for
+from experiments.tla_trophies import Deal, pairing_spec
 from manabot.eval.vector import play_pairings
 
 
@@ -443,23 +442,14 @@ async def play_many(matches: MatchStream[Deal]):
     async with aclosing(play_pairings(matches, pairing_spec)) as stream:
         async for outcome in stream:
             yield outcome
-
-
-job = EvalJob(
-    play_many=play_many,
-    agents=agents_for("bf16"),
-    checkpoints=checkpoints,
-    tournament=tournament,
-)
 ```
 
-The async generator pulls matches into up to `slots` native game slots—capped
-to the worker's `target_matches` share when Etude supplies one so
-multi-process workers do not initialize idle games—replaces finished legs as
-new matches arrive, and yields a replay-checked `(match, Result)` for each
-completed deal. When a seat is the built-in `heuristic` (an Etude `Code`
-player with no custom `registration`), the vector runner seats it natively on
-that slot with its declared `max_actions` cap (for example
+Each worker opens one vector with a configurable slot ceiling (default 64).
+When Etude supplies `target_matches`, the worker sizes the vector for that
+share using the first deal's leg count and leaves room for every leg already
+admitted. It backfills finished slots as new matches arrive. When a seat is
+the built-in `heuristic` (an Etude `Code` player with no custom `registration`),
+the vector runner seats it natively with its declared `max_actions` cap (for example
 `("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every active slot
 against the heuristic therefore surfaces only checkpoint decisions and
 contributes a row to each round's forward batch. Custom or registered `Code`
@@ -492,25 +482,20 @@ uv run --no-sync python -m experiments.eval_throughput \
   --device cuda --runner managed --deals 128
 ```
 
-`--runner managed` runs Etude's `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` across Etude's planned game workers
-sharing one accelerator agent process (Etude 0.5.0 derives the worker count
-from host CPUs, so there is no `--workers` flag). `--runner vector` and
-`--runner scalar` run single-process local arms against the same checkpoint and
-held-out pools. Pass `--checkpoint` for a local v11 policy, or omit it to
-generate the seeded `w384l8` model. `--deals` accepts from 1 up to the disjoint
-held-out pool pairs in the corpus (436 pairs from 873 playable pools).
-Managed runs default to 128 deals and local runs default to 32. Omitting
-`--precision` selects
-`bf16` on CUDA when the checkpoint's head width
-`hidden_dim // num_attention_heads` is a multiple of 8, and `float32` otherwise
-(and `float32` on MPS, MLX, and CPU); pass `--precision float32` or
-`--precision bf16` to override explicitly. `--max-batch` sets the streaming row
-limit passed to `agents_for` on `--runner managed` (rejected on single-process
-runners). Etude uses the limit when merging requests. A single worker can
-send an already prepared batch with more rows than the limit.
-`--slots` sets the per-worker slot ceiling, and `--replay-workers` sets
-replay threads per vector worker (default 2).
+`--runner managed` uses Etude's game processes and shares accelerator
+inference across them. Etude 0.5.0 sizes the worker pool from the host CPUs.
+The `vector` and `scalar` runners use one process. Managed runs use the
+`tla-trophies` arena and local runs use `eval-throughput`. Compare float32
+action parity within the same runner.
+
+| Option | Default and meaning |
+| --- | --- |
+| `--deals` | 128 managed, 32 local. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
+| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. |
+| `--precision` | `bf16` on CUDA when head width (hidden dimension divided by attention heads) is a multiple of 8. Otherwise `float32`. Either value can be selected explicitly. |
+| `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
+| `--slots` | Up to 64 game slots per vector worker by default. |
+| `--replay-workers` | Two replay threads per vector worker by default. |
 
 The CLI writes and prints `summary.json` with game counts, games per hour,
 precision, replay verification, and host load averages at the start and end.
@@ -523,11 +508,8 @@ their shares of wall time, and `largest_stage`. Queue wait is the time the
 agent process spent selecting for requests before recorded forwards.
 `outside_agent_loop` is the wall time left after subtracting the timed
 agent stages. It includes startup, result sealing, and the run's tail. Managed
-CPU workers record aggregate forward counts and times. Managed
-runs use the `tla-trophies` arena while single-process arms use
-`eval-throughput`, so compare float32 action parity within the same runner. In
-vector runs, `background_replay_seconds` sums replay durations
-across workers, which can overlap each other and gameplay. For the
+CPU workers record aggregate forward counts and times. In vector runs,
+`background_replay_seconds` sums replay durations across workers, which can overlap each other and gameplay. For the
 single-process vector runner, the wall-clock `other_arena` stage includes
 any wait for replay. Each live decision round divides its elapsed time among
 the active slots. A game's budget and recorded execution time use its share.

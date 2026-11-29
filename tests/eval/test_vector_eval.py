@@ -1300,8 +1300,6 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         )
 
     async def run() -> None:
-        loop = asyncio.get_running_loop()
-        first_replaying = asyncio.Event()
         wait_for_replay = asyncio.Event()
         wait = asyncio.wait
 
@@ -1315,7 +1313,6 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
 
         def hold_first(active_match: vector_runner.ActiveMatch) -> Result:
             if active_match.match == matches[0]:
-                loop.call_soon_threadsafe(first_replaying.set)
                 assert release.wait(timeout=10), "first replay was never released"
             return finalize(active_match)
 
@@ -1337,7 +1334,6 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         )
         playing = asyncio.create_task(consume())
         try:
-            await asyncio.wait_for(first_replaying.wait(), timeout=10)
             await asyncio.wait_for(wait_for_replay.wait(), timeout=10)
             assert len(opened) == 1 and not opened[0]._closed
             assert loads == (3 if slots == 1 else 0)

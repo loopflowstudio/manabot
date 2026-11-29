@@ -36,3 +36,5 @@
   document default 32). Review at ship.
 - Used the upper observed batch size when a percentile falls between calls,
   matching the concept review's p50 of 40 for the 64-row merge arm.
+- For the compress pass, one held-out CPU deal exercises the Etude worker
+  boundary. Used the retained 128-deal MPS receipts to check timing arithmetic.

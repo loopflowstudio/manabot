@@ -22,6 +22,13 @@ checkpoint decisions. Its summary is in
 `.runs/eval-throughput/mtg514/concept-review-cpu/summary.json`.
 The managed panel table was recomputed from retained batch and worker traces.
 
+The compress pass passed 12 focused tests. Its one-deal managed CPU run
+reproduced the earlier match key, all 179 actions and pre-decision digests,
+and all four endings. Local vector play replayed four legs and 202 decisions.
+The receipts are under `.runs/eval-throughput/mtg514/compress-managed/` and
+`compress-local/`. The timing summary also reproduced the stage durations
+from the retained 128-deal MPS run.
+
 ## Deferred findings
 
 - Quiet M4 Max MPS and MLX panel: `eval_throughput --runner managed --deals 128`

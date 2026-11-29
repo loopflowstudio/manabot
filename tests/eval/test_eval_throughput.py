@@ -1,16 +1,31 @@
 """Throughput receipt aggregation uses the same units as Etude's batch log."""
 
-from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
-from typing import Never
+import pickle
 
-from etude.eval.records import Environment, Match
+from etude.eval.records import Match
 import pytest
 
-from experiments import eval_throughput
+from experiments import eval_throughput, tla_trophies
 from experiments.eval_throughput import default_precision, managed_metrics
+from manabot.sim.registration import EvalPrecision
+
+
+@pytest.mark.parametrize("precision", ["float32", "bf16"])
+def test_scheduled_match_keeps_its_key_in_the_worker(
+    tmp_path: Path, precision: EvalPrecision
+) -> None:
+    path = tmp_path / "policy"
+    path.write_bytes(b"policy")
+    ref = eval_throughput.checkpoint_ref(path, eval_throughput.ARENA)
+    (match,) = eval_throughput.trophy_matches(ref, 1, precision)
+    expected = Match(
+        players=match.players,
+        config=tla_trophies.held_out_deal(0, precision).model_dump(),
+    )
+    assert pickle.loads(pickle.dumps(match)).key == expected.key
 
 
 def test_managed_metrics_measure_wall_shares_and_batch_sizes_with_one_peak(
@@ -73,39 +88,22 @@ def test_managed_metrics_measure_wall_shares_and_batch_sizes_with_one_peak(
 
 
 def test_managed_sweep_restores_environment_on_failure(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def corpus_digest(count: int) -> str:
-        return "a" * 64
-
     slots_key = eval_throughput.SLOTS_ENV
     replay_key = eval_throughput.REPLAY_WORKERS_ENV
     monkeypatch.setenv(slots_key, "16")
     monkeypatch.delenv(replay_key, raising=False)
-    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", corpus_digest)
-
-    def fail_eval(
-        environment: Environment,
-        *,
-        experiment: str,
-        matches: Sequence[Match],
-        directory: Path,
-    ) -> Never:
-        assert os.environ[slots_key] == "8"
-        assert os.environ[replay_key] == "1"
-        raise RuntimeError("Etude stopped")
-
-    monkeypatch.setattr(eval_throughput, "evaluating", fail_eval)
+    with eval_throughput.managed_callback(
+        eval_throughput.VECTOR_SLOTS, eval_throughput.REPLAY_WORKERS
+    ) as callback:
+        assert callback is tla_trophies.play_many
     with pytest.raises(RuntimeError, match="Etude stopped"):
-        eval_throughput.run_managed(
-            [],
-            tmp_path,
-            device="cpu",
-            precision="float32",
-            slots=8,
-            replay_workers=1,
-            max_batch=None,
-        )
+        with eval_throughput.managed_callback(8, 1) as callback:
+            assert callback is eval_throughput.play_sweep
+            assert os.environ[slots_key] == "8"
+            assert os.environ[replay_key] == "1"
+            raise RuntimeError("Etude stopped")
     assert os.environ[slots_key] == "16"
     assert replay_key not in os.environ
 

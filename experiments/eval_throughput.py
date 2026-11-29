@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from collections.abc import AsyncIterable, AsyncIterator, Sequence
-from contextlib import aclosing
+from collections.abc import AsyncIterable, AsyncIterator, Iterator, Sequence
+from contextlib import aclosing, contextmanager
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 import json
@@ -22,10 +22,11 @@ import time
 from etude.checkpoints import CheckpointRef
 from etude.eval.agents import ModelForward
 from etude.eval.batching import Batch
-from etude.eval.game import GameReport, MatchStream
+from etude.eval.game import GameReport, MatchStream, PlayMany
 from etude.eval.records import Code, Environment, Match, checkpoint_player
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
+from etude.jobs import Agents
 from etude.records import ArtifactRef
 from pydantic import BaseModel, TypeAdapter
 
@@ -139,35 +140,38 @@ def verified_corpus_sha256(count: int) -> str:
 
 
 def trophy_matches(
-    ref: CheckpointRef, deals: Sequence[Deal]
-) -> tuple[Code, list[Match]]:
+    ref: CheckpointRef, count: int, precision: EvalPrecision = "float32"
+) -> list[Match]:
     candidate = checkpoint_player(ref)
     heuristic = Code(
         name="heuristic",
         source=heuristic_source_paths(),
         config={**HEURISTIC, "version": HEURISTIC_VERSION},
     )
-    return heuristic, [
-        Match(players=(candidate, heuristic), config=deal.model_dump())
-        for deal in deals
+    # Etude pickles each Match for transport and specializes its type in the worker.
+    return [
+        Match(players=(candidate, heuristic), config=held_out_deal(i, precision))
+        for i in range(count)
     ]
 
 
-def trophy_deals(
-    ref: CheckpointRef, count: int, precision: EvalPrecision
-) -> tuple[Code, dict[str, PairingSpec], list[Match]]:
-    """Build local match specs while keeping match keys stable across precisions."""
-    digest = verified_corpus_sha256(count)
+def local_pairings(
+    matches: Sequence[Match], precision: EvalPrecision
+) -> dict[str, PairingSpec]:
+    """Prepare the deck pairings before timing gameplay."""
+    digest = verified_corpus_sha256(len(matches))
     pools = playable("held_out")
-    deals = [held_out_deal(i) for i in range(count)]
-    heuristic, matches = trophy_matches(ref, deals)
-    specs = {
+    return {
         match.key: held_out_pairing(
-            deal.model_copy(update={"precision": precision}), pools, digest, arena=ARENA
+            Deal.model_validate(match.config).model_copy(
+                update={"precision": precision}
+            ),
+            pools,
+            digest,
+            arena=ARENA,
         )
-        for match, deal in zip(matches, deals, strict=True)
+        for match in matches
     }
-    return heuristic, specs, matches
 
 
 def completed_games(match: Match, result: Result) -> int:
@@ -203,58 +207,110 @@ async def play_sweep(
         play_pairings(
             matches,
             tla_trophies.pairing_spec,
-            slots=int(os.environ.get(SLOTS_ENV, str(VECTOR_SLOTS))),
-            replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, str(REPLAY_WORKERS))),
+            slots=int(os.environ.get(SLOTS_ENV, VECTOR_SLOTS)),
+            replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, REPLAY_WORKERS)),
         )
     ) as stream:
         async for outcome in stream:
             yield outcome
 
 
-def run_managed(
-    matches: Sequence[Match],
-    out: Path,
-    *,
-    device: EvalTarget,
-    precision: EvalPrecision,
-    slots: int,
-    replay_workers: int,
-    max_batch: int | None,
-) -> tuple[Path, float]:
-    agents = agents_for(precision, max_batch=max_batch)
-    if device == "cpu":
-        agents = agents.model_copy(update={"devices": ("cpu",)})
-    callback = tla_trophies.play_many
-    overrides: dict[str, str] = {}
-    if slots != VECTOR_SLOTS or replay_workers != REPLAY_WORKERS:
-        # Etude imports the callback by name in each spawned game process.
-        from experiments.eval_throughput import play_sweep
+@contextmanager
+def managed_callback(slots: int, replay_workers: int) -> Iterator[PlayMany]:
+    if (slots, replay_workers) == (VECTOR_SLOTS, REPLAY_WORKERS):
+        yield tla_trophies.play_many
+        return
 
-        overrides = {SLOTS_ENV: str(slots), REPLAY_WORKERS_ENV: str(replay_workers)}
-        callback = play_sweep
-    environment = Environment(
-        name="tla-trophies",
-        files=tla_trophies.ENVIRONMENT_FILES,
-        config={"pools": verified_corpus_sha256(len(matches)), "precision": precision},
-    )
+    # Spawned workers import the callback by name, including when this CLI is __main__.
+    from experiments.eval_throughput import play_sweep
+
+    overrides = {SLOTS_ENV: str(slots), REPLAY_WORKERS_ENV: str(replay_workers)}
     previous = {key: os.environ.get(key) for key in overrides}
-    started = time.perf_counter()
     try:
         os.environ.update(overrides)
-        with evaluating(
-            environment, experiment=ARENA, matches=matches, directory=out / "etude"
-        ) as active:
-            result = active.play_many(callback, agents=agents)
-            artifacts = active.files.root / "artifacts" / "agents"
+        yield play_sweep
     finally:
         for key, value in previous.items():
             if value is None:
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+def run_managed(
+    matches: Sequence[Match],
+    out: Path,
+    *,
+    agents: Agents,
+    precision: EvalPrecision,
+    slots: int,
+    replay_workers: int,
+) -> tuple[float, Path]:
+    environment = Environment(
+        name="tla-trophies",
+        files=tla_trophies.ENVIRONMENT_FILES,
+        config={"pools": verified_corpus_sha256(len(matches)), "precision": precision},
+    )
+    started = time.perf_counter()
+    with (
+        managed_callback(slots, replay_workers) as callback,
+        evaluating(
+            environment, experiment=ARENA, matches=matches, directory=out / "etude"
+        ) as active,
+    ):
+        result = active.play_many(callback, agents=agents)
+        artifacts = active.files.root / "artifacts" / "agents"
     if result.played != len(matches):
         raise RuntimeError(f"Etude played {result.played} of {len(matches)} deals")
-    return artifacts, time.perf_counter() - started
+    return time.perf_counter() - started, artifacts
+
+
+def run_local(
+    matches: Sequence[Match],
+    out: Path,
+    *,
+    ref: CheckpointRef,
+    precision: EvalPrecision,
+    runner: str,
+    slots: int,
+    replay_workers: int,
+) -> tuple[float, list[ForwardCall]]:
+    specs = local_pairings(matches, precision)
+    calls: list[ForwardCall] = []
+    forward = timed_forward(load_with_precision(ref, precision), calls)
+    opponent = build(matches[0].players[1], {})
+    started = time.perf_counter()
+    if runner == "scalar":
+        games = 0
+        for match in matches:
+            spec = specs[match.key]
+            result = play_pairing(
+                match,
+                (forward, opponent),
+                matchup=spec.matchup,
+                deal=spec.deal,
+                matchup_mode=spec.matchup_mode,
+                game_seconds=spec.game_seconds,
+                arena=spec.arena,
+                precision=spec.precision,
+            )
+            games += completed_games(match, result)
+    else:
+        vector_agents = (local_forward(forward), opponent)
+        source = LocalMatches([(match, vector_agents) for match in matches])
+        results = play_pairings(
+            source,
+            lambda match: specs[match.key],
+            slots=slots,
+            output_dir=out,
+            replay_workers=replay_workers,
+        )
+        games = asyncio.run(count_vector_games(results))
+    seconds = time.perf_counter() - started
+    if games != 4 * len(matches):
+        raise RuntimeError(f"completed {games} games across {len(matches)} deals")
+
+    return seconds, calls
 
 
 def batching_summary(rows: Sequence[int]) -> dict[str, object]:
@@ -274,6 +330,33 @@ def batching_summary(rows: Sequence[int]) -> dict[str, object]:
         "p50_rows": sizes[ceil(0.5 * (calls - 1))] if calls else None,
         "p90_rows": sizes[ceil(0.9 * (calls - 1))] if calls else None,
     }
+
+
+def stage_metrics(seconds: float, remainder: str, **stages: float) -> dict[str, object]:
+    """Account for wall time left outside the timed, non-overlapping stages."""
+    stages[remainder] = seconds - sum(stages.values())
+    return {
+        "stage_seconds": stages,
+        "largest_stage": max(stages, key=stages.__getitem__),
+    }
+
+
+def local_metrics(
+    out: Path,
+    calls: Sequence[ForwardCall],
+    *,
+    seconds: float,
+    serial_replay_seconds: float | None,
+) -> dict[str, object]:
+    with (out / "forwards.jsonl").open("w") as receipt:
+        for call in calls:
+            receipt.write(json.dumps(asdict(call)) + "\n")
+    stages = {"forward": sum(call.seconds for call in calls)}
+    if serial_replay_seconds is not None:
+        stages["replay"] = serial_replay_seconds
+    return batching_summary([call.rows for call in calls]) | stage_metrics(
+        seconds, "other_arena", **stages
+    )
 
 
 def managed_metrics(
@@ -308,25 +391,24 @@ def managed_metrics(
     batches = TypeAdapter(list[Batch]).validate_json(path.read_bytes())
     forward = sum(b.forward_seconds for b in batches)
     queue = sum(b.queue_wait_seconds for b in batches)
-    stages = {
-        "forward": forward,
-        "queue_wait": queue,
-        "agent_load": sum(b.load_seconds for b in batches),
-        "agent_transport": sum(
-            b.receive_seconds + b.encode_seconds + b.send_seconds for b in batches
-        ),
-    }
-    stages["outside_agent_loop"] = seconds - sum(stages.values())
     return (
         result
         | batching_summary([b.rows for b in batches if b.forward_calls])
+        | stage_metrics(
+            seconds,
+            "outside_agent_loop",
+            forward=forward,
+            queue_wait=queue,
+            agent_load=sum(b.load_seconds for b in batches),
+            agent_transport=sum(
+                b.receive_seconds + b.encode_seconds + b.send_seconds for b in batches
+            ),
+        )
         | {
             "forward_seconds": forward,
             "queue_wait_seconds": queue,
             "forward_share": forward / seconds,
             "queue_wait_share": queue / seconds,
-            "stage_seconds": stages,
-            "largest_stage": max(stages, key=stages.__getitem__),
         }
     )
 
@@ -350,8 +432,7 @@ def replay_metrics(out: Path, matches: Sequence[Match]) -> ReplayMetrics:
             (folder / "replay.json").read_bytes()
         )
         if (
-            len(legs) != 4
-            or {leg.leg for leg in legs} != {0, 1, 2, 3}
+            sorted(leg.leg for leg in legs) != [0, 1, 2, 3]
             or any(not leg.valid for leg in legs)
             or not replay.passed
             or replay.games != len(legs)
@@ -376,7 +457,9 @@ def main() -> None:
     parser.add_argument(
         "--slots", type=int, default=VECTOR_SLOTS, help="slots per vector"
     )
-    parser.add_argument("--max-batch", type=int, help="managed forward row ceiling")
+    parser.add_argument(
+        "--max-batch", type=int, help="row limit for merging worker requests"
+    )
     parser.add_argument("--replay-workers", type=int, default=REPLAY_WORKERS)
     parser.add_argument("--deals", type=int, help="disjoint held-out pool pairs")
     policy = parser.add_mutually_exclusive_group()
@@ -435,30 +518,30 @@ def main() -> None:
     parameters = sum(int(value.size) for value in checkpoint.parameters.values())
     del checkpoint
 
-    metrics: dict[str, object]
+    # Local arms compare precisions under the same scheduled match keys.
+    matches = trophy_matches(
+        ref, deals, precision if args.runner == "managed" else "float32"
+    )
+    load_before = os.getloadavg()
     if args.runner == "managed":
-        _, matches = trophy_matches(
-            ref, [held_out_deal(i, precision) for i in range(deals)]
-        )
-        load_before = os.getloadavg()
-        artifacts, seconds = run_managed(
+        agents = agents_for(precision, max_batch=args.max_batch)
+        if args.device == "cpu":
+            agents = agents.model_copy(update={"devices": ("cpu",)})
+        seconds, artifacts = run_managed(
             matches,
             out,
-            device=args.device,
+            agents=agents,
             precision=precision,
             slots=args.slots,
             replay_workers=args.replay_workers,
-            max_batch=args.max_batch,
         )
+        load_after = os.getloadavg()
+        replay = replay_metrics(out, matches)
         metrics = managed_metrics(artifacts, deals=deals, seconds=seconds)
         metrics["etude_artifacts"] = str(artifacts.relative_to(out))
-        metrics["max_batch"] = agents_for(precision, max_batch=args.max_batch).max_batch
+        metrics["max_batch"] = agents.max_batch
     else:
-        heuristic, specs, matches = trophy_deals(ref, deals, precision)
-        load_before = os.getloadavg()
         seconds, calls = run_local(
-            heuristic,
-            specs,
             matches,
             out,
             ref=ref,
@@ -467,20 +550,14 @@ def main() -> None:
             slots=args.slots,
             replay_workers=args.replay_workers,
         )
-        metrics = batching_summary([call.rows for call in calls])
-    load_after = os.getloadavg()
-    replay = replay_metrics(out, matches)
-    if args.runner != "managed":
-        stages = {"forward": sum(call.seconds for call in calls)}
-        if args.runner == "scalar":
-            stages["replay"] = replay.seconds
-        stages["other_arena"] = seconds - sum(stages.values())
-        metrics.update(
-            stage_seconds=stages, largest_stage=max(stages, key=stages.__getitem__)
+        load_after = os.getloadavg()
+        replay = replay_metrics(out, matches)
+        metrics = local_metrics(
+            out,
+            calls,
+            seconds=seconds,
+            serial_replay_seconds=replay.seconds if args.runner == "scalar" else None,
         )
-        with (out / "forwards.jsonl").open("w") as receipt:
-            for call in calls:
-                receipt.write(json.dumps(asdict(call)) + "\n")
     summary = {
         "platform": platform.platform(),
         "torch": torch.__version__,
@@ -513,55 +590,6 @@ def main() -> None:
         summary["cuda"] = torch.version.cuda
     atomic_json(out / "summary.json", summary)
     print(json.dumps(summary, indent=2))
-
-
-def run_local(
-    heuristic: Code,
-    specs: dict[str, PairingSpec],
-    matches: Sequence[Match],
-    out: Path,
-    *,
-    ref: CheckpointRef,
-    precision: EvalPrecision,
-    runner: str,
-    slots: int,
-    replay_workers: int,
-) -> tuple[float, list[ForwardCall]]:
-    calls: list[ForwardCall] = []
-    forward = timed_forward(load_with_precision(ref, precision), calls)
-    agents = (forward, build(heuristic, {}))
-    started = time.perf_counter()
-    if runner == "scalar":
-        games = 0
-        for match in matches:
-            spec = specs[match.key]
-            result = play_pairing(
-                match,
-                agents,
-                matchup=spec.matchup,
-                deal=spec.deal,
-                matchup_mode=spec.matchup_mode,
-                game_seconds=spec.game_seconds,
-                arena=spec.arena,
-                precision=spec.precision,
-            )
-            games += completed_games(match, result)
-    else:
-        vector_agents = (local_forward(forward), agents[1])
-        source = LocalMatches([(match, vector_agents) for match in matches])
-        results = play_pairings(
-            source,
-            lambda match: specs[match.key],
-            slots=slots,
-            output_dir=out,
-            replay_workers=replay_workers,
-        )
-        games = asyncio.run(count_vector_games(results))
-    seconds = time.perf_counter() - started
-    if games != 4 * len(matches):
-        raise RuntimeError(f"completed {games} games across {len(matches)} deals")
-
-    return seconds, calls
 
 
 if __name__ == "__main__":

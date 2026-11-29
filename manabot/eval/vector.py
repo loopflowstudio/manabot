@@ -567,8 +567,6 @@ async def play_pairings(
     )
     loop = asyncio.get_running_loop()
     replays: dict[asyncio.Future[Result], tuple[Match, int]] = {}
-    replay_games = 0
-    target_matches = matches.target_matches
     current_space: ObservationSpace | None = None
     grants_paused = False
     legs_per_match_hint = 4
@@ -643,7 +641,6 @@ async def play_pairings(
         *,
         end: GameEnd | None = None,
     ) -> None:
-        nonlocal replay_games
         assert vector is not None
         slot = slot_state.slot
         record = vector.take_slot_record(slot, end=end)
@@ -658,7 +655,6 @@ async def play_pairings(
             del held[active_match]
             future = loop.run_in_executor(replay_pool, finalize_match, active_match)
             replays[future] = (active_match.match, games)
-            replay_games += games
 
     def complete_failed_leg(slot_state: SlotState, info: dict[str, Any]) -> None:
         game = slot_state.leg.game
@@ -726,9 +722,13 @@ async def play_pairings(
             )
         return True
 
+    def replay_at_capacity() -> bool:
+        # A replay future holds all the games of its deal until its outcome is yielded.
+        return sum(games for _, games in replays.values()) >= len(slot_states)
+
     async def backfill_free_slots() -> None:
         assert vector is not None and current_space is not None
-        while replay_games < len(slot_states) and (
+        while not replay_at_capacity() and (
             free := [i for i, state in enumerate(slot_states) if state is None]
         ):
             seated = seat_legs(free, await take_legs(len(free), current_space))
@@ -755,8 +755,7 @@ async def play_pairings(
                 yield ready_errors.popleft()
                 grants_paused = False
             for future in [future for future in replays if future.done()]:
-                match, games = replays.pop(future)
-                replay_games -= games
+                match, _ = replays.pop(future)
                 try:
                     result = future.result()
                 except Exception as exc:
@@ -775,14 +774,11 @@ async def play_pairings(
                     await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
                     continue
 
-                first_match = legs[0].active_match
-                current_space = first_match.space
+                current_space = legs[0].active_match.space
                 capacity = slots
-                if target_matches is not None:
-                    capacity = min(
-                        slots,
-                        max(len(legs), target_matches * len(first_match.plan.work)),
-                    )
+                if (target := matches.target_matches) is not None:
+                    share = target * len(legs[0].active_match.plan.work)
+                    capacity = min(slots, max(len(legs), share))
                 vector, state_buffers = open_vector(capacity, current_space)
                 slot_states = [None] * capacity
                 seated = seat_legs(range(capacity), legs)
@@ -839,7 +835,7 @@ async def play_pairings(
                 continue
 
             if not any(slot_states):
-                if replay_games >= len(slot_states):
+                if replay_at_capacity():
                     await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
                     continue
                 vector.close()

@@ -307,7 +307,7 @@ _AGENTS_BY_PRECISION: dict[EvalPrecision, Agents] = {
 def agents_for(
     precision: EvalPrecision = "float32", *, max_batch: int | None = None
 ) -> Agents:
-    """Select a loader and optionally set the streaming forward row ceiling."""
+    """Select a loader and optionally set Etude's request merge limit."""
     if precision not in _AGENTS_BY_PRECISION:
         allowed = ", ".join(_AGENTS_BY_PRECISION)
         raise ValueError(
@@ -316,7 +316,9 @@ def agents_for(
     agents = _AGENTS_BY_PRECISION[precision]
     if max_batch is None:
         return agents
-    return Agents(load=agents.load, build=agents.build, max_batch=max_batch)
+    return Agents.model_validate(
+        agents.model_dump(exclude_unset=True) | {"max_batch": max_batch}
+    )
 
 
 def game_players(players: Sequence[Player], agents: Sequence[object]) -> list[Seat]:
