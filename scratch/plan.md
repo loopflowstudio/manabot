@@ -249,6 +249,12 @@ Details pinned down while writing the examples:
 
 5. **Third-review fixes** — `7a8be67bb`. Both beliefs share residual validation and score a fully known main deck at 0.0. Proposals honor public section sizes and sighting bearer order is canonical. The three focused files and package boundaries yielded 89 passes and one MLX-dependent skip. The public API snapshot matched.
 
+**Status (decision pass 3):** no implementation work remains. The third
+concept review (on `89e752528`) is fully answered by pass 5; the only open
+finding is the Rust `Env.hidden_slot_classes` follow-up under Deferred
+findings. Next: ship-review, which should surface the hard-to-undo
+ordered-draw density choice in `scratch/questions.md`.
+
 Use `uv run --no-sync` with this checkout's debug engine and locked environment.
 
 ### Baselines run for the PR description
