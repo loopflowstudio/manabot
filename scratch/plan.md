@@ -7,9 +7,13 @@ the main deck can stop. Both formats (`Limited` and `Constructed`) share native
 checks over the CardDefId axis. `Limited(cards=None)` handles both known-pool
 Limited (`pools=` / `pool=`) and set-level Limited (`Limited(cards)` without a
 pool, treating every legal card as unlimited). `Constructed` reads a legal card
-list, copy limit, copy-limit exemptions, and optional sideboard cap. Both
-formats expose `of_sets` for supported cards printed in those sets, including
-reprints. The named-deck API validates the main deck and sideboard together.
+list, copy limit, copy-limit exemptions, and optional sideboard cap, and exposes
+`Constructed.of_sets(sets)` for supported cards printed in those Scryfall sets
+(including reprints). `Limited` exposes `Limited.of_boosters(sets)` for
+booster-openable cards in those Limited environments (including bonus sheets
+such as the 61 TLE Source Material cards in TLA Play Boosters, and excluding
+non-booster printings). The named-deck API validates the main deck and sideboard
+together.
 
 [The deck-building guide](../docs/deck-building.md#constructed-and-set-level-limited)
 has the runnable examples and the array mask. The review order is in
@@ -46,6 +50,20 @@ records share one validator per format. Both formats add basics by default,
 and Constructed can forbid them. `fmt.basics` describes the world's basics.
 The sideboard cap can be zero or None, with the setup resource limit
 applying in both cases.
+
+## Next pass (booster-pool modeling, Option 1)
+
+1. **Separate booster pools from Scryfall set printings in `managym-cards`:**
+   - Keep `cards_printed_in(set)` / `managym.set_cards(sets)` / `Constructed.of_sets(sets)` as pure Scryfall set-code membership (`tla` = 286 eligible cards; `tle` = all defined `tle` cards).
+   - Add a booster-pool table in `managym-cards` (e.g. `boosters.tsv` / `cards_in_booster(set)`, refreshed by `scripts/cards/refresh_printings.py` from Scryfall `booster: true` printings plus explicit bonus-sheet pairings such as `tla` ← the 61 TLE Source Material bonus-sheet cards in `managym/cards/tests/fixtures/tle-bonus-sheet.jsonl`, and excluding non-booster printings like `fdn` Starter Collection / Beginner Box and non-booster `tle` products).
+   - Keep offline validation in `managym/cards/tests/cards/scryfall.rs` covering the booster table too; verify `cards_in_booster("tla")` produces the exact 347 Play-Booster-legal TLA Limited cards (286 main + 61 TLE bonus sheet) and does not alter `world_identity()` or pinned pilots.
+2. **Replace `Limited.of_sets` with `Limited.of_boosters(sets)`:**
+   - Expose `Limited.of_boosters(sets: Sequence[str]) -> Limited` backed by `cards_in_booster` (rejecting bare `str`, empty `sets`, and unknown booster set codes just like `Constructed.of_sets`).
+   - Drop `Limited.of_sets` so Constructed uses `of_sets` (Scryfall sets) and Limited uses `of_boosters` (Play/Draft Booster pools).
+   - Optionally expose `managym.booster_cards(sets)` only if needed for inspection/consistency, or keep the helper internal if not needed.
+3. **Update stubs, docs, tests, and public API snapshot:**
+   - Update `managym/format.pyi`, `docs/deck-building.md`, `managym/README.md`, `.lf/qa/deck-formats.md`, and Rust + Python tests (verifying `Limited.of_boosters(["tla"])` includes all 61 `tle-bonus-sheet.jsonl` cards, has 347 eligible cards, excludes non-booster `tle` cards, and `Constructed.of_sets(["tla"])` stays at 286 without `tle`).
+   - Restore `tests/public_api.json` from `origin/main` before running `uv run python scripts/public_api.py record` so replacing the unreleased branch method `Limited.of_sets` with `Limited.of_boosters` records cleanly against `origin/main`, and verify `public_api.py check` passes.
 
 ## Choices for ship-review (headless, reversible)
 

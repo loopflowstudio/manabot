@@ -27,5 +27,20 @@
 
 - **Explicit basics with `include_basics=False`:** Raise `ValueError` when a basic land is passed in `cards` with `include_basics=False` (making `include_basics=False` unambiguous: no basic lands in the format).
 - **Clipped offers everywhere:** Clip pool-based `Limited.available(..., pools=pools)` non-basic offers to `slots_left` too (`min(limit - count, slots_left)` across both `Limited` and `Constructed`, removing the `Pool` vs. `Fixed` ceiling split and `int32` offer overflow path).
-- **Action:** Paused `9719d961-23f7-4a64-b770-9b9ce81b7c34`, updated `scratch/plan.md`, and restarted `build` (`lf task unpause MTG-515 --run`).
+## Follow-up on TLA booster pool / TLE bonus sheet (2026-11-29)
+
+> Astra finished scratch/slice2-astra.md (and caught a real corpus bug right away: Limited.of_sets(["tla"]) misses 61 TLE bonus-sheet cards in tla_trophies — adding tle-bonus-sheet.jsonl gives 347 eligible cards and 0 issues across all 8,732 decks, whose mains span 40–60 and sideboards 0–20).
+>
+> we should fix that here too
+> giev me some optiosn for how to model that
+>
+> 1a works
+
+## Updated decision (Option 1)
+
+- Keep `managym.set_cards(sets)` and `Constructed.of_sets(sets)` as pure Scryfall set-code membership (`tla` = 286 cards).
+- Add a booster-pool table in `managym-cards` (derived from Scryfall `booster: true` + bonus-sheet pairings such as `tla` ← the 61 TLE Source Material bonus-sheet cards) and expose `Limited.of_boosters(sets)`.
+- Drop `Limited.of_sets` so Constructed uses `of_sets` and Limited uses `of_boosters` (preventing set-code vs. Play-Booster confusion by construction).
+- Action: Paused `99b79ea0-b115-4dab-ac60-6b964b26b563`, updated `scratch/plan.md`, and restarted `build` (`lf task unpause MTG-515` + `lf task run MTG-515 --from build`).
+
 
