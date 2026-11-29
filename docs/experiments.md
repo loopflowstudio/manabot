@@ -56,8 +56,10 @@ it as one run. Declare an async `play(match, agents)` for one match at a time,
 with agent objects in seat order, or an async generator `play_many(matches)`
 that draws matches and yields their results as slots finish. Etude sizes
 the game processes from the machine's resources. The TLA trophy vector
-runner manages 64 game slots per process.
-`manabot.eval.agents.AGENTS` loads checkpoints in float32. Etude owns model
+runner sizes each process's native vector up to its slot ceiling and Etude's
+per-worker match share. Use `agents_for("bf16")` from `manabot.eval.agents` to
+select bfloat16 with the default 32-row merge limit. Vector batching sweeps
+can override it with `max_batch=`. Etude owns model
 loading, batching and residency. The [loader](evaluation.md#etude-agents)
 forwards Prepared rows to masked logits. Each game-side agent owns host
 preparation and seeded sampling. New evaluation

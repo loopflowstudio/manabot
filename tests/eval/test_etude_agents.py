@@ -43,9 +43,11 @@ from manabot.policy.decision_memory import MemoryFold
 from manabot.policy.prepare import Prepared, prepare
 from manabot.sim.agent import GamePlayer
 from manabot.sim.card_evidence import EvidenceRef
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
+    EvalPrecision,
     PlayerRegistration,
     etude_compute_class,
 )
@@ -156,7 +158,7 @@ def test_loader_batches_prepared_rows_without_sampling(
 
         def choose(match: EtudeMatch, agents: Sequence[GamePlayer]) -> tuple[int, int]:
             a, b = agents
-            return a.choose(env, obs, 123), b.choose(env, obs, 123)
+            return a.open_game(123)(env, obs, 123), b.open_game(123)(env, obs, 123)
 
         managed = asyncio.run(
             play_scalar(choose, managed_match, [seated, local_forward(forward)])
@@ -323,6 +325,9 @@ def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> No
         select_device()
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "tpu")
+    assert select_device("cpu") == "cpu"
+    with pytest.raises(ValueError, match=r"--device.*CUDA is unavailable"):
+        select_device("cuda")
     with pytest.raises(ValueError, match=r"cuda, mlx, mps, cpu"):
         select_device()
 
@@ -357,6 +362,69 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
     assert select_device() == "mps"
 
 
+@pytest.mark.parametrize(
+    ("device", "width", "heads", "attention", "expected"),
+    [
+        ("cuda", 152, 19, True, "float32"),
+        ("cuda", 160, 8, True, "float32"),
+        ("cuda", 160, 4, True, "bf16"),
+        ("cuda", 288, 8, True, "float32"),
+        ("cuda", 384, 8, True, "bf16"),
+        ("cuda", 384, 8, False, "float32"),
+        ("mlx", 152, 19, True, "float32"),
+        ("mlx", 160, 8, True, "bf16"),
+        ("mlx", 384, 8, True, "bf16"),
+        ("mps", 384, 8, True, "float32"),
+        ("cpu", 384, 8, True, "float32"),
+    ],
+)
+def test_recommended_evaluation_precision(
+    device: agent_loader.EvalTarget,
+    width: int,
+    heads: int,
+    attention: bool,
+    expected: EvalPrecision,
+) -> None:
+    model = ModelConfig(
+        hidden_dim=width, num_attention_heads=heads, attention_on=attention
+    )
+    assert agent_loader.recommended_eval_precision(device, model) == expected
+
+
+@pytest.mark.parametrize("device", ["cuda", "mlx"])
+def test_auto_evaluation_precision_requires_bf16_support(
+    monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
+) -> None:
+    model = ModelConfig(hidden_dim=384, num_attention_heads=8)
+    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: False)
+    assert agent_loader.resolve_eval_precision(device, model) == "float32"
+    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: True)
+    assert agent_loader.resolve_eval_precision(device, model) == "bf16"
+
+
+def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unsupported eval precision 'fp16'"):
+        agent_loader.mlx_logits(tmp_path / "missing.safetensors", "fp16")  # type: ignore[arg-type]
+
+
+def test_mps_bf16_checks_availability_before_macos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def check_macos(major: int, minor: int) -> bool:
+        assert torch.backends.mps.is_available()
+        assert (major, minor) == (14, 0)
+        return False
+
+    monkeypatch.setattr(torch.backends.mps, "is_macos_or_newer", check_macos)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    with pytest.raises(ValueError, match="requires an available MPS device"):
+        agent_loader.validate_eval_precision("mps", "bf16")
+
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    with pytest.raises(ValueError, match="requires macOS 14.0 or newer"):
+        agent_loader.validate_eval_precision("mps", "bf16")
+
+
 def test_declared_precision_compute_classes_and_loader_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -369,6 +437,12 @@ def test_declared_precision_compute_classes_and_loader_guards(
     assert agents_for("float32") == AGENTS
     assert agents_for("tf32") == AGENTS_TF32
     assert agents_for("bf16") == AGENTS_BF16
+    streaming = agents_for("bf16", max_batch=128)
+    assert streaming.max_batch == 128
+    assert streaming.load is AGENTS_BF16.load and streaming.build is AGENTS_BF16.build
+    assert AGENTS_BF16.max_batch == 32
+    with pytest.raises(ValueError, match="max_batch"):
+        agents_for("bf16", max_batch=0)
     assert (AGENTS.load, AGENTS_TF32.load, AGENTS_BF16.load) == (
         load,
         load_tf32,
@@ -408,8 +482,12 @@ def test_declared_precision_compute_classes_and_loader_guards(
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
         load_tf32(ref)
-    with pytest.raises(ValueError, match="precision bf16 requires CUDA or MPS"):
+    with pytest.raises(ValueError, match="precision bf16 requires CUDA, MLX, or MPS"):
         load_bf16(ref)
+
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "tpu")
+    forward = agent_loader.load_with_precision(ref, "float32", device="cpu")
+    assert forward([]) == []
 
 
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
@@ -670,7 +748,9 @@ def test_checkpoint_priority_taps_follow_seats_through_replay(
     registrations["heuristic"] = register_anchor(
         registrations["tap-on"], "heuristic", player_id="heuristic"
     )
-    agents["heuristic"] = build(Code(name="heuristic"), {})
+    agents["heuristic"] = build(
+        Code(name="heuristic", config={"version": HEURISTIC_VERSION}), {}
+    )
     for opponent in ("tap-off", "heuristic"):
         rows, trace, receipt = play_cell(
             key=key,

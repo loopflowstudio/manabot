@@ -52,9 +52,10 @@ def precision_dtype(precision: Precision) -> mx.Dtype:
 
 
 def default_precision(hidden_dim: int) -> Precision:
-    """The compute precision a policy of this width runs in when none is given:
-    bfloat16 from `BF16_MIN_HIDDEN_DIM` and float32 below it. An explicit
-    precision always wins."""
+    """Default for unconfigured policies, bfloat16 from `BF16_MIN_HIDDEN_DIM`.
+
+    The evaluation CLI selects its precision through `manabot.eval.agent_loader`.
+    """
     return "bfloat16" if hidden_dim >= BF16_MIN_HIDDEN_DIM else "float32"
 
 

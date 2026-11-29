@@ -2128,6 +2128,10 @@
             "kind": "method",
             "signature": "(self, viewer, revision, fingerprint, plan_json)"
           },
+          "committed_choices": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "compare_profile": {
             "kind": "method",
             "signature": "(self, baseline)"
@@ -2179,6 +2183,10 @@
             "signature": "(self, edits)"
           },
           "enable_card_capture": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "enable_choice_capture": {
             "kind": "method",
             "signature": "(self)"
           },
@@ -2596,9 +2604,17 @@
       "GameStateEdit": {
         "kind": "class",
         "members": {
+          "create_token": {
+            "kind": "staticmethod",
+            "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
           "move_permanent": {
             "kind": "staticmethod",
             "signature": "(permanent, to=...)"
+          },
+          "move_to_battlefield": {
+            "kind": "staticmethod",
+            "signature": "(player, name, zone=..., *, controller=..., ready=..., tapped=..., attached_to=...)"
           },
           "set_counters": {
             "kind": "staticmethod",
@@ -3702,7 +3718,7 @@
           },
           "fresh": {
             "kind": "staticmethod",
-            "signature": "(slot, player_configs=..., *, seed=...)"
+            "signature": "(slot, player_configs=..., *, seed=..., player_policies=...)"
           },
           "slot": {
             "kind": "property"
@@ -3994,6 +4010,51 @@
           }
         }
       },
+      "TokenDefinition": {
+        "kind": "typed_dict",
+        "members": {
+          "colors": {
+            "kind": "field",
+            "required": true
+          },
+          "key": {
+            "kind": "field",
+            "required": true
+          },
+          "keywords": {
+            "kind": "field",
+            "required": true
+          },
+          "name": {
+            "kind": "field",
+            "required": true
+          },
+          "power": {
+            "kind": "field",
+            "required": true
+          },
+          "subtypes": {
+            "kind": "field",
+            "required": true
+          },
+          "supertypes": {
+            "kind": "field",
+            "required": true
+          },
+          "text_box": {
+            "kind": "field",
+            "required": true
+          },
+          "toughness": {
+            "kind": "field",
+            "required": true
+          },
+          "types": {
+            "kind": "field",
+            "required": true
+          }
+        }
+      },
       "Turn": {
         "kind": "class",
         "members": {
@@ -4056,6 +4117,10 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "current_player_policies": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "decision_memory_counts": {
             "kind": "method",
             "signature": "(self)"
@@ -4090,7 +4155,7 @@
           },
           "load_slots_into_buffers": {
             "kind": "method",
-            "signature": "(self, requests)"
+            "signature": "(self, requests, *, isolated=...)"
           },
           "next_fresh_seeds": {
             "kind": "method",
@@ -4118,7 +4183,7 @@
           },
           "reset_each_into_buffers": {
             "kind": "method",
-            "signature": "(self, player_configs, *, seeds=...)"
+            "signature": "(self, player_configs, *, seeds=..., player_policies=..., isolated=...)"
           },
           "reset_seeds_into_buffers": {
             "kind": "method",
@@ -4364,6 +4429,10 @@
       "set_cards": {
         "kind": "function",
         "signature": "(sets)"
+      },
+      "token_definitions": {
+        "kind": "function",
+        "signature": "()"
       },
       "unrepresentable_state": {
         "kind": "function",

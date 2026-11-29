@@ -1,10 +1,229 @@
 # Paired evaluation throughput
 
-Exploratory calibration for MTG-497. The comparison measures completed,
-replay-verified games per hour through the full paired arena. The first
-measurements ran at `08a854747f` on 2026-11-27 on an Apple M4 Max
+The comparison measures completed, replay-verified games per hour through the
+full paired arena. The first exploratory calibration (MTG-497) ran at
+`08a854747f` on 2026-11-27 on an Apple M4 Max
 (16 CPU cores, 40-core GPU, 128 GiB unified memory, macOS 26.7.4, PyTorch
 2.15.0).
+
+## Native heuristic and background replay (MTG-506)
+
+At `ad8b9dbaab`, the vector runner settled the built-in heuristic's turns
+inside the engine, retained compact decision annotations, and checked each
+finished deal on one of two replay threads. Each vector round batched the
+checkpoint decisions from all live slots. Slots drain after the final deal
+is seated, so the mean includes the smaller batches near the end.
+
+The panel used the same checkpoint bytes and 32 held-out trophy deals as
+MTG-497. The `native-v3` heuristic keeps its turn state for each game and its
+registration yields a new player-seed cohort. Replay and action parity compare
+arms within this panel. The historical rates below show the overall throughput
+change across revisions and cohorts.
+
+The Apple and L4 arms used one release build per host and one Torch CPU
+thread. The native extensions were `6a2d43d4d292…` on macOS and
+`558bb3a393d9…` on Linux. Each table row reports one run. For vector arms,
+other arena time is wall time minus synchronized forwards and includes any
+wait for replay at the end.
+The sum of replay-worker durations can overlap both gameplay and another
+worker. Scalar replay runs inline and has its own wall-time column.
+
+### M4 Max
+
+| Checkpoint | Arm | Games/hr | Wall (s) | Forward (s) | Other arena (s) | Replay (s) | Mean / max rows | Largest stage |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Trained `w160l8` | CPU scalar | 951 | 484.7 | 363.2 | 96.1 | 25.3 | 1.00 / 1 | Forward |
+| Trained `w160l8` | MPS vector-64 | 11,959 | 38.5 | 32.9 | 5.7 | 5.4 | 36.30 / 64 | Forward |
+| Trained `w160l8` | MLX vector-64 | 10,328 | 44.6 | 32.7 | 11.9 | 12.7 | 36.30 / 64 | Forward |
+| Seeded `w384l8` | CPU scalar | 1,153 | 399.8 | 303.9 | 74.4 | 21.5 | 1.00 / 1 | Forward |
+| Seeded `w384l8` | MPS vector-64 | 11,449 | 40.2 | 36.2 | 4.0 | 3.9 | 30.78 / 64 | Forward |
+| Seeded `w384l8` | MLX vector-64 | 13,429 | 34.3 | 30.3 | 4.0 | 4.1 | 30.78 / 64 | Forward |
+
+The trained MPS arm met the targets of 4,000 games/hour, 32 mean rows, and
+forward as the largest stage. It spent 85% of wall time in forwards and ran
+6.0× as many games/hour as the historical MPS-64 arm. The seeded MPS arm
+ran 6.1× as many.
+
+### RunPod L4
+
+The CUDA arms ran sequentially on one NVIDIA L4 with an AMD EPYC 9254 host,
+driver 595.112.07, and PyTorch 2.15.0+cu132.
+
+| Checkpoint | Arm | Games/hr | Wall (s) | Forward (s) | Other arena (s) | Replay (s) | Mean / max rows | Largest stage |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Trained `w160l8` | CUDA vector-64 float32 | 12,029 | 38.3 | 27.7 | 10.6 | 12.8 | 36.30 / 64 | Forward |
+| Trained `w160l8` | CUDA vector-64 bf16 | 8,413 | 54.8 | 43.6 | 11.2 | 10.8 | 35.89 / 64 | Forward |
+| Seeded `w384l8` | CUDA vector-64 float32 | 11,199 | 41.1 | 33.4 | 7.7 | 7.1 | 30.78 / 64 | Forward |
+| Seeded `w384l8` | CUDA vector-64 bf16 | 20,661 | 22.3 | 13.7 | 8.6 | 9.1 | 30.78 / 64 | Forward |
+
+Float32 delivered 3.3× historical CUDA throughput on both checkpoints. In
+the new panel, bf16 reduced throughput by 30% on the trained model and
+increased it by 85% on the seeded model.
+
+### Replay parity
+
+All 1,280 games passed replay. Against the scalar arms, every float32
+vector arm matched all 128 checkpoint action traces, pre-decision digests,
+final digests and scores for each checkpoint. The seeded bf16 arm also
+matched exactly. The trained bf16 arm matched all 128 scores, 109
+action-index traces and 111 game endings.
+
+The rental `mtg497-l4-5983ff37999e` ran under `--max-usd 5`. Etude recorded
+an estimated USD 0.11 at cleanup, and RunPod confirmed deletion at 02:21 UTC
+on 2026-11-28. The ten summaries, comparisons and replay receipts are under
+`.runs/eval-throughput/mtg506/`.
+
+The panel predates `c2db934c5`, which refreshed scalar cutoff diagnostics
+at close. The measured records retain the settled game outcome, and the
+pipeline fix updates the nested diagnostic context after play.
+
+### Provenance profile
+
+Matched 16-deal MPS profiles at `b69d28df7c` and `ad8b9dbaab` used the same
+release extension. Across 80 calls, cumulative time in
+`runtime_fingerprints` fell from 1.782 s to 0.027 s, and admission fell from
+1.980 s to 0.234 s. The profiles took 24.7 s and 28.6 s overall, including
+18.9 s and 21.8 s in forwards. Both replayed all 64 games and agreed on
+5,964 checkpoint actions, pre-decision digests and game endings.
+
+## MLX attention compilation (MTG-513)
+
+On 2026-11-28, an M4 Max with MLX 0.32.4 replayed 164 prepared forward
+batches per seeded checkpoint (3,706 decisions each, captured from the
+vector-64 runner on 16 held-out deals at `0954092a62`). Both arms used the
+same fixed weights, encoded catalog, and padded batch. After one compiled
+warmup over every batch, two timed repeats alternated eager and compiled
+first. Times include evaluation and host readback. One-minute load averages
+at the end of repeats ranged from 4.5 to 18.9 across the 16-core host.
+
+| Model | Precision | Eager ms/call | Compiled ms/call | Time saved | Max legal logit delta | Greedy choices changed / 3,706 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Seeded `w160l8` | float32 | 57.01 | 57.87 | -1.5% | 6.05e-9 | 0 |
+| Seeded `w160l8` | bf16 | 27.83 | 27.79 | 0.2% | 1.33e-4 | 16 |
+| Seeded `w384l8` | float32 | 155.11 | 150.30 | 3.1% | 8.85e-9 | 0 |
+| Seeded `w384l8` | bf16 | 95.05 | 96.07 | -1.1% | 9.92e-5 | 21 |
+
+Both bf16 results fell below the planned 10% gain. Float32 timing comparisons
+swapped direction between repeats at each width. The full-game panel used
+compiled padded attention for float32 and eager attention for bf16. The
+2026-11-28 concept review removed compiled attention from the evaluation path
+after reproducing stale weights following a parameter update. MTG-516 covers
+whole-forward compilation on bucketed inputs.
+
+## Full-game precision defaults (MTG-513)
+
+The panel ran at `e8abd4db9f` on November 29, 2026 UTC. Each arm played
+32 held-out TLA trophy deals (128 games) with the native-v3 heuristic.
+Vector play used compact records and background replay. The scalar
+references used the same checkpoint files, decks and seeds, with inline replay.
+The trained `w160l8` was raw update 2000
+(`26ff27b76cff…`, 6,492,482 parameters). The seed-1 `w384l8` used the
+current layout (`f60746c1d6b7…`, 33,756,674 parameters).
+
+### M4 Max, vector-64
+
+The 16-core M4 Max ran macOS 26.7.4, PyTorch 2.15.0 and MLX 0.32.4.
+Three interleaved repeats per arm started with freshly loaded policies.
+The one-minute load averages sampled before and after vector runs ranged
+from 4.07 to 33.02. Timing starts after model load and includes initial
+tracing on the compiled float32 MLX path, plus admission, play, replay and
+retention on every arm. Wall and forward seconds are minimum / median /
+maximum. Throughput and mean rows per forward are medians.
+
+| Checkpoint | Device | Precision | Wall (s) | Forward (s) | Games/hr | Rows/forward |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Trained `w160l8` | MLX (compiled) | float32 | 32.1 / 34.0 / 65.5 | 25.1 / 25.2 / 53.5 | 13,550 | 36.30 |
+| | MLX (eager) | bf16 | 22.5 / 23.3 / 24.7 | 15.2 / 15.5 / 16.1 | 19,819 | 35.92 |
+| | MPS | float32 | 38.9 / 40.3 / 42.4 | 32.4 / 33.8 / 34.7 | 11,430 | 36.30 |
+| | MPS | bf16 | 40.5 / 41.2 / 107.6 | 34.0 / 34.4 / 92.0 | 11,184 | 36.04 |
+| Seeded `w384l8` | MLX (compiled) | float32 | 34.5 / 35.5 / 84.1 | 29.5 / 31.0 / 67.2 | 12,985 | 30.76 |
+| | MLX (eager) | bf16 | 24.9 / 25.8 / 29.0 | 20.6 / 20.6 / 21.3 | 17,847 | 30.76 |
+| | MPS | float32 | 41.2 / 42.9 / 45.5 | 37.1 / 38.7 / 40.0 | 10,750 | 30.76 |
+| | MPS | bf16 | 40.3 / 41.6 / 48.5 | 35.2 / 37.4 / 42.8 | 11,076 | 30.76 |
+
+MLX bf16 increased median throughput by 46% on the trained checkpoint and
+37% on the seeded checkpoint. The bf16 wall-time range was below the
+float32 range for both checkpoints. On MPS, bf16 changed median throughput
+by −2% and +3%, with a slower wide run in the first repeat. At these widths,
+the automatic selection uses bf16 on MLX and float32 on MPS.
+
+### RunPod L4, vector-64
+
+The four CUDA arms ran sequentially on an AMD EPYC 9254 host with driver
+595.112.07 and PyTorch 2.15.0+cu132. Each arm ran once.
+
+| Checkpoint | Precision | Wall (s) | Forward (s) | Games/hr | Rows/forward |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Trained `w160l8` | float32 | 38.1 | 27.1 | 12,099 | 36.30 |
+| | bf16 | 55.6 | 44.2 | 8,289 | 35.89 |
+| Seeded `w384l8` | float32 | 41.1 | 33.9 | 11,220 | 30.76 |
+| | bf16 | 22.9 | 14.7 | 20,122 | 30.76 |
+
+Bfloat16 reduced throughput by 31% for 20-wide heads and raised it by 79%
+for 48-wide heads. The recommendation uses float32 for the trained model
+and bf16 for the seeded model, consistent with the measured CUDA attention
+dispatch crossover. [L4 evaluation precision profile](eval_precision_profile.md)
+
+### Vector replay and parity
+
+All 3,840 CLI games passed Command replay, including the two M4 Max scalar
+references. Comparisons pair deal seed and leg, then compare checkpoint
+actions and their pre-decision digests. Scalar records include the
+heuristic's turns, so their comparison uses the entries annotated
+`player_id="candidate"`. Every float32 arm matched its scalar reference on
+all 128 checkpoint action traces, pre-decision digests, game endings and
+scores. Each Apple arm reproduced its comparison counts in all three repeats.
+
+| Checkpoint | bf16 device | Matching action traces | Matching pre-decision digests | Matching endings | Matching scores |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Trained `w160l8` | MLX | 106 | 107 | 108 | 127 |
+| | MPS | 115 | 116 | 117 | 128 |
+| | CUDA | 109 | 110 | 111 | 128 |
+| Seeded `w384l8` | MLX, MPS and CUDA | 128 each | 128 each | 128 each | 128 each |
+
+The trained float32 reference won 113 games. Each MLX bf16 repeat won
+112, losing deal 40926, leg 0, which float32 won. The other trained arms
+each won 113. The seeded checkpoint won 11 games in each arm.
+The CPU reference deals were partitioned across independent scalar
+processes for verification.
+
+### Shared inference through Etude
+
+Etude SDK 0.5.0 ran the real `tla_trophies.play_many` callback with one
+shared inference process. It provisioned 15 game processes on the M4 Max
+and four on the L4, with one inference thread on each host. Each row is
+one 32-deal run in the device's resolved precision. Wall time includes
+Etude startup and result delivery.
+
+| Checkpoint | Device | Precision | Wall (s) | Games/hr | Batches | Rows/batch | Etude run |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| Trained `w160l8` | MLX | bf16 | 31.4 | 14,680 | 846 | 14.49 | `c8fe32de47defb25` |
+| | CUDA | float32 | 40.4 | 11,408 | 911 | 13.69 | `81b1c142dea28168` |
+| Seeded `w384l8` | MLX | bf16 | 32.7 | 14,080 | 440 | 15.16 | `0c708d14e0a2eb14` |
+| | CUDA | bf16 | 24.4 | 18,872 | 478 | 13.96 | `81a3ff61bb8c92a3` |
+
+The callback used explicit matches in the managed `tla-trophies` seed
+cohort. The L4 CPU scalar references used the same pairing spec and ran
+independent groups of deals. For each shared arm the compute class in the
+retained rows matched the declared precision.
+
+All 768 managed and reference games passed replay. Trained CUDA float32
+matched all 128 scalar action traces, pre-decision digests, endings and
+scores. Trained MLX bf16 matched 110 action traces, 111 pre-decision
+digests, 110 endings and 127 scores. The trained scalar reference won 111
+games. MLX bf16 lost deal 40913, leg 3, which the scalar arm won. Both
+seeded bf16 arms matched all 128 scalar traces, digests, endings and scores.
+
+Etude rejected a managed attempt with the unversioned heuristic config
+before play. The full panel declared `native-v3`.
+A separate one-deal run through the versioned `held_out_jobs` declaration
+played and replayed all four games in MLX bf16. Fresh declarations bind the
+heuristic version in their opponent, environment and tournament name.
+
+The rental `mtg497-l4-3aa6ef1da1e9` used `--max-usd 5`. Etude recorded an
+estimated USD 0.39 at cleanup. RunPod confirmed deletion at 02:33 UTC.
+The checkpoint files, timing and load logs, replay receipts, comparison
+results and drivers are under `.runs/eval-throughput/mtg513/`.
 
 ## Workload
 
@@ -234,6 +453,104 @@ replayed in the float32 run and in a bf16 run limited to one game process
 and one held match. The limited worker took the second deal after yielding
 the first. Both bf16 results recorded `etude-policy-bf16-auto-v1`.
 
+## Managed batching (MTG-514)
+
+The managed panel at `711c2189c1` used the locked Etude SDK 0.5.0 and a fresh
+release engine on each host. Every arm used the same seeded `w384l8`
+checkpoint (SHA-256 `0eed3a55b17c6e6bdcb13157452b523728b9071c5d24e6132116519c8a7abef5`)
+and the first 128 held-out TLA trophy deals, four crossed legs per deal.
+Native heuristic stepping, compact traces, and background Command replay
+were enabled throughout.
+
+### RunPod L4
+
+The CUDA arms ran in bf16 on one NVIDIA L4 with driver 595.112.07, Torch
+2.15.0+cu132, and an AMD EPYC 7542 host. The 13.6-CPU container quota yielded
+12 Etude game processes and one shared agent process. In the 64-slot arms
+each worker played 10–11 deals (40–44 legs). The vector could seat all of
+those legs at once, so these arms measured a fill and drain. Only the
+eight-slot arm exercised backfill. One-minute host load shows the whole
+Linux host at the start and end of each arm.
+
+Mean rows weights each forward call equally. Row-weighted mean gives a call
+with `r` rows weight `r`, so it describes the batch size experienced by a
+policy row. The p50 and p90 use the upper observed size when the percentile
+falls between calls.
+
+| Arm (slots / max batch / replay threads) | Wall (s) | Games/hr | Forward | Queue wait | Mean rows | Row-weighted mean | p50 / p90 rows | Peak rows | Host load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Reference (64 / 32 / 2) | 65.33 | 28,215 | 68.0% | 4.2% | 25.26 | 33.72 | 28 / 44 | 44 | 6.81 → 7.86 |
+| 64 / 64 / 2 | 63.72 | 28,926 | 70.5% | 4.2% | 31.42 | 44.34 | 40 / 56 | 64 | 7.71 → 8.66 |
+| 64 / 128 / 2 | 63.38 | 29,082 | 72.9% | 4.3% | 48.80 | 103.53 | 17 / 128 | 128 | 8.37 → 8.66 |
+| 8 / 128 / 2 | 63.95 | 28,822 | 71.9% | 3.2% | 35.30 | 45.75 | 40 / 56 | 88 | 8.66 → 13.33 |
+| 64 / 128 / 1 | 66.98 | 27,520 | 71.3% | 4.2% | 48.99 | 103.12 | 19 / 128 | 128 | 12.74 → 11.83 |
+| 64 / 128 / 2 repeat | 65.12 | 28,305 | 71.7% | 4.3% | 48.99 | 102.90 | 20 / 127 | 128 | 11.99 → 13.38 |
+| Reference repeat | 65.03 | 28,344 | 69.8% | 4.2% | 25.44 | 33.83 | 28 / 44 | 44 | 12.79 → 11.03 |
+| 64 / 64 / 2 repeat | 64.00 | 28,800 | 70.4% | 4.5% | 31.34 | 44.53 | 40 / 57 | 64 | 8.68 → 8.55 |
+
+The reference reached 44 rows when a worker sent all 44 live slots in one
+prepared request. Etude applies the cap when merging requests. Widening it
+to 128 nearly doubled the observed mean rows and left the warmed repeat
+0.09 seconds slower than the reference. The first reference spent 5.68
+seconds loading the checkpoint, compared with 3.65–3.90 seconds on the
+repeats. Account for that startup difference when comparing whole-run times.
+The 64-row repeat saved 1.6% against the warmed reference. The measured
+gain fell below the 2% default-change threshold. Both the eight-slot arm
+and the one-thread arm trailed the 64-slot, two-thread arm at 128 rows.
+Use 64 slots, a 32-row merge limit, and two replay threads. Queue wait
+stayed between 3.2% and 4.5%, below the 15% threshold for two-wave stepping.
+
+All 6,144 L4 games passed Command replay. Every arm agreed with the
+reference on the seeds, deck assignments, actions, pre-decision digests,
+endings, winners, and scores of all 512 legs. The compressed card-evidence
+bytes in Etude's sealed blocks matched the SHA-256 references in the deal
+receipts.
+
+Etude rental `exp73-layout-gpu-ae27f81df0a9` used a USD 5 cap and recorded
+about USD 0.29 at close. RunPod confirmed deletion on 2026-11-29 at 02:12 UTC.
+
+### Retention on L4
+
+The 128-deal run wrote a trace shard and an aggregate JSONL for each deal.
+Rewriting all 128 shards once with `write_trace` on the same host's
+`/dev/shm` took a median 0.22 seconds over three attempts and reproduced
+each SHA-256 digest. It included serialization, fsync, and hashing for
+16.31 MB of JSONL.
+
+Recompressing the 512 exact card-evidence payloads from the sealed Etude
+blocks serially took 3.93 seconds at gzip level 9, 2.48 at level 6, and 1.02
+at level 1 (medians of three attempts). The resulting sizes were 7.20 MB,
+7.53 MB, and 9.87 MB. The managed runs compress evidence on background
+replay threads while the games continue.
+
+| Gzip level | Wall (s) | Games/hr | Concurrent replay sum (s) | Host load |
+| --- | ---: | ---: | ---: | --- |
+| 6 | 65.44 | 28,166 | 42.36 | 7.90 → 8.14 |
+| 1 | 62.98 | 29,268 | 38.85 | 8.05 → 9.74 |
+| 9 (reference) | 63.12 | 29,203 | 41.29 | 9.36 → 8.99 |
+| 1 repeat | 64.03 | 28,785 | 40.64 | 11.12 → 11.59 |
+
+Level 1 saved 0.2% against the matched reference, then took 1.5% longer on
+its repeat. It produced 37% more compressed bytes in the serial profile.
+Use both JSONL trace files per deal and gzip level 9 for card evidence.
+
+### M4 Max
+
+The managed MPS reference ran the same 128 deals in float32 with 64 slots, a
+32-row merge limit, two replay threads per worker, and 15 game processes.
+It completed 512 games in 300.56 seconds (6,133 games/hour). Forwards occupied
+78.1% of wall and queue wait 1.1%. The mean was 23.42 rows per forward and
+28.99 rows when weighted by batch size. The p50 was 27, the p90 was 36, and
+the peak was 36. All 25,133 checkpoint decisions passed replay. The
+one-minute load moved from 11.17 to 16.04 on the 16-core
+host. Other builds and evaluation work ran during the arm, and reported GPU
+utilization was 93% after it exited. Treat the run as exploratory. The quiet
+MPS and MLX comparison is pending.
+
+The measuring checkout retains the run summaries, Etude batch and worker
+logs, sealed blocks, replay receipts, and comparison under
+`.runs/eval-throughput/mtg514/`.
+
 ## Reproduce
 
 Install the evaluation and artifact dependencies with
@@ -256,13 +573,14 @@ trophy runner's 120-second game budget.
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/w384-mps-64 --device mps --runner vector --slots 64
+  --output-dir .runs/eval-throughput/w384-mps-64 --device mps --runner vector \
+  --precision float32 --slots 64
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-cpu-scalar --device cpu --runner scalar \
-  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
+  --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-mlx-64 --device mlx --runner vector --slots 64 \
-  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
+  --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-l4-bf16 --device cuda --runner vector --slots 64 \
   --precision bf16 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
@@ -272,10 +590,24 @@ On the L4 host, run the scalar CPU baseline and both CUDA precision arms with
 each checkpoint, keeping the same checkpoint file and 32 deals. Use
 `--precision float32` and a fresh output directory for the other CUDA arm.
 
+For a managed L4 reference using the seeded `w384l8` checkpoint, run:
+
+```bash
+uv run --no-sync python -m experiments.eval_throughput \
+  --output-dir .runs/eval-throughput/managed-l4-reference --device cuda \
+  --runner managed --deals 128 --precision bf16 --slots 64 --max-batch 32
+```
+
+Reuse the reference's `w384l8.safetensors` with `--checkpoint` and a new
+`--output-dir` for each managed arm. Repeat the reference and the leading
+candidate after the host has warmed up.
+
 The CLI writes `summary.json` alongside the per-deal diagnostics in `arena/`.
-For the managed comparison, use `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` and `AGENTS`. Published Etude SDK 0.5.0
-uses a Unix socket for shared accelerator inference. The Gate 1 harness, receipts,
+Its managed runner calls `EvalRun.play_many` with
+`experiments.tla_trophies.play_many` at default slots and replay concurrency.
+Etude SDK 0.5.0 uses a Unix socket for shared accelerator inference and retains
+its batch and game worker receipts at the summary's `etude_artifacts` path.
+The historical Gate 1 harness, receipts,
 and per-leg comparison are under `.runs/eval-throughput/gate1-92a578b417/`.
 The zero-copy rerun uses the same harness with the original environment digest
 held fixed and an editable 6db832 at `d876a7b`. Its receipts and comparison

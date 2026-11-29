@@ -433,13 +433,13 @@ impl HiddenHandConstraints {
             "possible worlds require the opponent's open decklist"
         );
         let commitments = game.hidden_commitments(viewer);
-        let unseen = commitments.unseen_objects(game, opponent);
+        let mut unseen = commitments.unseen_objects(game, opponent);
         let foretell = unseen
             .iter()
             .filter(|object| game.state[**object].retained_base().1.foretell().is_some())
             .map(|object| game.state[*object].retained_base().1.name.clone())
             .collect();
-        let pool = name_counts(game, unseen);
+        let pool = name_counts(game, unseen.iter().copied());
         let (foretold, face_down_exile) = game.hidden_face_down_counts(opponent, viewer);
         let hand_size = game.state.zones.size(ZoneType::Hand, opponent) as u32;
         let source_observation = game
@@ -458,8 +458,10 @@ impl HiddenHandConstraints {
                     .copied(),
             )
         } else {
-            let (known, _) = game.hidden_hand_partition(opponent, &commitments);
-            name_counts(game, known)
+            name_counts(
+                game,
+                game.reserve_known_hand(opponent, &commitments, &mut unseen),
+            )
         };
         let mut known_library = BTreeMap::new();
         for (position, definition) in &game.library_facts(opponent, viewer) {
@@ -605,39 +607,29 @@ impl HiddenHandConstraints {
             new_hand.sort_unstable_by_key(|c| c.slot());
             new_library.shuffle(&mut rng);
 
-            let manifests = if commitments.constrains() {
-                source.prepare_selection_hidden_slots(
+            let slots = source.hidden_slots(opponent, self.viewer);
+            let deal = if commitments.constrains() {
+                source.draw_constrained_hidden_slots(
+                    &slots,
                     &commitments,
                     &world.hand,
                     &mut new_library,
                     &mut rng,
                 )
             } else {
-                source.draw_manifests(opponent, self.viewer, &mut new_library, &mut rng)
+                slots.draw(source, &mut new_library, &mut rng)
             }
             .ok_or(MaterializeError::InconsistentWorld)?;
-            branch.fill_manifest_slots(
+            slots.apply(
+                &mut branch,
                 opponent,
-                self.viewer,
-                manifests,
+                deal,
                 &mut new_library,
                 &mut new_hand,
                 &mut reserved,
             );
-            if !branch.refill_hidden_exile_slots(opponent, self.viewer, &mut new_library) {
-                return Err(MaterializeError::InconsistentWorld);
-            }
-            let pending: Vec<_> = commitments
-                .pinned_library_objects(source, opponent)
-                .into_iter()
-                .filter(|object| !reserved.iter().any(|(_, fixed)| fixed == object))
-                .collect();
-            if !pending.is_empty() {
-                new_library.extend(pending);
-                new_library.shuffle(&mut rng);
-            }
-
-            let new_library = Game::place_library_facts(new_library, reserved)
+            let pinned = commitments.pinned_library_objects(source, opponent);
+            let new_library = Game::place_library_facts(new_library, pinned, reserved, &mut rng)
                 .ok_or(MaterializeError::InconsistentWorld)?;
             branch
                 .state
@@ -646,9 +638,9 @@ impl HiddenHandConstraints {
         if source.shares_information(self.viewer, opponent)
             && !source.inspects_library(self.viewer, opponent)
         {
-            branch.shuffle_known_library(opponent, self.viewer, &commitments, &mut rng);
+            branch.sample_hidden_zones(opponent, &commitments, &mut rng);
         }
-        branch.shuffle_known_library(self.viewer, self.viewer, &commitments, &mut rng);
+        branch.sample_hidden_zones(self.viewer, &commitments, &mut rng);
         if !branch.rebind_commitments(&commitments, &mut rng) {
             return Err(MaterializeError::InconsistentWorld);
         }
@@ -946,6 +938,7 @@ impl PossibleWorldSpace {
         let mut space = Self::from_constraints(HiddenHandConstraints::for_viewer(game, viewer));
         let commitments = game.hidden_commitments(viewer);
         if commitments.constrains() {
+            let slots = game.hidden_slots(space.opponent, viewer);
             let face_down_fills = space.face_down_fills();
             for world in &mut space.worlds {
                 let bearers = space
@@ -960,7 +953,7 @@ impl PossibleWorldSpace {
                 // The prior measure includes every face-down fill; replace
                 // only that factor, preserving the exact hand-subset multiplicity.
                 world.weight = world.weight / falling(bearers, space.foretold) / face_down_fills
-                    * game.selection_hidden_weight(&commitments, &world.hand);
+                    * game.selection_hidden_weight(&slots, &commitments, &world.hand);
             }
             space.worlds.retain(|world| world.weight > 0);
             space.total_weight = space.worlds.iter().map(|world| world.weight).sum();
@@ -1122,9 +1115,9 @@ impl PossibleWorldSpace {
     /// Materialize `world` into an exact `Game` branch of `source`.
     ///
     /// Clones the source, reassigns only the opponent's hidden split to match
-    /// the world (lowest `ObjectId`s of each name to hand; seeded library
-    /// shuffle; foretold slots refilled from the seeded remainder's
-    /// foretell-bearing cards), using ordinary hidden-zone reassignment.
+    /// the world, assigning the lowest available `ObjectId`s of each name
+    /// to hand. Samples compatible hidden slots and the remaining library
+    /// order from that hand's residual pool.
     /// Public zones and any suspended-decision revealed library cards are
     /// preserved. The viewer's unknown library order is shuffled from the
     /// same seed, as is the opponent's remaining library. Deterministic per

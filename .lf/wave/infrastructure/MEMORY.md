@@ -163,3 +163,25 @@ hashed-v6 speedup.
   name and seed into one run, so one-run-per-seed checks still hold.
 - A no-supply quote refusal (A40 at USD0.59/h, none available) is a result to
   record, not a reason to queue.
+
+## Stacking performance wins (MTG-506, 2026-11-28)
+
+In MTG-506 ship-review, Jack Heart noted: "we need to make sure we are stacking
+wins, and wins need to be on by default" (after both MTG-497 and MTG-506
+benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
+`eval_throughput.py --precision` defaulting to `float32`).
+
+The rule for evaluation benchmarks and defaults lives in the
+[repository guide](../../../AGENTS.md#experiments).
+
+## Managed evaluation batching (MTG-514, 2026-11-29)
+
+Etude SDK 0.5.0 merged requests up to its configured row limit and passed
+through larger prepared requests from individual workers. With a 32-row
+limit the L4 reference reached 44 rows. Increasing the limit to 128 raised
+the row-weighted mean from 33.72 to 103.53 and left warm wall time near 65
+seconds. The 64-slot arms filled and drained each worker's assigned legs.
+Only the eight-slot arm exercised backfill. Queue wait remained under 5%.
+Repeating the reference after checkpoint loading warmed up resolved an
+apparent gain above 2%. The [128-deal panel](../../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+keeps the run procedure, replay evidence, and defaults.
