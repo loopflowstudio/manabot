@@ -1,6 +1,7 @@
 """Recipes use Etude run inputs and keep downstream policy provenance."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 import hashlib
 import math
 from pathlib import Path
@@ -25,7 +26,6 @@ from manabot.recipes.local import LocalConfig
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
-    SelfPlay,
     create,
     fresh_iteration,
     root_match,
@@ -93,8 +93,9 @@ def test_sampled_recipe_validates_new_attention_head_widths(
         hidden_dim=width, num_attention_heads=heads, attention_on=attention
     )
 
-    def declare() -> SelfPlay:
-        return sampled_self_play(
+    error = "training attention head width must be divisible by 8"
+    with nullcontext() if accepted else pytest.raises(ValueError, match=error):
+        settings = sampled_self_play(
             world="world",
             agent=model,
             observation=ObservationConfig(),
@@ -102,14 +103,7 @@ def test_sampled_recipe_validates_new_attention_head_widths(
             wall_seconds=60,
             seconds_per_update=1,
         )
-
-    if accepted:
-        assert declare().model == model
-    else:
-        with pytest.raises(
-            ValueError, match="training attention head width .* divisible by 8"
-        ):
-            declare()
+        assert settings.model == model
 
 
 def test_torch_live_tokens_refused_before_creating_run(

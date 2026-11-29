@@ -230,10 +230,10 @@ report = evaluate(
 print(report.learning.verdict, report.learning.gain)
 ```
 
-Both resolve MLX with explicit `precision="float32"` on CPU so width ≥ 256
-checkpoints do not switch to `bfloat16` during CPU verification. `backend_name`
-is execution-only and does not enter `EvaluationRequest` or `EvaluationKey`, so
-registration digests and existing evaluation directories stay unchanged.
+Both resolve MLX with explicit `precision="float32"` for CPU verification
+at every checkpoint width. `backend_name` is execution-only and does not enter
+`EvaluationRequest` or `EvaluationKey`, so registration digests and existing
+evaluation directories stay unchanged.
 
 ### PPO and belief sampling
 

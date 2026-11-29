@@ -21,7 +21,7 @@ from etude.checkpoints import CheckpointRef
 import numpy as np
 
 from manabot.backends import resolve
-from manabot.infra.config import ATTENTION_HEAD_ALIGNMENT, BF16_MIN_HIDDEN_DIM
+from manabot.infra.config import BF16_MIN_HIDDEN_DIM, has_aligned_head_width
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
 from manabot.sim.registration import EvalPrecision, etude_compute_class
@@ -91,11 +91,9 @@ def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPr
         return "float32"
     if device == "mlx":
         return "bf16"
-    if device == "cuda" and model.attention_on:
-        # The measured L4 padded SDPA kernel needs 8-aligned head widths.
-        head_width = model.hidden_dim // model.num_attention_heads
-        if head_width % ATTENTION_HEAD_ALIGNMENT == 0:
-            return "bf16"
+    # The measured L4 padded SDPA kernel needs 8-aligned head widths.
+    if device == "cuda" and model.attention_on and has_aligned_head_width(model):
+        return "bf16"
     return "float32"
 
 

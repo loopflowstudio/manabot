@@ -497,16 +497,18 @@ class ModelConfig(BaseConfig):
         return self
 
 
+def has_aligned_head_width(model: ModelConfig) -> bool:
+    head_width = model.hidden_dim // model.num_attention_heads
+    return head_width % ATTENTION_HEAD_ALIGNMENT == 0
+
+
 def validate_training_model(model: ModelConfig) -> ModelConfig:
-    """Require aligned attention heads when declaring a new training model."""
-    if model.attention_on:
-        head_width = model.hidden_dim // model.num_attention_heads
-        if head_width % ATTENTION_HEAD_ALIGNMENT:
-            raise ValueError(
-                f"training attention head width {head_width} must be divisible by "
-                f"{ATTENTION_HEAD_ALIGNMENT}; choose a compatible hidden_dim and "
-                "num_attention_heads"
-            )
+    """Check alignment at recipe declaration so frozen models can still load."""
+    if model.attention_on and not has_aligned_head_width(model):
+        raise ValueError(
+            f"training attention head width must be divisible by {ATTENTION_HEAD_ALIGNMENT} "
+            f"(hidden_dim={model.hidden_dim}, num_attention_heads={model.num_attention_heads})"
+        )
     return model
 
 
