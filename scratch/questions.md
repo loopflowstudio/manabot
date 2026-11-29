@@ -17,3 +17,6 @@
 - The capture replay saved 0.2% at w160l8 and −1.1% at w384l8 in bfloat16.
   Applied the plan's threshold to both widths. Float32 uses compiled attention
   and bfloat16 stays eager. The whole-forward comparison is filed as MTG-516.
+- Concept review 2026-11-28: deleting compiled MLX attention (1a) over
+  keeping it with `inputs=self.state` (1b); rejecting unversioned non-float32
+  trophy declarations (2a); MLX bf16 kept unconditional (3a) over a w160 floor.
