@@ -932,8 +932,8 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
   onto `main` while it is still on `0.Y.x`.
 
 `scripts/public_api.py` and `tests/test_public_api_contract.py` enforce this
-against [`tests/public_api.json`](../tests/public_api.json) for both
-`managym/__init__.pyi` and `manabot`'s published modules
+against [`tests/public_api.json`](../tests/public_api.json) for
+`managym/__init__.pyi`, `managym/format.pyi` and `manabot`'s published modules
 ([Library API](../manabot/README.md#library-api)):
 
 ```bash

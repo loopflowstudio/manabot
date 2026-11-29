@@ -109,6 +109,7 @@ mod pjou;
 mod pls;
 mod pm15;
 mod por;
+mod printings;
 mod prtr;
 mod psal;
 mod psnc;
@@ -152,6 +153,8 @@ mod zen;
 mod znr;
 
 use std::sync::OnceLock;
+
+pub use printings::{cards_in_booster, cards_printed_in};
 
 use managym_state::card::{
     CardDefinition, CardType, CardTypes, InsetSpell, PrintedCharacteristics, ReplacementEffect,

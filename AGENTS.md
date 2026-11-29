@@ -699,6 +699,16 @@ checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.
 checks names, sets and token printings online, never in CI, and skips tokens
 without an id.
 
+Set lookups combine each authored printing with the Scryfall reprints in
+`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
+generated from Scryfall's booster flags for standalone sets, whole bonus
+sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+A set with unpopulated flags has no booster index. Keep printing metadata
+outside card definitions and their digests. After adding cards, rebuild the
+extension and run
+`uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
+a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
+
 Subtypes stay printed names; `managym/state/src/subtype.rs` is the one CR 205.3
 table of their categories. Its creature list follows CR 205.3m, including legal
 choices absent from the installed cards. Use the rules list for updates;
