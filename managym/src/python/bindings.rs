@@ -5945,11 +5945,11 @@ fn world_identity(py: Python<'_>) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
-/// World pool rows for typed cards whose key prefix is one of `sets`, such as
-/// `["tla", "lea"]` for TLA cards with Alpha's basic lands.
+/// World pool rows for cards printed in the given set codes, including reprints.
 #[cfg(feature = "python")]
 #[pyfunction]
-fn set_cards(py: Python<'_>, sets: Vec<String>) -> PyResult<PyObject> {
+fn set_cards(py: Python<'_>, sets: &Bound<'_, PyAny>) -> PyResult<PyObject> {
+    let sets = super::deck_bindings::set_codes(sets)?;
     let sets = sets.iter().map(String::as_str).collect::<Vec<_>>();
     Ok(pool_rows(py, &crate::world::set_cards(&sets))?.into())
 }
