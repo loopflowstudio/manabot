@@ -365,12 +365,13 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.parametrize(
     ("device", "width", "heads", "attention", "expected"),
     [
-        ("cuda", 64, 4, True, "float32"),
+        ("cuda", 152, 19, True, "float32"),
         ("cuda", 160, 8, True, "float32"),
         ("cuda", 160, 4, True, "bf16"),
         ("cuda", 288, 8, True, "float32"),
         ("cuda", 384, 8, True, "bf16"),
         ("cuda", 384, 8, False, "float32"),
+        ("mlx", 152, 19, True, "float32"),
         ("mlx", 160, 8, True, "bf16"),
         ("mlx", 384, 8, True, "bf16"),
         ("mps", 384, 8, True, "float32"),

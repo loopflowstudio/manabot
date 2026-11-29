@@ -144,8 +144,8 @@ maximum. Throughput and mean rows per forward are medians.
 MLX bf16 increased median throughput by 46% on the trained checkpoint and
 37% on the seeded checkpoint. The bf16 wall-time range was below the
 float32 range for both checkpoints. On MPS, bf16 changed median throughput
-by −2% and +3%, with a slower wide run in the first repeat. The automatic
-selection uses bf16 on MLX and float32 on MPS.
+by −2% and +3%, with a slower wide run in the first repeat. At these widths,
+the automatic selection uses bf16 on MLX and float32 on MPS.
 
 ### RunPod L4, vector-64
 

@@ -13,13 +13,19 @@ import pytest
 from experiments import belief
 from manabot.backends.torch.checkpoint import BACKEND as TORCH
 from manabot.belief.sampling_data import read_dataset
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.recipes import elemental
 from manabot.recipes.belief_sampler import BeliefConfig, train
-from manabot.recipes.builders import gray_ogre_self_play
+from manabot.recipes.builders import (
+    gray_ogre_match,
+    gray_ogre_self_play,
+    sampled_self_play,
+)
 from manabot.recipes.local import LocalConfig
 from manabot.training.loops.self_play import (
     CLOCKS,
     Counts,
+    SelfPlay,
     create,
     fresh_iteration,
     root_match,
@@ -68,6 +74,42 @@ def test_recipe_refuses_backend_device_before_opening_a_run(
     # A refusal inside `track` would leave a failed run the corrected config cannot reuse.
     with pytest.raises(ValueError):
         config()
+
+
+@pytest.mark.parametrize(
+    ("width", "heads", "attention", "accepted"),
+    [
+        (160, 5, True, True),
+        (160, 8, True, False),
+        (64, 16, True, False),
+        (160, 8, False, True),
+        (16, 2, True, True),
+    ],
+)
+def test_sampled_recipe_validates_new_attention_head_widths(
+    width: int, heads: int, attention: bool, accepted: bool
+) -> None:
+    model = ModelConfig(
+        hidden_dim=width, num_attention_heads=heads, attention_on=attention
+    )
+
+    def declare() -> SelfPlay:
+        return sampled_self_play(
+            world="world",
+            agent=model,
+            observation=ObservationConfig(),
+            match=gray_ogre_match(),
+            wall_seconds=60,
+            seconds_per_update=1,
+        )
+
+    if accepted:
+        assert declare().model == model
+    else:
+        with pytest.raises(
+            ValueError, match="training attention head width .* divisible by 8"
+        ):
+            declare()
 
 
 def test_torch_live_tokens_refused_before_creating_run(

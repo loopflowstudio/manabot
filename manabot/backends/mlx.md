@@ -397,14 +397,13 @@ Results, machine and cost are in
 
 ## Compute precision
 
-A policy built without a precision follows the
-[one width rule](../../docs/training.md#reduced-precision) every GPU backend
-shares for unconfigured and training policies: bfloat16 at `hidden_dim` 256 or
-more (`BF16_MIN_HIDDEN_DIM`), float32 below it
-(`manabot.backends.mlx.arrays.default_precision`). Evaluation precision
-selection is separate and lives in `manabot.eval.agent_loader`
-([Etude agents](../../docs/evaluation.md#etude-agents)). An explicit
-precision always wins. Fresh and tracked self-play use `SelfPlay.precision`,
+A policy built without a precision uses bfloat16 at `hidden_dim >= 160` and
+float32 below it (`manabot.backends.mlx.arrays.default_precision`). The
+automatic evaluation probe uses the same width floor and checks Metal support.
+Managed evaluations declare a precision in the experiment.
+([Etude agents](../../docs/evaluation.md#etude-agents))
+
+Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on
 `resolve("mlx", precision=...)` must agree with the recipe. Resuming any tracked
 run requires the precision recorded in `learner.safetensors`.

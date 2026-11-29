@@ -21,6 +21,7 @@ from etude.checkpoints import CheckpointRef
 import numpy as np
 
 from manabot.backends import resolve
+from manabot.infra.config import ATTENTION_HEAD_ALIGNMENT, BF16_MIN_HIDDEN_DIM
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
 from manabot.sim.registration import EvalPrecision, etude_compute_class
@@ -86,12 +87,14 @@ def select_device(device: EvalTarget | None = None) -> EvalTarget:
 
 def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
     """Choose precision from device family and model shape, independent of this host."""
+    if model.hidden_dim < BF16_MIN_HIDDEN_DIM:
+        return "float32"
     if device == "mlx":
         return "bf16"
-    if device == "cuda" and model.attention_on and model.hidden_dim >= 160:
+    if device == "cuda" and model.attention_on:
         # The measured L4 padded SDPA kernel needs 8-aligned head widths.
         head_width = model.hidden_dim // model.num_attention_heads
-        if head_width % 8 == 0:
+        if head_width % ATTENTION_HEAD_ALIGNMENT == 0:
             return "bf16"
     return "float32"
 

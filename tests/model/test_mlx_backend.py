@@ -80,12 +80,7 @@ from manabot.env.observation import (
     column,
     encode_observation,
 )
-from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
-    MatchConfig,
-    ModelConfig,
-    ObservationConfig,
-)
+from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.policy.checkpoint import (
     ParameterArrays,
     canonical_parameters,
@@ -1576,8 +1571,8 @@ def test_mixed_precision_preserves_master_updates(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("width", "expected"),
     [
-        (BF16_MIN_HIDDEN_DIM - 8, "float32"),
-        (BF16_MIN_HIDDEN_DIM, "bfloat16"),
+        (152, "float32"),
+        (160, "bfloat16"),
         (384, "bfloat16"),
     ],
 )
