@@ -251,19 +251,35 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     return held_out_jobs([run for run in state.runs if run.launch == RAW_JOB])
 
 
-def benchmark_name(precision: EvalPrecision) -> str:
-    return BENCHMARK if precision == "float32" else f"{BENCHMARK}-{precision}"
+def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -> str:
+    if heuristic_version is None:
+        # Only the stored float32 tournament predates versioned heuristic seats.
+        if precision == "float32":
+            return BENCHMARK
+        raise ValueError(f"precision {precision} requires a heuristic_version")
+    if heuristic_version == "":
+        raise ValueError("heuristic_version must not be empty")
+    name = f"{BENCHMARK}-{heuristic_version}"
+    return name if precision == "float32" else f"{name}-{precision}"
+
+
+def trophy_heuristic(version: str | None) -> Code:
+    config = HEURISTIC if version is None else {**HEURISTIC, "version": version}
+    return Code(name="heuristic", source=heuristic_source_paths(), config=config)
 
 
 def held_out_jobs(
-    runs: Sequence[TrainingRunSummary], *, precision: EvalPrecision = "float32"
+    runs: Sequence[TrainingRunSummary],
+    *,
+    precision: EvalPrecision = "float32",
+    heuristic_version: str | None = None,
 ) -> list[EvalJob]:
+    """Declare held-out jobs with the requested opponent and compute identities."""
+    name = benchmark_name(precision, heuristic_version)
     checkpoints = [c for run in runs for c in run.checkpoints]
     if not checkpoints:
         return []
-    heuristic = Code(
-        name="heuristic", source=heuristic_source_paths(), config=HEURISTIC
-    )
+    heuristic = trophy_heuristic(heuristic_version)
     # Etude divides games among the seeds of each job independently.
     seeds = len({run.seed for run in runs})
     seatings = tuple(
@@ -277,7 +293,9 @@ def held_out_jobs(
     )
     pools = corpus_input()
     environment_config = {"pools": pools.sha256}
-    # Float32 keeps the stored tournaments' environment identity.
+    if heuristic_version is not None:
+        environment_config["heuristic_version"] = heuristic_version
+    # Stored float32 declarations omit precision from the environment.
     if precision != "float32":
         environment_config["precision"] = precision
     return [
@@ -286,7 +304,7 @@ def held_out_jobs(
             agents=agents_for(precision),
             checkpoints=checkpoints,
             tournament=Benchmark(
-                name=benchmark_name(precision),
+                name=name,
                 environment=Environment(
                     name="tla-trophies",
                     # This file and pairing.py when the stored games were played.
@@ -305,8 +323,10 @@ def held_out_jobs(
     ]
 
 
-def report(*, precision: EvalPrecision = "float32") -> Report:
-    matches = Matches(tournament=benchmark_name(precision))
+def report(
+    *, precision: EvalPrecision = "float32", heuristic_version: str | None = None
+) -> Report:
+    matches = Matches(tournament=benchmark_name(precision, heuristic_version))
     return Report(
         clock="updates",
         score=Score(table="plays", value="score", reference=0.5),

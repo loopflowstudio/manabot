@@ -191,12 +191,19 @@ impl Game {
         Some(reserved)
     }
 
-    /// Fill the remaining slots without changing the order of the random
-    /// remainder. Indices in the returned vector still run bottom to top.
+    /// Mix held-out library cards back into the random remainder, then place
+    /// exact positions. The returned library runs bottom to top.
     pub(crate) fn place_library_facts(
-        remainder: Vec<ObjectId>,
+        mut remainder: Vec<ObjectId>,
+        mut pinned: Vec<ObjectId>,
         reserved: Vec<(usize, ObjectId)>,
+        rng: &mut impl Rng,
     ) -> Option<Vec<ObjectId>> {
+        pinned.retain(|object| !reserved.iter().any(|(_, fixed)| fixed == object));
+        if !pinned.is_empty() {
+            remainder.extend(pinned);
+            remainder.shuffle(rng);
+        }
         if reserved.is_empty() {
             return Some(remainder);
         }
@@ -215,47 +222,6 @@ impl Game {
             }
         }
         positions.into_iter().collect()
-    }
-
-    pub(crate) fn shuffle_known_library(
-        &mut self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        commitments: &HiddenCommitments,
-        rng: &mut impl Rng,
-    ) {
-        let hidden_exile = self.hidden_face_down_exile(owner, viewer);
-        if self.library_facts(owner, viewer).is_empty()
-            && self.state.suspended_decision.is_none()
-            && hidden_exile.is_empty()
-        {
-            self.state
-                .zones
-                .shuffle_canonical(ZoneType::Library, owner, rng);
-            return;
-        }
-        let mut pool = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, owner)
-            .to_vec();
-        pool.extend(hidden_exile);
-        pool.sort_unstable_by_key(|object| object.slot());
-        let reserved = self
-            .reserve_library_facts(owner, viewer, &mut pool, commitments)
-            .expect("library facts are true in the source world");
-        pool.shuffle(rng);
-        assert!(
-            self.refill_hidden_exile_slots(owner, viewer, &mut pool),
-            "face-down cards are in their own pool"
-        );
-        let library = Self::place_library_facts(pool, reserved).expect("valid library positions");
-        let hand = self
-            .state
-            .zones
-            .zone_objects(ZoneType::Hand, owner)
-            .to_vec();
-        self.state.reassign_hidden(owner, hand, library);
     }
 
     /// Sampling changes the unshared opponent's private deal, so only facts

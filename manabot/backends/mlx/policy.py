@@ -304,7 +304,7 @@ class Continuation(nn.Module):
 
 @dataclass
 class _Static:
-    """Per-model constants derived from `Tables`, kept off the parameter tree."""
+    """Per-model constants and inference caches kept off the parameter tree."""
 
     named_rows: mx.array  # program rows of names that have a definition
     named_names: mx.array  # their name rows
@@ -569,7 +569,10 @@ class MLXActorCritic(nn.Module):
 
     def to(self, device: str) -> "MLXActorCritic":
         """Select the inference stream on MLX's shared-memory devices."""
-        object.__setattr__(self, "_inference_device", mlx_device(device))
+        target = mlx_device(device)
+        if target != self.inference_device:
+            self.clear_cache()
+        object.__setattr__(self, "_inference_device", target)
         return self
 
     def sample(
@@ -815,7 +818,7 @@ class MLXActorCritic(nn.Module):
         self._static.cache.clear()
 
     def prepare_inference(self) -> None:
-        """Keep only compute weights on the fixed-weight inference device."""
+        """Cast fixed weights to the compute dtype and cache the encoded catalog."""
         self.clear_cache()
         with mx.stream(self.inference_device):
             self.set_dtype(precision_dtype(self.precision))
@@ -1140,6 +1143,19 @@ class MLXActorCritic(nn.Module):
 
         return logits, values
 
+    def attention_stack(
+        self,
+        objects: mx.array,
+        sign: mx.array,
+        mask: mx.array,
+        keep: mx.array,
+        live: CompactAttention[mx.array] | None = None,
+        summaries: mx.array | None = None,
+    ) -> mx.array:
+        for layer in (self.attention, *self.extra_attention):
+            objects = layer(objects, sign, mask, keep, live, summaries)
+        return self.final_norm(objects) * keep if "final_norm" in self else objects
+
     def _attend_objects(
         self,
         objects: mx.array,
@@ -1192,10 +1208,8 @@ class MLXActorCritic(nn.Module):
             mask = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(objects.dtype)[
                 :, None, None, :
             ]
-        for layer in (self.attention, *self.extra_attention):
-            attended = layer(attended, sign, mask, keep, live, summaries)
-        encoded_objects = (
-            self.final_norm(attended) * keep if "final_norm" in self else attended
+        encoded_objects = self.attention_stack(
+            attended, sign, mask, keep, live, summaries
         )
         if index is not None:
             restored = mx.zeros((shape[0] * shape[1], shape[-1]), objects.dtype)
@@ -1222,10 +1236,7 @@ class MLXActorCritic(nn.Module):
             keep = slots >= 0
             mask = mx.where(keep, 0.0, -mx.inf).astype(attended.dtype)[:, None, None, :]
             keep = keep[..., None].astype(attended.dtype)
-            for layer in (self.attention, *self.extra_attention):
-                attended = layer(attended, owners, mask, keep)
-            if "final_norm" in self:
-                attended = self.final_norm(attended) * keep
+            attended = self.attention_stack(attended, owners, mask, keep)
             encoded.append(attended.reshape(-1, hidden))
         encoded.append(mx.zeros((1, hidden), objects.dtype))
         return _take(mx.concatenate(encoded), mx.array(packed.restore))

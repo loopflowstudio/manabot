@@ -148,13 +148,17 @@ it.
 
 ### Experiments
 
-- Base training, learnability and performance trials on
-  `experiments/tla_frontier.py` (including its model sizes) rather than
-  Elemental; TLA does not have larger or longer games.
-- Benchmark each evaluation speedup with prior wins enabled together in both
-  baseline and candidate. Once the gain and game behavior are verified for a
-  backend and workload, make that configuration the default for new runs and
-  benchmarks. Select slower reference modes explicitly for parity checks.
+- Base training, learnability and performance trials on `experiments/tla_frontier.py`
+  and its model sizes. TLA games are comparable to Elemental in size and length.
+  When a recipe chooses a new architecture, call
+  `validate_training_model` to enforce attention head widths divisible by 8.
+  Frozen recipes and checkpoint readers must still accept their original widths.
+- Benchmark evaluation speedups with prior wins enabled in both arms. Use
+  `recommended_eval_precision` for automatic selection. MLX and bf16-capable CUDA
+  share the `BF16_MIN_HIDDEN_DIM` floor (160), and CUDA also requires aligned
+  attention heads. Make verified gains the default for runs and benchmarks after
+  checking game behavior on that backend and workload. Select reference modes
+  explicitly for parity checks.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
@@ -777,6 +781,9 @@ follows one card through moves the engine made uses the support helpers
 `now`, `zone_of`, `permanent_of` and `move_card`; a pre-move id passed to
 `Game::move_object` or compared with an event's object does nothing or fails
 ([objects and zones](docs/engine.md#objects-and-zones)).
+Native card capture tracks physical-copy continuity independently of rules
+events. Use `capture_object_move` for each quiet zone transition, including
+each meld component and a token that ceases to exist.
 
 `GameState::object` and `state[object]` check appearance identity against the
 zone manager; `ObjectVec` has no object-id or card-id indexing. Zone-entry
@@ -969,6 +976,9 @@ Local evaluation and reporting also read the default tracking directory alongsid
 when smoke and full tournaments share a name.
 Etude imports evaluation callbacks by module and qualified name, including local
 runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
+When seating explicit matches with `evaluating(Environment, matches=...)`,
+give each checkpoint an outside address or a fully specified policy reference.
+For an unseeded policy, pass `seed=None` explicitly along with its role.
 Managed jobs select their precision with `manabot.eval.agents.agents_for`.
 `eval.agent_loader` chooses the framework and device. Checkpoint seats carry
 an async forward keyed by checkpoint. Etude shares accelerator inference

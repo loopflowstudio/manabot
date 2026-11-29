@@ -338,13 +338,9 @@ POOLED_TOKEN_STREAM_REMOVED = (
 )
 
 
-# The narrowest `ModelConfig.hidden_dim` whose MLX forwards default to
-# bfloat16 (`manabot.backends.mlx.arrays.default_precision`); torch settings
-# state their precision. BF16 learner updates were
-# first faster than float32 at this width on an L4 with bucketed shapes
-# (experiments/reports/cuda_precision.md); learning evidence at w384l8 is in
-# experiments/reports/bf16_behavior_logs.md. Narrower models and CPU stay float32.
-BF16_MIN_HIDDEN_DIM = 256
+# Smallest hidden width measured in the full-game precision panel.
+BF16_MIN_HIDDEN_DIM = 160
+ATTENTION_HEAD_ALIGNMENT = 8
 
 
 class ModelConfig(BaseConfig):
@@ -499,6 +495,21 @@ class ModelConfig(BaseConfig):
         ):
             raise ValueError("value token and stacked layers require attention")
         return self
+
+
+def has_aligned_head_width(model: ModelConfig) -> bool:
+    head_width = model.hidden_dim // model.num_attention_heads
+    return head_width % ATTENTION_HEAD_ALIGNMENT == 0
+
+
+def validate_training_model(model: ModelConfig) -> ModelConfig:
+    """Check alignment at recipe declaration so frozen models can still load."""
+    if model.attention_on and not has_aligned_head_width(model):
+        raise ValueError(
+            f"training attention head width must be divisible by {ATTENTION_HEAD_ALIGNMENT} "
+            f"(hidden_dim={model.hidden_dim}, num_attention_heads={model.num_attention_heads})"
+        )
+    return model
 
 
 class RewardConfig(BaseConfig):

@@ -21,14 +21,16 @@ from etude.checkpoints import CheckpointRef
 import numpy as np
 
 from manabot.backends import resolve
+from manabot.infra.config import BF16_MIN_HIDDEN_DIM, has_aligned_head_width
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
-from manabot.sim.registration import EvalPrecision
+from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.infra.config import ModelConfig
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
@@ -61,33 +63,93 @@ def device_available(device: EvalTarget) -> bool:
     return torch.backends.mps.is_available()
 
 
-def select_device() -> EvalTarget:
-    """Choose the available evaluation device in order, unless explicitly set."""
-    override = os.environ.get("MANABOT_EVAL_DEVICE")
-    if override:
-        if override not in EVAL_DEVICES:
-            accepted = ", ".join(EVAL_DEVICES)
-            raise ValueError(
-                f"unknown MANABOT_EVAL_DEVICE {override!r}; expected one of: {accepted}"
-            )
-        device = cast(EvalTarget, override)
-        if not device_available(device):
-            extra = (
-                " (requires Apple Silicon and uv sync --extra mlx)"
-                if device == "mlx"
-                else ""
-            )
-            raise ValueError(
-                f"MANABOT_EVAL_DEVICE={device!r} requested, but {device.upper()} is unavailable{extra}"
-            )
-        return device
-    return next(device for device in EVAL_DEVICES if device_available(device))
+def select_device(device: EvalTarget | None = None) -> EvalTarget:
+    """Use the requested device, the environment override, or the first available."""
+    source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
+    requested = device or os.environ.get("MANABOT_EVAL_DEVICE")
+    if not requested:
+        return next(target for target in EVAL_DEVICES if device_available(target))
+    if requested not in EVAL_DEVICES:
+        accepted = ", ".join(EVAL_DEVICES)
+        raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
+    target = cast(EvalTarget, requested)
+    if not device_available(target):
+        extra = (
+            " (requires Apple Silicon and uv sync --extra mlx)"
+            if target == "mlx"
+            else ""
+        )
+        raise ValueError(
+            f"{source}={target!r} requested, but {target.upper()} is unavailable{extra}"
+        )
+    return target
+
+
+def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+    """Choose precision from device family and model shape, independent of this host."""
+    if model.hidden_dim < BF16_MIN_HIDDEN_DIM:
+        return "float32"
+    if device == "mlx":
+        return "bf16"
+    # The measured L4 padded SDPA kernel needs 8-aligned head widths.
+    if device == "cuda" and model.attention_on and has_aligned_head_width(model):
+        return "bf16"
+    return "float32"
+
+
+def bf16_unavailable_reason(device: EvalTarget) -> str | None:
+    """Explain why this host cannot run the requested bfloat16 forward."""
+    if device == "mlx":
+        return (
+            None
+            if mlx_available()
+            else "precision bf16 requires MLX with Metal support"
+        )
+    if device == "cpu":
+        return "precision bf16 requires CUDA, MLX, or MPS"
+
+    import torch
+
+    if device == "cuda":
+        return (
+            None
+            if torch.cuda.is_bf16_supported()
+            else "precision bf16 is not supported on this CUDA device"
+        )
+    if not torch.backends.mps.is_available():
+        return "precision bf16 on MPS requires an available MPS device"
+    if not torch.backends.mps.is_macos_or_newer(14, 0):
+        return "precision bf16 on MPS requires macOS 14.0 or newer"
+    return None
+
+
+def bf16_supported(device: EvalTarget) -> bool:
+    """Check bfloat16 support on the host where the forward will run."""
+    return bf16_unavailable_reason(device) is None
+
+
+def resolve_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+    """Select the recommended precision if available on this host."""
+    precision = recommended_eval_precision(device, model)
+    if precision == "bf16" and not bf16_supported(device):
+        return "float32"
+    return precision
+
+
+def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> None:
+    """Reject unknown precisions and precisions the evaluation device cannot run."""
+    etude_compute_class(precision)
+    if precision == "tf32" and device != "cuda":
+        raise ValueError("precision tf32 requires CUDA")
+    if precision == "bf16":
+        reason = bf16_unavailable_reason(device)
+        if reason is not None:
+            raise ValueError(reason)
 
 
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
-    if precision == "tf32":
-        raise ValueError("precision tf32 requires CUDA")
-    backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else precision)
+    validate_eval_precision("mlx", precision)
+    backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
     model.to("gpu").eval()
     model.prepare_inference()
@@ -117,14 +179,8 @@ def load_torch_policy(
     import torch
 
     from manabot.backends.torch.checkpoint import load_checkpoint
-    from manabot.backends.torch.learner import validate_precision
 
-    validate_precision(precision, device)
-    if precision == "bf16":
-        if device.type == "cuda" and not torch.cuda.is_bf16_supported():
-            raise ValueError("precision bf16 is not supported on this CUDA device")
-        if device.type == "mps" and not torch.backends.mps.is_macos_or_newer(14, 0):
-            raise ValueError("precision bf16 on MPS requires macOS 14.0 or newer")
+    validate_eval_precision(cast(EvalTarget, device.type), precision)
 
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
     model, _ = load_checkpoint(str(path))
@@ -157,8 +213,11 @@ def torch_logits(
 def load_with_precision(
     checkpoint: CheckpointRef,
     precision: EvalPrecision,
+    *,
+    device: EvalTarget | None = None,
 ) -> Callable[[list[object]], list[object]]:
-    device = select_device()
+    if device is None:
+        device = select_device()
     path = Path(checkpoint.path)
     logits = (
         mlx_logits(path, precision)
