@@ -51,8 +51,10 @@ from experiments import (
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
-from manabot.eval.agents import AGENTS_BF16
+from manabot.eval.agents import AGENTS_BF16, NativeHeuristic, build
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.registration import EvalPrecision
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS = ROOT / "experiments"
@@ -387,6 +389,43 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             assert sorted(deals, key=lambda deal: deal.seed) == [
                 tla_trophies.held_out_deal(i, precision) for i in range(32)
             ]
+
+
+@pytest.mark.parametrize("precision", ["float32", "bf16"])
+def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
+    tmp_path: Path, precision: EvalPrecision
+) -> None:
+    run = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
+    (stored,) = tla_trophies.held_out_jobs([run], precision=precision)
+    (current,) = tla_trophies.held_out_jobs(
+        [run], precision=precision, heuristic_version=HEURISTIC_VERSION
+    )
+    expected = f"tla-trophies-held-out-32-{HEURISTIC_VERSION}"
+    if precision == "bf16":
+        expected += "-bf16"
+    assert current.name == expected
+    assert "heuristic_version" not in stored.tournament.environment.config
+    assert (
+        current.tournament.environment.config["heuristic_version"] == HEURISTIC_VERSION
+    )
+    assert (
+        current.tournament.environment.identity
+        != stored.tournament.environment.identity
+    )
+    page = tla_trophies.report(precision=precision, heuristic_version=HEURISTIC_VERSION)
+    assert page.evals[0].matches == Matches(tournament=expected)
+
+    with evaluating(
+        current.tournament,
+        checkpoints=current.recorded().checkpoints,
+        experiment="fixture",
+        directory=tmp_path / "tournaments",
+    ) as active:
+        assert len(active.matches) == 32
+        assert all(
+            build(match.players[1], {}) == NativeHeuristic(64)
+            for match in active.matches
+        )
 
 
 def test_trophy_final_environment_keeps_the_stored_identity() -> None:
