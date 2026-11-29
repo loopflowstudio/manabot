@@ -43,6 +43,9 @@ A set legality factory needs a per-set printing table. The current
 
 ## Review choices (headless, for ship-review)
 
+The concept review at afe8a706ad found no remaining in-scope findings; the
+three choices below are its open questions.
+
 - Explicit basics under `include_basics=False` stay unlimited (review Q1a).
   The earlier build capped Forest at 4 for a Standard caller excluding snow
   basics.
