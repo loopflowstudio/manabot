@@ -173,6 +173,11 @@ order uniform, so no rework is queued. No implementation work remains.
 Deferred to CI: `Engine Budget` (digest should not move; adopt with
 `scripts/engine_budget.py record --reason` if it does).
 
+3. `c37a1700e7` — search and known-library shuffles now share one deal.
+   The focused nextest run passed 76 tests. After hoisting slot discovery
+   out of the world-weight loop, the final engine-only run passed all 40
+   cases matching the same filter.
+
 ## Deferred findings
 
 None.

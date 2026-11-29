@@ -1,15 +1,15 @@
-at: d4659cf0ff15a6a59827a61152b71d020cda8f4b
+at: c37a1700e7e3be7a24284cbd96e9a87bbaeaff6d
 first:
   - path: docs/engine.md
-    why: Explains the deal and which facts it preserves
+    why: Describes which cards can fill each slot
   - path: managym/src/flow/selection_sampling.rs
-    why: Draws and applies ordered hidden slot assignments
+    why: Captures slot order and draws compatible cards
   - path: managym/src/flow/search.rs
-    why: Deals the unknown hand and library from the remainder
-  - path: managym/src/possible_worlds.rs
-    why: Materializes hidden slots for a fixed hand
+    why: Deals either owner's hidden zones from one pool
   - path: managym/src/flow/knowledge.rs
-    why: Deals hidden slots while preserving pinned library cards
+    why: Restores pinned cards and known library positions
+  - path: managym/src/possible_worlds.rs
+    why: Materializes a specified hand using the same slots
   - path: managym/src/flow/resolution_tests.rs
-    why: Checks deal frequencies and pinned printing preservation
+    why: Compares seeded draws against exhaustive labeled deals
 hide: []
