@@ -353,12 +353,12 @@ impl Game {
 
     pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
         let opponent = PlayerId(1 - viewer.0);
-        if self.shares_information(viewer, opponent) {
-            return Ok(());
-        }
+        let private_choices = !self.shares_information(viewer, opponent);
         let casting_or_activating =
             || AgentError("cannot sample while the opponent is casting or activating".into());
-        if self.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent) {
+        if private_choices
+            && self.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent)
+        {
             return Err(casting_or_activating());
         }
         let mut pinned = None;
@@ -372,7 +372,7 @@ impl Game {
             match part {
                 ResolutionRef::Decision(Decision::ManaSpend {
                     player, completion, ..
-                }) if *player == opponent => match completion.as_ref() {
+                }) if private_choices && *player == opponent => match completion.as_ref() {
                     SpendCompletion::Announced(_) => return Err(casting_or_activating()),
                     SpendCompletion::Foretell(_) => {
                         return Err(AgentError(
@@ -383,7 +383,7 @@ impl Game {
                 },
                 ResolutionRef::Decision(Decision::SearchDistinctNames {
                     player, selected, ..
-                }) if *player == opponent && !selected.is_empty() => {
+                }) if private_choices && *player == opponent && !selected.is_empty() => {
                     return Err(AgentError(
                         "cannot sample after the opponent has selected distinct names in a private search"
                             .into(),
@@ -402,25 +402,32 @@ impl Game {
                         }
                         _ => false,
                     };
-                    if retains_payment {
+                    if private_choices && retains_payment {
                         return Err(casting_or_activating());
                     }
-                    // Members before the cursor have been evaluated; the
-                    // cursor itself can be paused for a replacement.
+                    // An evaluated hidden move can retain a replacement or a
+                    // position that rebinding its source-zone slot cannot preserve.
                     if frame.batch.as_ref().is_some_and(|batch| {
-                        batch
-                            .hand_discards()
-                            .take_while(|(index, _)| *index <= batch.cursor)
-                            .any(|(_, object)| {
-                                self.state.zones.contains(object, ZoneType::Hand, opponent)
-                                    && pinned
-                                        .get_or_insert_with(|| self.pinned_objects(viewer))
-                                        .binary_search(&object)
-                                        .is_err()
-                            })
+                        batch.evaluated_movers().any(|(object, from, _, entry)| {
+                            let hidden = match from {
+                                ZoneType::Hand => private_choices,
+                                ZoneType::Library => true,
+                                ZoneType::Exile => self.hides_face_down_exile(object, viewer),
+                                _ => false,
+                            };
+                            hidden
+                                && (!entry.is_face_down()
+                                    || entry.inspected_library_departure
+                                    || from == ZoneType::Exile)
+                                && self.state.zones.contains(object, from, opponent)
+                                && pinned
+                                    .get_or_insert_with(|| self.pinned_objects(viewer))
+                                    .binary_search(&object)
+                                    .is_err()
+                        })
                     }) {
                         return Err(AgentError(
-                            "cannot sample while an unseen opponent hand discard is resolving replacements"
+                            "cannot sample while an unseen opponent card move is resolving replacements"
                                 .into(),
                         ));
                     }

@@ -246,10 +246,13 @@ Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
 by a pending effect keeps its printing and stays in the library. When a
 pending move holds an unseen card, it draws a subject from the move's source
-zone. Foretold slots that need a new printing draw uniformly from cards with
-foretell. The remaining cards are dealt uniformly to the other hidden slots,
-hand and library. Manifested permanents keep their public identities, and each
-exile slot keeps its play grants.
+zone. A move that takes the library's top card keeps its position in the deal.
+A pending face-up battlefield entry is visible, including when the card is
+leaving face-down exile. A pending face-down entry follows the visibility of
+its source zone until it enters. Foretold slots that need a new printing draw
+uniformly from cards with foretell. The remaining cards are dealt uniformly to
+the other hidden slots, hand and library. Manifested permanents keep their
+public identities, and each exile slot keeps its play grants.
 
 When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
@@ -263,10 +266,11 @@ A private look can offer Decline if the sampled cards contain no eligible
 choice. When the opponent's choices are private to the viewer, determinization
 raises `managym.AgentError` while the opponent is part-way through casting,
 activating or foretelling (including paying a discard cost), after the
-opponent selects a card during a search for distinct names, or while an unseen
-discard from the opponent's hand is still resolving its replacements. If 64
-seeded attempts cannot satisfy retained hidden selection commitments,
-determinization leaves the state unchanged.
+opponent selects a card during a search for distinct names. Determinization
+also rejects an unseen opponent move once replacement evaluation reaches it
+if it leaves face-down exile, leaves a privately inspected library prefix, or
+moves the card face up. If 64 seeded attempts cannot satisfy retained hidden
+selection commitments, determinization leaves the state unchanged.
 Python determinization, flat Monte Carlo scoring and rollout-pool creation
 raise `managym.SamplingExhausted` (a subclass of `managym.AgentError`) in
 that case.
@@ -411,7 +415,8 @@ main-deck copies of a card name at one moment (across public zones, revealed
 hand cards, known or inspected library cards, and exact cards known through
 retained effects, excluding copies taken from the sideboard),
 `known_main[name]` never drops below `k`. This includes cards seen while
-controlling the opponent, even after that control ends. Counts track card
+controlling the opponent or through a temporary permission to look at
+face-down exile, even after that visibility ends. Counts track card
 names rather than physical copies, so revealing, shuffling, and seeing a name
 again never double-counts. Tokens, emblems, spell copies, and face-down cards
 whose printings are hidden from the viewer add nothing. A melded pair counts

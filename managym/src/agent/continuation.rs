@@ -343,14 +343,9 @@ impl Game {
         // otherwise hidden objects need the prospective-entry permission.
         let visible = matches!(
             zone,
-            Some(
-                ZoneType::Battlefield
-                    | ZoneType::Graveyard
-                    | ZoneType::Stack
-                    | ZoneType::Exile
-                    | ZoneType::Command
-            )
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
         ) || match zone {
+            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
             Some(ZoneType::Hand) => {
                 self.shares_information(viewer, record.owner)
                     || self.exposed_opponent_hand(viewer).contains(&object)
@@ -359,9 +354,14 @@ impl Game {
                 .exposed_library(viewer, record.owner)
                 .binary_search(&object)
                 .is_ok(),
-            _ => self.pending_public_entries().contains(&object),
+            _ => false,
         };
-        if !visible || self.hides_face_down_exile(object, viewer) {
+        if !visible
+            && self
+                .pending_public_entries()
+                .binary_search(&object)
+                .is_err()
+        {
             return VisibleReference::default();
         }
         let permanent = self

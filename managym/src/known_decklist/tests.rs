@@ -327,6 +327,74 @@ fn known_decklist_keeps_control_evidence_after_early_cleanup() {
 }
 
 #[test]
+fn known_decklist_keeps_a_printing_after_its_capture_expires() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.library_from_top(OWNER).next().unwrap();
+    let source = game.library_from_top(VIEWER).next().unwrap();
+    let manifest = game.manifest(top, OWNER);
+    game.state.turn.player_controls.push(PlayerControl {
+        player: OWNER,
+        controller: VIEWER,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    let mut frame = EffectFrame::new(
+        OWNER,
+        vec![Effect::CreateDelayedTrigger {
+            event: DelayedEvent::Upkeep,
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::ThisTurn,
+            remember: Some(ObjectSelector::Moved),
+            effects: vec![Effect::exile(ObjectSelector::Remembered)],
+        }],
+    );
+    frame.bind_source(Some(source), Some(source));
+    frame.moved.push(manifest);
+    game.run_frame(frame);
+    game.state.turn.player_controls.clear();
+    assert!(!game.sees_printing(manifest, VIEWER));
+    assert_eq!(game.known_captures(VIEWER).collect::<Vec<_>>(), [manifest]);
+    game.refresh_priority_actions(VIEWER);
+    assert!(game.state.suspended_decision.is_none());
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    game.end_turn_modifiers();
+    game.refresh_priority_actions(VIEWER);
+    assert!(game.known_captures(VIEWER).next().is_none());
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+}
+
+#[test]
+fn known_decklist_keeps_a_printing_after_a_face_down_grant_stops_showing_it() {
+    use crate::{flow::cast_permission::PlayGrant, state::ability::Condition};
+
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.library_from_top(OWNER).next().unwrap();
+    let exiled = game.move_object_with_entry(
+        top,
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down: true,
+            ..Default::default()
+        },
+    );
+    game.state.cast_permissions.grants.push(PlayGrant {
+        face_down: true,
+        condition: Some(Condition::LifeAtLeast { amount: 20 }),
+        ..PlayGrant::new(exiled, VIEWER)
+    });
+    game.refresh_priority_actions(VIEWER);
+    assert!(game.state.suspended_decision.is_none());
+    assert!(game.sees_printing(exiled, VIEWER));
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    game.change_life(VIEWER, -1);
+    game.refresh_priority_actions(VIEWER);
+    assert!(game.hides_face_down_exile(exiled, VIEWER));
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+}
+
+#[test]
 fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings() {
     let mut game = game(&[("Gray Ogre", 2), ("Island", 28)], &[]);
     let ogres: Vec<_> = game.state.players[OWNER.0]

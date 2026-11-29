@@ -319,16 +319,26 @@ impl Game {
         self.remember_player_information(false);
     }
 
-    /// Save control-granted information while the interval is still active.
-    /// Published decisions also expose cards through temporary inspections.
+    /// Keep exact printing evidence from temporary visibility while it holds.
     fn remember_player_information(&mut self, inspections: bool) {
-        if !inspections && self.state.turn.player_controls.is_empty() {
+        let temporary_visibility = inspections
+            || self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .any(|grant| grant.face_down)
+            || self.captured_bindings().any(|binding| {
+                binding.known_to.contains(&true)
+                    && self.state.live(binding.object) == Some(binding.object)
+            });
+        if !temporary_visibility && self.state.turn.player_controls.is_empty() {
             return;
         }
         for owner in [PlayerId(0), PlayerId(1)] {
             if self.decision_controller(owner) != owner {
                 self.remember_hand(owner);
-            } else if inspections {
+            } else if temporary_visibility {
                 self.remember_decklist(owner, &[]);
             }
         }

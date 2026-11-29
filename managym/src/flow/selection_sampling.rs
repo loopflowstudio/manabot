@@ -661,6 +661,29 @@ impl Game {
                 }
             }
         }
+        let mut library_facts = [None, None];
+        for batch in self.pending_batches() {
+            // Top departures commit in proposal order. Count exposed movers
+            // too, since each consumes one rank before the next move.
+            let mut top_ranks = [0; 2];
+            for (object, zone, _, entry) in batch.pending_movers() {
+                if zone == ZoneType::Library && entry.library_top_departure {
+                    let Ok(record) = self.state.object(object) else {
+                        continue;
+                    };
+                    let owner = record.owner;
+                    let rank = &mut top_ranks[owner.0];
+                    let facts = library_facts[owner.0]
+                        .get_or_insert_with(|| self.library_facts(owner, viewer));
+                    slots.entry(object).or_default().push(InspectionSlot {
+                        owner,
+                        positions: *rank..*rank + 1,
+                        definition: facts.get(rank).copied(),
+                    });
+                    *rank += 1;
+                }
+            }
+        }
         slots
     }
 
@@ -710,18 +733,7 @@ impl Game {
     /// Exact objects already known to this viewer must not be exchanged for a
     /// same-definition copy. Departed incarnations impose no current-zone slot.
     pub(crate) fn pinned_objects(&self, viewer: PlayerId) -> Vec<ObjectId> {
-        // A face-down entry's controller can look at it once it enters.
-        let mut pinned: Vec<_> = self
-            .pending_batches()
-            .flat_map(EventBatch::pending_movers)
-            .filter(|(object, _, to, entry)| {
-                *to == ZoneType::Battlefield
-                    && self.state.live(*object).is_some()
-                    && (!entry.is_face_down()
-                        || self.shares_information(viewer, self.state[*object].owner))
-            })
-            .map(|(object, ..)| object)
-            .collect();
+        let mut pinned = self.pending_public_entries();
         pinned.extend(self.known_captures(viewer));
         if self.state.suspended_decision.is_some() {
             pinned.extend(self.exposed_opponent_hand(viewer));
@@ -860,8 +872,8 @@ impl Game {
         for binding in self.captured_bindings() {
             retain(&binding.selection, std::slice::from_ref(&binding.object));
         }
-        // A hidden pending move retains its source zone. The sampleable-root
-        // gate has already excluded evaluated hidden hand discards.
+        // A hidden pending move retains its source zone. A top departure also
+        // retains its rank, as recorded in inspection_slots.
         for batch in self.pending_batches() {
             for (object, zone, ..) in batch.pending_movers() {
                 if !matches!(zone, ZoneType::Hand | ZoneType::Library)

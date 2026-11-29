@@ -616,22 +616,6 @@ pub struct EntryDecision {
 }
 
 impl EventBatch {
-    /// Discards retain their order while replacements are evaluated.
-    pub(crate) fn hand_discards(&self) -> impl Iterator<Item = (usize, ObjectId)> + '_ {
-        self.events
-            .iter()
-            .enumerate()
-            .filter_map(|(index, pending)| match &pending.event {
-                ProposedEvent::ZoneMove {
-                    object_id,
-                    from: Some(ZoneType::Hand),
-                    entry,
-                    ..
-                } if entry.discard.is_some() => Some((index, *object_id)),
-                _ => None,
-            })
-    }
-
     pub(crate) fn answer_entry(&mut self, choice: crate::state::permanent::EntryChoice) {
         let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
             unreachable!("entry choice belongs to a zone move")
@@ -644,17 +628,29 @@ impl EventBatch {
     pub(crate) fn pending_movers(
         &self,
     ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
-        self.events
-            .iter()
-            .filter_map(|pending| match &pending.event {
-                ProposedEvent::ZoneMove {
-                    object_id,
-                    from: Some(from),
-                    to,
-                    entry,
-                } => Some((*object_id, *from, *to, entry)),
-                _ => None,
-            })
+        Self::zone_movers(self.events.iter())
+    }
+
+    /// Moves whose replacements have been considered. The current move can
+    /// be paused on a replacement choice.
+    pub(crate) fn evaluated_movers(
+        &self,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
+        Self::zone_movers(self.events.iter().take(self.cursor + 1))
+    }
+
+    fn zone_movers<'a>(
+        events: impl Iterator<Item = &'a PendingEvent>,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &'a ZoneEntry)> {
+        events.filter_map(|pending| match &pending.event {
+            ProposedEvent::ZoneMove {
+                object_id,
+                from: Some(from),
+                to,
+                entry,
+            } => Some((*object_id, *from, *to, entry)),
+            _ => None,
+        })
     }
 
     /// Choosing replacements for a face-up battlefield entry exposes the

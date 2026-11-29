@@ -2545,7 +2545,7 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     let known = source.known_decklist(viewer).unwrap();
     assert!(known.known_main.is_empty());
     let deck = Deck::new(BTreeMap::from([("Hill Giant".into(), 20)]), BTreeMap::new());
-    let expected = "cannot sample while an unseen opponent hand discard is resolving replacements";
+    let expected = "cannot sample while an unseen opponent card move is resolving replacements";
     assert!(matches!(
         source.hypothesize_decklist(&known, &deck, 11),
         Err(crate::known_decklist::HypothesisError::Agent(error)) if error.0 == expected
@@ -6455,6 +6455,7 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
 
 fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> (Game, ObjectId) {
     use crate::{
+        agent::observation::Observation,
         flow::{
             decision::{Decision, EffectFrame},
             proposed_event::{EntryFace, EventBinding, ZoneEntry},
@@ -6480,12 +6481,17 @@ fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> 
         EventBinding::None,
         [game.zone_move_proposal(entering, ZoneType::Battlefield, entry)],
     ));
+    let unseen = Observation::for_player(&game, owner).agent.unseen_counts;
     game.run_frame(frame);
     assert!(matches!(
         game.state.suspended_decision.as_ref().unwrap().decision,
         Decision::OrderReplacement { .. }
     ));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(
+        Observation::for_player(&game, owner).agent.unseen_counts,
+        unseen
+    );
     (game, entering)
 }
 
@@ -6509,7 +6515,7 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
                 .all(|card| card.id != game.state[entering].id.0 as i32));
             assert!(game.pending_public_entries().is_empty());
             assert_eq!(game.pending_movers(), vec![entering]);
-            assert!(game.pinned_objects(owner).contains(&entering));
+            assert!(!game.pinned_objects(owner).contains(&entering));
             assert!(!game.pinned_objects(viewer).contains(&entering));
 
             let mut sampled = game.clone();
@@ -6550,6 +6556,187 @@ fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
             (opponent.to_json(), known, branch_digest)
         };
         assert_eq!(sample("Gray Ogre"), sample("Lightning Bolt"));
+    }
+}
+
+#[test]
+fn hypothesize_decklist_keeps_top_departures_at_their_library_ranks() {
+    use crate::{
+        flow::{
+            decision::{Decision, EffectFrame},
+            proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        },
+        possible_worlds::{MaterializeMode, PossibleWorldSpace},
+        state::{deck::Deck, permanent::Counters, player::DecklistDisclosure},
+    };
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut game, _, _) = fixture(owner);
+    counter_replacement_drivers(&mut game, owner);
+    let mut revealed = Vec::new();
+    for name in ["Lightning Bolt", "Mountain", "Gray Ogre"] {
+        let card = game
+            .library_from_top(owner)
+            .find(|&object| game.state[object].name == name)
+            .unwrap();
+        revealed.push(game.move_object(card, ZoneType::Graveyard));
+    }
+    for public in revealed {
+        game.move_object(public, ZoneType::Library);
+    }
+    let facts = game.library_facts(owner, viewer);
+    assert_eq!(facts.len(), 3);
+    let top = game.library_top_objects(owner, 2);
+    let moves = top.iter().enumerate().map(|(rank, &object)| {
+        let mut counters = Counters::default();
+        if rank == 0 {
+            counters.change(CounterKind::PlusOnePlusOne, 1);
+        }
+        game.zone_move_proposal(
+            object,
+            ZoneType::Battlefield,
+            ZoneEntry {
+                face: EntryFace::Manifested,
+                library_top_departure: true,
+                counters,
+                ..Default::default()
+            },
+        )
+    });
+    let mut frame = EffectFrame::new(owner, vec![]);
+    frame.batch = Some(game.event_batch(EventBinding::None, moves));
+    game.run_frame(frame);
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert!(game
+        .pinned_objects(viewer)
+        .iter()
+        .all(|object| !top.contains(object)));
+
+    let mut sampled = game.clone();
+    sampled.determinize(viewer, 7).unwrap();
+    let exact = PossibleWorldSpace::for_viewer(&game, viewer)
+        .materialize_index(&game, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+        .unwrap();
+    game.state.disclosure = DecklistDisclosure::Closed;
+    let known = game.known_decklist(viewer).unwrap();
+    let mut main = known.known_main.clone();
+    main.insert(
+        "Island".into(),
+        known.main_size - main.values().sum::<usize>(),
+    );
+    let hypothesis = game
+        .hypothesize_decklist(&known, &Deck::new(main, BTreeMap::new()), 7)
+        .unwrap();
+    for mut branch in [sampled, exact, hypothesis] {
+        let dealt_top = branch.library_top_objects(owner, 2);
+        checked_command(
+            &mut branch,
+            Action::ChooseMode {
+                player: owner,
+                mode: 0,
+            },
+        );
+        for (rank, object) in dealt_top.into_iter().enumerate() {
+            let arrived = branch.state.now(object);
+            assert_eq!(
+                branch.state.zones.zone_of(arrived),
+                Some(ZoneType::Battlefield)
+            );
+            assert!(branch.state[arrived].is_face_down());
+            assert_eq!(branch.state[arrived].retained_base().0, facts[&rank]);
+        }
+        assert_eq!(
+            branch.library_facts(owner, viewer),
+            BTreeMap::from([(0, facts[&2])])
+        );
+    }
+}
+
+#[test]
+fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
+    use crate::{
+        flow::{
+            cast_permission::PlayGrant,
+            decision::{Decision, EffectFrame},
+            proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        },
+        state::{deck::Deck, permanent::Counters, player::DecklistDisclosure},
+    };
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let (mut game, _, _) = fixture(owner);
+    counter_replacement_drivers(&mut game, owner);
+    let card = game
+        .library_from_top(owner)
+        .find(|&object| game.state[object].name == "Gray Ogre")
+        .unwrap();
+    let exiled = game.move_object_with_entry(
+        card,
+        ZoneType::Exile,
+        ZoneEntry {
+            face_down: true,
+            ..Default::default()
+        },
+    );
+    game.state.cast_permissions.grants.push(PlayGrant {
+        face_down: true,
+        ..PlayGrant::new(exiled, owner)
+    });
+    assert!(game.hides_face_down_exile(exiled, viewer));
+    assert!(!game.sees_printing(exiled, viewer));
+    for face in [EntryFace::Front, EntryFace::Manifested] {
+        let mut source = game.clone();
+        let mut counters = Counters::default();
+        counters.change(CounterKind::PlusOnePlusOne, 1);
+        let mut frame = EffectFrame::new(owner, vec![]);
+        frame.batch = Some(source.event_batch(
+            EventBinding::None,
+            [source.zone_move_proposal(
+                exiled,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    face,
+                    counters,
+                    ..Default::default()
+                },
+            )],
+        ));
+        source.run_frame(frame);
+        assert!(matches!(
+            source.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { .. }
+        ));
+        source.publish_action_space(source.suspended_decision_action_space().unwrap());
+        let face_up = face == EntryFace::Front;
+        assert_eq!(source.sees_printing(exiled, viewer), face_up);
+        let open_sample = source.clone().determinize(viewer, 0);
+        assert_eq!(open_sample.is_ok(), face_up);
+
+        source.state.disclosure = DecklistDisclosure::Closed;
+        let known = source.known_decklist(viewer).unwrap();
+        assert_eq!(
+            known.known_main.get("Gray Ogre").copied(),
+            face_up.then_some(1)
+        );
+        let mut main = known.known_main.clone();
+        main.insert(
+            "Island".into(),
+            known.main_size - main.values().sum::<usize>(),
+        );
+        let deck = Deck::new(main, BTreeMap::new());
+        let branch = source.hypothesize_decklist(&known, &deck, 0);
+        if face_up {
+            assert_eq!(branch.unwrap().state[exiled].name, "Gray Ogre");
+        } else {
+            assert!(matches!(
+                branch,
+                Err(crate::known_decklist::HypothesisError::Agent(_))
+            ));
+        }
     }
 }
 
