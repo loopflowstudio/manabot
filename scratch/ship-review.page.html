@@ -1,0 +1,70 @@
+<h1>Fair hidden-card deals after foretell</h1>
+
+<h2>What was built</h2>
+<p>When search redraws the hidden cards in a game, an opponent who has foretold a card still has a fair chance of holding other copies of cards with foretell. Foretell sets a card aside face down in exile for later play. The sampler also fixes the order of what the opponent might draw next. A possible world fixes the cards in hand and uses the same rules to draw what remains hidden.</p>
+<p>QA played to turn 7 with two foretold copies of Sozin’s Comet and five unknown cards in hand. These are the measured results from two debug wheels and the exact probabilities computed from the compatible deals.</p>
+<table>
+  <thead><tr><th scope="col">What the sampler predicted</th><th scope="col">Base</th><th scope="col">PR #645</th><th scope="col">Exact</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Mean copies of Sozin’s Comet in hand</th><td>0.3283</td><td>1.1947</td><td>1.1818</td></tr>
+    <tr><th scope="row">Chance the next draw is Sozin’s Comet</th><td>27.53%</td><td>23.13%</td><td>23.64%</td></tr>
+    <tr><th scope="row">Same next-draw chance with a fixed hand of Gray Ogre, three Mountains, and Sozin’s Comet</th><td>27.80%</td><td>24.75%</td><td>24.00%</td></tr>
+  </tbody>
+</table>
+<p>The fixed-hand result was identical through the direct and prepared materializers. In the Manifest Dread game, the average number of Comets in hand moved from 0.1913 to 0.4860 against 0.4762 exact. The opposing view still reported <code>registry_key = -1</code> for all four face-down permanents. The post-sync check found 242 seeded sampling outputs without hidden slots identical byte for byte, and a replay written by the base restored to its original digest. See <a href="https://github.com/loopflowstudio/manabot/blob/0fbb16da1c303b1d0ee676e66303f377eaf1e7de/scratch/qa.page.html">the QA record</a> and <a href="https://github.com/loopflowstudio/manabot/pull/645">PR #645</a>.</p>
+<p><strong>How to try it</strong> <code>cargo test --manifest-path managym/Cargo.toml --lib sampled_foretold_deal_matches_labeled_hand_and_library_frequencies</code></p>
+
+<h2>How it works</h2>
+<p>With two eligible copies of Lightning Bolt in the fixture and one Gray Ogre, there are four compatible deals for one foretold card, one hand card and one library card. Gray Ogre is in two of the four hands. The old sampler put it in 67.75% of sampled hands because removing the first eligible card from an already shuffled list left the remaining order biased. A fresh shuffle restores the half share.</p>
+<lf-diff path="managym/src/flow/selection_sampling.rs" lines="82-117">
+  <lf-note line="111">The initial shuffle gives each ordered draw of eligible cards the same chance. This shuffle makes the remaining order uniform conditional on that draw.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/resolution_tests.rs" lines="5531-5557">
+  <lf-note line="5546">The reference enumerates distinguishable copies, so it checks the hand and next draw against the compatible deals.</lf-note>
+</lf-diff>
+<p>Search uses one pool and placement sequence whether the viewer knows whose cards are in hand or the hand itself has to be redrawn. A manifest is a card on the battlefield turned face down. If the opponent controls your manifest and you cannot see its printing, it belongs in the draw from your hidden cards. The current visibility checks decide which slots enter the pool.</p>
+<lf-file path="managym/src/flow/cast_permission.rs" lines="323-337"></lf-file>
+<lf-diff path="managym/src/flow/search.rs" lines="183-237">
+  <lf-note line="212">A pending move can commit a library card’s identity even when the viewer has no fact about its rank. Hold it out before dealing.</lf-note>
+  <lf-note line="235">Unreserved held-out cards return to the library. Exact known ranks are filled from their reservations.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/selection_sampling.rs" lines="120-158">
+  <lf-note line="132">A manifest keeps its public permanent identity. The printing underneath can change, so references in the deal follow displaced printings.</lf-note>
+  <lf-note line="147">Pair each exile slot with its sampled card in order. Each slot’s grant follows the new occupant, including its earliest cast turn.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/possible_worlds.rs" lines="607-636">
+  <lf-note line="612">When a retained choice constrains the deal, draw from the same compatible allocations used for exact weights, then shuffle the library after removing the chosen cards.</lf-note>
+</lf-diff>
+
+<h2>Key data structures and APIs</h2>
+<dl>
+  <dt><code>HiddenSlots</code></dt>
+  <dd>An internal value with three ordered vectors of object IDs for foretold cards, other face-down exile cards and manifests. It represents both the source slot occupants and the ordered draw supplied to <code>apply</code>. A failed unconstrained draw leaves its pool and random stream intact.</dd>
+  <dt><code>HiddenCommitments</code></dt>
+  <dd>Captures what the viewer knows from pending rules decisions once for the source position. It supplies physical library cards to hold out and the selection constraints that a hypothetical deal must still satisfy.</dd>
+  <dt><code>Game::determinize</code> and <code>PossibleWorldSpace</code></dt>
+  <dd>Search draws a compatible hand and remaining zones. A possible-world index specifies hand counts and materializes a game conditional on those counts. Exact weights still count distinct physical copies and ordered slot fills. Existing consumers use the same API, seed and serialized replay format.</dd>
+</dl>
+
+<h2>Trade-offs and invariants</h2>
+<ul>
+  <li>Kept the constrained draw, slot swaps and known-library shuffles in this PR so all use the same interpretation of a compatible deal. A deterministic rearrangement of the old three-card shuffle cannot map six equally likely input orders to four equally likely deals. The additional shuffle spends randomness only where the remainder needs it.</li>
+  <li>Manifest-only deals now take cards directly from the shuffled pool. This changes some seeded samples and removes the separate draw that predicted which cards a later foretell refill would reserve. Deals without hidden slots use the previous seeded behavior. Existing replay evidence was retained.</li>
+  <li>The earlier concept review found that a known-library shuffle could give a pending Gray Ogre the printing of the Lightning Bolt under an opponent-controlled manifest. The test now checks that Gray Ogre keeps its printing in the library and Lightning Bolt stays under the manifest. An exact library rank, when known, also stays reserved.</li>
+  <li>Viewer disclosures, public permanent identities and exile play grants are part of the source position. Each sampled deal has to preserve them. Distinguishable foretold slots can exchange the hidden cards occupying them.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<!-- engine-budget -->
+<p>The candidate’s paired release measurement is running. Throughput, search total, worst reply and digest comparison are pending for PR #645. The checkout base measured 40,180.9 steps/s, 51.403 s total search and a 1.359 s worst reply, with matching step and search digests in its own run. PR #645 gets a separate comparison against the reference rebuilt on its runner. See the <a href="https://github.com/loopflowstudio/manabot/actions/runs/46205505638/job/141167174857">base measurement</a> and the <a href="https://github.com/loopflowstudio/manabot/actions/runs/46206229861/job/141169579648">candidate run</a>.</p>
+<p>The benchmark’s UR Lessons versus GW Allies decks have no foretell or manifest cards. Ordinary benchmark steps call no hidden-zone sampler. In search, the known-library path now checks the battlefield for hidden manifests before taking its canonical shuffle fast path. The unknown-hand path collects hidden slots once per owner, skips the eligible-card scan when there are zero foretold slots and reserves hand cards in place. Constrained world weighting discovers the slots once before iterating across hand worlds.</p>
+<!-- /engine-budget -->
+
+<h2>Findings</h2>
+<p>Realign recorded no deferred findings. The follow-on pass addressed the pinned-library finding through the shared sampler and added its regression. Post-sync checks returned the expected seeded outputs. Closed-decklist sampling was outside the plan.</p>
+<lf-component name="decision" id="qa-coverage" title="Additional real-game scripts for constructed edge cases" recommendation="Drop">
+  <p>QA could not reach a stolen manifest during a known-library shuffle, two distinguishable foretell grants, or a pending selection that constrains hidden-slot draws through real play. Rust fixtures cover all three. The real-game QA covered the public sampler, prepared materializer, restore, and search. No separate Task was filed for more scripts.</p>
+</lf-component>
+
+<h2>Numbered questions</h2>
+<p>No product decision is open. The headless pass kept the shared sampler and its intentional seed changes for hidden-slot deals. The performance comparison belongs to the delivery check.</p>

@@ -1,9 +1,9 @@
-at: c37a1700e7e3be7a24284cbd96e9a87bbaeaff6d
+at: 0fbb16da1c303b1d0ee676e66303f377eaf1e7de
 first:
   - path: docs/engine.md
     why: Describes which cards can fill each slot
   - path: managym/src/flow/selection_sampling.rs
-    why: Captures slot order and draws compatible cards
+    why: Defines slot order, compatible draws, and grant rebinding
   - path: managym/src/flow/search.rs
     why: Deals either owner's hidden zones from one pool
   - path: managym/src/flow/knowledge.rs
