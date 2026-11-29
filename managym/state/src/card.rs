@@ -1792,7 +1792,7 @@ pub struct EmblemDefinition {
 pub struct ObjectDefinition {
     /// Display label for an unnamed catalog object.
     pub label: Option<&'static str>,
-    /// The definition key, empty for a back face or rules fixture.
+    /// The definition key, empty for a back face, meld result or rules fixture.
     pub key: &'static str,
     pub scryfall_id: Option<&'static str>,
     /// Shared with every object instantiated from this row.
@@ -1807,6 +1807,13 @@ pub struct ObjectDefinition {
 impl ObjectDefinition {
     pub fn registry_name(&self) -> &str {
         self.label.unwrap_or(&self.printed.name)
+    }
+
+    /// A meld result has a Scryfall printing but no key of its own in the set.
+    pub fn is_meld_result(&self) -> bool {
+        self.kind == crate::game_object::ObjectKind::Card
+            && self.key.is_empty()
+            && self.scryfall_id.is_some()
     }
 
     /// The front face of `card` as a row; its back face is registered apart.
