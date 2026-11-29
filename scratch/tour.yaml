@@ -1,4 +1,4 @@
-at: 624f1976819346623e4775945e247b43d1050553
+at: bcc271a7be3df717223ab5a3a6e1b33a6d6384d3
 first:
   - path: docs/deck-building.md
     why: Booster and set examples, deck checks, and array masks.
@@ -10,8 +10,10 @@ first:
     why: Format lookups join printing indexes to eligible definitions.
   - path: managym/cards/src/printings.rs
     why: Indexes Scryfall sets and booster pools by set code.
+  - path: managym/cards/src/bonus_sheets.tsv
+    why: Identifies booster hosts and their bonus sheet printings.
   - path: scripts/cards/refresh_printings.py
-    why: Joins printing data and the TLA bonus sheet.
+    why: Filters standalone products and adds paired bonus sheets.
   - path: managym/src/format/mod.rs
     why: Shared card axis, DeckRules offers, and named-deck diagnostics.
   - path: managym/src/format/limited.rs
@@ -29,7 +31,7 @@ first:
   - path: tests/semantic/test_current_content.py
     why: Set lookup preserves reprint identities and rejects strings.
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Offline printing invariants and exact TLA booster membership.
+    why: Offline bonus sheet checks and unindexed set coverage.
   - path: scripts/public_api.py
     why: Verifies the format stub against the native module.
   - path: tests/test_public_api_contract.py
@@ -38,7 +40,7 @@ hide:
   - path: managym/cards/src/reprints.tsv
     why: Generated reprint metadata from the Scryfall snapshot.
   - path: managym/cards/src/boosters.tsv
-    why: Generated booster membership with the TLA bonus sheet.
+    why: Generated membership from bulk cards and bonus sheets.
   - path: tests/public_api.json
     why: Generated snapshot of published signatures.
   - path: scratch/
