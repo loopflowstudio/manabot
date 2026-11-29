@@ -439,7 +439,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   The native known-decklist ledger folds explicit reveal batches and current
   evidence before rules moves or reorders forget it. Record reveal batches at
   their rules site so a reveal and shuffle in one resolution retains the names.
-  Sampling pins can constrain hidden slots before the viewer learns their names.
+  Reporting and rewriting deck hypotheses share the same viewer evidence,
+  including live captures known to the viewer. Keep unexposed pending moves
+  in their source zones without binding them to their true printings.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at

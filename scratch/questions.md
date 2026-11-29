@@ -62,3 +62,7 @@ Made without anyone to ask; each is reversible.
   it enters** (review5 Q1a): pin only when the viewer shares the owner's
   information; otherwise slot it. Alternative 1b: show it to
   `entry.controller` early in observation and `KnownDecklist`.
+- **Captures use the existing `known_to` bit for exact printing knowledge.**
+  A face-down permanent's public alias survives a backing redraw. A second
+  serialized bit for public identity would duplicate what the alias already
+  supplies.

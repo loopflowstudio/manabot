@@ -4,10 +4,13 @@ use crate::{
     flow::{
         decision::{Decision, EffectFrame, ResolutionCastOffer, SelectionOrigin},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
-        turn::PlayerControl,
+        turn::{PhaseKind, PlayerControl},
     },
     state::{
-        ability::{DistinctSearchEnd, Effect, ObjectSelector, PlayerControlDuration},
+        ability::{
+            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect,
+            ObjectSelector, PlayerControlDuration,
+        },
         binding::ZoneSelection,
         card::CardType,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
@@ -294,6 +297,120 @@ fn hypothesize_decklist_keeps_the_visible_top_of_a_controlled_players_library() 
     assert_eq!(branch.library_from_top(OWNER).next(), Some(top));
     assert_eq!(branch.state[top].name, "Island");
     assert_eq!(branch.known_decklist(VIEWER).unwrap(), known);
+}
+
+#[test]
+fn known_decklist_keeps_control_evidence_after_early_cleanup() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.library_from_top(OWNER).next().unwrap();
+    let manifest = game.manifest(top, OWNER);
+    game.state.turn.active_player = OWNER;
+    game.state.turn.current_phase = PhaseKind::Combat as usize;
+    game.state.turn.current_step = 0;
+    game.state.turn.player_controls.push(PlayerControl {
+        player: OWNER,
+        controller: VIEWER,
+        duration: PlayerControlDuration::NextCombat,
+        active: true,
+    });
+    game.refresh_priority_actions(OWNER);
+    let hand_size = game.state.zones.size(ZoneType::Hand, OWNER);
+    assert_eq!(main(&game), counts(&[("Island", hand_size + 1)]));
+
+    // No decision is published between the second manifest and early cleanup.
+    let top = game.library_from_top(OWNER).next().unwrap();
+    game.manifest(top, OWNER);
+    game.end_step_for_cleanup();
+    assert_eq!(game.decision_controller(OWNER), OWNER);
+    assert!(!game.sees_printing(manifest, VIEWER));
+    assert_eq!(main(&game), counts(&[("Island", hand_size + 2)]));
+}
+
+#[test]
+fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings() {
+    let mut game = game(&[("Gray Ogre", 2), ("Island", 28)], &[]);
+    let ogres: Vec<_> = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .map(|&card| game.state.object_of(card))
+        .filter(|&object| game.state[object].name == "Gray Ogre")
+        .collect();
+    let manifest = game.manifest(ogres[0], OWNER);
+    game.move_object(ogres[1], ZoneType::Graveyard);
+    let capture = |game: &mut Game| {
+        let source = game.library_from_top(VIEWER).next().unwrap();
+        let mut frame = EffectFrame::new(
+            OWNER,
+            vec![Effect::CreateDelayedTrigger {
+                event: DelayedEvent::Upkeep,
+                frequency: DelayedFrequency::Once,
+                expiry: DelayedExpiry::Never,
+                remember: Some(ObjectSelector::Moved),
+                effects: vec![Effect::exile(ObjectSelector::Remembered)],
+            }],
+        );
+        frame.bind_source(Some(source), Some(source));
+        frame.moved.push(manifest);
+        game.run_frame(frame);
+    };
+    capture(&mut game);
+    assert!(game.visible_reference(manifest, VIEWER).object.is_some());
+    assert_eq!(main(&game), counts(&[("Gray Ogre", 1)]));
+    let deck = Deck::new(counts(&[("Gray Ogre", 1), ("Swamp", 29)]), counts(&[]));
+    let known = game.known_decklist(VIEWER).unwrap();
+    let branch = game.hypothesize_decklist(&known, &deck, 7).unwrap();
+    assert_eq!(branch.state[manifest].retained_base().1.name, "Swamp");
+    assert_eq!(
+        branch.state.delayed_triggers[0].remembered[0].object,
+        manifest
+    );
+
+    game.state.turn.player_controls.push(PlayerControl {
+        player: OWNER,
+        controller: VIEWER,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    capture(&mut game);
+    // Isolate retained capture evidence from the control interval's ledger.
+    game.state.turn.player_controls.clear();
+    assert!(!game.sees_printing(manifest, VIEWER));
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Gray Ogre", 2)]));
+    assert!(matches!(
+        game.hypothesize_decklist(&known, &deck, 7),
+        Err(HypothesisError::InvalidDeck(_))
+    ));
+
+    // A pending private selection exercises the feasibility matcher, where
+    // the captured manifest must be excluded from both pool and fill slots.
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::SelectCards {
+            from: ObjectSelector::Zone(ZoneType::Library),
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 1,
+            max: 1.into(),
+            effects: Vec::new(),
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.tick().unwrap();
+    let known = game.known_decklist(VIEWER).unwrap();
+    let deck = Deck::new(counts(&[("Gray Ogre", 2), ("Swamp", 28)]), counts(&[]));
+    let branch = game.hypothesize_decklist(&known, &deck, 7).unwrap();
+    assert_eq!(branch.state[manifest].retained_base().1.name, "Gray Ogre");
+    assert_eq!(
+        branch.state.delayed_triggers[1].remembered[0].object,
+        manifest
+    );
+    use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
+    let space = PossibleWorldSpace::for_viewer(&branch, VIEWER);
+    let exact = space
+        .materialize_index(&branch, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+        .unwrap();
+    assert_eq!(exact.state[manifest].retained_base().1.name, "Gray Ogre");
 }
 
 #[test]

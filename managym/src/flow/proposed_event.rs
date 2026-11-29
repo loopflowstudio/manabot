@@ -639,19 +639,20 @@ impl EventBatch {
         entry.chosen = Some(choice);
     }
 
-    /// Every object a pending move takes out of a zone, with its destination
-    /// and entry. Its current zone membership stays fixed until the batch
-    /// commits.
-    pub(crate) fn pending_movers(&self) -> impl Iterator<Item = (ObjectId, ZoneType, &ZoneEntry)> {
+    /// Every object a pending move takes out of a zone, with its source,
+    /// destination and entry. Its zone membership stays fixed until commit.
+    pub(crate) fn pending_movers(
+        &self,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
         self.events
             .iter()
             .filter_map(|pending| match &pending.event {
                 ProposedEvent::ZoneMove {
                     object_id,
-                    from: Some(_),
+                    from: Some(from),
                     to,
                     entry,
-                } => Some((*object_id, *to, entry)),
+                } => Some((*object_id, *from, *to, entry)),
                 _ => None,
             })
     }
@@ -660,7 +661,7 @@ impl EventBatch {
     /// entering object; a face-down entry stays hidden (CR 708.2).
     pub(crate) fn public_entries(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.pending_movers()
-            .filter(|(_, to, entry)| *to == ZoneType::Battlefield && !entry.is_face_down())
+            .filter(|(_, _, to, entry)| *to == ZoneType::Battlefield && !entry.is_face_down())
             .map(|(object, ..)| object)
     }
 }

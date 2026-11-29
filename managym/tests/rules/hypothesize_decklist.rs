@@ -313,12 +313,11 @@ fn hypothesize_decklist_rejects_a_deck_without_a_printing_for_foretell() {
     }
     let feasible = Deck::new(deck, BTreeMap::new());
     let branch = source.hypothesize_decklist(&known, &feasible, 5).unwrap();
+    let game = branch.game.as_ref().unwrap();
     assert_eq!(
-        branch
-            .game
-            .as_ref()
-            .unwrap()
-            .hidden_face_down_counts(opponent, PlayerId(0)),
+        game.hidden_commitments(PlayerId(0))
+            .hidden_slots(game, opponent)
+            .exile_counts(),
         (1, 0)
     );
 }

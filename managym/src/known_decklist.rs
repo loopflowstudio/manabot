@@ -101,11 +101,11 @@ struct DeckEvidence {
 }
 
 impl DeckEvidence {
-    /// Additional objects are a simultaneous reveal, or exact slots the
-    /// sampler must preserve. Sampling pins alone are never ledger evidence.
-    fn read(game: &Game, owner: PlayerId, additional: &[ObjectId]) -> Self {
+    /// A simultaneous reveal joins the evidence before its cards move.
+    fn read(game: &Game, owner: PlayerId, revealed: &[ObjectId]) -> Self {
         let viewer = PlayerId(1 - owner.0);
         let player = &game.state.players[owner.0];
+        let captures: BTreeSet<_> = game.known_captures(viewer).collect();
         let mut exact = Counts::new();
         let mut exact_hand = Counts::new();
         let mut exact_objects = BTreeSet::new();
@@ -120,15 +120,9 @@ impl DeckEvidence {
             let visible = match zone {
                 ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
                 ZoneType::Hand if !shares_hand && !has_decision => false,
-                _ => {
-                    let reference = game.visible_reference(object, viewer);
-                    // A face-up copy of a nameless permanent still has its own
-                    // physical printing. The copy never contributes another card.
-                    reference.definition.is_some()
-                        || (reference.object.is_some() && !game.state[object].is_face_down())
-                }
+                _ => game.sees_printing(object, viewer),
             };
-            if !visible && !additional.contains(&object) {
+            if !visible && !captures.contains(&object) && !revealed.contains(&object) {
                 continue;
             }
             let definition = if game.state.card_of(object) == Some(card) {
@@ -197,8 +191,8 @@ struct VisibleDeck {
 }
 
 impl VisibleDeck {
-    fn read(game: &Game, viewer: PlayerId, owner: PlayerId) -> Self {
-        let evidence = DeckEvidence::read(game, owner, &game.pinned_objects(viewer));
+    fn read(game: &Game, owner: PlayerId) -> Self {
+        let evidence = DeckEvidence::read(game, owner, &[]);
         let mut hidden = Vec::new();
         let mut outside = Vec::new();
         let player = &game.state.players[owner.0];
@@ -247,8 +241,12 @@ impl VisibleDeck {
             })
             .map(|(_, count)| count)
             .sum::<usize>();
-        let (foretold, _) = game.hidden_face_down_counts(known.opponent, known.viewer);
-        if foretell < foretold as usize
+        let foretold = self
+            .hidden
+            .iter()
+            .filter(|&&object| game.is_foretold(object))
+            .count();
+        if foretell < foretold
             || pool.values().sum::<usize>() != self.hidden.len()
             || outside.values().sum::<usize>() != self.outside.len()
         {
@@ -460,7 +458,7 @@ impl Game {
         }
         self.require_sampleable_prompt(known.viewer)?;
         known.admit(self, deck)?;
-        let visible = VisibleDeck::read(self, known.viewer, known.opponent);
+        let visible = VisibleDeck::read(self, known.opponent);
         self.deal_hypothesis(known, deck, seed, &visible)
     }
 
@@ -582,7 +580,7 @@ impl Game {
         deck: &Deck,
         seed: u64,
     ) -> Result<Self, HypothesisError> {
-        let mut visible = VisibleDeck::read(self, known.viewer, known.opponent);
+        let mut visible = VisibleDeck::read(self, known.opponent);
         visible
             .hidden
             .sort_by_key(|object| self.state[*object].retained_base().0);

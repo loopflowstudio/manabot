@@ -244,10 +244,12 @@ opponent decklist or a branch created with
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
-by a pending effect keeps its printing and stays in the library. Foretold slots
-draw uniformly from cards with foretell. The remaining cards are dealt uniformly
-to the other hidden slots, hand and library. Manifested permanents keep their
-public identities, and each exile slot keeps its play grants.
+by a pending effect keeps its printing and stays in the library. When a
+pending move holds an unseen card, it draws a subject from the move's source
+zone. Foretold slots that need a new printing draw uniformly from cards with
+foretell. The remaining cards are dealt uniformly to the other hidden slots,
+hand and library. Manifested permanents keep their public identities, and each
+exile slot keeps its play grants.
 
 When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
@@ -406,13 +408,14 @@ record.
 
 `known_main` is monotone across the game: once `viewer` can account for `k`
 main-deck copies of a card name at one moment (across public zones, revealed
-hand cards, and known or inspected library cards, excluding copies taken from
-the sideboard), `known_main[name]` never drops below `k`, even if the card
-returns to hand or is shuffled into the library. Counts track card names rather
-than physical copies, so revealing, shuffling, and seeing a name again never
-double-counts. Tokens, emblems, spell copies, face-down foretold cards, hidden
-face-down exile and hidden manifests add nothing; a melded pair counts both
-cards. On an open game, `known_main` and `known_sideboard` still report only
+hand cards, known or inspected library cards, and exact cards known through
+retained effects, excluding copies taken from the sideboard),
+`known_main[name]` never drops below `k`. This includes cards seen while
+controlling the opponent, even after that control ends. Counts track card
+names rather than physical copies, so revealing, shuffling, and seeing a name
+again never double-counts. Tokens, emblems, spell copies, and face-down cards
+whose printings are hidden from the viewer add nothing. A melded pair counts
+both cards. On an open game, `known_main` and `known_sideboard` still report only
 what was seen in play, and `complete=True` tells the caller that the disclosed
 decklist on the observation is authoritative.
 

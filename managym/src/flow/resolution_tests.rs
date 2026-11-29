@@ -2835,7 +2835,13 @@ fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict()
     ));
     let mut branch = source.hypothesize_decklist(&known, &deck(2), 2).unwrap();
     checked_command(&mut branch, Action::Decline { player: owner });
-    assert_eq!(branch.hidden_face_down_counts(owner, viewer), (1, 0));
+    assert_eq!(
+        branch
+            .hidden_commitments(viewer)
+            .hidden_slots(&branch, owner)
+            .exile_counts(),
+        (1, 0)
+    );
     assert!(branch
         .state
         .zones
@@ -4350,7 +4356,13 @@ fn hidden_selection_foretold_measure_preserves_every_committed_slot() {
             }
             checked_command(&mut branch, Action::Decline { player });
             assert_eq!(branch.state.zones.size(ZoneType::Hand, player), 2);
-            assert_eq!(branch.hidden_face_down_counts(player, viewer), (2, 0));
+            assert_eq!(
+                branch
+                    .hidden_commitments(viewer)
+                    .hidden_slots(&branch, player)
+                    .exile_counts(),
+                (2, 0)
+            );
             assert!(branch
                 .state
                 .zones
@@ -6001,7 +6013,14 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
         .filter(|seed| {
             let mut sampled = root.clone();
             sampled.determinize(viewer, *seed).unwrap();
-            assert_eq!(sampled.hidden_face_down_counts(player, viewer).0, 1);
+            assert_eq!(
+                sampled
+                    .hidden_commitments(viewer)
+                    .hidden_slots(&sampled, player)
+                    .exile_counts()
+                    .0,
+                1
+            );
             manifest_printing(&sampled, player) == "Gray Ogre"
         })
         .count();
@@ -6434,73 +6453,104 @@ fn a_departed_manifests_token_copy_captures_through_replacement_pauses() {
     }
 }
 
-/// Two roots differ only in which library card a retained manifest entry
-/// holds while two counter replacements suspend it on `OrderReplacement`.
-/// The opponent's observation and unseen pool cannot tell them apart; the
-/// owner sees its own entering card (CR 708.2, 616.1).
-#[test]
-fn a_pending_manifest_entry_stays_hidden_while_replacements_are_ordered() {
+fn pending_manifest_entry(owner: PlayerId, controller: PlayerId, name: &str) -> (Game, ObjectId) {
     use crate::{
-        agent::observation::Observation,
         flow::{
             decision::{Decision, EffectFrame},
-            proposed_event::{EntryFace, ZoneEntry},
+            proposed_event::{EntryFace, EventBinding, ZoneEntry},
         },
+        state::permanent::Counters,
     };
-    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(owner);
+    counter_replacement_drivers(&mut game, controller);
+    let entering = game
+        .library_from_top(owner)
+        .find(|&object| game.state[object].name == name)
+        .unwrap();
+    let mut counters = Counters::default();
+    counters.change(CounterKind::PlusOnePlusOne, 1);
+    let entry = ZoneEntry {
+        face: EntryFace::Manifested,
+        controller: Some(controller),
+        counters,
+        ..Default::default()
+    };
+    let mut frame = EffectFrame::new(owner, vec![Effect::gain_life(3)]);
+    frame.batch = Some(game.event_batch(
+        EventBinding::None,
+        [game.zone_move_proposal(entering, ZoneType::Battlefield, entry)],
+    ));
+    game.run_frame(frame);
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    (game, entering)
+}
+
+/// Before entry, neither the opponent's observation nor their closed-deck
+/// hypothesis can identify the backing, even when they order replacements.
+#[test]
+fn hypothesize_decklist_keeps_a_pending_manifest_entry_hidden() {
+    use crate::{
+        agent::observation::Observation,
+        state::{deck::Deck, player::DecklistDisclosure},
+    };
+    let owner = PlayerId(0);
     let viewer = PlayerId(1);
-    let root = |hidden: &str| {
-        let (mut game, _, _) = fixture(player);
-        counter_replacement_drivers(&mut game, player);
-        let library = game
-            .state
-            .zones
-            .zone_objects(ZoneType::Library, player)
-            .to_vec();
-        let ogre = *library
-            .iter()
-            .find(|object| game.state[**object].name == "Gray Ogre")
-            .unwrap();
-        let bolt = *library
-            .iter()
-            .find(|object| game.state[**object].name == "Lightning Bolt")
-            .unwrap();
-        let entering = if hidden == "Gray Ogre" { ogre } else { bolt };
-        let mut counters = crate::state::permanent::Counters::default();
-        counters.change(CounterKind::PlusOnePlusOne, 1);
-        let entry = ZoneEntry {
-            face: EntryFace::Manifested,
-            controller: Some(player),
-            counters,
-            ..Default::default()
+    for controller in [owner, viewer] {
+        let sample = |name| {
+            let (mut game, entering) = pending_manifest_entry(owner, controller, name);
+            let opponent = Observation::for_player(&game, viewer);
+            assert!(opponent
+                .opponent_cards
+                .iter()
+                .all(|card| card.id != game.state[entering].id.0 as i32));
+            assert!(game.pending_public_entries().is_empty());
+            assert_eq!(game.pending_movers(), vec![entering]);
+            assert!(game.pinned_objects(owner).contains(&entering));
+            assert!(!game.pinned_objects(viewer).contains(&entering));
+
+            let mut sampled = game.clone();
+            sampled.determinize(viewer, 0).unwrap();
+            game.state.disclosure = DecklistDisclosure::Closed;
+            let known = game.known_decklist(viewer).unwrap();
+            let mut main = known.known_main.clone();
+            main.insert(
+                "Island".into(),
+                known.main_size - main.values().sum::<usize>(),
+            );
+            let deck = Deck::new(main, BTreeMap::new());
+            let branch = game.hypothesize_decklist(&known, &deck, 0).unwrap();
+            let branch_digest = branch.state.deterministic_hash();
+            assert_eq!(branch.state[branch.pending_movers()[0]].name, "Island");
+            for mut dealt in [sampled, branch] {
+                let [pending] = dealt.pending_movers()[..] else {
+                    panic!("one retained move");
+                };
+                assert!(dealt
+                    .state
+                    .zones
+                    .contains(pending, ZoneType::Library, owner));
+                checked_command(
+                    &mut dealt,
+                    Action::ChooseMode {
+                        player: controller,
+                        mode: 0,
+                    },
+                );
+                let arrived = dealt.state.now(pending);
+                assert_eq!(
+                    dealt.state.zones.zone_of(arrived),
+                    Some(ZoneType::Battlefield)
+                );
+                assert!(dealt.state[arrived].is_face_down());
+            }
+            (opponent.to_json(), known, branch_digest)
         };
-        let mut frame = EffectFrame::new(player, vec![Effect::gain_life(3)]);
-        frame.batch = Some(game.event_batch(
-            crate::flow::proposed_event::EventBinding::None,
-            [game.zone_move_proposal(entering, ZoneType::Battlefield, entry)],
-        ));
-        game.run_frame(frame);
-        assert!(matches!(
-            game.state.suspended_decision.as_ref().unwrap().decision,
-            Decision::OrderReplacement { .. }
-        ));
-        game.publish_action_space(game.suspended_decision_action_space().unwrap());
-        let opponent = Observation::for_player(&game, viewer);
-        assert!(opponent
-            .opponent_cards
-            .iter()
-            .all(|card| card.id != game.state[entering].id.0 as i32));
-        assert!(game.pending_public_entries().is_empty());
-        assert_eq!(game.pending_movers(), vec![entering]);
-        assert!(game.pinned_objects(player).contains(&entering));
-        assert!(!game.pinned_objects(viewer).contains(&entering));
-        (
-            opponent.to_json(),
-            serde_json::to_value(&opponent.opponent.unseen_counts).unwrap(),
-            game.unseen_objects(player, viewer).len(),
-        )
-    };
-    assert_eq!(root("Gray Ogre"), root("Lightning Bolt"));
+        assert_eq!(sample("Gray Ogre"), sample("Lightning Bolt"));
+    }
 }
 
 #[test]

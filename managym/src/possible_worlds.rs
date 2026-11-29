@@ -440,7 +440,7 @@ impl HiddenHandConstraints {
             .map(|object| game.state[*object].retained_base().1.name.clone())
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
-        let (foretold, face_down_exile) = game.hidden_face_down_counts(opponent, viewer);
+        let (foretold, face_down_exile) = commitments.hidden_slots(game, opponent).exile_counts();
         let hand_size = game.state.zones.size(ZoneType::Hand, opponent) as u32;
         let source_observation = game
             .semantic_observation(viewer)
@@ -487,7 +487,7 @@ impl HiddenHandConstraints {
             foretold,
             face_down_exile,
             foretell,
-            retained_selection: commitments.constrains(),
+            retained_selection: commitments.constrains_opponent(),
         }
     }
 }
@@ -612,8 +612,8 @@ impl HiddenHandConstraints {
             }
             new_library.shuffle(&mut rng);
 
-            let slots = source.hidden_slots(opponent, self.viewer);
-            let deal = if commitments.constrains() {
+            let slots = commitments.hidden_slots(source, opponent);
+            let deal = if commitments.constrains_opponent() {
                 source.draw_constrained_hidden_slots(
                     &slots,
                     &commitments,
@@ -937,8 +937,8 @@ impl PossibleWorldSpace {
     pub fn for_viewer(game: &Game, viewer: PlayerId) -> Self {
         let mut space = Self::from_constraints(HiddenHandConstraints::for_viewer(game, viewer));
         let commitments = game.hidden_commitments(viewer);
-        if commitments.constrains() {
-            let slots = game.hidden_slots(space.opponent, viewer);
+        if commitments.constrains_opponent() {
+            let slots = commitments.hidden_slots(game, space.opponent);
             let face_down_fills = space.face_down_fills();
             for world in &mut space.worlds {
                 let bearers = space
@@ -1218,7 +1218,7 @@ impl PossibleWorldSpace {
             foretold: self.foretold,
             face_down_exile: self.face_down_exile,
             foretell: self.foretell.clone(),
-            retained_selection: source.hidden_commitments(self.viewer).constrains(),
+            retained_selection: source.hidden_commitments(self.viewer).constrains_opponent(),
         }
         .materialize_validated(source, world, seed, mode)
     }
@@ -1237,9 +1237,12 @@ impl PossibleWorldSpace {
             }
         }
         let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
-        if name_counts(source, source.unseen_objects(self.opponent, self.viewer)) != self.pool
+        let commitments = source.hidden_commitments(self.viewer);
+        if name_counts(source, commitments.unseen_objects(source, self.opponent)) != self.pool
             || current_hand_size != self.hand_size
-            || source.hidden_face_down_counts(self.opponent, self.viewer)
+            || commitments
+                .hidden_slots(source, self.opponent)
+                .exile_counts()
                 != (self.foretold, self.face_down_exile)
         {
             return Err(MaterializeError::StaleSource);

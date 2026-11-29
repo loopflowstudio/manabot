@@ -391,6 +391,14 @@ impl Game {
             .unwrap_or_default()
     }
 
+    pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
+        let reference = self.visible_reference(object, viewer);
+        // A face-up copy of a nameless permanent still has a physical printing.
+        // A face-down permanent's public identity alone reveals no printing.
+        reference.definition.is_some()
+            || (reference.object.is_some() && !self.state[object].is_face_down())
+    }
+
     fn activation_reference(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {
         match source {
             ActivationSource::Permanent(permanent) => {

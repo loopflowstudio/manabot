@@ -219,7 +219,7 @@ impl Game {
         rng: &mut impl Rng,
     ) {
         let viewer = commitments.viewer;
-        let slots = self.hidden_slots(owner, viewer);
+        let slots = commitments.hidden_slots(self, owner);
         let known_hand = self.shares_information(viewer, owner)
             || self.inspects_zone(viewer, owner, ZoneType::Hand);
         let library_only = known_hand && slots.len() == 0;
