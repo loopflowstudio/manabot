@@ -20,6 +20,12 @@ inference forward blocks"). The capture measurements remain in
 trial. The concept review kept the unconditional MLX bf16 recommendation.
 The measured TLA models were w160 and wider.
 
+Publication check at `894d0984a`: 139 targeted tests, the public API check,
+and Ruff lint and format checks passed. Automatic precision applies to the
+throughput probe. Managed trophy experiments continue to declare precision
+and heuristic version as literals. On the M4 Max, the MLX bf16 run-time
+range was below the float32 range for each model. The MPS ranges overlapped.
+
 Concept review at `6432bb9cf2` (2026-11-28): no concept mismatches remain;
 all three earlier findings resolved in `9a0ff4262`; origin/main has not moved
 in this area and the public API matches `tests/public_api.json`.
