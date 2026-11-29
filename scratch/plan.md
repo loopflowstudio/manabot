@@ -323,11 +323,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 1. **Native rewrite and leak test** — `3ee8061a70` implemented viewer-scoped sampling, roster replacement and scrubbing, and whole-state equivalence at viewer, opponent and terminal roots.
 2. **The monotone ledger** — `626dc1002` keeps proven main-deck minima through reveals, temporary inspections and forgetting, with Learn counts tracked separately.
 3. **Sampler corrections** — `7acf11035` pins inspected zones, rebinds retained selections and discard replacements, and matches deal feasibility before sampling. All 68 focused debug checks passed across two runs.
-4. **Surface.** PyO3 `KnownDecklist` record, methods, `AgentError`-based
-   exceptions, `.pyi`, `public_api.py record`,
-   `tests/env/test_hypothesize_decklist.py` (decision memory on/off, token and
-   unknown-name rejection), `docs/engine.md`, wheel rebuild, debug
-   `cargo nextest`, `cargo fmt --all`, Engine Budget.
+4. **Python surface** — `61d84c7ca` exports the viewer-bound record, branch methods and typed errors, and records the additive public API.
 
 ## Concept review 2 (2026-11-28 15:28) — folded in
 
@@ -381,16 +377,19 @@ commitments from visible state only, mid-cast refusal) and "Closed-decklist
 hypotheses" (mid-cast boundary, revision rule, heuristic scrub, open games
 scrub the same way).
 
-## Findings for the remaining passes
+## Pass 4 verification
 
-- `Env::hypothesize_decklist` already carries `HypothesisError` through the
-  native Env. `Game::determinize` and `Env::determinize` currently flatten
-  exhaustion into `AgentError` text. Preserve the type through the PyO3
-  determinize entry point so `managym.SamplingExhausted` is catchable there.
-- The native regressions cover open and closed library inspections, a named
-  search with hidden manifests, an opponent's private look, and a discard
-  batch with applied and outstanding replacements. The Python wheel,
-  public API snapshot, and Engine Budget still need verification in pass 4.
+- The CPython 3.13 release wheel built and the public API snapshot check passed.
+  Focused Python checks covered both disclosure modes, memory on and off,
+  search on the hypothesis, replay journaling, invalid decks and typed
+  infeasibility. The original run passed 35 cases. The updated v11 deck row
+  check and the direct determinization replay case passed in a 10-case rerun.
+- The 24 debug checks in the acceptance filter passed. The native exhaustion
+  fixture verifies the typed determinization path restores the original state.
+- The release Engine Budget candidate matched the committed step digest
+  `9897414478134187774` across 119,453 steps in 512 games. Its three search
+  digests also matched: `16432375288198849020`, `12945150739141146268` and
+  `200128212830785895`. The paired timing comparison remains a CI check.
 - The control that sorts by old printing needs two proposed unseen printings.
   Its first run used only Island, so both assignments produced one deal even
   when the slot order depended on the real deck.

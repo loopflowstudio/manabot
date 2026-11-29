@@ -1,7 +1,9 @@
-at: 7acf110359059e95f395bdd8f788a5b37ecb6ad0
+at: 61d84c7ca0f0591f24083ba299e1aebfe0bdf17d
 first:
   - path: docs/engine.md
     why: Search from a viewer's known opponent deck facts
+  - path: managym/__init__.pyi
+    why: Python record, branch methods, and typed sampling errors
   - path: managym/src/known_decklist.rs
     why: Proven deck counts and the physical roster rewrite
   - path: managym/src/agent/env.rs
@@ -20,9 +22,18 @@ first:
     why: Preserve visible names across hand and zone departures
   - path: managym/src/flow/resolution.rs
     why: Retain reveals within one spell or ability resolution
+  - path: managym/src/python/deck_bindings.rs
+    why: Serialize and recover a viewer's bound deck facts
+  - path: managym/src/python/bindings.rs
+    why: Expose branch creation and native error types
+  - path: tests/env/test_hypothesize_decklist.py
+    why: Exercise branch search and disclosure through Python
   - path: managym/src/known_decklist/tests.rs
     why: Ledger visibility and persistence through rules actions
   - path: managym/src/flow/resolution_tests.rs
     why: Inspections, private commitments, infeasibility, and exhausted draws
   - path: managym/tests/rules/hypothesize_decklist.rs
     why: Two hidden truths yield the same whole branch
+hide:
+  - path: tests/public_api.json
+    why: Generated snapshot of the additions in the stub

@@ -48,3 +48,5 @@ Made without anyone to ask; each is reversible.
 - An evaluated private discard preserves the recorded replacement outcome and
   remaining candidates. A card's own replacement follows its rebound source
   when the viewer cannot inspect the discard.
+- Direct Python determinization uses the typed sampler error. Existing public
+  Rust determinization signatures continue to return `AgentError`.
