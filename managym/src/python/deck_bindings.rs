@@ -28,6 +28,7 @@ use crate::{
         basic_lands, basics, card_count, CardPool, Limited, LimitedBuild, DEFAULT_BUILD_CAP,
         LIMITED_MIN_CARDS,
     },
+    known_decklist::KnownDecklist,
     state::deck::Deck,
 };
 
@@ -165,6 +166,43 @@ json_record!(Deck {
             submitted: true,
             legacy_disclosure: None,
         }
+    }
+});
+
+json_record!(KnownDecklist {
+    #[getter]
+    fn viewer(&self) -> usize {
+        self.viewer.0
+    }
+
+    #[getter]
+    fn opponent(&self) -> usize {
+        self.opponent.0
+    }
+
+    #[getter]
+    fn main_size(&self) -> usize {
+        self.main_size
+    }
+
+    #[getter]
+    fn sideboard_size(&self) -> usize {
+        self.sideboard_size
+    }
+
+    #[getter]
+    fn known_main(&self) -> BTreeMap<String, usize> {
+        self.known_main.clone()
+    }
+
+    #[getter]
+    fn known_sideboard(&self) -> BTreeMap<String, usize> {
+        self.known_sideboard.clone()
+    }
+
+    #[getter]
+    fn complete(&self) -> bool {
+        self.complete
     }
 });
 
@@ -589,6 +627,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     format.add_class::<LimitedBuild>()?;
     m.add_submodule(&format)?;
     m.add_class::<Deck>()?;
+    m.add_class::<KnownDecklist>()?;
     m.add_class::<DeckIssue>()?;
     m.add_class::<DeckEntry>()?;
     m.add_class::<Decklist>()?;

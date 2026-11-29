@@ -21,7 +21,7 @@ pub struct ObjectBinding {
     pub object: ObjectId,
     /// Membership and predicate at capture, not a predicate re-read after movement.
     pub selection: Option<ZoneSelection>,
-    /// Seats that knew this exact witness at capture. Definition-only hand
-    /// knowledge does not identify a physical copy.
+    /// Seats that knew this exact witness and its printing at capture. A hand
+    /// minimum names no physical copy, and a face-down alias names no printing.
     pub known_to: [bool; 2],
 }

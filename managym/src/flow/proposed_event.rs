@@ -502,12 +502,6 @@ impl ReplacementCandidate {
         Self::effect_replacement(object, record, ReplacementEffect::PreventCombatDamage)
     }
 
-    /// A card's own replacement identifies that printing in an offer. Other
-    /// sources keep their exact battlefield identity when hands are sampled.
-    pub(super) fn names_card(&self, object: ObjectId) -> bool {
-        self.identity.source == object
-    }
-
     pub(crate) fn source(&self) -> ObjectId {
         self.identity.source
     }
@@ -629,28 +623,41 @@ impl EventBatch {
         entry.chosen = Some(choice);
     }
 
-    /// Every object a pending move takes out of a zone, with its destination
-    /// and entry. Its current zone membership stays fixed until the batch
-    /// commits.
-    pub(crate) fn pending_movers(&self) -> impl Iterator<Item = (ObjectId, ZoneType, &ZoneEntry)> {
-        self.events
-            .iter()
-            .filter_map(|pending| match &pending.event {
-                ProposedEvent::ZoneMove {
-                    object_id,
-                    from: Some(_),
-                    to,
-                    entry,
-                } => Some((*object_id, *to, entry)),
-                _ => None,
-            })
+    /// Every object a pending move takes out of a zone, with its source,
+    /// destination and entry. Its zone membership stays fixed until commit.
+    pub(crate) fn pending_movers(
+        &self,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
+        Self::zone_movers(self.events.iter())
+    }
+
+    /// Moves whose replacements have been considered. The current move can
+    /// be paused on a replacement choice.
+    pub(crate) fn evaluated_movers(
+        &self,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
+        Self::zone_movers(self.events.iter().take(self.cursor + 1))
+    }
+
+    fn zone_movers<'a>(
+        events: impl Iterator<Item = &'a PendingEvent>,
+    ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &'a ZoneEntry)> {
+        events.filter_map(|pending| match &pending.event {
+            ProposedEvent::ZoneMove {
+                object_id,
+                from: Some(from),
+                to,
+                entry,
+            } => Some((*object_id, *from, *to, entry)),
+            _ => None,
+        })
     }
 
     /// Choosing replacements for a face-up battlefield entry exposes the
     /// entering object; a face-down entry stays hidden (CR 708.2).
     pub(crate) fn public_entries(&self) -> impl Iterator<Item = ObjectId> + '_ {
         self.pending_movers()
-            .filter(|(_, to, entry)| *to == ZoneType::Battlefield && !entry.is_face_down())
+            .filter(|(_, _, to, entry)| *to == ZoneType::Battlefield && !entry.is_face_down())
             .map(|(object, ..)| object)
     }
 }
@@ -1102,6 +1109,7 @@ impl Game {
                     // The graveyard card is already public. A library card
                     // must be revealed before its move into the hand.
                     if *from == ZoneType::Library {
+                        self.remember_decklist(owner, &[*object_id]);
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }
                     // A known library top can also update this count during the move.
@@ -1124,15 +1132,20 @@ impl Game {
             {
                 if let Some(reveal) = entry.shuffle_library {
                     let card = self.state.entry_object(*object_id);
+                    let (owner, definition) = (card.owner, card.definition_id);
                     let revealed_in_library =
                         reveal && *from == Some(ZoneType::Library) && *to == ZoneType::Library;
-                    shuffles.push((card.owner, revealed_in_library.then_some(*object_id)));
                     if reveal {
-                        self.emit(GameEvent::CardRevealed {
-                            owner: card.owner,
-                            definition: card.definition_id,
-                        });
+                        let revealed: Vec<_> = shuffles
+                            .iter()
+                            .filter(|(seat, _)| *seat == owner)
+                            .filter_map(|(_, object)| *object)
+                            .chain(std::iter::once(*object_id))
+                            .collect();
+                        self.remember_decklist(owner, &revealed);
+                        self.emit(GameEvent::CardRevealed { owner, definition });
                     }
+                    shuffles.push((owner, revealed_in_library.then_some(*object_id)));
                 }
             }
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
@@ -1634,7 +1647,7 @@ impl Game {
     /// Replacements on a discard from hand. Sampling asks this same question
     /// about a printing provisionally assigned to that hand (including a
     /// printing currently hidden under a manifest).
-    pub(super) fn hand_replacements(
+    fn hand_replacements(
         &self,
         object: ObjectId,
         discard: Option<DiscardCause>,

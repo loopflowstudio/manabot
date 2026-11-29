@@ -15,7 +15,10 @@
 
 use crate::{
     agent::{action::AgentError, observation::Observation},
-    flow::{game::Game, search::mix_seed},
+    flow::{
+        game::Game,
+        search::{mix_seed, DeterminizeError},
+    },
     state::game_object::PlayerId,
 };
 
@@ -53,15 +56,23 @@ impl RolloutPool {
         seed: u64,
         max_steps: usize,
     ) -> Result<Self, AgentError> {
+        Self::from_game_checked(game, worlds, rollouts, seed, max_steps).map_err(AgentError::from)
+    }
+
+    pub(super) fn from_game_checked(
+        game: &Game,
+        worlds: usize,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<Self, DeterminizeError> {
         if worlds == 0 || rollouts == 0 {
-            return Err(AgentError(
-                "rollout_pool: worlds and rollouts must be >= 1".to_string(),
-            ));
+            return Err(
+                AgentError("rollout_pool: worlds and rollouts must be >= 1".to_string()).into(),
+            );
         }
         if game.is_game_over() {
-            return Err(AgentError(
-                "rollout_pool: called after game over".to_string(),
-            ));
+            return Err(AgentError("rollout_pool: called after game over".to_string()).into());
         }
         let action_space = game
             .action_space()
@@ -69,12 +80,10 @@ impl RolloutPool {
         let hero = action_space.player.ok_or_else(|| {
             AgentError("rollout_pool: no agent player in current action space".to_string())
         })?;
-        game.require_open_decklist(hero)?;
+        game.require_sampling_authority(hero)?;
         let num_actions = action_space.actions.len();
         if num_actions == 0 {
-            return Err(AgentError(
-                "rollout_pool: no valid actions available".to_string(),
-            ));
+            return Err(AgentError("rollout_pool: no valid actions available".to_string()).into());
         }
 
         let mut pool = Self {
@@ -92,7 +101,7 @@ impl RolloutPool {
         for world_index in 0..worlds {
             let world_seed = mix_seed(seed, world_index as u64);
             let mut world = game.clone();
-            world.determinize(hero, world_seed)?;
+            world.determinize_checked(hero, world_seed)?;
             for action in 0..num_actions {
                 for rollout in 0..rollouts {
                     let mut sim = world.clone();
