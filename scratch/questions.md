@@ -8,6 +8,9 @@ Choices made with nobody present; each is reversible unless marked.
   a `density_space`.
 - **`experiments/deck_belief.py baselines` is added** though the Task lists
   only library modules and tests. Drop it if 2A should be library-only.
+- The demo uses prefixes of one seed-0 shuffle per held-out deck and plays
+  three land offers in the seed-42 authored TLA matchup before scoring.
+  Each arm uses three decks and four rollouts per deck per action.
 - **Hidden foretold count is "opponent exile count minus visible opponent
   exile cards"**, drawn on top of `known_main` (which is current evidence,
   matching the engine's `free` rule). Overcounts a non-foretold face-down

@@ -40,8 +40,9 @@ uv run python -m experiments.deck_belief baselines
 The second prints held-out nats per draw for the format floor, `components=1`
 and `components=64` at K ∈ {0, 4, 8, 12, 16, 20, 28}, then one closed root:
 known cards, three sampled decks per belief (land count, colours) and the
-per-action scores with ESS and feasibility counts. It needs the trophy corpus
-(`experiments.tla_trophies.corpus_path()`), so it is a command, not a CI test.
+per-action scores with ESS and feasibility counts. The full run uses the
+trophy corpus (`experiments.tla_trophies.corpus_path()`). The command's smoke
+test writes its own tiny corpus.
 
 **Choice made for review:** `experiments/deck_belief.py` is not in the Task's
 three scope items. It is added, with only the `baselines` command, because
@@ -282,12 +283,31 @@ Details pinned down while writing the examples:
 
 1. **Evidence, floor and plumbing** — `a6050c202`, including the floor's sequential sightings and all 20 focused tests.
 2. **Mixture and sightings** — `6d279a20a`; 28 focused tests and six Torch-free import checks passed. Over all 873 held-out trophy decks at K=12, the floor, unigram, and 64-component mixture scored 5.8493, 4.5483, and 3.7333 nats per draw.
-3. **Baselines command** — `experiments/deck_belief.py baselines`, run once;
-   table goes in the PR description.
+3. **Baselines command** — `5809935f0`, verified against the full trophy corpus and with a synthetic-corpus CLI smoke test.
 
 Use `uv run --no-sync` with this checkout's debug engine and locked environment.
-The K=12 probe read the frozen corpus in
-`/Users/jack/src/manabot.mtg-425-run-exploratory-tla/experiments/data/mtg409/pools-v2/corpus.json`
-and scored each arm with `score_deck_arm` and
-`exchangeable_deck_log_probability`. Four proposals per reveal took about
-two seconds per arm at one K on this machine.
+
+### Baselines run for the PR description
+
+The published trophy corpus supplied 7,859 training decks and 873 held-out
+decks. Each reveal count used prefixes of one seeded shuffle per held-out deck.
+
+| Known cards | Uniform | EM (1) | EM (64) |
+| ---: | ---: | ---: | ---: |
+| 0 | 5.849 | 4.553 | 3.800 |
+| 4 | 5.849 | 4.553 | 3.753 |
+| 8 | 5.849 | 4.550 | 3.740 |
+| 12 | 5.849 | 4.548 | 3.733 |
+| 16 | 5.849 | 4.545 | 3.729 |
+| 20 | 5.849 | 4.549 | 3.734 |
+| 28 | 5.849 | 4.564 | 3.747 |
+
+Values are nats per unknown draw. On turn three, seat zero knew one opponent
+Plains. The sampled main decks had 6/5/2 lands for uniform, 17/19/20 for EM (1),
+and 12/18/18 for EM (64). Each arm scored both offers with ESS 3.00 and 24
+rollouts, with zero infeasible decks, exhausted decks, or capped rollouts.
+
+| Offer | Uniform | EM (1) | EM (64) |
+| --- | ---: | ---: | ---: |
+| Cast Fire Nation Cadets | 0.667 | 0.333 | 0.417 |
+| Pass priority | 0.833 | 0.333 | 0.250 |

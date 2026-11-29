@@ -1,4 +1,4 @@
-at: 6d279a20a297ca9ff48e56e6bd59815dcae4d754
+at: 5809935f0bc726b39cca95a1f9de7af324823db5
 first:
   - path: manabot/README.md
     why: Closed search examples and evidence contract.
@@ -12,10 +12,14 @@ first:
     why: Frozen draft splits and physical-copy reveals.
   - path: manabot/belief/deck_fit.py
     why: Held-out density and residual inclusion calibration.
+  - path: experiments/deck_belief.py
+    why: Trophy baseline comparison and scored closed TLA decision.
   - path: tests/sim/test_closed_deck_search.py
     why: Closed TLA search, Foretell, and equal viewer evidence.
   - path: tests/belief/test_deck_mixture.py
     why: Posterior, masked density, artifact rebinding, and held-out metrics.
   - path: tests/belief/test_deck_belief.py
     why: Format legality and ordered completion density.
+  - path: tests/belief/test_deck_belief_demo.py
+    why: Baseline command smoke test with a tiny corpus.
 hide: []
