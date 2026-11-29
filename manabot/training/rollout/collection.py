@@ -912,7 +912,8 @@ class RolloutBatch:
         return ends
 
     @deprecated(
-        "Rectangular trajectory indexes are removed in 0.3.0; use trajectory_spans"
+        "Rectangular trajectory indexes are removed in 0.3.0; "
+        "use as_trajectories().trajectory_spans"
     )
     def trajectory_rows(self) -> Iterator[range]:
         """Flat time-major indexes per trajectory, including censored column tails."""
