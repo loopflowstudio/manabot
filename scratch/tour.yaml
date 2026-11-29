@@ -1,41 +1,37 @@
-at: 3fae69cbf22b8f4cb9bc7f21871b9d786e012618
+at: 81462620abd468f3d4e4b26b3be01c9cff2eb7f5
 first:
-  - path: docs/training-loop.md
-    why: Packed rollout usage, native worker transport and compatibility
-  - path: manabot/training/rollout/collection.py
-    why: Flat action order, explicit trajectories and mixed worker merges
-  - path: manabot/training/rollout/actions.py
-    why: Retain behavior and deprecate native action readers
-  - path: managym/src/agent/vector_env.rs
-    why: Skip idle ranges and keep outcomes in slot order
-  - path: managym/src/python/vector_env_bindings.rs
-    why: Join packed writes and account for active workers
-  - path: managym/src/agent/vector_env/slots.rs
-    why: Prepare replacements concurrently and admit in request order
-  - path: tests/training/test_rollout_transport.py
-    why: Compare row orders, transport and dataclass compatibility
-  - path: tests/env/test_vector_snapshot_slots.py
-    why: Compare packed writes and sparse reads across worker counts
-  - path: tests/training/test_adaptive_two_seat.py
-    why: Verify adaptive refills with two native workers
   - path: experiments/reports/eval_throughput.md
-    why: Measured recipes, replay results and comparison limits
+    why: Machine recipes, replay results and measurement limits
   - path: docs/evaluation.md
-    why: Worker defaults, cache lifetime and usage examples
-  - path: manabot/eval/batch_play.py
-    why: Grant deals against verified resident policies
-  - path: manabot/eval/vector.py
-    why: Bind admitted seats and group forwards by precision
-  - path: manabot/eval/workers.py
-    why: Balance shards and deliver outcomes across worker exits
-  - path: experiments/eval_throughput.py
-    why: Choose workers and summarize replayed games
-  - path: tests/eval/test_batch_play.py
-    why: Weight limits, warm reuse and scalar replay parity
-  - path: tests/eval/test_eval_workers.py
-    why: Multiworker replay parity, recovery and shutdown
+    why: Worker defaults, cache lifetime and batch entry points
+  - path: docs/training-loop.md
+    why: Row order, trajectory spans and worker transport
+  - path: manabot/training/rollout/collection.py
+    why: Pack decisions and bind each unfinished span to its viewer
+  - path: manabot/training/rollout/actions.py
+    why: Align retained legal offers with decisions
+  - path: managym/src/agent/vector_env.rs
+    why: Dispatch active ranges and rejoin outcomes in slot order
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Read selected slots and admit replacements before publication
+  - path: managym/src/python/vector_env_bindings.rs
+    why: Publish native packed observations to Python
   - path: managym/recording.py
-    why: Retain one journal and global replay identities
-  - path: tests/training/test_training_game_journals.py
-    why: One durable cursor and thread-independent game sampling
+    why: Record one journal across vector threads
+  - path: manabot/eval/batch_play.py
+    why: Admit deals against resident checkpoint and precision pairs
+  - path: manabot/eval/vector.py
+    why: Group policy forwards and replay completed games
+  - path: manabot/eval/workers.py
+    why: Balance deals and report outcomes after worker exits
+  - path: experiments/eval_throughput.py
+    why: Select workers and summarize replayed games
+  - path: tests/training/test_rollout_transport.py
+    why: Check worker transport, live bootstrap indexes and compatibility
+  - path: tests/env/test_vector_snapshot_slots.py
+    why: Check masked snapshots and packed writes across thread counts
+  - path: tests/eval/test_batch_play.py
+    why: Check residency bounds, warm reuse and scalar replay parity
+  - path: tests/eval/test_eval_workers.py
+    why: Check multiworker replay parity, recovery and shutdown
 hide: []
