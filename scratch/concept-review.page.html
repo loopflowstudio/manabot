@@ -1,40 +1,37 @@
-<h1>Concept review: <code>managym.format</code>, set printings, and booster pools at <code>bed3ba057</code> (MTG-515)</h1>
+<h1>Concept review: <code>managym.format</code>, set printings, and booster pools at <code>7c6643766</code> (MTG-515)</h1>
 
 <p>
   <strong>Area reviewed:</strong> <code>managym.format</code> (<code>Limited</code>,
   <code>LimitedBuild</code>, <code>Constructed</code>), set and booster printing indexes
   (<code>managym/cards/src/printings.rs</code>, <code>reprints.tsv</code>,
-  <code>boosters.tsv</code>, <code>scripts/cards/refresh_printings.py</code>), and their
-  world-pool, deck-admission, PyO3, stub, documentation, and public-API boundaries
-  (<code>managym/src/format/</code>, <code>managym/src/world.rs</code>,
-  <code>managym/src/python/deck_bindings.rs</code>,
+  <code>bonus_sheets.tsv</code>, <code>boosters.tsv</code>,
+  <code>scripts/cards/refresh_printings.py</code>), and their world-pool, deck-admission,
+  PyO3, stub, documentation, and public-API boundaries (<code>managym/src/format/</code>,
+  <code>managym/src/world.rs</code>, <code>managym/src/python/deck_bindings.rs</code>,
   <code>managym/src/python/bindings.rs</code>, <code>managym/format.pyi</code>,
   <code>managym/__init__.pyi</code>, <code>docs/deck-building.md</code>,
-  <code>scripts/public_api.py</code>). Reviewed as built at <code>bed3ba057</code> against
+  <code>scripts/public_api.py</code>). Reviewed as built at <code>7c6643766</code> against
   freshly fetched <code>origin/main</code> (<code>a1d4667d9</code>, already merged at
   <code>9cc98dfc2</code> — no sync needed), including alignment with
-  <code>a1d4667d9</code>'s newly landed <code>KnownDecklist</code> /
-  <code>Env.hypothesize_decklist</code> vocabulary.
+  <code>KnownDecklist</code> / <code>Env.hypothesize_decklist</code>.
 </p>
 
 <p>
-  <strong>Result: 1 fix-here finding in Pass 7's booster index.</strong> Splitting
-  <code>Limited.of_boosters(sets)</code> from <code>Constructed.of_sets(sets)</code>
-  is the right public API shape, and the core <code>DeckRules</code> /
-  <code>Limited</code> / <code>Constructed</code> / <code>CardPool</code> /
-  <code>Deck</code> contract is sound and lines up cleanly with
-  <code>KnownDecklist</code>. However, <code>scripts/cards/refresh_printings.py</code>
-  builds <code>boosters.tsv</code> directly from Scryfall's raw
-  <code>card["booster"]</code> boolean plus one hardcoded read of
-  <code>managym/cards/tests/fixtures/tle-bonus-sheet.jsonl</code>. Because Scryfall's
-  <code>booster</code> flag is <code>false</code> on every 2026 Premier set released after
-  <code>ecl</code> (Jan 2026) and <code>true</code> on non-standalone bonus slots like
-  <code>plst</code> (<em>The List</em>), <code>Limited.of_boosters</code> currently
-  rejects all five post-<code>ecl</code> sets in the catalog — including <code>fra</code>
-  (105 supported cards, third-largest authored set) and <code>sos</code> (38 cards) — with
-  the same <code>unknown booster set</code> error as a typo, while accepting
-  <code>plst</code> (210 cards) as a standalone booster set and silently omitting non-TLA
-  bonus sheets.
+  <strong>Result: Clean — 0 fix-here findings.</strong> Pass 8 (<code>bcc271a7b</code>)
+  resolved the booster-index finding from the review at <code>bed3ba057</code>:
+  non-standalone products (<code>plst</code>, <code>acr</code>, and non-Limited Scryfall
+  <code>set_type</code>s) are excluded from <code>boosters.tsv</code> and guarded offline;
+  bonus-sheet pairings moved out of <code>tests/fixtures/</code> into
+  <code>managym/cards/src/bonus_sheets.tsv</code> (<code>bro</code>←<code>brr</code>,
+  <code>fin</code>←<code>fca</code>, <code>mom</code>←<code>mul</code>,
+  <code>stx</code>←<code>sta</code>, <code>woe</code>←<code>wot</code>,
+  <code>tla</code>←61 TLE Source Material printing IDs); and unflagged sets
+  (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>,
+  <code>tmt</code>) now report an actionable <code>no booster index</code> error pointing
+  to <code>Limited(cards)</code> rather than failing identically to a typo. One retained
+  design trade-off (<code>Limited().cards</code> / <code>.unlimited</code> returning
+  world-eligible masks rather than <code>None</code>) remains open for ship-review
+  confirmation because it is irreversible on <code>0.2.x</code>.
 </p>
 
 <h2>One concrete interaction, end to end</h2>
@@ -43,21 +40,22 @@
   Walk one caller using <code>managym.format</code> across open-decklist validation,
   open-pool / closed-decklist play, and set-level closed-decklist search (paired with
   <code>Env.known_decklist</code> / <code>Env.hypothesize_decklist</code>), verified live
-  at <code>bed3ba057</code>:
+  at <code>7c6643766</code>:
 </p>
 
 <ol>
   <li>
-    <strong>TLA and FDN work as promised.</strong>
+    <strong>Indexed Limited booster pools and bonus sheets match Play Boosters.</strong>
     <code>Limited.of_boosters(["tla"])</code> admits 347 cards (286 TLA + 61 TLE Source
-    Material bonus sheet), accepts <em>Force of Negation</em> and
-    <em>Bloodchief Ascension</em> alongside TLA reprints like <em>Lightning Strike</em>,
-    rejects non-booster TLE cards like <em>Aang, Air Nomad</em> with
-    <code>('format_card', 'Aang, Air Nomad', 'main')</code>, and rejects
-    <code>Limited.of_boosters(["tle"])</code>.
+    Material bonus sheet), accepts <em>Force of Negation</em> alongside TLA reprints like
+    <em>Lightning Strike</em>, and rejects non-booster TLE cards like
+    <em>Aang, Air Nomad</em> with <code>('format_card', 'Aang, Air Nomad', 'main')</code>.
     <code>Limited.of_boosters(["fdn"])</code> admits 276 Play Booster cards while excluding
-    241 FDN Beginner Box / Starter Collection cards that remain legal in
-    <code>Constructed.of_sets(["fdn"])</code> (517 cards).
+    241 Beginner Box / Starter Collection printings that remain legal in
+    <code>Constructed.of_sets(["fdn"])</code> (517 cards). Bonus-sheet hosts
+    (<code>bro</code>, <code>fin</code>, <code>mom</code>, <code>stx</code>,
+    <code>woe</code>) include their paired sheets while the sheet codes themselves stay
+    unindexed as standalone pools.
   </li>
   <li>
     <strong>Unified offer law, pool admission, and <code>KnownDecklist</code> fit together.</strong>
@@ -65,34 +63,29 @@
     <code>tla_limited.available(decks, max_cards=known.main_size)</code> (or passes
     <code>pools=</code> when the pool is open), gets offers clipped to
     <code>slots_left</code> under one <code>(limit - count).min(slots)</code> law, validates
-    main + sideboard together via <code>issues(Deck)</code>, and hands the finished
-    <code>Deck</code> to <code>env.hypothesize_decklist(known, deck, seed)</code>.
+    main + sideboard together via <code>issues(Deck)</code> (CR 100.4a combined copy counts
+    and the 1,000-card setup cap), and hands the finished <code>Deck</code> to
+    <code>env.hypothesize_decklist(known, deck, seed)</code>.
   </li>
   <li>
-    <strong>Failure &amp; recovery — where the booster-set concept breaks down:</strong>
-    A caller moves from TLA or FDN to any 2026 Premier set released after <code>ecl</code>,
-    or checks another bonus-sheet set, or accidentally passes <code>"plst"</code>:
+    <strong>Failure &amp; recovery now separate unindexed sets from typos:</strong>
   </li>
 </ol>
 
-<pre><code># Live at bed3ba057:
-Limited.of_boosters(['tla'])   -&gt; Limited(cards=347)
-Limited.of_boosters(['fdn'])   -&gt; Limited(cards=276)
-Limited.of_boosters(['tle'])   -&gt; ValueError: unknown booster set "tle"
+<pre><code># Live at 7c6643766:
+Limited.of_boosters(["tla"])   -&gt; Limited(cards=347)     # 286 TLA + 61 TLE Source Material
+Limited.of_boosters(["stx"])   -&gt; Limited(cards=27)      # 18 STX + 9 STA Mystical Archive
+Limited.of_boosters(["fdn"])   -&gt; Limited(cards=276)     # Play Boosters only (vs. 517 in of_sets)
 
-# Every 2026 Premier set after ecl fails identically to a typo:
-Constructed.of_sets(['fra'])   -&gt; Constructed(cards=105, min_cards=60, max_copies=4, max_sideboard=15)
-Limited.of_boosters(['fra'])   -&gt; ValueError: unknown booster set "fra"   # 98 authored / 105 printed!
-Limited.of_boosters(['sos'])   -&gt; ValueError: unknown booster set "sos"   # 30 authored / 38 printed!
-Limited.of_boosters(['hob'])   -&gt; ValueError: unknown booster set "hob"   # 16 authored / 21 printed!
-Limited.of_boosters(['msh'])   -&gt; ValueError: unknown booster set "msh"   # 11 printed!
-Limited.of_boosters(['tmt'])   -&gt; ValueError: unknown booster set "tmt"   # 8 printed!
+# Known sets without a standalone booster index point directly to the recovery path:
+Limited.of_boosters(["fra"])   -&gt; ValueError: no booster index for "fra". Use Limited(cards) with a card list
+Limited.of_boosters(["tle"])   -&gt; ValueError: no booster index for "tle". Use Limited(cards) with a card list
+Limited.of_boosters(["plst"])  -&gt; ValueError: no booster index for "plst". Use Limited(cards) with a card list
+Limited.of_boosters(["acr"])   -&gt; ValueError: no booster index for "acr". Use Limited(cards) with a card list
 
-# Non-standalone bonus slot leaks in as a standalone booster set:
-Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a booster product
-
-# Other bonus sheets are absent from their host booster pools (all 0 in host):
-# stx &lt;- sta (0/9), bro &lt;- brr (0/7), woe &lt;- wot (0/6), mom &lt;- mul (0/2), fin &lt;- fca (0/6)</code></pre>
+# Unknown codes and wrong case stay clearly separated from unindexed sets:
+Limited.of_boosters(["zzz"])   -&gt; ValueError: unknown booster set "zzz"
+Limited.of_boosters(["TLA"])   -&gt; ValueError: unknown booster set "TLA"</code></pre>
 
 <h2>Do domain concepts and code concepts line up?</h2>
 
@@ -100,7 +93,7 @@ Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a boo
   <thead>
     <tr>
       <th>Domain concept (what people know &amp; do)</th>
-      <th>Code concept (at <code>bed3ba057</code>)</th>
+      <th>Code concept (at <code>7c6643766</code>)</th>
       <th>Match?</th>
       <th>Notes / what is wrong where No</th>
     </tr>
@@ -110,7 +103,7 @@ Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a boo
       <td><strong>Limited format (closed booster pool, open pool, or both)</strong></td>
       <td><code>Limited(cards=None)</code> + <code>Limited.of_boosters(sets)</code></td>
       <td><strong>Yes</strong></td>
-      <td>One class covers open-pool (<code>pools=</code>), set-level (<code>Limited(cards)</code>), and set-validated pool play; dropping <code>Limited.of_sets</code> prevents set-code vs. Play-Booster confusion by construction.</td>
+      <td>One class covers open-pool (<code>pools=</code>), set-level (<code>Limited(cards)</code>), and set-validated pool play; omitting <code>Limited.of_sets</code> prevents set-code vs. Play-Booster confusion by construction.</td>
     </tr>
     <tr>
       <td><strong>Constructed format (card list, copy limits, sideboard cap)</strong></td>
@@ -122,7 +115,7 @@ Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a boo
       <td><strong>Unified offer law &amp; full-deck diagnostics</strong></td>
       <td><code>DeckRules::available</code>, <code>DeckRules::legal</code>, <code>DeckRules::issues</code>, <code>Limited::rules</code></td>
       <td><strong>Yes</strong></td>
-      <td>One <code>(limit - count).min(slots)</code> rule across both formats and <code>LimitedBuild</code>; pool admission unified across all four <code>Limited</code> methods; main + sideboard copy limits (CR 100.4a) and 1,000-card setup cap enforced together.</td>
+      <td>One <code>(limit - count).min(slots)</code> law across both formats and <code>LimitedBuild</code>; pool admission unified across all four <code>Limited</code> methods; main + sideboard copy limits (CR 100.4a) and 1,000-card setup cap enforced together.</td>
     </tr>
     <tr>
       <td><strong>Set printings including reprints</strong></td>
@@ -132,132 +125,102 @@ Limited.of_boosters(['plst'])  -&gt; Limited(cards=210)  # "The List", not a boo
     </tr>
     <tr>
       <td><strong>Booster-openable card pool of a Limited environment</strong></td>
-      <td><code>managym_cards::cards_in_booster</code> + <code>boosters.tsv</code> from <code>scripts/cards/refresh_printings.py</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>Biggest mismatch (<code>f1</code>).</strong> One code fact (Scryfall's raw <code>card["booster"]</code> boolean) is used as the domain concept "Limited booster pool". It silently drops all 5 post-<code>ecl</code> 2026 Premier sets (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>), admits non-standalone <code>plst</code> (<em>The List</em>, 210 cards) as a booster set, omits non-TLA bonus sheets (<code>sta</code>, <code>brr</code>, <code>wot</code>, <code>mul</code>, <code>fca</code>) while docs say "cataloged bonus sheets", and reads production input from <code>tests/fixtures/tle-bonus-sheet.jsonl</code>.</td>
+      <td><code>managym_cards::cards_in_booster</code> + <code>bonus_sheets.tsv</code> + <code>boosters.tsv</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Pass 8 resolved the prior mismatch: standalone Limited <code>set_type</code> allowlist minus non-Limited products (<code>acr</code>, <code>plst</code>), curated non-test <code>bonus_sheets.tsv</code> validated against hosts, and explicit <code>no booster index</code> recovery for unflagged sets. (Minor historical 1–2 card remnants like <code>tsb</code>/<code>mat</code>/<code>otp</code> are one-line data updates if those older sets are ever built out.)</td>
     </tr>
     <tr>
       <td><strong>Unscoped <code>Limited()</code> masks vs. pool requirement</strong></td>
       <td><code>Limited().cards</code> &amp; <code>Limited().unlimited</code> return all 1,127 world-eligible cards while <code>available</code>/<code>legal</code>/<code>issues</code> require <code>pools=</code></td>
       <td><strong>No (trade-off)</strong></td>
-      <td><strong>Documented trade-off for ship-review confirmation (Question 2).</strong> Preserves non-optional <code>np.ndarray</code> typing across formats; documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>, irreversible once shipped on <code>0.2.x</code>.</td>
+      <td><strong>Biggest remaining mismatch (Question 1).</strong> Unscoped <code>Limited()</code> exposes non-optional world-eligible masks while rejecting pool-less checks. Preserves uniform <code>np.ndarray</code> typing across formats and is documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>, but is irreversible once shipped on <code>0.2.x</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: Scryfall's raw <code>booster</code> flag is not a Limited booster-pool ontology</h2>
+<h2>Pass 8 resolution and the one retained trade-off</h2>
 
 <p>
-  <code>Limited.of_boosters(sets)</code> is the right public verb, and keeping
-  <code>boosters.tsv</code> beside <code>reprints.tsv</code> outside card digests is the
-  right storage boundary. The mismatch is inside
-  <code>scripts/cards/refresh_printings.py</code>: it treats Scryfall's per-card
-  <code>card["booster"]</code> boolean as the complete definition of Limited booster sets,
-  patching only <code>tle</code> by hand and reading production data from
-  <code>managym/cards/tests/fixtures/tle-bonus-sheet.jsonl</code>:
+  Pass 8 closed the booster-index mismatch in two clean boundaries: curated non-test
+  product/bonus-sheet rules in <code>scripts/cards/refresh_printings.py</code> +
+  <code>managym/cards/src/bonus_sheets.tsv</code>, and an explicit distinction between
+  known unindexed sets and typos in <code>Limited.of_boosters</code>:
 </p>
 
-<lf-diff path="scripts/cards/refresh_printings.py" lines="16-59">
-  <lf-note line="17">Production table generator reads from tests/fixtures/tle-bonus-sheet.jsonl — test fixture becomes build input for src/boosters.tsv.</lf-note>
-  <lf-note line="47">Only excludes "tle"; "plst" (The List, 210 cards) passes booster=true and becomes a standalone booster set, while fra/sos/hob/msh/tmt all have booster=false in Scryfall and vanish silently.</lf-note>
-  <lf-note line="49">Only TLA's bonus sheet is mapped; sta, brr, wot, mul, fca stay unmapped while docs/deck-building.md says "cataloged bonus sheets".</lf-note>
+<lf-diff path="scripts/cards/refresh_printings.py" lines="18-86">
+  <lf-note line="19">Standalone Limited set types exclude masterpiece/eternal/alchemy/starter pseudo-sets; NON_LIMITED_BOOSTERS drops plst and acr.</lf-note>
+  <lf-note line="48">Authoritative bonus-sheet table now lives in managym/cards/src/bonus_sheets.tsv, not tests/fixtures/.</lf-note>
+  <lf-note line="76">Every selector and host set is validated during refresh so stale pairings fail fast.</lf-note>
+</lf-diff>
+
+<lf-diff path="managym/src/python/deck_bindings.rs" lines="594-607">
+  <lf-note line="598">Known printings without a booster index (fra, sos, tle, plst, acr) point directly to Limited(cards) instead of reporting "unknown booster set".</lf-note>
 </lf-diff>
 
 <p>
-  Because <code>managym/cards/tests/cards/scryfall.rs</code> only checks
-  <code>cards_in_booster("tla")</code> and <code>cards_in_booster("tle").is_none()</code>,
-  refreshing against a fresh Scryfall bulk file silently loses every post-<code>ecl</code>
-  2026 Premier set (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>,
-  <code>tmt</code>) and silently ships <code>plst</code> as a Limited booster pool:
+  <strong>Biggest remaining mismatch (Question 1, retained trade-off):</strong>
+  On unscoped <code>Limited()</code>, <code>.cards</code> and <code>.unlimited</code>
+  return all 1,127 world-eligible cards, even though <code>available</code>,
+  <code>legal</code>, and <code>issues</code> all reject calls without <code>pools=</code> /
+  <code>pool=</code>. A caller writing a shared GPU mask across <code>Constructed</code>
+  and <code>Limited(cards)</code> gets uniform non-optional <code>np.ndarray</code> typing,
+  whereas a caller accidentally feeding unscoped <code>Limited()</code> into a pool-free
+  mask gets every world card unless they read the docstring and use <code>fmt.basics</code>
+  with pool counts:
 </p>
 
-<lf-diff path="managym/cards/tests/cards/scryfall.rs" lines="101-120">
-  <lf-note line="118">Only verifies TLA and TLE; never guards against non-standalone pseudo-sets like plst or missing expansion sets like fra/sos.</lf-note>
+<lf-diff path="managym/format.pyi" lines="13-34">
+  <lf-note line="18">Current 1a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>As built (<code>624f19768</code>)</h4>
-    <pre><code># scripts/cards/refresh_printings.py
-TLA_BONUS_SHEET = CARDS / "tests/fixtures/tle-bonus-sheet.jsonl"
-...
-if card["booster"] and set_code != "tle":
-    boosters_by_oracle[oracle].add(set_code)
-if printing in tla_bonus_ids:
-    boosters_by_oracle[oracle].add("tla")
+    <h4>As built (<code>1a</code>, recommended for <code>0.2.x</code>)</h4>
+    <pre><code>fmt = Limited()
+fmt.cards        # bool[cards], all 1,127 world-eligible cards
+fmt.unlimited    # bool[cards], all 1,127 world-eligible cards
+fmt.basics       # bool[cards], world basic lands
 
-# Result in managym/cards/src/boosters.tsv:
-# - plst (The List) -&gt; 210 cards (bogus standalone set)
-# - fra, sos, hob, msh, tmt -&gt; absent ("unknown booster set")
-# - sta, brr, wot, mul, fca -&gt; unmapped bonus sheets
-# - docs/deck-building.md claims "cataloged bonus sheets"</code></pre>
+# Uniform np.ndarray typing on both Limited and Constructed;
+# pool-based GPU masking uses fmt.basics + pool counts.
+# Pool-less fmt.available(decks) still raises ValueError.</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (<code>1a</code>): explicit booster rules &amp; honest invariants</h4>
-    <pre><code># 1. Own booster-environment metadata outside tests/fixtures/
-#    (e.g. managym/cards/src/ or scripts/cards/ manifest shared
-#    with tests, not vice versa).
-# 2. Exclude non-standalone bonus-slot sets (plst, tle, and
-#    Scryfall non-booster set_types such as memorabilia/promo).
-# 3. Handle sets with unpopulated Scryfall booster flags
-#    (post-ecl 2026 sets: fra, sos, hob, msh, tmt) explicitly
-#    — either via verified collector/promo rules or by scoping
-#    boosters.tsv to curated/verified booster environments and
-#    documenting that scope + bonus-sheet table honestly.
-# 4. Offline test in scryfall.rs asserts non-standalone sets
-#    (tle, plst) are absent and every paired bonus sheet matches.</code></pre>
+    <h4>Alternative (<code>1b</code>): optional masks on unscoped <code>Limited()</code></h4>
+    <pre><code>fmt = Limited()
+fmt.cards        # None (no set card list configured)
+fmt.unlimited    # None
+fmt.basics       # bool[cards], world basic lands
+
+# Fails fast if unscoped Limited() is passed to a pool-free
+# GPU mask, at the cost of np.ndarray | None typing on Limited
+# and diverging from Constructed's non-optional arrays.</code></pre>
   </div>
 </lf-component>
 
 <p>
   <strong>Counterexample check:</strong>
-  (1) If a caller builds a <em>Reality Fracture</em> (<code>fra</code>) Limited model using
-  the 105 supported <code>fra</code> cards already authored in the engine,
-  <code>Limited.of_boosters(["fra"])</code> fails with
-  <code>ValueError: unknown booster set "fra"</code>, indistinguishable from a typo.
-  (2) If we naively fell back from <code>booster: false</code> to "all cards printed in
-  <code>set</code>" for unpopulated sets, that would wrongly include Foundations Starter
-  Collection / Collector-only promos in any set where Scryfall hasn't backfilled
-  <code>booster</code> yet — which is why unpopulated sets need either verified non-promo
-  filtering against Scryfall's bulk fields (<code>set_type</code>, <code>promo</code>,
-  collector-number / frame rules) or explicit scoping with honest docs and error wording.
-  (3) Leaving <code>plst</code> in <code>boosters.tsv</code> lets
-  <code>Limited.of_boosters(["plst"])</code> silently construct a 210-card "The List
-  Limited" format that does not exist in Magic.
+  (1) Under <code>1a</code>, a caller who writes a generic GPU mask helper accepting
+  <code>Constructed | Limited</code> does not need <code>assert fmt.cards is not None</code>
+  guards, and pool-based builders already follow the documented
+  <code>where(fmt.basics, slots_left, minimum(pools - decks, slots_left))</code> formula.
+  The failure mode is a caller who constructs <code>Limited()</code> expecting pool-free
+  masking and reads <code>fmt.cards</code> without ever calling <code>fmt.available</code>;
+  that would silently offer all 1,127 world cards.
+  (2) For booster-index coverage, Pass 8 tested heuristic filters for unflagged sets
+  (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>,
+  <code>tmt</code>) and verified that Starter/Beginner tags drop 105 Foundations Play
+  Booster cards while numeric collector cutoffs drop 4 FIN cards and admit 5 non-booster
+  BRO cards — confirming that refusing unflagged sets with a clear <code>Limited(cards)</code>
+  message is strictly safer than guessing.
 </p>
-
-<p>
-  <strong>Retained trade-off from earlier review (Question 2):</strong> Unscoped
-  <code>Limited()</code> still returns all 1,127 world-eligible cards from
-  <code>.cards</code> and <code>.unlimited</code> while refusing pool-less calls to
-  <code>available</code>/<code>legal</code>/<code>issues</code>. Because changing
-  <code>np.ndarray</code> to <code>np.ndarray | None</code> breaks callers on
-  <code>0.2.x</code>, keep this explicit for ship-review confirmation:
-</p>
-
-<lf-diff path="managym/format.pyi" lines="13-34">
-  <lf-note line="18">Current 2a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</lf-note>
-</lf-diff>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Tighten booster-pool generation and metadata ownership in refresh_printings.py / boosters.tsv" recommendation="Fix here">
-  <p>
-    <strong>Scope: this Task.</strong> Pass 7 introduced <code>Limited.of_boosters</code>
-    and <code>boosters.tsv</code>, so the booster-pool index should match what the API and
-    docs promise before shipping:
-  </p>
-  <ul>
-    <li>Exclude non-standalone bonus-slot sets like <code>plst</code> (<em>The List</em>, 210 cards) from <code>boosters.tsv</code> and guard them in <code>managym/cards/tests/cards/scryfall.rs</code> alongside <code>tle</code>.</li>
-    <li>Resolve how <code>boosters.tsv</code> treats post-<code>ecl</code> 2026 Premier sets whose Scryfall <code>booster</code> flag is unpopulated (<code>fra</code> 105 cards, <code>sos</code> 38, <code>hob</code> 21, <code>msh</code> 11, <code>tmt</code> 8) and other bonus sheets (<code>sta</code>, <code>brr</code>, <code>wot</code>, <code>mul</code>, <code>fca</code>) — see Question 1.</li>
-    <li>Move the authoritative bonus-sheet list out of <code>managym/cards/tests/fixtures/</code> (or share one non-test data location) so production code generation does not depend on a test fixture, and make <code>docs/deck-building.md</code> state accurately which sets and bonus sheets <code>Limited.of_boosters</code> covers.</li>
-  </ul>
-</lf-component>
-
-<lf-component name="decision" id="f2" title="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers" recommendation="File Task">
+<lf-component name="decision" id="f1" title="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers" recommendation="File Task">
   <p>
     <strong>Scope: separate outcome (already filed as <code>MTG-518</code>).</strong>
-    <code>origin/main</code> (<code>a1d4667d9</code>) now exposes
+    <code>origin/main</code> (<code>a1d4667d9</code>) exposes
     <code>Env.known_decklist</code> / <code>Env.hypothesize_decklist</code>; wiring
     <code>Limited.of_boosters</code> and <code>Constructed.of_sets</code> into
     <code>manabot.belief</code> remains cleanly scoped to <code>MTG-518</code>.
@@ -266,29 +229,19 @@ if printing in tla_bonus_ids:
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. Booster-pool coverage for unpopulated Scryfall sets and bonus sheets">
-  <h4>1. How should <code>scripts/cards/refresh_printings.py</code> and <code>boosters.tsv</code> handle Scryfall's unpopulated <code>booster</code> flag on post-<code>ecl</code> 2026 sets (<code>fra</code>, <code>sos</code>, <code>hob</code>, <code>msh</code>, <code>tmt</code>), non-standalone <code>plst</code>, and non-TLA bonus sheets?</h4>
-  <p>
-    Patch-safe to add sets or bonus sheets later; dropping <code>plst</code> now prevents
-    shipping a bogus standalone booster set on <code>0.2.x</code>.
-  </p>
-  <button data-value="1a"><strong>1a (Recommended):</strong> Exclude non-standalone sets (<code>plst</code>, <code>tle</code>), pair catalog bonus sheets cleanly from a non-test manifest, and populate post-<code>ecl</code> 2026 expansion booster pools using verified Scryfall fields (or explicit per-set rules) so <code>Limited.of_boosters(["fra"])</code> and <code>["sos"]</code> work now.</button>
-  <button data-value="1b"><strong>1b:</strong> Exclude <code>plst</code> and move the TLA bonus-sheet manifest out of <code>tests/fixtures/</code>, keep Scryfall's <code>booster: true</code> filter for now, and document plainly in <code>docs/deck-building.md</code> that post-<code>ecl</code> 2026 sets and non-TLA bonus sheets are not yet indexed in <code>of_boosters</code> (use <code>Limited(cards)</code> until indexed).</button>
-</div>
-
-<div data-choice="q2" data-label="2. Unscoped Limited().cards / Limited().unlimited">
-  <h4>2. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
+<div data-choice="q1" data-label="1. Unscoped Limited().cards / Limited().unlimited">
+  <h4>1. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
   <p>
     <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changing the property
-    return type later breaks callers). Currently implemented as <strong>2a</strong> with doc
+    return type later breaks callers). Currently implemented as <strong>1a</strong> with doc
     notes in <code>managym/format.pyi</code> and <code>docs/deck-building.md</code>.
   </p>
-  <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
-  <button data-value="2b"><strong>2b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> fails fast if passed to a pool-free GPU mask.</button>
+  <button data-value="1a"><strong>1a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
+  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> fails fast if passed to a pool-free GPU mask.</button>
 </div>
 
-<div data-choice="q3" data-label="3. Case sensitivity of set codes">
-  <h4>3. Should set codes in <code>cards_printed_in</code> and <code>cards_in_booster</code> (<code>set_cards</code>, <code>Constructed.of_sets</code>, <code>Limited.of_boosters</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
+<div data-choice="q2" data-label="2. Case sensitivity of set codes">
+  <h4>2. Should set codes in <code>cards_printed_in</code> and <code>cards_in_booster</code> (<code>set_cards</code>, <code>Constructed.of_sets</code>, <code>Limited.of_boosters</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
   <p>
     17Lands exports uppercase <code>"TLA"</code> while Scryfall and
     <code>managym-cards</code> use lowercase <code>"tla"</code>. Strictly lowercase raises
@@ -297,11 +250,11 @@ if printing in tla_bonus_ids:
     compatibility on <code>set_cards</code>). Normalizing case is additive and patch-safe
     later.
   </p>
-  <button data-value="3a"><strong>3a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
-  <button data-value="3b"><strong>3b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> and <code>cards_in_booster</code> now so <code>"TLA"</code> works across <code>set_cards</code>, <code>of_sets</code>, and <code>of_boosters</code>.</button>
+  <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
+  <button data-value="2b"><strong>2b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> and <code>cards_in_booster</code> now so <code>"TLA"</code> works across <code>set_cards</code>, <code>of_sets</code>, and <code>of_boosters</code>.</button>
 </div>
 
-<div data-question="q4" data-label="4. Other notes">
-  <h4>4. Any other constraints or adjustments before shipping?</h4>
+<div data-question="q3" data-label="3. Other notes">
+  <h4>3. Any other constraints or adjustments before shipping?</h4>
   <textarea placeholder="Optional notes..."></textarea>
 </div>
