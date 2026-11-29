@@ -45,23 +45,20 @@ Arrays represent the main deck. No deck-belief consumer changes in this Task.
 A set legality factory needs a per-set printing table. The current
 `set_cards` lookup matches first-printing keys and omits earlier-key reprints.
 
-## Review choices (headless, for ship-review)
+## Next pass (from ship-review)
 
-The concept review at afe8a706ad found no remaining in-scope findings; the
-three choices below are its open questions.
+1. **Per-set printings table in `managym-cards` and set-based format construction (f1):**
+   - Add a per-set printings/reprints table in `managym-cards` so `managym.set_cards(sets)` returns every card printed in those sets (including reprints whose first-printing key belongs to an earlier set, e.g. *Lightning Strike* in `tla`), not only first-printing key prefixes.
+   - Add safe set-based construction on `managym.format` (e.g. `of_sets` or set helper) backed by the printings table, with tests proving TLA includes *Lightning Strike* and other reprints, and update `docs/deck-building.md` and `tests/public_api.json`.
+   - Note: check `tests/model/test_pinned_pilot.py` and content-pack digests; printings metadata must not alter card token identities or break pinned pilots.
+2. **Delete the `FixedList` wrapper:**
+   - Remove `FixedList` in `managym/src/format/mod.rs` (leftover from when `SetLimited` existed).
+   - Store Constructed's fields (`limits`, `min_cards`, `max_copies`, `max_sideboard`) directly on `Constructed` and keep `Limited` holding only `set: Option<Vec<bool>>` (or equivalent legal-card mask) feeding `DeckRules`.
+3. **Clear error for bare string passed as card list (f3):**
+   - Reject a bare Python `str` passed to `cards` (on `Constructed` and `Limited`) or `unlimited` (on `Constructed`) with a clear `TypeError` (e.g. `"cards must be a sequence of card names, not str"`) instead of PyO3's `Can't extract str to Vec`.
 
-- Explicit basics under `include_basics=False` stay unlimited (review Q1a).
-  The earlier build capped Forest at 4 for a Standard caller excluding snow
-  basics.
-- Keep clipped fixed-list offers and the two classes (Q2a). Passed over:
-  unclipped offers to match Limited, or one `DeckFormat` with factories.
-- Keep `fmt.basics` on fixed-list formats, documented as world basics (Q3a).
-  Passed over: dropping it so the name has one meaning; it is in the
-  requested surface.
+Keep existing ship-review defaults unchanged unless directed otherwise: explicit basics under `include_basics=False` stay unlimited (CR 100.2a), fixed-list offers clip to `slots_left` while pool-based `Limited` stays unclipped, and `fmt.basics` remains world basics alongside `fmt.unlimited`.
 
 ## Deferred findings
 
-- Per-set printings table in `managym-cards` before any `of_sets`
-  constructor: `set_cards` is first-printing only.
-- Wiring `SetLimited`/`Constructed` into `manabot.belief` closed-decklist
-  consumers.
+- **Filed as separate Task `MTG-518` / `6f1512` (f2):** Wire `managym.format.Limited` and `Constructed` into `manabot.belief` closed-decklist consumers.

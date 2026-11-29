@@ -1,24 +1,29 @@
-at: a5e11cff91b0a6481440beb5ed5610a2a1b7bed1
+at: 7cab1d83b6a0f3cae397362c79728cbd63e124fc
 first:
   - path: docs/deck-building.md
-    why: Worked deck checks and a reproducible batch mask.
+    why: Worked deck checks and reproducible GPU batch masks.
   - path: managym/format.pyi
-    why: Published properties, signatures and array shapes.
+    why: Published Limited and Constructed signatures and array shapes.
   - path: managym/src/format/mod.rs
-    why: Copy limits, batch-row offers and named-deck diagnostics.
+    why: Shared card axis, DeckRules offers, and named-deck diagnostics.
+  - path: managym/src/format/limited.rs
+    why: Unified Limited for known pools and set card lists.
+  - path: managym/src/format/constructed.rs
+    why: Constructed defaults, copy limits, and sideboard cap.
   - path: managym/src/cards/deck_admission.rs
     why: Resolves eligible definitions for named cards.
-  - path: managym/src/format/limited.rs
-    why: Known pools, incremental builds and set-level Limited.
-  - path: managym/src/format/constructed.rs
-    why: Constructed defaults and copy-limit configuration.
   - path: managym/src/python/deck_bindings.rs
-    why: Shared dictionary conversion and NumPy batch entry points.
+    why: Shared dictionary conversion and NumPy batch bindings.
   - path: tests/training/test_format_legality.py
-    why: Mask parity, sideboard attribution and unreachable decks.
+    why: Mask parity, sideboard attribution, set-scoped pools, and errors.
+  - path: tests/training/test_deck_building_foundations.py
+    why: Pool-based Limited foundation checks updated to decks-first.
   - path: scripts/public_api.py
     why: Verifies the format stub against the native module.
   - path: tests/test_public_api_contract.py
+    why: Public API contract and runtime member checks.
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of published signatures.
+  - path: scratch/
+    why: Working notes and compiled review pages.
