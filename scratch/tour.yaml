@@ -1,0 +1,20 @@
+at: 455518515bde73c5b634e2b3acd1162537fe62e9
+first:
+  - path: docs/evaluation.md
+    why: Benchmark defaults and managed precision declarations
+  - path: experiments/reports/eval_throughput.md
+    why: Capture timings and the bfloat16 decision
+  - path: manabot/eval/agent_loader.py
+    why: Shape recommendation and host capability checks
+  - path: experiments/eval_throughput.py
+    why: CLI validation and persisted execution settings
+  - path: manabot/backends/mlx/policy.py
+    why: Compiled attention and cache lifetime
+  - path: tests/model/test_mlx_backend.py
+    why: Float32 parity, layout dispatch, and invalidation
+  - path: tests/eval/test_etude_agents.py
+    why: Precision recommendations and host fallback
+  - path: tests/eval/test_eval_throughput.py
+    why: Unsupported precision leaves the filesystem untouched
+  - path: tests/eval/test_experiment_files.py
+    why: Managed float32 identity coverage
