@@ -32,5 +32,22 @@ in this area and the public API matches `tests/public_api.json`.
 
 ## Deferred findings
 
-- Cloned trophy jobs (`tla_trophies_colab.py`, `tla_trophies_floor.py`) build bare `trophies.Deal(...)` with no check tying loader precision to `Deal.precision`. Separate Task: bind declared agents and deal precision together; frozen experiments keep their definitions.
-- Evaluate training stability before changing the unconfigured MLX training width rule.
+All three earlier deferred findings were dropped in ship review (2026-11-28):
+- Cloned trophy jobs (`tla_trophies_colab.py`, `tla_trophies_floor.py`) bare `trophies.Deal(...)` binding — dropped.
+- Separate MLX training stability campaign for `BF16_MIN_HIDDEN_DIM` — dropped.
+- Pre-existing Etude warning that `experiments.tla_trophies` imports Torch — dropped.
+
+## Next pass (from ship-review, 2026-11-28)
+
+Jack Heart's words (see `scratch/ship-review-notes.md`):
+- `"lets just make sure we are picking 8-aligned head widths going forward. i would prefer an assertion to just convention"`
+- `"ok, so thi goes into again that the \"unified rule would be basicaly hidden_dim >=160 implies bf16; always do head_widht % 8"`
+- Selected `"B"` (return to `build` before `deliver`).
+
+Scope for the next `build` pass:
+1. **Unified bf16 threshold (`hidden_dim >= 160`)**: apply the `hidden_dim >= 160` floor on MLX evaluation as well as CUDA (`recommended_eval_precision`), keeping MPS and CPU in `float32` and keeping the `head_width % 8 == 0` guard on CUDA for legacy checkpoints. Check `BF16_MIN_HIDDEN_DIM` (`manabot/infra/config.py`) / `default_precision` (`manabot/backends/mlx/arrays.py`) and docs (`docs/evaluation.md`, `manabot/backends/mlx.md`, `docs/training.md`) so the `>= 160` rule and its scope are unified and consistent without breaking stored checkpoints or frozen experiments.
+2. **Assertion for 8-aligned head widths going forward**: enforce `head_width % 8 == 0` with an explicit assertion/validation where fresh models / training runs are configured (for example `SelfPlay` or new preset construction with `attention_on`), while preserving:
+   - loading and evaluating stored legacy checkpoints (such as `w160l8` with 8×20 heads),
+   - existing frozen experiment definitions and stored R2 tournament identities, and
+   - tiny CPU test models (`hidden_dim` 4/8/16) in `tests/` (or explicitly distinguishing legacy/tiny test shapes cleanly without weakening the guard for real runs).
+3. Keep MLX attention eager here (whole-forward compilation remains in `MTG-516`) and keep `tests/public_api.json` patch-clean.

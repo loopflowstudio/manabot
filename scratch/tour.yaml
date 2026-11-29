@@ -1,4 +1,4 @@
-at: 4f086f812b9f41ffbea5e9cdab3b92f92e621da9
+at: feb15a80474565008f6f398cdccbd3dc9bf4fcba
 first:
   - path: docs/evaluation.md
     why: Benchmark defaults and managed tournament declarations
@@ -12,6 +12,10 @@ first:
     why: Benchmark defaults resolved against the actual checkpoint
   - path: manabot/backends/mlx/policy.py
     why: Eager attention and fixed-weight catalog caching
+  - path: manabot/backends/mlx/arrays.py
+    why: Training width rule kept separate from eval precision
+  - path: manabot/backends/mlx.md
+    why: MLX inference caching and precision documentation
   - path: tests/eval/test_etude_agents.py
     why: Device precedence, precision recommendations and loader errors
   - path: tests/eval/test_experiment_files.py
@@ -20,3 +24,6 @@ first:
     why: Explicit precision failure before output creation
   - path: tests/model/test_mlx_backend.py
     why: Attention parity and catalog invalidation
+hide:
+  - path: scratch/qa.html
+    why: Compiled output of scratch/qa.page.html
