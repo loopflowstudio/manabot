@@ -350,6 +350,18 @@ fn card_counts(cards: &Bound<'_, PyDict>, min_count: usize) -> PyResult<BTreeMap
         .collect()
 }
 
+/// A count dictionary supplies the main deck. Borrow a native Deck directly.
+fn format_issues(
+    deck: &Bound<'_, PyAny>,
+    check: impl FnOnce(&Deck) -> Vec<DeckIssue>,
+) -> PyResult<Vec<DeckIssue>> {
+    if let Ok(deck) = deck.extract::<PyRef<'_, Deck>>() {
+        return Ok(check(&deck));
+    }
+    let main = card_counts(deck.downcast::<PyDict>()?, 0)?;
+    Ok(check(&Deck::new(main, BTreeMap::new())))
+}
+
 // Count rows cross the boundary as NumPy arrays over the card axis
 // (`CardDefId` order); managym never imports torch.
 
@@ -520,10 +532,7 @@ impl Limited {
 
     #[pyo3(name = "issues")]
     fn py_issues(&self, pool: &CardPool, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
-        if let Ok(deck) = deck.extract::<PyRef<'_, Deck>>() {
-            return Ok(self.deck_issues(pool, &deck));
-        }
-        Ok(self.issues(pool, &card_counts(deck.downcast::<PyDict>()?, 0)?))
+        format_issues(deck, |deck| self.deck_issues(pool, deck))
     }
 
     /// Copies that can still be added (int32 `[n, cards]`) and whether each
@@ -653,11 +662,7 @@ macro_rules! fixed_list_format {
             }
 
             fn issues(&self, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
-                if let Ok(deck) = deck.extract::<PyRef<'_, Deck>>() {
-                    return Ok(self.rules().issues(&deck));
-                }
-                let main = card_counts(deck.downcast::<PyDict>()?, 0)?;
-                Ok(self.rules().issues(&Deck::new(main, BTreeMap::new())))
+                format_issues(deck, |deck| self.rules().issues(deck))
             }
         }
     };

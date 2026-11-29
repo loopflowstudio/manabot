@@ -18,6 +18,7 @@ has the runnable examples and the array mask. The review order is in
 1. Built the shared rule, both fixed-list classes, bindings and stub, full-deck Limited issues, and rule tests in 0de8517d07.
 2. Added the public API guard and recorded the additive format snapshot in 98c8e0133.
 3. Unified named-deck diagnostics and fixed caps, count bounds, basic-land exemptions, section attribution, and Python bindings in 5f4edb562d.
+4. Simplified native copy limits and kept named-deck counts sparse. All formats now use one Python input conversion for diagnostics.
 
 ## Checks
 
@@ -28,6 +29,7 @@ has the runnable examples and the array mask. The review order is in
 - In a local smoke timing, SetLimited construction over 1,127 names took under 1 ms and an offer batch of 512 Constructed rows took about 10 ms.
 - Pass 3 passed five focused debug Rust tests and 29 focused Python tests on the rebuilt CPython 3.13 extension. All three guide examples ran as written. The public API check matched the existing snapshot.
 - Formatting and Ruff checks passed for touched source files. Clippy and the full suites are deferred to CI.
+- Compression passed all five native format tests and 30 Python format tests on the CPython 3.13 debug extension. The fixed-list guide reproduced its printed output and both masks matched native offers.
 
 ## Scope
 

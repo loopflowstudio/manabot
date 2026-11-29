@@ -20,7 +20,7 @@ use crate::cards::{
 use crate::state::deck::Deck;
 
 pub use super::{basic_lands, basics, card_count, Available};
-use super::{card_id, card_name, check_cap, check_supported, CopyLimits, DeckRules, FixedList};
+use super::{card_id, card_name, check_cap, check_supported, DeckRules, FixedList};
 
 pub const LIMITED_MIN_CARDS: usize = 40;
 pub const DEFAULT_BUILD_CAP: usize = 60;
@@ -46,20 +46,6 @@ pub struct LimitedBuild {
     pool: CardPool,
     max_cards: usize,
     deck: Vec<u32>,
-}
-
-pub(super) fn pool_count_issue(id: usize, available: u32) -> DeckIssue {
-    let name = card_name(id);
-    let message = if available == 0 {
-        format!("{name}: not in the pool")
-    } else {
-        format!("{name}: deck exceeds the pool count of {available}")
-    };
-    DeckIssue {
-        card_name: Some(name.to_owned()),
-        code: "pool_count".into(),
-        ..DeckIssue::format(message)
-    }
 }
 
 fn reject(issues: &[DeckIssue]) -> Result<(), ContentError> {
@@ -118,13 +104,6 @@ impl CardPool {
 }
 
 impl Limited {
-    fn rules(pool: &[u32]) -> DeckRules<'_> {
-        DeckRules {
-            limits: CopyLimits::Pool(pool),
-            min_cards: LIMITED_MIN_CARDS,
-        }
-    }
-
     /// Construction issues of a finished main deck, independent of any cap.
     pub fn issues(&self, pool: &CardPool, deck: &BTreeMap<String, usize>) -> Vec<DeckIssue> {
         self.deck_issues(pool, &Deck::new(deck.clone(), BTreeMap::new()))
@@ -132,14 +111,14 @@ impl Limited {
 
     /// Construction issues across the main deck and sideboard.
     pub fn deck_issues(&self, pool: &CardPool, deck: &Deck) -> Vec<DeckIssue> {
-        Self::rules(pool.counts()).issues(deck, None)
+        DeckRules::Pool(pool.counts()).issues(deck)
     }
 
     /// Whether a deck row passes the Limited rules, with no cap. Fails only
     /// for a malformed row or a pool holding an unsupported card.
     pub fn legal(&self, pool: &[u32], deck: &[u32]) -> Result<bool, ContentError> {
         check_supported(pool)?;
-        Self::rules(pool).legal(deck)
+        DeckRules::Pool(pool).legal(deck)
     }
 
     /// Non-basics offer their unclipped pool remainder, and basics offer the
@@ -161,7 +140,7 @@ impl Limited {
         max_cards: usize,
     ) -> Result<Available, ContentError> {
         check_supported(pool)?;
-        Self::rules(pool).available(deck, max_cards)
+        DeckRules::Pool(pool).available(deck, max_cards)
     }
 
     pub fn build(&self, pool: CardPool, max_cards: usize) -> Result<LimitedBuild, ContentError> {
@@ -191,8 +170,8 @@ impl SetLimited {
 
 impl LimitedBuild {
     pub fn available(&self) -> Available {
-        Limited
-            .available_at_cap(self.pool.counts(), &self.deck, self.max_cards)
+        DeckRules::Pool(self.pool.counts())
+            .available(&self.deck, self.max_cards)
             .expect("a build only commits available cards")
     }
 

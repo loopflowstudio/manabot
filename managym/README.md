@@ -190,15 +190,10 @@ with serve(port=0) as academy:
 Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
-For building decks and checking format legality before play, see
-[deck building and format legality](../docs/deck-building.md):
-`format.Limited` pairs with a `CardPool` for pool-based Limited builds,
-`format.SetLimited` checks Limited legality over a fixed card list when the
-pool is unknown, and `format.Constructed` enforces a legal card list, copy
-limit, minimum size and optional sideboard cap. All three read and write NumPy
-arrays over the card axis for batched builders and deck beliefs.
-Format rules live in `src/format/` (`format::limited`, `format::constructed`);
-they build on the definitions, decklists and world admission in `src/cards/`.
+Use `managym.format.Limited` to build from a known `CardPool`.
+For a fixed legal card list, use `SetLimited` or configure copy limits and
+a sideboard cap with `Constructed`. The [deck-building guide](../docs/deck-building.md)
+shows how to check a named deck and compute legal picks for a batch of decks.
 
 [Engine development principles](PRINCIPLES.md) records the lessons from
 Allies–Lessons, Elemental and TLA: shared rule ownership, preserved choices and

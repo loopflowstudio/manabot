@@ -10,7 +10,7 @@ use crate::{
         deck_admission::{deck_definition, DeckIssue, DeckSection, MAX_SETUP_CARDS},
         world_pool, ContentError, Eligibility,
     },
-    state::deck::Deck,
+    state::{card::CardDefId, deck::Deck},
 };
 
 pub mod constructed;
@@ -25,7 +25,6 @@ pub struct Available {
 }
 
 struct Axis {
-    names: Vec<String>,
     /// Deck entries the world supports; tokens, back faces and fixtures are not.
     eligible: Vec<bool>,
     /// Eligible basic lands from printed characteristics, never a name allowlist.
@@ -40,26 +39,21 @@ fn axis() -> &'static Axis {
         for row in &world_pool().definitions {
             eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;
         }
-        let (names, basics) = catalog
+        let basics = catalog
             .definition_entries()
             .map(|(id, card)| {
-                let basic = eligible[id.0 as usize]
+                eligible[id.0 as usize]
                     && card.supertypes.iter().any(|s| s == "basic")
-                    && card.types.is_land();
-                (card.name.clone(), basic)
+                    && card.types.is_land()
             })
-            .unzip();
-        Axis {
-            names,
-            eligible,
-            basics,
-        }
+            .collect();
+        Axis { eligible, basics }
     })
 }
 
 /// Entries on the card axis: one per catalog definition.
 pub fn card_count() -> usize {
-    axis().names.len()
+    default_content_pack().len()
 }
 
 /// Which cards a pool does not limit, over the card axis.
@@ -69,17 +63,22 @@ pub fn basics() -> &'static [bool] {
 
 /// Names of the basic lands, in name order.
 pub fn basic_lands() -> Vec<String> {
-    let axis = axis();
-    let mut names = (0..axis.names.len())
-        .filter(|&i| axis.basics[i])
-        .map(|i| axis.names[i].clone())
+    let mut names = default_content_pack()
+        .definitions()
+        .zip(basics())
+        .filter(|(_, basic)| **basic)
+        .map(|(card, _)| card.name.clone())
         .collect::<Vec<_>>();
     names.sort();
     names
 }
 
 fn card_name(id: usize) -> &'static str {
-    &axis().names[id]
+    default_content_pack()
+        .definition(CardDefId(id as u32))
+        .expect("card-axis index")
+        .name
+        .as_str()
 }
 
 fn card_id(name: &str) -> Option<usize> {
@@ -116,21 +115,11 @@ fn total(row: &[u32]) -> usize {
     row.iter().map(|&n| n as usize).sum()
 }
 
-/// Finite zero is a card outside the list or absent from a known pool.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CopyLimit {
-    Finite(u32),
-    Unlimited,
-}
-
-enum CopyLimits<'a> {
+/// Both forms borrow their format's limits. A missing copy limit means
+/// unlimited; a limit of zero offers no copies.
+enum DeckRules<'a> {
     Pool(&'a [u32]),
-    Fixed(&'a [CopyLimit]),
-}
-
-struct DeckRules<'a> {
-    limits: CopyLimits<'a>,
-    min_cards: usize,
+    Fixed(&'a FixedList),
 }
 
 pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), ContentError> {
@@ -144,67 +133,61 @@ pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), Conten
 }
 
 impl DeckRules<'_> {
-    fn limit(&self, id: usize) -> CopyLimit {
-        match self.limits {
-            CopyLimits::Pool(_) if basics()[id] => CopyLimit::Unlimited,
-            CopyLimits::Pool(pool) => CopyLimit::Finite(pool[id]),
-            CopyLimits::Fixed(limits) => limits[id],
+    fn min_cards(&self) -> usize {
+        match self {
+            Self::Pool(_) => limited::LIMITED_MIN_CARDS,
+            Self::Fixed(list) => list.min_cards,
         }
     }
 
-    fn excess<'a>(&'a self, deck: &'a [u32]) -> impl Iterator<Item = (usize, u32)> + 'a {
-        deck.iter()
-            .enumerate()
-            .filter_map(|(id, &count)| match self.limit(id) {
-                CopyLimit::Finite(limit) if count > limit => Some((id, limit)),
-                _ => None,
-            })
+    fn limit(&self, id: usize) -> Option<u32> {
+        match self {
+            Self::Pool(_) if basics()[id] => None,
+            Self::Pool(pool) => Some(pool[id]),
+            Self::Fixed(list) => list.limits[id],
+        }
     }
 
-    fn copy_issue(&self, id: usize, limit: u32) -> DeckIssue {
-        if matches!(self.limits, CopyLimits::Pool(_)) {
-            return limited::pool_count_issue(id, limit);
-        }
+    fn first_excess(&self, deck: &[u32]) -> Option<(usize, u32)> {
+        deck.iter().enumerate().find_map(|(id, &count)| {
+            let limit = self.limit(id)?;
+            (count > limit).then_some((id, limit))
+        })
+    }
+
+    fn copy_issue(&self, id: usize, limit: u32, section: Option<DeckSection>) -> DeckIssue {
         let name = card_name(id);
-        let (code, message) = if limit == 0 {
-            ("format_card", format!("{name}: not legal in this format"))
-        } else {
-            (
+        let (code, message) = match (self, limit) {
+            (Self::Pool(_), 0) => ("pool_count", format!("{name}: not in the pool")),
+            (Self::Pool(_), _) => (
+                "pool_count",
+                format!("{name}: deck exceeds the pool count of {limit}"),
+            ),
+            (Self::Fixed(_), 0) => ("format_card", format!("{name}: not legal in this format")),
+            (Self::Fixed(_), _) => (
                 "copy_limit",
                 format!("{name}: deck exceeds the copy limit of {limit}"),
-            )
+            ),
         };
         DeckIssue {
+            section,
             card_name: Some(name.to_owned()),
             code: code.into(),
             ..DeckIssue::format(message)
         }
     }
 
-    fn minimum_issue(&self, size: usize) -> Option<DeckIssue> {
-        (size < self.min_cards).then(|| {
-            let format = match self.limits {
-                CopyLimits::Pool(_) => "Limited",
-                CopyLimits::Fixed(_) => "format",
-            };
-            DeckIssue::format(format!(
-                "{format} requires at least {} main-deck cards",
-                self.min_cards
-            ))
-        })
-    }
-
     fn legal(&self, deck: &[u32]) -> Result<bool, ContentError> {
         check_len(deck)?;
-        Ok((self.min_cards..=MAX_SETUP_CARDS).contains(&total(deck))
-            && check_supported(deck).is_ok()
-            && self.excess(deck).next().is_none())
+        // Unsupported cards have a zero limit in both an admitted pool and a fixed list.
+        Ok((self.min_cards()..=MAX_SETUP_CARDS).contains(&total(deck))
+            && self.first_excess(deck).is_none())
     }
 
     fn available(&self, deck: &[u32], max_cards: usize) -> Result<Available, ContentError> {
         check_supported(deck)?;
-        if let Some((id, limit)) = self.excess(deck).next() {
-            return Err(ContentError(self.copy_issue(id, limit).message));
+        if let Some((id, limit)) = self.first_excess(deck) {
+            return Err(ContentError(self.copy_issue(id, limit, None).message));
         }
         let size = total(deck);
         if size > max_cards {
@@ -216,97 +199,98 @@ impl DeckRules<'_> {
         let copies = if slots == 0 {
             vec![0; deck.len()]
         } else {
-            let offer_ceiling = match self.limits {
-                CopyLimits::Pool(_) => u32::MAX,
-                CopyLimits::Fixed(_) => slots,
+            let offer_ceiling = match self {
+                Self::Pool(_) => u32::MAX,
+                Self::Fixed(_) => slots,
             };
             deck.iter()
                 .enumerate()
                 .map(|(id, &count)| match self.limit(id) {
-                    CopyLimit::Finite(limit) => (limit - count).min(offer_ceiling),
-                    CopyLimit::Unlimited => slots,
+                    Some(limit) => (limit - count).min(offer_ceiling),
+                    None => slots,
                 })
                 .collect()
         };
         Ok(Available {
             copies,
-            can_stop: size >= self.min_cards,
+            can_stop: size >= self.min_cards(),
         })
     }
 
-    fn issues(&self, deck: &Deck, max_sideboard: Option<usize>) -> Vec<DeckIssue> {
+    fn issues(&self, deck: &Deck) -> Vec<DeckIssue> {
         let mut issues = Vec::new();
-        let (main, main_size) = self.section_counts(&deck.main, DeckSection::Main, &mut issues);
-        let (sideboard, sideboard_size) =
-            self.section_counts(&deck.sideboard, DeckSection::Sideboard, &mut issues);
-        issues.extend(main.iter().zip(&sideboard).enumerate().filter_map(
-            |(id, (&main, &sideboard))| {
-                let CopyLimit::Finite(limit) = self.limit(id) else {
-                    return None;
-                };
-                if main.saturating_add(sideboard) <= limit {
-                    return None;
+        // Keep copy violations in card-axis order, even for sparse named decks.
+        let mut counts = BTreeMap::new();
+        let mut sizes = [0usize; 2];
+        for (i, (section, cards)) in [
+            (DeckSection::Main, &deck.main),
+            (DeckSection::Sideboard, &deck.sideboard),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (name, &count) in cards {
+                if count == 0 {
+                    issues.push(DeckIssue::positive_count(name, section));
                 }
-                let mut issue = self.copy_issue(id, limit);
-                issue.section = match (main > 0, sideboard > 0) {
-                    (true, false) => Some(DeckSection::Main),
-                    (false, true) => Some(DeckSection::Sideboard),
+                let definition = match deck_definition(world_pool(), name) {
+                    Ok(definition) => definition,
+                    Err(issue) => {
+                        issues.push(DeckIssue {
+                            section: Some(section),
+                            ..issue
+                        });
+                        continue;
+                    }
+                };
+                sizes[i] = sizes[i].saturating_add(count);
+                let id = definition.card_def_id.0 as usize;
+                if count > 0 && matches!(self, Self::Fixed(list) if list.limits[id] == Some(0)) {
+                    issues.push(self.copy_issue(id, 0, Some(section)));
+                } else {
+                    counts.entry(id).or_insert([0; 2])[i] = count;
+                }
+            }
+        }
+        for (id, [main, sideboard]) in counts {
+            let Some(limit) = self.limit(id) else {
+                continue;
+            };
+            if main.saturating_add(sideboard) > limit as usize {
+                let section = match (main, sideboard) {
+                    (0, _) => Some(DeckSection::Sideboard),
+                    (_, 0) => Some(DeckSection::Main),
                     _ => None,
                 };
-                Some(issue)
-            },
-        ));
-        issues.extend(self.minimum_issue(main_size).map(|issue| DeckIssue {
-            section: Some(DeckSection::Main),
-            ..issue
-        }));
-        if let Some(cap) = max_sideboard.filter(|&cap| sideboard_size > cap) {
+                issues.push(self.copy_issue(id, limit, section));
+            }
+        }
+        let [main, sideboard] = sizes;
+        if main < self.min_cards() {
+            let format = match self {
+                Self::Pool(_) => "Limited",
+                Self::Fixed(_) => "format",
+            };
             issues.push(DeckIssue {
-                section: Some(DeckSection::Sideboard),
-                ..DeckIssue::format(format!("sideboard exceeds its size cap of {cap} cards"))
+                section: Some(DeckSection::Main),
+                ..DeckIssue::format(format!(
+                    "{format} requires at least {} main-deck cards",
+                    self.min_cards()
+                ))
             });
         }
-        if main_size.saturating_add(sideboard_size) > MAX_SETUP_CARDS {
+        if let Self::Fixed(list) = self {
+            if let Some(cap) = list.max_sideboard.filter(|&cap| sideboard > cap) {
+                issues.push(DeckIssue {
+                    section: Some(DeckSection::Sideboard),
+                    ..DeckIssue::format(format!("sideboard exceeds its size cap of {cap} cards"))
+                });
+            }
+        }
+        if main.saturating_add(sideboard) > MAX_SETUP_CARDS {
             issues.push(DeckIssue::setup_limit());
         }
         issues
-    }
-
-    fn section_counts(
-        &self,
-        cards: &BTreeMap<String, usize>,
-        section: DeckSection,
-        issues: &mut Vec<DeckIssue>,
-    ) -> (Vec<u32>, usize) {
-        let mut row = vec![0u32; card_count()];
-        let mut size = 0usize;
-        for (name, &count) in cards {
-            if count == 0 {
-                issues.push(DeckIssue::positive_count(name, section));
-            }
-            match deck_definition(world_pool(), name) {
-                Ok(definition) => {
-                    let id = definition.card_def_id.0 as usize;
-                    size = size.saturating_add(count);
-                    if count > 0
-                        && matches!(self.limits, CopyLimits::Fixed(_))
-                        && self.limit(id) == CopyLimit::Finite(0)
-                    {
-                        issues.push(DeckIssue {
-                            section: Some(section),
-                            ..self.copy_issue(id, 0)
-                        });
-                    } else {
-                        row[id] = u32::try_from(count).unwrap_or(u32::MAX);
-                    }
-                }
-                Err(mut issue) => {
-                    issue.section = Some(section);
-                    issues.push(issue);
-                }
-            }
-        }
-        (row, size)
     }
 }
 
@@ -314,7 +298,7 @@ impl DeckRules<'_> {
 /// and set-level Limited.
 #[derive(Clone, Debug)]
 pub struct FixedList {
-    limits: Vec<CopyLimit>,
+    limits: Vec<Option<u32>>,
     min_cards: usize,
     max_copies: Option<u32>,
     max_sideboard: Option<usize>,
@@ -329,31 +313,26 @@ impl FixedList {
         unlimited: &[String],
         include_basics: bool,
     ) -> Result<Self, ContentError> {
-        let mut limits = vec![CopyLimit::Finite(0); card_count()];
-        let default_limit = max_copies.map_or(CopyLimit::Unlimited, CopyLimit::Finite);
+        let mut limits = vec![Some(0); card_count()];
         for name in cards {
             let id = format_card_id(name)?;
-            limits[id] = if basics()[id] {
-                CopyLimit::Unlimited
-            } else {
-                default_limit
-            };
+            limits[id] = if basics()[id] { None } else { max_copies };
         }
         if include_basics {
             for (limit, &basic) in limits.iter_mut().zip(basics()) {
                 if basic {
-                    *limit = CopyLimit::Unlimited;
+                    *limit = None;
                 }
             }
         }
         for name in unlimited {
             let id = format_card_id(name)?;
-            if limits[id] == CopyLimit::Finite(0) {
+            if limits[id] == Some(0) {
                 return Err(ContentError(format!(
                     "{name}: unlimited cards must be legal in this format"
                 )));
             }
-            limits[id] = CopyLimit::Unlimited;
+            limits[id] = None;
         }
         Ok(Self {
             limits,
@@ -363,25 +342,12 @@ impl FixedList {
         })
     }
 
-    fn rules(&self) -> DeckRules<'_> {
-        DeckRules {
-            limits: CopyLimits::Fixed(&self.limits),
-            min_cards: self.min_cards,
-        }
-    }
-
     pub fn cards(&self) -> Vec<bool> {
-        self.limits
-            .iter()
-            .map(|&limit| limit != CopyLimit::Finite(0))
-            .collect()
+        self.limits.iter().map(|&limit| limit != Some(0)).collect()
     }
 
     pub fn unlimited(&self) -> Vec<bool> {
-        self.limits
-            .iter()
-            .map(|&limit| limit == CopyLimit::Unlimited)
-            .collect()
+        self.limits.iter().map(Option::is_none).collect()
     }
 
     pub fn min_cards(&self) -> usize {
@@ -397,11 +363,11 @@ impl FixedList {
     }
 
     pub fn issues(&self, deck: &Deck) -> Vec<DeckIssue> {
-        self.rules().issues(deck, self.max_sideboard)
+        DeckRules::Fixed(self).issues(deck)
     }
 
     pub fn legal(&self, deck: &[u32]) -> Result<bool, ContentError> {
-        self.rules().legal(deck)
+        DeckRules::Fixed(self).legal(deck)
     }
 
     pub fn available(
@@ -424,7 +390,7 @@ impl FixedList {
         deck: &[u32],
         cap: usize,
     ) -> Result<Available, ContentError> {
-        self.rules().available(deck, cap)
+        DeckRules::Fixed(self).available(deck, cap)
     }
 }
 

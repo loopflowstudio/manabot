@@ -1,5 +1,6 @@
 """The native format rules agree across count rows, masks and named decks."""
 
+from functools import cache
 from typing import cast
 
 import numpy as np
@@ -9,6 +10,7 @@ import managym
 from managym.format import Constructed, Limited, SetLimited
 
 
+@cache
 def _card_ids() -> dict[str, int]:
     return {
         row["registry_name"]: row["card_def_id"]
@@ -109,8 +111,6 @@ def test_constructed_limits_and_unreachable_rows() -> None:
         fmt.available(_rows({"Lightning Bolt": 101}))
     assert fmt.legal(_rows({"Lightning Bolt": 101}))[0]
 
-    unsupported = managym.unsupported_cards(["Crossroads of Destiny"])
-    assert unsupported
     row = _rows({"Lightning Bolt": 100})
     fixture = next(
         row
@@ -161,6 +161,9 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
             fmt.available(empty[:, :-1])
         with pytest.raises(ValueError, match="row 0: counts"):
             fmt.available(_rows({"Forest": -1}))
+
+
+def test_limited_offers_unclipped_pool_remainder() -> None:
     limited = Limited()
     pool = _rows({"Llanowar Elves": 6})
     copies, can_stop = limited.available(pool, _rows({"Forest": 39}), 40)
@@ -261,25 +264,11 @@ def test_full_deck_diagnostics_cover_both_sections() -> None:
     assert [(i.code, i.section) for i in issues] == [("format", "sideboard")]
 
     deck = managym.Deck(main, {"Llanowar Elves": 2, "Island": 16, "Giant Growth": 1})
-    assert {(i.code, i.card_name, i.section) for i in fmt.issues(deck)} == {
-        ("copy_limit", "Llanowar Elves", None),
+    assert [(i.code, i.card_name, i.section) for i in fmt.issues(deck)] == [
         ("format_card", "Giant Growth", "sideboard"),
+        ("copy_limit", "Llanowar Elves", None),
         ("format", None, "sideboard"),
-    }
-    for main_copies, sideboard_copies, section in (
-        (5, 0, "main"),
-        (0, 5, "sideboard"),
-        (5, 1, None),
-        (1, 5, None),
-    ):
-        main = {"Forest": 60 - main_copies}
-        if main_copies:
-            main["Llanowar Elves"] = main_copies
-        sideboard = {"Llanowar Elves": sideboard_copies} if sideboard_copies else {}
-        issues = fmt.issues(managym.Deck(main, sideboard))
-        assert [(i.code, i.card_name, i.section) for i in issues] == [
-            ("copy_limit", "Llanowar Elves", section)
-        ]
+    ]
     issues = fmt.issues(
         managym.Deck({}, {"Crossroads of Destiny": 1, "Not a Card": 1, "Forest": 0})
     )
@@ -307,6 +296,24 @@ def test_full_deck_diagnostics_cover_both_sections() -> None:
     issues = limited.issues(pool, managym.Deck(main, {"Llanowar Elves": 4}))
     assert [(i.code, i.card_name, i.section) for i in issues] == [
         ("pool_count", "Llanowar Elves", None)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("main_copies", "sideboard_copies", "section"),
+    [(5, 0, "main"), (0, 5, "sideboard"), (5, 1, None), (1, 5, None)],
+)
+def test_copy_limit_identifies_sections_holding_the_card(
+    main_copies: int, sideboard_copies: int, section: str | None
+) -> None:
+    fmt = Constructed(["Llanowar Elves"])
+    main = {"Forest": 60 - main_copies}
+    if main_copies:
+        main["Llanowar Elves"] = main_copies
+    sideboard = {"Llanowar Elves": sideboard_copies} if sideboard_copies else {}
+    issues = fmt.issues(managym.Deck(main, sideboard))
+    assert [(i.code, i.card_name, i.section) for i in issues] == [
+        ("copy_limit", "Llanowar Elves", section)
     ]
 
 
