@@ -1,0 +1,89 @@
+<h1>Closed-decklist search · MTG-510</h1>
+<p>A search author can read the opponent deck counts a seat has proven, propose a complete main deck and sideboard, and score actions on a branch dealt from that proposal. The live game still refuses hidden-world sampling, and the rollout policy sees a closed opponent on the branch. <a href="https://github.com/loopflowstudio/manabot/pull/647">PR #647</a></p>
+
+<h2>1. What was built</h2>
+<p>At the opening decision in <code>ur_lessons</code> against <code>gw_allies</code>, the viewer knows the opponent’s roster sizes. The example fills the 40 main-deck slots with Plains and the two sideboard slots with Forests, then scores the two legal actions.</p>
+<p><strong>How to try it</strong> · Run this one-line command from the repository root with the engine built.</p>
+<pre><code>uv run python -c 'import managym; ps=[managym.authored_deck_setup("ur-lessons-vs-gw-allies",k) for k in ("ur_lessons","gw_allies")]; g=managym.Env(seed=42); g.reset(managym.GameSetup(ps,decklists="closed")); v=g.current_agent_index(); k=g.known_decklist(v); b=g.hypothesize_decklist(k,managym.Deck({"Plains":k.main_size},{"Forest":k.sideboard_size}),seed=7); print("roster sizes",k.main_size,k.sideboard_size); print("scores, simulations, cap hits",b.flat_mc_scores(worlds=8,rollouts=4,seed=1)); print("opponent deck closed",b.observation_for_player(v).opponent.main_counts is None)'</code></pre>
+<pre>roster sizes 40 2
+scores, simulations, cap hits ([0.8125, 0.9375], 64, 0)
+opponent deck closed True</pre>
+<p>In the QA game with seed 19, <em>Accumulate Wisdom</em> and <em>Firebending Lesson</em> each entered the opponent’s known sideboard with a count of one after being brought into the game by Learn. QA also exercised the rollout pool and possible-world enumeration on branches and verified that the live game still refused sampling. <a href="qa.html">QA walk and observed output</a></p>
+
+<h2>2. How it works</h2>
+<p>One evidence read feeds both the report and the deal. It accounts for visible physical cards and additional copies proven by hand counts or known library positions. The ledger keeps the highest count the viewer saw together. Public reveal batches are recorded before a card can move or shuffle away.</p>
+<lf-diff path="managym/src/known_decklist.rs" lines="403-429">
+  <lf-note line="415">A fold copies the shared ledger only when a proven count increases.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/game.rs" lines="1173-1179">
+  <lf-note line="1176">The one-byte seat marker grants sampling on this branch. Both this marker and the viewer-keyed ledger live on Game and travel with in-memory snapshots.</lf-note>
+</lf-diff>
+<p>The engine checks the current knowledge record and deck, preserves identified cards, and assigns proposed printings to the remaining slots in slot order. The branch clears private history and caches, then deals around choices the viewer can still account for.</p>
+<lf-diff path="managym/src/known_decklist.rs" lines="214-230">
+  <lf-note line="227">Hidden and outside-game slots are sorted by their position, so the old printing cannot change the seeded deal.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/known_decklist.rs" lines="464-487">
+  <lf-note line="481">Recompute the binding and evidence before accepting the caller’s record.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/known_decklist.rs" lines="497-552">
+  <lf-note line="527">The branch must preserve the viewer’s observation, retained knowledge and, when that viewer chooses, the same decision frame.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/agent/env.rs" lines="1272-1298">
+  <lf-note line="1295">Dropping the live setup prevents branch replay export from carrying the real decks.</lf-note>
+</lf-diff>
+<lf-diff path="managym/src/flow/search.rs" lines="345-397">
+  <lf-note line="361">Both closed hypotheses and open-game samplers check whether the current decision can survive a redraw.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+<lf-diff path="managym/__init__.pyi" lines="836-855"></lf-diff>
+<table>
+  <thead><tr><th>API or type</th><th>Contract</th></tr></thead>
+  <tbody>
+    <tr><td><code>Env.known_decklist(viewer)</code></td><td>Returns immutable <code>KnownDecklist</code> for native seat 0 or 1. It holds opponent roster sizes, proven main-deck minima, sideboard cards brought into play, and an opaque source observation binding preserved by <code>to_dict()</code> and <code>from_dict()</code>. <code>complete=True</code> points callers to the disclosed list on an open observation.</td></tr>
+    <tr><td><code>Env.hypothesize_decklist(known, deck, seed)</code></td><td>Checks the binding and a complete <code>Deck</code>, then returns an isolated <code>Env</code>. The supplying seat can redraw hidden cards, request hand constraints, enumerate or materialize possible worlds, use flat Monte Carlo scoring or rollout pools, and restore in-memory snapshots with sampling.</td></tr>
+    <tr><td><code>InfeasibleHypothesis</code> and <code>SamplingExhausted</code></td><td>Both extend <code>AgentError</code>. Infeasibility means the engine could not construct a branch that satisfies the known position. Exhaustion means 64 seeded attempts missed retained commitments, so another seed can still work. Invalid decks, stale records and unsupported prompts raise <code>AgentError</code>.</td></tr>
+    <tr><td><code>SeenLedger</code> and <code>HypothesisSeat</code></td><td>The copy-on-write ledger on <code>Game</code> records opponent evidence by viewer. The seat marker grants sampling separately from the rules state’s decklist disclosure. Canonical digests and serialized snapshots omit these runtime fields.</td></tr>
+  </tbody>
+</table>
+
+<h2>4. Trade-offs and invariants</h2>
+<ul>
+  <li>The typed knowledge record carries the viewer and revision across the Python boundary. The public API snapshot records both methods and the <code>AgentError</code> hierarchy for the 0.2.x patch series.</li>
+  <li>Names and minimum copy counts survive a shuffle. Repeated sightings can correspond to the same physical card. Learn records each sideboard take separately. The caller supplies the deck hypothesis, and the policy continues to receive zero opponent decklist rows on closed branches.</li>
+  <li>Foretell sets a card aside face down with permission to cast it later. A possible deal must jointly allocate foretell-capable copies to those slots and copies to the hand and library that fit the viewer’s evidence. Counting rules out obvious failures and exact matching checks overlapping commitments.</li>
+  <li>With identical viewer evidence, proposed deck and seed, the real hidden printings must have no effect on the complete branch or its rejection. The regression test substitutes a different hidden deck and checks both full outcomes. Its negative control sorts by the old printings and produces different branches.</li>
+  <li>A library-only inspection holds the inspected library in place while the unseen hand can be redrawn. An off-turn redraw advances the decision revision, making earlier Commands stale. An open-game hypothesis must match the disclosed list and runs the same scrub. Either seat gets a refusal if it tries to hypothesize again from an existing branch. For another proposal, branch again from the original position.</li>
+  <li>Open and closed games use the same private-choice restrictions. In the <em>Dryad Militant</em> test, the waiting seat receives a sampling error while the opponent pays a discard cost. In the <em>Myojin of Night’s Reach</em> test, sampling before it resolves redraws the opposing hand, then the discard sends each card to its normal destination, including <em>Wilt-Leaf Liege</em> to the battlefield when its replacement is chosen. Sampling the paused replacement prompt is refused. The belief collector now takes one example at each decision, using the acting seat.</li>
+  <li>The boundary accepts caller-supplied decks and serialized evidence, and authorizes access to sampled worlds. Run <code>lf security-review</code> before delivery to inspect validation, seat authority and branch scrubbing.</li>
+</ul>
+
+<h3>Engine Budget</h3>
+<p>Latest completed comparison available at review time, for <code>213816dfc</code> against the rebuilt <code>4c85b7f32</code> baseline. The current PR head’s paired run is pending. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46229504570/job/141241955204">Completed measurement and artifact</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46285718697/job/141417813902">Current-head measurement</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>Steps throughput</td><td>23,830.5/s</td><td>23,169.7/s</td><td>−2.8%</td></tr>
+    <tr><td>Search total</td><td>86.135 s</td><td>88.798 s</td><td>+3.1%</td></tr>
+    <tr><td>Worst search reply</td><td>2.303 s</td><td>2.362 s</td><td>+2.6%</td></tr>
+    <tr><td>Steps digest and three search digests</td><td colspan="2">Match across all paired samples</td><td>0 changed</td></tr>
+  </tbody>
+</table>
+<p>The raw artifact records identical workloads across the two candidate and two reference samples. All runs processed 119,453 steps in 512 games. Seeds 1, 2 and 3 each scored 40 decisions and ran 6,208, 7,424 and 6,976 simulations respectively, with zero cap hits. Mean elapsed time per simulation across the two repeats went from 5.59 to 5.76 ms, 3.34 to 3.46 ms, and 3.81 to 3.93 ms. The worst reply in all four samples was seed 3’s fifteenth decision with seven offers. That points to overhead on the same workload, within the 10% budget.</p>
+<p>The benchmark uses open decks, so it measures common play and redraw paths. Those paths now check prompt admission and fold evidence at visibility boundaries. A fold can scan the opponent roster and build temporary count maps. Usual library moves skip that scan when there is no relevant library knowledge, and clones share an existing ledger until a count rises. These are plausible sources of the measured cost. The standard artifact does not attribute time to individual functions.</p>
+<lf-file path="managym/examples/bench_search.rs" lines="46-64"></lf-file>
+
+<h2>5. Findings</h2>
+<lf-component name="decision" id="f3" title="Preserve hidden moves when replacement ordering pauses a batch" recommendation="File Task">
+  <p>Tracked as MTG-517. A replacement effect changes what would happen to a card. When a batch pauses so a player can order such effects, sampling can miss two cases: an already-evaluated move from the viewer’s own library or hidden exile, and an unevaluated face-down exile move later in the batch. The follow-up should cover both with targeted replacement-ordering cases. The preceding concept review found no panic or disclosure at ordinary search roots. <a href="https://linear.app/loopflow/issue/MTG-517/guard-viewer-owned-paused-orderreplacement-hidden-moves-during">MTG-517</a></p>
+</lf-component>
+<p>The first review’s other findings are addressed on the branch. The belief collector samples only acting seats, the compact seat marker preserves the 5,248-byte debug ceiling, both seats get the nested-hypothesis refusal, and a one-copy deficit now reads “needs 1 copy.” The next CI run found two Rust tests still sampling at newly unsupported prompts. Commit <code>0e13bd245</code> updated the Myojin discard and known-library-top tests to exercise successful sampling before the private commitment and refusal at the paused prompt. Both passed locally on the current PR head, along with the focused Rust decklist checks and Python hypothesis cases. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46229504570/job/141241955035">Earlier Rust CI report</a></p>
+
+<h2>6. Questions</h2>
+<p>The earlier answers settle the choices for this PR.</p>
+<ol>
+  <li><strong>1a</strong> Keep the typed Python record and the <code>AgentError</code> subclasses.</li>
+  <li><strong>2a</strong> Keep the private-prompt refusal for open games and update the callers and fixtures.</li>
+  <li><strong>3b</strong> Refuse another hypothesis from an existing branch for either seat.</li>
+</ol>
+<p>The replacement-ordering follow-up has a Task. There are no remaining decisions for this review. Delivery owns the current-head CI run.</p>

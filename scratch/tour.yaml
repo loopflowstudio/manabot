@@ -1,4 +1,4 @@
-at: 2364944d9a5ea7bf93ddfbe5eeb812ccc3c7befa
+at: ffacca3d0544d5a3c2750b4708bbd5afcb9a030a
 first:
   - path: docs/engine.md
     why: Search a closed game under a proposed opponent deck
@@ -6,6 +6,10 @@ first:
     why: Python contracts for knowledge, branches, and sampling errors
   - path: managym/src/known_decklist.rs
     why: Count exact and inferred copies, then deal the hypothesis
+  - path: managym/src/flow/game.rs
+    why: Store per-viewer evidence and the branch’s sampling authority
+  - path: managym/src/agent/env/snapshot.rs
+    why: Retain evidence and sampling authority on in-memory restores
   - path: managym/src/flow/search.rs
     why: Viewer authority, prompt checks, and seeded redraws
   - path: managym/src/flow/selection_sampling.rs
@@ -26,6 +30,8 @@ first:
     why: Record simultaneous reveals before resolution continues
   - path: managym/src/agent/env.rs
     why: Fork the environment and clear private opponent history
+  - path: manabot/belief/sampling_data.py
+    why: Collect belief examples only from the acting seat
   - path: managym/src/python/deck_bindings.rs
     why: Round-trip viewer-bound knowledge through Python
   - path: managym/tests/rules/hypothesize_decklist.rs
@@ -34,6 +40,8 @@ first:
     why: Verify persistent evidence and cross-roster manifest redraws
   - path: managym/src/flow/resolution_tests.rs
     why: Resume retained decisions and pending moves
+  - path: managym/cards/tests/cards/chk.rs
+    why: Exercise sampling before and during Myojin discard resolution
   - path: tests/env/test_hypothesize_decklist.py
     why: Exercise viewer-scoped search through the Python API
 hide:
