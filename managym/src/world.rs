@@ -75,12 +75,14 @@ pub fn set_cards(sets: &[&str]) -> Vec<PoolDefinition> {
         .collect()
 }
 
-/// Eligible names for a format's set list. Every set code must be recognized
+/// Eligible names for a format's printing index. Every set code must be recognized
 /// so a typo cannot silently narrow a card list.
 #[cfg(feature = "python")]
-pub(crate) fn set_card_names(
+pub(crate) fn format_card_names(
     sets: &[String],
     include_basics: bool,
+    lookup: impl Fn(&str) -> Option<&'static BTreeSet<&'static str>>,
+    kind: &str,
 ) -> Result<Vec<String>, ContentError> {
     if sets.is_empty() {
         return Err(ContentError(
@@ -89,9 +91,7 @@ pub(crate) fn set_card_names(
     }
     let sets = sets
         .iter()
-        .map(|set| {
-            cards_printed_in(set).ok_or_else(|| ContentError(format!("unknown set {set:?}")))
-        })
+        .map(|set| lookup(set).ok_or_else(|| ContentError(format!("unknown {kind} {set:?}"))))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(definitions_in_sets(sets.into_iter())
         .filter(|row| row.eligibility == Eligibility::Eligible)

@@ -20,8 +20,8 @@ class Limited:
     exemption from pool counts."""
     def __init__(self, cards: Sequence[str] | None = None) -> None: ...
     @staticmethod
-    def of_sets(sets: Sequence[str]) -> Limited:
-        """Set-level Limited over the supported printings in these set codes."""
+    def of_boosters(sets: Sequence[str]) -> Limited:
+        """Set-level Limited over the supported cards in these booster pools."""
     @property
     def cards(self) -> np.ndarray:
         """Legal cards, bool ``[cards]``."""

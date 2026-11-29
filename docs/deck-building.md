@@ -210,18 +210,25 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-Use `of_sets` to build from supported cards printed in one or more sets.
-Both formats include reprints such as *Lightning Strike* in TLA.
-`Constructed.of_sets` takes the same construction options as `Constructed`,
-and excludes all basic lands when `include_basics=False`.
-Pass lowercase set codes. The factories raise `ValueError` for an empty list
-or an unrecognized set code. List bonus sheets separately when they have
-their own set code.
+Use `Limited.of_boosters` for set-level Limited. It combines supported
+Scryfall booster printings and cataloged bonus sheets. For TLA Play Boosters,
+`["tla"]` already includes the 61 TLE Source Material cards.
+[TLA booster contents](https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender)
+
+`Constructed.of_sets` uses all supported printings in the listed sets,
+including reprints such as *Lightning Strike* in TLA. It takes the same
+construction options as `Constructed`, and excludes all basic lands when
+`include_basics=False`.
+
+Pass lowercase set codes. Both factories raise `ValueError` for an empty
+sequence or a code outside their index. Use `tla` as the booster code for
+the TLE Source Material sheet. For an exact draft or sealed pool, also pass
+`pools=` or `pool=` to the format's methods.
 
 ```python
-tla_limited = Limited.of_sets(["tla", "tle"])
+tla_limited = Limited.of_boosters(["tla"])
 tla_constructed = Constructed.of_sets(["tla"], max_copies=1)
-assert tla_limited.issues({"Lightning Strike": 1, "Mountain": 39}) == []
+assert tla_limited.issues({"Force of Negation": 1, "Island": 39}) == []
 assert tla_constructed.issues({"Lightning Strike": 1, "Mountain": 59}) == []
 ```
 

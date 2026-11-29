@@ -2,6 +2,8 @@
 
 from collections.abc import Callable
 from functools import cache
+import json
+from pathlib import Path
 from typing import cast
 
 import numpy as np
@@ -371,26 +373,56 @@ def test_copy_limit_identifies_sections_holding_the_card(
     ]
 
 
-def test_set_limited_tla_list_is_not_a_pool() -> None:
-    tla = [
+def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> None:
+    tla = {
         row["registry_name"]
         for row in managym.set_cards(["tla"])
         if row["eligibility"] == "eligible"
-    ]
-    assert len(tla) > 250
-    fmt = Limited.of_sets(["tla"])
+    }
+    fixture = (
+        Path(__file__).resolve().parents[2]
+        / "managym/cards/tests/fixtures/tle-bonus-sheet.jsonl"
+    )
+    bonus = {
+        json.loads(line)["card_name"]
+        for line in fixture.read_text(encoding="utf-8").splitlines()
+    }
+    assert len(tla) == 286 and len(bonus) == 61 and tla.isdisjoint(bonus)
+    fmt = Limited.of_boosters(["tla"])
     assert (fmt.min_cards, fmt.max_copies, fmt.max_sideboard) == (40, None, None)
     np.testing.assert_array_equal(fmt.cards, fmt.unlimited)
     ids = _card_ids()
-    named = ({"Accumulate Wisdom": 39}, {"Lightning Strike": 40}, {"Cat-Gator": 60})
+    constructed_cards = Constructed.of_sets(["tla"]).cards
+    assert {name for name, i in ids.items() if constructed_cards[i]} == tla
+    named = (
+        {"Accumulate Wisdom": 39},
+        {"Lightning Strike": 40},
+        {"Force of Negation": 60},
+    )
     decks = _rows({}, *named)
     copies, can_stop = fmt.available(decks)
-    assert (copies[0, [ids[name] for name in tla + fmt.basic_cards()]] == 60).all()
-    assert copies[0, ids["Lightning Bolt"]] == 0
+    cards = fmt.cards
+    assert {name for name, i in ids.items() if cards[i]} == tla | bonus
+    np.testing.assert_array_equal(copies[0], cards.astype(np.int32) * 60)
     assert list(can_stop) == list(fmt.legal(decks)) == [False, False, True, True]
-    assert fmt.issues({"Cat-Gator": 60}) == []
+    assert fmt.issues({"Force of Negation": 60}) == []
+    assert not cards[ids["Aang, Air Nomad"]]
     with pytest.raises(ValueError, match="1000-card resource limit"):
-        managym.CardPool(dict.fromkeys(tla, 60))
+        managym.CardPool(dict.fromkeys(tla | bonus, 60))
+    with pytest.raises(ValueError, match='unknown booster set "tle"'):
+        Limited.of_boosters(["tle"])
+
+
+def test_limited_booster_sets_union_excludes_foundations_box_cards() -> None:
+    ids = _card_ids()
+    tla = Limited.of_boosters(["tla"])
+    fdn = Limited.of_boosters(["fdn"])
+    both = Limited.of_boosters(["tla", "fdn", "tla"])
+    np.testing.assert_array_equal(both.cards, tla.cards | fdn.cards)
+    assert fdn.cards[ids["Llanowar Elves"]]
+    box_cards = [ids["Aggressive Mammoth"], ids["Arcanis the Omnipotent"]]
+    assert not fdn.cards[box_cards].any()
+    assert Constructed.of_sets(["fdn"]).cards[box_cards].all()
 
 
 def test_constructed_of_sets_uses_printings_and_constructor_options() -> None:
@@ -414,11 +446,14 @@ def test_constructed_of_sets_uses_printings_and_constructor_options() -> None:
     assert (fmt.min_cards, fmt.max_sideboard) == (30, 0)
 
 
-@pytest.mark.parametrize("factory", [Limited.of_sets, Constructed.of_sets])
+@pytest.mark.parametrize(
+    ("factory", "set_kind"),
+    [(Limited.of_boosters, "booster set"), (Constructed.of_sets, "set")],
+)
 def test_set_factories_reject_typos_and_empty_input(
-    factory: Callable[..., Limited | Constructed],
+    factory: Callable[..., Limited | Constructed], set_kind: str
 ) -> None:
-    with pytest.raises(ValueError, match='unknown set "tlx"'):
+    with pytest.raises(ValueError, match=f'unknown {set_kind} "tlx"'):
         factory(["tla", "tlx"])
     with pytest.raises(ValueError, match="at least one set code"):
         factory([])

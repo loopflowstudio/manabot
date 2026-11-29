@@ -1,11 +1,11 @@
 //! Every card names the Scryfall printing of the set file it lives in, and
 //! every token its first token printing unless it was never printed.
 //! `check_scryfall.py` beside these tests confirms names and sets online; this
-//! offline checks validate ids, definition keys and the reprint table.
+//! offline checks validate ids, definition keys, reprints and booster pools.
 
 use std::collections::BTreeSet;
 
-use managym_cards::{catalog, token_catalog};
+use managym_cards::{cards_in_booster, cards_printed_in, catalog, token_catalog};
 
 fn well_formed(id: &str) -> bool {
     let groups = id.split('-').collect::<Vec<_>>();
@@ -58,32 +58,65 @@ fn every_card_key_names_its_set_and_is_unique() {
 }
 
 #[test]
-fn reprint_rows_name_sorted_catalog_keys_and_other_sets() {
+fn printing_tables_name_sorted_catalog_keys_and_set_codes() {
     let keys: BTreeSet<_> = catalog().iter().map(|card| card.key).collect();
-    let mut previous = "";
-    for line in include_str!("../../src/reprints.tsv").lines().skip(1) {
-        let (key, sets) = line.split_once('\t').expect("reprint record");
-        assert!(keys.contains(key), "{key}: unknown card definition");
-        assert!(
-            previous < key,
-            "{key}: expected a unique key after {previous}"
-        );
-        previous = key;
-
-        let (authored_set, _) = key.split_once('.').expect("<set>.<card> key");
-        assert!(
-            sets.split_ascii_whitespace().next().is_some(),
-            "{key}: no reprints"
-        );
-        for set in sets.split_ascii_whitespace() {
+    for table in [
+        include_str!("../../src/reprints.tsv"),
+        include_str!("../../src/boosters.tsv"),
+    ] {
+        let mut previous_key = "";
+        for line in table.lines().skip(1) {
+            let (key, sets) = line.split_once('\t').expect("printing record");
+            assert!(keys.contains(key), "{key}: unknown card definition");
             assert!(
-                set.bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
-                "{key}: invalid set code {set:?}"
+                previous_key < key,
+                "{key}: expected a unique key after {previous_key}"
             );
-            assert_ne!(set, authored_set, "{key}: includes its authored set");
+            previous_key = key;
+
+            let mut previous_set = "";
+            for set in sets.split_ascii_whitespace() {
+                assert!(
+                    set.bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
+                    "{key}: invalid set code {set:?}"
+                );
+                assert!(previous_set < set, "{key}: duplicate or unsorted set {set}");
+                previous_set = set;
+            }
+            assert!(!previous_set.is_empty(), "{key}: no set codes");
         }
     }
+}
+
+#[test]
+fn reprint_rows_exclude_the_authored_set() {
+    for line in include_str!("../../src/reprints.tsv").lines().skip(1) {
+        let (key, sets) = line.split_once('\t').expect("reprint record");
+        let (authored, _) = key.split_once('.').expect("<set>.<card> key");
+        assert!(!sets.split_ascii_whitespace().any(|set| set == authored));
+    }
+}
+
+#[test]
+fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
+    let tla = cards_printed_in("tla").unwrap();
+    let tle = cards_printed_in("tle").unwrap();
+    let mut expected = tla.clone();
+    assert_eq!(tla.len(), 286);
+    for line in include_str!("../fixtures/tle-bonus-sheet.jsonl").lines() {
+        let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        let name = row["card_name"].as_str().unwrap();
+        let card = catalog()
+            .iter()
+            .find(|card| card.printed.name == name)
+            .unwrap();
+        assert!(tle.contains(card.key), "{name} has no TLE printing");
+        assert!(expected.insert(card.key), "{name} is already in the pool");
+    }
+    assert_eq!(expected.len(), 347);
+    assert_eq!(cards_in_booster("tla").unwrap(), &expected);
+    assert!(cards_in_booster("tle").is_none());
 }
 
 #[test]

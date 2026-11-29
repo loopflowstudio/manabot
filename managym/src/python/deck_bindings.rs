@@ -7,6 +7,7 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
+use managym_cards::{cards_in_booster, cards_printed_in};
 use pyo3::{
     buffer::{Element, PyBuffer},
     exceptions::{PyTypeError, PyValueError},
@@ -35,7 +36,7 @@ use crate::{
     },
     known_decklist::KnownDecklist,
     state::deck::Deck,
-    world::set_card_names,
+    world::format_card_names,
 };
 
 pyo3::create_exception!(_managym, DeckImportError, PyValueError);
@@ -67,11 +68,6 @@ fn unlimited_names(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 
 pub(super) fn set_codes(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     string_sequence(value, "sets", "set codes")
-}
-
-fn names_from_sets(sets: &Bound<'_, PyAny>, include_basics: bool) -> PyResult<Vec<String>> {
-    let sets = set_codes(sets)?;
-    set_card_names(&sets, include_basics).map_err(value_error)
 }
 
 fn to_python(py: Python<'_>, value: &impl Serialize) -> PyResult<PyObject> {
@@ -595,10 +591,12 @@ impl Limited {
         }
     }
 
-    /// Set-level Limited over the supported printings in these set codes.
+    /// Set-level Limited over the supported cards in these booster pools.
     #[staticmethod]
-    fn of_sets(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
-        Self::new(&names_from_sets(sets, true)?).map_err(value_error)
+    fn of_boosters(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let cards = format_card_names(&set_codes(sets)?, true, cards_in_booster, "booster set")
+            .map_err(value_error)?;
+        Self::new(&cards).map_err(value_error)
     }
 
     #[getter(cards)]
@@ -784,8 +782,10 @@ impl Constructed {
         #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
+        let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, "set")
+            .map_err(value_error)?;
         Self::py_new(
-            names_from_sets(sets, include_basics)?,
+            cards,
             min_cards,
             max_copies,
             max_sideboard,

@@ -4589,7 +4589,7 @@
           "min_cards": {
             "kind": "property"
           },
-          "of_sets": {
+          "of_boosters": {
             "kind": "staticmethod",
             "signature": "(sets)"
           },
