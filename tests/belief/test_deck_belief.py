@@ -29,6 +29,23 @@ def test_uniform_deck_proposals_have_seeded_ordered_density() -> None:
     for sample in batch.samples:
         assert sorted(sample.deck.main.values()) == [1, 1]
         assert sample.log_probability == pytest.approx(-math.log(3 * 2))
+    with pytest.raises(ValueError, match="uncapped draws"):
+        belief.log_probability(evidence, batch.samples[0].deck.main)
+
+
+def test_uniform_uncapped_likelihood_matches_sampled_density() -> None:
+    names = ["Airbender Ascension", "Sozin's Comet", "Elemental Teachings"]
+    fmt = managym.format.Constructed(
+        names, include_basics=False, min_cards=2, unlimited=names
+    )
+    belief = FormatDeckBelief(fmt)
+    evidence = DeckEvidence(belief.axis.format_identity, 2, 0, {}, {})
+    assert belief.axis != replace(belief.axis)
+    for sample in belief.sample(evidence, count=4, seed=7).samples:
+        likelihood = belief.log_probability(evidence, sample.deck.main)
+        assert likelihood == pytest.approx(-2 * math.log(3))
+        assert likelihood == pytest.approx(sample.log_probability)
+    assert belief.log_probability(evidence, {"Forest": 2}) == -math.inf
 
 
 def test_deck_evidence_digest_is_canonical_and_copies_input_counts() -> None:
@@ -54,7 +71,6 @@ def test_uniform_preserves_off_format_and_over_limit_evidence_at_minimum_size() 
         0,
         {"Sozin's Comet": 1},
         {},
-        off_format=("Sozin's Comet",),
     )
     for sample in limited.sample(evidence, count=4, seed=1).samples:
         assert sample.deck.main["Sozin's Comet"] == 1

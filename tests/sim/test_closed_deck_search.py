@@ -162,7 +162,7 @@ def test_deck_world_keeps_closed_observation_and_enables_hand_constraints() -> N
     belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     evidence = deck_evidence(engine, _history(engine, 0), belief.format)
     batch = belief.sample(evidence, count=1, seed=1)
-    [world] = hypothesized_worlds(engine, batch, seed=1).worlds
+    [world] = hypothesized_worlds(engine, batch, belief.format, seed=1).worlds
 
     constraints = json.loads(world.engine.hidden_hand_constraints_json(0))
     assert constraints["hand_size"] > 0
@@ -201,12 +201,39 @@ def test_deck_worlds_retry_only_exhausted_deals(
         raise managym.SamplingExhausted("no seeded deal")
 
     monkeypatch.setattr(managym.Env, "hypothesize_decklist", deal)
-    result = hypothesized_worlds(engine, batch, seed=12)
+    result = hypothesized_worlds(engine, batch, belief.format, seed=12)
     assert len(seeds) == len(set(seeds)) == 7
     assert result.infeasible == result.exhausted == 1
     [world] = result.worlds
     assert world.sample == batch.samples[0]
     assert world.deal_seed == seeds[1]
+
+
+def test_deck_worlds_reject_tampered_batch_before_dealing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    engine = _root_after_reveal({"Mountain": 40})
+    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    evidence = deck_evidence(engine, _history(engine, 0), belief.format)
+    batch = belief.sample(evidence, count=2, seed=1)
+    first, last = batch.samples
+
+    def deal(
+        env: managym.Env, known: managym.KnownDecklist, deck: managym.Deck, seed: int
+    ) -> managym.Env:
+        pytest.fail("a tampered batch reached the engine")
+
+    monkeypatch.setattr(managym.Env, "hypothesize_decklist", deal)
+    for invalid in (replace(last, weight=-1), replace(last, log_probability=0.1)):
+        with pytest.raises(ValueError, match="violates public constraints"):
+            hypothesized_worlds(
+                engine, replace(batch, samples=(first, invalid)), belief.format, seed=1
+            )
+
+    assert evidence.known_main == {"Mountain": 1}
+    edited = replace(batch, evidence=replace(evidence, known_main={}))
+    with pytest.raises(ValueError, match="does not match its bound closed decklist"):
+        hypothesized_worlds(engine, edited, belief.format, seed=1)
 
 
 def test_flat_mc_pools_weights_from_worlds_that_finish(
@@ -277,14 +304,17 @@ def test_open_stale_and_nonacting_evidence_refused() -> None:
         closed_flat_mc_scores(engine, belief, other, decks=1, rollouts=1, seed=2)
     with pytest.raises(ValueError, match="viewer-bound"):
         hypothesized_worlds(
-            engine, replace(batch, evidence=replace(evidence, binding=None)), seed=2
+            engine,
+            replace(batch, evidence=replace(evidence, binding=None)),
+            belief.format,
+            seed=2,
         )
 
     engine.step(0)
     with pytest.raises(ValueError, match="history does not match"):
         deck_evidence(engine, history, belief.format)
     with pytest.raises(managym.AgentError, match="stale or inconsistent"):
-        hypothesized_worlds(engine, batch, seed=2)
+        hypothesized_worlds(engine, batch, belief.format, seed=2)
 
     opened = _tla_root("open")
     with pytest.raises(ValueError, match="open decklists"):
@@ -318,16 +348,18 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     )
     assert "Sozin's Comet" not in evidence.known_main
 
-    batch = deck_belief.sample(evidence, count=4, seed=0)
-    result = hypothesized_worlds(engine, batch, seed=0)
+    # This seed makes the sighting-free proposals miss Comet in both priors.
+    sample_seed = 2
+    batch = deck_belief.sample(evidence, count=4, seed=sample_seed)
+    result = hypothesized_worlds(engine, batch, deck_belief.format, seed=0)
     assert len(result.worlds) == 4
     assert result.infeasible == result.exhausted == 0
 
     without = replace(evidence, class_sightings=())
-    unconditioned = deck_belief.sample(without, count=4, seed=0)
+    unconditioned = deck_belief.sample(without, count=4, seed=sample_seed)
     assert all(
         "Sozin's Comet" not in sample.deck.main for sample in unconditioned.samples
     )
     with pytest.raises(EmptyDeckSupport) as rejected:
-        hypothesized_worlds(engine, unconditioned, seed=0)
+        hypothesized_worlds(engine, unconditioned, deck_belief.format, seed=0)
     assert (rejected.value.infeasible, rejected.value.exhausted) == (4, 0)

@@ -5,7 +5,7 @@ revealed main-deck copies give its exact posterior. The proposal then applies
 the format's copy mask and conditions further on any hidden-slot sightings.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from hashlib import sha256
 import json
@@ -87,6 +87,14 @@ class ArchetypeMixture:
         object.__setattr__(self, "probabilities", probabilities)
         object.__setattr__(self, "unseen_probability", unseen)
         object.__setattr__(self, "identity", sha256(mixture_bytes(self)).hexdigest())
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ArchetypeMixture):
+            return NotImplemented
+        return self.identity == other.identity
+
+    def __hash__(self) -> int:
+        return hash(self.identity)
 
     def reindex(self, keys: tuple[str, ...]) -> np.ndarray:
         """Bind by definition key, smoothing added cards and renormalising."""
@@ -242,18 +250,26 @@ class MixtureDeckBelief:
         )
 
     def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
-        """Log π(z | known main), ignoring off-format evidence and sideboards."""
+        """Log π(z | known main) using counts on the format's card axis."""
         if evidence.format_identity != self.axis.format_identity:
             raise ValueError("deck evidence belongs to another format")
-        known = np.array(
-            [
-                evidence.known_main.get(name, 0)
-                if name not in evidence.off_format
-                else 0
-                for name in self.axis.names
-            ]
-        )
+        known = np.array([evidence.known_main.get(name, 0) for name in self.axis.names])
         return normalise_log_weights(self.log_weights + self.log_probabilities @ known)
+
+    def log_probability(
+        self, evidence: DeckEvidence, residual: Mapping[str, int]
+    ) -> float:
+        """Marginalize the ordered main-deck residual over the archetypes."""
+        if evidence.class_sightings or not self.axis.unlimited.all():
+            raise ValueError(
+                "mixture likelihood requires uncapped draws without sightings"
+            )
+        posterior = self.log_posterior(evidence)
+        counts = np.array([residual.get(name, 0) for name in self.axis.names])
+        if counts.sum() != sum(residual.values()):
+            return -math.inf
+        log_joint = posterior + self.log_probabilities @ counts
+        return float(np.logaddexp.reduce(log_joint))
 
     def sample(
         self,

@@ -7,21 +7,17 @@ from typing import Protocol
 
 import numpy as np
 
-from manabot.belief.deck_belief import DeckAxis, DeckBelief, DeckEvidence, deck_axis
+from manabot.belief.deck_belief import DeckBelief, DeckEvidence, deck_axis
 from manabot.belief.deck_data import DeckReveal
 from manabot.belief.sampling_fit import CalibrationBin, calibration_error
 
 
-class ExchangeableDeckBelief(DeckBelief, Protocol):
-    """A prior whose residual draws are independent given the component."""
-
-    @property
-    def axis(self) -> DeckAxis: ...
-
-    @property
-    def probabilities(self) -> np.ndarray: ...
-
-    def log_posterior(self, evidence: DeckEvidence) -> np.ndarray: ...
+class ScorableDeckBelief(DeckBelief, Protocol):
+    def log_probability(
+        self, evidence: DeckEvidence, residual: Mapping[str, int]
+    ) -> float:
+        """Log density averaged over distinct orders of the main-deck residual."""
+        ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,45 +28,26 @@ class DeckArmMetrics:
     residual_cards: int
     nats_per_draw: float | None
     multiset_nll: float
-    inclusion_brier: float
-    inclusion_ece: float
-    calibration_bins: tuple[CalibrationBin, ...]
-
-
-def exchangeable_deck_log_probability(
-    belief: ExchangeableDeckBelief,
-    evidence: DeckEvidence,
-    residual: Mapping[str, int],
-) -> float:
-    """Marginal ordered density when all cards stay available between draws."""
-    if not belief.axis.unlimited.all() or evidence.class_sightings:
-        raise ValueError(
-            "exchangeable deck likelihood requires uncapped draws without sightings"
-        )
-    counts = np.array([residual.get(name, 0) for name in belief.axis.names])
-    if counts.sum() != sum(residual.values()):
-        return -math.inf
-    log_joint = belief.log_posterior(evidence) + np.log(belief.probabilities) @ counts
-    return float(np.logaddexp.reduce(log_joint))
+    inclusion_brier: float | None
+    inclusion_ece: float | None
+    calibration_bins: tuple[CalibrationBin, ...] | None
 
 
 def score_deck_arm(
-    belief: DeckBelief,
+    belief: ScorableDeckBelief,
     reveals: Sequence[DeckReveal],
     *,
-    log_probability: Callable[[DeckEvidence, Mapping[str, int]], float],
-    samples: int,
+    samples: int = 0,
     seed: int = 0,
     check: Callable[[], None] | None = None,
 ) -> DeckArmMetrics:
-    """Score revealed decks, using proposal samples to estimate residual inclusion.
+    """Score revealed decks, drawing proposals only for inclusion calibration.
 
-    The likelihood callback supplies the exact density averaged over the
-    residual's distinct orderings. Exchangeable arms give every order the same
-    density. Multiplying by the number of orderings gives the multiset mass.
+    Multiplying the belief's ordered density by the number of distinct
+    orderings gives the multiset mass.
     """
-    if not reveals or samples < 1:
-        raise ValueError("deck scoring requires reveals and positive sample count")
+    if not reveals or samples < 0:
+        raise ValueError("deck scoring requires reveals and a nonnegative sample count")
     axis = deck_axis(belief.format)
     bin_counts = np.zeros(10, dtype=np.int64)
     bin_probabilities = np.zeros(10)
@@ -89,7 +66,7 @@ def score_deck_arm(
             row.known_main,
             {},
         )
-        ordered_loss = -log_probability(evidence, row.residual)
+        ordered_loss = -belief.log_probability(evidence, row.residual)
         log_orders = math.lgamma(unknown + 1) - math.fsum(
             math.lgamma(count + 1) for count in row.residual.values()
         )
@@ -97,6 +74,8 @@ def score_deck_arm(
         multiset_nll += ordered_loss - log_orders
         residual_cards += unknown
 
+        if not samples:
+            continue
         batch = belief.sample(
             evidence, count=samples, seed=int(rng.integers(2**63)), check=check
         )
@@ -120,18 +99,24 @@ def score_deck_arm(
         )
         bin_truths += np.bincount(bins, weights=truth, minlength=len(bin_counts))
 
-    calibration = tuple(
-        CalibrationBin(int(count), float(probability), float(truth))
-        for count, probability, truth in zip(
-            bin_counts, bin_probabilities, bin_truths, strict=True
+    calibration = (
+        tuple(
+            CalibrationBin(int(count), float(probability), float(truth))
+            for count, probability, truth in zip(
+                bin_counts, bin_probabilities, bin_truths, strict=True
+            )
         )
+        if samples
+        else None
     )
     return DeckArmMetrics(
         examples=len(reveals),
         residual_cards=residual_cards,
         nats_per_draw=nll / residual_cards if residual_cards else None,
         multiset_nll=multiset_nll,
-        inclusion_brier=inclusion_error / int(bin_counts.sum()),
-        inclusion_ece=calibration_error(calibration),
+        inclusion_brier=inclusion_error / int(bin_counts.sum()) if samples else None,
+        inclusion_ece=calibration_error(calibration)
+        if calibration is not None
+        else None,
         calibration_bins=calibration,
     )

@@ -1,7 +1,6 @@
 """Exercise the posterior, sampled density, artifact binding, and held-out loss."""
 
 from collections import Counter
-from functools import partial
 import math
 from pathlib import Path
 
@@ -10,7 +9,7 @@ import pytest
 
 from manabot.belief.deck_belief import ClassSighting, DeckEvidence, FormatDeckBelief
 from manabot.belief.deck_data import reveal, reveal_at
-from manabot.belief.deck_fit import exchangeable_deck_log_probability, score_deck_arm
+from manabot.belief.deck_fit import score_deck_arm
 from manabot.belief.deck_mixture import (
     ArchetypeMixture,
     MixtureDeckBelief,
@@ -51,7 +50,8 @@ def test_artifact_round_trip_rebinds_reordered_and_unseen_keys(tmp_path: Path) -
     path = tmp_path / "mixture.safetensors"
     save_archetype_mixture(mixture, path)
     restored = load_archetype_mixture(path)
-    assert restored.identity == mixture.identity
+    assert restored == mixture
+    assert hash(restored) == hash(mixture)
     np.testing.assert_array_equal(restored.probabilities, mixture.probabilities)
     np.testing.assert_array_equal(restored.weights, mixture.weights)
 
@@ -68,9 +68,14 @@ def test_artifact_round_trip_rebinds_reordered_and_unseen_keys(tmp_path: Path) -
         restored.probabilities.setflags(write=True)
 
 
-def _three_card_mixture() -> MixtureDeckBelief:
+def _three_card_mixture(*, uncapped: bool = False) -> MixtureDeckBelief:
+    names = [COMET, ASCENSION, TEACHINGS]
     fmt = managym.format.Constructed(
-        [COMET, ASCENSION, TEACHINGS], include_basics=False, min_cards=2, max_copies=1
+        names,
+        include_basics=False,
+        min_cards=2,
+        max_copies=1,
+        unlimited=names if uncapped else (),
     )
     axis = FormatDeckBelief(fmt).axis
     card_probabilities = {
@@ -94,15 +99,27 @@ def _three_card_mixture() -> MixtureDeckBelief:
 def test_posterior_marginalizes_all_explanations_of_main_evidence() -> None:
     belief = _three_card_mixture()
     evidence = DeckEvidence(
-        belief.axis.format_identity, 2, 1, {TEACHINGS: 1, "Forest": 1}, {ASCENSION: 1}
+        belief.axis.format_identity, 3, 1, {TEACHINGS: 2, "Forest": 1}, {ASCENSION: 1}
     )
-    expected = np.array([0.35 * 0.1, 0.65 * 0.8])
+    # Both proven copies inform the posterior even though the format caps at one.
+    expected = np.array([0.35 * 0.1**2, 0.65 * 0.8**2])
     np.testing.assert_allclose(
         np.exp(belief.log_posterior(evidence)), expected / expected.sum()
     )
     settled = belief.sample(evidence, count=2, seed=20)
     assert all(sample.deck.main == evidence.known_main for sample in settled.samples)
     assert all(sample.log_probability == 0 for sample in settled.samples)
+
+
+def test_mixture_likelihood_marginalizes_residual_given_reveals() -> None:
+    belief = _three_card_mixture(uncapped=True)
+    evidence = DeckEvidence(belief.axis.format_identity, 3, 0, {TEACHINGS: 1}, {})
+    posterior = np.array([0.35 * 0.1, 0.65 * 0.8])
+    posterior /= posterior.sum()
+    expected = posterior @ np.array([0.7 * 0.2, 0.1 * 0.1])
+    assert belief.log_probability(evidence, {COMET: 1, ASCENSION: 1}) == pytest.approx(
+        math.log(expected)
+    )
 
 
 def test_sighting_updates_archetypes_and_density_marginalizes_masked_draws() -> None:
@@ -135,7 +152,9 @@ def test_sighting_updates_archetypes_and_density_marginalizes_masked_draws() -> 
     )
 
 
-def test_uniform_reveal_and_held_out_metric_units() -> None:
+def test_uniform_reveal_and_held_out_metric_units(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     fmt = managym.format.Limited(cards=["Forest", "Island"])
     belief = FormatDeckBelief(fmt)
     original = {"Forest": 20, "Island": 20}
@@ -151,17 +170,23 @@ def test_uniform_reveal_and_held_out_metric_units() -> None:
     with pytest.raises(ValueError, match="fit the deck"):
         reveal_at(cards, 41)
 
-    metrics = score_deck_arm(
-        belief,
-        [row],
-        log_probability=partial(exchangeable_deck_log_probability, belief),
-        samples=32,
-        seed=12,
-    )
+    metrics = score_deck_arm(belief, [row], samples=32, seed=12)
     width = len(belief.axis.names)
     assert metrics.nats_per_draw == pytest.approx(math.log(width))
     log_orders = math.log(2) if len(row.residual) == 2 else 0
     assert metrics.multiset_nll == pytest.approx(2 * math.log(width) - log_orders)
+    assert metrics.calibration_bins is not None
+    assert metrics.inclusion_brier is not None
+    assert metrics.inclusion_ece is not None
     assert sum(bin.count for bin in metrics.calibration_bins) == width
     assert 0 <= metrics.inclusion_brier <= 1
     assert 0 <= metrics.inclusion_ece <= 1
+
+    with monkeypatch.context() as patch:
+        patch.delattr(FormatDeckBelief, "sample")
+        likelihood = score_deck_arm(belief, [row])
+    assert likelihood.nats_per_draw == metrics.nats_per_draw
+    assert likelihood.multiset_nll == metrics.multiset_nll
+    assert likelihood.calibration_bins is None
+    assert likelihood.inclusion_brier is None
+    assert likelihood.inclusion_ece is None

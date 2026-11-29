@@ -10,7 +10,9 @@ import numpy as np
 from manabot.belief.deck_belief import (
     DeckBatch,
     DeckBelief,
+    DeckFormat,
     DeckSample,
+    deck_axis,
     deck_evidence,
     validate_deck,
 )
@@ -59,20 +61,33 @@ class ClosedScores:
 def hypothesized_worlds(
     engine: managym.Env,
     batch: DeckBatch,
+    fmt: DeckFormat,
     *,
     seed: int,
     attempts: int = 4,
     check: Callable[[], None] | None = None,
 ) -> DeckWorlds:
-    """Deal each proposed deck with retries only for seed-dependent exhaustion."""
-    binding = batch.evidence.binding
+    """Admit a viewer-bound batch, then deal each deck with seeded retries."""
+    evidence = batch.evidence
+    binding = evidence.binding
     if binding is None:
         raise ValueError("opening deck worlds requires viewer-bound evidence")
     if not batch.samples or attempts < 1:
         raise ValueError("deck worlds require a nonempty batch and positive attempts")
     known = managym.KnownDecklist.from_dict(json.loads(binding.known_json))
-    if known.viewer != binding.viewer:
-        raise ValueError("deck evidence belongs to another viewer")
+    if (
+        known.complete
+        or known.viewer != binding.viewer
+        or known.main_size != evidence.main_size
+        or known.sideboard_size != evidence.sideboard_size
+        or known.known_main != evidence.known_main
+        or known.known_sideboard != evidence.known_sideboard
+    ):
+        raise ValueError("deck evidence does not match its bound closed decklist")
+    if evidence.format_identity != deck_axis(fmt).format_identity:
+        raise ValueError("deck evidence belongs to another format")
+    for sample in batch.samples:
+        validate_deck(sample, evidence, fmt)
 
     worlds: list[DeckWorld] = []
     infeasible = exhausted = 0
@@ -132,10 +147,9 @@ def closed_flat_mc_scores(
         or len(batch.samples) != decks
     ):
         raise ValueError("deck belief returned a batch for a different request")
-    for sample in batch.samples:
-        validate_deck(sample, evidence, belief.format)
-
-    proposals = hypothesized_worlds(engine, batch, seed=seed, check=check)
+    proposals = hypothesized_worlds(
+        engine, batch, belief.format, seed=seed, check=check
+    )
     rows: list[list[float]] = []
     weights: list[float] = []
     simulations = cap_hits = 0

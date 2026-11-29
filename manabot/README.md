@@ -619,7 +619,7 @@ uv run python -m experiments.deck_belief baselines
 
 The command prints held-out nats per draw at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
 known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
-~4.55 for `components=1`, ~3.74 for `components=64`), followed by one closed
+~4.55 for `components=1`, ~3.73 for `components=64`), followed by one closed
 root's known cards, three sampled decks per belief (land count and nonland
 copies by printed color), and per-action scores with ESS and feasibility counts.
 
@@ -633,7 +633,7 @@ from manabot.sim.search.deck_worlds import hypothesized_worlds
 
 evidence = deck_evidence(game, history, fmt)
 batch = belief.sample(evidence, count=8, seed=7)
-worlds = hypothesized_worlds(game, batch, seed=7, attempts=4)
+worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 ```
 
 - **Format scope (`DeckFormat`).** Pass a scoped format such as
@@ -645,26 +645,34 @@ worlds = hypothesized_worlds(game, batch, seed=7, attempts=4)
 - **Hidden-slot sightings.** `deck_evidence` records the difference between
   `opponent.zone_counts[exile]` and visible opponent exile cards as
   `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
-  top of `known_main` and re-conditioning between draws so hidden foretold
-  cards (such as Sozin's Comet) remain feasible. Until native hidden-slot class
-  reporting exists, non-foretold face-down opponent exile cards share this
+  top of `known_main` and updating the mixture posterior between draws. The
+  native engine only needs an additional bearer when the viewer's currently
+  located copies leave too few free bearers. `known_main` also remembers
+  sightings that have since become hidden, so a previously seen copy of
+  Sozin's Comet that was later foretold can make the belief require a second
+  copy. Non-foretold face-down opponent exile cards also contribute to this
   count (none exist in TLA).
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
   (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
   Every `DeckBelief` reports `DeckSample.log_probability` as ordered-draw
-  density over the remaining cards; `validate_deck` enforces format and
-  evidence constraints before branches open. Offline scoring (`score_deck_arm`
-  in `manabot.belief.deck_fit`) calls the same `sample` with
-  `evidence.binding = None`. Pass a `SideboardFill` to `FormatDeckBelief` or
-  `MixtureDeckBelief` to override the default `pad_sideboard` (which fills
-  missing sideboard slots with the format's first unlimited basic by name).
+  density over the remaining cards. `hypothesized_worlds` checks the bound
+  decklist and validates every sample before opening branches. Pass a
+  `SideboardFill` to `FormatDeckBelief` or `MixtureDeckBelief` to override the
+  default `pad_sideboard`, which fills missing sideboard slots with the
+  format's first unlimited basic by name.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
+  `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
+  `evidence.binding = None`. Both baselines score uncapped main-deck draws
+  without class sightings. Pass a positive `samples` count to estimate
+  inclusion calibration as well.
 
 | Condition | Result |
 | --- | --- |
 | `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
 | `evidence.format_identity` differs from `belief.format` | `ValueError` from `sample` |
-| Known card outside format or above `max_copies` | Kept in every sampled deck and listed in `evidence.off_format`; carries no mixture likelihood term |
+| Known card outside format or above `max_copies` | Kept in every sampled deck. Every known main-deck copy within the format informs the mixture posterior. |
+| Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
 | All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
 | `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |

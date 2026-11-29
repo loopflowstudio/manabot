@@ -2,19 +2,15 @@
 
 import argparse
 from collections import Counter
-from functools import partial
+from collections.abc import Mapping
 import json
 
 import numpy as np
 
 from experiments.tla_trophies import POOLS, corpus_path
-from manabot.belief.deck_belief import FormatDeckBelief, deck_counts
+from manabot.belief.deck_belief import DeckBelief, FormatDeckBelief, deck_counts
 from manabot.belief.deck_data import corpus_decks, reveal, reveal_at
-from manabot.belief.deck_fit import (
-    ExchangeableDeckBelief,
-    exchangeable_deck_log_probability,
-    score_deck_arm,
-)
+from manabot.belief.deck_fit import ScorableDeckBelief, score_deck_arm
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.pools import PoolCorpus
@@ -31,7 +27,7 @@ def baselines(corpus: PoolCorpus) -> None:
     fmt = managym.format.Limited.of_boosters(["tla"])
     train = corpus_decks(corpus, "train")
     counts, keys = deck_counts([example.main for example in train], fmt)
-    arms: dict[str, ExchangeableDeckBelief] = {"Uniform": FormatDeckBelief(fmt)}
+    arms: dict[str, ScorableDeckBelief] = {"Uniform": FormatDeckBelief(fmt)}
     for components in (1, 64):
         mixture = fit_archetype_mixture(counts, keys, components=components)
         arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)
@@ -47,12 +43,7 @@ def baselines(corpus: PoolCorpus) -> None:
         reveals = [reveal_at(cards, known) for cards in shuffles]
         losses: list[str] = []
         for belief in arms.values():
-            metrics = score_deck_arm(
-                belief,
-                reveals,
-                log_probability=partial(exchangeable_deck_log_probability, belief),
-                samples=4,
-            )
+            metrics = score_deck_arm(belief, reveals, samples=0)
             assert metrics.nats_per_draw is not None
             losses.append(f"{metrics.nats_per_draw:12.3f}")
         print(f"{known:5}" + "".join(losses), flush=True)
@@ -60,7 +51,7 @@ def baselines(corpus: PoolCorpus) -> None:
     show_closed_root(arms)
 
 
-def show_closed_root(arms: dict[str, ExchangeableDeckBelief]) -> None:
+def show_closed_root(arms: Mapping[str, DeckBelief]) -> None:
     game = managym.Env(seed=42)
     players = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)

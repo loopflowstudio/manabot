@@ -432,6 +432,12 @@ build format-legal deck proposals from viewer evidence and pool flat Monte Carlo
 scores across hypothesized branches. The ledger is available through
 `known_decklist` and stays outside policy observations.
 
+To fill hidden foretold slots, the engine counts eligible copies left after
+reserving the viewer's currently located cards. The Python deck beliefs draw
+one extra bearer per slot on top of `known_main`, which also remembers past
+sightings. When a previously seen card becomes hidden and is later foretold,
+this can exclude a deck with only one copy of that bearer.
+
 ## Batched games
 
 Training and evaluation step many games in lockstep: one array of actions in,

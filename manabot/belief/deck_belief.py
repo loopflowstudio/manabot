@@ -4,9 +4,9 @@ A DeckBelief samples complete decks from the evidence alone. DeckBinding lets
 search hand the same evidence back to the engine when it opens a branch.
 """
 
-from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
+from functools import cache
 import json
 import math
 from types import MappingProxyType
@@ -47,7 +47,7 @@ class DeckFormat(Protocol):
     def issues(self, deck: managym.Deck, /) -> list[managym.DeckIssue]: ...
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, eq=False)
 class DeckAxis:
     """Definition keys and names in a format's native card order."""
 
@@ -85,7 +85,6 @@ class DeckEvidence:
     known_main: Mapping[str, int]
     known_sideboard: Mapping[str, int]
     class_sightings: tuple[ClassSighting, ...] = ()
-    off_format: tuple[str, ...] = ()
     binding: DeckBinding | None = None
 
     def __post_init__(self) -> None:
@@ -113,7 +112,6 @@ class DeckEvidence:
                 "class_sightings": [
                     asdict(sighting) for sighting in self.class_sightings
                 ],
-                "off_format": self.off_format,
                 "binding": asdict(self.binding) if self.binding is not None else None,
             }
         )
@@ -170,13 +168,29 @@ class SideboardFill(Protocol):
     ) -> tuple[Sequence[Mapping[str, int]], np.ndarray]: ...
 
 
+@cache
+def catalog_card_axis() -> tuple[tuple[str, ...], tuple[str | None, ...]]:
+    catalog = managym.catalog_tokens()
+    return tuple(catalog["registry_names"]), tuple(catalog["keys"])
+
+
+@cache
+def foretell_bearers() -> frozenset[int]:
+    definitions = json.loads(managym.card_definitions_json())
+    return frozenset(
+        column
+        for column, definition in enumerate(definitions)
+        if any("Foretell" in static for static in definition.get("statics", ()))
+    )
+
+
 def deck_axis(fmt: DeckFormat) -> DeckAxis:
     mask = fmt.cards
     columns = np.flatnonzero(mask)
     fmt.available(np.zeros((1, len(mask)), dtype=np.int32), fmt.min_cards)
-    catalog = managym.catalog_tokens()
-    names = tuple(catalog["registry_names"][column] for column in columns)
-    keys = tuple(catalog["keys"][column] for column in columns)
+    catalog_names, catalog_keys = catalog_card_axis()
+    names = tuple(catalog_names[column] for column in columns)
+    keys = tuple(catalog_keys[column] for column in columns)
     if (
         not names
         or any(key is None for key in keys)
@@ -242,17 +256,6 @@ def deck_evidence(
         raise ValueError("open decklists use open search")
 
     axis = deck_axis(fmt)
-    known_main, known_sideboard = known.known_main, known.known_sideboard
-    totals = Counter(known_main) + Counter(known_sideboard)
-    limits = dict(zip(axis.names, axis.unlimited, strict=True))
-    off_format = tuple(
-        sorted(
-            name
-            for name, n in totals.items()
-            if name not in limits
-            or (fmt.max_copies is not None and not limits[name] and n > fmt.max_copies)
-        )
-    )
     obs = engine.observation_for_player(history.viewer)
     exile = managym.ZoneEnum.EXILE
     hidden_exile = obs.opponent.zone_counts[int(exile)] - sum(
@@ -261,14 +264,11 @@ def deck_evidence(
     sightings = ()
     if hidden_exile > 0:
         # The TLA rules expose the slot count, while its printing is private.
-        definitions = json.loads(managym.card_definitions_json())
+        bearer_columns = foretell_bearers()
         bearers = tuple(
             name
             for name, column in zip(axis.names, axis.columns, strict=True)
-            if any(
-                "Foretell" in static
-                for static in definitions[column].get("statics", ())
-            )
+            if column in bearer_columns
         )
         sightings = (ClassSighting("foretold", bearers, hidden_exile),)
 
@@ -276,11 +276,10 @@ def deck_evidence(
         axis.format_identity,
         known.main_size,
         known.sideboard_size,
-        known_main,
-        known_sideboard,
-        sightings,
-        off_format,
-        DeckBinding(
+        known.known_main,
+        known.known_sideboard,
+        class_sightings=sightings,
+        binding=DeckBinding(
             history.viewer,
             history.identity,
             json.dumps(payload, sort_keys=True, separators=(",", ":")),
@@ -524,9 +523,6 @@ class FormatDeckBelief:
         self.format = fmt
         self.axis = deck_axis(fmt)
         self.sideboard = sideboard
-        width = len(self.axis.names)
-        self.probabilities = np.full((1, width), 1 / width)
-        self.probabilities.flags.writeable = False
         self.identity = sampling_digest(
             [
                 "format-sequential-uniform/v1",
@@ -535,10 +531,20 @@ class FormatDeckBelief:
             ]
         )
 
-    def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
+    def log_probability(
+        self, evidence: DeckEvidence, residual: Mapping[str, int]
+    ) -> float:
+        """Score an ordered main-deck residual with an unchanged format mask."""
         if evidence.format_identity != self.axis.format_identity:
             raise ValueError("deck evidence belongs to another format")
-        return np.zeros(1)
+        if evidence.class_sightings or not self.axis.unlimited.all():
+            raise ValueError(
+                "format likelihood requires uncapped draws without sightings"
+            )
+        count = sum(residual.values())
+        if any(name not in self.axis.names for name in residual):
+            return -math.inf
+        return -count * math.log(len(self.axis.names))
 
     def sample(
         self,
@@ -548,14 +554,15 @@ class FormatDeckBelief:
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
+        width = len(self.axis.names)
         return sample_decks(
             self.axis,
             evidence,
             identity=self.identity,
             count=count,
             seed=seed,
-            probabilities=self.probabilities,
-            log_posterior=self.log_posterior(evidence),
+            probabilities=np.full((1, width), 1 / width),
+            log_posterior=np.zeros(1),
             sideboard=self.sideboard,
             check=check,
         )
