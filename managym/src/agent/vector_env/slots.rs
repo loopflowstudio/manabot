@@ -7,6 +7,7 @@ use crate::{
         observation::Observation,
         player_policy::PlayerPolicy,
     },
+    flow::search::DeterminizeError,
     infra::profiler::{InfoDict, InfoValue},
     state::player::GameSetup,
 };
@@ -24,6 +25,21 @@ pub enum SlotLoad {
         Option<[PlayerPolicy; 2]>,
     ),
     Snapshot(usize, Arc<GameSnapshot>, RestoreOptions),
+}
+
+#[derive(Debug)]
+pub(crate) enum SlotLoadError {
+    Write(ObservationWriteError),
+    Restore(DeterminizeError),
+}
+
+impl From<SlotLoadError> for ObservationWriteError {
+    fn from(error: SlotLoadError) -> Self {
+        match error {
+            SlotLoadError::Write(error) => error,
+            SlotLoadError::Restore(error) => AgentError::from(error).into(),
+        }
+    }
 }
 
 impl SlotLoad {
@@ -121,22 +137,27 @@ impl VectorEnv {
         requests: &[SlotLoad],
         isolated: bool,
         mut validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<SlotReplacement>, ObservationWriteError> {
+    ) -> Result<Vec<SlotReplacement>, SlotLoadError> {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
-        self.validate_ready_for_step()?;
+        self.validate_ready_for_step()
+            .map_err(|error| SlotLoadError::Write(error.into()))?;
         let mut seen = HashSet::with_capacity(requests.len());
         for request in requests {
             let slot = request.slot();
             if slot >= self.len() || !seen.insert(slot) {
-                return Err(AgentError(format!("invalid or duplicate slot {slot}")).into());
+                return Err(SlotLoadError::Write(
+                    AgentError(format!("invalid or duplicate slot {slot}")).into(),
+                ));
             }
         }
         let mut prepared = Vec::with_capacity(requests.len());
         for request in requests {
-            let next = self.prepare_slot(request, isolated)?;
-            validate(request.slot(), next.obs.as_ref())?;
+            let next = self
+                .prepare_slot(request, isolated)
+                .map_err(SlotLoadError::Restore)?;
+            validate(request.slot(), next.obs.as_ref()).map_err(SlotLoadError::Write)?;
             prepared.push(next);
         }
         Ok(prepared)
@@ -166,7 +187,7 @@ impl VectorEnv {
         &self,
         request: &SlotLoad,
         isolated: bool,
-    ) -> Result<SlotReplacement, AgentError> {
+    ) -> Result<SlotReplacement, DeterminizeError> {
         let slot = request.slot();
         let previous = &self.envs[slot];
         let replaces_opening = matches!(request, SlotLoad::Snapshot(..))
@@ -185,7 +206,8 @@ impl VectorEnv {
                     if !self.uniform_roster.is_empty() {
                         return Err(AgentError(
                             "per-slot setup conflicts with configured roster".into(),
-                        ));
+                        )
+                        .into());
                     }
                     Self::validate_player_configs(setup.len())?;
                 }
@@ -222,9 +244,10 @@ impl VectorEnv {
                 ) {
                     return Err(AgentError(
                         "snapshot skip_trivial or decision memory differ from vector".into(),
-                    ));
+                    )
+                    .into());
                 }
-                let env = source.restore(options.clone())?;
+                let env = source.restore_checked(options.clone())?;
                 let obs = env.observation_for_player(env.current_agent_index().unwrap_or(0))?;
                 if rewind {
                     next_seed = previous.reset_seed();

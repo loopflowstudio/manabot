@@ -29,7 +29,7 @@ pub mod retarget;
 pub mod sba;
 pub mod scenario;
 pub mod search;
-mod selection_sampling;
+pub(crate) mod selection_sampling;
 pub mod setup;
 pub mod stabilization;
 pub mod state_edit;

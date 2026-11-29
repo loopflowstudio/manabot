@@ -339,22 +339,24 @@ def collect_frozen_policy(
             for step in range(max_steps):
                 if check is not None:
                     check()
-                for viewer in range(2):
-                    history = histories[viewer]
-                    inputs, _ = public_sampler_input(env._engine, history, schema)
-                    # Privileged label access begins only after all inference inputs exist.
-                    hand = env.hand_snapshot(1 - viewer).cards
-                    examples.append(
-                        SamplerExample(
-                            inputs,
-                            tuple(hand.get(name, 0) for name in schema.card_names),
-                            viewer,
-                            history.current_revision,
-                            history.current_viewer_state_hash,
-                        )
-                    )
                 frame = DecisionFrame.from_json(
                     env._engine.semantic_decision_frame_json()
+                )
+                # Collect at the acting seat: search only queries the sampler when
+                # acting, and off-turn mid-cast/activation prompts refuse sampling.
+                viewer = frame.actor
+                history = histories[viewer]
+                inputs, _ = public_sampler_input(env._engine, history, schema)
+                # Privileged label access begins only after all inference inputs exist.
+                hand = env.hand_snapshot(1 - viewer).cards
+                examples.append(
+                    SamplerExample(
+                        inputs,
+                        tuple(hand.get(name, 0) for name in schema.card_names),
+                        viewer,
+                        history.current_revision,
+                        history.current_viewer_state_hash,
+                    )
                 )
                 if len(frame.offers) != int(obs["actions_valid"].sum()):
                     raise ValueError("frozen policy cannot encode every legal offer")

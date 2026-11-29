@@ -18,6 +18,7 @@ pub mod experience;
 pub mod flow;
 pub mod format;
 pub mod infra;
+pub mod known_decklist;
 pub mod match_fixtures;
 mod permanent_details;
 pub mod possible_worlds;

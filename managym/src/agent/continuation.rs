@@ -343,20 +343,25 @@ impl Game {
         // otherwise hidden objects need the prospective-entry permission.
         let visible = matches!(
             zone,
-            Some(
-                ZoneType::Battlefield
-                    | ZoneType::Graveyard
-                    | ZoneType::Stack
-                    | ZoneType::Exile
-                    | ZoneType::Command
-            )
-        ) || (zone == Some(ZoneType::Hand)
-            && self.shares_information(viewer, record.owner))
-            || (matches!(zone, Some(ZoneType::Hand | ZoneType::Library))
-                && (self.searches_private_zones(viewer, record.owner)
-                    || self.decision_reveals(object, viewer)))
-            || self.pending_public_entries().contains(&object);
-        if !visible || self.hides_face_down_exile(object, viewer) {
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+        ) || match zone {
+            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Hand) => {
+                self.shares_information(viewer, record.owner)
+                    || self.exposed_opponent_hand(viewer).contains(&object)
+            }
+            Some(ZoneType::Library) => self
+                .exposed_library(viewer, record.owner)
+                .binary_search(&object)
+                .is_ok(),
+            _ => false,
+        };
+        if !visible
+            && self
+                .pending_public_entries()
+                .binary_search(&object)
+                .is_err()
+        {
             return VisibleReference::default();
         }
         let permanent = self
@@ -375,24 +380,6 @@ impl Game {
         }
     }
 
-    /// A hidden-zone card a suspended decision shows its chooser: the exact
-    /// cards it looks at, orders or has revealed, or the whole zone a card
-    /// selection reads. The observation lists these same cards for that viewer,
-    /// so their reference slots join its rows instead of reading as unrevealed.
-    fn decision_reveals(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let Some(suspended) = &self.state.suspended_decision else {
-            return false;
-        };
-        let (owner, zone) = (self.state[object].owner, self.state.zones.zone_of(object));
-        suspended.decisions().any(|decision| {
-            matches!(decision, Decision::ChoosePile { owner, looked, .. } if self.shares_information(viewer, *owner) && looked.contains(&object))
-                || self.shares_information(viewer, decision.player())
-                && (decision.revealed_objects().contains(&object)
-                    || matches!(decision, Decision::SelectCards { from: Some(source), .. }
-                        if source.owner == owner && Some(source.zone) == zone))
-        })
-    }
-
     pub(crate) fn object_reference(
         &self,
         object_id: ObjectId,
@@ -402,6 +389,14 @@ impl Game {
             .live(object_id)
             .map(|object| self.visible_reference(object, viewer))
             .unwrap_or_default()
+    }
+
+    pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
+        let reference = self.visible_reference(object, viewer);
+        // A face-up copy of a nameless permanent still has a physical printing.
+        // A face-down permanent's public identity alone reveals no printing.
+        reference.definition.is_some()
+            || (reference.object.is_some() && !self.state[object].is_face_down())
     }
 
     fn activation_reference(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {

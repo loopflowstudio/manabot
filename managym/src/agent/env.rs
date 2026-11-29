@@ -21,11 +21,18 @@ use crate::{
         Command as SemanticCommand, DecisionFrame, Observation as SemanticObservation,
         SemanticTransition,
     },
-    flow::{card_capture::CaptureMode, game::Game, search::mix_seed, state_edit::GameStateEdit},
+    flow::{
+        card_capture::CaptureMode,
+        game::Game,
+        search::{mix_seed, DeterminizeError},
+        state_edit::GameStateEdit,
+    },
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
+    known_decklist::{HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
     search_state::{witness, SearchStateWitness},
     state::{
+        deck::Deck,
         game_object::PlayerId,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
         zone::ZoneType,
@@ -278,7 +285,8 @@ impl Env {
         game: &Game,
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
-        game.require_open_decklist(viewer)?;
+        game.require_sampling_authority(viewer)?;
+        game.require_sampleable_prompt(viewer)?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -570,23 +578,21 @@ impl Env {
 
     /// The current game's resolved disclosure; open before the first reset.
     pub fn decklists(&self) -> DecklistDisclosure {
-        self.reset_setup
-            .as_deref()
-            .map_or_else(DecklistDisclosure::default, |setup| {
-                setup.decklists.resolve(self.reset_seed)
-            })
+        self.game
+            .as_ref()
+            .map_or_else(DecklistDisclosure::default, |game| game.state.disclosure)
     }
 
     pub fn mana_payment(&self) -> [ManaPayment; 2] {
-        self.reset_setup
-            .as_deref()
-            .map_or([ManaPayment::Manual; 2], |setup| setup.mana_payment)
+        self.game
+            .as_ref()
+            .map_or([ManaPayment::Manual; 2], |game| game.mana_payment)
     }
 
     pub fn mana_floats(&self) -> [ManaFloats; 2] {
-        self.reset_setup
-            .as_deref()
-            .map_or([ManaFloats::Off; 2], |setup| setup.mana_floats)
+        self.game
+            .as_ref()
+            .map_or([ManaFloats::Off; 2], |game| game.mana_floats)
     }
 
     /// Setups this game was reset with; empty before the first reset.
@@ -1182,7 +1188,8 @@ impl Env {
                 "hidden_hand_constraints: invalid viewer".to_string(),
             ));
         }
-        game.require_open_decklist(PlayerId(viewer))?;
+        game.require_sampling_authority(PlayerId(viewer))?;
+        game.require_sampleable_prompt(PlayerId(viewer))?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -1254,6 +1261,35 @@ impl Env {
         space
             .condition_projection(query)
             .map_err(|error| AgentError(format!("possible_world_condition: {error:?}")))
+    }
+
+    /// The opponent deck facts currently available to this viewer.
+    pub fn known_decklist(&self, viewer: usize) -> Result<KnownDecklist, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.known_decklist called before reset".into()))?;
+        game.known_decklist(PlayerId(viewer))
+    }
+
+    /// Deal a search branch from the viewer's deck hypothesis.
+    pub fn hypothesize_decklist(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+    ) -> Result<Env, HypothesisError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.hypothesize_decklist called before reset".into()))?;
+        let mut branch = self.branch_from_game(game.hypothesize_decklist(known, deck, seed)?);
+        branch.heuristics[known.opponent.0] = None;
+        branch.heuristic_events.clear();
+        branch.reset_setup = None;
+        branch.reset_seed = seed;
+        branch.seed = seed;
+        Ok(branch)
     }
 
     /// Direct sampled-hand materialization; never enumerates possible worlds.
@@ -1594,8 +1630,7 @@ impl Env {
             Intervention::Reseed { seed } => game.reseed(seed),
             Intervention::ShuffleLibraries { seed } => game.shuffle_unseen_libraries(seed),
             Intervention::Determinize { viewer, seed } => {
-                let viewer = game.state.sampling_viewer(viewer)?;
-                game.determinize(viewer, seed)?;
+                return self.determinize(viewer, seed);
             }
             Intervention::SetDecisionMemory { enabled } => {
                 game.decision_memory_enabled = enabled;
@@ -1619,10 +1654,14 @@ impl Env {
                 }
             }
         }
+        self.record_intervention(op);
+        Ok(())
+    }
+
+    fn record_intervention(&mut self, op: Intervention) {
         if let Some(trace) = &mut self.provenance {
             trace.record_intervention(op);
         }
-        Ok(())
     }
 
     /// Recompute pre-Command identity from the current authority, without views.
@@ -1851,10 +1890,25 @@ impl Env {
     /// Resample hidden information from `perspective`'s point of view.
     /// See [`Game::determinize`].
     pub fn determinize(&mut self, perspective: usize, seed: u64) -> Result<(), AgentError> {
-        self.apply_intervention(Intervention::Determinize {
+        self.determinize_checked(perspective, seed)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn determinize_checked(
+        &mut self,
+        perspective: usize,
+        seed: u64,
+    ) -> Result<(), DeterminizeError> {
+        let game = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("intervention before reset".into()))?;
+        game.determinize_checked(PlayerId(perspective), seed)?;
+        self.record_intervention(Intervention::Determinize {
             viewer: perspective,
             seed,
-        })
+        });
+        Ok(())
     }
 
     /// Reseed the game RNG and play both sides uniformly-random-legal to
@@ -1887,6 +1941,17 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<FlatMcResult, AgentError> {
+        self.flat_mc_scores_checked(worlds, rollouts, seed, max_steps)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn flat_mc_scores_checked(
+        &self,
+        worlds: usize,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<FlatMcResult, DeterminizeError> {
         self.flat_mc_scores_prepared(
             worlds,
             rollouts,
@@ -1895,7 +1960,7 @@ impl Env {
             |game, hero, world_index| {
                 let world_seed = mix_seed(seed, world_index as u64);
                 let mut world = game.clone();
-                world.determinize(hero, world_seed)?;
+                world.determinize_checked(hero, world_seed)?;
                 Ok((world, world_seed))
             },
         )
@@ -1934,7 +1999,8 @@ impl Env {
                 actor.0
             )));
         }
-        game.require_open_decklist(actor)?;
+        game.require_sampling_authority(actor)?;
+        game.require_sampleable_prompt(actor)?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(
@@ -1959,6 +2025,7 @@ impl Env {
                 Ok((world, world_seed))
             },
         )
+        .map_err(AgentError::from)
     }
 
     fn flat_mc_scores_prepared<F>(
@@ -1968,18 +2035,16 @@ impl Env {
         max_steps: usize,
         share_rollout_streams: bool,
         mut prepare: F,
-    ) -> Result<FlatMcResult, AgentError>
+    ) -> Result<FlatMcResult, DeterminizeError>
     where
-        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), AgentError>,
+        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), DeterminizeError>,
     {
         let game = self
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.flat_mc_scores called before reset".to_string()))?;
         if game.is_game_over() {
-            return Err(AgentError(
-                "env.flat_mc_scores called after game over".to_string(),
-            ));
+            return Err(AgentError("env.flat_mc_scores called after game over".to_string()).into());
         }
         let action_space = game
             .action_space()
@@ -1987,10 +2052,10 @@ impl Env {
         let hero = action_space
             .player
             .ok_or_else(|| AgentError("no agent player in current action space".to_string()))?;
-        game.require_open_decklist(hero)?;
+        game.require_sampling_authority(hero)?;
         let num_actions = action_space.actions.len();
         if num_actions == 0 {
-            return Err(AgentError("no valid actions available".to_string()));
+            return Err(AgentError("no valid actions available".to_string()).into());
         }
 
         let mut totals = vec![0.0f64; num_actions];
@@ -2047,11 +2112,24 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<crate::agent::rollout_pool::RolloutPool, AgentError> {
+        self.rollout_pool_checked(worlds, rollouts, seed, max_steps)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn rollout_pool_checked(
+        &self,
+        worlds: usize,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<crate::agent::rollout_pool::RolloutPool, DeterminizeError> {
         let game = self
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.rollout_pool called before reset".to_string()))?;
-        crate::agent::rollout_pool::RolloutPool::from_game(game, worlds, rollouts, seed, max_steps)
+        crate::agent::rollout_pool::RolloutPool::from_game_checked(
+            game, worlds, rollouts, seed, max_steps,
+        )
     }
 
     pub fn random_action_index(&mut self) -> Result<usize, AgentError> {
@@ -2508,3 +2586,7 @@ mod content_pack_contract_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/rules/hypothesize_decklist.rs"]
+mod hypothesize_decklist_tests;

@@ -114,8 +114,10 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
 - `GameSetup.decklists` defaults to open. Closing the lists hides the
-  opponent's decklist and sideboard list from observations, search and possible
-  worlds. Both modes deal the same card names in the same order for a given seed.
+  opponent's main deck and sideboard lists from observations. Hidden-card
+  samplers refuse the live closed game. To search under a proposed opponent
+  deck, branch with [`Env.hypothesize_decklist`](#closed-decklist-hypotheses).
+  Both modes deal the same card names in the same order for a given seed.
 - States with identical viewer-visible information, including card identities,
   produce byte-identical observations. Changing unseen names can change a
   revealed card's `PublicId` and slot for a particular seed. Across seeds,
@@ -237,20 +239,46 @@ compare version and digest together; a content change changes the hash on
 purpose.
 
 **Determinize.** A search over hidden information redraws what the acting seat
-cannot see and keeps everything it can. [`Game::determinize`](../managym/src/flow/search.rs)
-requires an open opposing decklist. Public hand minima and exact viewer-known
-library positions reserve distinct definition witnesses. A library card whose
-identity is committed to the viewer by a pending effect keeps its printing
-and stays in the library. The remaining pool includes unseen hand and library
-cards, hidden face-down exile cards and the printings behind manifests the
-viewer cannot inspect.
+cannot see and keeps everything it can. `Game::determinize` in
+[`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
+opponent decklist or a branch created with
+[`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
 
-Foretold slots draw uniformly from the cards with foretell. The remaining cards
-are dealt uniformly to the other hidden slots, hand and library. Manifested
-permanents keep their public identities, and each exile slot keeps its play
-grants. [Possible worlds](../managym/src/possible_worlds.rs) counts compatible
-deals as weights and uses the same sampling measure when materializing a
-particular hand.
+Public hand minima and exact viewer-known library positions reserve distinct
+definition witnesses. A library card whose identity is committed to the viewer
+by a pending effect keeps its printing and stays in the library. When a
+pending move holds an unseen card, it draws a subject from the move's source
+zone. A move that takes the library's top card keeps its position in the deal.
+A pending face-up battlefield entry is visible, including when the card is
+leaving face-down exile. A pending face-down entry follows the visibility of
+its source zone until it enters. Foretold slots that need a new printing draw
+uniformly from cards with foretell. The remaining cards are dealt uniformly to
+the other hidden slots, hand and library. Manifested permanents keep their
+public identities, and each exile slot keeps its play grants.
+
+When the viewer is inspecting only the opponent's library, the
+inspected library stays pinned while the opponent's unseen hand, hidden
+face-down exile and hidden manifests still resample. A search that also
+inspects the hand keeps it fixed. When the opponent is choosing, their offers are
+rebuilt from the new deal and the decision revision always advances, so the
+revision never says whether the redraw matched their real hand; commands
+issued before the redraw are stale. Hidden selection commitments come only from
+what the viewer can see and the rules' obligations, never from unseen cards.
+A private look can offer Decline if the sampled cards contain no eligible
+choice. When the opponent's choices are private to the viewer, determinization
+raises `managym.AgentError` while the opponent is part-way through casting,
+activating or foretelling (including paying a discard cost), after the
+opponent selects a card during a search for distinct names. Determinization
+also rejects an unseen opponent move once replacement evaluation reaches it
+if it leaves face-down exile, leaves a privately inspected library prefix, or
+moves the card face up. If 64 seeded attempts cannot satisfy retained hidden
+selection commitments, determinization leaves the state unchanged.
+Python determinization, flat Monte Carlo scoring and rollout-pool creation
+raise `managym.SamplingExhausted` (a subclass of `managym.AgentError`) in
+that case.
+The same position checks apply when constructing or materializing possible worlds.
+[Possible worlds](../managym/src/possible_worlds.rs) counts compatible deals as
+weights and uses the same sampling measure when materializing a particular hand.
 
 **Snapshot and continuation.** Save a live decision boundary with
 `Env::snapshot`. The immutable `GameSnapshot` is `Send + Sync`, so several
@@ -312,7 +340,9 @@ Observations, determinization and exact-world materialization read the same
 native facts. Samplers reserve distinct definition witnesses for known library
 positions before dealing the remaining hand and library. An unshared sampled
 opponent's private position map resets to their public map. Clones preserve
-both maps. Closed opposing decklists still refuse hidden-world sampling.
+both maps. Closed opposing decklists still refuse hidden-world sampling on the
+live game; branch first with [`hypothesize_decklist`](#closed-decklist-hypotheses)
+to sample under a proposed opponent deck.
 
 `BranchMode::ShuffleLibraries` works on both open and closed decks without
 altering either hand, face-down exile, or future rules RNG. Because the
@@ -321,6 +351,84 @@ pins every library object that was inspected, revealed as a visible top, or
 placed/repositioned in the library until a genuine rules shuffle clears that
 seat's pins (and pins an entire library while a suspended search inspects it).
 Only the remaining exchangeable slots permute in place.
+
+### Closed-decklist hypotheses
+
+Use `Env.known_decklist(viewer)` to read what a seat has learned about the
+opponent. Supply a full main deck and sideboard to `Env.hypothesize_decklist`
+to deal the opponent's hidden cards on a new branch. For example, at the
+opening decision, before any opponent cards have been seen:
+
+```python
+import managym
+
+players = [
+    managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+    for key in ("ur_lessons", "gw_allies")
+]
+game = managym.Env(seed=42)
+game.reset(managym.GameSetup(players, decklists="closed"))
+
+viewer = game.current_agent_index()
+known = game.known_decklist(viewer)
+deck = managym.Deck({"Plains": known.main_size}, {"Forest": known.sideboard_size})
+branch = game.hypothesize_decklist(known, deck, seed=7)
+scores, simulations, cap_hits = branch.flat_mc_scores(worlds=8, rollouts=4, seed=1)
+assert branch.observation_for_player(viewer).opponent.main_counts is None
+```
+
+The immutable `managym.KnownDecklist` record is bound to the viewer's current
+observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
+
+| Field | Meaning |
+|---|---|
+| `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
+| `opponent: int` | Opposing native seat (`1 - viewer`) |
+| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
+| `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
+| `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
+
+`known_main` remembers the largest number of main-deck copies of each name
+the viewer could account for at one time. Evidence includes public cards,
+reveals, known hand counts and library positions, inspected cards, and live
+captures whose printing the viewer knows. A melded pair contributes both
+physical cards. Tokens, emblems, spell copies and unknown face-down printings
+contribute none. The counts survive shuffles, the end of player control, and
+the expiry of permission to look at a face-down card. Seeing one copy again
+after a shuffle still proves only one copy.
+
+On a closed game, the branch admits determinization, hand constraints,
+possible worlds and their materializers, flat Monte Carlo scoring, rollout
+pools, and in-memory determinized snapshot restores for the viewer who
+supplied the deck. The live game and the branch's other seat retain their
+sampling restrictions, and calling `hypothesize_decklist` on an
+already-hypothesized branch is refused for either seat. Rollout policies still see a closed opponent decklist
+and zero opponent `decklists` rows. On an open game the proposed deck must
+match the disclosed list exactly.
+
+Either seat can be choosing when you branch, and finished games also admit a
+hypothesis. The same [private-choice restrictions](#forks-replay-and-determinization)
+apply as for determinization. For the same viewer evidence, deck and seed,
+the engine produces the same branch or rejection regardless of the actual
+hidden printings. The viewer's state hash stays the same. A viewer choosing
+at the root keeps the same decision frame. A terminal root keeps its
+observation identity. When the opponent is choosing, the branch advances
+the revision and invalidates outstanding Commands.
+
+The branch clears the opponent's decision log and heuristic memory and drops
+the original setup. In-memory snapshots preserve the branch's disclosure and
+mana settings. Replay export requires the original setup.
+
+| Python exception | Meaning |
+|---|---|
+| `managym.AgentError` | The environment needs a reset, the viewer is invalid, the knowledge record is stale, the position disallows sampling, or the proposed deck fails admission. Check card names and kinds, roster sizes, proven counts and any disclosed list. |
+| `managym.InfeasibleHypothesis` | The deck passes admission but cannot fill the required slots. For example, a foretold card needs a remaining printing with foretell. |
+| `managym.SamplingExhausted` | Sixty-four seeded deals missed the retained selection commitments. Retry with a different seed. |
+
+Both specific exceptions subclass `managym.AgentError`. Callers supply their
+own deck hypotheses. The ledger is available through `known_decklist` and
+stays outside policy observations.
 
 ## Batched games
 
@@ -488,6 +596,7 @@ The Torch wrapper and the capture wrapper are separate Python classes:
 | Encoded fixed-viewer observations for all or selected slots, including nonchoosing seats | `VectorEnv.write_observations_for_players` ([fixed-seat observations](#fixed-seat-observations)) |
 | Live snapshots and batched slot loading (`GameSnapshot`, `RestoreOptions`, `SlotLoad`) | `Env.snapshot` / `restore`; `VectorEnv.snapshot_slots`, `slot_metadata`, `load_slots_into_buffers` ([Batched slot loading and snapshots](engine-python.md#batched-slot-loading-and-snapshots)) |
 | Counterfactual state edits (`GameStateEdit`) | `Env.edit_game_state`; `RestoreOptions.exact(game_state_edits=...)` ([Counterfactual state edits](engine-python.md#counterfactual-state-edits)) |
+| Proven opponent cards and closed-decklist search branches (`KnownDecklist`) | `Env.known_decklist` / `Env.hypothesize_decklist` ([Closed-decklist hypotheses](#closed-decklist-hypotheses)) |
 | Revision-bound Commands, decision captures, search forks and possible worlds | Scalar `Env`; these are not general `VectorEnv` operations |
 | Batched readable observations | `managym.VectorEnv.reset_all` / `step` |
 | Caller-owned NumPy buffers, per-slot setups, sparse slot loading and partial stepping | Native `VectorEnv` buffer methods |

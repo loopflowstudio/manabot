@@ -1,7 +1,9 @@
 //! Python ownership boundary for immutable positions and independent live Envs.
 #![allow(clippy::useless_conversion)]
 
-use super::bindings::{map_agent_err, ActionSpaceEnum, PhaseEnum, PyEnv, PyGameStateEdit};
+use super::bindings::{
+    map_agent_err, map_determinize_err, ActionSpaceEnum, PhaseEnum, PyEnv, PyGameStateEdit,
+};
 use crate::agent::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
 use pyo3::prelude::*;
 use std::sync::Arc;
@@ -29,9 +31,9 @@ impl PyGameSnapshot {
     #[pyo3(signature = (options=None))]
     fn restore(&self, py: Python<'_>, options: Option<&PyRestoreOptions>) -> PyResult<PyEnv> {
         let options = options.map(|o| o.0.clone()).unwrap_or_default();
-        py.allow_threads(|| self.0.restore(options))
+        py.allow_threads(|| self.0.restore_checked(options))
             .map(PyEnv::from_live)
-            .map_err(map_agent_err)
+            .map_err(map_determinize_err)
     }
 
     fn metadata(&self) -> PySnapshotMetadata {
