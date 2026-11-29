@@ -1130,13 +1130,14 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
-    /// Optional private counters and facts. Search clones omit them; rollback
-    /// snapshots preserve them. Never hashed or exposed to policies.
-    pub(crate) statistics: Option<crate::flow::statistics::Statistics>,
+    /// Private counters allocated only when enabled. Search clones omit them;
+    /// rollback snapshots preserve them. Never hashed or exposed to policies.
+    pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
     pub(crate) capture_originals:
         std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>,
     pub(crate) capture_drawing: Option<ObjectId>,
     pub(crate) card_capture: Option<crate::flow::card_capture::CardCapture>,
+    pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
     pub(crate) presentation: Option<Box<crate::flow::presentation::PresentationSink>>,
@@ -1220,6 +1221,7 @@ impl Clone for Game {
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,
             card_capture: None,
+            committed_choices: None,
             statistics: None,
             presentation: None,
             capture_drawing: None,
