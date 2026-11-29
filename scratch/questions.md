@@ -2,7 +2,7 @@
 
 Questions raised during planning.
 
-- Collapsed `SetLimited` into `Limited(cards=None)` with decks-first methods (`available(decks, max_cards=None, *, pools=None)`, `legal(decks, *, pools=None)`, `issues(deck, *, pool=None)`), breaking `v0.2.6` positional `(pools, decks)` on `Limited` after verifying `RyanSaxe/jace` does not call `managym.format`.
+- Collapsed `SetLimited` into `Limited(cards=None)` with decks-first methods (`available(decks, max_cards=None, *, pools=None)`, `legal(decks, *, pools=None)`, `issues(deck, *, pool=None)`). Publication review restored the 0.2.6 pool-first positional calls with a deprecation warning targeting 0.3.0. Both call forms use the same slot-clipped offers.
 - Both formats clip finite offers to the slots left, including pool-based Limited.
 - `Constructed(include_basics=True)` by default; `SetLimited` always includes basics. Hard to change once shipped.
 - The array forms cover the main deck only; sideboard rules live in `issues(Deck)`. Do deck beliefs need sideboard rows?

@@ -182,6 +182,32 @@ def test_limited_offers_clip_pool_remainder_to_slots_left() -> None:
     assert not can_stop[0]
 
 
+def test_limited_accepts_pool_first_calls_from_026() -> None:
+    limited = Limited()
+    named = {"Forest": 39, "Llanowar Elves": 1}
+    decks = _rows(named)
+    pool = managym.CardPool({"Llanowar Elves": 6})
+    pools = pool.counts[None, :]
+    expected, can_stop = limited.available(decks=decks, pools=pools, max_cards=41)
+    assert can_stop.tolist() == [True]
+
+    with pytest.warns(DeprecationWarning, match=r"Passing pools first.*0\.3\.0"):
+        offers, stop = limited.available(pools, decks, 41)
+    np.testing.assert_array_equal(offers, expected)
+    np.testing.assert_array_equal(stop, can_stop)
+
+    with pytest.warns(DeprecationWarning, match="Passing pools first"):
+        offers, _ = limited.available(pools, decks=decks, max_cards=41)
+    np.testing.assert_array_equal(offers, expected)
+
+    with pytest.warns(DeprecationWarning, match="Passing pools first"):
+        assert limited.legal(pools, decks).tolist() == [True]
+    assert limited.legal(pools=pools, decks=decks).tolist() == [True]
+    with pytest.warns(DeprecationWarning, match="Passing pool first"):
+        assert limited.issues(pool, named) == []
+    assert limited.issues(pool=pool, deck=named) == []
+
+
 @pytest.mark.parametrize("cap", [-1, 0, 39, 1001])
 def test_limited_rejects_invalid_caps_before_building(cap: int) -> None:
     limited = Limited()

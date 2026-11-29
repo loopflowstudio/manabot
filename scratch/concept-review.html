@@ -1153,7 +1153,7 @@ Limited.of_boosters(["TLA"])   -&gt; ValueError: unknown booster set "TLA"</code
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
-    
+
     <h4>As built (<code>1a</code>, recommended for <code>0.2.x</code>)</h4>
     <pre><code>fmt = Limited()
 fmt.cards        # bool[cards], all 1,127 world-eligible cards
@@ -1163,11 +1163,11 @@ fmt.basics       # bool[cards], world basic lands
 # Uniform np.ndarray typing on both Limited and Constructed;
 # pool-based GPU masking uses fmt.basics + pool counts.
 # Pool-less fmt.available(decks) still raises ValueError.</code></pre>
-  
+
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
-    
+
     <h4>Alternative (<code>1b</code>): optional masks on unscoped <code>Limited()</code></h4>
     <pre><code>fmt = Limited()
 fmt.cards        # None (no set card list configured)
@@ -1177,7 +1177,7 @@ fmt.basics       # bool[cards], world basic lands
 # Fails fast if unscoped Limited() is passed to a pool-free
 # GPU mask, at the cost of np.ndarray | None typing on Limited
 # and diverging from Constructed's non-optional arrays.</code></pre>
-  
+
   </div>
 </div>
 

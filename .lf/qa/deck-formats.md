@@ -24,8 +24,8 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   lists and bare strings raise errors.
 - Pools: array methods take `pools=` int32 `[n, cards]`; `issues` and
   `build` take a `managym.CardPool` (`CardPool.from_counts(row)`), not a dict.
-  A 0.2.6-style positional `Limited().available(pools, decks)` raises
-  `TypeError` on `max_cards`.
+  A 0.2.6-style positional `Limited().available(pools, decks)` emits a
+  `DeprecationWarning` and returns the same offers as the decks-first call.
 - With one main-deck slot left and six copies still in the pool, Limited
   offers one. A basic listed in `Constructed(cards, include_basics=False)`
   raises `ValueError`.

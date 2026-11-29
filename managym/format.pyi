@@ -39,23 +39,38 @@ class Limited:
     def max_sideboard(self) -> None: ...
     def build(self, pool: CardPool, max_cards: int = 60) -> LimitedBuild: ...
     def issues(
-        self, deck: Deck | dict[str, int], *, pool: CardPool | None = None
-    ) -> list[DeckIssue]: ...
+        self,
+        entry: Deck | dict[str, int] | CardPool | None = None,
+        /,
+        deck: Deck | dict[str, int] | None = None,
+        *,
+        pool: CardPool | None = None,
+    ) -> list[DeckIssue]:
+        """Check ``issues(deck, *, pool=None)``. Passing the pool first is deprecated."""
     def available(
         self,
-        decks: np.ndarray,
+        rows: np.ndarray | None = None,
+        /,
+        decks: np.ndarray | int | None = None,
         max_cards: int | None = None,
         *,
         pools: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Copies still addable (int32 ``[n, cards]``) and ``can_stop`` (bool ``[n]``).
 
-        Offers are bounded by slots left. Raises ``ValueError`` naming the row
+        Call as ``available(decks, max_cards=None, *, pools=None)``.
+        Passing the pools first is deprecated. Offers are bounded by slots left.
+        Raises ``ValueError`` naming the row
         for a deck no build could reach."""
     def legal(
-        self, decks: np.ndarray, *, pools: np.ndarray | None = None
+        self,
+        rows: np.ndarray | None = None,
+        /,
+        decks: np.ndarray | None = None,
+        *,
+        pools: np.ndarray | None = None,
     ) -> np.ndarray:
-        """Whether each main deck passes the rules, with no cap (bool ``[n]``)."""
+        """Check ``legal(decks, *, pools=None)`` (bool ``[n]``). Passing the pools first is deprecated."""
     @staticmethod
     def basic_cards() -> list[str]: ...
 

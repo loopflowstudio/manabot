@@ -113,6 +113,9 @@ print(limited.legal(decks, pools=pools), limited.min_cards)
 | `limited.available(decks, max_cards=None, *, pools=None)` | int `[n, cards]`, bool `[n]` | Copies that can still be added, and whether each deck can stop |
 | `limited.legal(decks, *, pools=None)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
 
+Pass the deck first in new code. The pool-first positional calls from 0.2.6
+still work and emit a `DeprecationWarning` through the 0.2.x line.
+
 `pools` and `decks` are integer arrays of shape `[n, cards]` with counts in
 `0..=4_294_967_295`. A single `[cards]` row is not broadcast. For a non-basic,
 `Limited.available` returns the remaining pool copies up to the slots left
