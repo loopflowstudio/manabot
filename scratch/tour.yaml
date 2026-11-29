@@ -1,22 +1,22 @@
-at: 9a0ff42623e09cbc1fd5d9be101c8096d9bee94c
+at: 4f086f812b9f41ffbea5e9cdab3b92f92e621da9
 first:
   - path: docs/evaluation.md
-    why: Benchmark defaults and frozen tournament declarations
+    why: Benchmark defaults and managed tournament declarations
   - path: experiments/reports/eval_throughput.md
-    why: Timings, replay and paired parity on both hosts
+    why: Measured throughput, replay agreement and compilation results
   - path: manabot/eval/agent_loader.py
-    why: Precision recommendation, validation, and device selection
+    why: Device selection and precision admission
   - path: experiments/tla_trophies.py
-    why: Fresh tournament opponent, compute and report identities
+    why: Trophy opponent, tournament name and deal precision
   - path: experiments/eval_throughput.py
-    why: CLI validation and persisted execution settings
+    why: Benchmark defaults resolved against the actual checkpoint
   - path: manabot/backends/mlx/policy.py
-    why: Fixed-weight catalog caching and device changes
-  - path: tests/model/test_mlx_backend.py
-    why: Invalidation of the cached catalog
+    why: Eager attention and fixed-weight catalog caching
   - path: tests/eval/test_etude_agents.py
-    why: Precision recommendations and loader admission errors
-  - path: tests/eval/test_eval_throughput.py
-    why: Unsupported precision leaves the filesystem untouched
+    why: Device precedence, precision recommendations and loader errors
   - path: tests/eval/test_experiment_files.py
-    why: Historical identity and fresh managed seat admission
+    why: Stored identities and versioned heuristic seats
+  - path: tests/eval/test_eval_throughput.py
+    why: Explicit precision failure before output creation
+  - path: tests/model/test_mlx_backend.py
+    why: Attention parity and catalog invalidation
