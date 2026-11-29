@@ -442,7 +442,7 @@ game.reset(managym.GameSetup(players, decklists="closed"))
 snapshot = game.snapshot()
 meta = snapshot.metadata()
 print(meta.turn, meta.phase, meta.action_count, meta.terminal)
-# 1 PhaseEnum.PrecombatMain 6 False
+# 0 PhaseEnum.Beginning 2 False
 
 del game
 branch_a = snapshot.restore(

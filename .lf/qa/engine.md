@@ -269,22 +269,36 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the list and the loop variable). For seed-for-seed claims, hash
   `state_digest()` per seed on roots without hidden slots against a base
   wheel at `.runs/<dir>/base-site`.
-- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`):
-  build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`
-  (about 6 min under load ~20), unzip to `.runs/qa/site` and run scripts from
-  `/tmp` with `PYTHONPATH` there; the checkout's `managym/*.so` may predate the
-  last Rust commit. Play closed `ur-lessons-vs-gw-allies` games with random
-  actions and, at every step for both seats, assert each `known_main[name]`
-  is at most the opponent's true `PlayerConfig.deck.main` count and never
-  decreases; `known_sideboard` fills when the UR seat learns (Firebending
+- Closed-decklist identity (card `PublicId`/slot allocation, what a viewer
+  can infer from ids): give seat 1 `{Forest: 20, X: 20}` with `X` sorting
+  before ("Evolving Wilds") and after ("Island") Forest, seat 0 40 Forest,
+  `GameSetup(players, decklists="closed")`, and play 40 random seeds per case,
+  collecting `observation_for_player(0).opponent_permanents[].object_id` and
+  `opponent_cards[].id` for Forests. Subtract the opponent block start
+  (`2 + seat-0 deck size`). Open games give lower-half shares of 0.00 / 1.00
+  (the leak); closed games should give about 0.50 for both. 160 debug games
+  took about 55 s. The checkout's venv has an editable `managym`, so a script run
+  with `-I` from `.runs/` still loads the checkout's `managym/` and its `.so`
+  and ignores `PYTHONPATH`. Replace that `.so` atomically before you run the script.
+  Default `managym academy play` (no `--deck`) uses TLA Trophy pools with
+  closed decklists against a non-search opponent. Restarting the server and
+  reopening `/?game=<id>` or "Review this game" rebuilds the closed game
+  from its record.
+- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`).
+  Build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`,
+  extract it to `.runs/qa/site` and run scripts from `/tmp` with that site on
+  `PYTHONPATH`. Play closed `ur-lessons-vs-gw-allies` games with random actions.
+  At every step for both seats, assert that each `known_main[name]` stays at
+  or below the opponent's true `PlayerConfig.deck.main` count and never
+  decreases. `known_sideboard` fills when the UR seat learns (Firebending
   Lesson, Accumulate Wisdom, It'll Quench Ya!). Every 25 steps branch with the
-  true deck and with "known cards + Island filler": the branch must keep
-  `semantic_viewer_state_hash` and the decision frame, deal the opponent's hand
-  only from the proposal (sideboard included), and run `flat_mc_scores`,
-  `rollout_pool` and `possible_world_space_json`. 20 games took about 50 s in
-  debug. About 10% of roots refuse with "opponent is casting or activating",
-  which is the documented restriction. The two ur/gw decks never reach
-  `InfeasibleHypothesis` or `SamplingExhausted`; those need foretell or a
-  retained selection (Rust tests in `managym/tests/rules/hypothesize_decklist.rs`).
-  A branch admits a further hypothesis by the other seat, which replaces the
-  sampling seat on the new branch.
+  true deck and with "known cards + Island filler". Check the viewer state
+  hash and, when the viewer is choosing, the decision frame. Check that the
+  opponent's hand draws only from the proposal (including sideboard cards
+  brought into the game), then exercise `flat_mc_scores`, `rollout_pool` and
+  `possible_world_space_json` for the seat that supplied the hypothesis.
+  Verify that either seat gets an error when proposing a deck on the branch.
+  Twenty games took about 50 s in debug. About 10% of roots refuse sampling
+  while the opponent is casting or activating. Rust tests in
+  `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
+  and `SamplingExhausted` with foretell and retained selections.
