@@ -22,13 +22,7 @@ has the runnable examples and the array mask. The review order is in
 3. Unified named-deck diagnostics and fixed caps, count bounds, basic-land exemptions, section attribution, and Python bindings in 5f4edb562d.
 4. Simplified native copy limits and kept named-deck counts sparse. All formats now use one Python input conversion for diagnostics.
 5. Added reprints and both set factories, removed `FixedList`, improved sequence errors, enforced `include_basics=False`, and bounded all offers by open slots in b7d4c307d.
-6. **Next: close the seams the concept review at 46c4ea18a found** (`scratch/concept-review.page.html`). All in this work:
-   - `Limited::deck_issues` (`managym/src/format/limited.rs`) skips `self.check_pool` when `pool=` is given, so `Limited.of_sets(["tla"]).issues(40 Forest, pool=CardPool({"Giant Growth": 1}))` returns `[]` while `legal`/`available`/`build` raise `ValueError: Giant Growth: not legal in this format`. Call `check_pool` there. In `tests/training/test_format_legality.py`, assert `scoped.issues(..., pool=bad_pool)` raises, and test `format_card` for an off-set deck card against an in-set pool.
-   - The minimum-size wording differs on one object: `DeckRules::issues` (`managym/src/format/mod.rs`, about line 292) maps only `Pool` to "Limited". Map `SetLimited` there too, so pool-less `Limited(cards)` reports "Limited requires at least 40 main-deck cards".
-   - `managym.set_cards("tla")` raises PyO3's `Can't extract str to Vec`. Route it through `deck_bindings::string_sequence` like `of_sets`, and widen `managym/__init__.pyi` to `sets: Sequence[str]`.
-   - Add an offline test in `managym/cards/tests/cards/scryfall.rs`: each `reprints.tsv` row names a unique, sorted `catalog()` key, and its reprint sets are lowercase, non-empty, and exclude the card's authored set.
-   - Document in `docs/deck-building.md` and `managym/format.pyi` that pool-based GPU masks use `fmt.basics`, never `fmt.unlimited`, and that unscoped `Limited()` requires `pools=` (review Q1a below).
-   This pass should show that all four Limited methods agree on one pool contract. After it, the release check can advance.
+6. Unified Limited pool admission and minimum-size diagnostics, aligned set-code input errors, and added offline reprint checks and pool-mask guidance in 6ab430470.
 
 ## Checks
 
@@ -43,6 +37,7 @@ has the runnable examples and the array mask. The review order is in
 - After syncing to main at 0954092a62, 17 focused Rust and 54 focused Python tests passed, including the public API check. The three fixed-list guide examples ran against the rebuilt CPython 3.13 release extension. Ruff, Rust formatting on the changed files and `git diff --check` passed. Workspace-wide Rust formatting flagged two assertions in `decision_memory.rs` already present on main.
 - Pass 5 passed seven focused Rust tests and all 63 available focused Python tests on CPython 3.13, including v9 and v11 pinned-pilot replays. The optional u1952 checkpoint was unavailable. The world content digest matched the pre-pass extension and the Scryfall refresh reproduced all 682 reprint rows byte for byte.
 - Five guide examples ran as written and both array masks matched native offers. Constructing a TLA and TLE format took 0.3 ms locally, and 512 offer rows took 3.3 ms. The public API check, Ruff, Rust formatting on changed files, and `git diff --check` passed. Full suites and Clippy remain for CI.
+- Pass 6 passed 10 focused Rust tests and 41 focused Python tests on the rebuilt CPython 3.13 release extension. The five guide examples matched their documented output. The pool mask matched native offers, and the public API, Ruff, changed-file Rust formatting and `git diff --check` passed. Clippy and full suites remain for CI.
 
 ## Scope
 

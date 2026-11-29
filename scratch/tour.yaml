@@ -1,9 +1,11 @@
-at: b7d4c307de230bababfe5e4b932b60c721049c18
+at: 6ab43047087a65365d5eb3651c0805509d783f41
 first:
   - path: docs/deck-building.md
     why: Worked set factories, deck checks, and array masks.
   - path: managym/format.pyi
     why: Public formats, set factories, and array shapes.
+  - path: managym/__init__.pyi
+    why: Public set lookup accepts sequences of set codes.
   - path: managym/src/world.rs
     why: Set lookup joins printings to installed definitions.
   - path: managym/cards/src/reprints.rs
@@ -13,17 +15,21 @@ first:
   - path: managym/src/format/mod.rs
     why: Shared card axis, DeckRules offers, and named-deck diagnostics.
   - path: managym/src/format/limited.rs
-    why: Unified Limited for known pools and set card lists.
+    why: Shared pool admission for all four Limited methods.
   - path: managym/src/format/constructed.rs
     why: Constructed defaults, copy limits, and sideboard cap.
   - path: managym/src/cards/deck_admission.rs
     why: Resolves eligible definitions for named cards.
   - path: managym/src/python/deck_bindings.rs
-    why: Shared dictionary conversion and NumPy batch bindings.
+    why: Shared set-code parsing, deck conversion, and NumPy bindings.
+  - path: managym/src/python/bindings.rs
+    why: Set lookup uses the factories' set-code parser.
   - path: tests/training/test_format_legality.py
-    why: Reprint legality, offer bounds, sideboard counts, and errors.
+    why: Pool admission, diagnostics, mask parity, and offer bounds.
   - path: tests/semantic/test_current_content.py
-    why: Reprints return their original catalog entries.
+    why: Set lookup preserves reprint identities and rejects strings.
+  - path: managym/cards/tests/cards/scryfall.rs
+    why: Offline reprint table invariants.
   - path: scripts/public_api.py
     why: Verifies the format stub against the native module.
   - path: tests/test_public_api_contract.py
