@@ -1,39 +1,37 @@
-at: e1d061c2bbbeeb84652466cb141458b0c0c92f9a
+at: 3d8a45f24a1cd5e0c79fb0be88bafecd269ca99b
 first:
   - path: docs/evaluation.md
-    why: Benchmark defaults and managed tournament declarations
-  - path: docs/training.md
-    why: Training head widths and declared precision
+    why: Throughput defaults and managed tournament declarations
   - path: experiments/reports/eval_throughput.md
-    why: Measured throughput, replay agreement and compilation results
+    why: Full-game throughput, replay agreement and compilation results
+  - path: docs/training.md
+    why: Recipe head widths and explicit training precision
   - path: manabot/infra/config.py
-    why: Shared width floor and training model validation
-  - path: manabot/recipes/builders.py
-    why: Alignment checks at recipe construction
-  - path: manabot/recipes/baseline.py
-    why: Alignment checks for the baseline and local recipes
+    why: Shared bf16 floor and attention head alignment
   - path: manabot/eval/agent_loader.py
-    why: Device selection and precision admission
-  - path: experiments/tla_trophies.py
-    why: Trophy opponent, tournament name and deal precision
+    why: Device selection and precision checks
   - path: experiments/eval_throughput.py
-    why: Benchmark defaults resolved against the actual checkpoint
+    why: Applies recommendations to the actual checkpoint
+  - path: manabot/recipes/builders.py
+    why: Validates head widths when declaring training recipes
+  - path: manabot/recipes/baseline.py
+    why: Uses the same check for baseline and local training
+  - path: experiments/tla_trophies.py
+    why: Tournament names bind heuristic version and precision
+  - path: manabot/backends/mlx/arrays.py
+    why: Default precision for unconfigured MLX policies
   - path: manabot/backends/mlx/policy.py
     why: Eager attention and fixed-weight catalog caching
-  - path: manabot/backends/mlx/arrays.py
-    why: Width rule for unconfigured MLX policies
-  - path: manabot/backends/mlx.md
-    why: MLX inference caching and precision documentation
   - path: tests/eval/test_etude_agents.py
     why: Device precedence, precision recommendations and loader errors
   - path: tests/training/test_recipe_etude.py
-    why: Training model alignment admission
+    why: Aligned, unaligned and attention-free recipe declarations
   - path: tests/eval/test_experiment_files.py
-    why: Stored identities and versioned heuristic seats
+    why: Stored tournament identities and versioned heuristic seats
   - path: tests/eval/test_eval_throughput.py
-    why: Explicit precision failure before output creation
+    why: Invalid precision fails before output creation
   - path: tests/model/test_mlx_backend.py
-    why: Attention parity and catalog invalidation
+    why: MLX precision defaults, attention parity and catalog invalidation
 hide:
   - path: scratch/qa.html
-    why: Compiled output of scratch/qa.page.html
+    why: Generated from scratch/qa.page.html
