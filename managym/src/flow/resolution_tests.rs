@@ -2479,7 +2479,7 @@ fn hypothesize_decklist_private_look_can_decline_after_eligible_card_disappears(
 }
 
 #[test]
-fn hypothesize_decklist_discard_replacements_accept_new_printings_with_the_same_options() {
+fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
     use crate::{
         flow::{
             decision::{Decision, EffectFrame},
@@ -2544,32 +2544,153 @@ fn hypothesize_decklist_discard_replacements_accept_new_printings_with_the_same_
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     let known = source.known_decklist(viewer).unwrap();
     assert!(known.known_main.is_empty());
-    let deck = |name: &str| Deck::new(BTreeMap::from([(name.into(), 20)]), BTreeMap::new());
-    let feasible = Deck::new(
-        BTreeMap::from([("Plains".into(), 4), ("Hill Giant".into(), 16)]),
+    let deck = Deck::new(BTreeMap::from([("Hill Giant".into(), 20)]), BTreeMap::new());
+    let expected = "cannot sample while an unseen opponent hand discard is resolving replacements";
+    assert!(matches!(
+        source.hypothesize_decklist(&known, &deck, 11),
+        Err(crate::known_decklist::HypothesisError::Agent(error)) if error.0 == expected
+    ));
+    source.state.disclosure = DecklistDisclosure::Open;
+    assert_eq!(source.determinize(viewer, 11).unwrap_err().0, expected);
+}
+
+#[test]
+fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
+    use crate::{
+        flow::{
+            decision::{
+                Decision, EffectFrame, FrameCompletion, ManaProduction, SpendCompletion,
+                SuspendedResolution,
+            },
+            payment::{AnnouncedSpell, Operation, Payment},
+        },
+        known_decklist::HypothesisError,
+        state::{card::ActivationZone, deck::Deck, player::DecklistDisclosure},
+    };
+    let viewer = PlayerId(0);
+    let owner = PlayerId(1);
+    let (mut source, _, _) = fixture(owner);
+    let spell = fixture_card(&source, owner, "Lightning Bolt");
+    source.state.place_object(spell, owner, ZoneType::Hand);
+    let payment = Payment {
+        operation: Operation::Spell(AnnouncedSpell {
+            object: spell,
+            cast: Default::default(),
+            mode: None,
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+            target_shares: Vec::new(),
+        }),
+        owed: Vec::new(),
+        receipt: Default::default(),
+    };
+    let activated = source
+        .prepare_card_activated_ability(
+            owner,
+            source.state.card_of(spell).unwrap(),
+            0,
+            ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let deck = Deck::new(
+        source.state.players[owner.0]
+            .deck
+            .iter()
+            .fold(BTreeMap::new(), |mut counts, &card| {
+                *counts
+                    .entry(source.state[source.state.object_of(card)].name.clone())
+                    .or_default() += 1;
+                counts
+            }),
         BTreeMap::new(),
     );
-    let mut branch = source.hypothesize_decklist(&known, &feasible, 11).unwrap();
-    let before = branch.state.zones.size(ZoneType::Hand, owner);
-    checked_command(
-        &mut branch,
-        Action::ChooseMode {
-            player: owner,
-            mode: 0,
-        },
-    );
-    assert_eq!(branch.state.zones.size(ZoneType::Hand, owner), before - 2);
-    assert!(branch
-        .state
-        .zones
-        .zone_objects(ZoneType::Exile, owner)
-        .iter()
-        .any(|&object| branch.state[object].name == "Plains"));
-    for name in ["Mountain", "Hill Giant"] {
-        assert!(matches!(
-            source.hypothesize_decklist(&known, &deck(name), 11),
-            Err(crate::known_decklist::HypothesisError::InfeasibleHypothesis)
-        ));
+    let mana_spend = |completion| Decision::ManaSpend {
+        player: owner,
+        cost: Default::default(),
+        spent: Default::default(),
+        completion: Box::new(completion),
+    };
+    let casting_or_activating = "cannot sample while the opponent is casting or activating";
+    for (label, completion, resume, expected) in [
+        (
+            "discard payment",
+            FrameCompletion::DiscardPayment(Box::new(payment.clone())),
+            None,
+            casting_or_activating,
+        ),
+        (
+            "paid",
+            FrameCompletion::StateBased {
+                next: Box::new(FrameCompletion::Paid {
+                    player: owner,
+                    payment: payment.clone(),
+                }),
+            },
+            None,
+            casting_or_activating,
+        ),
+        (
+            "activated",
+            FrameCompletion::Activated {
+                ability: activated,
+                source_after_cost: Some(spell),
+            },
+            None,
+            casting_or_activating,
+        ),
+        (
+            "announced",
+            FrameCompletion::Continue,
+            Some(mana_spend(SpendCompletion::Announced(payment))),
+            casting_or_activating,
+        ),
+        (
+            "foretell",
+            FrameCompletion::Continue,
+            Some(mana_spend(SpendCompletion::Foretell(
+                source.state.card_of(spell).unwrap(),
+            ))),
+            "cannot sample while the opponent is foretelling",
+        ),
+    ] {
+        let mut game = source.clone();
+        game.state.disclosure = DecklistDisclosure::Closed;
+        *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame: EffectFrame {
+                completion,
+                ..EffectFrame::new(owner, Vec::new())
+            },
+            decision: Decision::ManaChoice {
+                player: owner,
+                choices: vec![Default::default()],
+                production: ManaProduction::Output {
+                    source: None,
+                    tapped: None,
+                },
+                resume: resume.map(Box::new),
+            },
+        });
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert!(game.pending_choice.is_none(), "{label}");
+        assert!(!game.pinned_objects(viewer).contains(&spell), "{label}");
+        let known = game.known_decklist(viewer).unwrap();
+        assert!(
+            matches!(
+                game.hypothesize_decklist(&known, &deck, 7),
+                Err(HypothesisError::Agent(error)) if error.0 == expected
+            ),
+            "{label}"
+        );
+        game.state.disclosure = DecklistDisclosure::Open;
+        assert_eq!(
+            game.determinize(viewer, 7).unwrap_err().0,
+            expected,
+            "{label}"
+        );
     }
 }
 
@@ -2647,72 +2768,6 @@ fn hypothesize_decklist_matching_detects_a_foretold_and_selected_copy_conflict()
         .zone_objects(ZoneType::Hand, owner)
         .iter()
         .any(|object| branch.state[*object].name == "Sozin's Comet"));
-}
-
-#[test]
-fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() {
-    use crate::{
-        flow::decision::EffectFrame,
-        known_decklist::HypothesisError,
-        state::{
-            binding::ZoneSelection,
-            deck::Deck,
-            player::{DecklistDisclosure, GameSetup},
-        },
-    };
-    let owner = PlayerId(1);
-    let viewer = PlayerId(0);
-    let deck = Deck::new(
-        BTreeMap::from([("Hill Giant".into(), 7), ("Mountain".into(), 33)]),
-        BTreeMap::new(),
-    );
-    let mut setup = GameSetup::from(vec![
-        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)])),
-        PlayerConfig::new("owner", deck.main.clone()),
-    ]);
-    setup.decklists = DecklistDisclosure::Closed.into();
-    let mut source = Game::new(setup, 64, false);
-    source.keep_opening_hands();
-    for object in source
-        .state
-        .zones
-        .zone_objects(ZoneType::Hand, owner)
-        .to_vec()
-    {
-        source.state.place_object(object, owner, ZoneType::Library);
-    }
-    let giants: Vec<_> = source
-        .state
-        .zone_cards(ZoneType::Library, owner)
-        .map(|card| source.state.object_of(card))
-        .filter(|&object| source.state[object].name == "Hill Giant")
-        .collect();
-    for &giant in &giants {
-        source.state.place_object(giant, owner, ZoneType::Hand);
-    }
-    // The real hidden deal is a witness. A redraw needs all seven creatures
-    // in the seven hand slots to resume this already-completed selection.
-    let mut frame = EffectFrame::new(owner, vec![pause()]);
-    frame.selected = giants;
-    frame.selected_from = Some(ZoneSelection {
-        owner,
-        zone: ZoneType::Hand,
-        predicate: CardPredicate::creature(),
-    });
-    source.run_frame(frame);
-    source.publish_action_space(source.suspended_decision_action_space().unwrap());
-    let known = source.known_decklist(viewer).unwrap();
-    assert!(matches!(
-        source.hypothesize_decklist(&known, &deck, 5),
-        Err(HypothesisError::SamplingExhausted)
-    ));
-    source.state.hypothesized_for[viewer.0] = true;
-    let before = source.state.deterministic_hash();
-    assert!(matches!(
-        source.determinize_checked(viewer, 5),
-        Err(crate::flow::search::DeterminizeError::Exhausted(_))
-    ));
-    assert_eq!(source.state.deterministic_hash(), before);
 }
 
 #[test]

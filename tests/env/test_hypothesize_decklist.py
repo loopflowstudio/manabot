@@ -2,6 +2,7 @@
 
 from struct import unpack
 
+import numpy as np
 import pytest
 
 from manabot.verify.text_observation import keep_opening_hands
@@ -42,6 +43,47 @@ def _play_land(
         if offer.action_type == managym.ActionEnum.PRIORITY_PLAY_LAND
     )
     return env.step(action)[0]
+
+
+def test_hypothesis_retains_game_settings_after_snapshot_slot_load() -> None:
+    players = [
+        managym.PlayerConfig("viewer", {"Forest": 40}),
+        managym.PlayerConfig("opponent", {"Mountain": 40}),
+    ]
+    setup = managym.GameSetup(
+        players,
+        decklists="closed",
+        mana_floats=("usable", "all"),
+        mana_payment=("auto", "manual"),
+    )
+    env = managym.Env(seed=7)
+    env.reset(setup)
+    branch = env.hypothesize_decklist(
+        env.known_decklist(0), managym.Deck({"Island": 40}, {}), seed=5
+    )
+    vector = managym.VectorEnv(1, seed=9)
+    vector.set_observation_layout(
+        {
+            "rewards": np.zeros(1, dtype=np.float64),
+            "terminated": np.zeros(1, dtype=np.uint8),
+            "truncated": np.zeros(1, dtype=np.uint8),
+        },
+        managym.ObservationLayout(),
+    )
+    vector.reset_all(players)
+    vector.load_slots_into_buffers(
+        [
+            managym.SlotLoad.snapshot(
+                0,
+                branch.snapshot(),
+                managym.RestoreOptions.determinize(viewer=0, seed=3),
+            )
+        ]
+    )
+    [current] = vector.current_player_configs()
+    assert current.decklists == "closed"
+    assert current.mana_floats == ("usable", "all")
+    assert current.mana_payment == ("auto", "manual")
 
 
 @pytest.mark.parametrize("decision_memory", [False, True])

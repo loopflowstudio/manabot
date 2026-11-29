@@ -502,15 +502,6 @@ impl ReplacementCandidate {
         Self::effect_replacement(object, record, ReplacementEffect::PreventCombatDamage)
     }
 
-    pub(super) fn rebind_source(
-        &mut self,
-        objects: &std::collections::BTreeMap<ObjectId, ObjectId>,
-    ) {
-        if let Some(&source) = objects.get(&self.identity.source) {
-            self.identity.source = source;
-        }
-    }
-
     pub(crate) fn source(&self) -> ObjectId {
         self.identity.source
     }
@@ -594,61 +585,6 @@ pub(crate) struct PendingEvent {
     pub(crate) second_card_first: Option<bool>,
 }
 
-/// An evaluated hand discard keeps its applied replacements and the options
-/// still outstanding. Its own source identity follows the sampled card.
-pub(super) struct DiscardReplacements {
-    pub(super) pending: PendingEvent,
-    pub(super) candidates: Vec<ReplacementCandidate>,
-}
-
-impl DiscardReplacements {
-    pub(super) fn allows(&self, game: &Game, candidate: ObjectId) -> bool {
-        let ProposedEvent::ZoneMove {
-            object_id,
-            to,
-            entry,
-            ..
-        } = &self.pending.event
-        else {
-            unreachable!("retained hand discard")
-        };
-        let rebound = |mut id: ReplacementId| {
-            if id.source == *object_id {
-                id.source = candidate;
-            }
-            id
-        };
-        let available = game.hand_replacements(candidate, entry.discard);
-        if let [applied] = self.pending.applied.as_slice() {
-            // A hand replacement redirects the discard away from the graveyard.
-            // Subsequent face-up entry replacements belong to a pinned card.
-            return available.iter().any(|replacement| {
-                if replacement.identity != rebound(*applied) {
-                    return false;
-                }
-                let mut replay = self.pending.clone();
-                replay.event =
-                    game.discard_proposal(candidate, entry.discard.expect("discard cause"));
-                replay.applied.clear();
-                game.apply_replacement(&mut replay, replacement);
-                matches!(replay.event, ProposedEvent::ZoneMove { to: dest, entry: terms, .. }
-                    if dest == *to && terms.shuffle_library == entry.shuffle_library)
-                    && self.candidates.is_empty()
-            });
-        }
-        self.pending.applied.is_empty()
-            && available.len() == self.candidates.len()
-            && available
-                .iter()
-                .zip(&self.candidates)
-                .all(|(actual, expected)| {
-                    actual.identity == rebound(expected.identity)
-                        && actual.effect == expected.effect
-                        && actual.source_definition == expected.source_definition
-                })
-    }
-}
-
 /// A logical simultaneous event: its current proposals in replacement order,
 /// the cursor of the next proposal still to be checked, and how the owning
 /// instruction consumes the committed results. No proposal is committed while
@@ -680,6 +616,22 @@ pub struct EntryDecision {
 }
 
 impl EventBatch {
+    /// Discards retain their order while replacements are evaluated.
+    pub(crate) fn hand_discards(&self) -> impl Iterator<Item = (usize, ObjectId)> + '_ {
+        self.events
+            .iter()
+            .enumerate()
+            .filter_map(|(index, pending)| match &pending.event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    from: Some(ZoneType::Hand),
+                    entry,
+                    ..
+                } if entry.discard.is_some() => Some((index, *object_id)),
+                _ => None,
+            })
+    }
+
     pub(crate) fn answer_entry(&mut self, choice: crate::state::permanent::EntryChoice) {
         let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
             unreachable!("entry choice belongs to a zone move")

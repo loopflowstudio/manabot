@@ -509,6 +509,9 @@ impl HiddenHandConstraints {
         if source.action_space().and_then(|space| space.player) != Some(self.viewer) {
             return Err(MaterializeError::UnsupportedActingPrompt);
         }
+        source
+            .require_sampleable_prompt(self.viewer)
+            .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
         let world = PossibleWorld {
             hand: hand.clone(),
             weight: 1,
@@ -1250,7 +1253,9 @@ impl PossibleWorldSpace {
         {
             return Err(MaterializeError::StaleSource);
         }
-        Ok(())
+        source
+            .require_sampleable_prompt(self.viewer)
+            .map_err(|_| MaterializeError::UnsupportedActingPrompt)
     }
 }
 

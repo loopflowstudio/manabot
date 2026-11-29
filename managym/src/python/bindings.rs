@@ -200,6 +200,14 @@ pub(crate) fn map_agent_err(err: AgentError) -> PyErr {
 }
 
 #[cfg(feature = "python")]
+pub(crate) fn map_determinize_err(err: DeterminizeError) -> PyErr {
+    match err {
+        DeterminizeError::Agent(err) => map_agent_err(err),
+        DeterminizeError::Exhausted(err) => SamplingExhausted::new_err(err.to_string()),
+    }
+}
+
+#[cfg(feature = "python")]
 fn map_hypothesis_err(err: HypothesisError) -> PyErr {
     match err {
         HypothesisError::Agent(err) => map_agent_err(err),
@@ -5367,10 +5375,7 @@ impl PyEnv {
             })?,
         };
         env.determinize_checked(perspective, seed)
-            .map_err(|err| match err {
-                DeterminizeError::Agent(err) => map_agent_err(err),
-                DeterminizeError::Exhausted(err) => SamplingExhausted::new_err(err.to_string()),
-            })
+            .map_err(map_determinize_err)
     }
 
     /// Play both sides uniformly-random-legal to terminal from the current

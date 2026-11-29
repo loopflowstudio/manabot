@@ -51,3 +51,7 @@ Made without anyone to ask; each is reversible.
   replacement constraint.
 - Direct Python determinization uses the typed sampler error. Existing public
   Rust determinization signatures continue to return `AgentError`.
+- Exact-world construction and materialization at the Env boundary apply the
+  same refusal as determinization after removing the hidden replacement matcher.
+  An unevaluated discard retains its hand slot, and the rules evaluate its
+  replacements when play resumes.

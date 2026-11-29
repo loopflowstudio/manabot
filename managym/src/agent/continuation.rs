@@ -350,12 +350,18 @@ impl Game {
                     | ZoneType::Exile
                     | ZoneType::Command
             )
-        ) || (zone == Some(ZoneType::Hand)
-            && self.shares_information(viewer, record.owner))
-            || (matches!(zone, Some(ZoneType::Hand | ZoneType::Library))
-                && (self.searches_private_zones(viewer, record.owner)
-                    || self.decision_reveals(object, viewer)))
-            || self.pending_public_entries().contains(&object);
+        ) || match zone {
+            Some(ZoneType::Hand) => {
+                self.shares_information(viewer, record.owner)
+                    || self.exposed_opponent_hand(viewer).contains(&object)
+            }
+            Some(ZoneType::Library) => {
+                self.searches_private_zones(viewer, record.owner)
+                    || self.decision_reveals(object, viewer)
+                    || self.pending_public_entries().contains(&object)
+            }
+            _ => self.pending_public_entries().contains(&object),
+        };
         if !visible || self.hides_face_down_exile(object, viewer) {
             return VisibleReference::default();
         }

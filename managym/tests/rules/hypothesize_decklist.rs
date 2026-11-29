@@ -363,3 +363,83 @@ fn hypothesize_decklist_and_determinize_refuse_an_opponent_mid_cast() {
     }
     panic!("fixture must reach an opponent casting choice");
 }
+
+#[test]
+fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() {
+    use crate::{
+        flow::decision::EffectFrame,
+        state::{ability::Effect, binding::ZoneSelection, predicate::CardPredicate},
+    };
+    let owner = PlayerId(1);
+    let viewer = PlayerId(0);
+    let deck = Deck::new(
+        BTreeMap::from([("Hill Giant".into(), 7), ("Mountain".into(), 33)]),
+        BTreeMap::new(),
+    );
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", BTreeMap::from([("Island".into(), 40)])),
+        PlayerConfig::new("owner", deck.main.clone()),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut source = Game::new(setup, 64, false);
+    source.keep_opening_hands();
+    for object in source
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, owner)
+        .to_vec()
+    {
+        source.state.place_object(object, owner, ZoneType::Library);
+    }
+    let giants: Vec<_> = source
+        .state
+        .zone_cards(ZoneType::Library, owner)
+        .map(|card| source.state.object_of(card))
+        .filter(|&object| source.state[object].name == "Hill Giant")
+        .collect();
+    for &giant in &giants {
+        source.state.place_object(giant, owner, ZoneType::Hand);
+    }
+    // The real hidden deal is a witness. A redraw needs all seven creatures
+    // in the seven hand slots to resume this already-completed selection.
+    let mut frame = EffectFrame::new(
+        owner,
+        vec![Effect::Modal {
+            modes: vec![vec![], vec![Effect::gain_life(2)]],
+        }],
+    );
+    frame.selected = giants;
+    frame.selected_from = Some(ZoneSelection {
+        owner,
+        zone: ZoneType::Hand,
+        predicate: CardPredicate::creature(),
+    });
+    source.run_frame(frame);
+    source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    let known = source.known_decklist(viewer).unwrap();
+    assert!(matches!(
+        source.hypothesize_decklist(&known, &deck, 5),
+        Err(HypothesisError::SamplingExhausted)
+    ));
+    source.state.hypothesized_for[viewer.0] = true;
+    let before = source.state.deterministic_hash();
+    assert!(matches!(
+        source.determinize_checked(viewer, 5),
+        Err(crate::flow::search::DeterminizeError::Exhausted(_))
+    ));
+    assert_eq!(source.state.deterministic_hash(), before);
+    let mut env = Env::new(64, false, false, false);
+    env.game = Some(source);
+    let snapshot = env.snapshot().unwrap();
+    let options = RestoreOptions {
+        mode: BranchMode::Determinize {
+            viewer: viewer.0,
+            seed: 5,
+        },
+        ..RestoreOptions::default()
+    };
+    assert!(matches!(
+        snapshot.restore_checked(options),
+        Err(crate::flow::search::DeterminizeError::Exhausted(_))
+    ));
+}

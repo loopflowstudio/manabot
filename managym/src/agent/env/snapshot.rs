@@ -142,11 +142,16 @@ impl Env {
 impl GameSnapshot {
     /// Materialize a new live game generation, continuing both viewer logs.
     pub fn restore(&self, options: RestoreOptions) -> Result<Env, AgentError> {
+        self.restore_checked(options).map_err(AgentError::from)
+    }
+
+    pub(crate) fn restore_checked(&self, options: RestoreOptions) -> Result<Env, DeterminizeError> {
         let edits = options.game_state_edits.filter(|edits| !edits.is_empty());
         if edits.is_some() && options.forced_first_action.is_some() {
             return Err(AgentError(
                 "game_state_edits cannot be combined with forced_first_action".into(),
-            ));
+            )
+            .into());
         }
         if let BranchMode::Determinize { viewer, .. } = options.mode {
             self.state.sampling_viewer(viewer)?;
@@ -174,7 +179,8 @@ impl GameSnapshot {
             BranchMode::Exact { reseed } => reseed.map(|seed| Intervention::Reseed { seed }),
             BranchMode::ShuffleLibraries { seed } => Some(Intervention::ShuffleLibraries { seed }),
             BranchMode::Determinize { viewer, seed } => {
-                Some(Intervention::Determinize { viewer, seed })
+                env.determinize_checked(viewer, seed)?;
+                None
             }
         };
         if let Some(op) = intervention {
@@ -196,7 +202,8 @@ impl GameSnapshot {
             {
                 return Err(AgentError(format!(
                     "forced_first_action {index} changed after resampling"
-                )));
+                ))
+                .into());
             }
             if env.player_policies[seat] == PlayerPolicy::Agent {
                 env.step(index as i64)?;

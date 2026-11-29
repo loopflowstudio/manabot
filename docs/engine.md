@@ -259,10 +259,10 @@ A private look can offer Decline if the sampled cards contain no eligible
 choice. Determinization raises `managym.AgentError` while the opponent is
 part-way through casting, activating or foretelling (including paying a
 discard cost), and while an unseen discard from the opponent's hand is still
-resolving its replacements: the card involved is still hidden in the
-opponent's hand, so no deal can keep it without revealing it. If 64 seeded attempts cannot satisfy retained
-hidden selection commitments, determinization leaves the state unchanged and
-raises `managym.SamplingExhausted` (a subclass of `managym.AgentError`).
+resolving its replacements. If 64 seeded attempts cannot satisfy retained
+hidden selection commitments, determinization leaves the state unchanged and raises
+`managym.SamplingExhausted` (a subclass of `managym.AgentError`).
+The same position checks apply when constructing or materializing possible worlds.
 [`possible_worlds.rs`](../managym/src/possible_worlds.rs) defines the same domain exactly, with compatible-deal counts as weights, for beliefs that
 want more than a uniform redraw ([beside the loop](../README.md#beside-the-loop)).
 
@@ -416,11 +416,10 @@ including when the opponent is choosing or the game is terminal, except while
 the opponent is part-way through casting a spell, activating an ability or
 foretelling (announcing, choosing targets or paying costs, discard costs
 included), or while an unseen discard from the opponent's hand is still
-resolving its replacements. That position raises
-`managym.AgentError`: the card involved is still in the opponent's hand and
-hidden from `viewer`, so no branch can be dealt without it.
+resolving its replacements. These positions raise `managym.AgentError`.
 
-- **Sampling authority without disclosure.** On `branch`, every hidden-world
+- **Sampling authority without disclosure.** At a sampleable position on
+  `branch`, every hidden-world
   sampler (`determinize`, `hidden_hand_constraints_json`,
   `possible_world_space_json`, `materialize_sampled_hand`,
   `materialize_possible_world`, `flat_mc_scores`, `flat_mc_scores_for_worlds`,
@@ -440,8 +439,9 @@ hidden from `viewer`, so no branch can be dealt without it.
   always advances, whether or not the offers changed, so a Command issued
   against `game` is rejected as stale on `branch`. `branch` blanks the
   opponent's decision log and heuristic memory and drops the original
-  `reset_setup`, so it supports in-memory `snapshot().restore(...)` and cannot
-  export with `snapshot().to_replay_json()`.
+  `reset_setup`. In-memory `snapshot().restore(...)` retains the branch's
+  disclosure and mana settings. Export with `snapshot().to_replay_json()`
+  requires the original setup.
 - **Open games.** When `known.complete` is `True`, `hypothesize_decklist`
   requires `deck` to match the disclosed opponent deck exactly, then scrubs and
   deals the branch exactly as on a closed game.

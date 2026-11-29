@@ -18,7 +18,7 @@ use crate::{
             SuspendedResolution,
         },
         game::{Game, GameState},
-        proposed_event::{DiscardReplacements, EventBatch, ProposedEvent},
+        proposed_event::{EventBatch, ProposedEvent},
     },
     state::{
         ability::ObjectSelector,
@@ -49,7 +49,6 @@ pub(crate) struct HiddenCommitments {
 #[derive(Default)]
 struct RetainedSlot {
     selections: Vec<ZoneSelection>,
-    discard: Option<DiscardReplacements>,
 }
 
 impl RetainedSlot {
@@ -57,10 +56,6 @@ impl RetainedSlot {
         self.selections
             .iter()
             .all(|source| matches_slot(game, source, owner, zone, object))
-            && self
-                .discard
-                .as_ref()
-                .is_none_or(|discard| discard.allows(game, object))
     }
 }
 
@@ -271,6 +266,37 @@ impl Game {
                                 && self.shares_information(viewer, *player))
                     })
                     }))
+    }
+
+    /// Exact opponent hand objects the viewer can see at this decision.
+    /// A remembered name alone gives no permission to identify a hand slot.
+    pub(crate) fn exposed_opponent_hand(&self, viewer: PlayerId) -> Vec<ObjectId> {
+        let owner = PlayerId(1 - viewer.0);
+        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
+        if self.shares_information(viewer, owner)
+            || self.inspects_opponent_zone(viewer, owner, ZoneType::Hand)
+        {
+            return hand.to_vec();
+        }
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Vec::new();
+        };
+        let mut exposed = self.pending_public_entries();
+        for decision in suspended.decisions() {
+            if !self.shares_information(viewer, decision.player()) {
+                continue;
+            }
+            if matches!(decision, Decision::DiscardFromRevealedHand { owner: revealed, .. } if *revealed == owner)
+            {
+                exposed.extend(self.revealed_hand_objects(decision));
+            } else {
+                exposed.extend(decision.revealed_objects());
+            }
+        }
+        exposed.retain(|object| hand.contains(*object));
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
     }
 
     pub(super) fn hidden_manifests(
@@ -574,29 +600,13 @@ impl Game {
         );
         if let Some(suspended) = &self.state.suspended_decision {
             let opponent = PlayerId(1 - viewer.0);
-            for zone in [ZoneType::Hand, ZoneType::Library] {
-                if self.inspects_opponent_zone(viewer, opponent, zone) {
-                    pinned.extend(
-                        self.state
-                            .zones
-                            .zone_objects(zone, opponent)
-                            .iter()
-                            .copied(),
-                    );
-                }
+            pinned.extend(self.exposed_opponent_hand(viewer));
+            if self.inspects_opponent_zone(viewer, opponent, ZoneType::Library) {
+                pinned.extend(self.library_from_top(opponent));
             }
             for decision in suspended.decisions() {
                 if let Decision::ChoosePile { face_up, .. } = decision {
                     pinned.extend(face_up);
-                }
-            }
-            // The announced spell is public and already committed to its cost.
-            // Its hand slot cannot become another sampled card while paying.
-            for part in suspended.continuation() {
-                if let ResolutionRef::Frame(frame) = part {
-                    if let FrameCompletion::DiscardPayment(payment) = &frame.completion {
-                        pinned.extend(payment.operation.spell());
-                    }
                 }
             }
             for (owner, object_ids) in suspended
@@ -750,57 +760,22 @@ impl Game {
         for binding in self.captured_bindings() {
             retain(&binding.selection, std::slice::from_ref(&binding.object));
         }
-        if let Some(suspended) = &self.state.suspended_decision {
-            let continuation = suspended.continuation();
-            for pair in continuation.windows(2) {
-                let ResolutionRef::Frame(frame) = pair[0] else {
-                    continue;
-                };
-                let Some(batch) = &frame.batch else { continue };
-                // A replacement choice belongs to the cursor member of this
-                // frame, even when another decision is active above it.
-                let candidates = match &pair[1] {
-                    ResolutionRef::Decision(Decision::OrderReplacement { candidates, .. }) => {
-                        candidates.as_slice()
-                    }
-                    _ => &[],
-                };
-                for (index, pending) in batch.events.iter().enumerate() {
-                    let ProposedEvent::ZoneMove {
-                        from: Some(ZoneType::Hand),
-                        object_id,
-                        entry,
-                        ..
-                    } = &pending.event
-                    else {
-                        continue;
-                    };
-                    let owner = self.state[*object_id].owner;
-                    if entry.discard.is_none()
-                        || self.shares_information(viewer, owner)
-                        || pinned.binary_search(object_id).is_ok()
-                    {
-                        continue;
-                    }
-                    let slot = slots.entry(*object_id).or_default();
-                    let source = ZoneSelection {
-                        owner,
-                        zone: ZoneType::Hand,
-                        predicate: CardPredicate::default(),
-                    };
-                    if !slot.selections.contains(&source) {
-                        slot.selections.push(source);
-                    }
-                    if index < batch.cursor || index == batch.cursor && !candidates.is_empty() {
-                        slot.discard = Some(DiscardReplacements {
-                            pending: pending.clone(),
-                            candidates: if index == batch.cursor {
-                                candidates.to_vec()
-                            } else {
-                                Vec::new()
-                            },
+        // The sampleable-root gate has ruled out evaluated hidden discards.
+        // An unevaluated discard only commits a slot in the owner's hand.
+        for batch in self.pending_batches() {
+            for (_, object) in batch.hand_discards() {
+                let owner = self.state[object].owner;
+                if !self.shares_information(viewer, owner) && pinned.binary_search(&object).is_err()
+                {
+                    slots
+                        .entry(object)
+                        .or_default()
+                        .selections
+                        .push(ZoneSelection {
+                            owner,
+                            zone: ZoneType::Hand,
+                            predicate: CardPredicate::default(),
                         });
-                    }
                 }
             }
         }
@@ -1315,7 +1290,6 @@ impl Game {
             for pending in &mut batch.events {
                 if let ProposedEvent::ZoneMove { object_id, .. } = &mut pending.event {
                     rebind(std::iter::once(object_id), objects);
-                    rebind(pending.applied.iter_mut().map(|id| &mut id.source), objects);
                 }
             }
         }
@@ -1426,11 +1400,6 @@ impl Game {
             }
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
-            }
-            Decision::OrderReplacement { candidates, .. } => {
-                for candidate in candidates {
-                    candidate.rebind_source(&rebinding.objects);
-                }
             }
             Decision::ManaSpend { completion, .. } => {
                 if let SpendCompletion::Upfront(parent) = completion.as_mut() {

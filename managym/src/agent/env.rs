@@ -286,6 +286,7 @@ impl Env {
         viewer: PlayerId,
     ) -> Result<PossibleWorldSpace, AgentError> {
         game.require_sampling_authority(viewer)?;
+        game.require_sampleable_prompt(viewer)?;
         self.possible_world_space_constructions
             .fetch_add(1, Ordering::Relaxed);
         Ok(PossibleWorldSpace::for_viewer(game, viewer))
@@ -583,23 +584,21 @@ impl Env {
 
     /// The current game's resolved disclosure; open before the first reset.
     pub fn decklists(&self) -> DecklistDisclosure {
-        self.reset_setup
-            .as_deref()
-            .map_or_else(DecklistDisclosure::default, |setup| {
-                setup.decklists.resolve(self.reset_seed)
-            })
+        self.game
+            .as_ref()
+            .map_or_else(DecklistDisclosure::default, |game| game.state.disclosure)
     }
 
     pub fn mana_payment(&self) -> [ManaPayment; 2] {
-        self.reset_setup
-            .as_deref()
-            .map_or([ManaPayment::Manual; 2], |setup| setup.mana_payment)
+        self.game
+            .as_ref()
+            .map_or([ManaPayment::Manual; 2], |game| game.mana_payment)
     }
 
     pub fn mana_floats(&self) -> [ManaFloats; 2] {
-        self.reset_setup
-            .as_deref()
-            .map_or([ManaFloats::Off; 2], |setup| setup.mana_floats)
+        self.game
+            .as_ref()
+            .map_or([ManaFloats::Off; 2], |game| game.mana_floats)
     }
 
     /// Setups this game was reset with; empty before the first reset.
@@ -1196,6 +1195,7 @@ impl Env {
             ));
         }
         game.require_sampling_authority(PlayerId(viewer))?;
+        game.require_sampleable_prompt(PlayerId(viewer))?;
         Ok(crate::possible_worlds::HiddenHandConstraints::for_viewer(
             game,
             PlayerId(viewer),
@@ -1995,6 +1995,7 @@ impl Env {
             )));
         }
         game.require_sampling_authority(actor)?;
+        game.require_sampleable_prompt(actor)?;
         let space = PossibleWorldSpace::for_viewer(game, actor);
         if space.identity() != space_identity {
             return Err(AgentError(

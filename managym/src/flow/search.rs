@@ -10,7 +10,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, ResolutionRef},
+        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
         game::{Game, GameState},
         selection_sampling::HiddenCommitments,
     },
@@ -348,12 +348,77 @@ impl Game {
     }
 
     pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
+        let opponent = PlayerId(1 - viewer.0);
+        let casting_or_activating =
+            || AgentError("cannot sample while the opponent is casting or activating".into());
         if self.pending_choice.is_some()
             && self.action_space().and_then(|space| space.player) != Some(viewer)
         {
-            return Err(AgentError(
-                "cannot sample while the opponent is casting or activating".into(),
-            ));
+            return Err(casting_or_activating());
+        }
+        let Some(suspended) = &self.state.suspended_decision else {
+            return Ok(());
+        };
+        let mut pinned = None;
+        for part in suspended.continuation() {
+            match part {
+                ResolutionRef::Decision(Decision::ManaSpend {
+                    player, completion, ..
+                }) if *player == opponent => match completion.as_ref() {
+                    SpendCompletion::Announced(_) => return Err(casting_or_activating()),
+                    SpendCompletion::Foretell(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is foretelling".into(),
+                        ));
+                    }
+                    _ => {}
+                },
+                ResolutionRef::Frame(frame) => {
+                    let mut completion = &frame.completion;
+                    while let FrameCompletion::StateBased { next } = completion {
+                        completion = next;
+                    }
+                    let in_hand = |object| self.state.zones.zone_of(object) == Some(ZoneType::Hand);
+                    let retains_payment = match completion {
+                        FrameCompletion::DiscardPayment(_) => frame.controller == opponent,
+                        FrameCompletion::Paid { player, payment } => {
+                            *player == opponent && payment.operation.spell().is_some_and(in_hand)
+                        }
+                        FrameCompletion::Activated {
+                            ability,
+                            source_after_cost,
+                        } => {
+                            ability.controller == opponent && source_after_cost.is_some_and(in_hand)
+                        }
+                        _ => false,
+                    };
+                    if retains_payment {
+                        return Err(casting_or_activating());
+                    }
+                    // Members before the cursor have been evaluated; the
+                    // cursor itself can be paused for a replacement.
+                    if !self.shares_information(viewer, opponent)
+                        && frame.batch.as_ref().is_some_and(|batch| {
+                            batch
+                                .hand_discards()
+                                .take_while(|(index, _)| *index <= batch.cursor)
+                                .any(|(_, object)| {
+                                    self.state.zones.contains(object, ZoneType::Hand, opponent)
+                                        && pinned
+                                            .get_or_insert_with(|| self.pinned_objects(viewer))
+                                            .binary_search(&object)
+                                            .is_err()
+                                })
+                        })
+                    {
+                        return Err(AgentError(
+                            "cannot sample while an unseen opponent hand discard is resolving replacements"
+                                .into(),
+                        ));
+                    }
+                }
+                _ => {}
+            }
         }
         Ok(())
     }

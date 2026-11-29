@@ -202,6 +202,66 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
 }
 
 #[test]
+fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
+    let deck = Deck::new(counts(&[("Island", 23), ("Gray Ogre", 7)]), counts(&[]));
+    for discard in [false, true] {
+        let mut game = game(&[("Island", 23), ("Gray Ogre", 7)], &[]);
+        let hand = game.selection_zone_objects(OWNER, ZoneType::Hand);
+        assert!(hand
+            .iter()
+            .any(|&object| game.state[object].name == "Gray Ogre"));
+        let decision = if discard {
+            game.reveal_hand(OWNER);
+            Decision::DiscardFromRevealedHand {
+                player: VIEWER,
+                owner: OWNER,
+                predicate: CardPredicate::creature(),
+            }
+        } else {
+            Decision::SelectCards {
+                origin: SelectionOrigin::Hand,
+                player: VIEWER,
+                from: Some(ZoneSelection {
+                    owner: OWNER,
+                    zone: ZoneType::Hand,
+                    predicate: CardPredicate::default(),
+                }),
+                pool: hand.clone(),
+                candidates: hand.clone(),
+                inspected: false,
+                selected: Vec::new(),
+                min: 0,
+                max: 1,
+                effects: Vec::new(),
+                if_declined: Vec::new(),
+            }
+        };
+        game.suspend_rule_decision(decision);
+        game.tick().unwrap();
+
+        let mut expected = BTreeMap::new();
+        for &object in &hand {
+            *expected.entry(game.state[object].name.clone()).or_default() += 1;
+        }
+        let known = game.known_decklist(VIEWER).unwrap();
+        assert_eq!(known.known_main, expected);
+        let exposed = game.exposed_opponent_hand(VIEWER);
+        assert!(!exposed.is_empty());
+        assert!(exposed
+            .iter()
+            .all(|&object| game.visible_reference(object, VIEWER).object.is_some()));
+
+        let branch = game.hypothesize_decklist(&known, &deck, 3).unwrap();
+        assert_eq!(branch.known_decklist(VIEWER).unwrap(), known);
+        assert_eq!(
+            branch.semantic_decision_frame().unwrap().fingerprint,
+            game.semantic_decision_frame().unwrap().fingerprint,
+        );
+        assert_eq!(branch.exposed_opponent_hand(VIEWER), exposed);
+    }
+}
+
+#[test]
 fn known_decklist_separates_learned_copies_from_the_same_name_in_main() {
     const LESSON: &str = "Firebending Lesson";
     let mut game = game(&[("Island", 29), (LESSON, 1)], &[(LESSON, 1)]);
