@@ -151,6 +151,10 @@ it.
 - Base training, learnability and performance trials on
   `experiments/tla_frontier.py` (including its model sizes) rather than
   Elemental; TLA does not have larger or longer games.
+- Benchmark each evaluation speedup with prior wins enabled together in both
+  baseline and candidate. Once the gain and game behavior are verified for a
+  backend and workload, make that configuration the default for new runs and
+  benchmarks. Select slower reference modes explicitly for parity checks.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.

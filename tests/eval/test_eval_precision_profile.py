@@ -19,7 +19,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
-from manabot.sim.heuristic import heuristic_source_paths
+from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -91,7 +91,7 @@ def test_capture_replays_arena_logits_and_builds_grid(
         heuristic = Code(
             name="heuristic",
             source=heuristic_source_paths(),
-            config={"max_actions": 64},
+            config={"max_actions": 64, "version": HEURISTIC_VERSION},
         )
         match = Match(players=(checkpoint_player(ref), heuristic), config={"deal": 123})
         spec = PairingSpec(
