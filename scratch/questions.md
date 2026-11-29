@@ -1,0 +1,22 @@
+# Questions and assumptions (MTG-523)
+
+Kickoff ran headless; these were decided without anyone to ask.
+
+- "local evaluation" in the brief is read as the library runner and
+  `experiments/eval_throughput.py`. `manabot.eval.local` (CPU, deadline-bounded,
+  compute envelope `policy-cpu-one-thread-one-pass`) is left alone. If
+  `--workers` was meant for that CLI, it is a follow-up that needs a new
+  compute envelope name.
+- The L4 `w160l8` recipe row has no K-worker measurement. A rental under USD 3
+  would fill it; the brief says "Do not run extra paid cloud rentals unless
+  needed", so the row is labelled unmeasured.
+- Mini (M1) and L4 `w384l8` rows reuse the brief's numbers, which came from
+  plain independent processes before `--workers` existed. No summaries for them
+  were found on this machine.
+- CUDA worker default `min(4, cpus // 3, free VRAM // 3 GiB)`: the 3 GiB per
+  worker budget is a guess above the measured 1.89 GB RSS; VRAM per worker was
+  not in the brief.
+- MPS default K=1 rests on exp-07 ("MPS … doesn't multiplex processes"), not on
+  a K sweep.
+- Idea not planned: a pull queue instead of static shards, if tail imbalance
+  shows up in the M4 Max end-to-end numbers.
