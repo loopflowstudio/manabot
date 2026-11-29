@@ -47,8 +47,8 @@ Each row is an `ObjectDefinition`: identity, printed characteristics and token
 status. Token rows have native IDs and learning rows so created tokens can be
 observed, but are never eligible for deck entry.
 `managym.content_pool("world")` exposes the world pool's native IDs, keys and
-eligibility without starting a game; `managym.set_cards(["tla", "lea"])` narrows
-it to chosen sets.
+eligibility without starting a game. `managym.set_cards(["tla", "lea"])`
+selects cards with a printing in the chosen sets, including reprints.
 
 ## Learning projection
 
