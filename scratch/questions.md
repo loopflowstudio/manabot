@@ -22,10 +22,7 @@
   managed runs pass `experiments.tla_trophies.play_many` directly and
   non-default `--slots` / replay-worker sweeps use an importable callback in
   `experiments.eval_throughput` reading sweep env vars.
-- Reported the first-to-last observed peak batch as the steady-state window.
-  If the peak is unique or Etude records only direct-inference totals, the
-  window is unavailable. Managed CLI runs default to 128 deals, while local
-  CLI runs keep 32.
+- Managed CLI runs default to 128 deals. Local CLI runs default to 32.
 - Used eight slots for the smaller-vector arm so the slot ceiling bound
   below Etude's initial grant of 11 four-leg deals per worker.
 - Used gzip levels 6 and 1 to compare a moderate reduction and the fastest
@@ -37,3 +34,5 @@
   mean + p50/p90 replaces peak-to-peak `steady_state`), 2a (keep separate
   arenas; managed builds no local specs), 3a (keep optional `max_batch`,
   document default 32). Review at ship.
+- Used the upper observed batch size when a percentile falls between calls,
+  matching the concept review's p50 of 40 for the 64-row merge arm.

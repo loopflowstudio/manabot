@@ -327,20 +327,27 @@ were enabled throughout.
 
 The CUDA arms ran in bf16 on one NVIDIA L4 with driver 595.112.07, Torch
 2.15.0+cu132, and an AMD EPYC 7542 host. The 13.6-CPU container quota yielded
-12 Etude game processes and one shared agent process. One-minute host load
-shows the whole Linux host at the start and end of each arm. Steady rows
-average all calls from the first through the last peak batch, inclusive.
+12 Etude game processes and one shared agent process. In the 64-slot arms
+each worker played 10–11 deals (40–44 legs). The vector could seat all of
+those legs at once, so these arms measured a fill and drain. Only the
+eight-slot arm exercised backfill. One-minute host load shows the whole
+Linux host at the start and end of each arm.
 
-| Arm (slots / max batch / replay threads) | Wall (s) | Games/hr | Forward | Queue wait | Mean rows | Steady rows | Peak rows | Host load |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Reference (64 / 32 / 2) | 65.33 | 28,215 | 68.0% | 4.2% | 25.26 | 42.22 | 44 | 6.81 → 7.86 |
-| 64 / 64 / 2 | 63.72 | 28,926 | 70.5% | 4.2% | 31.42 | 51.54 | 64 | 7.71 → 8.66 |
-| 64 / 128 / 2 | 63.38 | 29,082 | 72.9% | 4.3% | 48.80 | 120.14 | 128 | 8.37 → 8.66 |
-| 8 / 128 / 2 | 63.95 | 28,822 | 71.9% | 3.2% | 35.30 | One peak | 88 | 8.66 → 13.33 |
-| 64 / 128 / 1 | 66.98 | 27,520 | 71.3% | 4.2% | 48.99 | 120.55 | 128 | 12.74 → 11.83 |
-| 64 / 128 / 2 repeat | 65.12 | 28,305 | 71.7% | 4.3% | 48.99 | 119.57 | 128 | 11.99 → 13.38 |
-| Reference repeat | 65.03 | 28,344 | 69.8% | 4.2% | 25.44 | 42.12 | 44 | 12.79 → 11.03 |
-| 64 / 64 / 2 repeat | 64.00 | 28,800 | 70.4% | 4.5% | 31.34 | 51.83 | 64 | 8.68 → 8.55 |
+Mean rows weights each forward call equally. Row-weighted mean gives a call
+with `r` rows weight `r`, so it describes the batch size experienced by a
+policy row. The p50 and p90 use the upper observed size when the percentile
+falls between calls.
+
+| Arm (slots / max batch / replay threads) | Wall (s) | Games/hr | Forward | Queue wait | Mean rows | Row-weighted mean | p50 / p90 rows | Peak rows | Host load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Reference (64 / 32 / 2) | 65.33 | 28,215 | 68.0% | 4.2% | 25.26 | 33.72 | 28 / 44 | 44 | 6.81 → 7.86 |
+| 64 / 64 / 2 | 63.72 | 28,926 | 70.5% | 4.2% | 31.42 | 44.34 | 40 / 56 | 64 | 7.71 → 8.66 |
+| 64 / 128 / 2 | 63.38 | 29,082 | 72.9% | 4.3% | 48.80 | 103.53 | 17 / 128 | 128 | 8.37 → 8.66 |
+| 8 / 128 / 2 | 63.95 | 28,822 | 71.9% | 3.2% | 35.30 | 45.75 | 40 / 56 | 88 | 8.66 → 13.33 |
+| 64 / 128 / 1 | 66.98 | 27,520 | 71.3% | 4.2% | 48.99 | 103.12 | 19 / 128 | 128 | 12.74 → 11.83 |
+| 64 / 128 / 2 repeat | 65.12 | 28,305 | 71.7% | 4.3% | 48.99 | 102.90 | 20 / 127 | 128 | 11.99 → 13.38 |
+| Reference repeat | 65.03 | 28,344 | 69.8% | 4.2% | 25.44 | 33.83 | 28 / 44 | 44 | 12.79 → 11.03 |
+| 64 / 64 / 2 repeat | 64.00 | 28,800 | 70.4% | 4.5% | 31.34 | 44.53 | 40 / 57 | 64 | 8.68 → 8.55 |
 
 The reference reached 44 rows when a worker sent all 44 live slots in one
 prepared request. Etude applies the cap when merging requests. Widening it
@@ -393,9 +400,10 @@ Use both JSONL trace files per deal and gzip level 9 for card evidence.
 The managed MPS reference ran the same 128 deals in float32 with 64 slots, a
 32-row merge limit, two replay threads per worker, and 15 game processes.
 It completed 512 games in 300.56 seconds (6,133 games/hour). Forwards occupied
-78.1% of wall and queue wait 1.1%. The whole-run mean was 23.42 rows and the
-steady-state mean 33.71, with a peak of 36. All 25,133 checkpoint decisions
-passed replay. The one-minute load moved from 11.17 to 16.04 on the 16-core
+78.1% of wall and queue wait 1.1%. The mean was 23.42 rows per forward and
+28.99 rows when weighted by batch size. The p50 was 27, the p90 was 36, and
+the peak was 36. All 25,133 checkpoint decisions passed replay. The
+one-minute load moved from 11.17 to 16.04 on the 16-core
 host. Other builds and evaluation work ran during the arm, and reported GPU
 utilization was 93% after it exited. Treat the run as exploratory. The quiet
 MPS and MLX comparison is pending.

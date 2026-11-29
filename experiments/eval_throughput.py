@@ -13,6 +13,7 @@ from contextlib import aclosing
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
 import json
+from math import ceil
 import os
 from pathlib import Path
 import platform
@@ -127,33 +128,45 @@ def checkpoint_ref(path: Path, experiment: str) -> CheckpointRef:
     )
 
 
-def trophy_deals(
-    ref: CheckpointRef, count: int, precision: EvalPrecision, *, managed: bool = False
-) -> tuple[Code, dict[str, PairingSpec], list[Match]]:
+def verified_corpus_sha256(count: int) -> str:
     source = corpus_input()
     path = corpus_path()
     if file_sha256(path) != source.sha256:
         raise ValueError(f"trophy corpus differs from the data manifest at {path}")
-    pools = playable("held_out")
-    if len(pools) < 2 * count:
+    if len(playable("held_out")) < 2 * count:
         raise ValueError(f"the trophy split has fewer than {2 * count} playable pools")
+    return source.sha256
+
+
+def trophy_matches(
+    ref: CheckpointRef, deals: Sequence[Deal]
+) -> tuple[Code, list[Match]]:
     candidate = checkpoint_player(ref)
     heuristic = Code(
         name="heuristic",
         source=heuristic_source_paths(),
         config={**HEURISTIC, "version": HEURISTIC_VERSION},
     )
-    specs: dict[str, PairingSpec] = {}
-    matches: list[Match] = []
-    for i in range(count):
-        deal = held_out_deal(i, precision)
-        match = Match(
-            players=(candidate, heuristic),
-            # Existing local comparisons use the same match key across precisions.
-            config=deal.model_dump(exclude=None if managed else {"precision"}),
+    return heuristic, [
+        Match(players=(candidate, heuristic), config=deal.model_dump())
+        for deal in deals
+    ]
+
+
+def trophy_deals(
+    ref: CheckpointRef, count: int, precision: EvalPrecision
+) -> tuple[Code, dict[str, PairingSpec], list[Match]]:
+    """Build local match specs while keeping match keys stable across precisions."""
+    digest = verified_corpus_sha256(count)
+    pools = playable("held_out")
+    deals = [held_out_deal(i) for i in range(count)]
+    heuristic, matches = trophy_matches(ref, deals)
+    specs = {
+        match.key: held_out_pairing(
+            deal.model_copy(update={"precision": precision}), pools, digest, arena=ARENA
         )
-        matches.append(match)
-        specs[match.key] = held_out_pairing(deal, pools, source.sha256, arena=ARENA)
+        for match, deal in zip(matches, deals, strict=True)
+    }
     return heuristic, specs, matches
 
 
@@ -190,8 +203,8 @@ async def play_sweep(
         play_pairings(
             matches,
             tla_trophies.pairing_spec,
-            slots=int(os.environ[SLOTS_ENV]),
-            replay_workers=int(os.environ[REPLAY_WORKERS_ENV]),
+            slots=int(os.environ.get(SLOTS_ENV, str(VECTOR_SLOTS))),
+            replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, str(REPLAY_WORKERS))),
         )
     ) as stream:
         async for outcome in stream:
@@ -212,48 +225,54 @@ def run_managed(
     if device == "cpu":
         agents = agents.model_copy(update={"devices": ("cpu",)})
     callback = tla_trophies.play_many
+    overrides: dict[str, str] = {}
     if slots != VECTOR_SLOTS or replay_workers != REPLAY_WORKERS:
         # Etude imports the callback by name in each spawned game process.
         from experiments.eval_throughput import play_sweep
 
-        os.environ[SLOTS_ENV] = str(slots)
-        os.environ[REPLAY_WORKERS_ENV] = str(replay_workers)
+        overrides = {SLOTS_ENV: str(slots), REPLAY_WORKERS_ENV: str(replay_workers)}
         callback = play_sweep
     environment = Environment(
         name="tla-trophies",
         files=tla_trophies.ENVIRONMENT_FILES,
-        config={"pools": corpus_input().sha256, "precision": precision},
+        config={"pools": verified_corpus_sha256(len(matches)), "precision": precision},
     )
+    previous = {key: os.environ.get(key) for key in overrides}
     started = time.perf_counter()
-    with evaluating(
-        environment, experiment=ARENA, matches=matches, directory=out / "etude"
-    ) as active:
-        result = active.play_many(callback, agents=agents)
-        artifacts = active.files.root / "artifacts" / "agents"
+    try:
+        os.environ.update(overrides)
+        with evaluating(
+            environment, experiment=ARENA, matches=matches, directory=out / "etude"
+        ) as active:
+            result = active.play_many(callback, agents=agents)
+            artifacts = active.files.root / "artifacts" / "agents"
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
     if result.played != len(matches):
         raise RuntimeError(f"Etude played {result.played} of {len(matches)} deals")
     return artifacts, time.perf_counter() - started
 
 
 def batching_summary(rows: Sequence[int]) -> dict[str, object]:
-    """Use the first and last peak batches as bounds for the steady-state window."""
-    peak = max(rows, default=0)
-    steady = None
-    if peak:
-        first = rows.index(peak)
-        last = len(rows) - 1 - rows[::-1].index(peak)
-        if first < last:
-            window = rows[first : last + 1]
-            steady = {
-                "forward_calls": len(window),
-                "mean_rows_per_forward": sum(window) / len(window),
-            }
+    """Summarize batch sizes by forward call and by policy row."""
+    sizes = sorted(rows)
+    calls = len(sizes)
+    total = sum(sizes)
+    # Report the upper observed batch size when a percentile falls between calls.
     return {
-        "forward_calls": len(rows),
-        "forward_rows": sum(rows),
-        "mean_rows_per_forward": sum(rows) / len(rows) if rows else None,
-        "max_rows_per_forward": peak,
-        "steady_state": steady,
+        "forward_calls": calls,
+        "forward_rows": total,
+        "mean_rows_per_forward": total / calls if calls else None,
+        "max_rows_per_forward": sizes[-1] if calls else 0,
+        "row_weighted_mean_rows": sum(size * size for size in sizes) / total
+        if total
+        else None,
+        "p50_rows": sizes[ceil(0.5 * (calls - 1))] if calls else None,
+        "p90_rows": sizes[ceil(0.9 * (calls - 1))] if calls else None,
     }
 
 
@@ -281,7 +300,9 @@ def managed_metrics(
             "forward_rows": rows,
             "mean_rows_per_forward": rows / calls if calls else None,
             "max_rows_per_forward": None,
-            "steady_state": None,
+            "row_weighted_mean_rows": None,
+            "p50_rows": None,
+            "p90_rows": None,
             "background_forward_seconds": sum(r.local_forward_seconds for r in reports),
         }
     batches = TypeAdapter(list[Batch]).validate_json(path.read_bytes())
@@ -295,7 +316,7 @@ def managed_metrics(
             b.receive_seconds + b.encode_seconds + b.send_seconds for b in batches
         ),
     }
-    stages["other_arena"] = seconds - sum(stages.values())
+    stages["outside_agent_loop"] = seconds - sum(stages.values())
     return (
         result
         | batching_summary([b.rows for b in batches if b.forward_calls])
@@ -414,12 +435,12 @@ def main() -> None:
     parameters = sum(int(value.size) for value in checkpoint.parameters.values())
     del checkpoint
 
-    heuristic, specs, matches = trophy_deals(
-        ref, deals, precision, managed=args.runner == "managed"
-    )
-    load_before = os.getloadavg()
     metrics: dict[str, object]
     if args.runner == "managed":
+        _, matches = trophy_matches(
+            ref, [held_out_deal(i, precision) for i in range(deals)]
+        )
+        load_before = os.getloadavg()
         artifacts, seconds = run_managed(
             matches,
             out,
@@ -433,6 +454,8 @@ def main() -> None:
         metrics["etude_artifacts"] = str(artifacts.relative_to(out))
         metrics["max_batch"] = agents_for(precision, max_batch=args.max_batch).max_batch
     else:
+        heuristic, specs, matches = trophy_deals(ref, deals, precision)
+        load_before = os.getloadavg()
         seconds, calls = run_local(
             heuristic,
             specs,

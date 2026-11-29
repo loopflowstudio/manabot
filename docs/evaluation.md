@@ -426,8 +426,8 @@ residency, retries and performance records. A scalar job declares
 `play_scalar` to run the native game and Command replay in a worker thread
 while the Etude event loop handles checkpoint forwards.
 
-TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])` and pairs
-it with a streaming `max_batch` row ceiling on `EvalJob`:
+TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])` and an
+agent set with the default 32-row merge limit on `EvalJob`:
 
 ```python
 from contextlib import aclosing
@@ -447,7 +447,7 @@ async def play_many(matches: MatchStream[Deal]):
 
 job = EvalJob(
     play_many=play_many,
-    agents=agents_for("bf16", max_batch=128),
+    agents=agents_for("bf16"),
     checkpoints=checkpoints,
     tournament=tournament,
 )
@@ -514,21 +514,24 @@ replay threads per vector worker (default 2).
 
 The CLI writes and prints `summary.json` with game counts, games per hour,
 precision, replay verification, and host load averages at the start and end.
-It reports mean rows per forward for the whole run and for the window from
-the first to last batch at the observed peak size, when at least two reach it.
+It reports mean rows per forward. When per-call batch sizes are available,
+`row_weighted_mean_rows` gives the mean batch size experienced by a policy
+row, and `p50_rows` and `p90_rows` describe the distribution across calls.
 Managed accelerator runs read Etude's `artifacts/agents/batches.json` and
 per-worker `game-{pid}.json` for GPU `forward_seconds`, `queue_wait_seconds`,
 their shares of wall time, and `largest_stage`. Queue wait is the time the
-agent process spent selecting for requests before recorded forwards. Managed
+agent process spent selecting for requests before recorded forwards.
+`outside_agent_loop` is the wall time left after subtracting the timed
+agent stages. It includes startup, result sealing, and the run's tail. Managed
 CPU workers record aggregate forward counts and times. Managed
 runs use the `tla-trophies` arena while single-process arms use
 `eval-throughput`, so compare float32 action parity within the same runner. In
 vector runs, `background_replay_seconds` sums replay durations
-across workers, which can overlap each other and gameplay, and the wall-clock
-`other_arena` stage includes any wait for replay. Each live decision round
-divides its elapsed time among the active slots. A game's budget and recorded
-execution time use its share. The Etude run deadline covers admission, replay
-and result delivery too.
+across workers, which can overlap each other and gameplay. For the
+single-process vector runner, the wall-clock `other_arena` stage includes
+any wait for replay. Each live decision round divides its elapsed time among
+the active slots. A game's budget and recorded execution time use its share.
+The Etude run deadline covers admission, replay and result delivery too.
 
 On the L4, the reference settings of 64 slots, a 32-row merge limit, and two
 replay threads delivered about 28,000 games/hour across 128 held-out deals.
@@ -557,13 +560,12 @@ Set `MANABOT_EVAL_DEVICE` to `cuda`, `mlx`, `mps`, or `cpu` to require a
 specific runtime target. The default loader computes in float32. MLX keeps
 fixed weights in the declared dtype and transfers policy logits to the host.
 Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support,
-or `AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision, max_batch=...)`.
-Omitting `max_batch` returns the shared scalar constants (`AGENTS`,
-`AGENTS_TF32`, `AGENTS_BF16`) at Etude's 32-match ceiling so `play_scalar`
-thread concurrency stays bounded. Vector `play_many` jobs pass a positive
-`max_batch` so Etude's shared agent process merges concurrent workers' forward
-batches onto one accelerator call without changing scalar jobs. Each loader
-returns a deterministic forward
+or `AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision)`.
+The shared defaults (`AGENTS`, `AGENTS_TF32`, `AGENTS_BF16`) keep
+`play_scalar` thread concurrency bounded at 32 matches. For vector
+`play_many`, Etude merges workers' requests up to 32 rows per forward by
+default. Use the optional `max_batch=` override to sweep the vector merge
+limit. Each loader returns a deterministic forward
 `list[Prepared] -> list[masked logits]`, preserving length and order. Host
 preparation and admission happen once in the game process. The loader
 merges admitted rows, rebasing their object, frame, fact and effect routes;

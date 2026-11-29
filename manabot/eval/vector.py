@@ -86,11 +86,18 @@ from managym.recording import GameEnd, RecordedVectorEnv
 class MatchSource(Protocol):
     """Match feed with Etude's `MatchStream` grant semantics."""
 
+    @property
+    def target_matches(self) -> int | None:
+        """Suggested number of matches to hold at once, if supplied."""
+        ...
+
     async def take(self, limit: int, /) -> Sequence[tuple[Match, Sequence[object]]]: ...
 
 
 class LocalMatches:
     """In-memory `MatchSource` over a fixed sequence of `(match, agents)` pairs."""
+
+    target_matches: int | None = None
 
     def __init__(self, items: Sequence[tuple[Match, Sequence[object]]]) -> None:
         self._matches = iter(items)
@@ -561,7 +568,7 @@ async def play_pairings(
     loop = asyncio.get_running_loop()
     replays: dict[asyncio.Future[Result], tuple[Match, int]] = {}
     replay_games = 0
-    target_matches: int | None = getattr(matches, "target_matches", None)
+    target_matches = matches.target_matches
     current_space: ObservationSpace | None = None
     grants_paused = False
     legs_per_match_hint = 4
