@@ -22,6 +22,13 @@ has the runnable examples and the array mask. The review order is in
 3. Unified named-deck diagnostics and fixed caps, count bounds, basic-land exemptions, section attribution, and Python bindings in 5f4edb562d.
 4. Simplified native copy limits and kept named-deck counts sparse. All formats now use one Python input conversion for diagnostics.
 5. Added reprints and both set factories, removed `FixedList`, improved sequence errors, enforced `include_basics=False`, and bounded all offers by open slots in b7d4c307d.
+6. **Next: close the seams the concept review at 46c4ea18a found** (`scratch/concept-review.page.html`). All in this work:
+   - `Limited::deck_issues` (`managym/src/format/limited.rs`) skips `self.check_pool` when `pool=` is given, so `Limited.of_sets(["tla"]).issues(40 Forest, pool=CardPool({"Giant Growth": 1}))` returns `[]` while `legal`/`available`/`build` raise `ValueError: Giant Growth: not legal in this format`. Call `check_pool` there. In `tests/training/test_format_legality.py`, assert `scoped.issues(..., pool=bad_pool)` raises, and test `format_card` for an off-set deck card against an in-set pool.
+   - The minimum-size wording differs on one object: `DeckRules::issues` (`managym/src/format/mod.rs`, about line 292) maps only `Pool` to "Limited". Map `SetLimited` there too, so pool-less `Limited(cards)` reports "Limited requires at least 40 main-deck cards".
+   - `managym.set_cards("tla")` raises PyO3's `Can't extract str to Vec`. Route it through `deck_bindings::string_sequence` like `of_sets`, and widen `managym/__init__.pyi` to `sets: Sequence[str]`.
+   - Add an offline test in `managym/cards/tests/cards/scryfall.rs`: each `reprints.tsv` row names a unique, sorted `catalog()` key, and its reprint sets are lowercase, non-empty, and exclude the card's authored set.
+   - Document in `docs/deck-building.md` and `managym/format.pyi` that pool-based GPU masks use `fmt.basics`, never `fmt.unlimited`, and that unscoped `Limited()` requires `pools=` (review Q1a below).
+   This pass should show that all four Limited methods agree on one pool contract. After it, the release check can advance.
 
 ## Checks
 
@@ -44,6 +51,11 @@ records share one validator per format. Both formats add basics by default,
 and Constructed can forbid them. `fmt.basics` describes the world's basics.
 The sideboard cap can be zero or None, with the setup resource limit
 applying in both cases.
+
+## Choices for ship-review (headless, reversible)
+
+- **Review Q1 — unscoped `Limited().cards` / `.unlimited`:** kept as built (1a). Both return all 1,127 world-eligible cards, with a doc note added. Alternative 1b would return `None` for pool-only `Limited()`. That alternative was not taken because it makes the array typing optional. Changing the return type later would break callers on 0.2.x, so ship-review must confirm.
+- **Review Q2 — set-code case:** kept strictly lowercase (2a). Normalizing case can be added later without a break. `set_cards(["TLA"])` returns `[]` silently, while `of_sets` raises on an unknown set.
 
 ## Deferred findings
 

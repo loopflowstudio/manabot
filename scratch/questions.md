@@ -17,3 +17,5 @@ Implementation choices for review:
 - The compression pass treats the order of returned issues as observable. Named-deck copy violations stay in card-definition order.
 - Limited keeps unsigned input counts. Copy offers always fit in signed int32 because the build cap bounds them.
 - Named-deck size checks count every submitted copy. A card-name error can appear alongside a size violation for the same deck.
+- Concept review Q1 (shipping makes it irreversible on 0.2.x): should unscoped `Limited().cards`/`.unlimited` stay world-eligible arrays (1a, as built plus a doc note) or become `None` (1b)? 1a was taken. Ship-review must confirm.
+- Concept review Q2: set codes stay lowercase (2a). Should `set_cards(["TLA"])` raise for an unknown set, like `of_sets` does, instead of returning `[]`?
