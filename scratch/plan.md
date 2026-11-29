@@ -20,7 +20,12 @@ inference forward blocks"). The capture measurements remain in
 trial. The concept review kept the unconditional MLX bf16 recommendation.
 The measured TLA models were w160 and wider.
 
+Concept review at `6432bb9cf2` (2026-11-28): no concept mismatches remain;
+all three earlier findings resolved in `9a0ff4262`; origin/main has not moved
+in this area and the public API matches `tests/public_api.json`.
+
 ## Deferred findings
 
 - Cloned trophy jobs (`tla_trophies_colab.py`, `tla_trophies_floor.py`) build bare `trophies.Deal(...)` with no check tying loader precision to `Deal.precision`. Separate Task: bind declared agents and deal precision together; frozen experiments keep their definitions.
+- `tla_trophies.benchmark_name("float32", "")` yields `tla-trophies-held-out-32-` instead of rejecting an empty heuristic version (runtime `require_heuristic_version` still rejects it). One-line guard if the file is touched again.
 - Evaluate training stability before changing the unconfigured MLX training width rule.
