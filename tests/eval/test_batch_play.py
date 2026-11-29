@@ -4,6 +4,7 @@ from collections import Counter
 from dataclasses import replace
 import json
 from pathlib import Path
+from unittest.mock import Mock
 from weakref import ReferenceType, ref
 
 from etude.checkpoints import CheckpointRef
@@ -191,7 +192,7 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
     outcomes: dict[str, Result | Exception] = {}
     pairing = spec()
     cache = PolicyCache(load_stub)
-    play_batch(
+    report = play_batch(
         [(full, pairing), (reduced, replace(pairing, precision="bf16"))],
         lambda match, result: outcomes.update({match.key: result}),
         policies=cache,
@@ -199,6 +200,7 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
     )
     assert cache.loads == 2
     assert calls[:2] == [("float32", 4), ("bf16", 4)]
+    assert len(report.forward_rows) == len(calls) - int(fail_bf16)
     assert_replay(tmp_path, full, outcomes[full.key])
     if fail_bf16:
         assert isinstance(outcomes[reduced.key], ForwardError)
@@ -207,7 +209,9 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
         assert_replay(tmp_path, reduced, outcomes[reduced.key])
 
 
-def test_fifth_policy_releases_the_least_recently_used_forward(tmp_path: Path) -> None:
+def test_fifth_policy_releases_the_least_recently_used_idle_forward(
+    tmp_path: Path,
+) -> None:
     space = ObservationSpace(ObservationConfig())
     checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
     loaded: dict[str, ReferenceType[ModelForward]] = {}
@@ -224,12 +228,139 @@ def test_fifth_policy_releases_the_least_recently_used_forward(tmp_path: Path) -
         evicted.extend(key for key, reference in loaded.items() if reference() is None)
 
     cache = PolicyCache(load_stub, on_evict=on_evict)
+    inputs = cache.read(checkpoints[1])
     for checkpoint in checkpoints[:4]:
         cache.forward(checkpoint, "float32")
     cache.forward(checkpoints[0], "float32")
-    cache.forward(checkpoints[4], "float32")
+    active: set[tuple[str, EvalPrecision]] = {(inputs.sha256, "float32")}
+    cache.forward(checkpoints[4], "float32", active=active)
     assert cache.loads == 5
-    assert evicted == [checkpoints[1].key]
+    assert evicted == [checkpoints[2].key]
+    assert cache.read(checkpoints[1]) is inputs
+
+
+def test_five_policies_fit_through_four_resident_slots(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    space = ObservationSpace(ObservationConfig())
+    checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
+    loads: Counter[str] = Counter()
+    loaded: list[ReferenceType[ModelForward]] = []
+    peak = 0
+
+    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+        nonlocal peak
+
+        def forward(inputs: list[object]) -> list[object]:
+            return uniform(inputs)
+
+        loads[checkpoint.key] += 1
+        loaded.append(ref(forward))
+        peak = max(peak, sum(reference() is not None for reference in loaded))
+        return forward
+
+    pairing = spec()
+    opponent = heuristic()
+    matches = [
+        Match(players=(checkpoint_player(checkpoint), opponent), games=4)
+        for checkpoint in checkpoints
+    ]
+    cache = PolicyCache(load_stub, capacity=4)
+    bind = Mock(wraps=cache.forward)
+    monkeypatch.setattr(cache, "forward", bind)
+    outcomes: dict[str, Result | Exception] = {}
+    play_batch(
+        [(match, pairing) for match in matches],
+        lambda match, outcome: outcomes.update({match.key: outcome}),
+        policies=cache,
+        slots=20,
+        output_dir=tmp_path,
+    )
+    assert cache.loads == 5
+    assert bind.call_count == len(matches)
+    assert loads == {checkpoint.key: 1 for checkpoint in checkpoints}
+    assert peak == 4
+    assert sum(reference() is not None for reference in loaded) == 4
+    for match in matches:
+        assert_replay(tmp_path, match, outcomes[match.key])
+
+
+def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> None:
+    space = ObservationSpace(ObservationConfig())
+    first, second = [_fixture_checkpoint(tmp_path, seed, space) for seed in range(2)]
+    opponent = heuristic()
+    failed = Match(players=(checkpoint_player(first), opponent), games=4)
+    waiting = Match(players=(checkpoint_player(second), opponent), games=4)
+    failure = RuntimeError("device load failed")
+
+    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+        if checkpoint.key == first.key:
+            raise failure
+        return uniform
+
+    pairing = spec()
+    outcomes: dict[str, Result | Exception] = {}
+    play_batch(
+        [(failed, pairing), (waiting, pairing)],
+        lambda match, outcome: outcomes.update({match.key: outcome}),
+        policies=PolicyCache(load_stub, capacity=1),
+        slots=8,
+        output_dir=tmp_path,
+    )
+    assert outcomes[failed.key] is failure
+    assert_replay(tmp_path, waiting, outcomes[waiting.key])
+
+
+def test_host_admission_and_residency_errors_do_not_load_weights(
+    tmp_path: Path,
+) -> None:
+    first = _fixture_checkpoint(
+        tmp_path, 1, ObservationSpace(ObservationConfig(max_actions=32))
+    )
+    second = _fixture_checkpoint(
+        tmp_path, 2, ObservationSpace(ObservationConfig(max_actions=64))
+    )
+    match = Match(
+        players=(checkpoint_player(first), checkpoint_player(second)), games=4
+    )
+
+    def no_load(_ref: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+        pytest.fail("loader was called before host admission")
+
+    for capacity, message in (
+        (1, "match needs 2 policies but cache capacity is 1"),
+        (2, "players have different vector observation layouts"),
+    ):
+        outcomes: list[Result | Exception] = []
+        report = play_batch(
+            [(match, spec())],
+            lambda _, outcome: outcomes.append(outcome),
+            policies=PolicyCache(no_load, capacity=capacity),
+            output_dir=tmp_path,
+        )
+        [error] = outcomes
+        assert isinstance(error, ValueError)
+        assert message in str(error)
+        assert (report.load_seconds > 0) == (capacity == 2)
+
+
+def test_duplicate_matches_are_refused_before_emitting(tmp_path: Path) -> None:
+    checkpoint = _fixture_checkpoint(
+        tmp_path, 19, ObservationSpace(ObservationConfig())
+    )
+    match = Match(players=(checkpoint_player(checkpoint), heuristic()), games=4)
+    pairing = spec()
+
+    def emit(_match: Match, _outcome: Result | Exception) -> None:
+        pytest.fail("the duplicate batch must be refused as a whole")
+
+    with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
+        play_batch(
+            [(match, pairing)] * 2,
+            emit,
+            policies=PolicyCache(lambda _ref, _precision: uniform),
+            output_dir=tmp_path,
+        )
 
 
 @pytest.mark.parametrize(
@@ -253,7 +384,9 @@ def test_unverified_checkpoint_never_loads(
     cache = PolicyCache(no_load)
     if invalid is None:
         cache.read(checkpoint)
-        checkpoint.path.write_bytes(b"x" * checkpoint.path.stat().st_size)
+        replacement = checkpoint.path.with_suffix(".replacement")
+        replacement.write_bytes(b"x" * checkpoint.path.stat().st_size)
+        replacement.replace(checkpoint.path)
     else:
         # Bypass Etude validation to exercise the cache's own receipt checks.
         artifact = checkpoint.artifact.model_copy(update=invalid)

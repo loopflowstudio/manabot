@@ -186,17 +186,6 @@ def test_workers_are_positive_and_vector_only(
     assert not out.exists()
 
 
-def test_cuda_sizing_uses_smallest_free_capacity_reported(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def query(command: list[str], **kwargs: object) -> str:
-        assert command[:2] == ["nvidia-smi", "--query-gpu=memory.free"]
-        return "18000\n8000\n"
-
-    monkeypatch.setattr(eval_throughput.subprocess, "check_output", query)
-    assert eval_throughput.cuda_memory_bytes() == 8000 * 1024**2
-
-
 def test_vector_metrics_keep_parallel_stages_out_of_wall_time() -> None:
     first = BatchReport(
         matches=2,

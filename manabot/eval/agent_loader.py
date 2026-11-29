@@ -63,6 +63,13 @@ def device_available(device: EvalTarget) -> bool:
     return torch.backends.mps.is_available()
 
 
+def cuda_total_memory_bytes() -> int:
+    """Return the total capacity of the evaluation workers' CUDA device."""
+    import torch
+
+    return torch.cuda.get_device_properties(0).total_memory
+
+
 def select_device(device: EvalTarget | None = None) -> EvalTarget:
     """Use the requested device, the environment override, or the first available."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
@@ -248,9 +255,7 @@ def load_with_precision(
 def clear_backend_cache(device: EvalTarget) -> None:
     """Release unused allocator memory after a resident policy is evicted."""
     if device == "mlx":
-        import mlx.core as mx
-
-        mx.clear_cache()
+        resolve("mlx").clear_allocator_cache()
     elif device in ("cuda", "mps"):
         import torch
 

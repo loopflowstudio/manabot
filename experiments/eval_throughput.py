@@ -16,7 +16,6 @@ from math import ceil
 import os
 from pathlib import Path
 import platform
-import subprocess
 import time
 
 from etude.checkpoints import CheckpointRef
@@ -55,7 +54,12 @@ from manabot.eval.batch_play import BatchReport
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS, play_pairings
-from manabot.eval.workers import eval_workers, recommended_workers, usable_cpus
+from manabot.eval.workers import (
+    cuda_memory_bytes,
+    eval_workers,
+    recommended_workers,
+    usable_cpus,
+)
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import read_container
@@ -70,23 +74,6 @@ MANAGED_DEALS = 128
 RANDOM_SEED = 1
 SLOTS_ENV = "MANABOT_EVAL_THROUGHPUT_SLOTS"
 REPLAY_WORKERS_ENV = "MANABOT_EVAL_THROUGHPUT_REPLAY_WORKERS"
-
-
-def cuda_memory_bytes() -> int:
-    """Estimate free CUDA memory without initializing the parent's allocator."""
-    try:
-        output = subprocess.check_output(
-            ["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-            timeout=5,
-        )
-        # Use the smallest free capacity if nvidia-smi reports several GPUs.
-        return min(int(line) for line in output.splitlines()) * 1024**2
-    except (OSError, subprocess.SubprocessError, ValueError):
-        import torch
-
-        return torch.cuda.get_device_properties(0).total_memory
 
 
 def random_checkpoint(

@@ -13,6 +13,8 @@ from multiprocessing.connection import Connection, wait
 import os
 from pathlib import Path
 import pickle
+import subprocess
+from time import monotonic
 
 from etude.eval.records import CheckpointPlayer, Match
 from etude.eval.result import Result
@@ -20,12 +22,20 @@ from etude.eval.result import Result
 from manabot.eval.agent_loader import (
     EvalTarget,
     clear_backend_cache,
+    cuda_total_memory_bytes,
     load_with_precision,
 )
-from manabot.eval.batch_play import BatchReport, Emit, PolicyCache, play_batch
+from manabot.eval.batch_play import (
+    BatchReport,
+    Emit,
+    PolicyCache,
+    play_batch,
+    require_distinct_matches,
+)
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
 from manabot.sim.child import ChildProcess
+from manabot.sim.registration import EvalPrecision
 
 type SpecFor = Callable[[Match], PairingSpec]
 type PlayBatches = Callable[[Sequence[Match], Emit, SpecFor], list[BatchReport]]
@@ -91,9 +101,30 @@ def usable_cpus() -> int:
     )
 
 
+def cuda_memory_bytes() -> int:
+    """Estimate capacity on the first visible CUDA device."""
+    device = os.environ.get("CUDA_VISIBLE_DEVICES", "").split(",", 1)[0].strip() or "0"
+    try:
+        output = subprocess.check_output(
+            [
+                "nvidia-smi",
+                "--query-gpu=memory.free",
+                "--format=csv,noheader,nounits",
+                "-i",
+                device,
+            ],
+            text=True,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+        )
+        return int(output.strip()) * 1024**2
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return cuda_total_memory_bytes()
+
+
 def shard_batch(batch: Batch, count: int) -> list[Batch]:
-    """Balance whole checkpoint groups when possible and split smaller sets."""
-    groups: dict[tuple[str, ...], Batch] = defaultdict(list)
+    """Balance deal counts while keeping checkpoint and precision groups adjacent."""
+    groups: dict[tuple[tuple[str, ...], EvalPrecision], Batch] = defaultdict(list)
     for match, spec in batch:
         keys = tuple(
             sorted(
@@ -104,18 +135,16 @@ def shard_batch(batch: Batch, count: int) -> list[Batch]:
                 }
             )
         )
-        groups[keys].append((match, spec))
+        groups[keys, spec.precision].append((match, spec))
 
-    shards: list[Batch] = [[] for _ in range(count)]
-    if len(groups) >= count:
-        for key in sorted(groups, key=lambda key: (-len(groups[key]), key)):
-            min(shards, key=len).extend(groups[key])
-    else:
-        index = 0
-        for key in sorted(groups):
-            for item in groups[key]:
-                shards[index].append(item)
-                index = (index + 1) % count
+    ordered = [item for key in sorted(groups) for item in groups[key]]
+    size, extra = divmod(len(ordered), count)
+    shards: list[Batch] = []
+    start = 0
+    for index in range(count):
+        end = start + size + (index < extra)
+        shards.append(ordered[start:end])
+        start = end
     return shards
 
 
@@ -188,7 +217,12 @@ def eval_workers(
 
     def close_children() -> None:
         for child in children.values():
-            child.close()
+            child.connection.close()
+        deadline = monotonic() + 2
+        for child in children.values():
+            child.join(timeout=max(0, deadline - monotonic()))
+            if child.is_alive():
+                child.close()
         children.clear()
 
     policies = policy_cache(device, cache) if count == 1 else None
@@ -196,6 +230,7 @@ def eval_workers(
     def play(
         matches: Sequence[Match], emit: Emit, spec_for: SpecFor
     ) -> list[BatchReport]:
+        require_distinct_matches(matches)
         batch: Batch = []
         for match in matches:
             try:
@@ -225,6 +260,7 @@ def eval_workers(
         def lost(index: int) -> None:
             child = children.pop(index)
             active.pop(child.connection, None)
+            child.connection.close()
             # The socket can close just before waitpid observes the exit.
             child.join(timeout=1)
             child.close()
@@ -235,7 +271,8 @@ def eval_workers(
                 emit(match, error)
 
         try:
-            for index, shard in enumerate(shard_batch(batch, min(count, len(batch)))):
+            shards = shard_batch(batch, min(count, len(batch)))
+            for index in range(len(shards)):
                 child = children.get(index)
                 if child is None or not child.is_alive():
                     if child is not None:
@@ -245,6 +282,8 @@ def eval_workers(
                         (device, slots, replay_workers, output_dir, cache),
                     )
                     children[index] = child
+            for index, shard in enumerate(shards):
+                child = children[index]
                 unfinished[index] = {match.key: match for match, _ in shard}
                 try:
                     child.connection.send(shard)

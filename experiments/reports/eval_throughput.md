@@ -63,7 +63,9 @@ afterward. The play rate divides 512 games by the slowest worker's batch
 duration after subtracting its policy loads. RSS is the minimum and maximum
 of the worker high-water marks in decimal GB. The one-worker arm measures
 the CLI process and the multi-worker arms measure the children. Each row is
-one fresh run.
+one fresh run. This panel used round-robin deal assignment within a checkpoint
+group. The current runner assigns contiguous shards with the same deal counts
+for these recipes and includes cold host reads in policy load time.
 
 | Checkpoint | Arm | Workers | Wall (s) | Games/hr end to end | Games/hr play | Policy decisions | Peak RSS per worker (GB) | One-minute load start → end |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

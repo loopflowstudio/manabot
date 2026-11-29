@@ -562,6 +562,7 @@ async def play_pairings(
     observe_prepared: ObservePrepared | None = None,
     replay_workers: int = REPLAY_WORKERS,
     read: CheckpointReader | None = None,
+    on_admitted: Callable[[Match], None] | None = None,
 ) -> AsyncGenerator[tuple[Match, Result | Exception], None]:
     """Step paired-deal legs across one `RecordedVectorEnv` and yield settled matches.
 
@@ -576,6 +577,7 @@ async def play_pairings(
     `observe_prepared` runs synchronously before forward dispatch. Its
     `ObservationSelection` is valid only during the callback. Supply `read` to
     share verified checkpoint inputs across arenas.
+    `on_admitted` binds local forwards after host checks, before seating the legs.
     """
     if slots < 1:
         raise ValueError("slots must be at least 1")
@@ -648,6 +650,8 @@ async def play_pairings(
                         output_dir=output_dir,
                         read=read_inputs,
                     )
+                    if on_admitted is not None:
+                        on_admitted(match)
                 except Exception as exc:
                     ready_errors.append((match, exc))
                     continue

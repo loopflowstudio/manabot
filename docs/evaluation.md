@@ -533,9 +533,9 @@ the worker count from the resolved target:
 | `cpu` | `min(cpus, deals)` |
 
 `usable_cpus()` uses process CPU affinity or `os.cpu_count()` and applies any
-lower cgroup v2 `cpu.max` quota. On CUDA, `nvidia-smi` reports free VRAM
-without creating a CUDA context in the parent. The estimate uses the smallest
-free value when several GPUs are reported. If the query fails, it uses
+lower cgroup v2 `cpu.max` quota. On CUDA, `cuda_memory_bytes()` queries free
+VRAM via `nvidia-smi` on the first GPU in `CUDA_VISIBLE_DEVICES`, or GPU 0
+when unset. If the query fails, it uses
 `torch.cuda.get_device_properties(0).total_memory`.
 
 The CLI writes and prints `summary.json` alongside the `arena/` diagnostics.
@@ -548,7 +548,8 @@ Vector runs also record `workers`, `play_games_per_hour` (games divided by the
 slowest worker's `play_seconds`, which excludes process startup and policy-load
 skew), per-worker `process_peak_rss_bytes` (process-lifetime high-water RSS in
 bytes, normalized across macOS and Linux), and `policy_load_seconds` (the
-slowest worker's policy load time). Single-worker vector runs (`--workers 1`)
+slowest worker's time verifying cold checkpoint inputs and loading weights).
+Single-worker vector runs (`--workers 1`)
 and scalar runs report `stage_seconds` and `largest_stage` (for `--workers 1`,
 `other_arena` includes any wait for replay). Multi-worker vector runs
 (`--workers` > 1) report `worker_forward_seconds` (the sum of overlapping
@@ -593,7 +594,12 @@ Use `eval_workers` to evaluate one or more batches across independent
 from pathlib import Path
 
 from manabot.eval.agent_loader import select_device
-from manabot.eval.workers import eval_workers, recommended_workers, usable_cpus
+from manabot.eval.workers import (
+    cuda_memory_bytes,
+    eval_workers,
+    recommended_workers,
+    usable_cpus,
+)
 
 device = select_device()
 workers = recommended_workers(
@@ -602,6 +608,7 @@ workers = recommended_workers(
     deals=len(matches),
     legs=4 * len(matches),
     slots=64,
+    accelerator_bytes=cuda_memory_bytes() if device == "cuda" else None,
 )
 
 outcomes = []
@@ -623,12 +630,11 @@ with eval_workers(
 `play(matches, emit, spec_for)` resolves `spec_for(match)` once per match in
 the parent process (so workers never parse deck corpora), emits any failing
 spec directly via `emit(match, exc)`, and ships pickled `(Match, PairingSpec)`
-shards to the workers. When there are at least `workers` distinct checkpoint
-sets in the batch, whole groups go to the least-loaded worker (largest first)
-to keep resident caches warm; with fewer groups (such as a single checkpoint
-against the heuristic), each group splits evenly across workers. Each deal
-writes its retained files under `<output_dir>/arena/<match.key>/`, so workers
-safely share one `output_dir`.
+shards to the workers. Deals are grouped by checkpoint set and precision,
+then sliced into contiguous shards whose deal counts differ by at most one.
+Each deal writes its retained files under `<output_dir>/arena/<match.key>/`,
+so workers safely share one `output_dir`. Duplicate match keys raise
+`ValueError` before any deal from the batch is submitted.
 
 Calling `play(...)` again inside the same `with` block reuses the live workers.
 A checkpoint still in that worker's cache skips hashing and loading.
@@ -636,11 +642,13 @@ When `workers == 1`, `eval_workers` executes `play_batch` directly in the
 parent process with one `PolicyCache` and spawns no child, so callers do not
 branch on worker count. If a child exits mid-batch, its unfinished matches are
 emitted as errors naming the exit code while the other workers finish, and dead
-children are respawned before the next `play(...)` call. Exiting the `with`
-block closes every child. The pool starts workers as it assigns them deals.
+children are respawned before the next `play(...)` call. The pool starts all
+needed workers before sending any shard. Exiting the `with` block closes
+their connections and gives them time to exit before forcing shutdown.
 `reports` contains one `BatchReport` per worker that reports completion, with
-`matches`, `seconds`, `play_seconds` (excluding policy loads), `load_seconds`,
-`forward_seconds`, per-call `forward_rows`, and `process_peak_rss_bytes`.
+`matches`, `seconds`, `play_seconds` (excluding `load_seconds`),
+`load_seconds` (cold host reads and weight loads), `forward_seconds`,
+`forward_rows` for successful calls, and `process_peak_rss_bytes`.
 
 For direct single-process use (without spawning children), call `play_batch`
 with a `PolicyCache`:
@@ -670,15 +678,16 @@ report = play_batch(
 callback to release backend allocator caches (such as `mx.clear_cache()` or
 `torch.cuda.empty_cache()`, which `eval_workers` wires up for its workers).
 `PolicyCache` verifies checkpoint bytes (`artifact.sha256` and `size_bytes`)
-before any weights load, caches verified host inputs (`policies.read`) so warm
-batches skip disk hashing, and retains at most `capacity` forwards keyed by
-`(sha256, precision)` under LRU eviction. A reference without a digest or with
-a digest mismatch is emitted as that match's error without reaching the device.
-Set `capacity` to cover the checkpoint and precision combinations used
-together. An active seat reloads its forward if it was evicted.
-`play_batch` feeds `play_pairings` lazily, admitting and loading checkpoints
-only for matches entering the active window (`target_matches = len(batch)` so
-small shards open no idle slots). Both checkpoint-versus-heuristic and
+before any weights load. It caches up to `max(capacity, 2 * slots)` verified
+host inputs so warm batches skip disk hashing. It retains at most `capacity`
+forwards keyed by `(sha256, precision)`. When the cache is full, it evicts the
+least recently used policy with no unsettled deals.
+`play_batch` admits deals whose policies fit alongside those already active
+and prefers policies already resident. It binds each seat's forward once
+after the host checks pass. A deal with an unverifiable checkpoint or more
+distinct policies than the cache can hold emits a match-local error. Duplicate
+match keys raise `ValueError` before play. Small shards open only as many
+slots as their legs need. Both checkpoint-versus-heuristic and
 checkpoint-versus-checkpoint matches share one vector, and rounds group active
 rows by `(checkpoint_key, precision)` so mixed-precision batches route each
 seat to its own forward.

@@ -6,6 +6,8 @@ from multiprocessing.connection import Connection
 import os
 from pathlib import Path
 import signal
+import subprocess
+from typing import Never
 
 from etude.eval.records import Match, checkpoint_player
 from etude.eval.result import Result
@@ -17,6 +19,7 @@ from manabot.eval.agent_loader import EvalTarget
 from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.sim.child import ChildProcess
+from manabot.sim.registration import EvalPrecision
 from manabot.sim.replay import read_trace
 from tests.eval.test_batch_play import assert_replay, heuristic, spec
 from tests.eval.test_vector_eval import _fixture_checkpoint, cpu_eval as cpu_eval
@@ -84,46 +87,95 @@ def test_cpu_quota_caps_affinity(
     assert workers.usable_cpus() == 1
 
 
-def test_shards_keep_ladder_checkpoint_sets_together(tmp_path: Path) -> None:
+@pytest.mark.parametrize("visible", [None, "3,1", "GPU-first,GPU-second"])
+def test_cuda_sizing_queries_first_visible_device(
+    monkeypatch: pytest.MonkeyPatch, visible: str | None
+) -> None:
+    if visible is None:
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+    else:
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", visible)
+
+    def query(command: list[str], **kwargs: object) -> str:
+        assert command[:2] == ["nvidia-smi", "--query-gpu=memory.free"]
+        assert command[-2:] == ["-i", "0" if visible is None else visible.split(",")[0]]
+        return "8000\n"
+
+    monkeypatch.setattr(workers.subprocess, "check_output", query)
+    assert workers.cuda_memory_bytes() == 8000 * 1024**2
+
+
+def test_cuda_sizing_falls_back_to_total_capacity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def unavailable(command: list[str], **kwargs: object) -> str:
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(workers.subprocess, "check_output", unavailable)
+    monkeypatch.setattr(workers, "cuda_total_memory_bytes", lambda: 24 * 1024**3)
+    assert workers.cuda_memory_bytes() == 24 * 1024**3
+
+
+@pytest.mark.parametrize(
+    ("counts", "count", "expected"),
+    [
+        ((4, 4), 4, [1, 1, 1, 1]),
+        ((120, 8), 2, [1, 2]),
+        ((4, 3), 3, [1, 1, 2]),
+    ],
+)
+def test_shards_balance_contiguous_checkpoint_groups(
+    tmp_path: Path, counts: tuple[int, int], count: int, expected: list[int]
+) -> None:
     space = ObservationSpace(ObservationConfig())
-    players = [
-        checkpoint_player(_fixture_checkpoint(tmp_path, seed, space))
-        for seed in range(4)
-    ]
-    groups = [(0, 1, 4), (0, 2, 3), (0, 3, 2), (1, 2, 1)]
+    players = sorted(
+        [
+            checkpoint_player(_fixture_checkpoint(tmp_path, seed, space))
+            for seed in range(2)
+        ],
+        key=lambda player: player.checkpoint.key,
+    )
+    opponent = heuristic()
     pairing = spec()
+    groups = [
+        [
+            (
+                Match(players=(player, opponent), config={"deal": deal}, games=4),
+                pairing,
+            )
+            for deal in range(size)
+        ]
+        for player, size in zip(players, counts, strict=True)
+    ]
+    batch = groups[1] + groups[0]
+    shards = workers.shard_batch(batch, count)
+    sizes = [len(shard) for shard in shards]
+    assert max(sizes) - min(sizes) <= 1
+    assert [item for shard in shards for item in shard] == groups[0] + groups[1]
+    assert workers.shard_batch(batch, count) == shards
+    assert (
+        sorted(len({match.players[0].key for match, _ in shard}) for shard in shards)
+        == expected
+    )
+
+
+def test_shards_group_by_pairing_precision(paired_deals: list[Match]) -> None:
+    pairing = spec()
+    precisions: tuple[EvalPrecision, ...] = ("float32", "bf16")
     batch = [
         (
-            Match(players=(players[a], players[b]), config={"deal": deal}, games=4),
-            pairing,
+            match.model_copy(
+                update={"config": match.config | {"precision": precision}}
+            ),
+            replace(pairing, precision=precision),
         )
-        for a, b, size in groups
-        for deal in range(size)
+        for match in paired_deals
+        for precision in precisions
     ]
-    # Reversing the seat order changes the match key and preserves the group.
-    match, pairing = batch[0]
-    reverse = match.model_copy(update={"players": tuple(reversed(match.players))})
-    batch.append((reverse, pairing))
-    shards = workers.shard_batch(batch, 3)
-    assert sorted(len(shard) for shard in shards) == [3, 3, 5]
-    assert sorted(match.key for shard in shards for match, _ in shard) == sorted(
-        match.key for match, _ in batch
-    )
-    for a, b, size in groups:
-        players_in_group = {players[a].key, players[b].key}
-        counts = [
-            sum(
-                {player.key for player in match.players} == players_in_group
-                for match, _ in shard
-            )
-            for shard in shards
-        ]
-        assert sum(count > 0 for count in counts) == 1
-        assert sum(counts) == size + ((a, b) == (0, 1))
-    single_group = batch[:4]
-    assert workers.shard_batch(single_group, 2) == [
-        single_group[::2],
-        single_group[1::2],
+    shards = workers.shard_batch(batch, 2)
+    assert [[spec.precision for _, spec in shard] for shard in shards] == [
+        ["bf16"] * 3,
+        ["float32"] * 3,
     ]
 
 
@@ -208,6 +260,14 @@ def test_dead_child_reports_unfinished_shard_and_is_replaced(
         return child
 
     monkeypatch.setattr(workers, "ChildProcess", open_child)
+    send = Connection.send
+
+    def send_after_boot(connection: Connection, message: object) -> None:
+        if isinstance(message, list):
+            assert len(opened) >= 2
+        send(connection, message)
+
+    monkeypatch.setattr(Connection, "send", send_after_boot)
     pairing = spec()
     outcomes: dict[str, Result | Exception] = {}
 
@@ -221,9 +281,9 @@ def test_dead_child_reports_unfinished_shard_and_is_replaced(
     with workers.eval_workers(2, device="cpu", slots=4, output_dir=tmp_path) as play:
         reports = play(paired_deals, emit, spec_for)
         assert len(reports) == 1
-        assert_replay(tmp_path, paired_deals[1], outcomes[paired_deals[1].key])
+        assert_replay(tmp_path, paired_deals[2], outcomes[paired_deals[2].key])
         assert outcomes[paired_deals[0].key] == Result()
-        error = outcomes[paired_deals[2].key]
+        error = outcomes[paired_deals[1].key]
         assert isinstance(error, RuntimeError)
         assert f"exited with code {-signal.SIGKILL}" in str(error)
         assert opened[0].connection.closed
@@ -238,6 +298,23 @@ def test_dead_child_reports_unfinished_shard_and_is_replaced(
         for match in paired_deals:
             assert_replay(tmp_path, match, outcomes[match.key])
     assert all(child.connection.closed and not child.is_alive() for child in opened)
+    assert [child.exitcode for child in opened] == [-signal.SIGKILL, 0, 0]
+
+
+@pytest.mark.parametrize("count", [1, 2])
+def test_pool_rejects_duplicate_keys_before_resolving_specs(
+    tmp_path: Path, paired_deals: list[Match], count: int
+) -> None:
+    match = paired_deals[0]
+
+    def unexpected(*args: object) -> Never:
+        pytest.fail(
+            "duplicate keys must fail before resolving specs or emitting outcomes"
+        )
+
+    with workers.eval_workers(count, device="cpu", output_dir=tmp_path) as play:
+        with pytest.raises(ValueError, match=f"duplicate match key: {match.key}"):
+            play([match, match], unexpected, unexpected)
 
 
 def test_spec_failure_is_emitted_by_parent_without_starting_a_child(
