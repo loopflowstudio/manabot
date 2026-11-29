@@ -230,6 +230,7 @@ impl DeckRules<'_> {
         .enumerate()
         {
             for (name, &count) in cards {
+                sizes[i] = sizes[i].saturating_add(count);
                 if count == 0 {
                     issues.push(DeckIssue::positive_count(name, section));
                 }
@@ -243,7 +244,6 @@ impl DeckRules<'_> {
                         continue;
                     }
                 };
-                sizes[i] = sizes[i].saturating_add(count);
                 let id = definition.card_def_id.0 as usize;
                 if count > 0 && matches!(self, Self::Fixed(list) if list.limits[id] == Some(0)) {
                     issues.push(self.copy_issue(id, 0, Some(section)));

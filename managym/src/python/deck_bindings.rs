@@ -392,7 +392,7 @@ fn numpy_bools(py: Python<'_>, values: &[bool], shape: &[usize]) -> PyResult<PyO
 }
 
 /// Integer counts of shape `[n, cards]` (or one `[cards]` row unless
-/// `matrix`). Counts must fit the signed int32 output of `numpy_offers`.
+/// `matrix`). Native counts are unsigned 32-bit integers.
 fn count_rows(value: &Bound<'_, PyAny>, what: &str, matrix: bool) -> PyResult<CountRows> {
     let py = value.py();
     let np = py.import_bound("numpy")?;
@@ -421,12 +421,11 @@ fn count_rows(value: &Bound<'_, PyAny>, what: &str, matrix: bool) -> PyResult<Co
     for r in 0..rows {
         let row = flat[r * cards..(r + 1) * cards]
             .iter()
-            .map(|&n| (0..=i64::from(i32::MAX)).contains(&n).then_some(n as u32))
-            .collect::<Option<Vec<_>>>()
-            .ok_or_else(|| {
+            .map(|&n| u32::try_from(n))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|_| {
                 value_error(format!(
-                    "{what} row {r}: counts must be in 0..={}",
-                    i32::MAX
+                    "{what} row {r}: counts must be non-negative and fit 32 bits"
                 ))
             })?;
         out.push(row);
@@ -462,7 +461,12 @@ fn numpy_offers<'py>(
     let mut can_stop = Vec::with_capacity(n);
     for (r, next) in rows.enumerate() {
         let next = next.map_err(|e| value_error(format!("row {r}: {e}")))?;
-        copies.extend(next.copies.into_iter().map(|c| c as i32));
+        for count in next.copies {
+            copies.push(
+                i32::try_from(count)
+                    .map_err(|_| value_error(format!("row {r}: offered copies must fit int32")))?,
+            );
+        }
         can_stop.push(next.can_stop);
     }
     Ok(PyTuple::new_bound(
@@ -524,9 +528,8 @@ impl Limited {
         Self
     }
 
-    #[pyo3(name = "build", signature = (pool, max_cards=DEFAULT_BUILD_CAP as i64))]
-    fn py_build(&self, pool: &CardPool, max_cards: i64) -> PyResult<LimitedBuild> {
-        let max_cards = usize::try_from(max_cards).unwrap_or(0);
+    #[pyo3(name = "build", signature = (pool, max_cards=DEFAULT_BUILD_CAP))]
+    fn py_build(&self, pool: &CardPool, max_cards: usize) -> PyResult<LimitedBuild> {
         self.build(pool.clone(), max_cards).map_err(value_error)
     }
 
@@ -537,15 +540,14 @@ impl Limited {
 
     /// Copies that can still be added (int32 `[n, cards]`) and whether each
     /// deck can stop (bool `[n]`); an unreachable deck raises naming its row.
-    #[pyo3(name = "available", signature = (pools, decks, max_cards=DEFAULT_BUILD_CAP as i64))]
+    #[pyo3(name = "available", signature = (pools, decks, max_cards=DEFAULT_BUILD_CAP))]
     fn py_available<'py>(
         &self,
         py: Python<'py>,
         pools: &Bound<'py, PyAny>,
         decks: &Bound<'py, PyAny>,
-        max_cards: i64,
+        max_cards: usize,
     ) -> PyResult<Bound<'py, PyTuple>> {
-        let max_cards = usize::try_from(max_cards).unwrap_or(0);
         check_cap(max_cards, LIMITED_MIN_CARDS).map_err(value_error)?;
         let (pools, decks) = paired_rows(pools, decks)?;
         numpy_offers(

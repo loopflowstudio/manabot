@@ -16,3 +16,5 @@ Implementation choices for review:
 - With automatic basics disabled, an explicitly listed basic stays unlimited (CR 100.2a); `include_basics` controls only automatic inclusion. Chosen in realign pass 1 over the earlier max_copies behavior.
 - Limited's dict diagnostics now go through the Deck path (codes and wording unchanged, section becomes "main", rules fixtures no longer double-report).
 - The compression pass treats the order of returned issues as observable. Named-deck copy violations stay in card-definition order.
+- Publication review kept Limited's unsigned input counts and cap arguments. Only a copy offer that exceeds signed int32 raises at the NumPy output boundary.
+- Named-deck size checks count every submitted copy. A card-name error can appear alongside a size violation for the same deck.

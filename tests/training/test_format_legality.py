@@ -171,7 +171,7 @@ def test_limited_offers_unclipped_pool_remainder() -> None:
     assert not can_stop[0]
 
 
-@pytest.mark.parametrize("cap", [-1, 0, 39, 1001])
+@pytest.mark.parametrize("cap", [0, 39, 1001])
 def test_limited_rejects_invalid_caps_before_building(cap: int) -> None:
     limited = Limited()
     empty = _rows()
@@ -191,8 +191,22 @@ def test_limited_offers_fit_signed_int32() -> None:
     assert copies.dtype == np.int32
     assert copies[0, elves] == 2**31 - 1
     pools[0, elves] = 2**31
-    with pytest.raises(ValueError, match=r"pools row 0: counts.*2147483647"):
+    assert not limited.legal(pools, decks)[0]
+    with pytest.raises(ValueError, match=r"row 0: offered copies must fit int32"):
         limited.available(pools, decks)
+    decks[0, elves] = 1
+    copies, _ = limited.available(pools, decks)
+    assert copies[0, elves] == 2**31 - 1
+    assert not limited.legal(pools, pools)[0]
+
+
+def test_limited_preserves_unsigned_build_caps() -> None:
+    limited = Limited()
+    empty = _rows()
+    with pytest.raises(OverflowError):
+        limited.available(empty, empty, -1)
+    with pytest.raises(OverflowError):
+        limited.build(managym.CardPool({}), -1)
 
 
 @pytest.mark.parametrize(
@@ -200,7 +214,7 @@ def test_limited_offers_fit_signed_int32() -> None:
     [
         (
             {"Crossroads of Destiny": 40},
-            [("unsupported", "Crossroads of Destiny"), ("format", None)],
+            [("unsupported", "Crossroads of Destiny")],
         ),
         ({"Forest": 39}, [("format", None)]),
         ({"Forest": 40}, []),
@@ -288,6 +302,12 @@ def test_full_deck_diagnostics_cover_both_sections() -> None:
     no_sideboard = Constructed([], max_sideboard=0)
     issues = no_sideboard.issues(managym.Deck({"Forest": 60}, {"Island": 1}))
     assert [(i.code, i.section) for i in issues] == [("format", "sideboard")]
+    issues = no_sideboard.issues(managym.Deck({"Forest": 60}, {"Not a Card": 941}))
+    assert [(i.code, i.section) for i in issues] == [
+        ("unknown", "sideboard"),
+        ("format", "sideboard"),
+        ("format", None),
+    ]
 
     limited = Limited()
     pool = managym.CardPool({"Llanowar Elves": 6})

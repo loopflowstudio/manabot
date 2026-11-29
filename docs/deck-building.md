@@ -113,12 +113,13 @@ print(limited.legal(pools, decks), limited.min_cards)
 | `limited.legal(pools, decks)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
 
 `pools` and `decks` are integer arrays of shape `[n, cards]` with counts in
-`0..=2_147_483_647`. A single `[cards]` row is not broadcast. For a non-basic,
+`0..=4_294_967_295`. A single `[cards]` row is not broadcast. For a non-basic,
 `Limited.available` returns its unclipped pool remainder (`pool - deck`).
 For a basic, it returns the slots left under the cap. A deck at the cap has no
 copies available. The legal-pick mask is `available > 0`, so a builder masks its
 logits with that and reads `can_stop` for its stop action. `legal` matches
 `limited.issues(...) == []` and `can_stop` matches `legal`, row by row.
+A row whose offers exceed the signed int32 range raises `ValueError`.
 
 `available` takes decks a build could have reached: each non-basic within its
 pool count, only pool cards and basics, and no more than `max_cards` cards.
@@ -231,7 +232,7 @@ set_limited = SetLimited([*tla, "Lightning Strike"])
 ### Clipped offers, errors and GPU masking
 
 `available` and `legal` take integer main-deck arrays with counts in
-`0..=2_147_483_647`. The build cap defaults to `max(fmt.min_cards, 60)`.
+`0..=4_294_967_295`. The build cap defaults to `max(fmt.min_cards, 60)`.
 It must be in `fmt.min_cards..=1000`, including for an empty batch.
 
 For a reachable deck, `available` clips each offer to the remaining slots.
