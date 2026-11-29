@@ -32,7 +32,6 @@ from torch import nn
 from torch.profiler import ProfilerActivity, profile, record_function
 
 from experiments.eval_throughput import (
-    DEALS,
     checkpoint_ref,
     count_vector_games,
     local_pairings,
@@ -60,6 +59,7 @@ from manabot.policy.spans import ObservationSelection
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-precision-profile"
+DEALS = 32
 VARIANTS = ("float32", "tf32", "bf16", "bf16-linear-once")
 GRID_ROWS = (1, 4, 16, 64)
 FORWARD = "policy.forward"

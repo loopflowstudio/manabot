@@ -253,7 +253,7 @@ collector = open_collector(
     numerics=CollectionSession(device="cpu", seed=0),
 )
 try:
-    batch = collect(collector, agent, 16)
+    batch = collect(collector, agent, 16).as_trajectories()
 finally:
     close_collector(collector)
 
@@ -309,12 +309,21 @@ installed wheel names the same boundary as this table:
 | `manabot.backends.torch.collection` | `CollectionSession` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.policy.prepare` | `Prepared`, `reference_distribution` |
-| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `RecordedObservations` |
+| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `TrajectorySpan`, plus 0.3.0-deprecated `RecordedObservations` |
 | `manabot.training.rollout.actions` | `PackedActions`, `ActionRows` |
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
 (for example `managym.Env`, `managym.Deck`, `managym.catalog_tokens()`).
+
+`RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
+and the native `observation_selection`, including retained decision memory.
+Observations always follow `actions.ravel()`.
+Send these batches between processes with pickle and join them with
+`RolloutBatch.concatenate`. The 0.2.7 rectangular layout, `batch.recorded`
+and `PackedActions.native` are deprecated for removal in 0.3.0. Use
+`batch.observations(indexes)` when a consumer needs editable NumPy arrays.
+[Training loops and transport](../docs/training-loop.md#play)
 
 **Stability promise.** Within a `0.Y.x` patch line, published symbols, callable
 signatures, dataclass/Pydantic fields, attributes, and `managym` enum values
@@ -983,8 +992,8 @@ with those packages blocked.
   health. `loops/self_play.py` is the self-play loop and its resumable state;
   `learning.py` holds learning settings; `report.py` holds the report panels
   experiments share.
-- `training/rollout/`: on-policy collection, stream producers, matchups and
-  complete-game accounting.
+- `training/rollout/`: on-policy collection from a recorded native vector,
+  matchups and complete-game accounting.
 - `training/updates/`: an update learns from one collected batch. The damped
   policy update (`damped_policy.py`, the default), the PPO control (`ppo.py`)
   and their host-side pieces: numerical health and selection diagnostics.
@@ -1033,13 +1042,17 @@ execution remain outside it.
 
 ### Managed evaluation inference
 
-Etude owns process allocation, model residency and batching. The loader in
-`manabot.eval.agents.AGENTS` returns deterministic masked logits from Prepared
-rows. Torch-free game agents prepare observations and sample from each
+Etude owns process allocation, model residency and batching for `--runner managed`.
+The loader in `manabot.eval.agents.AGENTS` returns deterministic masked logits from
+Prepared rows. Torch-free game agents prepare observations and sample from each
 decision seed. Native play and replay run in the Etude game process. TLA
 trophies use `play_many` to step and refill concurrent games, batching policy
-rows within each round. See [evaluation](../docs/evaluation.md#etude-agents)
-for the async callback contracts and compute identities.
+rows within each round. See [Etude agents](../docs/evaluation.md#etude-agents)
+for callback contracts and compute identities.
+
+For local evaluation, each Manabot worker steps its own vector and retains
+recently used policies across batches. See
+[in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
 
 ### Native decision text
 

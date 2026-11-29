@@ -19,8 +19,11 @@ from manabot.env.observation import (
 from manabot.infra.config import MatchConfig, ObservationConfig
 from manabot.policy.spans import observation_spans
 from manabot.training.rollout.matchups import elemental_roster
-from manabot.training.rollout.producers import ShardedVectorEnv
-from manabot.training.rollout.snapshot_vector import SlotInstall, replay_snapshot
+from manabot.training.rollout.snapshot_vector import (
+    RecordedSnapshotVector,
+    SlotInstall,
+    replay_snapshot,
+)
 from manabot.training.rollout.snapshots import root_id
 import managym
 from managym.decision import Command
@@ -268,9 +271,9 @@ def test_sparse_reads_beside_quarantined_slot_and_direct_replacement() -> None:
 
 
 @pytest.mark.parametrize("packed", [False, True], ids=["dense", "csr"])
-@pytest.mark.parametrize("sharded", [False, True], ids=["native", "sharded"])
+@pytest.mark.parametrize("threads", [1, 2])
 def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
-    packed: bool, sharded: bool
+    packed: bool, threads: int
 ) -> None:
     config = ObservationConfig(
         max_decision_records=1,
@@ -279,10 +282,8 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         max_decision_members=256,
     )
     space = ObservationSpace(config)
-    vector = (
-        ShardedVectorEnv(2, seed=42, workers=2, decision_memory_include_own=True)
-        if sharded
-        else managym.VectorEnv(2, seed=42, decision_memory_include_own=True)
+    vector = RecordedVectorEnv(
+        num_envs=2, seed=42, threads=threads, decision_memory_include_own=True
     )
     try:
         buffers = step_buffers(2) if packed else allocate_vector_buffers(space, 2)
@@ -300,11 +301,7 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         before = {name: value.copy() for name, value in buffers.items()}
         original = vector.observation_rows() if packed else None
         generations = vector.current_game_generations()
-        inputs = (
-            [vector.game_inputs(i).model_dump() for i in (0, 1)]
-            if isinstance(vector, ShardedVectorEnv)
-            else []
-        )
+        inputs = [vector.game_inputs(i).model_dump() for i in (0, 1)]
         with pytest.raises(managym.ObservationCapacity, match="decision_records"):
             vector.load_slots_into_buffers(
                 [
@@ -318,8 +315,7 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         assert vector.next_fresh_seeds() == [44, 45]
         for name, value in before.items():
             np.testing.assert_array_equal(buffers[name], value, err_msg=name)
-        if isinstance(vector, ShardedVectorEnv):
-            assert [vector.game_inputs(i).model_dump() for i in (0, 1)] == inputs
+        assert [vector.game_inputs(i).model_dump() for i in (0, 1)] == inputs
         loaded = vector.load_slots_into_buffers(
             [
                 managym.SlotLoad.fresh(1, list(reversed(setup()))),
@@ -329,31 +325,30 @@ def test_last_snapshot_capacity_error_leaves_the_batch_untouched(
         assert [(entry.slot, entry.seed) for entry in loaded] == [(1, 45), (0, 44)]
         assert vector.current_player_configs()[1][0].name == "b"
     finally:
-        if isinstance(vector, ShardedVectorEnv):
-            vector.close()
+        vector.close()
 
 
-def test_detached_masked_capture_from_sharded_recording_vector() -> None:
+def test_detached_masked_capture_from_threaded_recording_vector() -> None:
     space = ObservationSpace()
-    producers = ShardedVectorEnv(4, 42, workers=2)
+    vector = RecordedVectorEnv(num_envs=4, seed=42, threads=2)
     try:
-        producers.set_buffers(allocate_vector_buffers(space, 4), layout=space.layout)
-        producers.reset_all_into_buffers(setup())
-        assert producers.next_fresh_seeds() == [46, 47, 48, 49]
+        vector.set_buffers(allocate_vector_buffers(space, 4), layout=space.layout)
+        vector.reset_all_into_buffers(setup())
+        assert vector.next_fresh_seeds() == [46, 47, 48, 49]
         mask = [False, False, True, False]
-        snapshots = producers.snapshot_slots(mask)
-        metadata = producers.slot_metadata(mask)
+        snapshots = vector.snapshot_slots(mask)
+        metadata = vector.slot_metadata(mask)
         assert [s is not None for s in snapshots] == mask
         assert [m is not None for m in metadata] == mask
         root, meta = snapshots[2], metadata[2]
         assert root is not None and meta is not None and root.seed == 44
         assert meta.acting_player == root.metadata().acting_player
-        reads = producers.write_observations_for_players(
+        reads = vector.write_observations_for_players(
             [None, None, 1, None], space.allocate(4), layout=space.layout
         )
         assert [(r.slot, r.seed, r.player) for r in reads] == [(2, 44, 1)]
     finally:
-        producers.close()
+        vector.close()
     assert root.restore().state_digest() == root.state_digest
 
 
@@ -368,10 +363,10 @@ def test_four_workers_share_cold_root_history_and_recapture_shuffled_branches() 
         )
     )
     with closing(
-        ShardedVectorEnv(
-            4,
-            42,
-            workers=4,
+        RecordedSnapshotVector(
+            num_envs=4,
+            seed=42,
+            threads=4,
             decision_memory=True,
             decision_memory_include_own=True,
         )
@@ -590,14 +585,21 @@ def test_branch_record_reproduces_commands_interventions_and_failed_suffix(
     )
 
 
-def test_sharded_producers_support_arbitrary_worker_counts() -> None:
-    space = ObservationSpace()
-    with pytest.raises(ValueError, match="at least 2 workers"):
-        ShardedVectorEnv(8, 42, workers=1)
-    with pytest.raises(ValueError, match="at least one stream each"):
-        ShardedVectorEnv(6, 42, workers=7)
+def test_empty_vector_keeps_serial_construction_and_reset() -> None:
+    vector = managym.VectorEnv(0)
+    assert vector.reset_all(setup()) == []
+    assert vector.current_game_seeds() == []
+    with pytest.raises(ValueError, match="threads must be between 1 and num_envs"):
+        managym.VectorEnv(0, threads=2)
 
-    with closing(ShardedVectorEnv(8, 42, workers=6)) as vector:
+
+def test_vector_supports_uneven_thread_ranges() -> None:
+    space = ObservationSpace()
+    for threads in (-1, 0, 7):
+        with pytest.raises(ValueError, match="threads must be between 1 and num_envs"):
+            managym.VectorEnv(6, threads=threads)
+
+    with closing(RecordedSnapshotVector(num_envs=8, seed=42, threads=6)) as vector:
         buffers = allocate_vector_buffers(space, 8)
         vector.set_buffers(buffers, layout=space.layout)
         vector.reset_all_into_buffers(setup())
@@ -634,7 +636,7 @@ def test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows() -> No
         )
     )
     setup_game = setup()
-    typed = managym.VectorEnv(3, seed=42, decision_memory_include_own=True)
+    typed = managym.VectorEnv(3, seed=42, threads=2, decision_memory_include_own=True)
     reference = managym.VectorEnv(3, seed=42, decision_memory_include_own=True)
     outcomes = step_buffers(3)
     typed.set_observation_layout(outcomes, space.layout)
@@ -665,6 +667,89 @@ def test_isolated_csr_capacity_failure_preserves_sibling_and_masked_rows() -> No
         vector.load_slots_into_buffers([managym.SlotLoad.fresh(0)])
     assert typed.current_game_seeds() == reference.current_game_seeds()
     assert typed.state_digests() == reference.state_digests()
+
+
+@pytest.mark.parametrize("threads", [2, 4])
+def test_threaded_packed_vector_preserves_slot_order_and_payload(threads: int) -> None:
+    streams = 7
+    space = ObservationSpace()
+    game = setup()
+    vectors = [
+        managym.VectorEnv(streams, seed=42, threads=count) for count in (1, threads)
+    ]
+    states = [step_buffers(streams), step_buffers(streams)]
+    for vector, state in zip(vectors, states, strict=True):
+        vector.set_observation_layout(state, space.layout)
+        vector.reset_all_into_buffers(game)
+
+    def compare(active: list[bool]) -> None:
+        rows = [vector.observation_rows() for vector in vectors]
+        selected = [slot for slot, on in enumerate(active) if on]
+        packed = rows[1][selected[0]][0]
+        assert packed.batch_size == len(selected)
+        assert all(
+            rows[1][slot] == (packed, index) for index, slot in enumerate(selected)
+        )
+        serial = rows[0][selected[0]][0]
+        assert packed.tables() == serial.tables()
+        for field, values in states[0].items():
+            np.testing.assert_array_equal(states[1][field], values)
+        assert vectors[0].current_game_seeds() == vectors[1].current_game_seeds()
+        assert vectors[0].next_fresh_seeds() == vectors[1].next_fresh_seeds()
+        assert vectors[0].state_digests() == vectors[1].state_digests()
+
+    compare([True] * streams)
+    for mask in ([True] * streams, [False, False, True, True, False, False, False]):
+        before = vectors[1].observation_rows()
+        for vector in vectors:
+            vector.step_into_buffers([0] * streams, mask)
+        compare(mask)
+        rows = vectors[1].observation_rows()
+        assert all(rows[slot] == before[slot] for slot, on in enumerate(mask) if not on)
+
+    for vector in vectors:
+        before = vector.observation_rows()
+        _, encode_seconds = vector.buffered_call_timings()
+        vector.step_into_buffers([-1] * streams, [False] * streams)
+        assert vector.observation_rows() == before
+        assert vector.buffered_call_timings()[1] == encode_seconds
+        reads, empty = vector.observations_for_players([None] * streams)
+        assert reads == [] and empty.batch_size == 0
+
+    players = [None, None, 0, None, None, None, 1]
+    reads, serial = vectors[0].observations_for_players(players)
+    parallel_reads, packed = vectors[1].observations_for_players(players)
+    assert [(read.slot, read.player, read.seed) for read in parallel_reads] == [
+        (read.slot, read.player, read.seed) for read in reads
+    ]
+    assert packed.tables() == serial.tables()
+
+    for vector in vectors:
+        results = vector.load_slots_into_buffers(
+            [managym.SlotLoad.fresh(5), managym.SlotLoad.fresh(1)]
+        )
+        assert [result.slot for result in results] == [5, 1]
+    compare([False, True, False, False, False, True, False])
+
+    (serial, *serial_outcomes), (parallel, *parallel_outcomes) = [
+        vector.step_observation_batch([0] * streams, space.layout) for vector in vectors
+    ]
+    assert parallel.tables() == serial.tables()
+    assert parallel_outcomes == serial_outcomes
+
+
+def test_threaded_outcome_buffers_reject_overlapping_slots() -> None:
+    space = ObservationSpace()
+    vector = managym.VectorEnv(2, threads=2)
+    outcomes = step_buffers(2)
+    flags = np.zeros(3, dtype=np.uint8)
+    outcomes["terminated"] = flags[:2]
+    outcomes["truncated"] = flags[1:]
+    with pytest.raises(ValueError, match="overlap"):
+        vector.set_observation_layout(outcomes, space.layout)
+    vector.set_observation_layout(step_buffers(2), space.layout)
+    vector.reset_all_into_buffers(setup())
+    assert len(vector.observation_rows()) == 2
 
 
 def test_changed_outcome_shape_rejects_step_before_a_sibling_advances() -> None:

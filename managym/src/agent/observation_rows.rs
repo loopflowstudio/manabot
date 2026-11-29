@@ -245,6 +245,38 @@ impl PackedRows {
                 .collect(),
         }
     }
+    /// Join contiguous writer ranges in slot order by copying each packed
+    /// column as a bulk span. Offsets are relative to the owning range.
+    pub fn concatenate(mut first: Self, rest: Vec<Self>) -> Result<Self, ObservationEncodeError> {
+        let mut rest: Vec<_> = rest
+            .into_iter()
+            .map(|rows| rows.tables.into_values())
+            .collect();
+        for table in first.tables.values_mut() {
+            let tails: Vec<_> = rest
+                .iter_mut()
+                .map(|tables| tables.next().unwrap())
+                .collect();
+            table
+                .values
+                .reserve(tails.iter().map(|tail| tail.values.len()).sum());
+            table
+                .offsets
+                .reserve(tails.iter().map(|tail| tail.offsets.len() - 1).sum());
+            for tail in tails {
+                let base = *table.offsets.last().unwrap();
+                base.checked_add(*tail.offsets.last().unwrap())
+                    .ok_or_else(offset_overflow)?;
+                table
+                    .offsets
+                    .extend(tail.offsets.into_iter().skip(1).map(|offset| base + offset));
+                table.values.extend(tail.values);
+            }
+            table.committed_bytes = table.values.len();
+        }
+        Ok(first)
+    }
+
     /// Append a complete game in seat order, including offsets for empty seats.
     /// Roll back partial records before an isolated writer continues on a sibling.
     pub fn append(

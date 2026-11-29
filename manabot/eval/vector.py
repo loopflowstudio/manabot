@@ -2,7 +2,7 @@
 
 `play_pairings` steps up to `slots` paired-deal legs concurrently on the v11
 CSR `ObservationBatch` -> `Prepared` path. In each round, every active slot
-needing the same checkpoint is gathered into one pre-collated `Prepared` input
+needing the same checkpoint and precision is gathered into one `Prepared` input
 for one awaited forward. The native engine settles built-in opponents between
 checkpoint choices, while registered code seats choose from detached native
 observations. Finished or natively-failed legs free their slot for backfill via
@@ -77,7 +77,7 @@ from manabot.sim.native_game import (
     resolve_game_match,
 )
 from manabot.sim.performance import EvalPerformance
-from manabot.sim.registration import require_open_decklists
+from manabot.sim.registration import EvalPrecision, require_open_decklists
 from manabot.sim.supervision import failure_record, is_game_error, settle_record
 import managym
 from managym.recording import GameEnd, RecordedVectorEnv
@@ -133,6 +133,9 @@ class PendingLeg:
     choosers: dict[str, Sampler | GameChoice]
 
 
+type ForwardKey = tuple[str, EvalPrecision]
+
+
 @dataclass(eq=False)
 class ActiveMatch:
     match: Match
@@ -141,13 +144,18 @@ class ActiveMatch:
     plan: CellPlan
     space: ObservationSpace
     inputs: dict[str, CheckpointInputs]
+    precision: EvalPrecision
     started: float
     finished_games: int = 0
 
-    def forward_error(self, errors: dict[str, ForwardError]) -> ForwardError | None:
+    def forward_error(
+        self, errors: dict[ForwardKey, ForwardError]
+    ) -> ForwardError | None:
         for player in self.match.players:
-            if isinstance(player, CheckpointPlayer) and player.checkpoint.key in errors:
-                return errors[player.checkpoint.key]
+            if isinstance(player, CheckpointPlayer):
+                error = errors.get((player.checkpoint.key, self.precision))
+                if error is not None:
+                    return error
         return None
 
 
@@ -234,6 +242,7 @@ def admit_active_match(
         plan=plan,
         space=space,
         inputs=inputs,
+        precision=spec.precision,
         started=time.perf_counter(),
     )
     native_policies = {
@@ -382,7 +391,7 @@ def open_vector(
 class PlayedRound:
     players: dict[int, str]
     seconds_per_slot: float
-    errors: dict[str, ForwardError]
+    errors: dict[ForwardKey, ForwardError]
     code_errors: dict[int, BaseException]
 
 
@@ -402,7 +411,7 @@ async def step_round(
     active = [state is not None for state in states]
     actors = vector.current_agent_indices()
     turns: dict[int, DecisionIdentity] = {}
-    groups: dict[str, list[tuple[SlotState, Sampler]]] = defaultdict(list)
+    groups: dict[ForwardKey, list[tuple[SlotState, Sampler]]] = defaultdict(list)
     code: dict[int, GameChoice] = {}
     for state in states:
         if state is None:
@@ -417,12 +426,14 @@ async def step_round(
         turns[slot] = turn
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
-            groups[chooser.checkpoint_key].append((state, chooser))
+            groups[chooser.checkpoint_key, state.leg.active_match.precision].append(
+                (state, chooser)
+            )
         else:
             code[slot] = chooser
 
     chosen: dict[int, tuple[int, float]] = {}
-    errors: dict[str, ForwardError] = {}
+    errors: dict[ForwardKey, ForwardError] = {}
     if groups:
         rows = vector.observation_rows()
         blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
@@ -447,13 +458,15 @@ async def step_round(
             return prepared
 
         async def sample_group(
-            members: list[tuple[SlotState, Sampler]], prepared: Prepared[np.ndarray]
+            key: ForwardKey,
+            members: list[tuple[SlotState, Sampler]],
+            prepared: Prepared[np.ndarray],
         ) -> None:
             _, sampler = members[0]
             try:
                 logits, elapsed = await sampler.logits(prepared)
             except ForwardError as error:
-                errors[error.checkpoint] = error
+                errors[key] = error
                 return
             for row, (state, seat) in enumerate(members):
                 action = seat.sample(
@@ -462,9 +475,9 @@ async def step_round(
                 chosen[state.slot] = (action, elapsed / len(members))
 
         # Prepare all checkpoints before dispatch so their forwards can run together.
-        batches = [(group, prepare_group(group)) for group in groups.values()]
+        batches = [(key, group, prepare_group(group)) for key, group in groups.items()]
         outputs = await asyncio.gather(
-            *(sample_group(group, batch) for group, batch in batches),
+            *(sample_group(key, group, batch) for key, group, batch in batches),
             return_exceptions=True,
         )
         for output in outputs:
@@ -541,10 +554,12 @@ async def play_pairings(
     output_dir: Path | None = None,
     observe_prepared: ObservePrepared | None = None,
     replay_workers: int = REPLAY_WORKERS,
+    read: CheckpointReader | None = None,
+    on_admitted: Callable[[Match], None] | None = None,
 ) -> AsyncGenerator[tuple[Match, Result | Exception], None]:
     """Step paired-deal legs across one `RecordedVectorEnv` and yield settled matches.
 
-    Every active slot needing the same checkpoint in a round is collated into
+    Every active slot needing the same checkpoint and precision is collated into
     one `Prepared` batch for one awaited forward. Finished or natively-failed
     slots backfill while fewer games await replay than the vector has slots.
     A managed worker sizes its vector to its initial match share and any legs
@@ -553,12 +568,14 @@ async def play_pairings(
     for the affected matches while other slots continue.
 
     `observe_prepared` runs synchronously before forward dispatch. Its
-    `ObservationSelection` is valid only during the callback.
+    `ObservationSelection` is valid only during the callback. Supply `read` to
+    share verified checkpoint inputs across arenas.
+    `on_admitted` binds local forwards after host checks, before seating the legs.
     """
     if slots < 1:
         raise ValueError("slots must be at least 1")
 
-    read = checkpoint_reader(2 * slots)
+    read_inputs = read if read is not None else checkpoint_reader(2 * slots)
     # A held deal owns its unseated legs until its last slot finishes or fails.
     held: dict[ActiveMatch, deque[PendingLeg]] = {}
     ready_errors: deque[tuple[Match, Exception]] = deque()
@@ -624,8 +641,10 @@ async def play_pairings(
                         agents,
                         spec,
                         output_dir=output_dir,
-                        read=read,
+                        read=read_inputs,
                     )
+                    if on_admitted is not None:
+                        on_admitted(match)
                 except Exception as exc:
                     ready_errors.append((match, exc))
                     continue

@@ -225,7 +225,7 @@ statistics; add `statistics_path` to collect those independently.
 
 | Option | Meaning |
 |---|---|
-| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each producer its own file. |
+| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each vector its own file. |
 | `record_fraction` | Share of games to record, `1.0` by default. A game is selected at reset from its seed and stream, never from engine or policy randomness, so the same run selects the same games. An unselected game costs no extra native read. |
 | `statistics_path` | Private native summaries for every game, independent of record selection. |
 | `journal_path` | [Durable journal](#keep-a-durable-journal) of the game in progress. When supplied before reset, it records digests and annotations at the default fraction, without requiring a games file. A journal enabled mid-game keeps diagnostic inputs for that root and starts full recording at the next root. Set `record_fraction=0` for diagnostic cursors without digest reads. |
@@ -237,10 +237,12 @@ statistics; add `statistics_path` to collect those independently.
 marks an absent one "not retained"; it never recomputes them.
 
 For native batches, `managym.recording.RecordedVectorEnv` owns its `VectorEnv`
-and takes the same options. Construct it with `num_envs` and `seed`, use
-`reset_all(players)` and `step(actions)` or the buffered methods, and pass
-`annotations=` with one entry (or `None`) per stream. Use `stream_offset` for
-global stream identities across producers. A game recorded from a batch opens
+and takes the same options. Construct it with `num_envs`, `seed` and
+optionally `threads`. Use `reset_all(players)` and `step(actions)` or the
+buffered methods, and pass `annotations=` with one entry (or `None`) per
+stream. One vector writes to the supplied `games_path` and uses one journal
+cursor at any thread count. Use `stream_offset` when several independent
+vectors need distinct stream identities. A game recorded from a batch opens
 exactly like a scalar one.
 
 To reopen buffered streams at saved game seeds or per-slot policies, call
@@ -612,11 +614,10 @@ and poisoned slots.
   Replacing an untouched fresh opening with a snapshot refunds that opening's
   seed. Other snapshot loads leave the seed sequence unchanged.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
-  map requests and results between local and global shard coordinates.
+  remap requests and results when callers organize several independent vectors.
 
 The loader checks distinct slot indices, setups, restore options and encoding
-capacity across all participating shards before writing any row or spending a
-seed. You can correct a rejected request and retry it. Results follow request
+capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
 order and carry the slot, generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed.
 

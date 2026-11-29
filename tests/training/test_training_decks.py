@@ -232,7 +232,7 @@ def test_sampled_decks_agree_across_producer_counts(
         ]
         assert one._self_play_decks == many._self_play_decks
         assert one.stats.exposure == many.stats.exposure
-        # A rejected replacement leaves every shard's decks in place.
+        # A rejected replacement leaves the vector's decks in place.
         before = many._env.current_player_configs()
         with pytest.raises(managym.AgentError, match="Ally"):
             many._env.set_training_decks(
