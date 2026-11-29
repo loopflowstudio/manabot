@@ -323,62 +323,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 4. **Python surface** — `61d84c7ca` exports the viewer-bound record, branch methods and typed errors, and records the additive public API.
 5. **Visibility and sampleable-root boundary** — `fb2cd513c` shares exposed-hand visibility, refuses retained hidden payments and evaluated discards, and preserves branch settings and typed snapshot errors.
 
-6. **Sync MTG-512 and close the library side** — next; from concept review 4
-   (`scratch/concept-review.html`, 2026-11-28, at `56546b5664` against
-   origin/main `1419b85da6`). See "Pass 6" below.
-
-## Pass 6 (next): review 4 findings
-
-One pass, in this order; each item is in scope.
-
-1. **Sync origin/main `1419b85da6` (MTG-512)** with `lf sync main`. Main
-   replaced `hidden_hand_partition`, `draw_manifests`, `fill_manifest_slots`,
-   `refill_hidden_exile_slots`, `shuffle_known_library` and
-   `prepare_selection_hidden_slots` with `HiddenSlots`, `sample_hidden_zones`,
-   `reserve_known_hand`, `replace_manifest_backings` and
-   `draw_constrained_hidden_slots` (uniform foretell deal). Conflicts in
-   `search.rs`, `selection_sampling.rs`, `knowledge.rs`, `possible_worlds.rs`,
-   `docs/engine.md`. Keep: (a) the `Player.deck`/`Player.sideboard` roster
-   swap and sampled-printing assignment inside `replace_manifest_backings`;
-   (b) `inspects_library` deleted (main's `determinize_zones` and
-   `possible_worlds.rs` still call it; use `inspects_opponent_zone` +
-   `pinned_objects`); (c) main's uniform-foretell wording beside the
-   hypothesis docs. Rerun the slot-only-order negative control after the sync.
-2. **One library-visibility owner on `Game`**, parallel to
-   `exposed_opponent_hand`, read by `visible_reference`
-   (`agent/continuation.rs`), `pinned_objects` and `DeckEvidence::read`
-   (drop its `ZoneType::Library => has_decision` shortcut). Covers
-   `OpponentSplitsRevealed.revealed`, `looks_at_library_top(opponent)` under
-   `shares_information`, `ChoosePile`, inspected library objects,
-   `inspects_opponent_zone(_, Library)` and `pending_public_entries`. Breaks
-   today: revealed split cards dealt into hand (`ViewerSafetyViolation`), a
-   visible controlled top card overwritten by `VisibleDeck::rewrite`.
-   Add the `CastDuringResolution { offer: LibraryTop { object } }` arm to
-   `rebind_decision_selection`.
-3. **Opponent mid-`SearchDistinctNames` with `!selected.is_empty()` refuses**
-   in `require_sampleable_prompt` unless `shares_information` **[review4 Q1a]**.
-   Alternative 1b (distinct-name constrained slots in all three samplers)
-   passed over: a new solver path for a rare root.
-4. **`require_sampleable_prompt` reads ownership, not the chooser.** Add
-   `PendingChoice::player()`; refuse when `!shares_information(viewer, opp)`
-   and the pending choice is the opponent's (survives nested mana
-   replacements that ask the viewer), or any opponent `DiscardPayment`,
-   `Paid`, `Activated`, `SpendCompletion::Announced`/`Foretell` frame is in
-   the continuation or `state.cast_caller`. Drop the `in_hand` filter
-   (admits hidden foretold-exile and library-top casts today).
-5. **`SamplingExhausted` everywhere Python determinizes**: `PyEnv::flat_mc_scores`,
-   `PyEnv::rollout_pool`, `PySelectedBranchRuntime::determinize` map
-   `DeterminizeError::Exhausted` via `map_determinize_err` through
-   crate-internal checked paths; public Rust signatures keep `AgentError`.
-   Delete the stale `DiscardReplacements` comment (`possible_worlds.rs:703`).
-6. Regression tests: OpponentSplitsRevealed, controlled library top,
-   CastDuringResolution(LibraryTop), mid-SearchDistinctNames refusal,
-   nested-mana opponent Pay, foretold-exile mid-cast, and a Python
-   `flat_mc_scores` exhaustion case. Then the acceptance check and an Engine
-   Budget digest run (main's foretell change may move search digests; record
-   with reason only if so).
-
-Teaches: whether the merged sampler keeps every prior equivalence check green.
+6. **MTG-512 and library visibility** — `c170cad784` integrated uniform foretell sampling; `60755544b` shares exact library exposure, rebinds private top-card casts, refuses unsafe retained choices, and preserves typed Python search exhaustion.
 
 ## Settled review rules (reviews 1–2, implemented)
 
@@ -418,6 +363,21 @@ Command is `StaleRevision`.
   and matched all three recorded digests. Paired timing remains in CI.
 - Changed files pass formatting. Workspace formatting flags two pre-existing
   assertions in `managym/src/agent/decision_memory.rs`.
+
+## Pass 6 verification
+
+- The focused Rust filter covered 45 cases. Two constructed fixtures needed
+  corrections (a live mana obligation and the front-face cast action); both
+  passed on rerun. The whole-state equivalence test also passed its control
+  that sorts by the old printing.
+- The CPython 3.13 wheel passed 36 acceptance cases and matched the public
+  API snapshot. The Elemental Teachings scoring case failed against the prior
+  wheel and passed with the library pins. The 64-attempt score and rollout
+  exhaustion checks use the constructed native position, since the Python
+  scenario API cannot create its retained seven-card selection.
+- Release Engine Budget matched the step digest across 119,453 steps in
+  512 games and the search digests for seeds 1, 2 and 3. Paired timing
+  remains a CI check.
 
 ## Done when
 
