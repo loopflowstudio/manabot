@@ -1,11 +1,11 @@
 """Exercise the offline forward profiler on real decisions from a small paired deal."""
 
+from collections.abc import Sequence
 import json
 from pathlib import Path
 from statistics import mean
 
-from etude.checkpoints import CheckpointRef
-from etude.eval.records import Code, Match, checkpoint_player
+from etude.eval.records import Match
 import numpy as np
 import pytest
 import torch
@@ -19,7 +19,6 @@ from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
 import managym
@@ -71,9 +70,9 @@ def test_capture_replays_arena_logits_and_builds_grid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def deal_fixture(
-        ref: CheckpointRef, count: int, precision: EvalPrecision
-    ) -> tuple[Code, dict[str, PairingSpec], list[Match]]:
-        assert count == 1
+        matches: Sequence[Match], precision: EvalPrecision
+    ) -> dict[str, PairingSpec]:
+        (match,) = matches
         roles = ("ur_lessons", "gw_allies")
         a, b = (
             managym.authored_deck_setup("ur-lessons-vs-gw-allies", role)
@@ -88,12 +87,6 @@ def test_capture_replays_arena_logits_and_builds_grid(
             ),
             decklists="closed",
         )
-        heuristic = Code(
-            name="heuristic",
-            source=heuristic_source_paths(),
-            config={"max_actions": 64, "version": HEURISTIC_VERSION},
-        )
-        match = Match(players=(checkpoint_player(ref), heuristic), config={"deal": 123})
         spec = PairingSpec(
             matchup=matchup,
             deal=123,
@@ -102,9 +95,9 @@ def test_capture_replays_arena_logits_and_builds_grid(
             arena="profile-fixture",
             precision=precision,
         )
-        return heuristic, {match.key: spec}, [match]
+        return {match.key: spec}
 
-    monkeypatch.setattr(experiment, "trophy_deals", deal_fixture)
+    monkeypatch.setattr(experiment, "local_pairings", deal_fixture)
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     monkeypatch.setenv("OMP_NUM_THREADS", "1")
     previous = torch.get_num_threads()

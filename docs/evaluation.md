@@ -426,13 +426,15 @@ residency, retries and performance records. A scalar job declares
 `play_scalar` to run the native game and Command replay in a worker thread
 while the Etude event loop handles checkpoint forwards.
 
-TLA trophy evaluation declares `play_many(matches: MatchStream[Deal])`.
+TLA trophy evaluation sets `play_many=play_many` on its `EvalJob`.
+For bfloat16, set `agents=agents_for("bf16")` on the same job.
 
 ```python
 from contextlib import aclosing
 
 from etude.eval.game import MatchStream
 
+from experiments.tla_trophies import Deal, pairing_spec
 from manabot.eval.vector import play_pairings
 
 
@@ -442,11 +444,12 @@ async def play_many(matches: MatchStream[Deal]):
             yield outcome
 ```
 
-The async generator pulls matches into 64 native game slots, replaces finished
-legs as new matches arrive, and yields a replay-checked `(match, Result)` for
-each completed deal. When a seat is the built-in `heuristic` (an Etude `Code`
-player with no custom `registration`), the vector runner seats it natively on
-that slot with its declared `max_actions` cap (for example
+Each worker opens one vector with a configurable slot ceiling (default 64).
+When Etude supplies `target_matches`, the worker sizes the vector for that
+share using the first deal's leg count and leaves room for every leg already
+admitted. It backfills finished slots as new matches arrive. When a seat is
+the built-in `heuristic` (an Etude `Code` player with no custom `registration`),
+the vector runner seats it natively with its declared `max_actions` cap (for example
 `("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every active slot
 against the heuristic therefore surfaces only checkpoint decisions and
 contributes a row to each round's forward batch. Custom or registered `Code`
@@ -459,34 +462,63 @@ memory. It awaits `Forward([prepared], rows=prepared.batch)`. The game worker
 reuses verified checkpoint metadata across deals. Checkpoints in one deal
 must agree on the vector observation layout, action overflow and decision-memory
 capture. Compatible deals share the environment even when their seat-specific
-mana settings differ. Finished deals verify on two background replay threads
+mana settings differ. Finished deals verify on background replay threads
 (with `managym.Env` releasing the GIL during `reset`, `step`, and `state_digest`)
 while the main loop continues stepping active slots. The runner yields each
 `(match, Result)` as its replay completes and pauses new leg seating while
-`slots` settled deals wait in replay. If all live legs finish at that limit,
-the runner keeps the idle vector open until a replay completes. When Etude
-withholds a grant while the worker holds matches, the runner retries after
-yielding an outcome. A checkpoint forward failure settles the affected
-matches as errors before the runner
-requests replacement legs. Unrelated games continue.
+settled games waiting in replay reach the vector's slot count. If all live legs
+finish at that limit, the runner keeps the idle vector open until a replay
+completes. When Etude withholds a grant while the worker holds matches, the
+runner retries after yielding an outcome. A checkpoint forward failure settles
+the affected matches as errors before the runner requests replacement legs.
+Unrelated games continue.
+
 For a local Etude run, pass the generator and agent set to `active.play_many`,
-or run the local throughput probe on held-out trophy deals:
+or run the throughput probe on held-out trophy deals:
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/w160-mps-64 --device mps \
-  --runner vector --slots 64 \
-  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
+  --output-dir .runs/eval-throughput/w384-l4-managed \
+  --device cuda --runner managed --deals 128
 ```
 
-It prints a JSON summary with `games`, `mean_rows_per_forward`, `largest_stage`,
-and separate timings for wall-clock stages and background replay. In vector
-runs, `background_replay_seconds` sums replay durations across workers, which
-can overlap each other and gameplay. The wall-clock `other_arena` stage
-includes any wait for replay. Each live decision round divides its elapsed
-time among the active slots. A game's budget and recorded execution time use
-its share. The Etude run deadline covers admission, replay and result delivery
-too.
+`--runner managed` uses Etude's game processes and shares accelerator
+inference across them. Etude 0.5.0 sizes the worker pool from the host CPUs.
+The `vector` and `scalar` runners use one process. Managed runs use the
+`tla-trophies` arena and local runs use `eval-throughput`. Compare float32
+action parity within the same runner.
+
+| Option | Default and meaning |
+| --- | --- |
+| `--deals` | 128 managed, 32 local. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
+| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. |
+| `--precision` | `bf16` on CUDA when head width (hidden dimension divided by attention heads) is a multiple of 8. Otherwise `float32`. Either value can be selected explicitly. |
+| `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
+| `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
+| `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
+
+The CLI writes and prints `summary.json` with game counts, games per hour,
+precision, replay verification, and host load averages at the start and end.
+It reports mean rows per forward. When per-call batch sizes are available,
+`row_weighted_mean_rows` gives the mean batch size experienced by a policy
+row, and `p50_rows` and `p90_rows` describe the distribution across calls.
+Managed accelerator runs read Etude's `artifacts/agents/batches.json` and
+per-worker `game-{pid}.json` for GPU `forward_seconds`, `queue_wait_seconds`,
+their shares of wall time, and `largest_stage`. Queue wait is the time the
+agent process spent selecting for requests before recorded forwards.
+`outside_agent_loop` is the wall time left after subtracting the timed
+agent stages. It includes startup, result sealing, and the run's tail. Managed
+CPU workers record aggregate forward counts and times. In vector runs,
+`background_replay_seconds` sums replay durations across workers, which can overlap each other and gameplay. For the
+single-process vector runner, the wall-clock `other_arena` stage includes
+any wait for replay. Each live decision round divides its elapsed time among
+the active slots. A game's budget and recorded execution time use its share.
+The Etude run deadline covers admission, replay and result delivery too.
+
+On the L4, the reference settings of 64 slots, a 32-row merge limit, and two
+replay threads delivered about 28,000 games/hour across 128 held-out deals.
+Recheck the reference and the fastest candidate after checkpoint loading has
+warmed up. [Managed batching panel](../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -510,7 +542,12 @@ Set `MANABOT_EVAL_DEVICE` to `cuda`, `mlx`, `mps`, or `cpu` to require a
 specific runtime target. The default loader computes in float32. MLX keeps
 fixed weights in the declared dtype and transfers policy logits to the host.
 Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support,
-or `AGENTS_TF32` for TF32 on CUDA. Each loader returns a deterministic forward
+or `AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision)`.
+The shared defaults (`AGENTS`, `AGENTS_TF32`, `AGENTS_BF16`) keep
+`play_scalar` thread concurrency bounded at 32 matches. For vector
+`play_many`, Etude merges workers' requests up to 32 rows per forward by
+default. Use the optional `max_batch=` override to sweep the vector merge
+limit. Each loader returns a deterministic forward
 `list[Prepared] -> list[masked logits]`, preserving length and order. Host
 preparation and admission happen once in the game process. The loader
 merges admitted rows, rebasing their object, frame, fact and effect routes;
