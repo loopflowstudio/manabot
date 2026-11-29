@@ -32,7 +32,7 @@ import platform
 from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRecord
-from etude.eval.records import Aligned, Fraction
+from etude.eval.records import Aligned, Code, Fraction
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
@@ -41,11 +41,12 @@ import psutil
 from pydantic import Field
 
 from experiments import tla_trophies as trophies
-from experiments.tla_frontier import learning, model
+from experiments.tla_frontier import HEURISTIC, learning, model
 from experiments.tla_trophies_floor import final_environment
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig
+from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.training.learning import IterationSchedule, Precision
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
@@ -102,7 +103,7 @@ SIZES: tuple[SizeLabel, ...] = tuple(SIZE_SPECS)
 
 SEED = 40902
 TARGET_UPDATES = 2_000
-HELD_OUT = "l4-ceiling-held-out-32"
+HELD_OUT = "l4-ceiling-held-out-v3-32"
 HALF_TRAINING = "l4-ceiling-half-training-32"
 HALF_TRAINING_SEATINGS = tuple(
     f"L4 ceiling half-training deal {i + 1}" for i in range(32)
@@ -295,7 +296,7 @@ def size_evaluations(
         name: str,
         checkpoints: Sequence[CheckpointRecord],
         seating_names: tuple[str, ...] | None = None,
-        opponent: Fraction | Aligned | None = None,
+        opponent: Code | Fraction | Aligned | None = None,
     ) -> EvalJob:
         names = seating_names or tuple(s.name for s in benchmark.seatings)
         seatings = tuple(
@@ -329,9 +330,14 @@ def size_evaluations(
             }
         )
 
+    heuristic = Code(
+        name="heuristic",
+        source=heuristic_source_paths(),
+        config={**HEURISTIC, "version": HEURISTIC_VERSION},
+    )
     half = Fraction(clock="updates", value=0.5, trained=True)
     jobs = [
-        against(f"{HELD_OUT}-{size}", shared.checkpoints),
+        against(f"{HELD_OUT}-{size}", shared.checkpoints, opponent=heuristic),
         against(
             f"{HALF_TRAINING}-{size}", shared.checkpoints, HALF_TRAINING_SEATINGS, half
         ),
