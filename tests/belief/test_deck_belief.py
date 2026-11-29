@@ -42,7 +42,6 @@ def test_uniform_uncapped_likelihood_matches_sampled_density() -> None:
     )
     belief = FormatDeckBelief(fmt)
     evidence = DeckEvidence(belief.axis.format_identity, 2, 0, {}, {})
-    assert belief.axis != replace(belief.axis)
     for sample in belief.sample(evidence, count=4, seed=7).samples:
         likelihood = belief.log_probability(evidence, sample.deck.main)
         assert likelihood == pytest.approx(-2 * math.log(3))

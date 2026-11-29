@@ -14,6 +14,7 @@ from manabot.belief.deck_belief import (
     DeckSample,
     deck_axis,
     deck_evidence,
+    pooling_weights,
     validate_deck,
 )
 from manabot.belief.sampling_types import sampling_digest
@@ -176,13 +177,11 @@ def closed_flat_mc_scores(
         check()
     if not rows:
         raise EmptyDeckSupport(proposals.infeasible, exhausted)
-    # Normalize first so large but finite importance weights cannot overflow.
-    weights_array = np.asarray(weights) / max(weights)
-    weights_array /= weights_array.sum()
-    scores = np.clip(weights_array @ np.asarray(rows), 0.0, 1.0)
+    normalized = pooling_weights(weights)
+    scores = np.clip(normalized @ np.asarray(rows), 0.0, 1.0)
     return ClosedScores(
         tuple(float(score) for score in scores),
-        float(1.0 / (weights_array @ weights_array)),
+        float(1.0 / (normalized @ normalized)),
         batch,
         proposals.infeasible,
         exhausted,

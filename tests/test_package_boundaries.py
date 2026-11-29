@@ -709,7 +709,9 @@ _UPDATE_IMPORTS = (
     "manabot.training.updates.damped_policy",
 )
 
-_DECK_BELIEF_IMPORTS = (
+_TORCH_FREE_IMPORTS = (
+    *_ROLLOUT_IMPORTS,
+    *_UPDATE_IMPORTS,
     "manabot.belief.deck_belief",
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
@@ -720,15 +722,8 @@ _DECK_BELIEF_IMPORTS = (
 
 @pytest.mark.parametrize(
     "modules",
-    [
-        pytest.param((module,), id=module)
-        for module in (*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS, *_DECK_BELIEF_IMPORTS)
-    ]
-    + [
-        pytest.param(
-            (*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS, *_DECK_BELIEF_IMPORTS), id="combined"
-        )
-    ],
+    [pytest.param((module,), id=module) for module in _TORCH_FREE_IMPORTS]
+    + [pytest.param(_TORCH_FREE_IMPORTS, id="combined")],
 )
 def test_imports_without_torch(modules: tuple[str, ...]) -> None:
     probe = """

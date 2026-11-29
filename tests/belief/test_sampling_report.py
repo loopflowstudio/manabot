@@ -13,6 +13,7 @@ import torch
 from manabot.backends import resolve
 from manabot.backends.torch import belief_fit
 from manabot.backends.torch.belief import AutoregressiveBeliefSampler
+from manabot.belief.calibration import CalibrationBin
 from manabot.belief.checkpoint import SamplerIdentities, read_belief_sampler
 from manabot.belief.sampling_cohort import CohortSpec, FitAttempt, report_sampler_cohort
 from manabot.belief.sampling_data import (
@@ -22,7 +23,7 @@ from manabot.belief.sampling_data import (
     Split,
     save_dataset,
 )
-from manabot.belief.sampling_fit import CalibrationBin, SamplerArmMetrics
+from manabot.belief.sampling_fit import SamplerArmMetrics
 from manabot.belief.sampling_types import SamplerInput, SamplerSchema
 from manabot.reports.belief import _pool_games, main, report_saved_sampler
 

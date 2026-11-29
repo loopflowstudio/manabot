@@ -232,13 +232,13 @@ These exist and run, and none of them is on the training path today.
   hidden-hand domain; `manabot.belief` puts probability on it: `BeliefState`
   over one `PossibleWorldSpace`, a tracker fed by viewer observations, and the
   `AutoregressiveBeliefSampler`, which learns opponent hand counts from a
-  frozen policy's games. For closed-decklist opponent decks, `DeckBelief`
-  (`FormatDeckBelief` and the EM `MixtureDeckBelief`) completes legal decks
-  from viewer-safe evidence without Torch. The `collect_belief` and `train_belief` steps fit it
+  frozen policy's games. The `collect_belief` and `train_belief` steps fit it
   on an immutable dataset (`experiments/belief.py` declares the bounded pilot
   as a policy job and a sampler job), and
-  `python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
-  Brier and calibration. Consumers are search players and a demo seam only;
+  `uv run python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
+  Brier and calibration. For closed decklists, `FormatDeckBelief` and the
+  EM `MixtureDeckBelief` propose opponent decks from viewer evidence. Consumers
+  are search players and a demo seam only;
   `ActorCritic` has an optional belief channel that self-play rejects, and
   Academy's live belief tracking was removed. Detail:
   [search-and-beliefs.md at 055dddab1](https://github.com/loopflowstudio/manabot/blob/055dddab1/docs/search-and-beliefs.md).

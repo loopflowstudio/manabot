@@ -249,6 +249,12 @@ Details pinned down while writing the examples:
 
 5. **Third-review fixes** — `7a8be67bb`. Both beliefs share residual validation and score a fully known main deck at 0.0. Proposals honor public section sizes and sighting bearer order is canonical. The three focused files and package boundaries yielded 89 passes and one MLX-dependent skip. The public API snapshot matched.
 
+6. **Compress** — the sampler derives picks from the native copy counts.
+   Across 240 seeded proposals from both beliefs, deck identities, ordered
+   log probabilities and weights matched the pre-compress results exactly,
+   including rows with different numbers of feasible sightings. Hand and
+   deck scoring now share the inclusion-calibration bins and Brier calculation.
+
 **Status (decision pass 3):** no implementation work remains. The third
 concept review (on `89e752528`) is fully answered by pass 5; the only open
 finding is the Rust `Env.hidden_slot_classes` follow-up under Deferred

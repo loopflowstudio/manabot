@@ -113,6 +113,10 @@ class DeckEvidence:
             object.__setattr__(self, name, MappingProxyType(dict(counts)))
 
     @property
+    def remaining_main(self) -> int:
+        return self.main_size - sum(self.known_main.values())
+
+    @property
     def digest(self) -> str:
         return sampling_digest(
             {
@@ -144,6 +148,12 @@ class DeckBatch:
     evidence: DeckEvidence
     seed: int
     samples: tuple[DeckSample, ...]
+
+
+def pooling_weights(weights: Sequence[float]) -> np.ndarray:
+    """Normalize positive deck weights, scaling first to avoid overflowing the sum."""
+    scaled = np.asarray(weights, dtype=float) / max(weights)
+    return scaled / scaled.sum()
 
 
 class DeckBelief(Protocol):
@@ -275,7 +285,8 @@ def deck_evidence(
     )
     sightings = ()
     if hidden_exile > 0:
-        # The TLA rules expose the slot count, while its printing is private.
+        # In TLA every hidden exile slot is foretold. Other sets can also exile
+        # cards face down without foretelling them.
         bearer_columns = foretell_bearers()
         bearers = tuple(
             name
@@ -364,10 +375,8 @@ class PadSideboard:
 pad_sideboard = PadSideboard()
 
 
-def available_cards(axis: DeckAxis, taken: np.ndarray, cap: int) -> np.ndarray:
-    """Bridge compact format counts to the engine's full-axis copy mask."""
-    counts = np.zeros((len(taken), axis.width), dtype=np.int32)
-    counts[:, axis.columns] = taken
+def available_cards(axis: DeckAxis, counts: np.ndarray, cap: int) -> np.ndarray:
+    """Read the native copy mask in the belief's card order."""
     available, _ = axis.format.available(counts, cap)
     return available[:, axis.columns] > 0
 
@@ -383,21 +392,7 @@ def draw_cards(
     return cards, np.log(weights[np.arange(len(weights)), cards]) - np.log(total)
 
 
-def deck_rng(
-    axis: DeckAxis, identity: str, evidence: DeckEvidence, count: int, seed: int
-) -> np.random.Generator:
-    if evidence.format_identity != axis.format_identity:
-        raise ValueError("deck evidence belongs to another format")
-    if count < 1:
-        raise ValueError("deck sample count must be positive")
-    return np.random.default_rng(
-        int(sampling_digest([identity, evidence.digest, seed, count]), 16)
-    )
-
-
-def completion_counts(
-    axis: DeckAxis, evidence: DeckEvidence, count: int
-) -> tuple[np.ndarray, int, int]:
+def known_format_counts(axis: DeckAxis, evidence: DeckEvidence) -> np.ndarray:
     """Clip only the input to the native mask; retain all evidence in the deck."""
     taken = np.array(
         [
@@ -408,9 +403,7 @@ def completion_counts(
     )
     if (limit := axis.format.max_copies) is not None:
         np.minimum(taken, limit, out=taken, where=~axis.unlimited)
-    remaining = evidence.main_size - sum(evidence.known_main.values())
-    cap = max(axis.format.min_cards, int(taken.sum()) + remaining)
-    return np.broadcast_to(taken, (count, len(taken))).copy(), cap, remaining
+    return taken
 
 
 def residual_counts(
@@ -421,7 +414,7 @@ def residual_counts(
         raise ValueError("deck evidence belongs to another format")
     if any(type(n) is not int or n < 0 for n in residual.values()):
         raise ValueError("residual counts must be nonnegative integers")
-    remaining = evidence.main_size - sum(evidence.known_main.values())
+    remaining = evidence.remaining_main
     if sum(residual.values()) != remaining:
         raise ValueError("residual size does not match remaining main-deck slots")
     if remaining and (evidence.class_sightings or not axis.unlimited.all()):
@@ -482,9 +475,20 @@ def sample_decks(
     The residual density marginalises the latent component over the actual
     sequence of format masks and cards drawn.
     """
-    rng = deck_rng(axis, identity, evidence, count, seed)
-    taken, cap, remaining = completion_counts(axis, evidence, count)
-    picks = np.zeros_like(taken)
+    if evidence.format_identity != axis.format_identity:
+        raise ValueError("deck evidence belongs to another format")
+    if count < 1:
+        raise ValueError("deck sample count must be positive")
+    rng = np.random.default_rng(
+        int(sampling_digest([identity, evidence.digest, seed, count]), 16)
+    )
+
+    # The engine masks native definition IDs. All model arrays use format columns.
+    known = known_format_counts(axis, evidence)
+    taken = np.zeros((count, axis.width), dtype=np.int32)
+    taken[:, axis.columns] = known
+    remaining = evidence.remaining_main
+    cap = max(axis.format.min_cards, int(known.sum()) + remaining)
     logs = np.zeros(count)
     slots = np.full(count, remaining)
     log_cards = np.log(probabilities.T)
@@ -503,19 +507,15 @@ def sample_decks(
             log_components[rows] = normalise_log_weights(
                 log_components[rows] + log_cards[cards]
             )
-            taken[rows, cards] += 1
-            picks[rows, cards] += 1
+            taken[rows, axis.columns[cards]] += 1
             logs[rows] += logp
             slots[rows] -= 1
 
     # A class draw may consume the final slot of some rows but not others.
     residual_rows = active = np.flatnonzero(slots > 0)
-    weights = np.empty_like(taken, dtype=float)
-    if len(probabilities) == 1:
-        weights[active] = probabilities[0]
-    else:
-        components, _ = draw_cards(np.exp(log_components[active]), rng)
-        weights[active] = probabilities[components]
+    components = np.zeros(count, dtype=np.intp)
+    if len(probabilities) > 1:
+        components[active], _ = draw_cards(np.exp(log_components[active]), rng)
 
     while len(active):
         if check is not None:
@@ -523,14 +523,13 @@ def sample_decks(
         mask = available_cards(axis, taken[active], cap)
         if not mask.any(axis=1).all():
             raise ValueError("deck format cannot complete the main deck")
-        cards, logp = draw_cards(weights[active] * mask, rng)
+        cards, logp = draw_cards(probabilities[components[active]] * mask, rng)
         if len(probabilities) == 1:
             logs[active] += logp
         else:
             # The same legality mask applies to every component for this prefix.
             log_components[active] += log_cards[cards] - np.log(mask @ probabilities.T)
-        taken[active, cards] += 1
-        picks[active, cards] += 1
+        taken[active, axis.columns[cards]] += 1
         slots[active] -= 1
         active = active[slots[active] > 0]
     if len(probabilities) > 1:
@@ -538,6 +537,7 @@ def sample_decks(
             log_components[residual_rows], axis=1
         )
 
+    picks = taken[:, axis.columns] - known
     return finish_deck_batch(
         axis, evidence, identity, seed, picks, logs, sideboard, rng
     )

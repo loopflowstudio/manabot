@@ -28,7 +28,7 @@ from manabot.belief.deck_belief import (
     sample_decks,
 )
 from manabot.belief.sampling_types import sampling_digest
-from manabot.policy.checkpoint import decode_safetensors, encode_safetensors
+from manabot.policy.checkpoint import encode_safetensors, read_safetensors
 
 FORMAT = "manabot.archetype-mixture/v1"
 
@@ -145,7 +145,7 @@ def save_archetype_mixture(mixture: ArchetypeMixture, path: Path) -> None:
 
 
 def load_archetype_mixture(path: Path) -> ArchetypeMixture:
-    arrays, metadata = decode_safetensors(path.read_bytes())
+    arrays, metadata = read_safetensors(path)
     if metadata.get("format") != FORMAT:
         raise ValueError("unknown archetype mixture format")
     if set(arrays) != {"weights", "probabilities", "unseen_probability"}:

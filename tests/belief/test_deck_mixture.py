@@ -9,8 +9,13 @@ from typing import cast
 import numpy as np
 import pytest
 
-from manabot.belief.deck_belief import ClassSighting, DeckEvidence, FormatDeckBelief
-from manabot.belief.deck_data import reveal, reveal_at
+from manabot.belief.deck_belief import (
+    ClassSighting,
+    DeckEvidence,
+    FormatDeckBelief,
+    deck_axis,
+)
+from manabot.belief.deck_data import DeckReveal, reveal, reveal_at
 from manabot.belief.deck_fit import score_deck_arm
 from manabot.belief.deck_mixture import (
     ArchetypeMixture,
@@ -79,7 +84,7 @@ def _three_card_mixture(*, uncapped: bool = False) -> MixtureDeckBelief:
         max_copies=1,
         unlimited=names if uncapped else (),
     )
-    axis = FormatDeckBelief(fmt).axis
+    axis = deck_axis(fmt)
     card_probabilities = {
         COMET: (0.7, 0.1),
         ASCENSION: (0.2, 0.1),
@@ -236,3 +241,19 @@ def test_uniform_reveal_and_held_out_metric_units(
     assert likelihood.calibration_bins is None
     assert likelihood.inclusion_brier is None
     assert likelihood.inclusion_ece is None
+
+
+def test_calibration_pools_large_weights_and_counts_only_present_cards(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    belief = FormatDeckBelief(managym.format.Limited(cards=["Forest"]))
+    evidence = DeckEvidence(belief.axis.format_identity, 1, 0, {}, {})
+    batch = belief.sample(evidence, count=2, seed=0)
+    sample = replace(batch.samples[0], weight=1e308)
+    weighted = replace(batch, samples=(sample, sample))
+    monkeypatch.setattr(belief, "sample", lambda *args, **kwargs: weighted)
+    row = DeckReveal(
+        {}, {name: sample.deck.main.get(name, 0) for name in belief.axis.names}
+    )
+    metrics = score_deck_arm(belief, [row], samples=2)
+    assert metrics.inclusion_brier == metrics.inclusion_ece == 0

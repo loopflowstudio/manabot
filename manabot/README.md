@@ -553,14 +553,7 @@ history = ViewerHistory.from_observation(
 fmt = managym.format.Limited.of_boosters(["tla"])
 belief = FormatDeckBelief(fmt)
 
-result = closed_flat_mc_scores(
-    game,
-    belief,
-    history,
-    decks=8,
-    rollouts=4,
-    seed=7,
-)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 assert len(result.scores) == game.action_count()
 assert all(0.0 <= score <= 1.0 for score in result.scores)
 ```
@@ -596,13 +589,10 @@ corpus = PoolCorpus.read(Path("experiments/data/mtg409/pools-v2/corpus.json"))
 train = corpus_decks(corpus, "train")
 counts, keys = deck_counts([example.main for example in train], fmt)
 
-mixture = fit_archetype_mixture(
-    counts, keys, components=64, alpha=0.05, iterations=80, seed=0
-)
-save_archetype_mixture(mixture, Path("tla-mixture.safetensors"))
-
-loaded = load_archetype_mixture(Path("tla-mixture.safetensors"))
-belief = MixtureDeckBelief(loaded, fmt)
+mixture = fit_archetype_mixture(counts, keys, components=64)
+path = Path("tla-mixture.safetensors")
+save_archetype_mixture(mixture, path)
+belief = MixtureDeckBelief(load_archetype_mixture(path), fmt)
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 ```
 
@@ -636,12 +626,11 @@ batch = belief.sample(evidence, count=8, seed=7)
 worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 ```
 
-- **Format scope (`DeckFormat`).** Pass a scoped format such as
-  `managym.format.Limited.of_boosters(["tla"])` or
-  `managym.format.Constructed.of_sets(["tla"])`. Unscoped `Limited()` requires
-  a pool and fails at construction. Both beliefs use the engine's public main
-  and sideboard sizes, including custom rosters below `fmt.min_cards` or above
-  `fmt.max_sideboard`. Shared copy limits across the two sections still apply.
+- **Format scope (`DeckFormat`).** Use a scoped Limited or Constructed format.
+  Both beliefs keep the observed main and sideboard sizes, even for custom
+  rosters. They retain every known copy, including off-format cards and copies
+  over the limit. Every known in-format main-deck copy informs the mixture
+  posterior. Additional picks obey the shared limit across both sections.
 - **Hidden-slot sightings.** `deck_evidence` records the difference between
   `opponent.zone_counts[exile]` and visible opponent exile cards as
   `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
@@ -654,8 +643,8 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   count (none exist in TLA).
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
   (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
-  Every `DeckBelief` reports `DeckSample.log_probability` as ordered-draw
-  density over the remaining cards. `hypothesized_worlds` checks the bound
+  `DeckSample.log_probability` is the log probability of the ordered draws
+  that completed the deck. `hypothesized_worlds` checks the bound
   decklist and validates every sample before opening branches. Pass a
   `SideboardFill` to `FormatDeckBelief` or `MixtureDeckBelief` to override the
   default `pad_sideboard`, which fills missing sideboard slots with the
@@ -672,8 +661,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | --- | --- |
 | `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
-| `evidence.format_identity` differs from `belief.format` | `ValueError` from `sample` |
-| Known card outside format or above `max_copies` | Kept in every sampled deck. Every known main-deck copy within the format informs the mixture posterior. |
+| Evidence belongs to another format | `ValueError` from `sample` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
 | All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
 | `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |

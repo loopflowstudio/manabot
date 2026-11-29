@@ -7,9 +7,18 @@ from typing import Protocol
 
 import numpy as np
 
-from manabot.belief.deck_belief import DeckBelief, DeckEvidence, deck_axis
+from manabot.belief.calibration import (
+    CalibrationBin,
+    InclusionCalibration,
+    calibration_error,
+)
+from manabot.belief.deck_belief import (
+    DeckBelief,
+    DeckEvidence,
+    deck_axis,
+    pooling_weights,
+)
 from manabot.belief.deck_data import DeckReveal
-from manabot.belief.sampling_fit import CalibrationBin, calibration_error
 
 
 class ScorableDeckBelief(DeckBelief, Protocol):
@@ -53,10 +62,8 @@ def score_deck_arm(
     if not reveals or samples < 0:
         raise ValueError("deck scoring requires reveals and a nonnegative sample count")
     axis = deck_axis(belief.format)
-    bin_counts = np.zeros(10, dtype=np.int64)
-    bin_probabilities = np.zeros(10)
-    bin_truths = np.zeros(10)
-    nll = multiset_nll = inclusion_error = 0.0
+    calibration = InclusionCalibration() if samples else None
+    nll = multiset_nll = 0.0
     residual_cards = 0
     rng = np.random.default_rng(seed)
     for row in reveals:
@@ -78,7 +85,7 @@ def score_deck_arm(
         multiset_nll += ordered_loss - log_orders
         residual_cards += unknown
 
-        if not samples:
+        if calibration is None:
             continue
         batch = belief.sample(
             evidence, count=samples, seed=int(rng.integers(2**63)), check=check
@@ -89,38 +96,18 @@ def score_deck_arm(
                 for main in (sample.deck.main for sample in batch.samples)
             ]
         )
-        weights = np.array([sample.weight for sample in batch.samples])
-        probabilities = np.average(predictions, axis=0, weights=weights)
-        truth = np.array([name in row.residual for name in axis.names])
-        inclusion_error += float(np.square(probabilities - truth).sum())
-        # Equal-width bins, with probability one belonging to the last bin.
-        bins = np.minimum(
-            (probabilities * len(bin_counts)).astype(np.intp), len(bin_counts) - 1
-        )
-        bin_counts += np.bincount(bins, minlength=len(bin_counts))
-        bin_probabilities += np.bincount(
-            bins, weights=probabilities, minlength=len(bin_counts)
-        )
-        bin_truths += np.bincount(bins, weights=truth, minlength=len(bin_counts))
+        weights = pooling_weights([sample.weight for sample in batch.samples])
+        probabilities = weights @ predictions
+        truth = np.array([row.residual.get(name, 0) > 0 for name in axis.names])
+        calibration.add(probabilities, truth)
 
-    calibration = (
-        tuple(
-            CalibrationBin(int(count), float(probability), float(truth))
-            for count, probability, truth in zip(
-                bin_counts, bin_probabilities, bin_truths, strict=True
-            )
-        )
-        if samples
-        else None
-    )
+    bins = calibration.bins if calibration is not None else None
     return DeckArmMetrics(
         examples=len(reveals),
         residual_cards=residual_cards,
         nats_per_draw=nll / residual_cards if residual_cards else None,
         multiset_nll=multiset_nll,
-        inclusion_brier=inclusion_error / int(bin_counts.sum()) if samples else None,
-        inclusion_ece=calibration_error(calibration)
-        if calibration is not None
-        else None,
-        calibration_bins=calibration,
+        inclusion_brier=calibration.brier if calibration is not None else None,
+        inclusion_ece=calibration_error(bins) if bins is not None else None,
+        calibration_bins=bins,
     )

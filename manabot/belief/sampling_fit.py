@@ -11,18 +11,14 @@ from typing import Protocol
 
 import numpy as np
 
+from manabot.belief.calibration import (
+    CalibrationBin,
+    InclusionCalibration,
+    calibration_error,
+)
 from manabot.belief.sampling_data import SamplerDataset, SamplerExample
 from manabot.belief.sampling_types import SamplerInput
 from manabot.sim.search.sampling import LearnedDistribution
-
-
-@dataclass(frozen=True, slots=True)
-class CalibrationBin:
-    """Sufficient statistics for one fixed inclusion-probability bin."""
-
-    count: int
-    probability_sum: float
-    truth_sum: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,14 +83,6 @@ class SamplerFitResult:
         return self.metrics.optimizer_exposures
 
 
-def calibration_error(bins: Sequence[CalibrationBin]) -> float:
-    """Recompute pooled ECE; averaging subgroup ECE is a different estimand."""
-    total = sum(bin.count for bin in bins)
-    if total == 0:
-        raise ValueError("calibration needs forecasts")
-    return sum(abs(bin.probability_sum - bin.truth_sum) for bin in bins) / total
-
-
 def score_sampler_arm(
     examples: Sequence[SamplerExample],
     *,
@@ -107,10 +95,8 @@ def score_sampler_arm(
     Pool inclusion errors over card coordinates and conjunction errors over
     adjacent pairs. Only ten calibration bins survive between decisions.
     """
-    counts = np.zeros(10, dtype=np.int64)
-    probability_sums = np.zeros(10, dtype=np.float64)
-    truth_sums = np.zeros(10, dtype=np.float64)
-    nll = inclusion_error = conjunction_error = 0.0
+    calibration = InclusionCalibration()
+    nll = conjunction_error = 0.0
     pair_count = violations = sampled_hands = 0
     elapsed = 0.0
     largest_tensor = peak_python = 0
@@ -132,17 +118,12 @@ def score_sampler_arm(
             present = draws > 0
             truth = np.asarray(example.target_hand) > 0
             probabilities = present.mean(axis=0)
-            inclusion_error += float(np.square(probabilities - truth).sum())
+            calibration.add(probabilities, truth)
             joint = (present[:, :-1] & present[:, 1:]).mean(axis=0)
             conjunction_error += float(
                 np.square(joint - (truth[:-1] & truth[1:])).sum()
             )
             pair_count += joint.size
-            # Equal-width bins, with probability one in the final bin.
-            bins = np.minimum((probabilities * 10).astype(np.intp), 9)
-            counts += np.bincount(bins, minlength=10)
-            probability_sums += np.bincount(bins, weights=probabilities, minlength=10)
-            truth_sums += np.bincount(bins, weights=truth, minlength=10)
             outside_pool = (
                 (draws < inputs.known_minima) | (draws > inputs.pool_counts)
             ).any(axis=1)
@@ -153,16 +134,11 @@ def score_sampler_arm(
     finally:
         if owns_trace:
             tracemalloc.stop()
-    calibration = tuple(
-        CalibrationBin(int(count), float(probability), float(truth_sum))
-        for count, probability, truth_sum in zip(
-            counts, probability_sums, truth_sums, strict=True
-        )
-    )
-    ece = calibration_error(calibration)
+    bins = calibration.bins
+    ece = calibration_error(bins)
     return SamplerArmMetrics(
         joint_nll=nll / len(examples),
-        inclusion_brier=inclusion_error / int(counts.sum()),
+        inclusion_brier=calibration.brier,
         inclusion_ece=ece,
         conjunction_brier=conjunction_error / pair_count if pair_count else None,
         support_violations=violations,
@@ -170,7 +146,7 @@ def score_sampler_arm(
         sampling_seconds=elapsed,
         peak_python_bytes=peak_python,
         largest_sample_tensor_bytes=largest_tensor,
-        calibration_bins=calibration,
+        calibration_bins=bins,
     )
 
 
