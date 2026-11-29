@@ -1,24 +1,24 @@
-at: 5f4edb562dd2fd294289b00f3b457e642e4c4fc7
+at: a5e11cff91b0a6481440beb5ed5610a2a1b7bed1
 first:
   - path: docs/deck-building.md
-    why: Runnable examples and the published format rules.
+    why: Worked deck checks and a reproducible batch mask.
   - path: managym/format.pyi
-    why: Public types, masks and signatures.
+    why: Published properties, signatures and array shapes.
   - path: managym/src/format/mod.rs
-    why: Shared card axis, copy limits and deck checks.
-  - path: managym/src/format/constructed.rs
-    why: Constructed configuration and defaults.
-  - path: managym/src/format/limited.rs
-    why: Existing pool builds and set-level Limited.
+    why: Copy limits, batch-row offers and named-deck diagnostics.
   - path: managym/src/cards/deck_admission.rs
-    why: Deck-entry eligibility used by every format.
+    why: Resolves eligible definitions for named cards.
+  - path: managym/src/format/limited.rs
+    why: Known pools, incremental builds and set-level Limited.
+  - path: managym/src/format/constructed.rs
+    why: Constructed defaults and copy-limit configuration.
   - path: managym/src/python/deck_bindings.rs
-    why: Python count parsing, NumPy offers and format registration.
+    why: Shared dictionary conversion and NumPy batch entry points.
   - path: tests/training/test_format_legality.py
-    why: Offer bounds, named-deck parity and the TLA fixture.
+    why: Mask parity, sideboard attribution and unreachable decks.
   - path: scripts/public_api.py
-    why: Snapshot and runtime verification for the native submodule.
+    why: Verifies the format stub against the native module.
   - path: tests/test_public_api_contract.py
 hide:
   - path: tests/public_api.json
-    why: Generated additive snapshot of the stub declarations.
+    why: Generated snapshot of published signatures.
