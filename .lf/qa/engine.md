@@ -209,6 +209,22 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   should reproduce the same digest, with a quiet library-to-hand movement in
   capture. In a batch, take the last library card with a second edit and
   confirm the hand refill yields to that edit.
+  To reach a hand-only copy in a real game, give each deck one off-color
+  singleton (Lotus Cobra in a Forest-free hero deck and in a mono-Mountain
+  villain deck): a land/cast/pass policy reached both Cobras in hand at a
+  turn-15 hero Priority at seed 12. `move_to_battlefield(0, "Lotus Cobra")`
+  then keeps hand size, drops the library by one and journals `"zone":null`;
+  `determinize(0, s, game_state_edits=[move_to_battlefield(1, "Lotus Cobra")])`
+  does the same for the villain's hidden hand, while `zone="library"` is
+  refused against the original snapshot. To empty a library, compute what is
+  left from the decklist minus `agent_cards` and non-token `agent_permanents`
+  (battlefield cards are not in `agent_cards`) and move each with
+  `zone="library"`; instants cannot move, so the refill lands on one.
+  Marked exile from a real card: 12 Plains / 12 Mountain / 12 Charming Prince /
+  12 Gray Ogre against Mountains, random mode and target choices, reached a
+  Prince-exiled Ogre at a hero Priority at seed 24. `move_permanent` another
+  Ogre to exile, then `move_to_battlefield(0, "Gray Ogre", "exile")` takes
+  that plain copy and the Prince's copy still returns at end step.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel

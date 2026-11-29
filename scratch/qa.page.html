@@ -1,0 +1,143 @@
+<h1>QA, MTG-505 passes 7–9: automatic source zone, hand refill, token discovery, marked exile</h1>
+<p>This run covers HEAD <code>00ae60811b</code> and focuses on what changed since the last QA at <code>5f548f0566</code>. I used it the way a Python caller would, on a <strong>debug</strong> wheel with <code>debug_assert!</code> live. The wheel was unzipped to <code>.runs/qa505d/site</code> and loaded with <code>PYTHONPATH=site:. python -P</code>; the printed <code>managym.__file__</code> confirms the wheel is what loaded. All positions come from real seeded games played through <code>managym.Env</code>, with no constructed positions. The scripts are <code>.runs/qa505d/{auto,marked,journey,zones,sweep}.py</code>.</p>
+
+<h2>1. Discovering tokens: <code>managym.token_definitions()</code></h2>
+<p>The function returns 60 entries with unique keys. The four tokens printed "Spirit" are easy to tell apart by stats, colors, keywords and text. Creating one of each by key gives four distinct tokens, and the cold replay matches.</p>
+<pre>
+== token_definitions()
+count 60 keys unique: True
+  token.flying_spirit 1/1 ['W'] ['Creature'] ['Spirit'] ['flying'] 'Flying'
+  token.plain_spirit 1/1 [] ['Creature'] ['Spirit'] [] ''
+  token.red_white_spirit 2/2 ['W', 'R'] ['Creature'] ['Spirit'] [] ''
+  token.spirit 1/1 [] ['Creature'] ['Spirit'] [] "This token can't block or be blocked by non-Spirit creatures"
+  token.treasure {'key': 'token.treasure', 'name': 'Treasure', 'power': None, 'toughness': None, 'colors': [], 'types': ['Artifact'], 'supertypes': [], 'subtypes': ['Treasure'], 'keywords': [], 'text_box': '{T}, Sacrifice this token: Add one mana of any color.'}
+  token.food {'key': 'token.food', 'name': 'Food', 'power': None, 'toughness': None, 'colors': [], 'types': ['Artifact'], 'supertypes': [], 'subtypes': ['Food'], 'keywords': [], 'text_box': '{2}, {T}, Sacrifice this token: You gain 3 life.'}
+  token.clue {'key': 'token.clue', 'name': 'Clue', 'power': None, 'toughness': None, 'colors': [], 'types': ['Artifact'], 'supertypes': [], 'subtypes': ['Clue'], 'keywords': [], 'text_box': '{2}, Sacrifice this token: Draw a card.'}
+  noncreature sample ['token.clue', 'token.food', 'token.heartwood', 'token.jace', 'token.powerstone', 'token.treasure']
+
+seed 12 turn 15 hero hand ['Hill Giant', 'Lotus Cobra']
+villain hand size 2
+
+== every spirit key creates its own token
+  115 Spirit 1 1 token True keywords ['flying']
+  117 Spirit 1 1 token True keywords []
+  119 Spirit 2 2 token True keywords []
+  121 Spirit 1 1 token True keywords []
+  cold replay: True
+</pre>
+
+<h2>2. Omitting the zone when the only copy is in your own hand</h2>
+<p>The hero's single Lotus Cobra can only be in hand. The hero has no Forest, so the land/cast/pass policy never casts it. I took the seed-12 game to a turn-15 hero Priority. <code>move_to_battlefield(0, "Lotus Cobra")</code> takes the Cobra from hand and refills the hand with a random pre-batch library card (a Plains here). Hand size stays 2, and the opponent still sees 2. The journal writes <code>"zone":null</code>. Running the same edit on a second clone gives the same refill and digest. Cold replay matches immediately and again after 80 more random steps. An explicit <code>zone="hand"</code> takes the card without a refill. With library copies available, omitting the zone takes from the library.</p>
+<pre>
+== zone=None, hero's hand-only Cobra -&gt; hand refill
+  repr GameStateEdit.move_to_battlefield(0, 'Lotus Cobra', zone=None, controller=None, ready=True, tapped=False, attached_to=None)
+  (hand, library, permanents) (2, 37, 8) -&gt; (2, 36, 9)
+  hand diff: removed ['Lotus Cobra'] added ['Plains']
+  Cobra on board: [(114, False)]
+  villain sees hero hand size 2 -&gt; 2
+  journal has zone null: True
+  cold replay: True
+  repeat gives same hand: True same digest: True
+  played on 80 random steps, cold replay: True
+
+== explicit zone='hand' -&gt; no refill
+  (hand, library, permanents) (2, 37, 8) -&gt; (1, 37, 9)
+
+== zone=None with library copies -&gt; library
+  (hand, library, permanents) (2, 37, 8) -&gt; (2, 36, 9)
+
+</pre>
+
+<h2>3. Omitting the zone for a card hidden in the opponent's hand, under <code>determinize</code></h2>
+<p>The villain also has one Cobra, which sits in the villain's hand. From the hero's view, a determinized restore with <code>move_to_battlefield(1, "Lotus Cobra")</code> puts the real Cobra on the board before determinizing. The villain's hand size is kept, and no Cobra is sampled back into that hand. All three seeds pass cold replay. Passing <code>zone="library"</code> instead is refused, as the docs say it should be.</p>
+<pre>
+== zone=None for the villain's hidden Cobra under determinize(viewer=0)
+  seed 1: villain (hand, library, permanents) (2, 28, 11) -&gt; (2, 27, 12); Cobra on board True Cobra in hand False cold: True
+  seed 2: villain (hand, library, permanents) (2, 28, 11) -&gt; (2, 27, 12); Cobra on board True Cobra in hand False cold: True
+  seed 3: villain (hand, library, permanents) (2, 28, 11) -&gt; (2, 27, 12); Cobra on board True Cobra in hand False cold: True
+  explicit library zone refused: game state edits: no "Lotus Cobra" in player 1's library
+</pre>
+
+<h2>4. The refill gives way to the rest of the batch</h2>
+<p>One batch takes the Cobra from hand and then moves every other movable card out of the library with <code>zone="library"</code>, 34 edits in all. The refill happens after the batch and draws only from pre-batch library cards that are still there. The only cards left are the Lightning Bolts, which instants keep from moving, and the new hand card is a Bolt.</p>
+<pre>
+== refill yields to a later edit that empties the library
+  library 37 estimated remaining by name {'Mountain': 7, 'Plains': 5, 'Swamp': 5, 'Gray Ogre': 8, 'Pacifism': 3, 'Hill Giant': 5, 'Lightning Bolt': 4} sum 37
+  accepted 34 edits; (hand, library, permanents) (2, 37, 8) -&gt; (2, 3, 42) hand now ['Hill Giant', 'Lightning Bolt']
+  cold replay: True
+
+</pre>
+
+<h2>5. Marked exile from a real card: Charming Prince (pass 9)</h2>
+<p>In the seed-24 game, Charming Prince exiled a Gray Ogre (card 18), which is due back at end step. I edited a second Ogre into exile (card 22). An explicit <code>zone="exile"</code> takes the plain copy, 22. Card 18 stays in exile and the Prince's trigger returns it at end step. Omitting the zone takes from the library first, which is the tier-1 order, so both exiled copies stay. When the Prince's copy is the only one in exile, <code>zone="exile"</code> falls back to it. The trigger at end step then does nothing: no second flicker, and the existing permanent ids are unchanged. Every branch passes cold replay.</p>
+<pre>
+managym from /Users/jack/src/manabot.mtg-505-add-create-token/.runs/qa505d/site/managym/__init__.py
+seed 24 turn 9 step StepEnum.PrecombatMainStep Prince-exiled Ogre card ids [18]
+exile after move_permanent [18, 22]
+zone='exile': exile left [18]; Prince-exiled copy still waiting: True
+  after the turn ends: exiled Ogres [] Ogres on board 3
+  cold replay: True
+zone=None: exile left [18, 22]; Prince-exiled copy still waiting: False
+  after the turn ends: exiled Ogres [22] Ogres on board 3
+  cold replay: True
+only marked copy, zone='exile': exile left []
+  after the turn: Ogres on board 2 -&gt; 3 exiled [] zones of card 18 []
+  cold replay: True
+  Ogre permanent ids [103, 111] -&gt; [103, 111, 113] (earlier ids kept means no second flicker)
+</pre>
+<p>On the <code>zone=None</code> line, "still waiting: False" is my script comparing whole lists. Both copies are still in exile, and card 18 returns as it should.</p>
+
+<h2>6. Wrong input</h2>
+<p>Each refusal raises <code>managym.AgentError</code> and leaves <code>state_digest()</code> unchanged. The removed <code>"hand_or_library"</code> spelling is rejected with the list of valid zones.</p>
+<pre>
+== errors
+  refused absent everywhere: game state edits: no "Liliana, Dreadhorde General" in player 1's library, hand, exile, or graveyard; digest unchanged True
+  refused two Cobras for a one-Cobra deck: game state edits: no "Lotus Cobra" in player 0's library, hand, exile, or graveyard; digest unchanged True
+  refused move_to_battlefield('token.spirit', None): PyAgentError game state edits: unknown card "token.spirit"
+  refused move_to_battlefield('Lotus Cobra', 'hand_or_library'): PyAgentError game state edits: invalid zone: unknown variant `hand_or_library`, expected one of `library`, `hand`, `graveyard`, `exile`
+  refused move_to_battlefield('Lotus Cobra', 'battlefield'): PyAgentError game state edits: invalid zone: unknown variant `battlefield`, expected one of `library`, `hand`, `graveyard`, `exile`
+
+original digest unchanged: True
+</pre>
+
+<h2>7. Regression: the earlier journeys on this build</h2>
+<p>The earlier QA scripts ran unchanged on this build. They cover combat at DeclareAttacker and DeclareBlocker, Pacifism, Liliana's loyalty, the Saga's lore counter, exact, determinize and shuffle restores, <code>SlotLoad.snapshot</code>, round trips through graveyard and exile, and every refusal. The only differences from the last QA's output are the intended ones: <code>repr</code> now shows <code>zone=None</code> where no zone is passed, and errors for an omitted zone list all four zones searched.</p>
+<pre>
+6c6
+&lt; edits [GameStateEdit.create_token('token.spirit', 0, ready=True, tapped=False), GameStateEdit.move_to_battlefield(1, 'Hill Giant', zone='library', controller=0, ready=False, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Liliana, Dreadhorde General', zone='library', controller=None, ready=True, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Leaves from the Vine', zone='library', controller=None, ready=True, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Pacifism', zone='hand', controller=None, ready=True, tapped=False, attached_to=102)]
+---
+&gt; edits [GameStateEdit.create_token('token.spirit', 0, ready=True, tapped=False), GameStateEdit.move_to_battlefield(1, 'Hill Giant', zone=None, controller=0, ready=False, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Liliana, Dreadhorde General', zone=None, controller=None, ready=True, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Leaves from the Vine', zone='library', controller=None, ready=True, tapped=False, attached_to=None), GameStateEdit.move_to_battlefield(0, 'Pacifism', zone='hand', controller=None, ready=True, tapped=False, attached_to=102)]
+36c36
+&lt;   refused OK  not in that player's library: game state edits: no "Pacifism" in player 1's library
+---
+&gt;   refused OK  not in that player's library: game state edits: no "Pacifism" in player 1's library, hand, exile, or graveyard
+42c42
+&lt;   refused OK  good then bad (atomic): game state edits: no "Pacifism" in player 1's library
+---
+&gt;   refused OK  good then bad (atomic): game state edits: no "Pacifism" in player 1's library, hand, exile, or graveyard
+47c47
+&lt;   constructed GameStateEdit.move_to_battlefield(0, 'Gray Ogre', zone='library', controller=None, ready=True, tapped=False, attached_to=None)
+---
+&gt;   constructed GameStateEdit.move_to_battlefield(0, 'Gray Ogre', zone=None, controller=None, ready=True, tapped=False, attached_to=None)
+</pre>
+<p>In a random-batch sweep, the existing sweep had <code>None</code> added to its zone choices. Over 40 games it made 1–4 edits at 8% of supported decisions, with a cold replay after every accepted batch.</p>
+<pre>
+{'refused': 100, 'accepted': 120, 'games': 40}
+construction refusals {'game state edits: "…" cannot enter the battlefield': 41, 'game state edits: an Aura requires attached_to': 5}
+    27  game state edits: no "…" in player N's hand
+    22  game state edits: no "…" in player N's exile
+    22  game state edits: no "…" in player N's graveyard
+    10  game state edits: no "…" in player N's library, hand, exile, or graveyard
+     8  game state edits: no "…" in player N's library
+     5  game state edits made the current declarer ineligible
+     4  game state edits: permanent N already moved in this batch
+     2  game state edits: added Aura "…" has an illegal attachment
+</pre>
+
+<h2>Result</h2>
+<ul>
+<li><strong>What works:</strong> everything above. Token discovery, automatic source selection, the hand refill (own hand and the opponent's hidden hand), the refill happening after the batch, selection of marked exile, refusals, and cold replay. Nothing panicked on the debug build.</li>
+<li><strong>What I fixed:</strong> nothing. No defects turned up.</li>
+<li><strong>What I couldn't reach:</strong> a refill with no candidates left (the hand shrinking by one). Instants stay in the library, so a real game with these decks can't empty it completely. The native tests cover that case. I left Academy alone: this round changes no browser surface, and the last QA covered it.</li>
+<li><strong>What is still rough (a nit, not fixed):</strong> requesting more copies than exist when the zone is omitted gives <code>no "Lotus Cobra" in player 0's library, hand, exile, or graveyard</code>, even though one copy is in hand and was claimed earlier in the batch. Something like "no unclaimed copy" would read better. The explicit-zone message has the same wording and passed the last QA.</li>
+</ul>
