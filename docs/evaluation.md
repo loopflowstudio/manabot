@@ -538,12 +538,14 @@ CUDA, followed by MLX, MPS, and CPU (`select_device()`; set
 `MANABOT_EVAL_DEVICE` to require a specific runtime target). MLX uses Metal on
 Apple Silicon and requires `uv sync --extra evaluation --extra mlx`. Calling
 `prepare_inference()` on the MLX policy casts fixed weights once to the declared
-dtype, caches the encoded catalog, compiles the padded attention stack via
-`mx.compile` (one trace per batch size; non-padded layouts and decision-memory
-batches stay eager), and transfers policy logits to the host. Declare
-`AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support, or
+dtype and caches the encoded catalog. Float32 batches with padded attention
+and no decision-memory summaries use `mx.compile` (one trace per batch size).
+Bfloat16 uses eager attention after the capture replay measured comparable
+timings and different logits with compilation.
+[MLX attention capture replay](../experiments/reports/eval_throughput.md#mlx-attention-compilation-mtg-513).
+Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support, or
 `AGENTS_TF32` for TF32 on CUDA. Each loader returns a deterministic forward
-`list[Prepared] -> list[masked logits]`, preserving length and order. Host
+`list[Prepared] -> list[masked logits]` on the host, preserving length and order. Host
 preparation and admission happen once in the game process. The loader merges
 admitted rows, rebasing their object, frame, fact and effect routes; it never
 selects an action. `build(player, leaves)` creates the heuristic or checkpoint
@@ -584,9 +586,9 @@ and [card data](#card-data).
 
 Managed checkpoint registrations carry the declared precision's compute class
 and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1` as the
-trace-parity reference; bfloat16 uses `etude-policy-bf16-auto-v1` (spanning
-devices and compiled vs. eager MLX, which round differently and are compared by
-score rather than bit-equal traces). The paired arena uses the same player seeds
+trace-parity reference. Bfloat16 uses `etude-policy-bf16-auto-v1`. Compare
+bfloat16 across devices by score and count matching traces separately. The
+paired arena uses the same player seeds
 across precision settings. Because precision enters a tournament's frozen
 environment identity and name, `held_out_jobs(runs, precision="float32")` and
 `report(precision="float32")` keep their explicit float32 default so stored

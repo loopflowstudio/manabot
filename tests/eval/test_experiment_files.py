@@ -347,6 +347,17 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
     ]
 
 
+@pytest.mark.parametrize("job", ["w64", "w160l8"])
+def test_trophy_job_omitted_precision_keeps_float32_identity(
+    tmp_path: Path, job: str
+) -> None:
+    run = _finished_run(tmp_path, [100], name=job, job=job)
+    (default,) = tla_trophies.held_out_jobs([run])
+    (explicit,) = tla_trophies.held_out_jobs([run], precision="float32")
+    assert default.recorded().model_dump_json() == explicit.recorded().model_dump_json()
+    assert default.agents == explicit.agents
+
+
 def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
     tmp_path: Path,
 ) -> None:

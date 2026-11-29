@@ -29,6 +29,7 @@ if TYPE_CHECKING:
     import torch
 
     from manabot.backends.torch.policy import ActorCritic
+    from manabot.infra.config import ModelConfig
 
 EvalTarget = Literal["cuda", "mlx", "mps", "cpu"]
 EVAL_DEVICES: tuple[EvalTarget, ...] = ("cuda", "mlx", "mps", "cpu")
@@ -84,10 +85,62 @@ def select_device() -> EvalTarget:
     return next(device for device in EVAL_DEVICES if device_available(device))
 
 
-def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
-    if precision == "tf32":
+def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+    """Choose evaluation precision from device family and shape, independent of this host.
+
+    MLX's training width rule lives in `manabot.backends.mlx.arrays`.
+    """
+    if device == "mlx":
+        return "bf16"
+    if device == "cuda" and model.attention_on and model.hidden_dim >= 160:
+        # The measured L4 padded SDPA kernel needs 8-aligned head widths.
+        head_width = model.hidden_dim // model.num_attention_heads
+        if head_width % 8 == 0:
+            return "bf16"
+    return "float32"
+
+
+def bf16_supported(device: EvalTarget) -> bool:
+    """Check bfloat16 support on the host where the forward will run."""
+    if device == "mlx":
+        return mlx_available()
+    if device == "cpu":
+        return False
+
+    import torch
+
+    if device == "cuda":
+        return torch.cuda.is_bf16_supported()
+    return torch.backends.mps.is_available() and torch.backends.mps.is_macos_or_newer(
+        14, 0
+    )
+
+
+def resolve_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
+    """Select the recommended precision if available on this host."""
+    precision = recommended_eval_precision(device, model)
+    if precision == "bf16" and not bf16_supported(device):
+        return "float32"
+    return precision
+
+
+def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> None:
+    """Reject an explicit precision the evaluation device cannot run."""
+    if precision == "tf32" and device != "cuda":
         raise ValueError("precision tf32 requires CUDA")
-    backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else precision)
+    if precision == "bf16" and not bf16_supported(device):
+        messages = {
+            "cuda": "precision bf16 is not supported on this CUDA device",
+            "mps": "precision bf16 on MPS requires macOS 14.0 or newer",
+            "mlx": "precision bf16 requires MLX with Metal support",
+            "cpu": "precision bf16 requires CUDA, MLX, or MPS",
+        }
+        raise ValueError(messages[device])
+
+
+def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
+    validate_eval_precision("mlx", precision)
+    backend = resolve("mlx", precision="bfloat16" if precision == "bf16" else "float32")
     model, _ = backend.load_policy(path)
     model.to("gpu").eval()
     model.prepare_inference()
@@ -120,11 +173,7 @@ def load_torch_policy(
     from manabot.backends.torch.learner import validate_precision
 
     validate_precision(precision, device)
-    if precision == "bf16":
-        if device.type == "cuda" and not torch.cuda.is_bf16_supported():
-            raise ValueError("precision bf16 is not supported on this CUDA device")
-        if device.type == "mps" and not torch.backends.mps.is_macos_or_newer(14, 0):
-            raise ValueError("precision bf16 on MPS requires macOS 14.0 or newer")
+    validate_eval_precision(cast(EvalTarget, device.type), precision)
 
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
     model, _ = load_checkpoint(str(path))

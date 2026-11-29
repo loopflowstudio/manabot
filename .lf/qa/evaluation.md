@@ -117,6 +117,10 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   arena output separately.
 - The throughput CLI needs the held-out corpus. Fetch it with
   `doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json`.
+  For a defaults smoke test, supply `--output-dir` and `--deals 1`. Check
+  `summary.json` for the selected device, resolved precision, vector runner,
+  and four completed games. An explicit `--device cpu --precision bf16`
+  exits with an argument error and leaves the output directory absent.
   Use `caffeinate -i` during throughput measurements on an idle Mac.
 - Custom (registered) code opponents in the vector runner: build the anchor
   per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),

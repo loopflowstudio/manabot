@@ -47,6 +47,7 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import (
     ETUDE_COMPUTE_CLASS,
+    EvalPrecision,
     PlayerRegistration,
     etude_compute_class,
 )
@@ -356,6 +357,45 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
     assert select_device() == "mps"
+
+
+@pytest.mark.parametrize(
+    ("device", "width", "heads", "attention", "expected"),
+    [
+        ("cuda", 64, 4, True, "float32"),
+        ("cuda", 160, 8, True, "float32"),
+        ("cuda", 160, 4, True, "bf16"),
+        ("cuda", 288, 8, True, "float32"),
+        ("cuda", 384, 8, True, "bf16"),
+        ("cuda", 384, 8, False, "float32"),
+        ("mlx", 160, 8, True, "bf16"),
+        ("mlx", 384, 8, True, "bf16"),
+        ("mps", 384, 8, True, "float32"),
+        ("cpu", 384, 8, True, "float32"),
+    ],
+)
+def test_recommended_evaluation_precision(
+    device: agent_loader.EvalTarget,
+    width: int,
+    heads: int,
+    attention: bool,
+    expected: EvalPrecision,
+) -> None:
+    model = ModelConfig(
+        hidden_dim=width, num_attention_heads=heads, attention_on=attention
+    )
+    assert agent_loader.recommended_eval_precision(device, model) == expected
+
+
+@pytest.mark.parametrize("device", ["cuda", "mlx"])
+def test_auto_evaluation_precision_requires_bf16_support(
+    monkeypatch: pytest.MonkeyPatch, device: agent_loader.EvalTarget
+) -> None:
+    model = ModelConfig(hidden_dim=384, num_attention_heads=8)
+    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: False)
+    assert agent_loader.resolve_eval_precision(device, model) == "float32"
+    monkeypatch.setattr(agent_loader, "bf16_supported", lambda _: True)
+    assert agent_loader.resolve_eval_precision(device, model) == "bf16"
 
 
 def test_declared_precision_compute_classes_and_loader_guards(
