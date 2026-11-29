@@ -342,13 +342,7 @@ impl Env {
                 }
             }
             for (name, count) in &player.deck.sideboard {
-                let valid = content
-                    .definition_id(name)
-                    .and_then(|id| content.definition(id))
-                    .is_some_and(|definition| {
-                        definition.kind == crate::state::game_object::ObjectKind::Card
-                    });
-                if *count == 0 || !valid {
+                if *count == 0 || content.definition_id(name).is_none() {
                     return Err(AgentError(format!("invalid sideboard card: {name}")));
                 }
             }

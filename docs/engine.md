@@ -113,11 +113,13 @@ pub fn for_player(game: &Game, viewer: PlayerId) -> Self {
 - The engine filters hidden information. No encoder, search player or browser
   re-derives what a viewer may know.
 - Legal actions appear only in the chooser's observation.
-- Decklists are open by default, set on `GameSetup.decklists`. A closed
-  opponent's list is absent from observations, search and possible worlds alike.
-- Two states that look the same to a viewer produce byte-identical
-  observations, which is what makes replay and the learnability checks
-  meaningful.
+- `GameSetup.decklists` defaults to open. Closing the lists hides the
+  opponent's decklist and sideboard list from observations, search and possible
+  worlds. Both modes deal the same card names in the same order for a given seed.
+- States with identical viewer-visible information, including card identities,
+  produce byte-identical observations. Changing unseen names can change a
+  revealed card's `PublicId` and slot for a particular seed. Across seeds,
+  their distribution is independent of the unseen names in a closed list.
 - The same observation feeds the policy tensor, the LLM text and Academy. A
   mechanic that reaches one reaches all three in the same change
   ([observations and the policy network](observation-and-model.md)).
@@ -1579,16 +1581,19 @@ owns each slot's generation, and a lookup compares generations and reads the
 vector, with no hash map. The store grows only when
 a token or copy is created, and a zone change allocates nothing.
 
-Slots are private to the store, the zone lists and the match-state hash. Cards
-take the first slots in setup order (main decks, then sideboards), followed by
-tokens and copies in creation order, which is the numbering recorded states
-already use. A field recorded as a row number writes its slot, and a field
-recorded as `{"entity", "incarnation"}` writes slot and generation under those
-keys. The match-state hash therefore cannot tell a current id from a stale one
-in the fields that used to hold a bare row; a later hash version writes whole
-ids. Version 17 adds, with whole ids, the object that produced each pooled
-unit of mana and each unit a payment spent.
-Observations, replays and the Python API are unchanged.
+The store, zone lists and match-state hash use slots internally. Viewer
+events can also report the slot of a visible card move. Cards take the first
+slots in setup order, with main decks before sideboards. Each seat's main deck
+and sideboard use card-name order when decklists are open and independent
+seeded shuffles when closed. Tokens and copies follow in creation order.
+A field recorded as a row number writes its slot,
+and a field recorded as `{"entity", "incarnation"}` writes slot and generation
+under those keys. The match-state hash therefore cannot tell a current id from
+a stale one in the fields that used to hold a bare row; a later hash version
+writes whole ids. Version 17 adds, with whole ids, the object that produced
+each pooled unit of mana and each unit a payment spent. Older closed-decklist
+replays can fail digest verification when the same seed rebuilds different
+card identities.
 
 ### Zones
 
