@@ -1,19 +1,19 @@
-at: 3baa2be6e1e28e0f4e9fc97e2fa4dec6d3903b6a
+at: d60f3ec54d4f99f1cb83928a790bff872aaa8a00
 first:
   - path: experiments/reports/eval_throughput.md
-    why: Three host recipes and M4 Max release evidence
+    why: Measured recipes, replay results and comparison limits
   - path: docs/evaluation.md
-    why: Worker defaults, throughput measurements, and library usage
-  - path: experiments/eval_throughput.py
-    why: CLI admission and summary from completed worker reports
+    why: Worker defaults, cache lifetime and usage examples
   - path: manabot/eval/batch_play.py
-    why: Active policy reservations, verified inputs, and weight eviction
-  - path: manabot/eval/workers.py
-    why: Balanced precision shards, process lifetime, and CUDA sizing
+    why: Grant deals against verified resident policies
   - path: manabot/eval/vector.py
-    why: Checkpoint binding after host admission and before play
-  - path: tests/eval/test_eval_workers.py
-    why: Shard balance, worker startup, and graceful shutdown
+    why: Bind admitted seats and group forwards by precision
+  - path: manabot/eval/workers.py
+    why: Balance shards and deliver outcomes across worker exits
+  - path: experiments/eval_throughput.py
+    why: Choose workers and summarize replayed games
   - path: tests/eval/test_batch_play.py
-    why: Residency bound, warm reuse, and replay parity
+    why: Weight limits, warm reuse and scalar replay parity
+  - path: tests/eval/test_eval_workers.py
+    why: Multiworker replay parity, recovery and shutdown
 hide: []
