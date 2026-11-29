@@ -362,37 +362,9 @@ cutting `0.3.0`:
   to mark old apis for removal and add the new ones here, then im gonna move to
   0.3.0 soon"*.
 
-### Pass 5: Native Rust multithreading in `managym.VectorEnv` and delete `ShardedVectorEnv`
+### Pass 5
 
-1. **`managym` (`managym/src/agent/vector_env.rs`, `managym/src/python/vector_env_bindings.rs`, `managym/__init__.pyi`, `managym/recording.py`):**
-   - Add an optional `threads: int = 1` parameter to `managym.VectorEnv(...)` and
-     `RecordedVectorEnv(...)` (validating `1 <= threads <= num_envs`, non-breaking
-     patch addition in `managym/__init__.pyi`).
-   - Run parallel stepping/reset/observation/snapshot/slot-load across disjoint
-     contiguous slot slices inside Rust (`std::thread` pool or scoped threads; no
-     new Cargo dependency) while the GIL is released (`py.allow_threads`).
-   - Emit **one** contiguous `ObservationBatch` covering all `num_envs` slots in
-     global slot order on every step, eliminating the per-step cross-shard
-     `ObservationBatch.gather` copy.
-   - Preserve exact bit-for-bit determinism across `threads=1` and `threads>1`
-     (slot seeds `seed + slot`, stride `num_envs`, native roster draws depend
-     only on slot index and game seed).
-   - Keep `RecordedVectorEnv` recording (`games_path`, `record_fraction`),
-     failure journaling, and `buffered_call_timings()` intact on one vector.
-2. **Delete `ShardedVectorEnv` and `BufferedStreams` (`manabot/training/rollout/producers.py`):**
-   - `producers.py` is internal (not in `PUBLIC_MODULES`). Wire
-     `open_collector(..., workers=W)` directly to a single
-     `RecordedVectorEnv(..., threads=W)` while preserving the `workers` parameter
-     on `SelfPlay` and `open_collector`.
-   - Migrate internal callers and tests (`collection.py`, `snapshot_vector.py`,
-     `snapshots.py`, `scripts/bench_sharded_collection.py`,
-     `tests/env/test_vector_snapshot_slots.py`,
-     `tests/verify/test_native_buffer_capacities.py`,
-     `tests/training/test_training_game_journals.py`,
-     `tests/training/test_memory_prefix_storage.py`,
-     `tests/training/test_snapshot_rollouts.py`) onto `RecordedVectorEnv(threads=...)`.
-   - Delete `ShardedVectorEnv` and `BufferedStreams` (keep only small helper
-     records like `ObservationRead` / `native_slot_load` where they belong).
+**Done in `b7348b439`.** One threaded recorded vector replaces the Python shard pool, emits one slot-ordered packed batch per call and owns one recording journal. At 128 streams, 1/2/4 threads returned the same digest at 27.0k/44.3k/67.6k buffered steps/s. Debug Rust vector tests, the release Python extension, focused rollout, snapshot, recording, evaluation and public API checks passed.
 
 ### Pass 6: 0.3.0-ready unified `RolloutBatch` API + flat collection internals + 0.2.7 deprecations
 
