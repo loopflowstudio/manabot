@@ -385,42 +385,22 @@ in focused checks. The public API contract, package boundaries and external
 consumer passed with deprecation warnings treated as errors. Full suites
 remain for CI.
 
-### Pass 7 (next): one row order, clean 0.2.7 surface, finished threading
+### Pass 7
 
-From `scratch/concept-review.html` (Passes 5–6 at `b16298871`), answered
-headless with recommended 1a, 2a, 3a. Each item is irreversible once 0.2.7
-ships, because `tests/public_api.json` locks it.
+**Done in `949f020df`, `317e45d42`, `3fae69cbf`.** Rollout observations follow flat action order, mixed worker batches preserve trajectories, compatibility warnings leave dataclass operations silent, and masked vector calls skip idle ranges.
 
-1. **One row order per `RolloutBatch` (1a).** `observation_selection` follows
-   `actions.ravel()` on every batch (zero-copy when packed); `trajectory_spans`
-   raises `ValueError` on `actions.shape[1] > 1`, naming `as_trajectories()`.
-   Remove `_trajectory_seats` from `__init__` (`init=False` or derive inside
-   `as_trajectories()`). Drop the published `export_rows` (keep
-   `observations(indexes)`) and `select_observations` (internal callers use
-   `_record.gather`). `concatenate` accepts complete-game batches with and
-   without explicit trajectories. Passed over 1b (keep both names): duplicates
-   become patch-line commitments.
-2. **Deprecations without field traps (2a).** Remove `__getattribute__` from
-   `RolloutBatch`, `RecordedObservations` and `PackedActions`, so `repr`,
-   `dataclasses.replace` and `==` stay silent under `-W error`. Warn instead
-   through deprecated properties/methods and external `RecordedObservations`
-   construction, with `@deprecated` so `public_api.py` records them.
-   `check_behavior` validates against `observation_selection.action_counts`,
-   not `PackedActions._native`, and `_build_batch` stops building a second
-   selection. `@deprecated` `PackedActions.action_columns`, `selected_types`,
-   `unpack`, `behavior` and `check`. Passed over 2b: `replace` would still warn.
-3. **Finish threading (3a).** Drop the `workers != 1` adaptive guard
-   (`collection.py:1587`). Skip ranges with no active slots in
-   `VectorEnv::step_slots` and `read_observations_for_players`, matching
-   `prepare_slots`, and keep `buffered_call_timings` divided by chunks run.
-   Return per-chunk `(reward, done, cut)` from `step_with_writer` in
-   `step_observation_batch` instead of a shared `Mutex`.
-4. **Sync** with `lf sync main` (`origin/main` `e10b53d70`, damped-KL epochs;
-   no conflicts per merge-tree), then `scripts/public_api.py check`.
+`lf sync main` incorporated `fa279fbf5`. The merge in `dabed65a9` kept main's
+terminal-capacity recovery while stepping isolated games in active ranges.
+All 33 focused debug Rust vector tests passed. Fourteen Python checks passed
+against the rebuilt CPython 3.13 extension with deprecations treated as errors,
+including adaptive refills with two workers, worker queue transport, mixed
+concatenation, the external consumer and the public API contract. A CPython
+3.12 constructor and replacement smoke and one MLX update passed. Full
+installed-consumer tests on 3.12 remain for release CI.
 
-Shows: a rectangular batch whose `policy_rows(i)`, `observation_selection[i]`
-and `actions.ravel()[i]` name one decision; `repr`/`replace` silent under
-`-W error::DeprecationWarning`; adaptive collection with `workers=2`; debug
-Rust vector tests and the external consumer passing. Open review question 4
-(`jace` requirements) has no answer; keep `concatenate` and `ObservationBatch`
-pickling working as 2a in the Self-play section requires.
+A local debug benchmark stepped 48 of 128 slots for 128 rounds, with two of
+four ranges idle. One and four workers matched outcome and final game digests
+at 1,566 and 2,271 active steps/s. This times buffered steps only.
+
+Review question 4 about other `jace` requirements is still unanswered.
+`concatenate` and `ObservationBatch` pickling remain covered.

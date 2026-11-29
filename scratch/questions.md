@@ -52,3 +52,8 @@ Kickoff ran headless; these were decided without anyone to ask.
 - Passes 5–6 concept review (2026-11-29): answered headless with 1a, 2a,
   3a; the persistent thread pool goes to MTG-526. Question 4 (other `jace`
   requirements) is unanswered; Pass 7 keeps `concatenate` and batch pickling.
+
+- Pass 7 records the old dataclass fields as deprecated in the API snapshot.
+  They remain plain fields so standard dataclass operations stay silent.
+  The `RecordedObservations` constructor warns on direct use and recognizes
+  reconstruction by `dataclasses.replace` on CPython 3.12 and 3.13.
