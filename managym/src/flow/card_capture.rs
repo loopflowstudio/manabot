@@ -2,7 +2,7 @@
 // Private game facts at setup and committed boundaries; no rule events or RNG.
 
 use crate::agent::{
-    action::{Action, ActionSpace, ActionType},
+    action::{ActionSpace, ActionType},
     observation::Observation,
 };
 use crate::flow::decision::EffectFrame;
@@ -284,21 +284,12 @@ impl Game {
         let mut snapshot = self.clone();
         snapshot.decision_memory_enabled = self.decision_memory_enabled;
         snapshot.card_capture = self.card_capture.clone();
+        snapshot.committed_choices = self.committed_choices.clone();
         snapshot.statistics = self.statistics.clone();
         snapshot.presentation = self.presentation.clone();
         snapshot.capture_originals = self.capture_originals.clone();
         snapshot.capture_drawing = self.capture_drawing;
         snapshot
-    }
-
-    /// Bind an atomic action to the same published choice as indexed stepping.
-    pub(crate) fn exposure_for_action(&self, action: &Action) -> Option<ExposureChoice> {
-        let space = self.current_action_space.as_ref()?;
-        let index = space
-            .actions
-            .iter()
-            .position(|candidate| candidate == action)?;
-        self.exposure_choice(space, index)
     }
 
     pub(crate) fn exposure_choice(
@@ -605,7 +596,8 @@ mod tests {
             true,
             Some(CaptureMode::Exposure),
             false,
-        );
+        )
+        .unwrap();
         game.keep_opening_hands();
         game.scenario_force_battlefield(payer, "Izzet Guildgate", true)
             .unwrap();
@@ -653,7 +645,8 @@ mod tests {
             true,
             Some(CaptureMode::Exposure),
             false,
-        );
+        )
+        .unwrap();
         game.keep_opening_hands();
         game.state.turn.current_phase = PhaseKind::Combat as usize;
         game.state.turn.current_step = 3; // combat damage
@@ -701,7 +694,7 @@ mod tests {
         let last = game.create_token("token.ally", defender).unwrap();
         game.declare_blocker(last, Some(extra)).unwrap();
         *game.state.life_mut(defender).unwrap() = 1;
-        assert!(game.tick());
+        assert!(game.tick().unwrap());
         assert!(game.state.permanents[last].is_some());
         let facts = game.exposure_mut().unwrap();
         assert_eq!(facts.attackers_lost_for_nothing, [1, 0]);
@@ -791,7 +784,9 @@ mod tests {
                 .keywords
                 .insert(crate::state::card::Keyword::Flash);
             let initial = snapshots(&game);
-            game.statistics = Some(crate::flow::statistics::Statistics::new(&initial, true));
+            game.statistics = Some(Box::new(crate::flow::statistics::Statistics::new(
+                &initial, true,
+            )));
             game.card_capture = Some(CardCapture::new(&game, initial, CaptureMode::Exposure));
             game.publish_action_space(ActionSpace {
                 player: Some(PlayerId(0)),

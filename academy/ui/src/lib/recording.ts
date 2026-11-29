@@ -37,7 +37,7 @@ export interface Position {
   step: string | null;
   actor: number | null;
   automatic: boolean;
-  /** Both hands may show here: a Watch spectator view, or any position of a complete game you played. */
+  /** Both hands may show here: any Watch position with a captured spectator hand, or any position of a complete game you played. */
   can_reveal: boolean;
   /** The revision the position's decision or transition starts at; null at the latest state. */
   revision?: number | null;
@@ -51,7 +51,7 @@ export interface Position {
   analysis_shown?: boolean;
 }
 /** A record intervention that branches the position from the game it came from. */
-export type BranchKind = 'determinize' | 'shuffle_libraries' | 'reseed';
+export type BranchKind = 'determinize' | 'shuffle_libraries' | 'reseed' | 'game_state_edits';
 /** One mid-game seat swap recorded at trace event index `event` on `turn`. */
 export interface SeatSwap { event: number; turn: number | null }
 export interface RecordingIndex {

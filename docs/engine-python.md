@@ -243,11 +243,24 @@ and takes the same options. Construct it with `num_envs` and `seed`, use
 global stream identities across producers. A game recorded from a batch opens
 exactly like a scalar one.
 
-To reopen buffered streams at saved game seeds, call
-`reset_each_into_buffers(setups, seeds=seeds)` after binding the buffers. Pass
-one setup and one seed per slot in stream order. This can be the first reset.
+To reopen buffered streams at saved game seeds or per-slot policies, call
+`reset_each_into_buffers(setups, seeds=seeds, player_policies=policies)` after
+binding the buffers. Pass one setup, and optionally one seed and one two-seat
+policy pair, per slot in stream order; an omitted `player_policies` uses the
+`VectorEnv`'s default pair. This can be the first reset.
 The next game in each stream advances from its supplied seed by the normal
-stride. Replay the committed actions to reach a saved decision.
+stride. Replay the committed actions to reach a saved decision. When slots hold
+different policy pairs, each stream's `GameInputs` records `player_policies`
+whenever it differs from the record's default, and single-game records written
+from a slot carry that slot's pair.
+
+An isolated native failure ends its own slot. In a vector snapshot or journal,
+that game's ending carries a `failure` with the operation (`reset` or `step`),
+error class and any native traceback. Failed steps also retain the attempted
+action and its frame. Diagnostic snapshots keep failures even for games
+outside the recording sample. Single-game rows, including those returned by
+`take_slot_record(slot)`, put the operation, error and traceback at the top
+level of the record.
 
 `capture.close()` writes each selected game still in progress as
 **interrupted**, with the reason, and syncs the file. Rows written at game end
@@ -274,7 +287,12 @@ print(replay.stop)   # complete, winner 0
 per game, including each stream of a vector snapshot or journal.
 `read_record(path)` reads exactly one row or projected journal and keeps all its
 streams together for failure reproduction. `walk` plays the game in a scalar `Env` and
-yields each decision only after its digest matched. It ends with a typed
+yields each decision only after its digest matched. For a record with a native
+built-in seat (including `"heuristic:<N>"`), `walk` recomputes the built-in
+turns between recorded external actions and checks the next surfaced digest and
+final digest. Because `Env.reset`, `Env.step` and `Env.state_digest` release
+the Python GIL, independent `walk` calls run concurrently across worker
+threads. It ends with a typed
 `stop`:
 
 | Stop | Meaning |
@@ -282,6 +300,20 @@ yields each decision only after its digest matched. It ends with a typed
 | `complete` | Every action replayed and the final digest matched; the winner is the recorded one. |
 | `interrupted` | The recording ended before the game did. The decisions before it are verified; there is no winner. |
 | `diverged` | At this index the digest differed, the recorded action was not offered, or the engine raised. Nothing after it is produced. |
+
+`walk(record, capture_choices=True)` also collects the published choices
+from both seats, including choices made during native opening and settlement.
+After traversing the record, `replay.choices()` returns the acting seat and
+selected action index for each choice in execution order. The stop index uses
+the offsets in the source record's action list. For live scalar games,
+`Env.enable_choice_capture()` before reset enables the same log, read through
+`Env.committed_choices()`.
+
+A failed reset walks an empty verified prefix and stops at index zero. A
+failed step walks up to the last committed action. Diagnostic replay through
+`replay_failure_inputs` attempts the failed call with the recorded seat
+policies. The command-line replay checks the whole record for failed or pending
+calls, including failures in later slots of a vector journal.
 
 Statistics, the Arena-style export and Academy read games through `walk`, so
 they agree on where a game stops. The bounded command-line replay also uses
@@ -410,7 +442,7 @@ game.reset(managym.GameSetup(players, decklists="closed"))
 snapshot = game.snapshot()
 meta = snapshot.metadata()
 print(meta.turn, meta.phase, meta.action_count, meta.terminal)
-# 1 PhaseEnum.PrecombatMain 6 False
+# 0 PhaseEnum.Beginning 2 False
 
 del game
 branch_a = snapshot.restore(
@@ -451,9 +483,12 @@ recording sinks. Use `snapshot.restore()` for exact continuation, or pass
 |---|---|
 | `RestoreOptions()` / `RestoreOptions.exact(*, reseed=None, ...)` | Preserves full game authority state. Supply `reseed` to replace only future rules RNG. |
 | `RestoreOptions.shuffle_libraries(seed, ...)` | Permutes only exchangeable slots in each player's library using a local seeded RNG, on open or closed decks. Preserves both hands, face-down exile, future rules RNG, and every inspected, revealed, or positioned library card until a genuine rules shuffle. Reusing `seed` across sibling branches gives Common Random Numbers. |
-| `RestoreOptions.determinize(viewer, seed, ...)` | Redraws hidden opponent cards consistently with what the chosen seat can see. The constructor requires `viewer` to be 0 or 1. Restore requires an open opponent decklist. |
+| `RestoreOptions.determinize(viewer, seed, ...)` | Redraws hidden opponent cards consistently with what the chosen seat can see. The constructor requires `viewer` to be 0 or 1. Restore requires an open opponent decklist, or a branch created with [`Env.hypothesize_decklist`](engine.md#closed-decklist-hypotheses) for `viewer`. |
 
-Each constructor also accepts two keyword arguments.
+If a redraw exhausts the seeded attempts, snapshot restore and vector slot
+loading raise `managym.SamplingExhausted`.
+
+The three named constructors also accept these keyword arguments.
 
 - `enable_decision_memory` defaults to the live capture setting. Set it to
   `False` to freeze the existing logs or `True` to append from this boundary.
@@ -461,8 +496,12 @@ Each constructor also accepts two keyword arguments.
   (`Env.clone_env()` and `fork_exact()`) always freeze their logs.
 - `forced_first_action` commits one legal index after sampling and setting
   capture. It returns the resulting game, including a terminal result.
-  Restore rejects a terminal root, an out-of-range index or a choice changed
-  by determinization. For a built-in seat it records the override for replay.
+  Restore rejects a terminal root, an out-of-range index, a choice changed
+  by determinization, or any combination with non-empty `game_state_edits`.
+  For a built-in seat it records the override for replay.
+- `game_state_edits` accepts a sequence of `GameStateEdit` values applied
+  **before** the restore mode (`reseed`, `shuffle_libraries`, or
+  `determinize`). See [counterfactual state edits](#counterfactual-state-edits).
 
 `snapshot.metadata()` returns a frozen `SnapshotMetadata` with `turn`, `phase`
 (`PhaseEnum`), `life`, `board_counts` (live battlefield permanents by
@@ -491,10 +530,10 @@ structured submissions, and external `random_action_index()` calls still
 allow in-memory restore. Export raises when it cannot reconstruct the prefix.
 
 Keep snapshot replays private. Academy opens one as a **Recorded game** when
-forced-decision skipping is enabled, both seats use `agent`, and decklist
-disclosure agrees. The acting view hides the opponent’s hand. The spectator
-response includes both hands. The board draws the bottom seat’s cards and
-shows the top seat’s hand count. Branch seeds stay on the server.
+forced-decision skipping is enabled and decklist disclosure agrees. Replay
+shows both seats’ choices, including built-in players’ turns. The acting view
+hides the opponent’s hand. The spectator view shows both hands. Branch seeds
+stay on the server.
 
 ### Batched slot loading and snapshots
 
@@ -527,7 +566,7 @@ games.reset_all_into_buffers(players)
 [snap, _] = games.snapshot_slots([True, False])
 assert meta is not None and snap is not None
 
-# Restore slot 0 and deal slot 1 with a different setup.
+# Restore slot 0 and deal slot 1 at an explicit seed with a capped native heuristic in seat 0.
 alt_players = [
     managym.PlayerConfig(f"alt{seat}", {"Forest": 8, "Llanowar Elves": 4})
     for seat in (0, 1)
@@ -536,27 +575,40 @@ results = games.load_slots_into_buffers([
     managym.SlotLoad.snapshot(
         0, snap, managym.RestoreOptions.shuffle_libraries(seed=101)
     ),
-    managym.SlotLoad.fresh(1, player_configs=alt_players),
+    managym.SlotLoad.fresh(
+        1,
+        player_configs=alt_players,
+        seed=99,
+        player_policies=("heuristic:64", "agent"),
+    ),
 ])
 for result in results:
     print(result.slot, result.seed, result.acting_player, result.terminal)
 # 0 42 0 False
-# 1 45 0 False
+# 1 99 1 False
 print(games.next_fresh_seeds())
-# [42, 47]
+# [42, 45]
 ```
 
 `slot_metadata(mask)` reads the live position without cloning it or advancing
 its RNG. `snapshot_slots(mask)` returns detached handles. Both return `None`
 for skipped slots and reject requests to read an unset or poisoned slot.
 
-`load_slots_into_buffers(requests)` accepts live, finished and poisoned slots.
+`load_slots_into_buffers(requests, *, isolated=False)` accepts live, finished
+and poisoned slots.
 
-- `SlotLoad.fresh(slot, player_configs=None)` deals the slot's next scheduled
-  seed and advances it by `seed_stride`, saturating at the maximum u64.
-  An explicit setup becomes the default for subsequent fresh loads. With a
-  uniform or training roster, omit the setup so the roster can draw the decks.
-- `SlotLoad.snapshot(slot, snapshot, options=None)` restores a branch.
+- `SlotLoad.fresh(slot, player_configs=None, *, seed=None, player_policies=None)`
+  deals the slot's next scheduled seed and advances it by `seed_stride`,
+  saturating at the maximum u64; passing an explicit `seed` deals that seed
+  instead without advancing the slot's schedule. An explicit setup becomes the
+  default for subsequent fresh loads. With a uniform or training roster, omit
+  the setup so the roster can draw the decks. Supply `player_policies` (for
+  example `("heuristic:64", "agent")`) to override the `VectorEnv`'s policy pair
+  for that game; omitting it uses the `VectorEnv`'s default pair, never the
+  slot's previous occupant. Read the pairs for all slots with
+  `current_player_policies()` in native seat order.
+- `SlotLoad.snapshot(slot, snapshot, options=None)` restores a branch along
+  with the snapshot's own policy pair.
   Replacing an untouched fresh opening with a snapshot refunds that opening's
   seed. Other snapshot loads leave the seed sequence unchanged.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
@@ -567,6 +619,21 @@ capacity across all participating shards before writing any row or spending a
 seed. You can correct a rejected request and retry it. Results follow request
 order and carry the slot, generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed.
+
+When a slot uses a seat-0 built-in policy, resetting or loading it settles that
+seat's opening turns immediately. A built-in opening can finish the game before
+seat 1 acts, producing `terminal=True` and `acting_player=None`. Pass
+`isolated=True` to `reset_each_into_buffers` or `load_slots_into_buffers` to
+isolate native `AgentError` and panic failures during construction and
+opening settlement per slot. The failing slot becomes poisoned
+(`acting_player=None`, `terminal=False`) and `get_last_info()[slot]` carries
+`game_error` plus `game_error_seat` when a chooser was acting. The other slots
+load normally. Setup and deck validation still reject invalid requests.
+`RecordedVectorEnv` retains the attempted setup as a failed opening in its
+snapshot and writes it immediately when the game is selected for file recording.
+Isolated step receipts from
+`step_isolated_into_buffers` report `game_error_seat` the same way, naming the
+acting seat when a mid-game built-in turn fails.
 
 Mask parked slots out of steps until you reset or reload them. A forced action
 can finish a restored game during the load itself. Its result then has
@@ -580,6 +647,147 @@ digest even if the slot stays parked. For branch evidence,
 `RecordedVectorEnv.game_inputs(slot)` joins the original commitments and
 interventions to the attempted suffix on demand. Failure capture and durable
 journaling use the same replay inputs.
+
+### Counterfactual state edits
+
+At a `Priority`, `DeclareAttacker`, or `DeclareBlocker` decision, apply a batch
+of `GameStateEdit` values to compare choices on a different board. Address an
+existing permanent by its observed `Permanent.id` (`permanent.characteristics.name`
+gives its effective name) and an off-battlefield card by the seat whose zone
+contains it and its deck-entry name. The source zone is optional. Use native
+seat indices (`obs.agent.player_index` or `obs.opponent.player_index`). Use
+`managym.token_definitions()` to find the catalog key for `create_token`. Each
+entry includes `key`, `name`, `power`, `toughness`, `colors` (mana symbols such
+as `"W"`), `types`, `supertypes`, `subtypes`, `keywords`, and `text_box`.
+For example, the Spirit keyed `"token.spirit"` has a blocking restriction in
+its rules text, while `"token.plain_spirit"` has an empty text box.
+
+```python
+import managym
+
+blocker = next(
+    p for p in obs.opponent_permanents if p.characteristics.name == "Gray Ogre"
+)
+edits = [
+    managym.GameStateEdit.create_token("token.spirit", obs.agent.player_index),
+    managym.GameStateEdit.move_to_battlefield(
+        obs.agent.player_index, "Pacifism", zone="hand", attached_to=blocker.id
+    ),
+    managym.GameStateEdit.move_to_battlefield(
+        obs.opponent.player_index, "Gray Ogre", zone="library", ready=False
+    ),
+    managym.GameStateEdit.set_life(obs.opponent.player_index, 5),
+]
+
+# Probe a live decision. The clone retains decision memory and freezes capture.
+probe = game.clone_env()
+edited_obs = probe.edit_game_state(edits)
+# edited_obs shows the Spirit, Pacifism attached to the blocker, and a
+# summoning-sick Gray Ogre with fresh Permanent.id values and active static
+# abilities. The agent's hand and opponent's library each shrink by one card.
+
+# Fork the same decision with its original memory capture setting.
+options = managym.RestoreOptions.exact(game_state_edits=edits)
+branch = game.snapshot().restore(options)
+replay = branch.snapshot().to_replay_json()
+assert managym.GameSnapshot.from_replay_json(replay).state_digest == branch.state_digest()
+```
+
+| Constructor | Effect |
+|---|---|
+| `create_token(key, controller, *, ready=True, tapped=False)` | Creates one token per edit under `controller`, using its catalog key (for example `"token.spirit"`). |
+| `move_to_battlefield(player, name, zone=None, *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s library, hand, graveyard, or exile. Pass a zone to search only there. |
+| `move_permanent(permanent, to="graveyard")` | Moves a card to its owner's `"graveyard"`, `"exile"`, or `"library_bottom"`. A melded permanent moves both cards. Tokens cease to exist. Cards exiled until the permanent leaves stay in exile. A bottom placement stays pinned through `shuffle_libraries`. |
+| `set_tapped(permanent, tapped)` | Sets tap state directly, bypassing stun counters and tap or untap triggers. |
+| `set_damage(permanent, damage)` | Sets nonnegative marked damage. Zero also clears the deathtouch mark. `dealt_damage_this_turn` keeps its value. |
+| `set_counters(permanent, kind, count)` | Sets a nonnegative count of one named kind, updating keyword-counter timestamps. Zero removes that kind. Use `"plus_one_plus_one"` for the count exposed as `Permanent.plus1_counters`. Other counter names appear in `Permanent.counters`. |
+| `set_life(player, life)` | Sets life for native seat 0 or 1, preserving turn history. |
+
+A successful non-empty batch applies in order and journals one
+`"game_state_edits"` intervention at the current action offset. The engine
+publishes the same decision with refreshed legal actions. Commands bound to the
+previous revision become stale. Opening hands, pending choices, suspended
+decisions and finished games cannot be edited. An empty live batch at a
+supported decision returns its observation and preserves the revision.
+
+`move_to_battlefield` uses the card's owner as controller unless you pass
+`controller`. It chooses among copies present before the batch, skipping
+those already moved.
+
+| Source zone | Copy selected |
+|---|---|
+| Hand or graveyard | First in zone order. |
+| Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
+| Exile | First unmarked copy, falling back to the first copy. An exile link, active play grant (such as foretell), object counters, or a trigger that remembers the card (such as Kykar’s end-step return) marks it. Moving a linked copy clears its exile link. |
+
+Omit the zone or pass `None` to search in this order.
+
+1. Library, using the selection above.
+2. Hand, if the remaining matching copies outnumber the publicly known copies.
+   The known count is preserved.
+3. Unmarked exile copies.
+4. Graveyard.
+5. The remaining hand copies, decreasing the known count.
+6. Marked exile copies.
+
+Replay journals write the automatic source as `"zone": null`.
+
+When automatic selection takes a hand card, the engine refills the hand after
+the batch. It chooses at random among remaining pre-batch library cards,
+preferring unpinned cards unknown to both players. If every candidate is
+known or pinned, all are eligible. If the batch leaves no candidate, the
+hand shrinks by one. Replay reproduces the choice and records it as a quiet
+library selection. An explicit `zone="hand"` takes the card without a refill.
+
+Pass a permanent card's front-face name. The constructor raises
+`managym.AgentError` for an unknown name, catalog key, token name, back face,
+meld result, instant, or sorcery. An Aura requires its host's observed
+`Permanent.id` as `attached_to`. Other cards reject that argument.
+Each addition gets a fresh `Permanent.id` and timestamp in batch order. To
+edit a new permanent or attach an Aura to it, use its id from the returned
+observation in a second batch.
+
+Static abilities apply immediately. With `ready=True`, added permanents count
+as on the board since before this turn. With `ready=False`, they have
+summoning sickness and `entered_this_turn` is true. They enter without
+attacking or blocking. Cards enter face up on their printed front face, even
+from face-down exile. Planeswalkers get printed loyalty, Sagas get one lore
+counter, and Equipment enters unattached.
+
+Quiet entry skips replacement effects (including “as this enters” choices),
+arrival and counter events, and triggers such as landfall, constellation and
+Saga chapter I. A Clone enters as a 0/0. Lands played and other turn history
+keep their values.
+
+Edits preserve turn, stack, mana, decision memory and the 32-row policy-history
+window. Moving a permanent or a card expires its live object links in policy
+history. Native card capture records quiet zone changes when enabled,
+including during replay with `walk(record, capture_cards=True)`. The engine
+checks added Auras against the state-based Aura rule on the layered board
+after the whole batch. Other state-based actions, including lethal damage,
+0 toughness, the legend rule, and existing Auras whose host moved, wait until
+the next ordinary check.
+
+During declarations, newly eligible creatures (including ready creatures added
+in the batch) join the remaining prompts. The current declarer must stay
+eligible and retain a legal action. Constructors also reject unknown token
+keys, zones, destinations or counter kinds, invalid seats, and negative damage
+or counter counts. Applying a batch raises `managym.AgentError` and preserves
+the original state and journal if a source zone runs out of copies, a referenced
+permanent is unknown, phased out or already moved, or an added Aura has an
+illegal attachment.
+
+Snapshot restore applies edits before reseeding, shuffling or determinizing.
+Omit the zone with `RestoreOptions.determinize` when the named card's source
+zone is uncertain in the original snapshot.
+`SlotLoad.snapshot` accepts the same options for a vector slot. A non-empty
+batch excludes `forced_first_action` because the action indices can
+change. For recorded counterfactuals, export via `snapshot().to_replay_json()`
+or load into `RecordedVectorEnv` with `SlotLoad.snapshot` rather than calling
+`env.edit_game_state` directly on a `ScalarCapture`-tracked `Env`, which does
+not record mid-game branch interventions. Cold replay and `walk` reapply
+journaled edits. Academy Replay labels the choice recorded after the edit
+**Branch · game state edited**.
 
 ## Ask questions of recorded games
 

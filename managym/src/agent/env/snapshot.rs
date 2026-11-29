@@ -22,11 +22,13 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
+    hypothesized_for: crate::known_decklist::HypothesisSeat,
+    seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
     memory_enabled: bool,
     include_own: bool,
     history: HistoryWindow,
-    action_space: Option<ActionSpace>,
+    published_decision: Option<crate::flow::game::PublishedDecision>,
     pending_choice: Option<PendingChoice>,
     epoch: u64,
     candidates: BTreeMap<ObjectCandidateAddress, ObjectId>,
@@ -37,6 +39,7 @@ pub struct GameSnapshot {
     mana_payment: [ManaPayment; 2],
     heuristics: [Option<Box<Heuristic>>; 2],
     heuristic_events: Vec<EventData>,
+    decision_events: bool,
     policies: [PlayerPolicy; 2],
     reset_seed: u64,
     reset_setup: Option<Arc<GameSetup>>,
@@ -55,11 +58,12 @@ pub enum BranchMode {
     Determinize { viewer: usize, seed: u64 },
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub struct RestoreOptions {
     pub mode: BranchMode,
     pub enable_decision_memory: Option<bool>,
     pub forced_first_action: Option<usize>,
+    pub game_state_edits: Option<Arc<[GameStateEdit]>>,
 }
 
 impl RestoreOptions {
@@ -68,6 +72,7 @@ impl RestoreOptions {
             mode: BranchMode::Exact { reseed },
             enable_decision_memory: None,
             forced_first_action: None,
+            game_state_edits: None,
         }
     }
 }
@@ -100,7 +105,7 @@ impl Env {
             .ok_or_else(|| AgentError("snapshot before reset".into()))?;
         Ok(SnapshotMetadata::from_position(
             &game.state,
-            game.current_action_space.as_ref(),
+            game.action_space(),
         ))
     }
 
@@ -112,11 +117,13 @@ impl Env {
         Ok(GameSnapshot {
             digest: OnceLock::new(),
             state: game.state.clone(),
+            hypothesized_for: game.hypothesized_for,
+            seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
             memory_enabled: game.decision_memory_enabled,
             include_own: game.decision_memory_include_own,
             history: game.policy_history.clone(),
-            action_space: game.current_action_space.clone(),
+            published_decision: game.published_decision.clone(),
             pending_choice: game.pending_choice.clone(),
             epoch: game.decision_epoch,
             candidates: game.semantic_object_candidates.borrow().clone(),
@@ -127,6 +134,7 @@ impl Env {
             mana_payment: game.mana_payment,
             heuristics: self.heuristics.clone(),
             heuristic_events: self.heuristic_events.clone(),
+            decision_events: self.decision_events,
             policies: self.player_policies,
             reset_seed: self.reset_seed,
             reset_setup: self.reset_setup.clone(),
@@ -138,13 +146,28 @@ impl Env {
 impl GameSnapshot {
     /// Materialize a new live game generation, continuing both viewer logs.
     pub fn restore(&self, options: RestoreOptions) -> Result<Env, AgentError> {
+        self.restore_checked(options).map_err(AgentError::from)
+    }
+
+    pub(crate) fn restore_checked(&self, options: RestoreOptions) -> Result<Env, DeterminizeError> {
+        let edits = options.game_state_edits.filter(|edits| !edits.is_empty());
+        if edits.is_some() && options.forced_first_action.is_some() {
+            return Err(AgentError(
+                "game_state_edits cannot be combined with forced_first_action".into(),
+            )
+            .into());
+        }
         if let BranchMode::Determinize { viewer, .. } = options.mode {
-            self.state.sampling_viewer(viewer)?;
+            crate::flow::search::sampling_viewer(
+                self.state.players.len(),
+                self.state.disclosure,
+                self.hypothesized_for,
+                viewer,
+            )?;
         }
         let forced = if let Some(index) = options.forced_first_action {
             let space = self
-                .action_space
-                .as_ref()
+                .action_space()
                 .filter(|_| !self.state.is_game_over())
                 .ok_or_else(|| {
                     AgentError("forced_first_action requires a non-terminal decision".into())
@@ -158,11 +181,15 @@ impl GameSnapshot {
             None
         };
         let mut env = self.live_env();
+        if let Some(edits) = edits {
+            env.apply_intervention(Intervention::GameStateEdits { edits })?;
+        }
         let intervention = match options.mode {
             BranchMode::Exact { reseed } => reseed.map(|seed| Intervention::Reseed { seed }),
             BranchMode::ShuffleLibraries { seed } => Some(Intervention::ShuffleLibraries { seed }),
             BranchMode::Determinize { viewer, seed } => {
-                Some(Intervention::Determinize { viewer, seed })
+                env.determinize_checked(viewer, seed)?;
+                None
             }
         };
         if let Some(op) = intervention {
@@ -184,7 +211,8 @@ impl GameSnapshot {
             {
                 return Err(AgentError(format!(
                     "forced_first_action {index} changed after resampling"
-                )));
+                ))
+                .into());
             }
             if env.player_policies[seat] == PlayerPolicy::Agent {
                 env.step(index as i64)?;
@@ -198,6 +226,8 @@ impl GameSnapshot {
     fn live_env(&self) -> Env {
         let game = Game {
             state: self.state.clone(),
+            hypothesized_for: self.hypothesized_for,
+            seen: self.seen.clone(),
             decision_memory: self
                 .decision_memory
                 .each_ref()
@@ -205,7 +235,7 @@ impl GameSnapshot {
             decision_memory_enabled: self.memory_enabled,
             decision_memory_include_own: self.include_own,
             policy_history: self.history.clone(),
-            current_action_space: self.action_space.clone(),
+            published_decision: self.published_decision.clone(),
             pending_choice: self.pending_choice.clone(),
             decision_epoch: self.epoch,
             semantic_object_candidates: self.candidates.clone().into(),
@@ -220,6 +250,7 @@ impl GameSnapshot {
             statistics: None,
             presentation: None,
             card_capture: None,
+            committed_choices: None,
             capture_originals: Default::default(),
             capture_drawing: None,
         };
@@ -227,6 +258,7 @@ impl GameSnapshot {
             game: Some(game),
             heuristics: self.heuristics.clone(),
             heuristic_events: self.heuristic_events.clone(),
+            decision_events: self.decision_events,
             player_policies: self.policies,
             provenance: self.provenance.clone(),
             reset_setup: self.reset_setup.clone(),
@@ -237,13 +269,17 @@ impl GameSnapshot {
         }
     }
 
+    fn action_space(&self) -> Option<&ActionSpace> {
+        self.published_decision.as_ref().map(|d| &d.space)
+    }
+
     pub fn metadata(&self) -> SnapshotMetadata {
-        SnapshotMetadata::from_position(&self.state, self.action_space.as_ref())
+        SnapshotMetadata::from_position(&self.state, self.action_space())
     }
 
     /// Read the saved decision owner without collecting the board summary.
     pub fn acting_player(&self) -> Option<usize> {
-        snapshot_chooser(self.action_space.as_ref(), self.state.is_game_over())
+        snapshot_chooser(self.action_space(), self.state.is_game_over())
     }
 
     pub fn seed(&self) -> u64 {
@@ -254,7 +290,7 @@ impl GameSnapshot {
         self.digest.get_or_init(|| {
             state_digest(
                 &self.state,
-                &self.action_space,
+                self.action_space(),
                 &self.pending_choice,
                 self.skip_trivial,
                 self.skipped,
@@ -264,14 +300,12 @@ impl GameSnapshot {
 
     pub(crate) fn compatible(
         &self,
-        options: RestoreOptions,
-        policies: [PlayerPolicy; 2],
+        options: &RestoreOptions,
         skip_trivial: bool,
         memory: bool,
         include_own: bool,
     ) -> bool {
-        self.policies == policies
-            && self.skip_trivial == skip_trivial
+        self.skip_trivial == skip_trivial
             && options
                 .enable_decision_memory
                 .unwrap_or(self.memory_enabled)
@@ -327,7 +361,7 @@ impl SnapshotMetadata {
 
 pub(super) fn state_digest(
     state: &TrackedState,
-    actions: &Option<ActionSpace>,
+    actions: Option<&ActionSpace>,
     pending: &Option<PendingChoice>,
     skip_trivial: bool,
     skipped: usize,
@@ -347,6 +381,169 @@ pub(super) fn state_digest(
 mod tests {
     use super::*;
     use std::thread;
+
+    #[test]
+    fn owned_activation_replays_an_object_bound_target_and_pending_payment() {
+        use crate::{
+            agent::{action::Action, decision_surface::DecisionVerb},
+            decision::Command,
+            flow::payment::Operation,
+            state::{game_object::Target, stack_object::StackObject, zone::ZoneType},
+        };
+
+        let mut env = Env::new(42, false, false, false);
+        let boomerang = "Trusty Boomerang";
+        let creature = "Monastery Swiftspear";
+        let instant = "Lightning Bolt";
+        let deck = [
+            ("Mountain".into(), 20),
+            (creature.into(), 8),
+            (boomerang.into(), 6),
+            (instant.into(), 6),
+        ];
+        env.reset(GameSetup {
+            mana_floats: [ManaFloats::All, ManaFloats::Off],
+            ..vec![
+                PlayerConfig::new("a", BTreeMap::from(deck)),
+                PlayerConfig::new("b", BTreeMap::from([("Mountain".into(), 40)])),
+            ]
+            .into()
+        })
+        .unwrap();
+
+        let mut bound_target = None;
+        for _ in 0..120 {
+            let game = env.game.as_ref().unwrap();
+            let actions = &game.action_space().unwrap().actions;
+            let name = |permanent| &game.state[game.permanent_object(permanent).unwrap()].name;
+            let announce = actions.iter().any(|action| {
+                matches!(action, Action::CastSpell { object, .. } if game.state[*object].name == instant)
+            }) && game
+                .battlefield_permanents(PlayerId(0))
+                .into_iter()
+                .filter(|id| name(*id) == "Mountain" && !game.state.permanents[*id].as_ref().unwrap().tapped)
+                .take(2)
+                .count() == 2;
+            let single = |card| {
+                (card == creature || card == boomerang)
+                    && !game
+                        .battlefield_permanents(PlayerId(0))
+                        .into_iter()
+                        .any(|id| name(id) == card)
+            };
+            let (index, _) = actions
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, action)| match *action {
+                    Action::ActivateAbility { permanent, .. }
+                        if announce && name(*permanent) == creature =>
+                    {
+                        0
+                    }
+                    Action::ChooseMode { mode: 0, .. }
+                    | Action::PayCost { .. }
+                    | Action::ChooseTarget { .. }
+                    | Action::PlayLand { .. } => 1,
+                    Action::CastSpell { object, .. } if single(&game.state[*object].name) => 2,
+                    Action::ActivateAbility { permanent, .. }
+                        if name(*permanent) == boomerang
+                            && game.state.permanents[*permanent]
+                                .as_ref()
+                                .unwrap()
+                                .attached_to
+                                .is_none() =>
+                    {
+                        3
+                    }
+                    Action::PassPriority { .. }
+                    | Action::Decline { .. }
+                    | Action::DeclareAttacker { attack: None, .. } => 4,
+                    _ => 5,
+                })
+                .unwrap();
+            if let Action::ActivateAbility { permanent, .. } = actions[index] {
+                if name(permanent) == creature {
+                    let source = game.permanent_object(permanent).unwrap();
+                    // The instant's offer issues an exact binding for the creature.
+                    let frame = env.semantic_decision_frame().unwrap();
+                    let candidate = frame
+                        .object_candidates
+                        .into_iter()
+                        .find(|address| {
+                            game.semantic_object_candidates.borrow().get(address) == Some(&source)
+                        })
+                        .expect("Lightning Bolt offers the creature as a candidate");
+                    bound_target = Some((permanent, candidate));
+                }
+            }
+            env.step(index as i64).unwrap();
+            if bound_target.is_some() {
+                break;
+            }
+        }
+        let (target, candidate) = bound_target.expect("the creature announces its granted ability");
+        let frame = env.semantic_decision_frame().unwrap();
+        let offer = frame
+            .offers
+            .iter()
+            .find(|offer| offer.verb == DecisionVerb::ChooseTarget)
+            .expect("the activated ability can target its source");
+        let command = Command {
+            command_id: "boomerang-target".into(),
+            expected_revision: frame.revision,
+            offer_id: offer.id.0,
+            answers: vec![],
+            object_preconditions: vec![candidate],
+        };
+        env.execute_semantic_command(&command).unwrap();
+        let game = env.game.as_ref().unwrap();
+        assert!(matches!(
+            game.pending_choice,
+            Some(PendingChoice::Pay { .. })
+        ));
+        let snapshot = env.snapshot().unwrap();
+        let mut altered = env.snapshot().unwrap();
+        let Some(PendingChoice::Pay { payment, .. }) = &mut altered.pending_choice else {
+            unreachable!();
+        };
+        let Operation::Activation { ability, .. } = &mut payment.operation else {
+            unreachable!();
+        };
+        let grantor = ability.granted_by.unwrap().grantor;
+        assert!(ability.acquired.take().is_some());
+        assert_ne!(altered.state_digest(), snapshot.state_digest());
+        let raw = snapshot.to_replay_json().unwrap();
+        let rebuilt = GameSnapshot::from_replay_json(&raw).unwrap();
+        assert_eq!(rebuilt.state_digest(), snapshot.state_digest());
+        let mut restored = rebuilt.restore(Default::default()).unwrap();
+        for branch in [&mut env, &mut restored] {
+            // The grantor can leave while the already-announced payment is open.
+            let game = branch.fixture_game_mut();
+            assert_eq!(game.state[grantor].name, boomerang);
+            game.move_object(grantor, ZoneType::Graveyard);
+            game.tick().unwrap();
+            let game = branch.game.as_ref().unwrap();
+            let index = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|action| matches!(action, Action::PayCost { .. }))
+                .unwrap();
+            branch.step(index as i64).unwrap();
+            let game = branch.game.as_ref().unwrap();
+            let Some(StackObject::ActivatedAbility(ability)) = game.state.stack_objects.last()
+            else {
+                panic!("the paid ability must reach the stack");
+            };
+            assert_eq!(ability.targets, [Target::Permanent(target)]);
+            assert_eq!(ability.granted_by.unwrap().grantor, grantor);
+        }
+        assert_eq!(
+            restored.state_digest().unwrap(),
+            env.state_digest().unwrap()
+        );
+    }
 
     #[test]
     fn every_materialized_branch_starts_a_new_incremental_memory_write() {

@@ -12,8 +12,7 @@
 // A card face down in exile (CR 406.3) is hidden by its grant: Foretell
 // (CR 702.143) marks it `foretold`, visible to its owner; Flameshape marks
 // it `face_down`, visible to the grant's player only while the grant's
-// `condition` holds. Determinization refills both kinds of hidden slot at
-// once (`refill_hidden_exile_slots`).
+// `condition` holds.
 
 use crate::{
     agent::action::AgentError,
@@ -322,7 +321,7 @@ impl Game {
     }
 
     /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
-    /// order. These are unseen cards: determinization refills them.
+    /// order. The sampler further excludes exact captured subjects.
     pub(crate) fn hidden_face_down_exile(
         &self,
         owner: PlayerId,
@@ -335,68 +334,6 @@ impl Game {
             .copied()
             .filter(|object| self.hides_face_down_exile(*object, viewer))
             .collect()
-    }
-
-    /// Counts of `owner`'s hidden face-down exile slots for `viewer`:
-    /// (foretold, any other face down).
-    pub(crate) fn hidden_face_down_counts(&self, owner: PlayerId, viewer: PlayerId) -> (u32, u32) {
-        let hidden = self.hidden_face_down_exile(owner, viewer);
-        let foretold = hidden
-            .iter()
-            .filter(|object| self.is_foretold(**object))
-            .count() as u32;
-        (foretold, hidden.len() as u32 - foretold)
-    }
-
-    /// Determinization: refill every face-down exile slot of `owner` hidden
-    /// from `viewer` from the ordered unseen `pool`, which holds those slots'
-    /// own cards. Foretold slots take the pool's first foretell-bearing
-    /// cards; the other face-down slots then take its first remaining cards.
-    /// A chosen card already in a slot of its kind keeps it; every other slot
-    /// takes one incoming card and keeps its grants, and the cards leaving
-    /// exile stay in `pool` for the caller to deal to the hand or library.
-    /// Slots and grants move in one simultaneous exchange, so a card moving
-    /// between slots never doubles in exile. Returns false, changing nothing,
-    /// when the pool cannot fill every slot.
-    pub(crate) fn refill_hidden_exile_slots(
-        &mut self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        pool: &mut Vec<ObjectId>,
-    ) -> bool {
-        let (foretold_slots, face_down_slots): (Vec<ObjectId>, Vec<ObjectId>) = self
-            .hidden_face_down_exile(owner, viewer)
-            .into_iter()
-            .partition(|object| self.is_foretold(*object));
-        let bearers = pool
-            .iter()
-            .filter(|object| self.state[**object].retained_base().1.foretell().is_some())
-            .count();
-        if bearers < foretold_slots.len()
-            || pool.len() < foretold_slots.len() + face_down_slots.len()
-        {
-            return false;
-        }
-        let mut foretold = Vec::with_capacity(foretold_slots.len());
-        pool.retain(|object| {
-            let take = foretold.len() < foretold_slots.len()
-                && self.state[*object].retained_base().1.foretell().is_some();
-            if take {
-                foretold.push(*object);
-            }
-            !take
-        });
-        let face_down: Vec<ObjectId> = pool.drain(..face_down_slots.len()).collect();
-        let mut exchange = fill_slots(&foretold_slots, &foretold);
-        exchange.extend(fill_slots(&face_down_slots, &face_down));
-        exchange.retain(|(old, new)| old != new);
-        self.state.zones.exchange_face_down_exile(owner, &exchange);
-        for grant in &mut self.state.cast_permissions.grants {
-            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
-                grant.object = *new;
-            }
-        }
-        true
     }
 
     /// Link the exiled arrival `exiled` to `source`: while `player` controls
@@ -655,21 +592,4 @@ impl Game {
             .chain(marked)
             .filter(move |object| seen.insert(*object))
     }
-}
-
-/// Pair each slot with the chosen card filling it: a chosen card already in
-/// one of `slots` keeps it, and the other slots take the rest in order.
-fn fill_slots(slots: &[ObjectId], chosen: &[ObjectId]) -> Vec<(ObjectId, ObjectId)> {
-    let mut incoming = chosen.iter().filter(|object| !slots.contains(object));
-    slots
-        .iter()
-        .map(|old| {
-            let new = if chosen.contains(old) {
-                *old
-            } else {
-                *incoming.next().expect("one incoming card per vacated slot")
-            };
-            (*old, new)
-        })
-        .collect()
 }

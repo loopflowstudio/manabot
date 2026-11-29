@@ -89,6 +89,7 @@ pub struct PlayerControl {
     Default,
     PartialEq,
     Eq,
+    Hash,
     serde::Serialize,
     serde::Deserialize,
     schemars::JsonSchema,
@@ -154,13 +155,13 @@ impl Bending {
 }
 
 /// Each object in a hit names its exact battlefield appearance (CR 400.7).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 struct DamagePair(
     #[serde(serialize_with = "crate::state::game_object::exact")] ObjectId,
     DamageRecipient,
 );
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
 #[serde(untagged)]
 enum DamageRecipient {
     Permanent(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
@@ -168,7 +169,7 @@ enum DamageRecipient {
 }
 
 /// Sorted by source then recipient, so each source's hits form one slice.
-#[derive(Clone, Debug, Default, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct DamageHistory(Vec<DamagePair>);
 
 impl DamageHistory {
@@ -217,6 +218,18 @@ impl DamageHistory {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
+
+    /// Visit every `ObjectId` (source or permanent recipient) recorded in this
+    /// turn's damage history.
+    pub(crate) fn visit_objects(&self, mut visit: impl FnMut(ObjectId)) {
+        for DamagePair(source, recipient) in &self.0 {
+            visit(*source);
+            match recipient {
+                DamageRecipient::Permanent(object) => visit(*object),
+                DamageRecipient::CombatPlayer(_) => {}
+            }
+        }
+    }
 }
 
 /// Used once-per-turn grants, ordered by recipient so a viewer can read the
@@ -241,6 +254,11 @@ impl UsedTriggerGrants {
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+    pub(crate) fn visit_objects(&self, mut visit: impl FnMut(ObjectId)) {
+        for (source, _) in &self.0 {
+            visit(*source);
+        }
     }
 }
 

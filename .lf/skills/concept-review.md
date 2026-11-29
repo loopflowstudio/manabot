@@ -3,14 +3,23 @@ extends: builtin
 ---
 ## In this repository
 
-Judge internal engine, RL and training layouts and hot paths by throughput,
-memory and cache ownership, thread safety, statistical validity and
-composability rather than human UX—while still challenging opaque wrappers,
-derived flags where Comprehensive Rules state belongs, and caps without a
-structural invariant. Judge caller-facing `managym`/`manabot` APIs by caller
-clarity: prefer one surface with unambiguous verbs over side-channel polling,
-and check parallel or unused APIs in the area to harvest what worked and
-replace or deprecate them instead of leaving two surfaces side by side.
+Review engine and training hot paths for throughput, memory and cache
+ownership, thread safety, statistical validity and composability. Ask what
+invariant each wrapper or cap enforces. Model Comprehensive Rules state
+directly. Before splitting a format into types, apply its rules to the same
+deck with and without a known pool. Pass the pool where it constrains copies.
+Prefer direct verbs over side-channel polling. For a
+card move, use one verb across source zones and let callers specify the zone
+when they know it. When an edit chooses among copies, walk a case where one
+copy is known to the opponent or linked to a pending return. Prefer the copy
+that preserves those facts. Use the public verb in the replay journal.
+Review parallel APIs on a freshly fetched `origin/main` for vocabulary and
+behavior to retain, and plan a sync when the surface has moved.
+
+**Finish the rule on every surface it touches.** A finding that leaves the
+change's own rule unapplied on a surface callers still reach, or that a test
+works around (an oracle that stops early), is a slice of this Task, not a
+deferral or a follow-up Task.
 
 **Skip a pass that adds no concept.** In a headless run, when the work since
 the last review only authored cards or moved callers onto already-reviewed

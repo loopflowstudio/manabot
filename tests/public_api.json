@@ -2128,6 +2128,10 @@
             "kind": "method",
             "signature": "(self, viewer, revision, fingerprint, plan_json)"
           },
+          "committed_choices": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "compare_profile": {
             "kind": "method",
             "signature": "(self, baseline)"
@@ -2174,7 +2178,15 @@
             "kind": "method",
             "signature": "(self, seed, perspective=...)"
           },
+          "edit_game_state": {
+            "kind": "method",
+            "signature": "(self, edits)"
+          },
           "enable_card_capture": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "enable_choice_capture": {
             "kind": "method",
             "signature": "(self)"
           },
@@ -2232,6 +2244,10 @@
             "kind": "method",
             "signature": "(self, viewer)"
           },
+          "hypothesize_decklist": {
+            "kind": "method",
+            "signature": "(self, known, deck, seed)"
+          },
           "info": {
             "kind": "method",
             "signature": "(self)"
@@ -2239,6 +2255,10 @@
           "is_game_over": {
             "kind": "method",
             "signature": "(self)"
+          },
+          "known_decklist": {
+            "kind": "method",
+            "signature": "(self, viewer)"
           },
           "materialize_possible_world": {
             "kind": "method",
@@ -2589,6 +2609,39 @@
           }
         }
       },
+      "GameStateEdit": {
+        "kind": "class",
+        "members": {
+          "create_token": {
+            "kind": "staticmethod",
+            "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
+          "move_permanent": {
+            "kind": "staticmethod",
+            "signature": "(permanent, to=...)"
+          },
+          "move_to_battlefield": {
+            "kind": "staticmethod",
+            "signature": "(player, name, zone=..., *, controller=..., ready=..., tapped=..., attached_to=...)"
+          },
+          "set_counters": {
+            "kind": "staticmethod",
+            "signature": "(permanent, kind, count)"
+          },
+          "set_damage": {
+            "kind": "staticmethod",
+            "signature": "(permanent, damage)"
+          },
+          "set_life": {
+            "kind": "staticmethod",
+            "signature": "(player, life)"
+          },
+          "set_tapped": {
+            "kind": "staticmethod",
+            "signature": "(permanent, tapped)"
+          }
+        }
+      },
       "HandSnapshot": {
         "kind": "class",
         "members": {
@@ -2625,6 +2678,9 @@
             "signature": "(self, observation)"
           }
         }
+      },
+      "InfeasibleHypothesis": {
+        "kind": "class"
       },
       "Keywords": {
         "kind": "class",
@@ -2673,6 +2729,40 @@
           },
           "vigilance": {
             "kind": "attribute"
+          }
+        }
+      },
+      "KnownDecklist": {
+        "kind": "class",
+        "members": {
+          "complete": {
+            "kind": "property"
+          },
+          "from_dict": {
+            "kind": "staticmethod",
+            "signature": "(value)"
+          },
+          "known_main": {
+            "kind": "property"
+          },
+          "known_sideboard": {
+            "kind": "property"
+          },
+          "main_size": {
+            "kind": "property"
+          },
+          "opponent": {
+            "kind": "property"
+          },
+          "sideboard_size": {
+            "kind": "property"
+          },
+          "to_dict": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "viewer": {
+            "kind": "property"
           }
         }
       },
@@ -3501,18 +3591,18 @@
           },
           "determinize": {
             "kind": "staticmethod",
-            "signature": "(viewer, seed, *, enable_decision_memory=..., forced_first_action=...)"
+            "signature": "(viewer, seed, *, enable_decision_memory=..., forced_first_action=..., game_state_edits=...)"
           },
           "exact": {
             "kind": "staticmethod",
-            "signature": "(*, reseed=..., enable_decision_memory=..., forced_first_action=...)"
+            "signature": "(*, reseed=..., enable_decision_memory=..., forced_first_action=..., game_state_edits=...)"
           },
           "forced_first_action": {
             "kind": "property"
           },
           "shuffle_libraries": {
             "kind": "staticmethod",
-            "signature": "(seed, *, enable_decision_memory=..., forced_first_action=...)"
+            "signature": "(seed, *, enable_decision_memory=..., forced_first_action=..., game_state_edits=...)"
           }
         }
       },
@@ -3590,6 +3680,9 @@
             "signature": "(self, actions)"
           }
         }
+      },
+      "SamplingExhausted": {
+        "kind": "class"
       },
       "SelectedBranchRuntime": {
         "kind": "class",
@@ -3673,7 +3766,7 @@
           },
           "fresh": {
             "kind": "staticmethod",
-            "signature": "(slot, player_configs=...)"
+            "signature": "(slot, player_configs=..., *, seed=..., player_policies=...)"
           },
           "slot": {
             "kind": "property"
@@ -3965,6 +4058,51 @@
           }
         }
       },
+      "TokenDefinition": {
+        "kind": "typed_dict",
+        "members": {
+          "colors": {
+            "kind": "field",
+            "required": true
+          },
+          "key": {
+            "kind": "field",
+            "required": true
+          },
+          "keywords": {
+            "kind": "field",
+            "required": true
+          },
+          "name": {
+            "kind": "field",
+            "required": true
+          },
+          "power": {
+            "kind": "field",
+            "required": true
+          },
+          "subtypes": {
+            "kind": "field",
+            "required": true
+          },
+          "supertypes": {
+            "kind": "field",
+            "required": true
+          },
+          "text_box": {
+            "kind": "field",
+            "required": true
+          },
+          "toughness": {
+            "kind": "field",
+            "required": true
+          },
+          "types": {
+            "kind": "field",
+            "required": true
+          }
+        }
+      },
       "Turn": {
         "kind": "class",
         "members": {
@@ -3993,7 +4131,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, num_envs, seed=..., skip_trivial=..., opponent_policy=..., seed_stride=..., *, decision_memory_include_own=..., decision_memory=..., player_policies=...)"
+            "signature": "(self, num_envs, seed=..., skip_trivial=..., opponent_policy=..., seed_stride=..., *, decision_memory_include_own=..., decision_memory=..., decision_events=..., player_policies=...)"
           },
           "buffered_call_timings": {
             "kind": "method",
@@ -4024,6 +4162,10 @@
             "signature": "(self)"
           },
           "current_player_configs": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "current_player_policies": {
             "kind": "method",
             "signature": "(self)"
           },
@@ -4061,7 +4203,7 @@
           },
           "load_slots_into_buffers": {
             "kind": "method",
-            "signature": "(self, requests)"
+            "signature": "(self, requests, *, isolated=...)"
           },
           "next_fresh_seeds": {
             "kind": "method",
@@ -4089,7 +4231,7 @@
           },
           "reset_each_into_buffers": {
             "kind": "method",
-            "signature": "(self, player_configs, *, seeds=...)"
+            "signature": "(self, player_configs, *, seeds=..., player_policies=..., isolated=...)"
           },
           "reset_seeds_into_buffers": {
             "kind": "method",
@@ -4336,6 +4478,10 @@
         "kind": "function",
         "signature": "(sets)"
       },
+      "token_definitions": {
+        "kind": "function",
+        "signature": "()"
+      },
       "unrepresentable_state": {
         "kind": "function",
         "signature": "(obs)"
@@ -4351,6 +4497,124 @@
       "world_identity": {
         "kind": "function",
         "signature": "()"
+      }
+    },
+    "managym.format": {
+      "Constructed": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, decks, max_cards=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, deck)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, decks)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "of_sets": {
+            "kind": "staticmethod",
+            "signature": "(sets, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      },
+      "Limited": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards=...)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, rows=..., /, decks=..., max_cards=..., *, pools=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "build": {
+            "kind": "method",
+            "signature": "(self, pool, max_cards=...)"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, entry=..., /, deck=..., *, pool=...)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, rows=..., /, decks=..., *, pools=...)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "of_boosters": {
+            "kind": "staticmethod",
+            "signature": "(sets)"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      },
+      "LimitedBuild": {
+        "kind": "class",
+        "members": {
+          "available": {
+            "kind": "property"
+          },
+          "can_stop": {
+            "kind": "property"
+          },
+          "deck": {
+            "kind": "property"
+          },
+          "select": {
+            "kind": "method",
+            "signature": "(self, card)"
+          }
+        }
       }
     }
   }

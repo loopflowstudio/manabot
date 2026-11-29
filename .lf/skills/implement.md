@@ -11,6 +11,6 @@ slice's focused `cargo test` filter. Rebuild the Python extension only when a
 named Python check reads changed native state, and only once. After a failure,
 rerun what failed, not the whole list.
 
-When the next slice is blocked on another Task's pending release, record the
-unblocking artifact and first command in `scratch/plan.md` and return `advance`
-without waiting.
+For an unreleased integration, build and test against the companion checkout
+in the Task's environment. Update dependency pins and the lockfile at release.
+If work still needs that release, record the artifact and first command in the plan.

@@ -41,11 +41,11 @@ atomically.
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-The `manabot` public dependency requirements are `etude-sdk>=0.4.7,<0.5`
-(also for its `eval` and `s3` extras) and `torch>=2.15.0`. Etude 0.4.7
-provides the save and restore callbacks used by tracked training and the
-versioned storage listing used by training-time reports. The repository's
-`uv.lock` records the PyPI release for the training and play runtime groups.
+The `manabot` public dependency requirements are `etude-sdk>=0.5.0`
+(also for its `eval` and `s3` extras) and `torch>=2.15.0`. Etude 0.5.0
+provides asynchronous evaluation and shared checkpoint inference. The
+repository's `uv.lock` records the PyPI release for the training and play
+runtime groups.
 
 Install the locked client and inspect its database:
 
@@ -133,10 +133,12 @@ learner state and native streams at the saved update boundary.
 Changes to observation encoding or action selection also require
 `uv run --extra dev pytest tests/env/test_observation.py tests/training/test_action_cutoff.py tests/verify/test_native_buffer_capacities.py -q`.
 Collector or batch-closure changes also require
-`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/model/test_layer_input.py tests/semantic/test_elemental_world.py -q`.
-Fixtures asserting exact rollout shapes or transition counts must explicitly
-select `batch_closure="exact-quota"` as well as one learning seat; whole-game
-closure treats the transition quota as a minimum.
+`uv run --extra dev --extra artifacts --extra reports pytest tests/training/test_batch_closure.py tests/training/test_collection.py tests/model/test_layer_input.py tests/semantic/test_elemental_world.py -q`.
+Fixtures asserting exact transition counts must explicitly select
+`batch_closure="exact-quota"` (and `learning_seats="one"` when asserting the
+rectangular `[transitions, streams]` shape; two-seat exact quota packs
+`streams × transitions` rows into `[rows, 1]` with explicit trajectory spans);
+whole-game closure treats the transition quota as a minimum.
 The native encoder is the only one, so an observation change is written once
 in `managym/src/agent/` with a directed test that asserts its named columns or
 rows on a constructed position, and its `observability.rs` entry. Python
@@ -147,11 +149,10 @@ Python edit; renaming one fails the import. Run
 `uv run --extra dev pytest tests/env/test_named_observation_layout.py -q`
 after changing the layout. Action overflow is checked at the
 public encoder boundary, before the retained action list reaches row encoding.
-Changes to effects or runtime token registration require the
-[effect vocabulary checks](../managym/cards/tests/cards/README.md#effect-vocabulary-checks):
-the exhaustive debug Rust witness guard and the rebuilt-extension Python
-admission checks. These check token membership independently of which effects
-a game happens to reach. Changes to retained execution or its record vocabulary
+For changes to effects, runtime projections or token registrations, run the
+debug emission, exhaustive witness and Python admission checks in the
+[effect vocabulary guide](../managym/cards/tests/cards/README.md#effect-vocabulary-checks).
+Changes to retained execution or its record vocabulary
 also require
 `uv run --extra dev pytest tests/model/test_record_coverage.py -q` after rebuilding
 the native extension. This bounded sweep checks that emitted execution tokens
@@ -888,7 +889,7 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.4.7,<0.5`.
+training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.0`.
 These minimums allow newer versions to resolve; they do not certify every future
 dependency release. Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact
@@ -931,8 +932,8 @@ During a `0.Y.x` release cycle, `main` stays patch-compatible with `0.Y.0` so a
   onto `main` while it is still on `0.Y.x`.
 
 `scripts/public_api.py` and `tests/test_public_api_contract.py` enforce this
-against [`tests/public_api.json`](../tests/public_api.json) for both
-`managym/__init__.pyi` and `manabot`'s published modules
+against [`tests/public_api.json`](../tests/public_api.json) for
+`managym/__init__.pyi`, `managym/format.pyi` and `manabot`'s published modules
 ([Library API](../manabot/README.md#library-api)):
 
 ```bash

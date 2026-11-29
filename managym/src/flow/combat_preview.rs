@@ -5,12 +5,13 @@
 //! [`Game::preview`] and [`Game::submit`].
 use serde::{Deserialize, Serialize};
 
-use crate::agent::action::{ActionSpaceKind, AgentError};
+use crate::agent::action::AgentError;
 use crate::experience::ObjectRenderId;
 use crate::flow::decision_group::{DecisionAddress, DecisionChoice, DecisionOutcome, DecisionSpec};
 use crate::flow::game::Game;
 use crate::state::game_object::PlayerId;
 
+pub use crate::flow::combat::DeclarationKind;
 pub use crate::flow::decision_group::{PlannedAttack, PlannedBlock};
 
 /// The whole declaration a person drafts. An attack plan lists attackers;
@@ -22,13 +23,6 @@ pub struct CombatPlan {
     pub attackers: Vec<PlannedAttack>,
     #[serde(default)]
     pub blocks: Vec<PlannedBlock>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DeclarationKind {
-    Attackers,
-    Blockers,
 }
 
 /// A creature the declaration will ask about, in the engine's asking order.
@@ -132,11 +126,9 @@ impl Game {
         let space = self
             .action_space()
             .ok_or_else(|| AgentError("no decision".into()))?;
-        let kind = match space.kind {
-            ActionSpaceKind::DeclareAttacker => DeclarationKind::Attackers,
-            ActionSpaceKind::DeclareBlocker => DeclarationKind::Blockers,
-            _ => return Err(AgentError("not a combat declaration".into())),
-        };
+        let (kind, _, _) = space
+            .declarer()
+            .ok_or_else(|| AgentError("not a combat declaration".into()))?;
         // Preserve cross-field refusal messages from the flat `CombatPlan` shape.
         let wrong_field = match kind {
             DeclarationKind::Attackers => plan
@@ -182,13 +174,29 @@ impl Game {
         };
         let preview = self.preview(Some(&address), &choice)?;
         let declarable = declarable_from_spec(&preview.decision.spec);
+        let has_outcome = preview.outcome.is_some();
+        let (declared_attackers, declared_blocks) = match preview.outcome {
+            Some(DecisionOutcome::DeclareAttackers { attackers }) => (attackers, Vec::new()),
+            Some(DecisionOutcome::DeclareBlockers { blocks }) => (Vec::new(), blocks),
+            _ => (Vec::new(), Vec::new()),
+        };
+        let attack_source = if has_outcome {
+            declared_attackers.as_slice()
+        } else {
+            plan.attackers.as_slice()
+        };
+        let block_source = if has_outcome {
+            declared_blocks.as_slice()
+        } else {
+            plan.blocks.as_slice()
+        };
         let steps = preview
             .steps
             .into_iter()
             .map(|step| {
                 let creature = step.item.expect("combat step names a creature");
                 let planned_attack = (kind == DeclarationKind::Attackers)
-                    .then(|| plan.attackers.iter().find(|a| a.creature == creature))
+                    .then(|| attack_source.iter().find(|a| a.creature == creature))
                     .flatten();
                 DeclarationStep {
                     revision: step.revision,
@@ -199,7 +207,7 @@ impl Game {
                     defender: planned_attack.and_then(|a| a.defender),
                     blocks: (kind == DeclarationKind::Blockers)
                         .then(|| {
-                            plan.blocks
+                            block_source
                                 .iter()
                                 .find(|block| block.blocker == creature)
                                 .map(|block| block.attacker)
@@ -213,11 +221,6 @@ impl Game {
             label: refusal.label,
             reason: refusal.reason,
         });
-        let (declared_attackers, declared_blocks) = match preview.outcome {
-            Some(DecisionOutcome::DeclareAttackers { attackers }) => (attackers, Vec::new()),
-            Some(DecisionOutcome::DeclareBlockers { blocks }) => (Vec::new(), blocks),
-            _ => (Vec::new(), Vec::new()),
-        };
         Ok(CombatPreview {
             kind,
             declarable,

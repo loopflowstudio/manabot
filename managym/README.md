@@ -190,13 +190,13 @@ with serve(port=0) as academy:
 Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
-For building a deck before play, see [Limited deck building](../docs/deck-building.md):
-`CardPool` holds the cards available, `format.Limited` holds the rules, and a
-build started from both reports the copies still available and when stopping
-is legal. The same rules read and write NumPy arrays over the card axis for
-batched builders.
-Format rules live in `src/format/` (`format::limited`); they build on the
-definitions, decklists and world admission in `src/cards/`.
+Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
+`Limited.of_boosters(["tla"])` uses the indexed TLA Play Booster pool,
+including its TLE Source Material cards. Use `Limited(cards)` with a verified
+card list for sets without a booster index. `Constructed.of_sets(["tla"])`
+uses supported TLA printings with Constructed copy and sideboard limits.
+The [deck-building guide](../docs/deck-building.md) shows how to check a named
+deck and compute legal picks for a batch.
 
 [Engine development principles](PRINCIPLES.md) records the lessons from
 Allies–Lessons, Elemental and TLA: shared rule ownership, preserved choices and
@@ -218,7 +218,8 @@ are in the [README](../README.md#contracts-the-code-enforces).
    and their tests, reached by the engine only through `managym_cards::catalog()` and `token_catalog()`;
    **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
-   `limited.rs` adds Limited pool counts and deck size rules to world admission
+   `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
+   `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
 
@@ -510,15 +511,19 @@ waterbend {1}; the receipt's `Toward` keeps which. That choice's mode names
 the payment, the same in every decision (`TapPayment::mode`): 0-4 one
 {W}/{U}/{B}/{R}/{G} pip by convoke, 5 {1} by convoke, 6 {1} by improvise and 7
 {1} of the waterbend part. Only payable modes are offered, so they are sparse,
-and the choice focuses the permanent just tapped. The payment model splits
-a cost's generic mana into what those taps may pay (`help_obligations`), so
-castability, offers and execution agree. `AdditionalCost::{Convoke, Improvise, Delve}` give a
-spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
-Offers and affordability ask the payment model with the help included
-(`payable_with_help`, `while_paying`), so a spell castable only with help is
-offered and a tap that would strand the cost is not; the automatic payer never
-takes help, so when mana alone cannot pay the taps and exiles are the player's
-picks.
+and the choice focuses the permanent just tapped. The pure solver splits a
+cost's generic mana into what those taps may pay (`help_obligations`).
+Coupled payments keep the whole remaining cost and recalculate legal taps
+and Delve exiles after each step. An Improvise tap can enable a source to make
+the color a spell needs, and a creature can Convoke before being sacrificed
+for mana and exiled for Delve. `AdditionalCost::{Convoke, Improvise, Delve}` give
+a spell the keyword and `StaticAbility::SpellsHave` gives it to other spells.
+The same witness reserves a creature tapped for a colored pip, including
+while a nested mana ability is being paid. For example, Airship Engine Room
+can supply generic mana while a white creature remains available to convoke
+a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
+and delve contributions even with automatic mana payment.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -619,11 +624,17 @@ create stack objects. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
-The announced activation's own tap, sacrifice and unpaid life fee remain
-reserved throughout waterbend and nested mana decisions, including a saved
-spending caller. A nested mana ability cannot consume those resources and
-leave the announcement without a complete payment. Its own upfront life fee
-is counted once, on that ability's output obligation.
+An announced mana ability keeps its priced cost and rules text even if its
+source loses the ability during payment. It reserves the source’s owed tap,
+counters and sacrifice through nested decisions. Its unpaid life fee
+follows its mana, including when a spending decision holds the announcement.
+Mana output reads the board after all activation costs and their replacements
+resolve. A sacrificed source keeps its entry choice for output that depends
+on its chosen color or type. An announced non-mana activated ability likewise
+keeps its finalized definition through X selection, targeting and payment: if
+paying its mana cost ends a static effect that granted it or shifts ability
+indices on the permanent, the announced ability still goes on the stack (card
+activations still verify the card remains in its activation zone).
 
 Most payment questions never reach the search. With four untapped Islands and
 an empty pool, "can this player pay `{2}{U}`?" is answered by adding: the pool
@@ -703,6 +714,22 @@ caller obligations, source policy and the selected counted tap. Forks own
 independent FIFOs but share immutable entries, source lists, output alternatives
 and tap-candidate lists. Reservations detach source lists on writes. The cache
 stays outside hashes and observations; debug builds recompute every hit.
+
+A cached board profile identifies payments where one step can change a later
+cost or mana output. For those payments, `PaymentModel` tries activations,
+taps, Delve exiles and choices on game forks. Each fork uses its own mana pool
+and can finish with the pure solver once its remaining sources suffice. The
+search remembers failed payment states within the query. Its key includes the
+remaining obligations, board resources and continuation. Ordinary boards use
+the pure solver and its shared `PaymentCache`.
+
+For example, at 4 life with Tarnished Citadel, The Great Henge and a damage
+replacement that adds life gained this turn, only Citadel first lets the payer
+finish at 1 life. If paying opens `Decision::OrderReplacement`, the payer sees
+only orders that can complete the payment. An opponent keeps every choice,
+so the payment must succeed in every order the opponent can choose.
+`skip_trivial` takes a sole completing order. Outside a payment, all
+replacement orders remain available.
 
 Automatic-prefix searches start at the fewest taps whose largest fixed outputs
 or waterbend contributions could cover the pool shortfall, conservatively
@@ -944,6 +971,82 @@ retired codes 5, 6 and 7 keep their historical meanings.
 observation projection and hidden-world sampling share that chain for caller
 ancestry and inspection permissions.
 
+### Indistinguishable objects
+
+When several legal actions in one decision differ only in which of several
+game-indistinguishable objects they name, the engine offers one action for the
+class and keeps the first in its existing emission order. Every consumer —
+policies, search, Python callers and Academy — sees the shorter action space:
+
+- **Hand plays and discards.** Two identical unpinned Forests in hand with a
+  land drop open yield one `PlayLand`; two castable copies of the same creature
+  card yield one `CastSpell`. Discarding one card from a hand of two identical
+  unpinned cards folds to one action and is skipped under `skip_trivial` with no
+  prompt.
+- **Mana taps, targets and costs.** Paying `{1}{W}` manually with Kyoshi Village
+  and three identical untapped Plains offers three actions instead of five (see
+  [manual mana sources](#manual-mana-sources)); floating mana with eight
+  identical untapped Forests offers one `TapForMana`. Targeting a creature an
+  opponent controls among three identical unreferenced tokens offers one
+  `ChooseTarget`, and paying convoke, sacrifice, discard, crew, exile or delve
+  costs with identical copies offers one choice per class.
+- **Combat.** Attack and block declarations ask about one creature at a time.
+  After one creature declines to attack (or block), later indistinguishable
+  copies in that declaration are not offered that choice, so their forced
+  decline is skipped — three identical tokens produce four attacker-count lines
+  (0, 1, 2 or 3) instead of eight yes/no paths. Indistinguishable attackers
+  with the same defender and no blockers yet fold to one `DeclareBlocker`
+  target.
+- **Distinguishing state stays separate.** If one of two Forests is enchanted,
+  targeted on the stack or carries a counter, or if one of two identical hand
+  cards is pinned by a reveal (`ObjectBinding.known_to`), it stays in its own
+  class and keeps its own offer.
+
+Two objects in the same zone (or outside-game sideboard entries for
+`LearnTakeLesson`) are interchangeable when all of the following hold:
+
+- **Same object state.** Same zone, owner, controller, definition, object kind
+  and form, neither face down, and — on the battlefield — equal layered
+  characteristics and permanent state. A settled permanent's `spell_entry`
+  compares only whether it was paid, whether it was kicked and its X value.
+  Plain non-creature, non-animating lands ignore summoning sickness and turn of
+  entry; creatures, non-lands, self-animating lands (such as Soulstone
+  Sanctuary) and permanents with `power_up` abilities compare both.
+- **No live rules reference.** Neither object is named anywhere in live rules
+  state outside its own zone slot, its own record, or the current decision's
+  candidate list (already-chosen targets or selections still distinguish them).
+  Historical logs and a settled permanent's payment receipt do not distinguish
+  objects.
+- **No layer-ordering timestamp or hidden identity.** Face-down objects never
+  fold in any zone. Battlefield permanents with any layered static ability
+  (printed or granted) or any keyword counter never fold; equal ordinary
+  counters (such as three tokens each carrying one `+1/+1` counter) still fold.
+  Hand and graveyard order and card `incarnation` are not distinguishing.
+- **Eligible decision.** Folding applies to `PlayLand`, `CastSpell`,
+  `ActivateCardAbility`, `Foretell`, `ActivateAbility`, `TapForMana`,
+  `WaterbendTap`, permanent and graveyard `ChooseTarget`, `LearnDiscard`,
+  `LearnTakeLesson`, cost-component selections, `DeclareBlocker` over
+  interchangeable attackers, and `SelectCard` over Battlefield, Hand,
+  Graveyard, face-up Exile or outside-game Sideboard. `TurnFaceUp` never folds
+  (its object is face down), nor do positional and order-sensitive choices:
+  Library cards, Stack objects as fold members, `ChooseMode`, `ScryCard`,
+  `OrderLibrary`, `ChooseTrigger`, `DistributeCounters`, `PassPriority`,
+  `PayCost` and `Decline`. Multi-pick permutation orders (picking A then C
+  versus C then A) and assigning two interchangeable blockers across two
+  different attackers in either order remain separate.
+
+Surviving actions keep their relative order, `ActionSpace`'s shape and policy
+input layouts are unchanged, and a space folded to one action is skipped under
+`skip_trivial` like any forced choice (and counts as no choice for loop
+detection). `Offer.aliases` and experience `InteractionOffer.aliases`
+(`list[SubjectRef]`, omitted when empty) list live in-zone folded copies only so
+Academy can keep every copy on the board or in hand interactive while sending
+the one canonical Command; outside-game sideboard `LearnTakeLesson` copies stay
+in `Game::action_aliases` for lowering, and compound offers lower folded members
+through `Game::action_aliases`. A Command naming an offer id removed by folding
+is rejected as unknown; recordings written before this change replay by action
+index only at their own engine revision.
+
 ### Automatic source preference
 
 Pay `{1}{G}` with an empty mana pool and two untapped Mountains and a Forest:
@@ -986,16 +1089,15 @@ at once with no payment prompt. With four identical untapped Mountains for
 likewise pays without prompting — tapping Kyoshi Village and one Plains,
 leaving the other Plains untapped.
 
-With Kyoshi Village and three untapped Plains for `{1}{W}`, choosing between
-the dual land and a Plains is a real difference, so the payment stops and
-offers every useful source beside `PayCost`:
+With Kyoshi Village and three identical untapped Plains for `{1}{W}`, choosing
+between the dual land and a Plains is a real difference, so the payment stops
+and offers one action per class of
+[indistinguishable](#indistinguishable-objects) useful sources beside `PayCost`:
 
 ```text
 0  ActivateAbility  Tap Kyoshi Village for {G}/{W}
 1  TapForMana       Tap Plains for {W}
-2  TapForMana       Tap Plains for {W}
-3  TapForMana       Tap Plains for {W}
-4  PayCost          Pay the cost
+2  PayCost          Pay the cost
 ```
 
 Selecting action 0 taps Kyoshi Village and skips the `{G}`/`{W}` modal because
@@ -1027,11 +1129,14 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 - **What always stops.** Non-simple mana abilities (sacrifices such as
   Treasure, life payments such as pain lands, mana fees such as filter lands,
   counted taps, once-per-turn limits, non-mana side effects, or triggered mana
-  bonuses that alter a choice ability's output), extra taps under
+  bonuses that open a color choice on either a choice ability or a fixed-output
+  tap), extra taps under
   `mana_floats="usable"` or `"all"`, and costs needing help taps keep the
   payment open.
-- **Actions and wording.** When a payment stops, every useful permanent keeps
-  its own offer (identical sources are not merged) and must make progress
+- **Actions and wording.** When a payment stops, each class of
+  [indistinguishable](#indistinguishable-objects) useful permanents gets one
+  offer (its other copies travel in `InteractionOffer.aliases` on Academy
+  frames) and must make progress
   while leaving the announced costs and saved payments payable. Fixed-source
   taps stay `TapForMana` (policy action `TapForCost` with
   `pays_directly=False`, Command verb `tap_for_mana`); simple choice-of-color
@@ -1053,7 +1158,30 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
   sources: when only one outcome exists, turning a creature face up pays
   immediately and ward offers only pay or decline; when there is a real source
   choice, both fixed and simple choice taps are offered alongside pay (and
-  non-simple mana abilities such as Treasure remain explicit).
+  non-simple mana abilities such as Treasure remain explicit). On coupled
+  boards, completing choice taps stay available alongside Pay.
+
+Cast, activation and resolution payments use the same feasibility check.
+Each offered payment step leaves a way to finish.
+The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
+`{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
+Spring opens the blue/red bonus choice before committing the new mana. The
+automatic payer also completes through that choice. In an ordinary Academy
+game, Mountain makes `{R}`, and Heartbeat adds `{R}` without asking.
+A Delve exile that would weaken a needed mana source becomes available after
+the source produces its mana or another source can cover the cost.
+
+The check carries signed life through production, self-damage, life gain and
+their replacements. Paying zero life is always legal. Positive
+fees require a life total that can change and covers the fee (CR 119.4, 119.8).
+A life fee on the announced cost follows mana production, so life gained along
+the way can fund it. State-based loss for zero or less life is
+checked after the payment completes. An empty non-terminal choice returns a
+step error under either skipping setting.
+
+While a resolution payment such as ward can still be declined, the payer may
+float mana before declining. Paying still requires enough life for the full
+cost when the player commits to it.
 
 These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
@@ -1078,14 +1206,14 @@ source can trigger an ability.
 The engine inspects the listed actions without checking individual mana colors.
 Manual payment with usable or all floats also offers extra payment-time taps.
 
-With two untapped Forests and a creature spell in hand, the first seat's
-priority space is what it was, followed by one tap per source:
+With two identical untapped Forests and a creature spell in hand, the first
+seat's priority space is what it was, followed by one tap per class of
+[indistinguishable](#indistinguishable-objects) sources:
 
 ```text
 0  CastSpell     Badgermole Cub
 1  PassPriority
 2  TapForMana    Forest
-3  TapForMana    Forest
 ```
 
 Taking action 2 taps that Forest and adds `{G}` to the seat's pool. The seat
@@ -1095,21 +1223,22 @@ or phase, as any floating mana does. There is no undo.
 
 - **The space only grows at its end.** Every action offered without the option
   keeps its index, `PassPriority` included; taps follow in battlefield order,
-  one per source, identical sources included (eight Forests are eight
-  actions). Under `action_overflow="first-legal"` the taps are the first
+  one per equivalence class (eight identical untapped Forests are one action; a
+  Forest that is enchanted, targeted or otherwise distinguished keeps its own
+  offer). Under `action_overflow="first-legal"` the taps are the first
   actions dropped.
 - **Manual payments.** During cast, activation and resolution payments,
   extra fixed-source taps follow the ordinary payment choices. A tap must
-  leave reserved resources available and the committed cost payable. Mana
-  made while a cast or activation is being paid pays toward it at once: the
-  cost owed shrinks and the receipt names the unit's source, as a convoke tap
-  does. Mana that was floating before, a source's surplus and mana that can
-  pay nothing still owed stay in the pool for the spend choice, and so does
-  new mana when pooled mana of another class (a rider, a restriction) or
-  another color could pay the same pip. A payment ends as soon as no mana
-  is owed, whatever is still untapped: surplus waits for the priority that
-  follows, and a cost whose mana is {0} from the start never opens its mana
-  step.
+  leave reserved resources available and the committed cost payable. During a
+  cast or activation payment, mana from a source joins the pool while any
+  triggered mana bonuses resolve. Once production is complete, uncontested
+  units from that production pay toward the cost and the receipt names each
+  unit's source. Previously floated mana stays pooled for spending, and any
+  choice between colors or mana classes (such as riders or restrictions)
+  remains available. For example, with Heartbeat of Spring, {U}{R} from a land
+  and a bonus {U} can pay {1}{U} by spending two blue and floating red. Surplus
+  stays in the pool for the priority that follows. A cost whose mana is {0}
+  from the start never opens its mana step.
 - **Automatic payments.** Once the player accepts a cost, the engine selects
   the sources, their outputs, any waterbend contributions and the units to
   spend. The player still chooses X, optional costs and spell targets.
@@ -1161,7 +1290,7 @@ from another offer set raises `managym.AgentError` and returns no plan.
 | `state` | Meaning |
 | --- | --- |
 | `exact` | `sources` is the plan, in tapping order; empty when the cost is zero or the pool covers it. `pool_after_production` is always present. `pool_after_spending` is present only when every unit spend is forced. |
-| `needs_choice` | X, an optional, alternative or additional cost, or an open target can still change the cost, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
+| `needs_choice` | X, an optional, alternative or additional cost, an open target, or a triggered bonus mana choice on the hovered tap can still change the cost or output, or mana alone cannot pay a cost that taps or exiled cards may help pay. `explanation` names the choice; there are no sources. |
 | `unavailable` | Automatic payment cannot fund the cost; only activated mana abilities could. |
 | `not_applicable` | The action has no automatic payment to preview. This includes choosing which floating mana to spend and activating a mana ability (whether it has a color choice or its own fee). |
 
@@ -1182,9 +1311,10 @@ exile.") until the payer's own taps and exiles leave a remainder mana covers.
 
 A cast offer, or the target that completes it, previews the spell's cost; a
 non-mana activated ability previews its fee; `PayCost` previews the pending
-payment. A fixed source-tap offer previews tapping that source and then paying automatically,
-with the chosen source first. Each source carries its object reference, name
-and output; pools carry the six amounts and the restriction, spend-effect and
+payment. A fixed source-tap offer previews tapping that source and then paying
+automatically, with the chosen source first; if tapping that source triggers a
+bonus mana choice, the preview reports `needs_choice`. Each source carries its
+object reference, name and output. Pools carry the six amounts and the restriction, spend-effect and
 combat-expiry classes of the mana in them.
 
 This is an inspection API for Academy and tools. It adds no action,
@@ -1250,8 +1380,11 @@ Supported `Decision` kinds and grouped activation thresholds:
   `address` (`DecisionAddress(viewer, revision, fingerprint)`) and the raw
   single-step legal `offers` (`list[Offer]`), where each `Offer` carries a
   human-readable `label` (such as `"Play Mountain"`, `"Cast Gray Ogre"`,
-  `"Pass priority"`) and its viewer-safe `source: SubjectRef | None` without
-  changing `semantic_decision_frame()` fingerprints. Halfway through raw
+  `"Pass priority"`), its viewer-safe `source: SubjectRef | None`, and any
+  viewer-visible live in-zone folded copies in `aliases: list[SubjectRef]`
+  (omitted when empty; outside-game sideboard `LearnTakeLesson` copies stay in
+  `Game::action_aliases` for lowering) without changing
+  `semantic_decision_frame()` fingerprints. Halfway through raw
   stepping a grouped decision, `env.decision()` returns the remaining undecided
   items plus immutable `committed*` state (and drops to `SingleDecision` below
   threshold).
@@ -1263,7 +1396,14 @@ Supported `Decision` kinds and grouped activation thresholds:
   address or mismatched choice kind). For attackers, each `AttackerItem.can_attack`
   lists permanent defenders (planeswalkers); supply a
   `PlannedAttack(entity=..., incarnation=..., defender=...)` to attack one, or
-  omit `defender` to attack the defending player. A structurally incomplete
+  omit `defender` to attack the defending player. When
+  [indistinguishable](#indistinguishable-objects) creatures are declared, after
+  one declines to attack or block later identical copies are not offered that
+  choice; `env.preview` normalizes a combat choice onto the copies the engine
+  asks and resolves folded attacker targets, so drafting any subset of identical
+  creatures (such as the second and third of three identical tokens) succeeds
+  and `outcome.attackers` / `outcome.blocks` report the canonical copies
+  declared. A structurally incomplete
   choice (for example, unplaced cards in `scry` or `order_library`) returns
   `complete=False, refused=None, steps=[], outcome=None` without cloning.
   Otherwise it clones the game with its `skip_trivial` setting, compiles each

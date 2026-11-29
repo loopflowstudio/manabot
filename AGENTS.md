@@ -121,7 +121,12 @@ neutrally. Default trained policies to `PolicyDescriptor.recommended` before the
 first eligible one. Reserve preview space so hover never shifts layout, render
 braced mana/tap symbols (`{W}`–`{G}`, `{T}`, `{Q}`) through `ManaText`/`Pips`
 rather than raw text, and fit primary views into one 1280×800 screen with
-floating board overlays closed by default.
+floating board overlays closed by default. Show each offer once in a panel,
+never as a list row and a button together. Ring, lift or outline a card only
+for a live offer on it. Hold the next choices until the walk has caught up to
+the position they belong to. Draw hidden cards as card backs deep enough to
+read as cards. In Play your hand stays out and no strip, chart or tray covers
+it.
 
 ## Style
 
@@ -143,9 +148,17 @@ floating board overlays closed by default.
 
 ### Experiments
 
-- Base training, learnability and performance trials on
-  `experiments/tla_frontier.py` (including its model sizes) rather than
-  Elemental; TLA does not have larger or longer games.
+- Base training, learnability and performance trials on `experiments/tla_frontier.py`
+  and its model sizes. TLA games are comparable to Elemental in size and length.
+  When a recipe chooses a new architecture, call
+  `validate_training_model` to enforce attention head widths divisible by 8.
+  Frozen recipes and checkpoint readers must still accept their original widths.
+- Benchmark evaluation speedups with prior wins enabled in both arms. Use
+  `recommended_eval_precision` for automatic selection. MLX and bf16-capable CUDA
+  share the `BF16_MIN_HIDDEN_DIM` floor (160), and CUDA also requires aligned
+  attention heads. Make verified gains the default for runs and benchmarks after
+  checking game behavior on that backend and workload. Select reference modes
+  explicitly for parity checks.
 - Etude report curves average runs within a job. For a per-seed readout,
   select that seed's fixed checkpoint seatings in its own panel and declare
   `Seating(seeds="one")`; otherwise other seeds can make the curve a gap.
@@ -417,14 +430,21 @@ change already touches it; do not rewrite a module only for style. Rust in
   `space.encoder` and `ObservationEncoder` are 0.3.0 warning aliases (kept for
   frozen experiments); `managym/cards/tests/cards/observability.rs` enforces
   every `Observation` field's tensor or fact mapping.
-- Decklist disclosure (open by default, or closed) lives on native
-  `GameSetup.decklists` and the resolved `GameState.disclosure`, written by
-  `MatchConfig.decklists` and Academy `GameConfig.decklists`. Observations, search and possible worlds read it
-  through `Game::decklist_known`/`require_open_decklist`; never filter decklist
-  information in an encoder or the browser. The policy input encodes the lists in
-  the `decklists` block (2 seats × max cards × 5); a closed opponent's rows are zero.
+- `MatchConfig.decklists` and Academy `GameConfig.decklists` set native
+  `GameSetup.decklists` (open by default). `GameState.disclosure` governs
+  observations through `Game::decklist_known`. Keep search evidence on `Game`,
+  keyed by the player who learned it. Bind a branch's sampling authority to
+  the player who supplied the hypothesis. Search and possible worlds check
+  `Game::require_sampling_authority`. Closed opponent rows are zero in the
+  policy's `decklists` block (2 seats × max cards × 5).
   Academy's server keeps a closed opponent's deck name, the matchup's asset pack
   and unseen definition names out of its frames and viewer trace exports.
+  Record reveals at their rules site and update the ledger before moves or
+  shuffles erase evidence. Use the same viewer evidence, including known live
+  captures, to report and sample a deck. Deal the opponent's unseen hand,
+  library, face-down exile and manifests jointly from the remaining deck copies,
+  respecting each slot's constraints. Unexposed pending moves keep their source
+  zones and draw their printings from that deal.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at
@@ -522,7 +542,10 @@ transactional rollback snapshots must restore them. Training supplies recorder
 paths and phase markers; engine recording never discovers training scope.
 Install retained vector roots with `reset_each_into_buffers(setups, seeds=seeds)`.
 An ordinary reset followed by a seed reset creates a separate interrupted game
-in recording and statistics. Enable native statistics before the first reset.
+in recording and statistics. An explicit `SlotLoad.fresh(seed=...)` names one
+backfill game and leaves the slot's automatic seed sequence alone. Configure
+`decision_events=True` when detached decision views need the last step's events.
+Enable native statistics before the first reset.
 
 `protocol/*.schema.json` has no generator. Patch the files when a protocol
 type changes; the Rust schema tests compare them byte for byte with what
@@ -621,6 +644,12 @@ admission. Admission-rejection fixtures must mark the config as submitted
   Vite dev servers. Running `svelte-kit sync` or a build during browser proofs
   can reload active pages and destroy in-page revision probes; use isolated
   ports and stable generated files for concurrent headless runs.
+- Each Academy e2e spec belongs to one Playwright config
+  (`academy/ui/playwright.*.config.ts` `testMatch`) with its own fixture
+  server; under another config it fails for want of fixtures. Run a spec with
+  its config: release after `npm run build`, launch and policy after
+  `ACADEMY_STATIC_BUILD=1 npm run build`. A failed launch run leaves a taken
+  run name in `test-results/launch/`; delete it before rerunning.
 
 ### Card definitions
 
@@ -669,6 +698,16 @@ The cards crate's `tests/cards/scryfall.rs`
 checks id shape, uniqueness and token keys offline; `tests/cards/check_scryfall.py`
 checks names, sets and token printings online, never in CI, and skips tokens
 without an id.
+
+Set lookups combine each authored printing with the Scryfall reprints in
+`managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
+generated from Scryfall's booster flags for standalone sets, whole bonus
+sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+A set with unpopulated flags has no booster index. Keep printing metadata
+outside card definitions and their digests. After adding cards, rebuild the
+extension and run
+`uv run python scripts/cards/refresh_printings.py <default-cards.jsonl.gz>` with
+a [Scryfall Default Cards download](https://scryfall.com/docs/api/bulk-data).
 
 Subtypes stay printed names; `managym/state/src/subtype.rs` is the one CR 205.3
 table of their categories. Its creature list follows CR 205.3m, including legal
@@ -759,6 +798,9 @@ follows one card through moves the engine made uses the support helpers
 `now`, `zone_of`, `permanent_of` and `move_card`; a pre-move id passed to
 `Game::move_object` or compared with an event's object does nothing or fails
 ([objects and zones](docs/engine.md#objects-and-zones)).
+Native card capture tracks physical-copy continuity independently of rules
+events. Use `capture_object_move` for each quiet zone transition, including
+each meld component and a token that ceases to exist.
 
 `GameState::object` and `state[object]` check appearance identity against the
 zone manager; `ObjectVec` has no object-id or card-id indexing. Zone-entry
@@ -950,12 +992,20 @@ Local evaluation and reporting also read the default tracking directory alongsid
 `--source`. Set `ETUDE_TRACK_DIR` to a study-specific directory for both commands
 when smoke and full tournaments share a name.
 Etude imports evaluation callbacks by module and qualified name, including local
-runs; callbacks take `play(match, agents)`. A closure or callable instance is
-not a portable entry point. Managed jobs share `manabot.eval.agents.AGENTS`;
-`eval.agent_loader` alone chooses the framework/device, and game callbacks use
-the supplied agents in-process. Seating configs containing records with omitted fields must pass their JSON
-model dump, so a retained tournament compares alike on resume. Persistence fixtures that inject local outcomes use
-`tests/fixtures/evaluation_callbacks.py` across the real game process boundary.
+runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
+When seating explicit matches with `evaluating(Environment, matches=...)`,
+give each checkpoint an outside address or a fully specified policy reference.
+For an unseeded policy, pass `seed=None` explicitly along with its role.
+Managed jobs select their precision with `manabot.eval.agents.agents_for`.
+`eval.agent_loader` chooses the framework and device. Checkpoint seats carry
+an async forward keyed by checkpoint. Etude shares accelerator inference
+over a Unix socket or loads checkpoints directly in game processes.
+Keep the NumPy arrays inside `Prepared` C-contiguous at host preparation.
+Use `play_scalar` to supply synchronous players to the scalar arena. Seating
+configs containing records with omitted fields must pass their JSON model dump
+so a retained tournament compares alike on resume. Persistence fixtures that inject local
+outcomes use `tests/fixtures/evaluation_callbacks.py` across the real game
+process boundary.
 
 Etude hashes tracked source paths (`git add -N` admits new files for local
 implementation checks). Eval runs are sealed blocks: each game's card evidence
@@ -992,7 +1042,7 @@ continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
 A backend or device config override must be runnable in that pool.
 
-The repository requires `etude-sdk>=0.4.7,<0.5` from PyPI for training
+The repository requires `etude-sdk>=0.5.0` from PyPI for training
 continuation callbacks and versioned storage listing. Etude's shared records,
 storage and errors live in `etude.records`, `etude.storage` and `etude.errors`, and training
 uses `etude.train.tracking`. Experiment entry points are `training_jobs()` and

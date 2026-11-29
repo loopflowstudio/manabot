@@ -7,7 +7,7 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
-use std::collections::{HashSet, VecDeque};
+use std::{collections::VecDeque, sync::Arc};
 
 use rand::seq::SliceRandom;
 
@@ -30,15 +30,63 @@ use crate::{
     },
     state::{
         ability::{DistinctSearchEnd, Effect, LibraryEnd, LinkedGrant},
+        card::{ActivatedAbilityDefinition, TapCost},
         game_object::{CardId, ObjectId, PermanentId, PlayerId, PublicId, Target},
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, SpellEntry},
+        permanent::{CounterKind, EntryChoice, SpellEntry},
         predicate::CardPredicate,
         zone::ZoneType,
     },
 };
+
+/// The priced cost and rules text of an announced mana activation. Paying
+/// its fee can change the source's live abilities, so the decision owns both.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct ManaUpfrontActivation {
+    pub(crate) mana_cost: ManaCost,
+    pub(crate) tap_cost: Option<TapCost>,
+    pub(crate) tap_source: bool,
+    pub(crate) remove_counters: Option<(CounterKind, u16)>,
+    pub(crate) add_counters: Option<(CounterKind, u16)>,
+    pub(crate) life_cost: u32,
+    pub(crate) sacrifice_source: bool,
+    pub(crate) output: Effect,
+    pub(crate) suffix: Vec<Effect>,
+}
+
+impl ManaUpfrontActivation {
+    pub(crate) fn new(mana_cost: ManaCost, raw: &ActivatedAbilityDefinition) -> Self {
+        let (output, suffix) = raw.mana_parts().expect("announced mana ability");
+        Self {
+            mana_cost,
+            tap_cost: raw.tap_cost.clone(),
+            tap_source: raw.tap_source,
+            remove_counters: raw.remove_counters,
+            add_counters: raw.add_counters,
+            life_cost: raw.life_cost,
+            sacrifice_source: raw.sacrifice_source,
+            output: output.clone(),
+            suffix: suffix.to_vec(),
+        }
+    }
+}
+
+/// The announced mana output after the fee, tap and life costs have committed.
+/// The event frame still owes counters or a sacrifice before reading the board.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct PendingManaOutput {
+    pub(crate) player: PlayerId,
+    #[serde(serialize_with = "crate::state::game_object::exact")]
+    pub(crate) source: Option<ObjectId>,
+    pub(crate) tapped: Option<TappedForMana>,
+    pub(crate) chosen: Option<Arc<EntryChoice>>,
+    pub(crate) output: Effect,
+    pub(crate) suffix: Vec<Effect>,
+    pub(crate) caller: EffectFrame,
+    pub(crate) resume: Option<Box<Decision>>,
+}
 
 /// The caller awaiting a frame's completion. A child owns exactly one return
 /// destination; unfinished effects never grant priority or expose a saved
@@ -70,6 +118,8 @@ pub enum FrameCompletion {
         ability: crate::state::stack_object::ActivatedAbilityOnStack,
         source_after_cost: Option<ObjectId>,
     },
+    /// Read the mana output after all counter and sacrifice costs commit.
+    ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
     /// Announce a completed rules operation before resuming its caller.
@@ -102,6 +152,7 @@ impl FrameCompletion {
             Self::StateBased { next } => next.then(completion),
             Self::Frame(frame) | Self::Event { frame, .. } => frame.completion.then(completion),
             Self::Decision(caller) => caller.frame.completion.then(completion),
+            Self::ManaOutput(output) => output.caller.completion.then(completion),
             _ => panic!("rule continuation must return to its caller"),
         }
     }
@@ -506,6 +557,9 @@ pub enum ManaProduction {
         tapped: ObjectId,
         produced: crate::state::mana::Mana,
         pending: Vec<PendingManaBonus>,
+        /// First unit of this production in the pool when paying an announced cost.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        commit_start: Option<usize>,
     },
 }
 
@@ -648,11 +702,12 @@ pub enum Decision {
         spent: PaymentReceipt,
         completion: Box<SpendCompletion>,
     },
-    /// A mana ability's printed upfront cost, before its output exists.
+    /// A mana ability's announced cost, before its output exists.
     ManaUpfront {
         player: PlayerId,
         permanent: PermanentId,
         ability_index: usize,
+        activation: Box<ManaUpfrontActivation>,
         #[serde(skip_serializing_if = "crate::state::is_zero")]
         tap_remaining: usize,
         resume: Option<Box<Decision>>,
@@ -772,8 +827,8 @@ pub enum Decision {
         end: DistinctSearchEnd,
     },
     /// `player` chooses a card matching `predicate` from `owner`'s revealed
-    /// hand; `owner` discards it. Candidates are read from the current hand,
-    /// one per definition, so resampled physical copies stay consistent.
+    /// hand; `owner` discards it. Candidates are read from the current hand;
+    /// indistinguishable copies fold through the shared action-space folder.
     DiscardFromRevealedHand {
         player: PlayerId,
         owner: PlayerId,
@@ -1063,64 +1118,6 @@ pub(crate) enum ResolutionRef<'a> {
 }
 
 impl SuspendedResolution {
-    /// A simple output choice resumes an empty root frame. Other continuations
-    /// can still use their selected objects, batches and callers after payment.
-    pub(super) fn may_name_mana_source(&self, id: PermanentId, object: ObjectId) -> bool {
-        let payment_names = |progress: &PaymentProgress| {
-            let f = &self.frame;
-            let target = Target::Permanent(id);
-            let completion_names = match f.completion {
-                FrameCompletion::Priority | FrameCompletion::Continue => false,
-                FrameCompletion::TurnFaceUp(o) => o == object,
-                FrameCompletion::Spell {
-                    object: o,
-                    attach_to,
-                } => o == object || attach_to == Some(object),
-                _ => true,
-            };
-            f.batch.is_some()
-                || f.iteration.is_some()
-                || completion_names
-                || [f.source(), f.source_ref(), f.chosen, f.attached, f.grantor]
-                    .contains(&Some(object))
-                || f.context == Some(target)
-                || f.targets.iter().any(|t| t.target == target)
-                || f.remembered.iter().any(|b| b.object == object)
-                || [
-                    &f.selected,
-                    &f.unselected,
-                    &f.moved,
-                    &f.moved_from,
-                    &f.created,
-                    &f.this_way,
-                ]
-                .iter()
-                .any(|v| v.contains(&object))
-                || f.spent.names_object(object)
-                || progress.receipt.names_object(object)
-                || progress.spends.is_some_and(|key| key.0 == object)
-                || progress.counters_on_decline == Some(target)
-        };
-        match &self.decision {
-            Decision::ManaChoice {
-                player,
-                production: ManaProduction::Output { source, .. },
-                resume: None,
-                ..
-            } => *source == Some(object) || self.frame != EffectFrame::new(*player, Vec::new()),
-            Decision::ManaChoice {
-                production: ManaProduction::Output { source, .. },
-                resume: Some(resume),
-                ..
-            } => match resume.as_ref() {
-                Decision::Payment(progress) => *source == Some(object) || payment_names(progress),
-                _ => true,
-            },
-            Decision::Payment(progress) => payment_names(progress),
-            _ => true,
-        }
-    }
-
     /// Walk the complete caller chain, outermost first. Projection and private
     /// inspection use this same order across both child scopes and mana costs.
     pub(crate) fn continuation(&self) -> Vec<ResolutionRef<'_>> {
@@ -1133,6 +1130,12 @@ impl SuspendedResolution {
                 | FrameCompletion::DiscardDuringResolution(caller) => {
                     frame_chain(&caller.frame, out);
                     decision_chain(&caller.decision, out);
+                }
+                FrameCompletion::ManaOutput(output) => {
+                    frame_chain(&output.caller, out);
+                    if let Some(resume) = &output.resume {
+                        decision_chain(resume, out);
+                    }
                 }
                 FrameCompletion::StateBased { next } => completion_chain(next, out),
                 FrameCompletion::DiscardPayment(_)
@@ -1175,7 +1178,7 @@ impl SuspendedResolution {
     }
 
     /// A child's chooser does not end the retained caller's inspection rights.
-    pub(crate) fn decisions(&self) -> impl Iterator<Item = &Decision> {
+    pub(crate) fn decisions(&self) -> impl DoubleEndedIterator<Item = &Decision> {
         self.continuation()
             .into_iter()
             .filter_map(|part| match part {
@@ -1380,27 +1383,6 @@ impl Game {
             })
     }
 
-    /// Whether `viewer` (or a player sharing information with them) is
-    /// inspecting `owner`'s library: a named search, or a pending selection
-    /// from that library ("search target opponent's library"). The library
-    /// selection grants no hand access, but its exact library cards fix the
-    /// hidden partition, so sampled worlds keep `owner`'s zones as they are.
-    pub(crate) fn inspects_library(&self, viewer: PlayerId, owner: PlayerId) -> bool {
-        self.searches_private_zones(viewer, owner)
-            || self
-                .state
-                .suspended_decision
-                .as_ref()
-                .is_some_and(|suspended| {
-                    suspended.decisions().any(|decision| {
-                        matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
-                        if self.shares_information(viewer, *player)
-                            && source.owner == owner
-                            && source.zone == ZoneType::Library)
-                    })
-                })
-    }
-
     /// Search permission reveals all cards in the searched zones only to
     /// the chooser; eligibility by name restricts actions, not information.
     pub(crate) fn named_search_objects(
@@ -1570,6 +1552,10 @@ impl Game {
                     }
                     FrameCompletion::Decision(caller) => {
                         *self.state.suspended_decision_mut() = Some(*caller);
+                        return Ok(());
+                    }
+                    FrameCompletion::ManaOutput(output) => {
+                        self.complete_mana_output(*output);
                         return Ok(());
                     }
                     FrameCompletion::StateBased { next } => {
@@ -1943,6 +1929,7 @@ impl Game {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
                 actions: (0..candidates.len())
+                    .filter(|&mode| self.replacement_order_payable(*player, mode))
                     .map(|mode| Action::ChooseMode {
                         player: *player,
                         mode,
@@ -2028,13 +2015,10 @@ impl Game {
                         self.mana_tap_cost_actions(*player),
                     )
                 } else {
-                    let mut actions = self.mana_ability_actions(*player, true);
-                    if self.offers_extra_payment_taps(*player) && self.can_pay_mana_upfront(*player)
-                    {
-                        actions.push(Action::PayCost { player: *player });
-                    }
-                    self.append_mana_floats(*player, &mut actions);
-                    (ActionSpaceKind::PayOrNot, actions)
+                    (
+                        ActionSpaceKind::PayOrNot,
+                        self.mana_upfront_actions(*player),
+                    )
                 };
                 ActionSpace {
                     player: Some(*player),
@@ -2505,6 +2489,103 @@ impl Game {
         Some(space)
     }
 
+    /// Apply a mana mode and retain its next decision, before advancing the caller.
+    pub(super) fn apply_mana_choice(
+        &mut self,
+        mut suspended: SuspendedResolution,
+        mode: usize,
+    ) -> Option<usize> {
+        let Decision::ManaChoice {
+            player,
+            choices,
+            production,
+            resume,
+        } = &mut suspended.decision
+        else {
+            unreachable!("expected a mana choice");
+        };
+        let mana = &choices[mode];
+        let player = *player;
+        // A priority activation has no enclosing payment or suspended
+        // caller. Each output choice also owns the fixed bonuses it adds.
+        let before = (resume.is_none()
+            && self.pending_choice.is_none()
+            && self.mana_capture(player).is_some())
+        .then(|| self.state.players[player.0].mana_pool.total());
+        // Bonus choices only append mana. Keep the boundary from
+        // before the original output until the whole production ends.
+        let start = match production {
+            ManaProduction::Output { .. } => resume
+                .is_none()
+                .then(|| self.state.players[player.0].mana_pool.unit_count()),
+            ManaProduction::Bonus { commit_start, .. } => *commit_start,
+        };
+        let origin = match production {
+            ManaProduction::Output { source, .. } => *source,
+            ManaProduction::Bonus { source, .. } => Some(*source),
+        }
+        .map(|source| self.mana_origin(source));
+        self.state.mana_pool_mut(player).add(mana, origin);
+        // The output is produced: its triggered mana abilities
+        // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
+        let next = match production {
+            ManaProduction::Output {
+                source: Some(source),
+                tapped: Some(tapped),
+            } => {
+                let bonuses = self.production_bonuses(player, tapped);
+                self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take(), start)
+            }
+            ManaProduction::Output { .. } => resume.take(),
+            ManaProduction::Bonus {
+                tapped,
+                produced,
+                pending,
+                ..
+            } => self.resolve_mana_bonuses(
+                player,
+                *tapped,
+                produced,
+                std::mem::take(pending),
+                resume.take(),
+                start,
+            ),
+        };
+        if let Some(before) = before {
+            let produced = self.state.players[player.0].mana_pool.total() - before;
+            self.mana_capture(player).unwrap().float(produced);
+        }
+        if let Some(next) = next {
+            suspended.decision = *next;
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return None;
+        }
+        start
+    }
+
+    pub(super) fn apply_replacement_order(
+        &mut self,
+        mut suspended: SuspendedResolution,
+        mode: usize,
+    ) -> Result<(), AgentError> {
+        let Decision::OrderReplacement { candidates, .. } = &suspended.decision else {
+            unreachable!("expected a replacement order");
+        };
+        let Some(candidate) = candidates.get(mode) else {
+            *self.state.suspended_decision_mut() = Some(suspended);
+            return Err(AgentError("illegal replacement".into()));
+        };
+        self.choose_replacement(
+            suspended
+                .frame
+                .batch
+                .as_mut()
+                .expect("retained event batch"),
+            candidate,
+        );
+        self.run_payment_frame(suspended.frame)
+    }
+
     /// Feed a player action into the pending mid-resolution decision.
     pub(crate) fn execute_decision_action(&mut self, action: &Action) -> Result<(), AgentError> {
         let Some(suspended) = &self.state.suspended_decision else {
@@ -2518,16 +2599,30 @@ impl Game {
         // Validate while the full continuation is still attached, so the
         // payment model sees every reserved source and remaining obligation.
         if let (
+            Decision::OrderReplacement { player, candidates },
+            Action::ChooseMode { mode, .. },
+        ) = (&suspended.decision, action)
+        {
+            if candidates.get(*mode).is_none() {
+                return Err(AgentError("illegal replacement".into()));
+            }
+            if !self.replacement_order_payable(*player, *mode) {
+                return Err(AgentError(
+                    "replacement order cannot complete the payment".into(),
+                ));
+            }
+        }
+        if let (
             Decision::ManaChoice {
                 player, choices, ..
             },
             Action::ChooseMode { mode, .. },
         ) = (&suspended.decision, action)
         {
-            let mana = choices
-                .get(*mode)
-                .ok_or_else(|| AgentError("illegal mana color".into()))?;
-            if !self.mana_choice_completes_payment(*player, mana) {
+            if choices.get(*mode).is_none() {
+                return Err(AgentError("illegal mana color".into()));
+            }
+            if !self.mana_choice_completes_payment(*player, *mode) {
                 return Err(AgentError("mana color cannot complete the payment".into()));
             }
         }
@@ -2682,20 +2777,8 @@ impl Game {
                 }
                 Ok(())
             }
-            (Decision::OrderReplacement { candidates, .. }, Action::ChooseMode { mode, .. }) => {
-                let Some(candidate) = candidates.get(*mode) else {
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    return Err(AgentError("illegal replacement".into()));
-                };
-                self.choose_replacement(
-                    suspended
-                        .frame
-                        .batch
-                        .as_mut()
-                        .expect("retained event batch"),
-                    candidate,
-                );
-                self.run_payment_frame(suspended.frame)
+            (Decision::OrderReplacement { .. }, Action::ChooseMode { mode, .. }) => {
+                self.apply_replacement_order(suspended, *mode)
             }
             (Decision::ChoosePaymentX { player, if_paid }, Action::ChooseMode { mode, .. }) => {
                 let x = u8::try_from(*mode).ok();
@@ -2820,6 +2903,12 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Ok(());
                 }
+                if !self.can_pay_life(payment.player, payment.tail_life()) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError(
+                        "cannot pay remaining resolution life cost".into(),
+                    ));
+                }
                 if let Err(error) = self.produce_mana(payment.player, &cost) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(error);
@@ -2857,79 +2946,16 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (
-                Decision::ManaChoice {
-                    player,
-                    choices,
-                    production,
-                    resume,
-                },
-                Action::ChooseMode { mode, .. },
-            ) => {
-                let mana = &choices[*mode];
+            (Decision::ManaChoice { player, .. }, Action::ChooseMode { mode, .. }) => {
                 let player = *player;
-                // A priority activation has no enclosing payment or suspended
-                // caller. Each output choice also owns the fixed bonuses it adds.
-                let before = (resume.is_none()
-                    && self.pending_choice.is_none()
-                    && self.mana_capture(player).is_some())
-                .then(|| self.state.players[player.0].mana_pool.total());
-                // Mana made for no nested cost pays toward an announced cost
-                // being paid as it is produced.
-                let start = resume
-                    .is_none()
-                    .then(|| self.state.players[player.0].mana_pool.unit_count());
-                let origin = match production {
-                    ManaProduction::Output { source, .. } => *source,
-                    ManaProduction::Bonus { source, .. } => Some(*source),
+                let start = self.apply_mana_choice(suspended, *mode);
+                if self.state.suspended_decision.is_some() {
+                    return self.advance_mana_upfront();
                 }
-                .map(|source| self.mana_origin(source));
-                self.state.mana_pool_mut(player).add(mana, origin);
-                // The output is produced: its triggered mana abilities
-                // trigger now (CR 106.12a) and resolve at once (CR 605.4a).
-                let next = match production {
-                    ManaProduction::Output {
-                        source: Some(source),
-                        tapped: Some(tapped),
-                    } => {
-                        let bonuses = self.production_bonuses(player, tapped);
-                        self.resolve_mana_bonuses(player, *source, mana, bonuses, resume.take())
-                    }
-                    ManaProduction::Output { .. } => resume.take(),
-                    ManaProduction::Bonus {
-                        tapped,
-                        produced,
-                        pending,
-                        ..
-                    } => self.resolve_mana_bonuses(
-                        player,
-                        *tapped,
-                        produced,
-                        std::mem::take(pending),
-                        resume.take(),
-                    ),
-                };
-                if let Some(before) = before {
-                    let produced = self.state.players[player.0].mana_pool.total() - before;
-                    self.mana_capture(player).unwrap().float(produced);
-                }
+                self.state.priority_mut().on_non_pass_action(player);
                 if let Some(start) = start {
                     self.commit_produced_mana(player, start);
-                }
-                if let Some(next) = next {
-                    suspended.decision = *next;
-                    *self.state.suspended_decision_mut() = Some(suspended);
-                    // Only an upfront payment advances here; a bonus choice
-                    // stays suspended for the chooser.
-                    self.advance_mana_upfront()?;
-                } else {
-                    // An activated mana ability retains its payer's priority;
-                    // its empty rule frame is not a resolving stack object.
-                    self.state.priority_mut().on_non_pass_action(player);
-                    // The announced payment its output paid toward advances
-                    // as a fixed tap's does.
-                    if start.is_some()
-                        && matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
+                    if matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
                     {
                         let payment = self.pending_payment(player)?.clone();
                         return self.advance_payment(player, payment);
@@ -3506,6 +3532,7 @@ impl Game {
                     let owner = *player;
                     // The choice reveals membership, never the original library order.
                     face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
+                    self.remember_decklist(owner, face_up);
                     for object in face_up.iter() {
                         self.emit(GameEvent::CardRevealed {
                             owner,
@@ -3800,6 +3827,8 @@ impl Game {
                         "card is not an available owned sideboard Lesson".to_string(),
                     ));
                 }
+                let definition = self.state.entry_object(*object_id).retained_base().0;
+                self.remember_sideboard_card(*player, definition);
                 self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -3886,8 +3915,8 @@ impl Game {
         }
     }
 
-    /// Playable card and profile pairs. Graveyard choices bind each public
-    /// object. Existing free-hand offers group interchangeable copies by definition.
+    /// Playable card and profile pairs. Indistinguishable copies fold when
+    /// the action space is published so aliases cover every copy.
     pub(crate) fn resolution_cast_candidates(
         &self,
         decision: &Decision,
@@ -3991,24 +4020,12 @@ impl Game {
                 }
             }
         }
-        if !matches!(
-            offer,
-            ResolutionCastOffer::Graveyard { .. }
-                | ResolutionCastOffer::AmongExiled { .. }
-                | ResolutionCastOffer::ChooseExiled { .. }
-        ) {
-            let mut offered = HashSet::new();
-            candidates.retain(|(card, profile)| {
-                offered.insert((
-                    self.state[self.state.object_of(*card)].definition_id,
-                    *profile,
-                ))
-            });
-        }
         candidates
     }
 
-    /// One hand card per matching definition for `DiscardFromRevealedHand`.
+    /// Matching hand objects for `DiscardFromRevealedHand`. Indistinguishable
+    /// copies fold when the action space is published so aliases cover every
+    /// copy and pinned/referenced copies stay distinct.
     pub(crate) fn revealed_hand_objects(&self, decision: &Decision) -> Vec<ObjectId> {
         let Decision::DiscardFromRevealedHand {
             owner, predicate, ..
@@ -4025,7 +4042,6 @@ impl Game {
             .filter(|object| self.object_matches_predicate(*object, predicate))
             .collect();
         candidates.sort_unstable_by_key(|object| (self.state[*object].definition_id, *object));
-        candidates.dedup_by_key(|object| self.state[*object].definition_id);
         candidates
     }
 
@@ -4138,7 +4154,7 @@ impl Game {
             LibraryEnd::Top => self.put_on_top_of_library(player, &objects),
         }
         if random_order {
-            self.state.known_library_mut(player).forget_order();
+            self.forget_library_order(player);
         }
         None
     }
@@ -4183,6 +4199,7 @@ impl Game {
         // A private selection can change any position in the inspected prefix.
         // The public suffix still shifts predictably with each actual departure.
         if !graveyard.is_empty() {
+            self.remember_library_decklist(*player);
             self.state
                 .known_library_mut(*player)
                 .public
@@ -4215,6 +4232,7 @@ impl Game {
     /// Reorder inspected library cards, first to draw first. Their exact
     /// objects survive: placement within a zone emits no zone-change events.
     fn put_on_top_of_library(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        self.remember_library_decklist(player);
         let knowledge = self.state.known_library_mut(player);
         knowledge
             .public
@@ -4291,7 +4309,12 @@ impl Game {
         let hit = from_top
             .iter()
             .position(|object| self.object_matches_predicate(*object, predicate));
-        let passed = from_top[..hit.unwrap_or(from_top.len())].to_vec();
+        let passed_count = hit.unwrap_or(from_top.len());
+        self.remember_decklist(
+            player,
+            &from_top[..passed_count + usize::from(hit.is_some())],
+        );
+        let passed = from_top[..passed_count].to_vec();
         for object in &passed {
             self.emit(GameEvent::CardRevealed {
                 owner: player,
@@ -4367,8 +4390,8 @@ impl Game {
         object: ObjectId,
         index: usize,
     ) {
+        self.forget_library_order(owner);
         self.state.library_order_pins_mut(owner).insert(object);
-        self.state.known_library_mut(owner).forget_order();
         self.state
             .zones
             .reposition(ZoneType::Library, owner, object, index);
@@ -4388,11 +4411,10 @@ mod learn_tests {
             .collect()
     }
 
-    fn game(sideboard: &[(&str, usize)]) -> Game {
+    fn game_with_deck(deck: &[(&str, usize)], sideboard: &[(&str, usize)]) -> Game {
         let mut game = Game::new(
             vec![
-                PlayerConfig::new("learner", counts(&[("Island", 40)]))
-                    .with_sideboard(counts(sideboard)),
+                PlayerConfig::new("learner", counts(deck)).with_sideboard(counts(sideboard)),
                 PlayerConfig::new("opponent", counts(&[("Plains", 40)]))
                     .with_sideboard(counts(&[("Fancy Footwork", 1)])),
             ],
@@ -4401,6 +4423,22 @@ mod learn_tests {
         );
         game.keep_opening_hands();
         game
+    }
+
+    fn game(sideboard: &[(&str, usize)]) -> Game {
+        game_with_deck(&[("Island", 40)], sideboard)
+    }
+
+    fn distinct_card_names(count: usize) -> Vec<String> {
+        let pack = crate::cards::content_pack::default_content_pack();
+        pack.definitions()
+            .filter(|def| {
+                def.kind == crate::state::game_object::ObjectKind::Card
+                    && pack.definition_id(&def.printed.name).is_some()
+            })
+            .map(|def| def.printed.name.clone())
+            .take(count)
+            .collect()
     }
 
     #[test]
@@ -4646,7 +4684,13 @@ mod learn_tests {
     fn learn_sideboard_projection_is_private_complete_and_consumed_once() {
         use crate::agent::observation::Observation;
 
-        let mut game = game(&[("Firebending Lesson", 40), ("Island", 1)]);
+        let distinct_hand = distinct_card_names(35);
+        let deck_entries: Vec<(&str, usize)> = distinct_hand
+            .iter()
+            .map(|name| (name.as_str(), 1))
+            .chain(std::iter::once(("Island", 10)))
+            .collect();
+        let mut game = game_with_deck(&deck_entries, &[("Firebending Lesson", 40), ("Island", 1)]);
         let initial = Observation::for_player(&game, PlayerId(0));
         assert_eq!(initial.agent_sideboard.len(), 41);
         assert_eq!(
@@ -4678,6 +4722,19 @@ mod learn_tests {
         );
         assert!(other.action_space.actions.is_empty());
 
+        // Move the 35 distinct cards into hand so LearnTakeLesson lands past
+        // index 32 even after the 40 identical sideboard Lessons fold to one offer.
+        for name in &distinct_hand {
+            if !game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .iter()
+                .any(|&obj| game.state[obj].name == *name)
+            {
+                game.scenario_force_card_in_hand(PlayerId(0), name).unwrap();
+            }
+        }
         learn(&mut game);
         let deciding = Observation::for_player(&game, PlayerId(0));
         let retrievals: Vec<_> = deciding
@@ -4688,7 +4745,7 @@ mod learn_tests {
                 action.action_type == crate::agent::action::ActionType::LearnTakeLesson
             })
             .collect();
-        assert_eq!(retrievals.len(), 40);
+        assert_eq!(retrievals.len(), 1);
         for action in &retrievals {
             assert_eq!(action.focus.len(), 1);
             let outside = deciding
@@ -4698,7 +4755,7 @@ mod learn_tests {
                 .unwrap();
             assert_eq!(outside.name, "Firebending Lesson");
         }
-        let last = retrievals.last().unwrap().focus[0];
+        let chosen = retrievals[0].focus[0];
         let index = deciding
             .action_space
             .actions
@@ -4725,11 +4782,11 @@ mod learn_tests {
         assert!(after
             .agent_sideboard
             .iter()
-            .all(|object| object.candidate_id != last));
+            .all(|object| object.candidate_id != chosen));
         assert!(after
             .agent_cards
             .iter()
-            .any(|object| object.id == last && object.zone == ZoneType::Hand));
+            .any(|object| object.id == chosen && object.zone == ZoneType::Hand));
         assert_eq!(after.agent.sideboard_counts, initial.agent.sideboard_counts);
         assert_eq!(
             after
@@ -4753,7 +4810,23 @@ mod learn_tests {
 
     #[test]
     fn learn_complete_offers_execute_beyond_thirty_two_and_reject_stale_reuse() {
-        let mut game = game(&[("Firebending Lesson", 40)]);
+        let distinct_hand = distinct_card_names(40);
+        let deck_entries: Vec<(&str, usize)> = distinct_hand
+            .iter()
+            .map(|name| (name.as_str(), 1))
+            .collect();
+        let mut game = game_with_deck(&deck_entries, &[("Firebending Lesson", 1)]);
+        for name in &distinct_hand {
+            if !game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .iter()
+                .any(|&obj| game.state[obj].name == *name)
+            {
+                game.scenario_force_card_in_hand(PlayerId(0), name).unwrap();
+            }
+        }
         learn(&mut game);
         let source = game.clone();
         let before = witness(&source);
@@ -4909,13 +4982,16 @@ mod learn_tests {
     fn hidden_hand_constraints_match_exact_domain_without_truth() {
         use crate::possible_worlds::{HiddenHandConstraints, PossibleWorldSpace};
         let mut game = small_known_hand_game();
-        let before = HiddenHandConstraints::for_viewer(&game, PlayerId(1));
-        let exact = PossibleWorldSpace::for_viewer(&game, PlayerId(1)).projection();
+        let viewer = PlayerId(1);
+        assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+        let mut before = HiddenHandConstraints::for_viewer(&game, viewer);
+        let exact = PossibleWorldSpace::for_viewer(&game, viewer).projection();
         assert_eq!(before.pool, exact.pool);
         assert_eq!(before.known_hand, exact.known_hand);
         assert_eq!(before.hand_size, exact.hand_size);
-        game.determinize(PlayerId(1), 781).unwrap();
-        let after = HiddenHandConstraints::for_viewer(&game, PlayerId(1));
+        game.determinize(viewer, 781).unwrap();
+        let after = HiddenHandConstraints::for_viewer(&game, viewer);
+        before.source_observation.revision += 1;
         assert_eq!(before, after);
     }
 
@@ -5003,17 +5079,21 @@ mod learn_tests {
             assert!(lesson_count >= 1);
             seen.insert(lesson_count);
             let actions = &branch.action_space().unwrap().actions;
-            assert_eq!(
-                actions
-                    .iter()
-                    .filter(|action| matches!(action, Action::LearnDiscard { .. }))
-                    .count(),
-                hand.len()
-            );
-            for action in actions {
-                if let Action::LearnDiscard { object, .. } = action {
-                    assert!(hand.contains(*object));
+            let mut discard_objects: Vec<ObjectId> = actions
+                .iter()
+                .filter_map(|action| match action {
+                    Action::LearnDiscard { object, .. } => Some(*object),
+                    _ => None,
+                })
+                .collect();
+            for &(idx, alias) in branch.action_aliases() {
+                if matches!(actions.get(idx), Some(Action::LearnDiscard { .. })) {
+                    discard_objects.push(alias);
                 }
+            }
+            assert_eq!(discard_objects.len(), hand.len());
+            for object in discard_objects {
+                assert!(hand.contains(object));
             }
             assert_eq!(
                 branch.state.players[0].known_hand,

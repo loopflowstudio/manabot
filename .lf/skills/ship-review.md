@@ -10,7 +10,10 @@ regresses, inspect the CI artifact's per-seed/per-sim breakdown and the diff's
 hot paths before asking what to do—separate trajectory shifts from per-step
 overhead instead of punting investigation to `deliver`/`gate`.
 
-**Ask in concrete behavior, not code symbols.** Write each numbered question (in
-chat and on the page) as what the player or user sees under each option rather
-than internal field or function names, and give each distinct choice its own
-number so a bare reply like `4b` needs no follow-up.
+When measurements lead you to skip the Task's headline change, open the page
+and chat summary by naming what you skipped and the measurement that decided
+it. Recommend whether to ship what remains and explain what it gives the user.
+
+Keep settled defaults under trade-offs. For open choices, give the practical
+effect or cost. Name linked cards and their destinations, explain engine terms
+on first use, and match question numbers in chat and on the page.

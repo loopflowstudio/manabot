@@ -4,21 +4,43 @@
 
 use std::collections::BTreeSet;
 
-use rand::{seq::SliceRandom, Rng, SeedableRng};
+use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
-        decision::{Decision, ResolutionRef},
-        game::{Game, GameState},
+        decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
+        game::{Game, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
+    known_decklist::SamplingExhausted,
     state::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
     },
 };
+
+#[derive(Debug)]
+pub(crate) enum DeterminizeError {
+    Agent(AgentError),
+    Exhausted(SamplingExhausted),
+}
+
+impl From<AgentError> for DeterminizeError {
+    fn from(error: AgentError) -> Self {
+        Self::Agent(error)
+    }
+}
+
+impl From<DeterminizeError> for AgentError {
+    fn from(error: DeterminizeError) -> Self {
+        match error {
+            DeterminizeError::Agent(error) => error,
+            DeterminizeError::Exhausted(error) => Self(error.to_string()),
+        }
+    }
+}
 
 /// SplitMix64-style mix of two u64s into a stream-independent sub-seed.
 pub fn mix_seed(a: u64, b: u64) -> u64 {
@@ -113,27 +135,43 @@ impl Game {
     /// Sample one world consistent with `perspective`'s observation.
     ///
     /// Resample the opponent's residual unknown hand and both library orders.
-    /// The opponent's decklist must be open to `perspective` (callers check
-    /// [`Self::require_open_decklist`]); outside sideboard copies never enter
-    /// this pool. Accordingly:
-    /// - public known-hand definition counts are reserved; unknown slots are
-    ///   sampled uniformly from the residual hand ∪ library pool, with the
-    ///   remainder becoming their shuffled library;
+    /// Requires an open opponent decklist or a deck hypothesis for this
+    /// viewer. Outside sideboard copies never enter the pool. Accordingly:
+    /// - public known-hand definition counts are reserved;
     /// - viewer-known library positions reserve distinct definition witnesses;
     ///   only the remaining order is shuffled, for both players.
     ///
     /// - face-down exile slots hidden from `perspective` (the opponent's
     ///   foretold cards, either player's unviewable Flameshape cards) are
-    ///   refilled from their owner's unseen pool, foretold slots by its
-    ///   first foretell-bearing cards, as possible-world materialization
-    ///   fills them.
-    ///   Hidden manifests draw from the same pool after reserving foretold cards.
+    ///   drawn from their owner's unseen pool. Foretold slots draw uniformly
+    ///   from cards with foretell. Other face-down slots, hidden manifests,
+    ///   the unknown hand and the library draw uniformly from the remainder.
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
     pub fn determinize(&mut self, perspective: PlayerId, seed: u64) -> Result<(), AgentError> {
-        // Rejection is needed only when a retained unknown choice constrains
-        // the deal. Ordinary priority/search roots pay no extra full clone.
+        self.determinize_checked(perspective, seed)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn determinize_checked(
+        &mut self,
+        perspective: PlayerId,
+        seed: u64,
+    ) -> Result<(), DeterminizeError> {
+        self.require_sampling_authority(perspective)?;
+        self.require_sampleable_prompt(perspective)?;
         let commitments = self.hidden_commitments(perspective);
+        self.determinize_with_commitments(perspective, &commitments, seed)
+            .map_err(DeterminizeError::Exhausted)
+    }
+
+    pub(crate) fn determinize_with_commitments(
+        &mut self,
+        perspective: PlayerId,
+        commitments: &HiddenCommitments,
+        seed: u64,
+    ) -> Result<(), SamplingExhausted> {
+        // Ordinary priority/search roots pay no extra rollback clone.
         let original = commitments.constrains().then(|| self.rollback_snapshot());
         for attempt in 0..64 {
             if attempt > 0 {
@@ -147,9 +185,9 @@ impl Game {
             } else {
                 mix_seed(seed, attempt)
             };
-            self.determinize_zones(perspective, &commitments, sample_seed);
+            self.determinize_zones(perspective, commitments, sample_seed);
             let mut rng = ChaCha8Rng::seed_from_u64(mix_seed(sample_seed, 241));
-            if self.rebind_commitments(&commitments, &mut rng) {
+            if self.rebind_commitments(commitments, &mut rng) {
                 self.refresh_sampled_library_knowledge(perspective);
                 self.assert_library_knowledge();
                 self.refresh_sampled_decision(perspective);
@@ -157,9 +195,7 @@ impl Game {
             }
         }
         *self = original.expect("constrained selection");
-        Err(AgentError(
-            "no sampled deal satisfies retained selection commitments".into(),
-        ))
+        Err(SamplingExhausted)
     }
 
     fn determinize_zones(
@@ -170,69 +206,67 @@ impl Game {
     ) {
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
         let opponent = PlayerId((perspective.0 + 1) % 2);
-        assert!(
-            self.decklist_known(opponent, perspective),
-            "determinize requires the opponent's open decklist"
-        );
-        // Searching an opponent's library (with or without their hand) fixes
-        // their exact membership for the searcher until the instruction
-        // finishes.
-        let searching_opponent = self.inspects_library(perspective, opponent);
-        if !searching_opponent {
-            if self.shares_information(perspective, opponent) {
-                self.shuffle_known_library(opponent, perspective, commitments, &mut rng);
-            } else {
-                let (mut known, mut residual) = self.hidden_hand_partition(opponent, commitments);
-                let mut reserved = self
-                    .reserve_library_facts(opponent, perspective, &mut residual, commitments)
-                    .expect("known hand and library have distinct witnesses");
-                if self
-                    .hidden_manifests(opponent, perspective)
-                    .next()
-                    .is_some()
-                {
-                    // A previous private deal can assign different printings to
-                    // the same slots. Equal pools must start the shuffle alike.
-                    residual.sort_unstable_by_key(|object| {
-                        (self.state[*object].retained_base().0, object.slot())
-                    });
-                } else {
-                    residual.sort_unstable_by_key(|object| object.slot());
-                }
-                residual.shuffle(&mut rng);
-                let manifests = self
-                    .draw_manifests(opponent, perspective, &mut residual, &mut rng)
-                    .expect("hidden slots draw from their own pool");
-                self.fill_manifest_slots(
-                    opponent,
-                    perspective,
-                    manifests,
-                    &mut residual,
-                    &mut known,
-                    &mut reserved,
-                );
-                assert!(
-                    self.refill_hidden_exile_slots(opponent, perspective, &mut residual),
-                    "face-down cards are in their own pool"
-                );
-                let unknown_slots = self.state.zones.size(ZoneType::Hand, opponent) - known.len();
-                let mut library = residual.split_off(unknown_slots);
-                let pending: Vec<_> = commitments
-                    .pinned_library_objects(self, opponent)
-                    .into_iter()
-                    .filter(|object| !reserved.iter().any(|(_, fixed)| fixed == object))
-                    .collect();
-                if !pending.is_empty() {
-                    library.extend(pending);
-                    library.shuffle(&mut rng);
-                }
-                known.extend(residual);
-                let library = Self::place_library_facts(library, reserved)
-                    .expect("valid known library positions");
-                self.state.reassign_hidden(opponent, known, library);
+        assert!(self.may_sample(perspective));
+        self.sample_hidden_zones(opponent, commitments, &mut rng);
+        self.sample_hidden_zones(perspective, commitments, &mut rng);
+    }
+
+    /// Sample one owner's hand, library and face-down slots for this viewer.
+    pub(crate) fn sample_hidden_zones(
+        &mut self,
+        owner: PlayerId,
+        commitments: &HiddenCommitments,
+        rng: &mut impl Rng,
+    ) {
+        let viewer = commitments.viewer;
+        let slots = commitments.hidden_slots(self, owner);
+        let known_hand = self.shares_information(viewer, owner)
+            || self.inspects_zone(viewer, owner, ZoneType::Hand);
+        let library_only = known_hand && slots.len() == 0;
+        if library_only
+            && self.state.suspended_decision.is_none()
+            && self.library_facts(owner, viewer).is_empty()
+        {
+            self.state
+                .zones
+                .shuffle_canonical(ZoneType::Library, owner, rng);
+            return;
+        }
+
+        let mut pool = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec();
+        // A library-only shuffle already keeps every pinned card in its zone.
+        let mut pinned = Vec::new();
+        if !library_only {
+            pinned = commitments.pinned_library_objects(self, owner);
+            if !pinned.is_empty() {
+                pool.retain(|object| !commitments.pins(*object));
             }
         }
-        self.shuffle_known_library(perspective, perspective, commitments, &mut rng);
+        pool.extend(slots.cards());
+        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
+        let hand_size = hand.len();
+        let mut known = if known_hand {
+            hand.to_vec()
+        } else {
+            pool.extend(hand.iter().copied());
+            self.reserve_known_hand(owner, commitments, &mut pool)
+        };
+        let mut reserved = self
+            .reserve_library_facts(owner, viewer, &mut pool, commitments)
+            .expect("known hand and library have distinct witnesses");
+        slots.shuffle_pool(self, &mut pool, rng);
+        let deal = slots
+            .draw(self, &mut pool, rng)
+            .expect("hidden slots draw from their own pool");
+        slots.apply(self, owner, deal, &mut pool, &mut known, &mut reserved);
+        known.extend(pool.drain(..hand_size - known.len()));
+        let library = Self::place_library_facts(pool, pinned, reserved, rng)
+            .expect("valid known library positions");
+        self.state.reassign_hidden(owner, known, library);
     }
 
     fn refresh_sampled_decision(&mut self, perspective: PlayerId) {
@@ -262,7 +296,7 @@ impl Game {
                                 | Decision::CastDuringResolution { .. }
                         )
             });
-        let priority = self.current_action_space.as_ref().is_some_and(|space| {
+        let priority = self.action_space().is_some_and(|space| {
             space.kind == ActionSpaceKind::Priority
                 && space
                     .actions
@@ -279,17 +313,26 @@ impl Game {
         } else {
             None
         };
+        let opponent_chooses = !self.is_game_over()
+            && self.action_space().and_then(|current| current.player) == Some(opponent);
         if let Some(space) = space {
-            // Republishing advances the epoch. Keep an unchanged decision's
-            // Commands valid. Publication resolves the chooser from its actions.
-            let unchanged = self.current_action_space.as_ref().is_some_and(|current| {
-                current.kind == space.kind
-                    && current.actions == space.actions
-                    && current.focus == space.focus
-            });
-            if !unchanged {
-                self.publish_action_space(space);
+            let (space, aliases) = self.fold_action_space(space);
+            // Comparing against private offers must never affect the revision
+            // a non-acting viewer sees.
+            if opponent_chooses
+                || !self.action_space().is_some_and(|current| {
+                    current.kind == space.kind
+                        && current.actions == space.actions
+                        && current.focus == space.focus
+                })
+            {
+                self.publish_folded_action_space(space, aliases);
+            } else if let Some(decision) = self.published_decision.as_mut() {
+                decision.aliases = aliases;
             }
+        } else if opponent_chooses {
+            let current = self.published_decision.clone().expect("active chooser");
+            self.publish_folded_action_space(current.space, current.aliases);
         }
     }
 
@@ -299,60 +342,138 @@ impl Game {
         owner == viewer || self.state.disclosure.is_open()
     }
 
-    /// Refuse hidden-information sampling for `viewer` when the opponent's
-    /// decklist is closed: its unseen pool would be read from the true deck.
-    pub fn require_open_decklist(&self, viewer: PlayerId) -> Result<(), AgentError> {
-        self.state.sampling_viewer(viewer.0).map(|_| ())
+    /// Whether the sampler has a disclosed deck or a caller-supplied deck.
+    pub fn may_sample(&self, viewer: PlayerId) -> bool {
+        viewer.0 < self.state.players.len()
+            && (self.state.disclosure.is_open() || self.hypothesized_for.matches(viewer))
     }
 
-    /// Canonical physical witnesses for public definition counts, plus the
-    /// residual unseen pool. Never pins the physical copy that was revealed.
-    pub(crate) fn hidden_hand_partition(
+    pub fn require_sampling_authority(&self, viewer: PlayerId) -> Result<(), AgentError> {
+        sampling_viewer(
+            self.state.players.len(),
+            self.state.disclosure,
+            self.hypothesized_for,
+            viewer.0,
+        )
+        .map(|_| ())
+    }
+
+    pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
+        let opponent = PlayerId(1 - viewer.0);
+        let private_choices = !self.shares_information(viewer, opponent);
+        let casting_or_activating =
+            || AgentError("cannot sample while the opponent is casting or activating".into());
+        if private_choices
+            && self.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent)
+        {
+            return Err(casting_or_activating());
+        }
+        let mut pinned = None;
+        for part in self
+            .state
+            .suspended_decision
+            .iter()
+            .chain(self.state.cast_caller.as_deref())
+            .flat_map(|suspended| suspended.continuation())
+        {
+            match part {
+                ResolutionRef::Decision(Decision::ManaSpend {
+                    player, completion, ..
+                }) if private_choices && *player == opponent => match completion.as_ref() {
+                    SpendCompletion::Announced(_) => return Err(casting_or_activating()),
+                    SpendCompletion::Foretell(_) => {
+                        return Err(AgentError(
+                            "cannot sample while the opponent is foretelling".into(),
+                        ));
+                    }
+                    _ => {}
+                },
+                ResolutionRef::Decision(Decision::SearchDistinctNames {
+                    player, selected, ..
+                }) if private_choices && *player == opponent && !selected.is_empty() => {
+                    return Err(AgentError(
+                        "cannot sample after the opponent has selected distinct names in a private search"
+                            .into(),
+                    ));
+                }
+                ResolutionRef::Frame(frame) => {
+                    let mut completion = &frame.completion;
+                    while let FrameCompletion::StateBased { next } = completion {
+                        completion = next;
+                    }
+                    let retains_payment = match completion {
+                        FrameCompletion::DiscardPayment(_) => frame.controller == opponent,
+                        FrameCompletion::Paid { player, .. } => *player == opponent,
+                        FrameCompletion::Activated { ability, .. } => {
+                            ability.controller == opponent
+                        }
+                        _ => false,
+                    };
+                    if private_choices && retains_payment {
+                        return Err(casting_or_activating());
+                    }
+                    // An evaluated hidden move can retain a replacement or a
+                    // position that rebinding its source-zone slot cannot preserve.
+                    if frame.batch.as_ref().is_some_and(|batch| {
+                        batch.evaluated_movers().any(|(object, from, _, entry)| {
+                            let hidden = match from {
+                                ZoneType::Hand => private_choices,
+                                ZoneType::Library => true,
+                                ZoneType::Exile => self.hides_face_down_exile(object, viewer),
+                                _ => false,
+                            };
+                            hidden
+                                && (!entry.is_face_down()
+                                    || entry.inspected_library_departure
+                                    || from == ZoneType::Exile)
+                                && self.state.zones.contains(object, from, opponent)
+                                && pinned
+                                    .get_or_insert_with(|| self.pinned_objects(viewer))
+                                    .binary_search(&object)
+                                    .is_err()
+                        })
+                    }) {
+                        return Err(AgentError(
+                            "cannot sample while an unseen opponent card move is resolving replacements"
+                                .into(),
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Remove canonical witnesses for known hand counts, reserving exact
+    /// committed hand objects before choosing copies by definition.
+    pub(crate) fn reserve_known_hand(
         &self,
         player: PlayerId,
         commitments: &HiddenCommitments,
-    ) -> (Vec<ObjectId>, Vec<ObjectId>) {
-        let is_fixed = |object: ObjectId| commitments.pins(object);
-        let mut pool: Vec<_> = [ZoneType::Hand, ZoneType::Library]
-            .into_iter()
-            .flat_map(|zone| self.state.zones.zone_objects(zone, player).iter().copied())
-            .filter(|object| {
-                !is_fixed(*object)
-                    || !self
-                        .state
-                        .zones
-                        .contains(*object, ZoneType::Library, player)
-            })
-            .collect();
-        pool.extend(self.hidden_manifests(player, commitments.viewer));
-        pool.extend(self.hidden_face_down_exile(player, commitments.viewer));
+        pool: &mut Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
         pool.sort_unstable_by_key(|object| object.slot());
         let mut counts = self.state.players[player.0].known_hand.clone();
-        let mut known = Vec::new();
-        let mut residual = Vec::new();
-        // Public entrants in a hand pin the physical witness; ordinary reveals
-        // still reserve only a definition minimum, as before.
-        pool.retain(|object| {
-            if is_fixed(*object) && self.state.zones.contains(*object, ZoneType::Hand, player) {
-                known.push(*object);
-                if let Some(count) = counts.get_mut(&self.state[*object].definition_id) {
-                    *count = count.saturating_sub(1);
-                }
-                false
-            } else {
-                true
+        let mut known: Vec<_> = pool
+            .extract_if(.., |object| {
+                commitments.pins(*object)
+                    && self.state.zones.contains(*object, ZoneType::Hand, player)
+            })
+            .collect();
+        for object in &known {
+            if let Some(count) = counts.get_mut(&self.state[*object].definition_id) {
+                *count = count.saturating_sub(1);
             }
-        });
-        for object in pool {
-            if let Some(count) = counts.get_mut(&self.state[object].retained_base().0) {
-                if *count > 0 {
-                    known.push(object);
-                    *count -= 1;
-                    continue;
-                }
-            }
-            residual.push(object);
         }
+        known.extend(pool.extract_if(.., |object| {
+            let definition = self.state[*object].retained_base().0;
+            if let Some(count) = counts.get_mut(&definition).filter(|count| **count > 0) {
+                *count -= 1;
+                return true;
+            }
+            false
+        }));
         assert!(
             counts.values().all(|count| *count == 0),
             "known hand must be available in unseen pool"
@@ -361,7 +482,7 @@ impl Game {
             known.len() <= self.state.zones.size(ZoneType::Hand, player),
             "known hand exceeds hand size"
         );
-        (known, residual)
+        known
     }
 
     pub(crate) fn refresh_priority_actions(&mut self, player: PlayerId) {
@@ -386,7 +507,10 @@ impl Game {
         let inspections: Vec<_> = suspended
             .decisions()
             .filter_map(Decision::library_inspection)
-            .filter(|(owner, _)| !self.shares_information(viewer, *owner))
+            .filter(|(owner, _)| {
+                !self.shares_information(viewer, *owner)
+                    && !self.inspects_zone(viewer, *owner, ZoneType::Library)
+            })
             .map(|(owner, objects)| (owner, objects.to_vec()))
             .collect();
         for (owner, objects) in inspections {
@@ -418,10 +542,7 @@ impl Game {
                 }
                 return Ok(None);
             }
-            let action_count = self
-                .current_action_space
-                .as_ref()
-                .map_or(0, |space| space.actions.len());
+            let action_count = self.action_space().map_or(0, |space| space.actions.len());
             if action_count == 0 {
                 return Err(AgentError("random_playout: empty action space".to_string()));
             }
@@ -433,18 +554,22 @@ impl Game {
     }
 }
 
-impl GameState {
-    pub(crate) fn sampling_viewer(&self, viewer: usize) -> Result<PlayerId, AgentError> {
-        if viewer >= self.players.len() {
-            return Err(AgentError(format!(
-                "determinize: perspective {viewer} out of range"
-            )));
-        }
-        if !self.disclosure.is_open() {
-            return Err(AgentError(format!(
-                "decklist closed: player {viewer} cannot sample the opponent's hidden cards"
-            )));
-        }
-        Ok(PlayerId(viewer))
+pub(crate) fn sampling_viewer(
+    player_count: usize,
+    disclosure: crate::state::player::DecklistDisclosure,
+    hypothesized_for: crate::known_decklist::HypothesisSeat,
+    viewer: usize,
+) -> Result<PlayerId, AgentError> {
+    if viewer >= player_count {
+        return Err(AgentError(format!(
+            "determinize: perspective {viewer} out of range"
+        )));
     }
+    let seat = PlayerId(viewer);
+    if !disclosure.is_open() && !hypothesized_for.matches(seat) {
+        return Err(AgentError(format!(
+            "decklist closed: player {viewer} cannot sample the opponent's hidden cards"
+        )));
+    }
+    Ok(seat)
 }

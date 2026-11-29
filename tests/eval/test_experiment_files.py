@@ -19,6 +19,7 @@ from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
 from etude.eval.records import Match, Tournament
+from etude.eval.tournament import evaluating
 from etude.experiment_file import defined_functions
 from etude.jobs import (
     Checkpoints,
@@ -36,6 +37,7 @@ import pytest
 from experiments import (
     batched_baseline,
     belief,
+    collection_overlap,
     elemental,
     llm_claude,
     mana_taps,
@@ -43,6 +45,7 @@ from experiments import (
     seat_comparison,
     tla_frontier,
     tla_frontier_snapshots,
+    tla_learning_utilization,
     tla_trophies,
     tla_trophies_colab,
     tla_trophies_floor,
@@ -50,7 +53,10 @@ from experiments import (
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
+from manabot.eval.agents import AGENTS_BF16, NativeHeuristic, build
 from manabot.eval.card_metrics import CARD_ROLLUPS
+from manabot.sim.heuristic import HEURISTIC_VERSION
+from manabot.sim.registration import EvalPrecision
 
 ROOT = Path(__file__).resolve().parents[2]
 EXPERIMENTS = ROOT / "experiments"
@@ -58,6 +64,16 @@ FRONTIER_JOBS = {"tla-frontier-c5fba4-w64": 1, "tla-frontier-c5fba4-w160l8": 1}
 # Each file, the flags its declaration needs, and its runs per job.
 DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     (batched_baseline, (), {"batched_baseline": 1}),
+    (
+        collection_overlap,
+        (),
+        {
+            "w160l8-fresh-complete": 1,
+            "w160l8-fresh-exact": 1,
+            "w384l8-complete": 1,
+            "w384l8-exact": 1,
+        },
+    ),
     (
         elemental,
         ("--revision", "HEAD", "--updates", "2", "--hours", "1", "--usd-per-run", "1"),
@@ -73,6 +89,11 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         tla_frontier_snapshots,
         (),
         {"plr-vine-rloo": 2, "warm-h20": 1, "warm-h60": 1, "warm-full": 1},
+    ),
+    (
+        tla_learning_utilization,
+        (),
+        {"control": 2, "keep-50": 2, "keep-all": 2, "epochs-2": 2},
     ),
     (tla_trophies, (), {"trophy-w64-raw": 3}),
     (tla_trophies_colab, (), {"w64": 1, "w160l8": 1}),
@@ -121,6 +142,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
     assert found - NOT_YET_RUNNABLE == {
         "batched_baseline",
         "belief",
+        "collection_overlap",
         "elemental",
         "etude_execution",
         "mana_taps",
@@ -128,6 +150,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "seat_comparison",
         "tla_frontier",
         "tla_frontier_snapshots",
+        "tla_learning_utilization",
         "tla_trophies",
         "tla_trophies_colab",
         "tla_trophies_floor",
@@ -324,6 +347,8 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
     )
     state = ExperimentState(experiment="fixture", runs=(pilot, raw, second))
     (evaluation,) = tla_trophies.eval_jobs(state)
+    assert evaluation.name == "tla-trophies-held-out-32"
+    assert "heuristic_version" not in evaluation.tournament.environment.config
     assert evaluation.max_usd == Decimal("1.30")
     assert evaluation.max_attempts == 1
     assert list(evaluation.checkpoints) == [*raw.checkpoints, *second.checkpoints]
@@ -343,6 +368,114 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
         tla_trophies.Deal(first=2 * i, second=2 * i + 1, seed=40900 + i)
         for i in range(32)
     ]
+
+
+@pytest.mark.parametrize("job", ["w64", "w160l8"])
+def test_trophy_job_omitted_precision_keeps_float32_identity(
+    tmp_path: Path, job: str
+) -> None:
+    run = _finished_run(tmp_path, [100], name=job, job=job)
+    (default,) = tla_trophies.held_out_jobs([run])
+    (explicit,) = tla_trophies.held_out_jobs([run], precision="float32")
+    assert default.recorded() == explicit.recorded()
+    assert default.agents == explicit.agents
+
+
+def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
+    tmp_path: Path,
+) -> None:
+    raw = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
+    heuristic_version = "native-v2"
+    (float32,) = tla_trophies.held_out_jobs([raw], heuristic_version=heuristic_version)
+    (bf16,) = tla_trophies.held_out_jobs(
+        [raw], precision="bf16", heuristic_version=heuristic_version
+    )
+    assert float32.name == "tla-trophies-held-out-32-native-v2"
+    assert bf16.name == "tla-trophies-held-out-32-native-v2-bf16"
+    assert "precision" not in float32.tournament.environment.config
+    assert bf16.agents == AGENTS_BF16
+    assert bf16.tournament.environment.config["precision"] == "bf16"
+    page = tla_trophies.report(precision="bf16", heuristic_version=heuristic_version)
+    assert page.evals[0].matches == Matches(tournament=bf16.name)
+
+    # Open both jobs in the same store so Etude sees the float32 definition
+    # when scheduling bf16. The deals keep the same pool indices and seeds.
+    directory = tmp_path / "tournaments"
+    for job, precision in ((float32, "float32"), (bf16, "bf16")):
+        with evaluating(
+            job.tournament,
+            checkpoints=job.recorded().checkpoints,
+            experiment="fixture",
+            directory=directory,
+        ) as active:
+            assert (
+                job.tournament.environment.config["heuristic_version"]
+                == heuristic_version
+            )
+            assert all(
+                match.players[1].config["version"] == heuristic_version
+                for match in active.matches
+            )
+            deals = [tla_trophies.Deal.model_validate(m.config) for m in active.matches]
+            assert sorted(deals, key=lambda deal: deal.seed) == [
+                tla_trophies.held_out_deal(i, precision) for i in range(32)
+            ]
+
+
+@pytest.mark.parametrize(
+    ("precision", "heuristic_version"),
+    [("float32", ""), ("bf16", None), ("bf16", ""), ("tf32", None), ("tf32", "")],
+)
+def test_trophy_rejects_missing_heuristic_version(
+    precision: EvalPrecision, heuristic_version: str | None
+) -> None:
+    error = (
+        "heuristic_version must not be empty"
+        if heuristic_version == ""
+        else f"precision {precision} requires a heuristic_version"
+    )
+    with pytest.raises(ValueError, match=error):
+        tla_trophies.held_out_jobs(
+            [], precision=precision, heuristic_version=heuristic_version
+        )
+    with pytest.raises(ValueError, match=error):
+        tla_trophies.report(precision=precision, heuristic_version=heuristic_version)
+
+
+def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
+    tmp_path: Path,
+) -> None:
+    run = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
+    (stored,) = tla_trophies.held_out_jobs([run])
+    (current,) = tla_trophies.held_out_jobs([run], heuristic_version=HEURISTIC_VERSION)
+    assert (
+        current.tournament.environment.config["heuristic_version"] == HEURISTIC_VERSION
+    )
+    assert (
+        current.tournament.environment.identity
+        != stored.tournament.environment.identity
+    )
+    page = tla_trophies.report(heuristic_version=HEURISTIC_VERSION)
+    assert page.evals[0].matches == Matches(tournament=current.name)
+
+    with evaluating(
+        current.tournament,
+        checkpoints=current.recorded().checkpoints,
+        experiment="fixture",
+        directory=tmp_path / "tournaments",
+    ) as active:
+        assert len(active.matches) == 32
+        assert all(
+            build(match.players[1], {}) == NativeHeuristic(64)
+            for match in active.matches
+        )
+
+
+def test_trophy_final_environment_keeps_the_stored_identity() -> None:
+    # The identity the stored colab and floor final tournaments recorded.
+    assert tla_trophies_floor.final_environment().identity == (
+        "34d75d78ade089db20d32c820e7ddd29adf71a12274ab92aca4684bd44274b8f"
+    )
 
 
 def test_floor_resume_only_serializes_an_explicit_tau_scale() -> None:
@@ -803,6 +936,9 @@ def test_floor_seed_plays_128_more_deals_on_fresh_pools(tmp_path: Path) -> None:
     more_job = jobs[
         f"{tla_trophies_floor.SEED_HEURISTIC}-{tla_trophies_floor.SEED_MORE}-tau-x2"
     ]
-    assert more_job.play is tla_trophies.play
+    assert more_job.play_many is tla_trophies.play_many
     assert more_job.tournament.rollups == CARD_ROLLUPS
-    assert jobs[f"{tla_trophies_floor.SEED_HEURISTIC}-tau-x2"].play is tla_trophies.play
+    assert (
+        jobs[f"{tla_trophies_floor.SEED_HEURISTIC}-tau-x2"].play_many
+        is tla_trophies.play_many
+    )

@@ -10,62 +10,97 @@ use crate::{
         proposed_event::EventBinding,
         turn::{PhaseKind, StepKind, TurnState, PHASE_STEPS},
     },
-    state::{card::StaticAbility, game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    state::{
+        card::StaticAbility,
+        game_object::{PermanentId, PlayerId},
+        permanent::CounterKind,
+        zone::ZoneType,
+    },
 };
+use std::sync::Arc;
 
 impl Game {
     pub fn step(&mut self, action: usize) -> Result<bool, AgentError> {
         if self.is_game_over() {
             return Err(AgentError("game is over".to_string()));
         }
-        let action_space = self
-            .current_action_space
+        let decision = self
+            .published_decision
             .take()
             .ok_or_else(|| AgentError("no active action space".to_string()))?;
 
-        if action >= action_space.actions.len() {
-            self.current_action_space = Some(action_space.clone());
+        if action >= decision.space.actions.len() {
+            let len = decision.space.actions.len();
+            self.published_decision = Some(decision);
             return Err(AgentError(format!(
-                "Action index {action} out of bounds: {}",
-                action_space.actions.len()
+                "Action index {action} out of bounds: {len}"
             )));
         }
 
-        let pending_memory = crate::agent::decision_memory::capture(
-            self,
-            &action_space,
-            &action_space.actions[action],
-        );
-        let exposure = self.exposure_choice(&action_space, action);
-        let selected_action = action_space.actions[action].clone();
-        if let Err(error) = self.execute_action(&selected_action) {
-            self.current_action_space = Some(action_space);
+        if let Err(error) = self.execute_published_choice(&decision.space, action) {
+            self.published_decision = Some(decision);
             return Err(error);
         }
+        self.finish_published_choice(decision.space.player, action)
+    }
 
+    /// Commit evidence only if the selected rules action executes successfully.
+    pub(crate) fn execute_published_choice(
+        &mut self,
+        space: &ActionSpace,
+        index: usize,
+    ) -> Result<(), AgentError> {
+        let action = &space.actions[index];
+        let pending_memory = crate::agent::decision_memory::capture(self, space, action);
+        let exposure = self.exposure_choice(space, index);
+        self.execute_action(action)?;
         crate::agent::decision_memory::commit(self, pending_memory);
         if let Some(choice) = exposure {
             self.commit_capture_choice(choice);
         }
-        Ok(self.finish_action_step())
+        Ok(())
+    }
+
+    /// Record a published choice after rules execution reaches the next boundary.
+    pub(crate) fn finish_published_choice(
+        &mut self,
+        actor: Option<PlayerId>,
+        selected: usize,
+    ) -> Result<bool, AgentError> {
+        let done = self.finish_action_step()?;
+        if let Some(choices) = &mut self.committed_choices {
+            Arc::make_mut(choices).push((actor.expect("published chooser").0, selected));
+        }
+        Ok(done)
     }
 
     /// Finish one externally committed action after its complete declaration
     /// has been applied. Structured commands reuse this boundary so an atomic
     /// cast-plus-target has the same SBA, priority, tracking, and consistency
     /// behavior as the legacy positional path.
-    pub(crate) fn finish_action_step(&mut self) -> bool {
+    pub(crate) fn finish_action_step(&mut self) -> Result<bool, AgentError> {
         self.state.priority_mut().sba_done = false;
 
-        let game_over = self.tick();
+        let game_over = self.tick()?;
         self.assert_stack_consistent();
 
-        game_over
+        Ok(game_over)
     }
 
-    /// Publish a newly computed external decision and invalidate commands
-    /// decoded from every previously published structured offer set.
-    pub(crate) fn publish_action_space(&mut self, mut action_space: ActionSpace) {
+    /// Fold indistinguishable object offers and publish the resulting external
+    /// decision, invalidating commands decoded from earlier offer sets.
+    pub(crate) fn publish_action_space(&mut self, action_space: ActionSpace) {
+        let (action_space, aliases) = self.fold_action_space(action_space);
+        self.publish_folded_action_space(action_space, aliases);
+    }
+
+    /// Publish an already-folded external decision with its alias pairs.
+    /// Overwrites aliases on every call and clears them at game over.
+    pub(crate) fn publish_folded_action_space(
+        &mut self,
+        mut action_space: ActionSpace,
+        aliases: crate::flow::interchangeable::ActionAliases,
+    ) {
         self.refresh_visible_library_tops();
         self.assert_library_knowledge();
         self.decision_epoch = self
@@ -77,33 +112,48 @@ impl Game {
             .first()
             .map(|action| action.player())
             .map(|player| self.decision_controller(player));
-        self.remember_controlled_hands();
-        self.current_action_space = Some(action_space);
+        self.remember_player_information(self.state.suspended_decision.is_some());
+        let aliases = if action_space.kind == ActionSpaceKind::GameOver {
+            None
+        } else {
+            aliases
+        };
+        self.published_decision = Some(crate::flow::game::PublishedDecision {
+            space: action_space,
+            aliases,
+        });
     }
 
-    pub fn play(&mut self) {
+    pub fn play(&mut self) -> Result<(), AgentError> {
         while !self.is_game_over() {
-            let _ = self.step(0);
+            self.step(0)?;
         }
+        Ok(())
     }
 
     pub fn drain_events(&mut self) -> Vec<GameEvent> {
         self.state.events_mut().take()
     }
 
-    pub(crate) fn tick(&mut self) -> bool {
+    pub(crate) fn tick(&mut self) -> Result<bool, AgentError> {
         loop {
             let action_space = self.opening_actions().or_else(|| self.turn_tick());
             if self.is_game_over() {
                 self.finish_combat_capture();
-                self.publish_action_space(ActionSpace::game_over());
-                return true;
+                self.publish_folded_action_space(ActionSpace::game_over(), None);
+                return Ok(true);
             }
 
             if let Some(space) = action_space {
-                if let Some(action) = self.automatic_payment_action(&space) {
-                    self.execute_action(&action)
-                        .expect("automatic payment witness executes");
+                let (space, aliases) = self.fold_action_space(space);
+                if space.actions.is_empty() {
+                    return Err(AgentError(format!(
+                        "empty non-terminal action space: {:?}",
+                        space.kind
+                    )));
+                }
+                if let Some(action) = self.automatic_payment_action(&space)? {
+                    self.execute_action(&action)?;
                     self.skip_trivial_count += 1;
                     continue;
                 }
@@ -112,16 +162,11 @@ impl Game {
                         // A player chooses: the chain is no longer mandatory.
                         self.state.priority_mut().clear_loop_watch();
                     }
-                    self.publish_action_space(space);
-                    return false;
+                    self.publish_folded_action_space(space, aliases);
+                    return Ok(false);
                 }
+                self.execute_action(&space.actions[0])?;
                 self.skip_trivial_count += 1;
-                if let Some(action) = space.actions.first() {
-                    if self.execute_action(action).is_err() {
-                        return true;
-                    }
-                }
-                continue;
             }
         }
     }
@@ -203,6 +248,7 @@ impl Game {
             && self.skips_combat_phases(self.active_player())
         {
             self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+            self.remember_player_information(false);
             self.state.advance_step();
         }
     }
@@ -244,6 +290,7 @@ impl Game {
                 let combat = self.state.combat.get_or_insert_default();
                 combat.already_attacking = combat.attack_targets.len();
                 combat.attackers_to_declare = eligible;
+                combat.declined_attackers.clear();
             }
             StepKind::DeclareBlockers => {
                 // CR 509.1 — Defending player declares blockers.
@@ -251,6 +298,7 @@ impl Game {
                 let eligible = self.eligible_blockers(defender);
                 let combat = self.state.combat.get_or_insert_default();
                 combat.blockers_to_declare = eligible;
+                combat.declined_blockers.clear();
             }
             _ => {}
         }
@@ -268,7 +316,32 @@ impl Game {
             self.finish_combat_capture();
             self.state.combat = None;
         }
-        self.remember_controlled_hands();
+        self.remember_player_information(false);
+    }
+
+    /// Keep exact printing evidence from temporary visibility while it holds.
+    fn remember_player_information(&mut self, inspections: bool) {
+        let temporary_visibility = inspections
+            || self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .any(|grant| grant.face_down)
+            || self.captured_bindings().any(|binding| {
+                binding.known_to.contains(&true)
+                    && self.state.live(binding.object) == Some(binding.object)
+            });
+        if !temporary_visibility && self.state.turn.player_controls.is_empty() {
+            return;
+        }
+        for owner in [PlayerId(0), PlayerId(1)] {
+            if self.decision_controller(owner) != owner {
+                self.remember_hand(owner);
+            } else if temporary_visibility {
+                self.remember_decklist(owner, &[]);
+            }
+        }
     }
 
     fn perform_turn_based_actions(&mut self, step: StepKind) -> Option<ActionSpace> {
@@ -328,6 +401,8 @@ impl Game {
                 let active = self.active_player();
                 let combat = self.state.combat.get_or_insert_default();
                 let Some(attacker) = combat.attackers_to_declare.pop() else {
+                    combat.declined_attackers.clear();
+                    combat.detached_declarers.clear();
                     // CR 508.1 — Attack triggers fire once the whole batch of
                     // attackers has been declared.
                     let first = std::mem::take(&mut combat.already_attacking);
@@ -376,31 +451,14 @@ impl Game {
                     }
                     return None;
                 };
-                let must_attack = self.must_attack(attacker);
-                let mut targets = self.declaration_targets(active);
-                let actions = targets
-                    .next()
-                    .map(Some)
-                    .into_iter()
-                    .chain((!must_attack).then_some(None))
-                    .chain(targets.map(Some))
-                    .map(|attack| Action::DeclareAttacker {
-                        player: active,
-                        permanent: attacker,
-                        attack,
-                    })
-                    .collect();
-                Some(ActionSpace {
-                    player: Some(active),
-                    kind: ActionSpaceKind::DeclareAttacker,
-                    actions,
-                    focus: Vec::new(),
-                })
+                Some(self.declare_attacker_action_space(active, attacker))
             }
             StepKind::DeclareBlockers => {
                 let defending = self.non_active_player();
                 let combat = self.state.combat.get_or_insert_default();
                 let Some(blocker) = combat.blockers_to_declare.pop() else {
+                    combat.declined_blockers.clear();
+                    combat.detached_declarers.clear();
                     let assignments: Vec<_> = self
                         .state
                         .combat
@@ -429,13 +487,7 @@ impl Game {
                     }
                     return None;
                 };
-                let actions = self.block_actions(defending, blocker);
-                Some(ActionSpace {
-                    player: Some(defending),
-                    kind: ActionSpaceKind::DeclareBlocker,
-                    actions,
-                    focus: Vec::new(),
-                })
+                Some(self.declare_blocker_action_space(defending, blocker))
             }
             StepKind::CombatDamage => {
                 // CR 510.1 — Assign and deal combat damage.
@@ -462,6 +514,55 @@ impl Game {
                 None
             }
             _ => None,
+        }
+    }
+
+    pub(super) fn declare_attacker_action_space(
+        &self,
+        active: PlayerId,
+        attacker: PermanentId,
+    ) -> ActionSpace {
+        let must_attack = self.must_attack(attacker);
+        let suppress_attack = !must_attack && self.declined_interchangeable_attacker(attacker);
+        let actions = if suppress_attack {
+            vec![Action::DeclareAttacker {
+                player: active,
+                permanent: attacker,
+                attack: None,
+            }]
+        } else {
+            let mut targets = self.declaration_targets(active);
+            targets
+                .next()
+                .map(Some)
+                .into_iter()
+                .chain((!must_attack).then_some(None))
+                .chain(targets.map(Some))
+                .map(|attack| Action::DeclareAttacker {
+                    player: active,
+                    permanent: attacker,
+                    attack,
+                })
+                .collect()
+        };
+        ActionSpace {
+            player: Some(active),
+            kind: ActionSpaceKind::DeclareAttacker,
+            actions,
+            focus: Vec::new(),
+        }
+    }
+
+    pub(super) fn declare_blocker_action_space(
+        &self,
+        defending: PlayerId,
+        blocker: PermanentId,
+    ) -> ActionSpace {
+        ActionSpace {
+            player: Some(defending),
+            kind: ActionSpaceKind::DeclareBlocker,
+            actions: self.block_actions(defending, blocker),
+            focus: Vec::new(),
         }
     }
 

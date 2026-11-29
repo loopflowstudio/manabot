@@ -19,7 +19,6 @@ use managym::{
         card::{ActivatedAbilityDefinition, CardType},
         game_object::{ObjectId, PermanentId, PlayerId},
         mana::Mana,
-        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -160,25 +159,17 @@ fn heartbeat_of_spring_triggers_for_a_land_sacrificed_in_its_mana_ability() {
 /// before its output is produced adds nothing.
 #[test]
 fn heartbeat_of_spring_sacrificed_by_the_mana_ability_adds_nothing() {
-    let (mut s, lands) = heartbeat_setup(0, &["Forest"]);
+    let (mut s, _) = heartbeat_setup(0, &[]);
     s.allow_priority_floats();
-    let heartbeat = card_of(&s, permanent_named(&s, "Heartbeat of Spring"));
-    let card = card_of(&s, lands[0]);
-    let abilities = &mut s.game_mut().state[card].activated_abilities;
-    abilities.push(ActivatedAbilityDefinition {
-        tap_source: true,
-        effects: vec![
-            Effect::add_mana(Mana::parse("G")),
-            Effect::sacrifice(CardPredicate {
-                card_type: Some(CardType::Enchantment),
-                ..Default::default()
-            }),
-        ],
-        ..Default::default()
-    });
-    let ability = abilities.len() - 1;
-    activate(&mut s, lands[0], ability);
-    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    let source = permanent_named(&s, "Heartbeat of Spring");
+    let heartbeat = card_of(&s, source);
+    // The same permanent qualifies as the tapped land and supplies the trigger.
+    s.game_mut().state[heartbeat]
+        .types
+        .types
+        .insert(CardType::Land);
+    let ability = add_tap_ability(&mut s, source, "G", true);
+    activate(&mut s, source, ability);
     take_single_output(&mut s);
     assert_eq!(zone_of(&s, heartbeat), Some(ZoneType::Graveyard));
     assert_eq!(*pool(&s, 0), Mana::parse("G"));
@@ -328,18 +319,6 @@ fn myojin_discard_resumes_each_sampled_hand_and_removes_divinity_once() {
     }
     activate(&mut s, spirit, 0);
     assert!(!keywords(&s, spirit).has(Keyword::Indestructible));
-    pass_until(&mut s, ActionSpaceKind::Modal);
-    s.assert_zone_size(1, ZoneType::Hand, 3);
-    let mut exact = s.clone();
-    choose_mode(&mut exact, 1);
-    settle(&mut exact);
-    exact.assert_zone_size(1, ZoneType::Hand, 0);
-    assert_eq!(
-        exact
-            .battlefield_permanents_named(1, "Wilt-Leaf Liege")
-            .len(),
-        1
-    );
     let viewer = PlayerId(0);
     let space = PossibleWorldSpace::for_viewer(s.game(), viewer);
     let materialized = space
@@ -350,6 +329,7 @@ fn myojin_discard_resumes_each_sampled_hand_and_removes_divinity_once() {
     for world in [sampled, materialized] {
         let mut branch = s.clone();
         *branch.game_mut() = world;
+        assert_eq!(counters_of(&branch, spirit, CounterKind::Divinity), 0);
         let hand = branch
             .game()
             .state
@@ -372,13 +352,43 @@ fn myojin_discard_resumes_each_sampled_hand_and_removes_divinity_once() {
                 )
             })
             .collect();
-        choose_mode(&mut branch, 0);
-        settle(&mut branch);
+        while !branch.game().state.stack_objects.is_empty()
+            || branch.action_space().kind == ActionSpaceKind::Modal
+        {
+            if branch.action_space().kind == ActionSpaceKind::Modal {
+                choose_mode(&mut branch, 0);
+            } else {
+                branch.pass_priority();
+            }
+        }
         branch.assert_zone_size(1, ZoneType::Hand, 0);
         for (object, zone) in expected {
             assert_eq!(zone_of(&branch, object), Some(zone));
         }
     }
+
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    s.assert_zone_size(1, ZoneType::Hand, 3);
+    let mut exact = s.clone();
+    choose_mode(&mut exact, 1);
+    settle(&mut exact);
+    exact.assert_zone_size(1, ZoneType::Hand, 0);
+    assert_eq!(
+        exact
+            .battlefield_permanents_named(1, "Wilt-Leaf Liege")
+            .len(),
+        1
+    );
+    let paused_space = PossibleWorldSpace::for_viewer(s.game(), viewer);
+    assert!(matches!(
+        paused_space.materialize_index(s.game(), 0, 17, MaterializeMode::RefreshOpponentCommitment),
+        Err(managym::possible_worlds::MaterializeError::UnsupportedActingPrompt)
+    ));
+    let error = s.game().clone().determinize(viewer, 0).unwrap_err();
+    assert!(
+        error.to_string().contains("resolving replacements"),
+        "unexpected error: {error}"
+    );
     s.assert_zone_size(1, ZoneType::Hand, 3);
 }
 

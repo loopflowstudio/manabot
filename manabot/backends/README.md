@@ -25,9 +25,8 @@ A backend runs the manabot policy forward and the learner step of its
 updates in one array framework. Backends share the framework-free contract in
 [`manabot.policy`](../policy/README.md): observation admission, host
 preparation, the checkpoint container and the host inference contract. Tracked training defaults to PyTorch. The local, baseline, Elemental and belief recipes
-also accept MLX. PyTorch is the default for evaluation and supplies the
-numerical parity reference; local evaluation and baseline verification also run
-on MLX in explicit CPU float32.
+also accept MLX. PyTorch supplies the numerical parity reference. Local
+evaluation and baseline verification also run on MLX in explicit CPU float32.
 
 | Backend | Status | Guide |
 | --- | --- | --- |
@@ -36,12 +35,14 @@ on MLX in explicit CPU float32.
 
 ## Which backend on Apple Silicon
 
-Keep PyTorch in production and retain MLX as an experimental Apple backend:
-MLX half's measured speed advantage still needs learning-quality validation.
+Tracked training defaults to PyTorch. MLX half's measured speed advantage
+still needs learning-quality validation.
 See the [MPS retest](../../experiments/reports/mps_retest.md) for results and limits.
-Both follow [one precision rule](../../docs/training.md#reduced-precision):
-bfloat16 forwards for models of width 256 or more on MPS and MLX, as on CUDA,
-with float32 log-probabilities, master weights and optimizer state.
+Tracked recipes declare precision. Unconfigured MLX policies use bfloat16
+from width 160. The automatic evaluation probe also uses that floor on MLX
+and defaults to float32 on MPS.
+[Training precision](../../docs/training.md#reduced-precision),
+[evaluation precision](../../docs/evaluation.md#etude-agents)
 
 ## Layout
 
@@ -109,9 +110,10 @@ A loader calls `backend.load_policy(path)`, which returns
 the policy and its observation space. The
 policy supplies host `prepare`/`evaluate`, action sampling and guarded
 `inference_scope()` calls. Scalar sampling stays in the backend to preserve its seeded action stream.
-Managed evaluation instead uses `eval.agent_loader.load`, the composition root
-that chooses Torch and the device. Etude batches its deterministic masked-logit
-forward; the Torch-free game-side agent uses NumPy PCG64 sampling. These have
+Managed evaluation uses `eval.agent_loader.load`, the composition root that
+selects CUDA, MLX, MPS, or CPU in that order. On Apple Silicon, install the
+`mlx` extra to use MLX with Metal. Etude batches the deterministic masked-logit
+forward. The game-side agent uses NumPy PCG64 sampling. These have
 fresh registrations and tournament names. Standalone scalar game children
 resolve their backend lazily; code players and replay import no framework.
 
@@ -443,13 +445,28 @@ packs live facts into one `[1,R]` route and adds unlinked rows so `R` is a
 power of two of at least 64. Captured 64-board calls had at most 1.3% of
 their fact rows live. CPU and CUDA use `[B,F]` fact routes.
 
-Every packed GRU (catalog programs, fact programs, record reducers) goes
-through `packed_gru` (`torch/packed_gru.py`). On MPS it projects all packed
-rows once and runs a hand-written backward that carries only the state
-gradient through the reverse step loop, as MLX's `gru_recurrence` does.
-On MPS, `nn.GRU` over a `PackedSequence` dispatches about twenty ops per step.
-It reads the module's `nn.GRU` weights and runs in float32 under autocast, as
-`nn.GRU` does on MPS. CPU and CUDA call `nn.GRU`.
+Every packed GRU in the torch backend (catalog programs, fact programs, record
+reducers and GRU decision memory) goes through `packed_gru`
+(`torch/packed_gru.py`); `tests/model/test_packed_gru.py` enforces that no
+other module under `manabot/backends/torch/` constructs `PackedSequence`:
+
+```python
+from manabot.backends.torch.packed_gru import packed_gru
+
+outputs, final = packed_gru(self.gru, data, sizes, initial)
+```
+
+On CPU, MPS and CUDA, `packed_gru` disables autocast, casts `data` and any
+`initial` state to `gru.weight_ih_l0.dtype`, and returns packed step outputs
+`[N,H]` and sorted final states `[sizes[0],H]` in that parameter dtype without
+detaching gradients. Under `bf16` autocast, recurrences stay float32 alongside
+their float32 weights instead of letting CUDA's fused GRU return `float16` or
+`bfloat16` into float32 join tables (or run unscaled `float16` recurrences
+without a gradient scaler). CPU and CUDA call `nn.GRU`; MPS projects all
+packed rows once and runs a hand-written backward that carries only the state
+gradient through the reverse step loop, as MLX's `gru_recurrence` does,
+avoiding MPS `nn.GRU`'s roughly twenty dispatched ops per step over a
+`PackedSequence`.
 
 `Learner` and `forward_precision` accept `"float32"`, `"tf32"` and `"bf16"`,
 refusing unknown precision names and `"bf16"` on CPU with `ValueError` rather

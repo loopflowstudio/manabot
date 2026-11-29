@@ -8,7 +8,7 @@ import { markText } from '$lib/analysis';
 import { findBoard } from './boards';
 import { buildHistory, legacyMoveHistory } from './history';
 import {
-  analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, nameSeats, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, withLiveAnalysisPoints, type StripMark,
+  activeRibbonSeat, analysedEvidence, analysedMarks, analysisShownMoves, bottomSeat, choosingSeat, entryPosition, historyAnalysisShown, historyKeyAt, historyMoveMarks, humanSeatAt, moveAt, moveMarks, nameSeats, offerEvidence, perspectiveLabel, perspectiveOf, pilotSeatAt, planReviewJump, positionHeading, positionKeyForEvent, recordedFrame, replayLog, reviewTransitionBoards, seatIdentity, sinceRevision, stripMarks, swapHistoryNotes, withLiveAnalysisPoints, type StripMark,
 } from './replay';
 import { boardView } from './view';
 
@@ -59,10 +59,17 @@ describe('recordedFrame', () => {
 
 describe('perspective', () => {
   const positions = [position('choice', { actor: 1 }), position('consequences', { actor: 1 }), position('choice', { actor: 0 })];
-  it('keeps a Play game at the person\'s seat and follows the chooser in a bot game', () => {
+  it('keeps a Play game at the person\'s seat and a bot game at Seat 1 unless the address follows the chooser', () => {
     expect(perspectiveOf(null, { players: [{ seat: 1, kind: 'human' } as never] })).toBe(1);
-    expect(perspectiveOf(null, { players: [] })).toBe('chooser');
+    expect(perspectiveOf(null, { players: [] })).toBe(0);
+    expect(perspectiveOf('chooser', { players: [] })).toBe('chooser');
     expect(perspectiveOf('0', { players: [] })).toBe(0);
+  });
+  it('names the chooser only at its choice and keeps its hand out through the consequences', () => {
+    const steps = [...positions, position('consequences', { actor: null, automatic: true }), position('state', { actor: null })];
+    expect(steps.map((_, at) => choosingSeat(steps, at))).toEqual([1, null, 0, null, null]);
+    expect(steps.map((_, at) => activeRibbonSeat(steps, at, false))).toEqual([1, 1, 0, 0, 0]);
+    expect(activeRibbonSeat(steps, 4, true)).toBeNull();
   });
   it('holds a chooser at the bottom through its consequences', () => {
     expect([0, 1, 2].map(at => bottomSeat('chooser', positions, at))).toEqual([1, 1, 0]);
@@ -147,11 +154,11 @@ describe('the move list and strip read the index', () => {
   it('notes where an imported record branched, without seeds, and jumps to that choice', () => {
     const branched = replayLog([
       position('choice', { key: 'd1', actor: 1, label: 'Play Island', revision: 3 }),
-      position('choice', { key: 'd2', actor: 0, label: 'Pass priority', revision: 4, branched: ['determinize', 'shuffle_libraries'] }),
+      position('choice', { key: 'd2', actor: 0, label: 'Pass priority', revision: 4, branched: ['game_state_edits', 'determinize', 'shuffle_libraries'] }),
     ], 0, seat => (seat === 0 ? 'Seat 1' : 'Seat 2'));
     expect(branched.map(entry => [entry.id, entry.actor, entry.text])).toEqual([
       ['d1', 'villain', 'Play Island'],
-      ['branch:d2', 'system', 'Branch · hidden cards re-dealt, libraries reshuffled'],
+      ['branch:d2', 'system', 'Branch · game state edited, hidden cards re-dealt, libraries reshuffled'],
       ['d2', 'hero', 'Pass priority'],
     ]);
     expect(entryPosition('branch:d2')).toBe('d2');

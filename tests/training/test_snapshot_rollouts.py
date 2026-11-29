@@ -489,6 +489,7 @@ def test_sharded_fixed_view_reads_use_global_stream_order() -> None:
         vector.set_buffers(allocate_vector_buffers(space, 3), layout=space.layout)
         seeds = [701, 49, 33]
         vector.reset_each_into_buffers([setup] * 3, seeds=seeds)
+        assert vector.current_player_policies() == [("agent", "agent")] * 3
         generations = vector.current_game_generations()
         with pytest.raises(ValueError, match="native seed must fit uint64"):
             vector.reset_each_into_buffers([setup] * 3, seeds=[800, 900, -1])
@@ -2159,12 +2160,12 @@ def test_snapshot_settings_require_both_seats() -> None:
     settings = gray_ogre_self_play(horizon=2).model_dump() | {
         "snapshot": SnapshotConfig(capacity=1, replay_fraction=0.5, fresh_floor=0.5)
     }
-    for changes in (
-        {"learning_seats": "one"},
-        {"behavior": "random"},
-        {"batch_closure": "exact-quota"},
+    for changes, match in (
+        ({"learning_seats": "one"}, "both learning seats"),
+        ({"behavior": "random"}, "both learning seats"),
+        ({"batch_closure": "exact-quota"}, "complete games"),
     ):
-        with pytest.raises(ValueError, match="both learning seats"):
+        with pytest.raises(ValueError, match=match):
             SelfPlay.model_validate(settings | changes)
 
 

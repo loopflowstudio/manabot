@@ -337,11 +337,8 @@ impl Game {
         let decision = if self.is_game_over() {
             None
         } else {
-            let actor_is_viewer = self
-                .current_action_space
-                .as_ref()
-                .and_then(|space| space.player)
-                == Some(viewer);
+            let actor_is_viewer =
+                self.action_space().and_then(|space| space.player) == Some(viewer);
             if actor_is_viewer {
                 self.semantic_decision_frame().ok()
             } else {
@@ -350,12 +347,7 @@ impl Game {
         };
 
         let observation = Observation {
-            identity: ObservationIdentity {
-                schema_version: SEMANTIC_DECISION_VERSION,
-                revision: self.decision_epoch,
-                viewer: viewer.0 as u8,
-                viewer_state_hash,
-            },
+            identity: self.observation_identity(viewer, viewer_state_hash),
             viewer_state,
             events: Vec::new(),
             decision,
@@ -363,6 +355,19 @@ impl Game {
         #[cfg(feature = "benchmark")]
         drop(composite_timer);
         Ok((observation, agent_obs))
+    }
+
+    pub(crate) fn observation_identity(
+        &self,
+        viewer: PlayerId,
+        viewer_state_hash: String,
+    ) -> ObservationIdentity {
+        ObservationIdentity {
+            schema_version: SEMANTIC_DECISION_VERSION,
+            revision: self.decision_epoch,
+            viewer: viewer.0 as u8,
+            viewer_state_hash,
+        }
     }
 
     /// The composite observation's SHA-256 identity without constructing its
@@ -385,12 +390,11 @@ impl Game {
             return Err(SemanticError::ViewerOutOfBounds(viewer.0));
         }
         let agent_obs = AgentObservation::for_player(self, viewer);
-        let public_entries = self.pending_public_entries();
+        let mut exposed_hand = None;
         if !agent_obs.opponent_cards.iter().all(|card| {
             card.zone != ZoneType::Hand
-                || self.shares_information(viewer, PlayerId(1 - viewer.0))
-                || self.searches_private_zones(viewer, PlayerId(1 - viewer.0))
-                || public_entries
+                || exposed_hand
+                    .get_or_insert_with(|| self.exposed_opponent_hand(viewer))
                     .iter()
                     .any(|object| self.state[object].id.0 as i32 == card.id)
         }) {
@@ -654,8 +658,7 @@ mod tests {
     fn observation_is_viewer_safe_and_decision_only_for_actor() {
         let game = first_game();
         let actor = game
-            .current_action_space
-            .as_ref()
+            .action_space()
             .and_then(|space| space.player)
             .expect("an actor holds the first decision");
 

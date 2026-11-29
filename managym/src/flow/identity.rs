@@ -265,7 +265,7 @@ impl Game {
     }
 
     pub fn action_space(&self) -> Option<&ActionSpace> {
-        self.current_action_space.as_ref()
+        self.published_decision.as_ref().map(|d| &d.space)
     }
 
     pub fn active_player(&self) -> PlayerId {
@@ -277,8 +277,7 @@ impl Game {
     }
 
     pub fn agent_player(&self) -> PlayerId {
-        self.current_action_space
-            .as_ref()
+        self.action_space()
             .and_then(|space| space.player)
             .unwrap_or(PlayerId(0))
     }
@@ -319,14 +318,6 @@ impl Game {
     /// Outside-game cards are deliberately excluded at their own authority.
     pub(crate) fn shares_information(&self, viewer: PlayerId, player: PlayerId) -> bool {
         viewer == player || self.decision_controller(player) == viewer
-    }
-
-    pub(crate) fn remember_controlled_hands(&mut self) {
-        for player in [PlayerId(0), PlayerId(1)] {
-            if self.decision_controller(player) != player {
-                self.remember_hand(player);
-            }
-        }
     }
 
     pub fn players_starting_with_active(&self) -> [PlayerId; 2] {

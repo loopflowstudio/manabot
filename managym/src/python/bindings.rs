@@ -19,10 +19,13 @@ use pyo3::{
     buffer::PyBuffer,
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
-    types::{PyDict, PyList, PyModule, PySet},
+    types::{PyDict, PyInt, PyList, PyModule, PySet},
 };
 #[cfg(feature = "python")]
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::value::{Error as ValueError, StrDeserializer},
+    Deserialize, Serialize,
+};
 #[cfg(feature = "python")]
 use serde_json::{json, Value};
 
@@ -43,21 +46,218 @@ use crate::{
         shared_effects,
         vector_env::ObservationRead,
     },
+    cards::content_pack::default_content_pack,
     decision::Command as SemanticCommand,
     experience::{
         Command as ExperienceCommand, CommandId, MatchId, OfferId as ExperienceOfferId, PromptId,
         Revision,
     },
-    flow::turn::{PhaseKind, PlayerTurnHistory, StepKind},
+    flow::{
+        search::DeterminizeError,
+        state_edit::{
+            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            SourceZone,
+        },
+        turn::{PhaseKind, PlayerTurnHistory, StepKind},
+    },
+    known_decklist::{HypothesisError, KnownDecklist},
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
+        game_object::ObjectKind,
         mana::ManaCost,
+        permanent::CounterKind,
         player::{DecklistDisclosure, PlayerConfig},
         zone::ZoneType,
     },
 };
+
+/// One counterfactual change, addressed by observation ids, native seats or catalog names.
+#[cfg(feature = "python")]
+#[pyclass(name = "GameStateEdit", frozen, eq, hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct PyGameStateEdit(GameStateEdit);
+
+#[cfg(feature = "python")]
+impl PyGameStateEdit {
+    pub(super) fn batch(edits: Vec<Self>) -> Arc<[GameStateEdit]> {
+        edits.into_iter().map(|edit| edit.0).collect()
+    }
+
+    fn seat(seat: isize, field: &str) -> PyResult<usize> {
+        if !(0..=1).contains(&seat) {
+            return Err(map_agent_err(AgentError(format!(
+                "game state edits: {field} must be 0 or 1"
+            ))));
+        }
+        Ok(seat as usize)
+    }
+}
+
+#[cfg(feature = "python")]
+#[pymethods]
+impl PyGameStateEdit {
+    /// The constructor call that rebuilds this edit.
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let literal = |value: &dyn ToPyObject| value.to_object(py).into_bound(py).repr();
+        Ok(match &self.0 {
+            GameStateEdit::MovePermanent { permanent, to } => {
+                // The journal spelling of the destination is the keyword value.
+                let to = serde_json::to_value(to).expect("destination serializes");
+                format!(
+                    "GameStateEdit.move_permanent({permanent}, to='{}')",
+                    to.as_str().unwrap_or_default()
+                )
+            }
+            GameStateEdit::SetTapped { permanent, tapped } => {
+                format!(
+                    "GameStateEdit.set_tapped({permanent}, {})",
+                    literal(tapped)?
+                )
+            }
+            GameStateEdit::SetDamage { permanent, damage } => {
+                format!("GameStateEdit.set_damage({permanent}, {damage})")
+            }
+            GameStateEdit::SetCounters {
+                permanent,
+                counter,
+                count,
+            } => format!(
+                "GameStateEdit.set_counters({permanent}, '{}', {count})",
+                counter.name()
+            ),
+            GameStateEdit::SetLife { player, life } => {
+                format!("GameStateEdit.set_life({player}, {life})")
+            }
+            GameStateEdit::CreateToken {
+                key,
+                controller,
+                ready,
+                tapped,
+            } => format!(
+                "GameStateEdit.create_token({}, {controller}, ready={}, tapped={})",
+                literal(key)?,
+                literal(ready)?,
+                literal(tapped)?
+            ),
+            GameStateEdit::MoveToBattlefield {
+                player,
+                name,
+                zone,
+                controller,
+                ready,
+                tapped,
+                attached_to,
+            } => format!(
+                "GameStateEdit.move_to_battlefield({player}, {}, zone={}, controller={}, ready={}, tapped={}, attached_to={})",
+                literal(name)?,
+                literal(&zone.map(SourceZone::as_str))?,
+                literal(controller)?,
+                literal(ready)?,
+                literal(tapped)?,
+                literal(attached_to)?
+            ),
+        })
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (key, controller, *, ready=true, tapped=false))]
+    fn create_token(key: String, controller: isize, ready: bool, tapped: bool) -> PyResult<Self> {
+        let controller = Self::seat(controller, "controller")?;
+        validate_edit_token(&key).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::CreateToken {
+            key,
+            controller,
+            ready,
+            tapped,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (player, name, zone=None, *, controller=None, ready=true, tapped=false, attached_to=None))]
+    fn move_to_battlefield(
+        player: isize,
+        name: String,
+        zone: Option<&str>,
+        controller: Option<isize>,
+        ready: bool,
+        tapped: bool,
+        attached_to: Option<i32>,
+    ) -> PyResult<Self> {
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
+        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::MoveToBattlefield {
+            player: Self::seat(player, "player")?,
+            name,
+            zone,
+            controller: controller
+                .map(|seat| Self::seat(seat, "controller"))
+                .transpose()?,
+            ready,
+            tapped,
+            attached_to,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (permanent, to="graveyard"))]
+    fn move_permanent(permanent: i32, to: &str) -> PyResult<Self> {
+        let to = PermanentDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        Ok(Self(GameStateEdit::MovePermanent { permanent, to }))
+    }
+
+    #[staticmethod]
+    fn set_tapped(permanent: i32, tapped: bool) -> Self {
+        Self(GameStateEdit::SetTapped { permanent, tapped })
+    }
+
+    #[staticmethod]
+    fn set_damage(permanent: i32, damage: i32) -> PyResult<Self> {
+        if damage < 0 {
+            return Err(map_agent_err(AgentError(
+                "game state edits: damage must be nonnegative".into(),
+            )));
+        }
+        Ok(Self(GameStateEdit::SetDamage { permanent, damage }))
+    }
+
+    #[staticmethod]
+    fn set_counters(permanent: i32, kind: &str, count: i32) -> PyResult<Self> {
+        if count < 0 {
+            return Err(map_agent_err(AgentError(
+                "game state edits: counter count must be nonnegative".into(),
+            )));
+        }
+        let counter = CounterKind::ALL
+            .into_iter()
+            .find(|counter| counter.name() == kind)
+            .ok_or_else(|| {
+                map_agent_err(AgentError(format!(
+                    "game state edits: unknown counter {kind:?}"
+                )))
+            })?;
+        Ok(Self(GameStateEdit::SetCounters {
+            permanent,
+            counter,
+            count,
+        }))
+    }
+
+    #[staticmethod]
+    fn set_life(player: isize, life: i32) -> PyResult<Self> {
+        Ok(Self(GameStateEdit::SetLife {
+            player: Self::seat(player, "player")?,
+            life,
+        }))
+    }
+}
 
 #[cfg(feature = "python")]
 #[pymethods]
@@ -74,8 +274,34 @@ impl HandSnapshot {
 pyo3::create_exception!(_managym, PyAgentError, PyRuntimeError);
 
 #[cfg(feature = "python")]
+pyo3::create_exception!(_managym, InfeasibleHypothesis, PyAgentError);
+
+#[cfg(feature = "python")]
+pyo3::create_exception!(_managym, SamplingExhausted, PyAgentError);
+
+#[cfg(feature = "python")]
 pub(crate) fn map_agent_err(err: AgentError) -> PyErr {
     PyAgentError::new_err(err.to_string())
+}
+
+#[cfg(feature = "python")]
+pub(crate) fn map_determinize_err(err: DeterminizeError) -> PyErr {
+    match err {
+        DeterminizeError::Agent(err) => map_agent_err(err),
+        DeterminizeError::Exhausted(err) => SamplingExhausted::new_err(err.to_string()),
+    }
+}
+
+#[cfg(feature = "python")]
+fn map_hypothesis_err(err: HypothesisError) -> PyErr {
+    match err {
+        HypothesisError::Agent(err) => map_agent_err(err),
+        HypothesisError::InfeasibleHypothesis => InfeasibleHypothesis::new_err(err.to_string()),
+        HypothesisError::SamplingExhausted => SamplingExhausted::new_err(err.to_string()),
+        HypothesisError::StaleSource | HypothesisError::InvalidDeck(_) => {
+            PyAgentError::new_err(err.to_string())
+        }
+    }
 }
 
 #[cfg(feature = "python")]
@@ -3810,8 +4036,8 @@ impl PySelectedBranchRuntime {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        env.selected_determinize(perspective, seed)
-            .map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(map_determinize_err)
     }
 
     fn reseed_rollout(&self, branch: &PyEnv, seed: u64) -> PyResult<()> {
@@ -4101,13 +4327,14 @@ impl PyEnv {
         py: Python<'_>,
         player_configs: Bound<'_, PyAny>,
     ) -> PyResult<(PyObservation, PyObject)> {
-        let mut env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-
         let configs = game_setup(&player_configs)?;
-        let (obs, info) = env.reset(configs).map_err(map_agent_err)?;
+        let (obs, info) = py.allow_threads(|| {
+            self.inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .reset(configs)
+                .map_err(map_agent_err)
+        })?;
 
         let py_dict = info_dict_to_pydict(py, &info);
         Ok((PyObservation::from(obs), py_dict.into_any().unbind()))
@@ -4179,6 +4406,24 @@ impl PyEnv {
             .map_err(map_agent_err)
     }
 
+    fn enable_choice_capture(&self) -> PyResult<()> {
+        self.reject_guarded_mutation("Env.enable_choice_capture")?;
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .enable_choice_capture()
+            .map_err(map_agent_err)
+    }
+
+    fn committed_choices(&self) -> PyResult<Vec<(usize, usize)>> {
+        self.inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+            .committed_choices()
+            .map(<[_]>::to_vec)
+            .map_err(map_agent_err)
+    }
+
     fn set_seed(&self, seed: u64) -> PyResult<()> {
         let mut env = self
             .inner
@@ -4195,13 +4440,13 @@ impl PyEnv {
         action: Option<i64>,
     ) -> PyResult<(PyObservation, f64, bool, bool, PyObject)> {
         self.reject_guarded_mutation("Env.step(index)")?;
-        let mut env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-
-        let (obs, reward, terminated, truncated, info) =
-            env.step(action.unwrap_or(-1)).map_err(map_agent_err)?;
+        let (obs, reward, terminated, truncated, info) = py.allow_threads(|| {
+            self.inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .step(action.unwrap_or(-1))
+                .map_err(map_agent_err)
+        })?;
         let py_dict = info_dict_to_pydict(py, &info);
         Ok((
             PyObservation::from(obs),
@@ -4387,12 +4632,14 @@ impl PyEnv {
     }
 
     /// Canonical full-engine digest for exact differential assertions.
-    fn state_digest(&self) -> PyResult<String> {
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        env.state_digest().map_err(map_agent_err)
+    fn state_digest(&self, py: Python<'_>) -> PyResult<String> {
+        py.allow_threads(|| {
+            self.inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .state_digest()
+                .map_err(map_agent_err)
+        })
     }
 
     fn info(&self, py: Python<'_>) -> PyResult<PyObject> {
@@ -4476,6 +4723,24 @@ impl PyEnv {
                     .map_err(|e| AgentError(e.to_string()))
             })
             .map_err(map_agent_err)
+    }
+
+    /// Apply an atomic batch and return the refreshed live decision.
+    fn edit_game_state(
+        &self,
+        py: Python<'_>,
+        edits: Vec<PyGameStateEdit>,
+    ) -> PyResult<PyObservation> {
+        self.reject_guarded_mutation("Env.edit_game_state")?;
+        let edits = PyGameStateEdit::batch(edits);
+        py.allow_threads(|| {
+            self.inner
+                .lock()
+                .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?
+                .edit_game_state(edits)
+                .map(PyObservation::from)
+                .map_err(map_agent_err)
+        })
     }
 
     /// Save this live boundary for independent continuations.
@@ -4942,6 +5207,35 @@ impl PyEnv {
         serde_json::to_string(&receipt).map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
 
+    /// Proven opponent card counts bound to this viewer's current observation.
+    fn known_decklist(&self, viewer: &Bound<'_, PyInt>) -> PyResult<KnownDecklist> {
+        let viewer = viewer
+            .extract::<usize>()
+            .map_err(|_| PyAgentError::new_err("known_decklist: viewer out of range"))?;
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.known_decklist(viewer).map_err(map_agent_err)
+    }
+
+    /// Fork a search environment dealt from the viewer's proposed opponent deck.
+    fn hypothesize_decklist(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+    ) -> PyResult<PyEnv> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        let branch = env
+            .hypothesize_decklist(known, deck, seed)
+            .map_err(map_hypothesis_err)?;
+        Ok(PyEnv::from_live(branch))
+    }
+
     /// Materialize sampled definition counts against a complete public snapshot.
     fn materialize_sampled_hand(
         &self,
@@ -5165,7 +5459,8 @@ impl PyEnv {
                 PyRuntimeError::new_err("determinize: no current decision player")
             })?,
         };
-        env.determinize(perspective, seed).map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(map_determinize_err)
     }
 
     /// Play both sides uniformly-random-legal to terminal from the current
@@ -5229,8 +5524,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let result = env
-                .flat_mc_scores(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .flat_mc_scores_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok((result.scores, result.simulations, result.cap_hits))
         })
     }
@@ -5286,8 +5581,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let pool = env
-                .rollout_pool(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .rollout_pool_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok(crate::python::vector_env_bindings::PyRolloutPool::from_inner(pool))
         })
     }
@@ -5600,6 +5895,46 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
+/// Printed characteristics for the catalog keys accepted by GameStateEdit.create_token.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
+    let definitions = PyList::empty_bound(py);
+    for token in default_content_pack()
+        .definitions()
+        .filter(|row| row.kind == ObjectKind::Token)
+    {
+        let item = PyDict::new_bound(py);
+        item.set_item("key", token.key)?;
+        item.set_item("name", &token.name)?;
+        item.set_item("power", token.power)?;
+        item.set_item("toughness", token.toughness)?;
+        item.set_item(
+            "colors",
+            token
+                .colors()
+                .into_iter()
+                .map(|color| color.symbol())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "types",
+            token
+                .types
+                .types
+                .iter()
+                .map(|kind| format!("{kind:?}"))
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item("supertypes", &token.supertypes)?;
+        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item("keywords", token.keywords.names())?;
+        item.set_item("text_box", &token.text_box)?;
+        definitions.append(item)?;
+    }
+    Ok(definitions)
+}
+
 /// The installed world's card digest.
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -5610,11 +5945,11 @@ fn world_identity(py: Python<'_>) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
-/// World pool rows for typed cards whose key prefix is one of `sets`, such as
-/// `["tla", "lea"]` for TLA cards with Alpha's basic lands.
+/// World pool rows for cards printed in the given set codes, including reprints.
 #[cfg(feature = "python")]
 #[pyfunction]
-fn set_cards(py: Python<'_>, sets: Vec<String>) -> PyResult<PyObject> {
+fn set_cards(py: Python<'_>, sets: &Bound<'_, PyAny>) -> PyResult<PyObject> {
+    let sets = super::deck_bindings::set_codes(sets)?;
     let sets = sets.iter().map(String::as_str).collect::<Vec<_>>();
     Ok(pool_rows(py, &crate::world::set_cards(&sets))?.into())
 }
@@ -5782,6 +6117,14 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("NAME_BRANCHING", crate::cards::names::NAME_BRANCHING)?;
     m.add("AgentError", py.get_type_bound::<PyAgentError>())?;
     m.add(
+        "InfeasibleHypothesis",
+        py.get_type_bound::<InfeasibleHypothesis>(),
+    )?;
+    m.add(
+        "SamplingExhausted",
+        py.get_type_bound::<SamplingExhausted>(),
+    )?;
+    m.add(
         "ObservationCapacity",
         py.get_type_bound::<ObservationCapacity>(),
     )?;
@@ -5802,6 +6145,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::deck_bindings::register(py, m)?;
     m.add_function(wrap_pyfunction!(authored_deck_keys, m)?)?;
     m.add_function(wrap_pyfunction!(content_pool, m)?)?;
+    m.add_function(wrap_pyfunction!(token_definitions, m)?)?;
     m.add_function(wrap_pyfunction!(world_identity, m)?)?;
     m.add_function(wrap_pyfunction!(set_cards, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_tokens, m)?)?;
@@ -5856,6 +6200,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyDecisionCapture>()?;
     m.add_class::<PyEnv>()?;
     m.add_class::<super::snapshot_bindings::PyGameSnapshot>()?;
+    m.add_class::<PyGameStateEdit>()?;
     m.add_class::<super::snapshot_bindings::PyRestoreOptions>()?;
     m.add_class::<super::snapshot_bindings::PySnapshotMetadata>()?;
     m.add_class::<crate::python::heuristic_bindings::PyHeuristic>()?;
