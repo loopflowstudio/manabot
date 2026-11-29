@@ -1,17 +1,20 @@
-at: fdaff12c2466b90bcb0319e487a4778ccb317be4
+at: 979675ba182422612e136544ca5f3f7f00c23619
 first:
   - path: experiments/reports/eval_throughput.md
-    why: Managed panel, repeat timings, and all replay receipts
+    why: Managed panel, batch sizes, and fill-and-drain workload
   - path: docs/evaluation.md
-    why: Managed benchmark options and interpretation of the measurements
-  - path: experiments/eval_throughput.py
-    why: Fixed deals, Etude execution, and benchmark summaries
+    why: Managed benchmark options and the default merge limit
+  - path: docs/experiments.md
   - path: manabot/eval/agents.py
-    why: Checkpoint forward request merging limits
+    why: Agent precision and merge limit
   - path: manabot/eval/vector.py
-    why: Worker slot allocation and replay backpressure
+    why: Match-source contract, slot allocation, and replay backpressure
+  - path: experiments/eval_throughput.py
+    why: Runner-specific deal setup and batch size summaries
   - path: tests/eval/test_eval_throughput.py
-    why: Receipt accounting and CUDA precision defaults
+    why: Single-peak batches and sweep environment restoration
+  - path: tests/eval/test_etude_agents.py
+    why: Default merge limit and overrides
   - path: tests/eval/test_vector_eval.py
-    why: Replay and grant handling regression coverage
+    why: Replay and grant handling
 hide: []
