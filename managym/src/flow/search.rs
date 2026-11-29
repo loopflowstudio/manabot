@@ -21,6 +21,27 @@ use crate::{
     },
 };
 
+#[derive(Debug)]
+pub(crate) enum DeterminizeError {
+    Agent(AgentError),
+    Exhausted(SamplingExhausted),
+}
+
+impl From<AgentError> for DeterminizeError {
+    fn from(error: AgentError) -> Self {
+        Self::Agent(error)
+    }
+}
+
+impl From<DeterminizeError> for AgentError {
+    fn from(error: DeterminizeError) -> Self {
+        match error {
+            DeterminizeError::Agent(error) => error,
+            DeterminizeError::Exhausted(error) => Self(error.to_string()),
+        }
+    }
+}
+
 /// SplitMix64-style mix of two u64s into a stream-independent sub-seed.
 pub fn mix_seed(a: u64, b: u64) -> u64 {
     let mut z = a
@@ -131,11 +152,20 @@ impl Game {
     ///
     /// Public facts and own choices are preserved; opponent private choices refresh.
     pub fn determinize(&mut self, perspective: PlayerId, seed: u64) -> Result<(), AgentError> {
+        self.determinize_checked(perspective, seed)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn determinize_checked(
+        &mut self,
+        perspective: PlayerId,
+        seed: u64,
+    ) -> Result<(), DeterminizeError> {
         self.require_sampling_authority(perspective)?;
         self.require_sampleable_prompt(perspective)?;
         let commitments = self.hidden_commitments(perspective);
         self.determinize_with_commitments(perspective, &commitments, seed)
-            .map_err(|error| AgentError(error.to_string()))
+            .map_err(DeterminizeError::Exhausted)
     }
 
     pub(crate) fn determinize_with_commitments(

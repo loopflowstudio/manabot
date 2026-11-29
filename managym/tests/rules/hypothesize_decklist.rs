@@ -25,7 +25,10 @@ fn setup(disclosure: DecklistDisclosure) -> GameSetup {
 fn midgame(disclosure: DecklistDisclosure) -> Env {
     let mut env = Env::new(7, true, false, false)
         .with_decision_memory_include_own(true)
-        .with_player_policies([PlayerPolicy::Agent, PlayerPolicy::Heuristic]);
+        .with_player_policies([
+            PlayerPolicy::Agent,
+            PlayerPolicy::Heuristic { max_actions: None },
+        ]);
     env.reset(setup(disclosure)).unwrap();
     for _ in 0..80 {
         let game = env.game.as_ref().unwrap();

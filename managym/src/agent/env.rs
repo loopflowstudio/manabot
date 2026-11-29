@@ -21,7 +21,12 @@ use crate::{
         Command as SemanticCommand, DecisionFrame, Observation as SemanticObservation,
         SemanticTransition,
     },
-    flow::{card_capture::CaptureMode, game::Game, search::mix_seed, state_edit::GameStateEdit},
+    flow::{
+        card_capture::CaptureMode,
+        game::Game,
+        search::{mix_seed, DeterminizeError},
+        state_edit::GameStateEdit,
+    },
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
     known_decklist::{HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
@@ -1631,8 +1636,7 @@ impl Env {
             Intervention::Reseed { seed } => game.reseed(seed),
             Intervention::ShuffleLibraries { seed } => game.shuffle_unseen_libraries(seed),
             Intervention::Determinize { viewer, seed } => {
-                let viewer = game.state.sampling_viewer(viewer)?;
-                game.determinize(viewer, seed)?;
+                return self.determinize(viewer, seed);
             }
             Intervention::SetDecisionMemory { enabled } => {
                 game.decision_memory_enabled = enabled;
@@ -1656,10 +1660,14 @@ impl Env {
                 }
             }
         }
+        self.record_intervention(op);
+        Ok(())
+    }
+
+    fn record_intervention(&mut self, op: Intervention) {
         if let Some(trace) = &mut self.provenance {
             trace.record_intervention(op);
         }
-        Ok(())
     }
 
     /// Recompute pre-Command identity from the current authority, without views.
@@ -1888,10 +1896,25 @@ impl Env {
     /// Resample hidden information from `perspective`'s point of view.
     /// See [`Game::determinize`].
     pub fn determinize(&mut self, perspective: usize, seed: u64) -> Result<(), AgentError> {
-        self.apply_intervention(Intervention::Determinize {
+        self.determinize_checked(perspective, seed)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn determinize_checked(
+        &mut self,
+        perspective: usize,
+        seed: u64,
+    ) -> Result<(), DeterminizeError> {
+        let game = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("intervention before reset".into()))?;
+        game.determinize_checked(PlayerId(perspective), seed)?;
+        self.record_intervention(Intervention::Determinize {
             viewer: perspective,
             seed,
-        })
+        });
+        Ok(())
     }
 
     /// Reseed the game RNG and play both sides uniformly-random-legal to

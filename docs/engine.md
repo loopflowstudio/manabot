@@ -379,13 +379,14 @@ except managym.SamplingExhausted:
     # 64 determinization attempts missed; the deck may still work on another seed.
     raise
 
-scores, worlds, rollouts = branch.flat_mc_scores(worlds=8, rollouts=4, seed=1)
+scores, simulations, cap_hits = branch.flat_mc_scores(worlds=8, rollouts=4, seed=1)
 assert branch.observation_for_player(0).opponent.main_counts is None
 ```
 
 `Env.known_decklist(viewer)` returns an immutable `managym.KnownDecklist`
-record (`to_dict()` / `from_dict()`) bound to the current position's viewer
-observation identity:
+record bound to the current position's viewer observation identity.
+`to_dict()` and `from_dict()` preserve the opaque identity when you retain the
+record.
 
 | Field | Meaning |
 |---|---|

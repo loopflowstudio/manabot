@@ -36,6 +36,7 @@ pub(crate) struct SeenLedger {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(frozen, eq, module = "managym"))]
 #[serde(deny_unknown_fields)]
 pub struct KnownDecklist {
     pub viewer: PlayerId,

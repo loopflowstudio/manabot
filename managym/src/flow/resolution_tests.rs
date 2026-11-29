@@ -2706,6 +2706,13 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         source.hypothesize_decklist(&known, &deck, 5),
         Err(HypothesisError::SamplingExhausted)
     ));
+    source.state.hypothesized_for[viewer.0] = true;
+    let before = source.state.deterministic_hash();
+    assert!(matches!(
+        source.determinize_checked(viewer, 5),
+        Err(crate::flow::search::DeterminizeError::Exhausted(_))
+    ));
+    assert_eq!(source.state.deterministic_hash(), before);
 }
 
 #[test]

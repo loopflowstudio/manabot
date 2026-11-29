@@ -19,7 +19,7 @@ use pyo3::{
     buffer::PyBuffer,
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
-    types::{PyDict, PyList, PyModule, PySet},
+    types::{PyDict, PyInt, PyList, PyModule, PySet},
 };
 #[cfg(feature = "python")]
 use serde::{Deserialize, Serialize};
@@ -49,9 +49,11 @@ use crate::{
         Revision,
     },
     flow::{
+        search::DeterminizeError,
         state_edit::{GameStateEdit, PermanentDestination},
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
+    known_decklist::{HypothesisError, KnownDecklist},
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
@@ -187,8 +189,26 @@ impl HandSnapshot {
 pyo3::create_exception!(_managym, PyAgentError, PyRuntimeError);
 
 #[cfg(feature = "python")]
+pyo3::create_exception!(_managym, InfeasibleHypothesis, PyAgentError);
+
+#[cfg(feature = "python")]
+pyo3::create_exception!(_managym, SamplingExhausted, PyAgentError);
+
+#[cfg(feature = "python")]
 pub(crate) fn map_agent_err(err: AgentError) -> PyErr {
     PyAgentError::new_err(err.to_string())
+}
+
+#[cfg(feature = "python")]
+fn map_hypothesis_err(err: HypothesisError) -> PyErr {
+    match err {
+        HypothesisError::Agent(err) => map_agent_err(err),
+        HypothesisError::InfeasibleHypothesis => InfeasibleHypothesis::new_err(err.to_string()),
+        HypothesisError::SamplingExhausted => SamplingExhausted::new_err(err.to_string()),
+        HypothesisError::StaleSource | HypothesisError::InvalidDeck(_) => {
+            PyAgentError::new_err(err.to_string())
+        }
+    }
 }
 
 #[cfg(feature = "python")]
@@ -5094,6 +5114,35 @@ impl PyEnv {
         serde_json::to_string(&receipt).map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
 
+    /// Proven opponent card counts bound to this viewer's current observation.
+    fn known_decklist(&self, viewer: &Bound<'_, PyInt>) -> PyResult<KnownDecklist> {
+        let viewer = viewer
+            .extract::<usize>()
+            .map_err(|_| PyAgentError::new_err("known_decklist: viewer out of range"))?;
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.known_decklist(viewer).map_err(map_agent_err)
+    }
+
+    /// Fork a search environment dealt from the viewer's proposed opponent deck.
+    fn hypothesize_decklist(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+    ) -> PyResult<PyEnv> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        let branch = env
+            .hypothesize_decklist(known, deck, seed)
+            .map_err(map_hypothesis_err)?;
+        Ok(PyEnv::from_live(branch))
+    }
+
     /// Materialize sampled definition counts against a complete public snapshot.
     fn materialize_sampled_hand(
         &self,
@@ -5317,7 +5366,11 @@ impl PyEnv {
                 PyRuntimeError::new_err("determinize: no current decision player")
             })?,
         };
-        env.determinize(perspective, seed).map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(|err| match err {
+                DeterminizeError::Agent(err) => map_agent_err(err),
+                DeterminizeError::Exhausted(err) => SamplingExhausted::new_err(err.to_string()),
+            })
     }
 
     /// Play both sides uniformly-random-legal to terminal from the current
@@ -5933,6 +5986,14 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     )?;
     m.add("NAME_BRANCHING", crate::cards::names::NAME_BRANCHING)?;
     m.add("AgentError", py.get_type_bound::<PyAgentError>())?;
+    m.add(
+        "InfeasibleHypothesis",
+        py.get_type_bound::<InfeasibleHypothesis>(),
+    )?;
+    m.add(
+        "SamplingExhausted",
+        py.get_type_bound::<SamplingExhausted>(),
+    )?;
     m.add(
         "ObservationCapacity",
         py.get_type_bound::<ObservationCapacity>(),
