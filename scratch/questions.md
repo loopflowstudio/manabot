@@ -58,10 +58,16 @@ Made without anyone to ask; each is reversible.
 - **Opponent mid-`SearchDistinctNames` with chosen cards refuses sampling**
   (review4 Q1a). Alternative 1b: model `selected` as distinct-name constrained
   slots in `hidden_commitments`, feasibility and `PossibleWorldSpace`.
-- **A pending face-down entry under the viewer's control stays hidden until
-  it enters** (review5 Q1a): pin only when the viewer shares the owner's
-  information; otherwise slot it. Alternative 1b: show it to
-  `entry.controller` early in observation and `KnownDecklist`.
+- **A pending face-down entry stays hidden from everyone until it enters**
+  (review5 Q1a, narrowed by review6): pin only `pending_public_entries()`;
+  the owner's own unseen library top is not pinned either. Alternative:
+  show it to `entry.controller` early in observation and `KnownDecklist`.
+- **Paused hidden moves that are evaluated, non-face-down, from Exile or
+  with `inspected_library_departure` refuse sampling** (review6 Q1a);
+  top-departure manifests stay sampleable with exact rank slots.
+  Alternative 1b: persist prefix bounds and rebind exile movers.
+- After pass 8, further findings confined to paused replacement batches are
+  deferred as bug Tasks rather than another loop pass.
 - **Captures use the existing `known_to` bit for exact printing knowledge.**
   A face-down permanent's public alias survives a backing redraw. A second
   serialized bit for public identity would duplicate what the alias already
