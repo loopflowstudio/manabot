@@ -278,17 +278,7 @@ summary; other Graphs on the laptop can depress absolute numbers.
 
 ## Passes
 
-1. **Runner, cache and vector seams, proven on two checkpoints.**
-   `batch_play.py` (`PolicyCache` with verified `read`, lazy source,
-   `play_batch`), `vector.py` `read=` and `(checkpoint_key, precision)`
-   grouping. Tests in `tests/eval/test_batch_play.py` on a small CPU float32
-   checkpoint: (a) equals `play_pairings` for checkpoint vs heuristic;
-   (b) checkpoint A vs B completes four legs, passes replay, matches scalar
-   `play_pairing`; (c) two batches load and hash each policy once;
-   (d) a fifth checkpoint evicts the LRU; (e) one checkpoint at float32 and
-   bf16-substitute (distinct forward stubs) in one batch routes rows to the
-   right forward; (f) a ref with a wrong digest is emitted as an error with no
-   load. Can prove the plan wrong: if A vs B does not replay, fix `vector.py` first.
+1. **Done in `bfe8e94ce`.** Two-checkpoint CPU play matched all four scalar action streams, digests and endings with passing replay; the warm batch performed no additional loads or hashes. Mixed-precision routing, LRU eviction and invalid receipts passed.
 2. **Workers and CLI.** `workers.py`, `--workers`, summary fields. Tests in
    `tests/eval/test_eval_workers.py`: K=2 equals K=1 through real
    `ChildProcess` children; a killed child reports its matches and the next
@@ -304,8 +294,10 @@ Checks before delivery: `uv run python scripts/public_api.py check`,
 tests/eval/test_batch_play.py tests/eval/test_eval_workers.py
 tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py -q`.
 
-Next: pass 1. It teaches whether two checkpoints share one vector cleanly and
-whether the lazy source keeps `play_pairings`' backfill behavior.
+Next is pass 2. Use `manabot/eval/batch_play.py` in the new worker entry point
+and route the vector CLI through it. The current checkout has a locked Python
+3.13 environment and a dev engine for targeted checks. Build the release
+engine for pass 3 measurements.
 
 ## Done when
 

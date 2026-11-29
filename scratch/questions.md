@@ -22,3 +22,6 @@ Kickoff ran headless; these were decided without anyone to ask.
   imbalance shows up in the M4 Max end-to-end numbers.
 - Concept review (2026-11-29) questions answered headless with its
   recommended options 1a–6a; see the plan's "Choices made for review".
+- Model residency is a hard cache bound. An active seat looks up its forward
+  at dispatch, so a working set larger than the cache can trigger reloads.
+  The default capacity of four covers the planned throughput arms.

@@ -1,0 +1,11 @@
+at: bfe8e94ced2526958d8d4078fcd60ba9fa3f673d
+first:
+  - path: docs/evaluation.md
+    why: Direct batch usage and checkpoint residency contract
+  - path: manabot/eval/batch_play.py
+    why: Verified checkpoint reuse and synchronous batch entry point
+  - path: manabot/eval/vector.py
+    why: Shared checkpoint reader and precision-aware round grouping
+  - path: tests/eval/test_batch_play.py
+    why: Scalar parity, replay, warm reuse and failure isolation
+hide: []
