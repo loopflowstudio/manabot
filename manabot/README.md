@@ -639,9 +639,9 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 - **Format scope (`DeckFormat`).** Pass a scoped format such as
   `managym.format.Limited.of_boosters(["tla"])` or
   `managym.format.Constructed.of_sets(["tla"])`. Unscoped `Limited()` requires
-  a pool and fails at construction. For `Constructed`, the engine's public
-  `sideboard_size` wins over `fmt.max_sideboard`, and shared copy limits across
-  main deck and sideboard are respected.
+  a pool and fails at construction. Both beliefs use the engine's public main
+  and sideboard sizes, including custom rosters below `fmt.min_cards` or above
+  `fmt.max_sideboard`. Shared copy limits across the two sections still apply.
 - **Hidden-slot sightings.** `deck_evidence` records the difference between
   `opponent.zone_counts[exile]` and visible opponent exile cards as
   `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
@@ -662,9 +662,11 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   format's first unlimited basic by name.
 - **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
   `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.binding = None`. Both baselines score uncapped main-deck draws
-  without class sightings. Pass a positive `samples` count to estimate
-  inclusion calibration as well.
+  `evidence.binding = None`. For a residual of `R` cards with counts `r_c`,
+  the belief returns its log probability mass minus `log(R! / ∏ r_c!)`.
+  Both baselines score uncapped main-deck draws without class sightings.
+  A fully known main deck has log probability `0.0`. Pass a positive `samples`
+  count to estimate inclusion calibration as well.
 
 | Condition | Result |
 | --- | --- |

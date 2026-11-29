@@ -24,6 +24,7 @@ from manabot.belief.deck_belief import (
     deck_axis,
     normalise_log_weights,
     pad_sideboard,
+    residual_counts,
     sample_decks,
 )
 from manabot.belief.sampling_types import sampling_digest
@@ -260,14 +261,12 @@ class MixtureDeckBelief:
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
         """Marginalize the ordered main-deck residual over the archetypes."""
-        if evidence.class_sightings or not self.axis.unlimited.all():
-            raise ValueError(
-                "mixture likelihood requires uncapped draws without sightings"
-            )
-        posterior = self.log_posterior(evidence)
-        counts = np.array([residual.get(name, 0) for name in self.axis.names])
-        if counts.sum() != sum(residual.values()):
+        counts = residual_counts(self.axis, evidence, residual)
+        if counts is None:
             return -math.inf
+        if not counts.any():
+            return 0.0
+        posterior = self.log_posterior(evidence)
         log_joint = posterior + self.log_probabilities @ counts
         return float(np.logaddexp.reduce(log_joint))
 

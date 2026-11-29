@@ -16,7 +16,11 @@ class ScorableDeckBelief(DeckBelief, Protocol):
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
-        """Log density averaged over distinct orders of the main-deck residual."""
+        """Return log P(residual | evidence) − log(R! / ∏ r_c!).
+
+        R is the number of remaining main-deck cards and r_c is each card's
+        residual count. This is the log of the mean density over distinct orders.
+        """
         ...
 
 

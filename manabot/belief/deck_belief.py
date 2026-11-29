@@ -69,6 +69,17 @@ class ClassSighting:
     cards: tuple[str, ...]
     count: int
 
+    def __post_init__(self) -> None:
+        if self.kind != "foretold":
+            raise ValueError("unsupported class sighting kind")
+        if type(self.count) is not int or self.count <= 0:
+            raise ValueError("class sighting count must be a positive integer")
+        if any(not isinstance(name, str) for name in self.cards):
+            raise ValueError("class sighting cards must be names")
+        if len(set(self.cards)) != len(self.cards):
+            raise ValueError("class sighting cards must be unique names")
+        object.__setattr__(self, "cards", tuple(sorted(self.cards)))
+
 
 @dataclass(frozen=True, slots=True)
 class DeckBinding:
@@ -93,7 +104,8 @@ class DeckEvidence:
             ("known_sideboard", self.known_sideboard, self.sideboard_size),
         ):
             if (
-                size < 0
+                type(size) is not int
+                or size < 0
                 or any(type(n) is not int or n <= 0 for n in counts.values())
                 or sum(counts.values()) > size
             ):
@@ -313,14 +325,16 @@ def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: DeckFormat) -
             == evidence.known_main.get(name, 0) + evidence.known_sideboard.get(name, 0)
         ):
             continue
-        # The actual sideboard size is public, including custom game rosters.
-        if (
-            fmt.max_sideboard is not None
-            and evidence.sideboard_size > fmt.max_sideboard
-            and issue.code == "format"
-            and issue.section == "sideboard"
-        ):
-            continue
+        # Custom rosters can have public section sizes outside format limits.
+        if issue.code == "format":
+            if issue.section == "main" and evidence.main_size < fmt.min_cards:
+                continue
+            if (
+                issue.section == "sideboard"
+                and fmt.max_sideboard is not None
+                and evidence.sideboard_size > fmt.max_sideboard
+            ):
+                continue
         raise ValueError(f"sampled deck violates format: {issue.message}")
 
 
@@ -397,6 +411,23 @@ def completion_counts(
     remaining = evidence.main_size - sum(evidence.known_main.values())
     cap = max(axis.format.min_cards, int(taken.sum()) + remaining)
     return np.broadcast_to(taken, (count, len(taken))).copy(), cap, remaining
+
+
+def residual_counts(
+    axis: DeckAxis, evidence: DeckEvidence, residual: Mapping[str, int]
+) -> np.ndarray | None:
+    """Project a valid main-deck residual, or return None for zero format support."""
+    if evidence.format_identity != axis.format_identity:
+        raise ValueError("deck evidence belongs to another format")
+    if any(type(n) is not int or n < 0 for n in residual.values()):
+        raise ValueError("residual counts must be nonnegative integers")
+    remaining = evidence.main_size - sum(evidence.known_main.values())
+    if sum(residual.values()) != remaining:
+        raise ValueError("residual size does not match remaining main-deck slots")
+    if remaining and (evidence.class_sightings or not axis.unlimited.all()):
+        raise ValueError("deck likelihood requires uncapped draws without sightings")
+    counts = np.array([residual.get(name, 0) for name in axis.names])
+    return counts if counts.sum() == remaining else None
 
 
 def finish_deck_batch(
@@ -535,16 +566,10 @@ class FormatDeckBelief:
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
         """Score an ordered main-deck residual with an unchanged format mask."""
-        if evidence.format_identity != self.axis.format_identity:
-            raise ValueError("deck evidence belongs to another format")
-        if evidence.class_sightings or not self.axis.unlimited.all():
-            raise ValueError(
-                "format likelihood requires uncapped draws without sightings"
-            )
-        count = sum(residual.values())
-        if any(name not in self.axis.names for name in residual):
+        counts = residual_counts(self.axis, evidence, residual)
+        if counts is None:
             return -math.inf
-        return -count * math.log(len(self.axis.names))
+        return -int(counts.sum()) * math.log(len(self.axis.names))
 
     def sample(
         self,

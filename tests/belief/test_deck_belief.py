@@ -2,10 +2,12 @@
 
 from dataclasses import replace
 import math
+from typing import Literal, cast
 
 import pytest
 
 from manabot.belief.deck_belief import (
+    ClassSighting,
     DeckEvidence,
     DeckSample,
     FormatDeckBelief,
@@ -60,6 +62,50 @@ def test_deck_evidence_digest_is_canonical_and_copies_input_counts() -> None:
 
     counts.clear()
     assert evidence.known_main == {"Forest": 21, "Plains": 19}
+
+
+@pytest.mark.parametrize("size", [True, 20.0, "20"])
+def test_deck_evidence_requires_integer_section_sizes(size: object) -> None:
+    with pytest.raises(ValueError, match="known_main must fit"):
+        DeckEvidence("format", cast(int, size), 0, {}, {})
+    with pytest.raises(ValueError, match="known_sideboard must fit"):
+        DeckEvidence("format", 40, cast(int, size), {}, {})
+
+
+def test_sighting_bearer_order_has_one_evidence_digest() -> None:
+    forward = ClassSighting("foretold", ("Forest", "Island"), 1)
+    reverse = ClassSighting("foretold", ("Island", "Forest"), 1)
+    evidence = DeckEvidence("format", 40, 0, {}, {}, (forward,))
+    assert reverse.cards == forward.cards == ("Forest", "Island")
+    assert replace(evidence, class_sightings=(reverse,)).digest == evidence.digest
+    assert ClassSighting("foretold", (), 1).cards == ()
+
+
+@pytest.mark.parametrize("count", [0, -3, True, 1.0])
+def test_sighting_requires_a_positive_integer_count(count: object) -> None:
+    with pytest.raises(ValueError, match="positive integer"):
+        ClassSighting("foretold", ("Forest",), cast(int, count))
+
+
+def test_sighting_requires_supported_kind_and_unique_names() -> None:
+    with pytest.raises(ValueError, match="sighting kind"):
+        ClassSighting(cast(Literal["foretold"], "manifested"), ("Forest",), 1)
+    with pytest.raises(ValueError, match="cards must be names"):
+        ClassSighting("foretold", (cast(str, 1),), 1)
+    with pytest.raises(ValueError, match="unique names"):
+        ClassSighting("foretold", ("Forest", "Forest"), 1)
+
+
+def test_uniform_completes_the_public_main_size_below_the_format_minimum() -> None:
+    fmt = managym.format.Limited(cards=["Forest", "Island"])
+    belief = FormatDeckBelief(fmt)
+    evidence = DeckEvidence(belief.axis.format_identity, 20, 0, {"Forest": 1}, {})
+    for sample in belief.sample(evidence, count=4, seed=1).samples:
+        assert sum(sample.deck.main.values()) == 20
+        assert sample.deck.main["Forest"] >= 1
+        assert sample.log_probability == pytest.approx(
+            -19 * math.log(len(belief.axis.names))
+        )
 
 
 def test_uniform_preserves_off_format_and_over_limit_evidence_at_minimum_size() -> None:

@@ -1,8 +1,10 @@
 """Exercise the posterior, sampled density, artifact binding, and held-out loss."""
 
 from collections import Counter
+from dataclasses import replace
 import math
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -120,6 +122,50 @@ def test_mixture_likelihood_marginalizes_residual_given_reveals() -> None:
     assert belief.log_probability(evidence, {COMET: 1, ASCENSION: 1}) == pytest.approx(
         math.log(expected)
     )
+
+
+def test_beliefs_validate_the_same_residual_counts() -> None:
+    mixture = _three_card_mixture(uncapped=True)
+    for belief in (FormatDeckBelief(mixture.format), mixture):
+        evidence = DeckEvidence(belief.axis.format_identity, 40, 0, {}, {})
+        with pytest.raises(ValueError, match="remaining main-deck slots"):
+            belief.log_probability(evidence, {COMET: 1})
+
+        evidence = replace(evidence, main_size=1)
+        for malformed in (
+            {COMET: -2},
+            {COMET: 1, "OffA": 1, "OffB": -1},
+            {COMET: cast(int, True)},
+            {COMET: cast(int, 1.0)},
+        ):
+            with pytest.raises(ValueError, match="nonnegative integers"):
+                belief.log_probability(evidence, malformed)
+        with pytest.raises(ValueError, match="another format"):
+            belief.log_probability(
+                replace(evidence, format_identity="other"), {COMET: 1}
+            )
+        with pytest.raises(ValueError, match="without sightings"):
+            belief.log_probability(
+                replace(
+                    evidence, class_sightings=(ClassSighting("foretold", (COMET,), 1),)
+                ),
+                {COMET: 1},
+            )
+        assert belief.log_probability(evidence, {"OffFormat": 1}) == -math.inf
+        assert belief.log_probability(evidence, {COMET: 1, "OffFormat": 0}) == (
+            belief.log_probability(evidence, {COMET: 1})
+        )
+
+
+def test_beliefs_score_a_fully_known_constructed_main_with_zero_draws() -> None:
+    mixture = _three_card_mixture()
+    for belief in (FormatDeckBelief(mixture.format), mixture):
+        evidence = DeckEvidence(
+            belief.axis.format_identity, 2, 0, {COMET: 1, ASCENSION: 1}, {}
+        )
+        (sample,) = belief.sample(evidence, count=1, seed=1).samples
+        assert belief.log_probability(evidence, {}) == sample.log_probability == 0.0
+        assert belief.log_probability(evidence, {"OffFormat": 0}) == 0.0
 
 
 def test_sighting_updates_archetypes_and_density_marginalizes_masked_draws() -> None:
