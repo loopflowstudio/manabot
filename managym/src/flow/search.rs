@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use rand::{seq::SliceRandom, Rng, SeedableRng};
+use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
@@ -174,45 +174,67 @@ impl Game {
         // Searching an opponent's library (with or without their hand) fixes
         // their exact membership for the searcher until the instruction
         // finishes.
-        let searching_opponent = self.inspects_library(perspective, opponent);
-        if !searching_opponent {
-            if self.shares_information(perspective, opponent) {
-                self.shuffle_known_library(opponent, perspective, commitments, &mut rng);
-            } else {
-                let (mut known, mut residual) = self.hidden_hand_partition(opponent, commitments);
-                let mut reserved = self
-                    .reserve_library_facts(opponent, perspective, &mut residual, commitments)
-                    .expect("known hand and library have distinct witnesses");
-                self.shuffle_hidden_pool(opponent, perspective, &mut residual, &mut rng);
-                let deal = self
-                    .draw_hidden_slots(opponent, perspective, &mut residual, &mut rng)
-                    .expect("hidden slots draw from their own pool");
-                self.apply_hidden_slots(
-                    opponent,
-                    perspective,
-                    deal,
-                    &mut residual,
-                    &mut known,
-                    &mut reserved,
-                );
-                let unknown_slots = self.state.zones.size(ZoneType::Hand, opponent) - known.len();
-                let mut library = residual.split_off(unknown_slots);
-                let pending: Vec<_> = commitments
-                    .pinned_library_objects(self, opponent)
-                    .into_iter()
-                    .filter(|object| !reserved.iter().any(|(_, fixed)| fixed == object))
-                    .collect();
-                if !pending.is_empty() {
-                    library.extend(pending);
-                    library.shuffle(&mut rng);
-                }
-                known.extend(residual);
-                let library = Self::place_library_facts(library, reserved)
-                    .expect("valid known library positions");
-                self.state.reassign_hidden(opponent, known, library);
+        if !self.inspects_library(perspective, opponent) {
+            self.sample_hidden_zones(opponent, commitments, &mut rng);
+        }
+        self.sample_hidden_zones(perspective, commitments, &mut rng);
+    }
+
+    /// Sample one owner's hand, library and face-down slots for this viewer.
+    pub(crate) fn sample_hidden_zones(
+        &mut self,
+        owner: PlayerId,
+        commitments: &HiddenCommitments,
+        rng: &mut impl Rng,
+    ) {
+        let viewer = commitments.viewer;
+        let slots = self.hidden_slots(owner, viewer);
+        let known_hand = self.shares_information(viewer, owner);
+        let library_only = known_hand && slots.len() == 0;
+        if library_only
+            && self.state.suspended_decision.is_none()
+            && self.library_facts(owner, viewer).is_empty()
+        {
+            self.state
+                .zones
+                .shuffle_canonical(ZoneType::Library, owner, rng);
+            return;
+        }
+
+        let mut pool = self
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, owner)
+            .to_vec();
+        // A library-only shuffle already keeps every pinned card in its zone.
+        let mut pinned = Vec::new();
+        if !library_only {
+            pinned = commitments.pinned_library_objects(self, owner);
+            if !pinned.is_empty() {
+                pool.retain(|object| !commitments.pins(*object));
             }
         }
-        self.shuffle_known_library(perspective, perspective, commitments, &mut rng);
+        pool.extend(slots.cards());
+        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
+        let hand_size = hand.len();
+        let mut known = if known_hand {
+            hand.to_vec()
+        } else {
+            pool.extend(hand.iter().copied());
+            self.reserve_known_hand(owner, commitments, &mut pool)
+        };
+        let mut reserved = self
+            .reserve_library_facts(owner, viewer, &mut pool, commitments)
+            .expect("known hand and library have distinct witnesses");
+        slots.shuffle_pool(self, &mut pool, rng);
+        let deal = slots
+            .draw(self, &mut pool, rng)
+            .expect("hidden slots draw from their own pool");
+        slots.apply(self, owner, deal, &mut pool, &mut known, &mut reserved);
+        known.extend(pool.drain(..hand_size - known.len()));
+        let library = Self::place_library_facts(pool, pinned, reserved, rng)
+            .expect("valid known library positions");
+        self.state.reassign_hidden(owner, known, library);
     }
 
     fn refresh_sampled_decision(&mut self, perspective: PlayerId) {
@@ -288,54 +310,35 @@ impl Game {
         self.state.sampling_viewer(viewer.0).map(|_| ())
     }
 
-    /// Canonical physical witnesses for public definition counts, plus the
-    /// residual unseen pool. Never pins the physical copy that was revealed.
-    pub(crate) fn hidden_hand_partition(
+    /// Remove canonical witnesses for known hand counts, reserving exact
+    /// committed hand objects before choosing copies by definition.
+    pub(crate) fn reserve_known_hand(
         &self,
         player: PlayerId,
         commitments: &HiddenCommitments,
-    ) -> (Vec<ObjectId>, Vec<ObjectId>) {
-        let is_fixed = |object: ObjectId| commitments.pins(object);
-        let mut pool: Vec<_> = [ZoneType::Hand, ZoneType::Library]
-            .into_iter()
-            .flat_map(|zone| self.state.zones.zone_objects(zone, player).iter().copied())
-            .filter(|object| {
-                !is_fixed(*object)
-                    || !self
-                        .state
-                        .zones
-                        .contains(*object, ZoneType::Library, player)
-            })
-            .collect();
-        pool.extend(self.hidden_manifests(player, commitments.viewer));
-        pool.extend(self.hidden_face_down_exile(player, commitments.viewer));
+        pool: &mut Vec<ObjectId>,
+    ) -> Vec<ObjectId> {
         pool.sort_unstable_by_key(|object| object.slot());
         let mut counts = self.state.players[player.0].known_hand.clone();
-        let mut known = Vec::new();
-        let mut residual = Vec::new();
-        // Public entrants in a hand pin the physical witness; ordinary reveals
-        // still reserve only a definition minimum, as before.
-        pool.retain(|object| {
-            if is_fixed(*object) && self.state.zones.contains(*object, ZoneType::Hand, player) {
-                known.push(*object);
-                if let Some(count) = counts.get_mut(&self.state[*object].definition_id) {
-                    *count = count.saturating_sub(1);
-                }
-                false
-            } else {
-                true
+        let mut known: Vec<_> = pool
+            .extract_if(.., |object| {
+                commitments.pins(*object)
+                    && self.state.zones.contains(*object, ZoneType::Hand, player)
+            })
+            .collect();
+        for object in &known {
+            if let Some(count) = counts.get_mut(&self.state[*object].definition_id) {
+                *count = count.saturating_sub(1);
             }
-        });
-        for object in pool {
-            if let Some(count) = counts.get_mut(&self.state[object].retained_base().0) {
-                if *count > 0 {
-                    known.push(object);
-                    *count -= 1;
-                    continue;
-                }
-            }
-            residual.push(object);
         }
+        known.extend(pool.extract_if(.., |object| {
+            let definition = self.state[*object].retained_base().0;
+            if let Some(count) = counts.get_mut(&definition).filter(|count| **count > 0) {
+                *count -= 1;
+                return true;
+            }
+            false
+        }));
         assert!(
             counts.values().all(|count| *count == 0),
             "known hand must be available in unseen pool"
@@ -344,7 +347,7 @@ impl Game {
             known.len() <= self.state.zones.size(ZoneType::Hand, player),
             "known hand exceeds hand size"
         );
-        (known, residual)
+        known
     }
 
     pub(crate) fn refresh_priority_actions(&mut self, player: PlayerId) {

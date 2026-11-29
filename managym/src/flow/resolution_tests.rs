@@ -5557,10 +5557,30 @@ fn sampled_two_foretold_slots_match_labeled_hand_and_library_frequencies() {
     check_sampled_foretold_deals(2, 3, 2);
 }
 
+fn materialized_bolt_on_top(
+    root: &Game,
+    space: &crate::possible_worlds::PossibleWorldSpace,
+    index: usize,
+) -> usize {
+    (0..HIDDEN_DEAL_DRAWS)
+        .filter(|&seed| {
+            let branch = space
+                .materialize_index(
+                    root,
+                    index,
+                    seed,
+                    crate::possible_worlds::MaterializeMode::RefreshOpponentCommitment,
+                )
+                .unwrap();
+            let top = branch.library_from_top(space.opponent()).next().unwrap();
+            branch.state[top].name == "Lightning Bolt"
+        })
+        .count()
+}
+
 #[test]
 fn materialized_foretold_deals_match_labeled_library_frequencies() {
-    use crate::possible_worlds::{MaterializeMode, PossibleWorldSpace};
-    let owner = PlayerId(0);
+    use crate::possible_worlds::PossibleWorldSpace;
     let viewer = PlayerId(1);
     let root = foretold_deal_root(2, 3, 2, true);
     let space = PossibleWorldSpace::for_viewer(&root, viewer);
@@ -5573,29 +5593,13 @@ fn materialized_foretold_deals_match_labeled_library_frequencies() {
     deals.retain(|deal| deal[2] >= 3);
     // The world weight leaves out the two orders of the remaining library.
     assert_eq!(space.worlds()[index].weight, deals.len() as u128 / 2);
-    let bolt_on_top = (0..HIDDEN_DEAL_DRAWS)
-        .filter(|&seed| {
-            let branch = space
-                .materialize_index(
-                    &root,
-                    index,
-                    seed,
-                    MaterializeMode::RefreshOpponentCommitment,
-                )
-                .unwrap();
-            let top = branch.library_from_top(owner).next().unwrap();
-            branch.state[top].name == "Lightning Bolt"
-        })
-        .count();
+    let bolt_on_top = materialized_bolt_on_top(&root, &space, index);
     assert_deal_share(bolt_on_top, &deals, |deal| deal[4] < 3);
 }
 
 #[test]
 fn constrained_foretold_deals_match_labeled_library_frequencies() {
-    use crate::{
-        flow::decision::EffectFrame,
-        possible_worlds::{MaterializeMode, PossibleWorldSpace},
-    };
+    use crate::{flow::decision::EffectFrame, possible_worlds::PossibleWorldSpace};
     let owner = PlayerId(0);
     let viewer = PlayerId(1);
     let mut root = foretold_deal_root(1, 2, 1, false);
@@ -5628,15 +5632,7 @@ fn constrained_foretold_deals_match_labeled_library_frequencies() {
     let space = PossibleWorldSpace::for_viewer(&root, viewer);
     assert_eq!(space.worlds().len(), 1);
     let deals = foretold_deals(2, 3, 1);
-    let bolt_on_top = (0..HIDDEN_DEAL_DRAWS)
-        .filter(|&seed| {
-            let branch = space
-                .materialize_index(&root, 0, seed, MaterializeMode::RefreshOpponentCommitment)
-                .unwrap();
-            let top = branch.library_from_top(owner).next().unwrap();
-            branch.state[top].name == "Lightning Bolt"
-        })
-        .count();
+    let bolt_on_top = materialized_bolt_on_top(&root, &space, 0);
     assert_deal_share(bolt_on_top, &deals, |deal| deal[2] < 2);
 }
 
@@ -5663,7 +5659,6 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
             .collect::<Vec<_>>()
     };
     let mut first_stayed = 0;
-    let mut same_seed = 0;
     for seed in 0..HIDDEN_DEAL_DRAWS {
         let mut branch = root.clone();
         let mut other = swapped.clone();
@@ -5673,10 +5668,9 @@ fn sampled_foretold_cards_permute_between_distinct_grants() {
         assert_eq!(actual[0].0, Some(0));
         assert_eq!(branch.hidden_face_down_exile(owner, viewer)[0], actual[0].1);
         first_stayed += usize::from(actual[0].1 == slots[0]);
-        same_seed += usize::from(actual == assignment(&other));
+        assert_eq!(actual, assignment(&other), "seed {seed}");
     }
     assert_deal_share(first_stayed, &foretold_deals(2, 2, 2), |deal| deal[0] == 0);
-    assert_eq!(same_seed as u64, HIDDEN_DEAL_DRAWS);
 }
 
 #[test]
@@ -5700,12 +5694,7 @@ fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
     let ogre_backing = (0..HIDDEN_DEAL_DRAWS)
         .filter(|&seed| {
             let mut branch = root.clone();
-            branch.shuffle_known_library(
-                owner,
-                owner,
-                &commitments,
-                &mut ChaCha8Rng::seed_from_u64(seed),
-            );
+            branch.sample_hidden_zones(owner, &commitments, &mut ChaCha8Rng::seed_from_u64(seed));
             let top = branch.library_from_top(owner).next().unwrap();
             let backing = &branch.state[manifest].retained_base().1.name;
             assert_ne!(&branch.state[top].name, backing);
@@ -5756,12 +5745,7 @@ fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
 
     for seed in 0..16 {
         let mut branch = root.clone();
-        branch.shuffle_known_library(
-            owner,
-            owner,
-            &commitments,
-            &mut ChaCha8Rng::seed_from_u64(seed),
-        );
+        branch.sample_hidden_zones(owner, &commitments, &mut ChaCha8Rng::seed_from_u64(seed));
         assert_eq!(
             branch.library_from_top(owner).collect::<Vec<_>>(),
             [ogre],
