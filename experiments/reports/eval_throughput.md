@@ -103,10 +103,12 @@ at the end of repeats ranged from 4.5 to 18.9 across the 16-core host.
 | Seeded `w384l8` | float32 | 155.11 | 150.30 | 3.1% | 8.85e-9 | 0 |
 | Seeded `w384l8` | bf16 | 95.05 | 96.07 | -1.1% | 9.92e-5 | 21 |
 
-Both bf16 results fell below the planned 10% gain. The loader compiles the
-padded float32 attention stack and uses eager bf16. Float32 timing comparisons
-swapped direction between repeats at each width. MTG-516 covers whole-forward
-compilation on bucketed inputs.
+Both bf16 results fell below the planned 10% gain. Float32 timing comparisons
+swapped direction between repeats at each width. The full-game panel used
+compiled padded attention for float32 and eager attention for bf16. The
+2026-11-28 concept review removed compiled attention from the evaluation path
+after reproducing stale weights following a parameter update. MTG-516 covers
+whole-forward compilation on bucketed inputs.
 
 ## Full-game precision defaults (MTG-513)
 

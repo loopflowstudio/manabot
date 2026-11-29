@@ -23,7 +23,7 @@ import numpy as np
 from manabot.backends import resolve
 from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
-from manabot.sim.registration import EvalPrecision
+from manabot.sim.registration import EvalPrecision, etude_compute_class
 
 if TYPE_CHECKING:
     import torch
@@ -125,10 +125,13 @@ def resolve_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecis
 
 
 def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> None:
-    """Reject an explicit precision the evaluation device cannot run."""
+    """Reject unknown precisions and precisions the evaluation device cannot run."""
+    etude_compute_class(precision)
     if precision == "tf32" and device != "cuda":
         raise ValueError("precision tf32 requires CUDA")
     if precision == "bf16" and not bf16_supported(device):
+        if device == "mps" and not device_available(device):
+            raise ValueError("precision bf16 on MPS requires an available MPS device")
         messages = {
             "cuda": "precision bf16 is not supported on this CUDA device",
             "mps": "precision bf16 on MPS requires macOS 14.0 or newer",
@@ -170,9 +173,7 @@ def load_torch_policy(
     import torch
 
     from manabot.backends.torch.checkpoint import load_checkpoint
-    from manabot.backends.torch.learner import validate_precision
 
-    validate_precision(precision, device)
     validate_eval_precision(cast(EvalTarget, device.type), precision)
 
     torch.set_num_threads(int(os.environ.get("OMP_NUM_THREADS", "1")))
@@ -206,8 +207,11 @@ def torch_logits(
 def load_with_precision(
     checkpoint: CheckpointRef,
     precision: EvalPrecision,
+    *,
+    device: EvalTarget | None = None,
 ) -> Callable[[list[object]], list[object]]:
-    device = select_device()
+    if device is None:
+        device = select_device()
     path = Path(checkpoint.path)
     logits = (
         mlx_logits(path, precision)

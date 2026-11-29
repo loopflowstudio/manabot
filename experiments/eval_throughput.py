@@ -230,7 +230,6 @@ def main() -> None:
     precision = requested or resolve_eval_precision(device, config)
 
     out.mkdir(parents=True)
-    os.environ["MANABOT_EVAL_DEVICE"] = device
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)
     os.environ["OMP_NUM_THREADS"] = "1"
     torch.set_num_threads(1)
@@ -246,7 +245,7 @@ def main() -> None:
 
     heuristic, specs, matches = trophy_deals(ref, args.deals, precision)
     calls: list[ForwardCall] = []
-    forward = timed_forward(load_with_precision(ref, precision), calls)
+    forward = timed_forward(load_with_precision(ref, precision, device=device), calls)
     agents = (forward, build(heuristic, {}))
     started = time.perf_counter()
     if args.runner == "scalar":

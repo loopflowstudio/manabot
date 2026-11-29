@@ -538,11 +538,7 @@ CUDA, followed by MLX, MPS, and CPU (`select_device()`; set
 `MANABOT_EVAL_DEVICE` to require a specific runtime target). MLX uses Metal on
 Apple Silicon and requires `uv sync --extra evaluation --extra mlx`. Calling
 `prepare_inference()` on the MLX policy casts fixed weights once to the declared
-dtype and caches the encoded catalog. Float32 batches with padded attention
-and no decision-memory summaries use `mx.compile` (one trace per batch size).
-Bfloat16 uses eager attention after the capture replay measured comparable
-timings and different logits with compilation.
-[MLX attention capture replay](../experiments/reports/eval_throughput.md#mlx-attention-compilation-mtg-513).
+dtype and caches the encoded catalog. Attention runs eagerly in both precisions.
 Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support, or
 `AGENTS_TF32` for TF32 on CUDA. Each loader returns a deterministic forward
 `list[Prepared] -> list[masked logits]` on the host, preserving length and order. Host
@@ -555,8 +551,8 @@ PCG64 sampling in the game process.
 Evaluation precision selection lives in `manabot.eval.agent_loader` (Torch- and
 MLX-free at import):
 
-- `recommended_eval_precision(device, model)` is a pure rule usable off-GPU and
-  at experiment declaration time:
+- `recommended_eval_precision(device, model)` chooses precision from device
+  family and model shape. Use it off-GPU when authoring an experiment:
   - `cuda`: `bf16` when `model.attention_on`, `model.hidden_dim >= 160`, and
     `hidden_dim // num_attention_heads` is a multiple of 8; otherwise `float32`.
     On an NVIDIA L4 with Torch 2.15.0+cu132, padded bf16 attention reaches
@@ -598,17 +594,15 @@ paired arena uses the same player seeds across precision settings.
 Historical trophy declarations use
 `tla-trophies-held-out-32` and their original heuristic. Resume those
 tournaments from the revision that wrote their games. For a fresh tournament,
-pass the current heuristic version and the recommended precision to
-`held_out_jobs` and `report`.
+choose a precision and heuristic version while authoring the experiment.
+Write both as literals and pass them to `held_out_jobs` and `report` so the
+tournament keeps its name when the recommendation or current heuristic changes.
 
 ```python
-from experiments.tla_frontier import model
 from experiments.tla_trophies import held_out_jobs, report as trophy_report
-from manabot.eval.agent_loader import recommended_eval_precision
-from manabot.sim.heuristic import HEURISTIC_VERSION
 
-MODEL = model("w160l8").model_copy(update={"hidden_dim": 384, "num_attention_heads": 8})
-PRECISION = recommended_eval_precision("cuda", MODEL)  # "bf16"
+PRECISION = "bf16"
+HEURISTIC_VERSION = "native-v3"
 
 
 def eval_jobs(state):
@@ -621,11 +615,13 @@ def report():
     return trophy_report(precision=PRECISION, heuristic_version=HEURISTIC_VERSION)
 ```
 
-For `MODEL` above (48-wide heads), `PRECISION` resolves to `"bf16"`, which sets
+The example suits CUDA models with 48-wide attention heads. It selects
 `AGENTS_BF16`, tournament name `tla-trophies-held-out-32-native-v3-bf16`, and
-per-deal `etude-policy-bf16-auto-v1` registrations. For `w160l8` (20-wide heads)
-or `w64`, it resolves to `"float32"` and `tla-trophies-held-out-32-native-v3`.
-The environment and heuristic seat both record `native-v3`.
+per-deal `etude-policy-bf16-auto-v1` registrations. The environment and
+heuristic seat both record `native-v3`. On CUDA, the recommendation for
+`w160l8` (20-wide heads) and `w64` is `"float32"`, which would give this
+declaration the name `tla-trophies-held-out-32-native-v3`. Any other precision
+requires a heuristic version.
 `manabot.sim.execution` reads the retained `shared-eval-v1` and
 `shared-eval-v2` records. Standalone local
 evaluation and training monitoring retain scalar checkpoint play through bounded

@@ -398,6 +398,29 @@ def test_auto_evaluation_precision_requires_bf16_support(
     assert agent_loader.resolve_eval_precision(device, model) == "bf16"
 
 
+def test_mlx_rejects_unknown_precision_before_loading(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="unsupported eval precision 'fp16'"):
+        agent_loader.mlx_logits(tmp_path / "missing.safetensors", "fp16")  # type: ignore[arg-type]
+
+
+def test_mps_bf16_checks_availability_before_macos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def check_macos(major: int, minor: int) -> bool:
+        assert torch.backends.mps.is_available()
+        assert (major, minor) == (14, 0)
+        return False
+
+    monkeypatch.setattr(torch.backends.mps, "is_macos_or_newer", check_macos)
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: False)
+    with pytest.raises(ValueError, match="requires an available MPS device"):
+        agent_loader.validate_eval_precision("mps", "bf16")
+
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
+    with pytest.raises(ValueError, match="requires macOS 14.0 or newer"):
+        agent_loader.validate_eval_precision("mps", "bf16")
+
+
 def test_declared_precision_compute_classes_and_loader_guards(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -449,8 +472,12 @@ def test_declared_precision_compute_classes_and_loader_guards(
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
         load_tf32(ref)
-    with pytest.raises(ValueError, match="precision bf16 requires CUDA or MPS"):
+    with pytest.raises(ValueError, match="precision bf16 requires CUDA, MLX, or MPS"):
         load_bf16(ref)
+
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "tpu")
+    forward = agent_loader.load_with_precision(ref, "float32", device="cpu")
+    assert forward([]) == []
 
 
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])

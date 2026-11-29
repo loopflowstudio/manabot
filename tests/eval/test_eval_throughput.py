@@ -21,5 +21,5 @@ def test_unsupported_explicit_precision_leaves_no_output_directory(
     with pytest.raises(SystemExit) as error:
         eval_throughput.main()
     assert error.value.code == 2
-    assert "precision bf16 requires" in capsys.readouterr().err
+    assert "precision bf16 requires CUDA, MLX, or MPS" in capsys.readouterr().err
     assert not out.exists()

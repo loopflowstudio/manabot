@@ -9,7 +9,6 @@ from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import time
-from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -1146,85 +1145,31 @@ def test_mlx_prepares_observation_spans_at_checkpoint_shape() -> None:
     )
 
 
-def test_mlx_compiled_padded_attention_matches_eager() -> None:
-    space = ObservationSpace()
-    source = ActorCritic(
-        space,
-        ModelConfig(
-            hidden_dim=16,
-            num_attention_heads=2,
-            attention_layers=2,
-            stream_norm=True,
-            value_aggregation="value_token",
-        ),
-    )
-    policy = assemble(policy_weights(source), precision="float32").to("gpu").eval()
-    envs = [managym.Env(seed=seed) for seed in (7, 8)]
-    for env in envs:
-        env.reset(Match().to_rust())
-    batches = [
-        policy.prepare(managym.encode_observation_batch(envs[:rows], space.layout))
-        for rows in (1, 2)
-    ]
-    compact = policy.prepare(
-        managym.encode_observation_batch(envs, space.layout), inference=True
-    )
-    assert compact.attention_columns is not None
-    eager = [policy.evaluate(batch) for batch in (*batches, compact)]
-
-    policy.prepare_inference()
-    compiled = policy._static.compiled_attention
-    assert compiled is not None
-    observed = Mock(wraps=compiled)
-    policy._static.compiled_attention = observed
-    for batch, (expected_logits, expected_values) in zip(
-        (*batches, compact), eager, strict=True
-    ):
-        logits, values = policy.evaluate(batch)
-        np.testing.assert_allclose(
-            logits[batch.legal], expected_logits[batch.legal], atol=1e-6
-        )
-        np.testing.assert_allclose(values, expected_values, atol=1e-6)
-    assert observed.call_count == len(batches)
-
-    policy.train()
-    policy.evaluate(batches[0])
-    assert observed.call_count == len(batches)
-
-
-@pytest.mark.parametrize("attention_on", [False, True])
-def test_mlx_inference_caches_follow_device_and_precision(attention_on: bool) -> None:
+def test_mlx_inference_catalog_cache_follows_device_and_precision() -> None:
     space = ObservationSpace()
     source = ActorCritic(
         space,
         ModelConfig(
             hidden_dim=8,
             num_attention_heads=2,
-            attention_on=attention_on,
             world=managym.WORLD_SETUP,
         ),
     )
     policy = assemble(policy_weights(source), precision="float32").to("gpu").eval()
     policy.prepare_inference()
-    trace = policy._static.compiled_attention
-    assert (trace is not None) is attention_on
+    programs = policy._static.cache["programs"]
     policy.to("gpu")
-    assert policy._static.compiled_attention is trace
-    assert "programs" in policy._static.cache
+    assert policy._static.cache["programs"] is programs
 
     policy.clear_cache()
-    assert policy._static.compiled_attention is None
     assert not policy._static.cache
     policy.prepare_inference()
     policy.to("cpu")
-    assert policy._static.compiled_attention is None
     assert not policy._static.cache
     policy.to("gpu").prepare_inference()
     policy.set_precision("bfloat16")
-    assert policy._static.compiled_attention is None
     assert not policy._static.cache
     policy.prepare_inference()
-    assert policy._static.compiled_attention is None
     assert "programs" in policy._static.cache
     with pytest.raises(ValueError, match="change precision outside"):
         policy.set_precision("float32")

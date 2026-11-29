@@ -252,6 +252,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -> str:
+    if precision != "float32" and not heuristic_version:
+        raise ValueError(f"precision {precision} requires a heuristic_version")
     parts = [BENCHMARK]
     if heuristic_version is not None:
         parts.append(heuristic_version)
@@ -267,6 +269,7 @@ def held_out_jobs(
     heuristic_version: str | None = None,
 ) -> list[EvalJob]:
     """Declare held-out jobs with the requested opponent and compute identities."""
+    name = benchmark_name(precision, heuristic_version)
     checkpoints = [c for run in runs for c in run.checkpoints]
     if not checkpoints:
         return []
@@ -303,7 +306,7 @@ def held_out_jobs(
             agents=agents_for(precision),
             checkpoints=checkpoints,
             tournament=Benchmark(
-                name=benchmark_name(precision, heuristic_version),
+                name=name,
                 environment=Environment(
                     name="tla-trophies",
                     # This file and pairing.py when the stored games were played.

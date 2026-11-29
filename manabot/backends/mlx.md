@@ -287,17 +287,9 @@ bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
 For fixed-weight inference, `policy.prepare_inference()` casts weights once to
-the selected compute dtype and caches the full encoded catalog. With float32
-and `config.attention_on`, it builds an `mx.compile`d callable for the padded
-`ObjectAttention` stack and final norm. MLX caches one trace per batch size.
-Bfloat16, `used_columns`, `live_tokens`, `packed_groups`, decision-memory
-batches, and training use eager attention. To compare against an
-eager reference at the same weights, evaluate before calling
-`prepare_inference()`. `clear_cache()`, `to(device)` when the device changes,
-and `set_precision(...)` drop both the compiled trace and cached catalog
-encodings; because `prepare_inference()` casts weights in place, calling
-`set_precision("float32")` after a bfloat16 `prepare_inference()` raises
-`ValueError`.
+the selected compute dtype and caches the full encoded catalog. Attention runs
+eagerly. `clear_cache()`, a device change via `to(device)`, and a precision
+change via `set_precision(...)` invalidate the cached catalog encodings.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ
@@ -431,9 +423,9 @@ learner = Learner(policy, minibatch_rows=64)  # inherits the policy's precision
 `precision="bfloat16"`. An omitted precision follows the model width.
 `runtime.create_policy` also accepts the training spelling `bf16`. The parity command always names its precision (float32 unless
 `--precision` says otherwise). It is an execution option, not a change
-to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes both inference and learning and invalidates
-cached catalog encodings and any compiled inference attention trace (raising
-after an in-place bfloat16 `prepare_inference()`).
+to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes
+the compute dtype for inference and learning. It raises after an in-place
+bfloat16 `prepare_inference()`.
 
 Weights and floating activations use the selected compute dtype inside the
 forward; gradients return through those casts to float32 master weights.

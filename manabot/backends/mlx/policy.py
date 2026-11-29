@@ -24,7 +24,6 @@ are `query_proj`/`key_proj`/`value_proj`, and GRUs hold `Wx`, `Wh`, `input_bias`
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
-from functools import partial
 from types import TracebackType
 from typing import Literal, cast
 
@@ -327,9 +326,6 @@ class _Static:
     tables: Tables
     space: ObservationSpace
     cache: dict[str, mx.array] = field(default_factory=dict)
-    compiled_attention: (
-        Callable[[mx.array, mx.array, mx.array, mx.array], mx.array] | None
-    ) = None
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
     )
@@ -835,25 +831,14 @@ class MLXActorCritic(nn.Module):
 
     def clear_cache(self) -> None:
         self._static.cache.clear()
-        self._static.compiled_attention = None
 
     def prepare_inference(self) -> None:
-        """Keep compute weights and build caches for fixed-weight inference."""
+        """Cast fixed weights to the compute dtype and cache the encoded catalog."""
         self.clear_cache()
         with mx.stream(self.inference_device):
             self.set_dtype(precision_dtype(self.precision))
             mx.eval(self.parameters())
         self.cache_programs()
-        if self.config.attention_on and self.precision == "float32":
-            # Padded attention has a stable token width. The M4 Max capture put
-            # eager and compiled bf16 within timing variation at both widths.
-            self._static.compiled_attention = mx.compile(
-                partial(
-                    attention_stack,
-                    (self.attention, *self.extra_attention),
-                    self.get("final_norm"),
-                )
-            )
 
     def evaluate_logits(self, batch: Prepared[np.ndarray]) -> np.ndarray:
         """Evaluate and transfer only policy logits to the host."""
@@ -1225,15 +1210,6 @@ class MLXActorCritic(nn.Module):
             mask = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(objects.dtype)[
                 :, None, None, :
             ]
-        compiled = self._static.compiled_attention
-        if (
-            compiled is not None
-            and not self.training
-            and columns is None
-            and live is None
-            and summaries is None
-        ):
-            return compiled(attended, sign, mask, keep)
         encoded_objects = attention_stack(
             (self.attention, *self.extra_attention),
             self.get("final_norm"),

@@ -364,16 +364,18 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
     tmp_path: Path,
 ) -> None:
     raw = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
-    (float32,) = tla_trophies.held_out_jobs([raw])
-    (bf16,) = tla_trophies.held_out_jobs([raw], precision="bf16")
-    assert float32.name == "tla-trophies-held-out-32"
-    assert bf16.name == "tla-trophies-held-out-32-bf16"
+    heuristic_version = "native-v2"
+    (float32,) = tla_trophies.held_out_jobs([raw], heuristic_version=heuristic_version)
+    (bf16,) = tla_trophies.held_out_jobs(
+        [raw], precision="bf16", heuristic_version=heuristic_version
+    )
+    assert float32.name == "tla-trophies-held-out-32-native-v2"
+    assert bf16.name == "tla-trophies-held-out-32-native-v2-bf16"
     assert "precision" not in float32.tournament.environment.config
     assert bf16.agents == AGENTS_BF16
     assert bf16.tournament.environment.config["precision"] == "bf16"
-    assert tla_trophies.report(precision="bf16").evals[0].matches == Matches(
-        tournament=bf16.name
-    )
+    page = tla_trophies.report(precision="bf16", heuristic_version=heuristic_version)
+    assert page.evals[0].matches == Matches(tournament=bf16.name)
 
     # Open both jobs in the same store so Etude sees the float32 definition
     # when scheduling bf16. The deals keep the same pool indices and seeds.
@@ -391,12 +393,29 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             ]
 
 
+@pytest.mark.parametrize("heuristic_version", [None, ""])
+@pytest.mark.parametrize("precision", ["bf16", "tf32"])
+def test_trophy_non_float32_precision_requires_heuristic_version(
+    precision: EvalPrecision, heuristic_version: str | None
+) -> None:
+    with pytest.raises(
+        ValueError, match=f"precision {precision} requires a heuristic_version"
+    ):
+        tla_trophies.held_out_jobs(
+            [], precision=precision, heuristic_version=heuristic_version
+        )
+    with pytest.raises(
+        ValueError, match=f"precision {precision} requires a heuristic_version"
+    ):
+        tla_trophies.report(precision=precision, heuristic_version=heuristic_version)
+
+
 @pytest.mark.parametrize("precision", ["float32", "bf16"])
 def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
     tmp_path: Path, precision: EvalPrecision
 ) -> None:
     run = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
-    (stored,) = tla_trophies.held_out_jobs([run], precision=precision)
+    (stored,) = tla_trophies.held_out_jobs([run])
     (current,) = tla_trophies.held_out_jobs(
         [run], precision=precision, heuristic_version=HEURISTIC_VERSION
     )
