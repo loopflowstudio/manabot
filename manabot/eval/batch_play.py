@@ -5,7 +5,7 @@ matches. A process can reuse its `PolicyCache` across successive batches.
 """
 
 import asyncio
-from collections import Counter, OrderedDict, deque
+from collections import OrderedDict, deque
 from collections.abc import Callable, Collection, Iterable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
@@ -29,11 +29,11 @@ type Emit = Callable[[Match, Result | Exception], None]
 type PolicyKey = tuple[str, EvalPrecision]
 
 
-def policy_key(ref: CheckpointRef, precision: EvalPrecision) -> PolicyKey:
+def checkpoint_digest(ref: CheckpointRef) -> str:
     digest = ref.artifact.sha256
     if digest is None or ref.artifact.size_bytes is None:
         raise ValueError("checkpoint requires a recorded digest and size")
-    return digest, precision
+    return digest
 
 
 def require_distinct_matches(matches: Iterable[Match]) -> None:
@@ -90,19 +90,17 @@ class PolicyCache:
     def capacity(self) -> int:
         return self._capacity
 
-    def size_inputs(self, slots: int) -> None:
-        self._input_capacity = max(self.capacity, 2 * slots)
-        while len(self._inputs) > self._input_capacity:
-            self._inputs.popitem(last=False)
+    def reserve_inputs(self, slots: int) -> None:
+        # A later, smaller vector can still reuse checkpoints from a larger batch.
+        self._input_capacity = max(self.capacity, len(self._inputs), 2 * slots)
 
     def resident_keys(self) -> set[PolicyKey]:
         return set(self._forwards)
 
     def read(self, ref: CheckpointRef) -> CheckpointInputs:
         """Reuse verified inputs while the local file and receipt still agree."""
-        digest, size = ref.artifact.sha256, ref.artifact.size_bytes
-        if digest is None or size is None:
-            raise ValueError("checkpoint requires a recorded digest and size")
+        digest = checkpoint_digest(ref)
+        size = ref.artifact.size_bytes
         path = ref.path
         stat = path.stat()
         if stat.st_size != size:
@@ -121,10 +119,10 @@ class PolicyCache:
         started = perf_counter()
         try:
             inputs = read_checkpoint_inputs(path, digest, size)
-            if cached is None and len(self._inputs) == self._input_capacity:
-                self._inputs.popitem(last=False)
             self._inputs[path] = VerifiedCheckpoint(inputs, identity)
             self._inputs.move_to_end(path)
+            if len(self._inputs) > self._input_capacity:
+                self._inputs.popitem(last=False)
             return inputs
         finally:
             self.load_seconds += perf_counter() - started
@@ -137,8 +135,7 @@ class PolicyCache:
         active: Collection[PolicyKey] = (),
     ) -> ResidentPolicy:
         """Get a verified forward, evicting the oldest idle policy if full."""
-        key = policy_key(ref, precision)
-        self.read(ref)
+        key = (self.read(ref).sha256, precision)
         cached = self._forwards.get(key)
         if cached is not None:
             self._forwards.move_to_end(key)
@@ -147,7 +144,9 @@ class PolicyCache:
         started = perf_counter()
         try:
             if len(self._forwards) == self.capacity:
-                idle = next(key for key in self._forwards if key not in active)
+                idle = next((key for key in self._forwards if key not in active), None)
+                if idle is None:
+                    raise ValueError("all resident policies are active")
                 # Settled seats and their tracebacks can outlive the cache entry.
                 self._forwards.pop(idle).forward = None
                 if self._on_evict is not None:
@@ -191,7 +190,8 @@ class BoundForward:
 
 
 @dataclass(frozen=True)
-class MatchPolicies:
+class GrantedMatch:
+    spec: PairingSpec
     keys: frozenset[PolicyKey]
     forwards: tuple[BoundForward, ...]
 
@@ -203,20 +203,18 @@ class BatchMatches:
         self,
         batch: Sequence[tuple[Match, PairingSpec]],
         policies: PolicyCache,
-        timing: ForwardTiming,
         emit: Emit,
     ) -> None:
         self.target_matches = len(batch)
         self.policies = policies
-        self.timing = timing
+        self.timing = ForwardTiming()
         self.emit = emit
         self.pending: dict[frozenset[PolicyKey], deque[tuple[Match, PairingSpec]]] = {}
-        self.active: dict[str, MatchPolicies] = {}
-        self.uses: Counter[PolicyKey] = Counter()
+        self.active: dict[str, GrantedMatch] = {}
         for match, spec in batch:
             try:
                 keys = frozenset(
-                    policy_key(player.checkpoint, spec.precision)
+                    (checkpoint_digest(player.checkpoint), spec.precision)
                     for player in match.players
                     if isinstance(player, CheckpointPlayer)
                 )
@@ -230,55 +228,51 @@ class BatchMatches:
                 continue
             self.pending.setdefault(keys, deque()).append((match, spec))
 
+    def active_keys(self) -> set[PolicyKey]:
+        return {key for grant in self.active.values() for key in grant.keys}
+
     async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
         picked: list[tuple[Match, Sequence[object]]] = []
         resident = self.policies.resident_keys()
-        while self.pending and len(picked) < limit:
-            free = self.policies.capacity - len(self.uses)
-            selected = None
-            for keys in self.pending:
-                if len(keys - self.uses.keys()) <= free:
-                    if selected is None:
-                        selected = keys
-                    if keys <= resident:
-                        selected = keys
-                        break
-            if selected is None:
-                break
-            queue = self.pending[selected]
-            match, spec = queue.popleft()
-            if not queue:
-                del self.pending[selected]
-            try:
-                leaves = {
-                    player.checkpoint.key: BoundForward(
-                        player.checkpoint, spec.precision, self.timing
-                    )
-                    for player in match.players
-                    if isinstance(player, CheckpointPlayer)
-                }
-                agents = [build(player, leaves) for player in match.players]
-            except Exception as exc:
-                self.emit(match, exc)
+        active = self.active_keys()
+        # Reservations only grow during a grant. Once a group fits, every deal
+        # in its queue uses the same keys and can fill the remaining slots.
+        for keys in sorted(self.pending, key=lambda keys: not keys.issubset(resident)):
+            if len(active | keys) > self.policies.capacity:
                 continue
-            self.active[match.key] = MatchPolicies(selected, tuple(leaves.values()))
-            self.uses.update(selected)
-            picked.append((match, agents))
+            queue = self.pending[keys]
+            while queue and len(picked) < limit:
+                match, spec = queue.popleft()
+                try:
+                    leaves = {
+                        player.checkpoint.key: BoundForward(
+                            player.checkpoint, spec.precision, self.timing
+                        )
+                        for player in match.players
+                        if isinstance(player, CheckpointPlayer)
+                    }
+                    agents = [build(player, leaves) for player in match.players]
+                except Exception as exc:
+                    self.emit(match, exc)
+                    continue
+                self.active[match.key] = GrantedMatch(
+                    spec, keys, tuple(leaves.values())
+                )
+                active.update(keys)
+                picked.append((match, agents))
+            if not queue:
+                del self.pending[keys]
+            if len(picked) == limit:
+                break
         return picked
 
     def load(self, match: Match) -> None:
         """Bind the forwards after host admission and before the gameplay clock."""
+        active = self.active_keys()
         for forward in self.active[match.key].forwards:
             forward.policy = self.policies.forward(
-                forward.ref, forward.precision, active=self.uses
+                forward.ref, forward.precision, active=active
             )
-
-    def settle(self, match: Match) -> None:
-        """Release the reservations for a deal after its outcome is yielded."""
-        for key in self.active.pop(match.key).keys:
-            self.uses[key] -= 1
-            if self.uses[key] == 0:
-                del self.uses[key]
 
 
 @dataclass(frozen=True)
@@ -304,17 +298,15 @@ def play_batch(
     """Play and emit each settled match, including match-local failures."""
     require_distinct_matches(match for match, _ in batch)
     started = perf_counter()
-    policies.size_inputs(slots)
+    policies.reserve_inputs(slots)
     load_start = policies.load_seconds
-    timing = ForwardTiming()
-    specs = {match.key: spec for match, spec in batch}
 
-    async def play() -> None:
-        source = BatchMatches(batch, policies, timing, emit)
+    async def play() -> ForwardTiming:
+        source = BatchMatches(batch, policies, emit)
         async with aclosing(
             play_pairings(
                 source,
-                lambda match: specs[match.key],
+                lambda match: source.active[match.key].spec,
                 slots=slots,
                 replay_workers=replay_workers,
                 output_dir=output_dir,
@@ -323,10 +315,11 @@ def play_batch(
             )
         ) as results:
             async for match, result in results:
-                source.settle(match)
+                del source.active[match.key]
                 emit(match, result)
+        return source.timing
 
-    asyncio.run(play())
+    timing = asyncio.run(play())
     seconds = perf_counter() - started
     load_seconds = policies.load_seconds - load_start
     peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

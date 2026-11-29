@@ -4,7 +4,6 @@ The parent resolves the schedule and emits outcomes. Each child plays its
 own shard, with its own vector, replay threads and resident checkpoint cache.
 """
 
-from collections import defaultdict
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -124,20 +123,17 @@ def cuda_memory_bytes() -> int:
 
 def shard_batch(batch: Batch, count: int) -> list[Batch]:
     """Balance deal counts while keeping checkpoint and precision groups adjacent."""
-    groups: dict[tuple[tuple[str, ...], EvalPrecision], Batch] = defaultdict(list)
-    for match, spec in batch:
-        keys = tuple(
-            sorted(
-                {
-                    player.checkpoint.key
-                    for player in match.players
-                    if isinstance(player, CheckpointPlayer)
-                }
-            )
-        )
-        groups[keys, spec.precision].append((match, spec))
 
-    ordered = [item for key in sorted(groups) for item in groups[key]]
+    def locality(item: tuple[Match, PairingSpec]) -> tuple[list[str], EvalPrecision]:
+        match, spec = item
+        keys = {
+            player.checkpoint.key
+            for player in match.players
+            if isinstance(player, CheckpointPlayer)
+        }
+        return sorted(keys), spec.precision
+
+    ordered = sorted(batch, key=locality)
     size, extra = divmod(len(ordered), count)
     shards: list[Batch] = []
     start = 0
@@ -198,6 +194,57 @@ def serve(
         connection.send(report)
 
 
+@dataclass
+class PendingShard:
+    worker: int
+    matches: dict[str, Match]
+
+
+def play_shards(
+    shards: Sequence[Batch], children: dict[int, ChildProcess], emit: Emit
+) -> list[BatchReport]:
+    """Deliver each outcome once, including unfinished deals on a lost connection."""
+    pending: dict[Connection, PendingShard] = {}
+    reports: dict[int, BatchReport] = {}
+
+    def lost(connection: Connection) -> None:
+        shard = pending.pop(connection)
+        child = children.pop(shard.worker)
+        connection.close()
+        # The socket can close just before waitpid observes the exit.
+        child.join(timeout=1)
+        child.close()
+        error = RuntimeError(
+            f"evaluation worker {shard.worker + 1} exited with code {child.exitcode}"
+        )
+        for match in shard.matches.values():
+            emit(match, error)
+
+    for index, batch in enumerate(shards):
+        connection = children[index].connection
+        pending[connection] = PendingShard(
+            index, {match.key: match for match, _ in batch}
+        )
+        try:
+            connection.send(batch)
+        except OSError:
+            lost(connection)
+
+    while pending:
+        for connection in wait(pending):
+            try:
+                message: MatchOutcome | BatchReport = connection.recv()
+            except (EOFError, OSError):
+                lost(connection)
+                continue
+            if isinstance(message, BatchReport):
+                reports[pending.pop(connection).worker] = message
+            else:
+                match = pending[connection].matches.pop(message.key)
+                emit(match, message.outcome)
+    return [reports[index] for index in sorted(reports)]
+
+
 @contextmanager
 def eval_workers(
     count: int,
@@ -253,23 +300,6 @@ def eval_workers(
                 )
             ]
 
-        active: dict[Connection, int] = {}
-        unfinished: dict[int, dict[str, Match]] = {}
-        reports: dict[int, BatchReport] = {}
-
-        def lost(index: int) -> None:
-            child = children.pop(index)
-            active.pop(child.connection, None)
-            child.connection.close()
-            # The socket can close just before waitpid observes the exit.
-            child.join(timeout=1)
-            child.close()
-            error = RuntimeError(
-                f"evaluation worker {index + 1} exited with code {child.exitcode}"
-            )
-            for match in unfinished.pop(index).values():
-                emit(match, error)
-
         try:
             shards = shard_batch(batch, min(count, len(batch)))
             for index in range(len(shards)):
@@ -282,33 +312,11 @@ def eval_workers(
                         (device, slots, replay_workers, output_dir, cache),
                     )
                     children[index] = child
-            for index, shard in enumerate(shards):
-                child = children[index]
-                unfinished[index] = {match.key: match for match, _ in shard}
-                try:
-                    child.connection.send(shard)
-                except OSError:
-                    lost(index)
-                else:
-                    active[child.connection] = index
-            while active:
-                for connection in wait(active):
-                    index = active[connection]
-                    try:
-                        message: MatchOutcome | BatchReport = connection.recv()
-                    except (EOFError, OSError):
-                        lost(index)
-                    else:
-                        if isinstance(message, BatchReport):
-                            reports[index] = message
-                            del active[connection], unfinished[index]
-                        else:
-                            emit(unfinished[index].pop(message.key), message.outcome)
+            return play_shards(shards, children, emit)
         except BaseException:
             # A broken caller or submission must leave no unread outcomes for the next call.
             close_children()
             raise
-        return [reports[index] for index in sorted(reports)]
 
     try:
         yield play

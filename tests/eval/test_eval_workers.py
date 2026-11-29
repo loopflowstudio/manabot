@@ -20,8 +20,7 @@ from manabot.eval.pairing import PairingSpec
 from manabot.infra.config import ObservationConfig
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
-from manabot.sim.replay import read_trace
-from tests.eval.test_batch_play import assert_replay, heuristic, spec
+from tests.eval.test_batch_play import assert_replay, assert_same_games, heuristic, spec
 from tests.eval.test_vector_eval import _fixture_checkpoint, cpu_eval as cpu_eval
 
 pytestmark = pytest.mark.usefixtures("cpu_eval")
@@ -221,18 +220,7 @@ def test_workers_agree_and_reuse_resident_policies(
                 else:
                     assert result.tables["plays"] == baseline[match.key].tables["plays"]
                     assert result.tables["cards"] == baseline[match.key].tables["cards"]
-                    trace = (
-                        Path("arena") / match.key / "games/candidate__opponent.jsonl"
-                    )
-                    baseline_games = read_trace(tmp_path / "workers-1" / trace)
-                    worker_games = read_trace(out / trace)
-                    for expected, actual in zip(
-                        baseline_games, worker_games, strict=True
-                    ):
-                        expected_record = expected["record"]["games"][0]
-                        actual_record = actual["record"]["games"][0]
-                        for field in ("actions", "digests", "end"):
-                            assert actual_record[field] == expected_record[field]
+                    assert_same_games(tmp_path / "workers-1", out, match)
             assert spec_calls == dict.fromkeys(outcomes, 1)
             outcomes.clear()
             warm = play(paired_deals, emit, spec_for)

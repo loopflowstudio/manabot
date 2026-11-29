@@ -93,7 +93,7 @@ def play_batch(
   reserves the checkpoint/precision keys for each admitted match. Binding
   runs after host admission and before gameplay. Outcomes release their
   reservations and allow the runner to backfill. Host input residency uses
-  `max(capacity, 2 * slots)` and cold reads count toward load time.
+  `max(capacity, 2 * slots, cached inputs)` and cold reads count toward load time.
 - `on_evict` lets the backend loader release allocator caches
   (`mx.clear_cache()` / `torch.cuda.empty_cache()`); `serve` supplies it.
 - Specs are resolved by the caller (see `eval_workers`), so `play_batch`
@@ -308,6 +308,13 @@ every resident key active (unreachable from `play_batch`);
 `LocalMatches(target_matches=...)` in `vector.py` has no callers;
 `PolicyCache.size_inputs` can shrink input capacity if one cache is reused
 with smaller `slots`.
+
+## Compression check
+
+All three review nits are closed. The focused batch, worker and throughput
+tests passed (51 tests). The final grant-order check started with the fifth
+policy warm, played all five deals with four resident slots and loaded each
+policy once. That check and the final replay and CLI subset passed (15 tests).
 
 ## Done when
 

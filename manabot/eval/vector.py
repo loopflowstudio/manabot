@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict, deque
-from collections.abc import AsyncGenerator, Callable, Iterable, Sequence
+from collections.abc import AsyncGenerator, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from itertools import islice
@@ -95,19 +95,12 @@ class MatchSource(Protocol):
 
 
 class LocalMatches:
-    """Local `MatchSource` over eagerly or lazily built `(match, agents)` pairs."""
+    """In-memory `MatchSource` over a fixed sequence of `(match, agents)` pairs."""
 
     target_matches: int | None = None
 
-    def __init__(
-        self,
-        items: Iterable[tuple[Match, Sequence[object]]],
-        *,
-        target_matches: int | None = None,
-    ) -> None:
+    def __init__(self, items: Sequence[tuple[Match, Sequence[object]]]) -> None:
         self._matches = iter(items)
-        if target_matches is not None:
-            self.target_matches = target_matches
 
     async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
         if limit < 1:

@@ -1038,12 +1038,12 @@ The loader in `manabot.eval.agents.AGENTS` returns deterministic masked logits f
 Prepared rows. Torch-free game agents prepare observations and sample from each
 decision seed. Native play and replay run in the Etude game process. TLA
 trophies use `play_many` to step and refill concurrent games, batching policy
-rows within each round. For single-machine batched evaluation without
-cross-process inference, `manabot.eval.batch_play` and `manabot.eval.workers`
-run independent vector workers with per-process LRU policy residency. See
-[evaluation](../docs/evaluation.md#etude-agents) for the callback contracts,
-[in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation),
-and compute identities.
+rows within each round. See [Etude agents](../docs/evaluation.md#etude-agents)
+for callback contracts and compute identities.
+
+For local evaluation, each Manabot worker steps its own vector and retains
+recently used policies across batches. See
+[in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
 
 ### Native decision text
 

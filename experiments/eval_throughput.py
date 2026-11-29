@@ -68,9 +68,6 @@ from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-throughput"
-SCALAR_DEALS = 32
-VECTOR_DEALS = 128
-MANAGED_DEALS = 128
 RANDOM_SEED = 1
 SLOTS_ENV = "MANABOT_EVAL_THROUGHPUT_SLOTS"
 REPLAY_WORKERS_ENV = "MANABOT_EVAL_THROUGHPUT_REPLAY_WORKERS"
@@ -522,11 +519,7 @@ def main() -> None:
             parser.error("--max-batch must be positive")
     deals = args.deals
     if deals is None:
-        deals = {
-            "scalar": SCALAR_DEALS,
-            "vector": VECTOR_DEALS,
-            "managed": MANAGED_DEALS,
-        }[args.runner]
+        deals = 32 if args.runner == "scalar" else 128
     if deals < 1:
         parser.error("--deals must be positive")
     try:

@@ -35,3 +35,6 @@ Kickoff ran headless; these were decided without anyone to ask.
   with its recommended options 1a–5a; see the plan's Pass 4.
 - Post-Pass 4 concept review (2026-11-29 10:56): answered headless with 1a
   (advance; three nits left for compress/cleanup, listed in the plan).
+- A smaller vector keeps the verified host entries already in its cache.
+  Its next cold read can replace the oldest entry. Model residency still
+  uses the configured policy capacity.

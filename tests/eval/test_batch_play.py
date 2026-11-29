@@ -61,6 +61,18 @@ def assert_replay(out: Path, match: Match, outcome: Result | Exception) -> Resul
     return outcome
 
 
+def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> None:
+    trace = Path("arena") / match.key / "games/candidate__opponent.jsonl"
+    expected_games = read_trace(expected_dir / trace)
+    assert len(expected_games) == 4
+    actual_games = read_trace(actual_dir / trace)
+    for expected, actual in zip(expected_games, actual_games, strict=True):
+        expected_record = expected["record"]["games"][0]
+        actual_record = actual["record"]["games"][0]
+        for field in ("actions", "digests", "end"):
+            assert actual_record[field] == expected_record[field]
+
+
 def test_batch_matches_vector_against_heuristic(tmp_path: Path) -> None:
     checkpoint = _fixture_checkpoint(
         tmp_path, 19, ObservationSpace(ObservationConfig())
@@ -138,10 +150,6 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
     cache = PolicyCache(
         lambda ref, precision: load_with_precision(ref, precision, device="cpu")
     )
-    serial_games = read_trace(
-        serial / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-    )
-    assert len(serial_games) == 4
     for run in ("cold", "warm"):
         outcomes: dict[str, Result | Exception] = {}
         out = tmp_path / run
@@ -153,14 +161,7 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
         )
         result = assert_replay(out, match, outcomes[match.key])
         assert result.tables["plays"] == scalar.tables["plays"]
-        games = read_trace(
-            out / "arena" / match.key / "games" / "candidate__opponent.jsonl"
-        )
-        for expected, actual in zip(serial_games, games, strict=True):
-            expected_record = expected["record"]["games"][0]
-            actual_record = actual["record"]["games"][0]
-            for field in ("actions", "digests", "end"):
-                assert actual_record[field] == expected_record[field]
+        assert_same_games(serial, out, match)
         assert (report.load_seconds > 0) == (run == "cold")
     assert cache.loads == 2
     assert hashes == {first.path: 1, second.path: 1}
@@ -231,11 +232,14 @@ def test_fifth_policy_releases_the_least_recently_used_idle_forward(
     inputs = cache.read(checkpoints[1])
     for checkpoint in checkpoints[:4]:
         cache.forward(checkpoint, "float32")
+    with pytest.raises(ValueError, match="all resident policies are active"):
+        cache.forward(checkpoints[4], "float32", active=cache.resident_keys())
     cache.forward(checkpoints[0], "float32")
     active: set[tuple[str, EvalPrecision]] = {(inputs.sha256, "float32")}
     cache.forward(checkpoints[4], "float32", active=active)
     assert cache.loads == 5
     assert evicted == [checkpoints[2].key]
+    cache.reserve_inputs(slots=1)
     assert cache.read(checkpoints[1]) is inputs
 
 
@@ -266,6 +270,8 @@ def test_five_policies_fit_through_four_resident_slots(
         for checkpoint in checkpoints
     ]
     cache = PolicyCache(load_stub, capacity=4)
+    # The last deal in input order already has resident weights.
+    cache.forward(checkpoints[-1], "float32")
     bind = Mock(wraps=cache.forward)
     monkeypatch.setattr(cache, "forward", bind)
     outcomes: dict[str, Result | Exception] = {}
