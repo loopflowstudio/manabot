@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>QA: Constructed and SetLimited in managym.format</title>
+<title>QA: Constructed and set-level Limited in managym.format (at 35e39a71d)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,281 +848,99 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>QA: Constructed and SetLimited in managym.format</h1>
-<p>Driven as a library user on the checkout's CPython 3.13 extension (built from the current Rust sources).</p>
+<h1>QA: Constructed and set-level Limited in managym.format (at 35e39a71d)</h1>
+<p>Driven as a library user through <code>uv run python</code> on the checkout's CPython 3.13 extension, built after the last Rust change (22d19d961). Scripts live in ignored <code>.runs/qa/</code>.</p>
 
-<h2>1. The guide's examples, run as written</h2>
-<p>Extracted the two Python blocks from <code>docs/deck-building.md</code>. The first printed exactly the documented output; the GPU-mask block's assertions held against native offers.</p>
+<h2>1. The guide, run as written</h2>
+<p>Extracted the three Python blocks under <em>Constructed and set-level Limited</em> in <code>docs/deck-building.md</code>. The first printed exactly its documented output; the set-factory asserts and the GPU-mask asserts both held against native offers.</p>
 <pre>[1 0 1] [57  0  1] [False  True False]
 [False  True False]
 []
-[('copy_limit', 'Llanowar Elves', None)]
-60 60 0 False</pre>
+[(&#x27;copy_limit&#x27;, &#x27;Llanowar Elves&#x27;, None)]
+60 60 0 False
+</pre>
 
-<h2>2. Wrong input and edges</h2>
-<p>Every bad constructor argument and array shape raised a <code>ValueError</code> that names the problem (and the row or card). Zero counts in a dict are reported as a <code>count</code> issue; negative counts raise, matching <code>Limited</code>. A full 1,127-card Constructed list builds in about 1 ms.</p>
-<pre>unknown name !! ValueError Not A Card: card is not defined in this world
-token !! ValueError Spirit: A token, created by its card; not a deck entry
-min 0 !! ValueError min_cards must be in 1..=1000
-min 1001 !! ValueError min_cards must be in 1..=1000
-copies 0 !! ValueError max_copies must be in 1..=2147483647
-side -1 !! ValueError max_sideboard must be non-negative or None
-unlimited not legal !! ValueError Lightning Bolt: unlimited cards must be legal in this format
-str instead of list !! TypeError argument 'cards': Can't extract `str` to `Vec`
-singleton -&gt; 1
-set empty -&gt; 5
-set props -&gt; (40, None, None)
-wrong width !! ValueError decks must have shape [n, cards] with 1209 cards, got [1, 5]
-1d !! ValueError decks must have shape [n, cards] with 1209 cards, got [1209]
-float !! ValueError decks must be an integer array
-int64 -&gt; [False]
-negative !! ValueError decks row 0: counts must be in 0..=2147483647
-empty batch -&gt; [(0, 1209), (0,)]
-cap below min !! ValueError build size cap must be in 60..=1000
-cap 1001 !! ValueError build size cap must be in 60..=1000
-over copy row !! ValueError row 0: Llanowar Elves: deck exceeds the copy limit of 4
-legal over copy -&gt; [False False]
-noncontig -&gt; [False False False]
-dict unknown -&gt; [('unknown', 'Nope')]
-dict illegal -&gt; [('format_card', 'Giant Growth', 'main')]
-short -&gt; [('format', 'format requires at least 60 main-deck cards')]
-side over -&gt; [('format', 'sideboard', 'sideboard exceeds its size cap of 15 cards')]
-side zero -&gt; [('format', 'sideboard')]
-side none big -&gt; []
-setup limit -&gt; [('format', 'setup exceeds the 1000-card resource limit (main plus sideboard)')]
-copy split side-only -&gt; [('copy_limit', 'sideboard')]
-zero count -&gt; [DeckIssue({"line":null,"section":"main","card_name":"Llanowar Elves","code":"count","message":"quantity must be positive"})]
-neg count !! ValueError Llanowar Elves: count must be a non-negative integer
-setlimited 40 -&gt; []
-setlimited side illegal -&gt; [('format_card', 'sideboard')]
-no basics: forest -&gt; [('format_card', 'Forest')]
-no basics props -&gt; (np.int64(1), np.int64(5), np.int64(0))
-basic_cards -&gt; ['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']
-big build ms 0.9121894836425781 1127
-limited issues dict -&gt; [('pool_count', 'main')]</pre>
+<h2>2. A builder's journey</h2>
+<p>64 zero decks per format; repeatedly call <code>available</code>, add a random offered card, stop some rows once <code>can_stop</code>. Every finished row passed <code>legal</code>, and the first eight gave no <code>issues</code>. The pool run drew a random 45-card pool per row from the TLA booster list and passed <code>pools=</code> / <code>pool=CardPool.from_counts(...)</code>; no deck used a non-basic card beyond its pool count. A built TLA Constructed deck then played a full random-vs-random game.</p>
+<pre>defs 1209 1209
+tla constructed 286 limited 347
+Force of Negation in booster True
+Aang, Air Nomad in booster False in constructed False
+Constructed built 64 rows in 0.043s sizes 60..60
+Limited built 64 rows in 0.029s sizes 40..40
+singleton nobasics cards 281 basics legal? False
+Limited built 64 rows in 0.037s sizes 40..40
+pool respected; nonbasic per deck 28 39
+LimitedBuild api [&#x27;available&#x27;, &#x27;can_stop&#x27;, &#x27;deck&#x27;, &#x27;select&#x27;]
+played steps 104 done True
+</pre>
 
-<h2>3. A builder's journey, then a game</h2>
-<p>Took the TLA list from <code>managym.set_cards</code>, then drove 64 random builders per format with <code>available</code> until each stopped. Every deck passed <code>legal</code> and returned no <code>issues</code>. A SetLimited-built deck then played a full random-vs-random game.</p>
-<pre>tla cards 278
-Constructed 4 sizes 60 60 maxcopy 3 issues 0
-Constructed 1 sizes 40 58 maxcopy 1 issues 0
-SetLimited None sizes 40 60 maxcopy 0 issues 0
-game steps 112 done True</pre>
+<h2>3. Wrong input, set codes and pool edges</h2>
+<p>Every bad argument raised a <code>ValueError</code>/<code>TypeError</code> naming the problem and, for arrays, the row. Dict issues report unknown, token and zero-count entries as issues; negative counts raise. With one slot left and six pool copies, Limited offers one.</p>
+<pre>ERR  unknown name: ValueError: Lightnin Bolt: card is not defined in this world
+ERR  token name: ValueError: Spirit: A token, created by its card; not a deck entry
+ERR  bare string: TypeError: argument &#x27;cards&#x27;: cards must be a sequence of card names, not str
+ERR  min 0: ValueError: min_cards must be in 1..=1000
+ERR  min 1001: ValueError: min_cards must be in 1..=1000
+ERR  max_copies 0: ValueError: max_copies must be in 1..=2147483647
+ERR  sideboard -1: ValueError: max_sideboard must be non-negative or None
+ERR  unlimited outside: ValueError: Llanowar Elves: unlimited cards must be legal in this format
+ERR  basic with no basics: ValueError: Forest: basic lands are forbidden with include_basics=False
+ERR  width: ValueError: decks must have shape [n, cards] with 1209 cards, got [1, 1208]
+ERR  rank1: ValueError: decks must have shape [n, cards] with 1209 cards, got [1209]
+ERR  float: ValueError: decks must be an integer array
+OK   int64: array([False])
+OK   uint8: array([False])
+ERR  negative: ValueError: decks row 1: counts must be non-negative and fit 32 bits
+ERR  cap below min: ValueError: build size cap must be in 60..=1000
+ERR  cap 1001: ValueError: build size cap must be in 60..=1000
+OK   empty batch: (array([], shape=(0, 1209), dtype=int32), array([], dtype=bool))
+ERR  over limit available: ValueError: row 0: Lightning Bolt: deck exceeds the copy limit of 4
+OK   over limit legal: array([False])
+ERR  ineligible available: ValueError: row 0: Llanowar Elves: not legal in this format
+OK   zero count dict: [(&#x27;count&#x27;, &#x27;Lightning Bolt&#x27;)]
+ERR  neg count dict: ValueError: Lightning Bolt: count must be a non-negative integer
+OK   token in dict: [(&#x27;unsupported&#x27;, &#x27;Spirit&#x27;)]
+OK   unknown in dict: [(&#x27;unknown&#x27;, &#x27;Bolt&#x27;)]
+OK   too small: [(&#x27;format&#x27;, &#x27;format requires at least 60 main-deck cards&#x27;)]
+OK   sideboard 16: [(&#x27;format&#x27;, &#x27;sideboard&#x27;)]
+OK   sb 0 cap: [(&#x27;format&#x27;, &#x27;sideboard&#x27;)]
+OK   1001 cards: [(&#x27;format&#x27;,)]
+ERR  of_sets empty: ValueError: sets must contain at least one set code
+ERR  of_sets upper: ValueError: unknown set &quot;TLA&quot;
+ERR  of_sets str: TypeError: sets must be a sequence of set codes, not str
+ERR  of_sets unknown: ValueError: unknown set &quot;zzz&quot;
+ERR  of_boosters fra: ValueError: no booster index for &quot;fra&quot;. Use Limited(cards) with a card list
+ERR  of_boosters tle: ValueError: no booster index for &quot;tle&quot;. Use Limited(cards) with a card list
+OK   of_boosters stx: np.int64(27)
+OK   set_cards upper: []
+OK   set_cards ls: [{&#x27;card_def_id&#x27;: 642, &#x27;key&#x27;: &#x27;ths.lightning_strike&#x27;, &#x27;scryfall_id&#x27;: &#x27;bbb03f2e-2b92-4aa1-afae-301ed5d151d3&#x27;, &#x27;registry_name&#x27;: &#x27;Lightning Strike&#x27;, &#x27;eligibility&#x27;: &#x27;eligible&#x27;, &#x27;reason&#x27;:
+OK   one slot six copies: np.int32(1)
+OK   unscoped Limited cards: np.int64(1127)
+ERR  unscoped available no pools: ValueError: Limited() without cards requires pools; pass pools=... or construct Limited(cards)
+ERR  pool outside list: ValueError: Llanowar Elves: not legal in this format
+OK   repr: (&#x27;Constructed(cards=6, min_cards=60, max_copies=4, max_sideboard=15)&#x27;, &#x27;Limited(cards=347)&#x27;)
+OK   basic_cards: [&#x27;Forest&#x27;, &#x27;Island&#x27;, &#x27;Mountain&#x27;, &#x27;Plains&#x27;, &#x27;Swamp&#x27;]
+OK   props: (60, 4, 15, 40, None, None)
+</pre>
 
-<h2>Fixed</h2>
-<p>The guide pointed readers at <code>managym.set_cards(["tla"])</code> for the legal list, but that returns definition records. Passing them in directly raised <code>TypeError: 'dict' object cannot be converted to 'PyString'</code>. The guide now shows how to take <code>registry_name</code> and add a reprint:</p>
-<div class="lf-codeblock" data-path="docs/deck-building.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/deck-building.md</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,4 +1,4 @@</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="1"><td class="lf-ln lf-ln-old">1</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td># Building Limited decks</td></tr>
-<tr class="lf-add lf-code-row" data-line="1"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1</td><td class="lf-sign">+</td><td># Deck building and format legality</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="2" data-line="2"><td class="lf-ln lf-ln-old">2</td><td class="lf-ln lf-ln-new">2</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="3" data-line="3"><td class="lf-ln lf-ln-old">3</td><td class="lf-ln lf-ln-new">3</td><td class="lf-sign"> </td><td>A pool is the cards a player has to build from. The Limited rules say which</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="4" data-line="4"><td class="lf-ln lf-ln-old">4</td><td class="lf-ln lf-ln-new">4</td><td class="lf-sign"> </td><td>of those cards a deck may use. A build is one deck being made from one pool,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -26,11 +26,9 @@ assert build.deck == {&quot;Llanowar Elves&quot;: 6, &quot;Forest&quot;: 34}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="26" data-line="26"><td class="lf-ln lf-ln-old">26</td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign"> </td><td>assert limited.issues(pool, build.deck) == []</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="27" data-line="27"><td class="lf-ln lf-ln-old">27</td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign"> </td><td>```</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="28" data-line="28"><td class="lf-ln lf-ln-old">28</td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="29"><td class="lf-ln lf-ln-old">29</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>This illustrates construction legality, not a recommended deck. The same</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="30"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>native rules serve Python clients, learned builders and search-based builders.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="31"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>The native authority is `managym/src/format/limited.rs`, built on world</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="32"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>eligibility and admission in `cards/`. Deck building happens before a game;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="33"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>selecting a card is not an in-game Command.</td></tr>
-<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>Use `Limited` for a known pool, `SetLimited` for an unknown pool drawn</td></tr>
-<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>from a legal card list, and `Constructed` for a legal list with copy limits.</td></tr>
-<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>All three check decks before play using the native rules in `managym/src/format/`.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="32"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="33"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>## The Limited rules</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="34"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -45,7 +43,13 @@ Unknown names, tokens and rules fixtures are not pool cards or deck entries.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="45" data-line="43"><td class="lf-ln lf-ln-old">45</td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign"> </td><td>neither changes while a deck is built. Constructing a `CardPool` with an</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="46" data-line="44"><td class="lf-ln lf-ln-old">46</td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign"> </td><td>unsupported card or a malformed count raises `ValueError` naming the card.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="47" data-line="45"><td class="lf-ln lf-ln-old">47</td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign"> </td><td>`limited.issues(pool, deck)` returns the construction issues of a finished</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="48"><td class="lf-ln lf-ln-old">48</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>main deck, an empty list when it is legal. It applies no size cap.</td></tr>
-<tr class="lf-add lf-code-row" data-line="46"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign">+</td><td>deck, an empty list when it is legal. It accepts a `dict[str, int]` main deck</td></tr>
-<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>or a `managym.Deck`. A dictionary gives the same issues as a `Deck` with an</td></tr>
-<tr class="lf-add lf-code-row" data-line="48"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign">+</td><td>empty sideboard. Non-basic counts combine main deck and sideboard against</td></tr>
-<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>the pool while the 40-card minimum applies to the main deck.</td></tr>
-<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>It applies no size cap beyond the 1,000-card total setup limit.</td></tr>
-<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>Dictionary keys must be card names and counts must be non-negative</td></tr>
-<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>integers. A zero count produces a `count` issue.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="53"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="50" data-line="54"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign"> </td><td>## Selecting cards and stopping</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="51" data-line="55"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -108,19 +112,19 @@ print(limited.legal(pools, decks), limited.min_cards)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="108" data-line="112"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign"> </td><td>| `limited.available(pools, decks, max_cards=60)` | int `[n, cards]`, bool `[n]` | Copies that can still be added, and whether each deck can stop |</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="109" data-line="113"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign"> </td><td>| `limited.legal(pools, decks)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="114"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="111"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`pools` and `decks` are integer arrays of shape `[n, cards]`; a single</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="112"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`[cards]` row is not broadcast. For a non-basic, `available` is its pool</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="113"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>count minus its deck count; for a basic, it is the slots left under the cap.</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="114"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>A deck at the cap has no copies available. The legal-pick mask is</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="115"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`available &gt; 0`, so a builder masks its logits with that and reads `can_stop`</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="116"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>for its stop action. `legal` matches `limited.issues(...) == []` and</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="117"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>`can_stop` matches `legal`, row by row.</td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>`pools` and `decks` are integer arrays of shape `[n, cards]` with counts in</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>`0..=2_147_483_647`. A single `[cards]` row is not broadcast. For a non-basic,</td></tr>
-<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>`Limited.available` returns its unclipped pool remainder (`pool - deck`).</td></tr>
-<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>For a basic, it returns the slots left under the cap. A deck at the cap has no</td></tr>
-<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>copies available. The legal-pick mask is `available &gt; 0`, so a builder masks its</td></tr>
-<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>logits with that and reads `can_stop` for its stop action. `legal` matches</td></tr>
-<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>`limited.issues(...) == []` and `can_stop` matches `legal`, row by row.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="118" data-line="122"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="123"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td>`available` takes decks a build could have reached: each non-basic within its</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="124"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>pool count, only pool cards and basics, and no more than `max_cards` cards.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="121" data-line="125"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>Any other row, a negative count, a mismatched shape or a card axis of the</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="122"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>wrong length raises `ValueError` naming the row. `legal` accepts any</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>non-negative counts and reports an illegal deck as `False`. A pool row, and</td></tr>
-<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>wrong length raises `ValueError`. Count errors identify the row. `legal` accepts</td></tr>
-<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>counts in the same range and reports an illegal deck as `False`. A pool row, and</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="128"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign"> </td><td>`CardPool.from_counts`, may not hold tokens, rules fixtures or other cards</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="129"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign"> </td><td>the world does not support; both forms raise `ValueError`, as the name form</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="126" data-line="130"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign"> </td><td>does.</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -135,7 +139,134 @@ arrays and never imports torch.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="139"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign"> </td><td>Native world admission still applies when starting a game with the resulting</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="136" data-line="140"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign"> </td><td>deck. Construction legality does not establish checkpoint compatibility or</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="137" data-line="141"><td class="lf-ln lf-ln-old">137</td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign"> </td><td>playing strength. Ordinary custom-game setup retains its existing construction</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="138"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>rules; selecting Limited is explicit.</td></tr>
-<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>rules; selecting a format rule is explicit.</td></tr>
-<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>## Constructed and set-level Limited</td></tr>
-<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>A four-copy Constructed format and a set-level Limited format can use the</td></tr>
-<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>same legal card list. With one slot left under the build cap, either format</td></tr>
-<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>offers at most one copy of each card.</td></tr>
-<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>```python</td></tr>
-<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>import json</td></tr>
-<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>import numpy as np</td></tr>
-<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>import managym</td></tr>
-<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>from managym.format import Constructed, SetLimited</td></tr>
-<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>names = [d[&quot;name&quot;] for d in json.loads(managym.card_definitions_json())]</td></tr>
-<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>elves, forest, growth = map(names.index, [&quot;Llanowar Elves&quot;, &quot;Forest&quot;, &quot;Giant Growth&quot;])</td></tr>
-<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>cards = [&quot;Llanowar Elves&quot;, &quot;Lightning Bolt&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>constructed = Constructed(cards)</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>decks = np.zeros((3, managym.CARD_DEFINITION_COUNT), dtype=np.int32)</td></tr>
-<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>decks[0, elves] = 3</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>decks[1, elves], decks[1, forest] = 4, 56</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>decks[2, forest] = 59</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>copies, can_stop = constructed.available(decks)  # max_cards defaults to 60</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>print(copies[:, elves], copies[:, forest], can_stop)</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>print(constructed.legal(decks))</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>ok = managym.Deck({&quot;Llanowar Elves&quot;: 4, &quot;Forest&quot;: 56}, {&quot;Lightning Bolt&quot;: 4})</td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>over = managym.Deck({&quot;Llanowar Elves&quot;: 3, &quot;Forest&quot;: 57}, {&quot;Llanowar Elves&quot;: 2})</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>print(constructed.issues(ok))</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>print([(i.code, i.card_name, i.section) for i in constructed.issues(over)])</td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>set_limited = SetLimited(cards)</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>copies, can_stop = set_limited.available(np.zeros((1, len(names)), dtype=np.int32))</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>print(copies[0, elves], copies[0, forest], copies[0, growth], can_stop[0])</td></tr>
-<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>```</td></tr>
-<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>```text</td></tr>
-<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>[1 0 1] [57  0  1] [False  True False]</td></tr>
-<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>[False  True False]</td></tr>
-<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>[]</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>[(&#39;copy_limit&#39;, &#39;Llanowar Elves&#39;, None)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>60 60 0 False</td></tr>
-<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>```</td></tr>
-<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>### Constructing a format</td></tr>
-<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>`Constructed(cards)` defaults to a 60-card minimum, four copies per card,</td></tr>
-<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>and a 15-card sideboard. Set `min_cards` between 1 and 1,000 and</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>`max_copies` between 1 and 2,147,483,647 (use 1 for Singleton).</td></tr>
-<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>`max_sideboard` accepts a non-negative cap. Zero forbids sideboards and</td></tr>
-<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>`None` removes the format cap.</td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>Basic lands are automatically legal. Set `include_basics=False` to include</td></tr>
-<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>only the basics you list. Every legal basic is unlimited. Pass other legal</td></tr>
-<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>names in `unlimited` to exempt them from the copy limit.</td></tr>
-<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>`SetLimited(cards)` requires at least 40 main-deck cards, includes all supported</td></tr>
-<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>basics, and has no copy limit or sideboard cap. Both constructors accept</td></tr>
-<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>an empty list, duplicate entries, or lists larger than 1,000 cards. Each</td></tr>
-<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>name must resolve to an eligible world definition. An invalid name raises</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>`ValueError` identifying the card.</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>Pass the set&#39;s explicit legal list of names. `managym.set_cards([&quot;tla&quot;])`</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>returns definition records, not names, and selects by first-printing key, so</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>it omits earlier-key reprints such as *Lightning Strike*. To start from it, add</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>the reprints yourself:</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>```python</td></tr>
-<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>tla = [c[&quot;registry_name&quot;] for c in managym.set_cards([&quot;tla&quot;])]</td></tr>
-<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>set_limited = SetLimited([*tla, &quot;Lightning Strike&quot;])</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>```</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>### Shared contract</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>| Call or field | Shape / type | Meaning |</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>| --- | --- | --- |</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>| `fmt.cards` | bool `[cards]` | Cards legal to play in this format |</td></tr>
-<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>| `fmt.unlimited` | bool `[cards]` | Legal cards with no copy limit (equal to `cards` on `SetLimited`) |</td></tr>
-<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>| `fmt.basics` | bool `[cards]` | Basic lands supported by the world, including basics excluded by the format |</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>| `fmt.min_cards` | int | Minimum main-deck size |</td></tr>
-<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>| `fmt.max_copies` | int \| None | Per-card copy limit, or `None` for unlimited |</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>| `fmt.max_sideboard` | int \| None | Sideboard size cap, or `None` for uncapped |</td></tr>
-<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>| `fmt.available(decks, max_cards=None)` | int32 `[n, cards]`, bool `[n]` | Copies that can still be added to each main deck, and whether it can stop |</td></tr>
-<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td>| `fmt.legal(decks)` | bool `[n]` | Whether each main deck passes the format rules, with no build cap |</td></tr>
-<tr class="lf-add lf-code-row" data-line="228"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign">+</td><td>| `fmt.issues(deck)` | `list[DeckIssue]` | Construction issues for a `dict[str, int]` main deck or a `managym.Deck` |</td></tr>
-<tr class="lf-add lf-code-row" data-line="229"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">229</td><td class="lf-sign">+</td><td>| `fmt.basic_cards()` | `list[str]` | Names of the installed world&#39;s basic lands |</td></tr>
-<tr class="lf-add lf-code-row" data-line="230"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">230</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="231"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">231</td><td class="lf-sign">+</td><td>### Clipped offers, errors and GPU masking</td></tr>
-<tr class="lf-add lf-code-row" data-line="232"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">232</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="233"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">233</td><td class="lf-sign">+</td><td>`available` and `legal` take integer main-deck arrays with counts in</td></tr>
-<tr class="lf-add lf-code-row" data-line="234"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">234</td><td class="lf-sign">+</td><td>`0..=2_147_483_647`. The build cap defaults to `max(fmt.min_cards, 60)`.</td></tr>
-<tr class="lf-add lf-code-row" data-line="235"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign">+</td><td>It must be in `fmt.min_cards..=1000`, including for an empty batch.</td></tr>
-<tr class="lf-add lf-code-row" data-line="236"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="237"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign">+</td><td>For a reachable deck, `available` clips each offer to the remaining slots.</td></tr>
-<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>A GPU builder can reproduce these offers using the same elementwise</td></tr>
-<tr class="lf-add lf-code-row" data-line="239"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign">+</td><td>operations. The singleton dimension in `slots_left` broadcasts one cap</td></tr>
-<tr class="lf-add lf-code-row" data-line="240"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign">+</td><td>across every card in a row.</td></tr>
-<tr class="lf-add lf-code-row" data-line="241"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="242"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign">+</td><td>```python</td></tr>
-<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>max_cards = 60</td></tr>
-<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>slots_left = max_cards - decks.sum(axis=1, keepdims=True)</td></tr>
-<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>for fmt in (constructed, set_limited):</td></tr>
-<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>    limit = fmt.max_copies or 0</td></tr>
-<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td>    finite = np.minimum(limit - decks, slots_left)</td></tr>
-<tr class="lf-add lf-code-row" data-line="248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign">+</td><td>    copies = np.where(fmt.unlimited, slots_left, np.where(fmt.cards, finite, 0))</td></tr>
-<tr class="lf-add lf-code-row" data-line="249"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign">+</td><td>    np.testing.assert_array_equal(copies, fmt.available(decks, max_cards)[0])</td></tr>
-<tr class="lf-add lf-code-row" data-line="250"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign">+</td><td>```</td></tr>
-<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="252"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign">+</td><td>Malformed arrays raise `ValueError`. For valid arrays, `available` also</td></tr>
-<tr class="lf-add lf-code-row" data-line="253"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign">+</td><td>raises if a row exceeds a copy limit or the build cap, or contains an</td></tr>
-<tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>ineligible card. Row-specific errors identify the row. `legal` returns</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>`False` for an illegal deck and ignores the build cap.</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>### Full-deck validation with `issues`</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>`issues` treats a dictionary as a main deck with an empty sideboard.</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>It returns an empty list exactly when the deck is legal. Pass a `managym.Deck`</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>to check sideboard eligibility and size, and to count copies across both</td></tr>
-<tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>sections (CR 100.4a).</td></tr>
-<tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td>| Code | Meaning |</td></tr>
-<tr class="lf-add lf-code-row" data-line="265"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign">+</td><td>| --- | --- |</td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>| `format_card` | Card is supported by the world but not legal in this format |</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>| `copy_limit` | Total copies exceed `max_copies`. If both sections contain the card, `section` is `None`. Otherwise it names the section holding the card. |</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>| `format` | Main deck below `min_cards`, sideboard above `max_sideboard`, or total cards over the 1,000-card setup limit |</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>| `unknown`, `ambiguous`, `unsupported`, `count` | World admission errors (reported once, without also emitting `format_card`) |</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="139" data-line="270"><td class="lf-ln lf-ln-old">139</td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="140" data-line="271"><td class="lf-ln lf-ln-old">140</td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign"> </td><td>## The TLA pool corpus</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="141" data-line="272"><td class="lf-ln lf-ln-old">141</td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign"> </td><td></td></tr>
-</tbody></table></div></div>
+<h2>4. A caller written for 0.2.6</h2>
+<p>The old positional <code>Limited().available(pools, decks)</code> fails loudly rather than misreading the pool as decks:</p>
+<pre>TypeError argument 'max_cards': only integer scalar arrays can be converted to a scalar index
+TypeError Limited.legal() takes 1 positional arguments but 2 were given</pre>
+<p>No caller in <code>manabot/</code>, <code>experiments/</code> or <code>scripts/</code> uses the old order. <code>scripts/public_api.py check</code> matches the snapshot.</p>
 
-<h2>Outcome</h2>
-<ul>
-<li>Works: the guide's examples, construction and array validation, the clipped offers, sideboard and setup caps, section attribution, builders driven to completion, and play with the decks they build. The public API check, 46 format and API tests, and 8 Limited foundation tests pass.</li>
-<li>Not reached: the cp312 installed-wheel consumer (no packaging change here) and GPU builders (the mask was checked only in NumPy).</li>
-<li>Still rough, worst first: (1) <code>Constructed("Llanowar Elves")</code> raises PyO3's <code>Can't extract str to Vec</code> rather than a message about the format. (2) An explicit Deck with a negative count fails in <code>Deck</code> itself with <code>OverflowError</code>; this predates the change.</li>
-</ul>
+<h2>Result</h2>
+<p><strong>Works:</strong> both formats, both set factories, pool and pool-free Limited, array offers and masks, dict and <code>Deck</code> validation, and built decks play. Nothing broke; no code was changed in this pass.</p>
+<p><strong>Not reached:</strong> nothing needed a person. Full Rust/Python suites and Clippy are left to CI.</p>
+<p><strong>Still rough, worst first:</strong></p>
+<ol>
+<li>The 0.2.6 positional <code>Limited.available(pools, decks)</code> break has no deprecation path; the <code>max_cards</code> TypeError does not tell an old caller the order changed. This conflicts with the patch-clean-main rule and is a ship-review decision (already in <code>scratch/questions.md</code>).</li>
+<li><code>managym.set_cards(["TLA"])</code> silently returns <code>[]</code> while the factories raise on uppercase (Review Q3, kept as built).</li>
+<li><code>Limited.of_boosters(["tle"])</code> says to use <code>Limited(cards)</code>; it could instead say TLE cards are reached through <code>["tla"]</code>.</li>
+</ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"533d879f727e3aac8809e4b02b66558bc79ae678","head":"8924752fc6","path":"scratch/qa.html","build_id":"217e4fbe862efb2f","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"c93ad82a907fcbc1ccdfd62afdd14a6d3747c29c","head":"35e39a71d","path":"scratch/qa.html","build_id":"e690e397f3beecb9","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

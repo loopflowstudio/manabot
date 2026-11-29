@@ -1,71 +1,91 @@
-<h1>QA: Constructed and SetLimited in managym.format</h1>
-<p>Driven as a library user on the checkout's CPython 3.13 extension (built from the current Rust sources).</p>
+<h1>QA: Constructed and set-level Limited in managym.format (at 35e39a71d)</h1>
+<p>Driven as a library user through <code>uv run python</code> on the checkout's CPython 3.13 extension, built after the last Rust change (22d19d961). Scripts live in ignored <code>.runs/qa/</code>.</p>
 
-<h2>1. The guide's examples, run as written</h2>
-<p>Extracted the two Python blocks from <code>docs/deck-building.md</code>. The first printed exactly the documented output; the GPU-mask block's assertions held against native offers.</p>
+<h2>1. The guide, run as written</h2>
+<p>Extracted the three Python blocks under <em>Constructed and set-level Limited</em> in <code>docs/deck-building.md</code>. The first printed exactly its documented output; the set-factory asserts and the GPU-mask asserts both held against native offers.</p>
 <pre>[1 0 1] [57  0  1] [False  True False]
 [False  True False]
 []
-[('copy_limit', 'Llanowar Elves', None)]
-60 60 0 False</pre>
+[(&#x27;copy_limit&#x27;, &#x27;Llanowar Elves&#x27;, None)]
+60 60 0 False
+</pre>
 
-<h2>2. Wrong input and edges</h2>
-<p>Every bad constructor argument and array shape raised a <code>ValueError</code> that names the problem (and the row or card). Zero counts in a dict are reported as a <code>count</code> issue; negative counts raise, matching <code>Limited</code>. A full 1,127-card Constructed list builds in about 1 ms.</p>
-<pre>unknown name !! ValueError Not A Card: card is not defined in this world
-token !! ValueError Spirit: A token, created by its card; not a deck entry
-min 0 !! ValueError min_cards must be in 1..=1000
-min 1001 !! ValueError min_cards must be in 1..=1000
-copies 0 !! ValueError max_copies must be in 1..=2147483647
-side -1 !! ValueError max_sideboard must be non-negative or None
-unlimited not legal !! ValueError Lightning Bolt: unlimited cards must be legal in this format
-str instead of list !! TypeError argument 'cards': Can't extract `str` to `Vec`
-singleton -&gt; 1
-set empty -&gt; 5
-set props -&gt; (40, None, None)
-wrong width !! ValueError decks must have shape [n, cards] with 1209 cards, got [1, 5]
-1d !! ValueError decks must have shape [n, cards] with 1209 cards, got [1209]
-float !! ValueError decks must be an integer array
-int64 -&gt; [False]
-negative !! ValueError decks row 0: counts must be in 0..=2147483647
-empty batch -&gt; [(0, 1209), (0,)]
-cap below min !! ValueError build size cap must be in 60..=1000
-cap 1001 !! ValueError build size cap must be in 60..=1000
-over copy row !! ValueError row 0: Llanowar Elves: deck exceeds the copy limit of 4
-legal over copy -&gt; [False False]
-noncontig -&gt; [False False False]
-dict unknown -&gt; [('unknown', 'Nope')]
-dict illegal -&gt; [('format_card', 'Giant Growth', 'main')]
-short -&gt; [('format', 'format requires at least 60 main-deck cards')]
-side over -&gt; [('format', 'sideboard', 'sideboard exceeds its size cap of 15 cards')]
-side zero -&gt; [('format', 'sideboard')]
-side none big -&gt; []
-setup limit -&gt; [('format', 'setup exceeds the 1000-card resource limit (main plus sideboard)')]
-copy split side-only -&gt; [('copy_limit', 'sideboard')]
-zero count -&gt; [DeckIssue({"line":null,"section":"main","card_name":"Llanowar Elves","code":"count","message":"quantity must be positive"})]
-neg count !! ValueError Llanowar Elves: count must be a non-negative integer
-setlimited 40 -&gt; []
-setlimited side illegal -&gt; [('format_card', 'sideboard')]
-no basics: forest -&gt; [('format_card', 'Forest')]
-no basics props -&gt; (np.int64(1), np.int64(5), np.int64(0))
-basic_cards -&gt; ['Forest', 'Island', 'Mountain', 'Plains', 'Swamp']
-big build ms 0.9121894836425781 1127
-limited issues dict -&gt; [('pool_count', 'main')]</pre>
+<h2>2. A builder's journey</h2>
+<p>64 zero decks per format; repeatedly call <code>available</code>, add a random offered card, stop some rows once <code>can_stop</code>. Every finished row passed <code>legal</code>, and the first eight gave no <code>issues</code>. The pool run drew a random 45-card pool per row from the TLA booster list and passed <code>pools=</code> / <code>pool=CardPool.from_counts(...)</code>; no deck used a non-basic card beyond its pool count. A built TLA Constructed deck then played a full random-vs-random game.</p>
+<pre>defs 1209 1209
+tla constructed 286 limited 347
+Force of Negation in booster True
+Aang, Air Nomad in booster False in constructed False
+Constructed built 64 rows in 0.043s sizes 60..60
+Limited built 64 rows in 0.029s sizes 40..40
+singleton nobasics cards 281 basics legal? False
+Limited built 64 rows in 0.037s sizes 40..40
+pool respected; nonbasic per deck 28 39
+LimitedBuild api [&#x27;available&#x27;, &#x27;can_stop&#x27;, &#x27;deck&#x27;, &#x27;select&#x27;]
+played steps 104 done True
+</pre>
 
-<h2>3. A builder's journey, then a game</h2>
-<p>Took the TLA list from <code>managym.set_cards</code>, then drove 64 random builders per format with <code>available</code> until each stopped. Every deck passed <code>legal</code> and returned no <code>issues</code>. A SetLimited-built deck then played a full random-vs-random game.</p>
-<pre>tla cards 278
-Constructed 4 sizes 60 60 maxcopy 3 issues 0
-Constructed 1 sizes 40 58 maxcopy 1 issues 0
-SetLimited None sizes 40 60 maxcopy 0 issues 0
-game steps 112 done True</pre>
+<h2>3. Wrong input, set codes and pool edges</h2>
+<p>Every bad argument raised a <code>ValueError</code>/<code>TypeError</code> naming the problem and, for arrays, the row. Dict issues report unknown, token and zero-count entries as issues; negative counts raise. With one slot left and six pool copies, Limited offers one.</p>
+<pre>ERR  unknown name: ValueError: Lightnin Bolt: card is not defined in this world
+ERR  token name: ValueError: Spirit: A token, created by its card; not a deck entry
+ERR  bare string: TypeError: argument &#x27;cards&#x27;: cards must be a sequence of card names, not str
+ERR  min 0: ValueError: min_cards must be in 1..=1000
+ERR  min 1001: ValueError: min_cards must be in 1..=1000
+ERR  max_copies 0: ValueError: max_copies must be in 1..=2147483647
+ERR  sideboard -1: ValueError: max_sideboard must be non-negative or None
+ERR  unlimited outside: ValueError: Llanowar Elves: unlimited cards must be legal in this format
+ERR  basic with no basics: ValueError: Forest: basic lands are forbidden with include_basics=False
+ERR  width: ValueError: decks must have shape [n, cards] with 1209 cards, got [1, 1208]
+ERR  rank1: ValueError: decks must have shape [n, cards] with 1209 cards, got [1209]
+ERR  float: ValueError: decks must be an integer array
+OK   int64: array([False])
+OK   uint8: array([False])
+ERR  negative: ValueError: decks row 1: counts must be non-negative and fit 32 bits
+ERR  cap below min: ValueError: build size cap must be in 60..=1000
+ERR  cap 1001: ValueError: build size cap must be in 60..=1000
+OK   empty batch: (array([], shape=(0, 1209), dtype=int32), array([], dtype=bool))
+ERR  over limit available: ValueError: row 0: Lightning Bolt: deck exceeds the copy limit of 4
+OK   over limit legal: array([False])
+ERR  ineligible available: ValueError: row 0: Llanowar Elves: not legal in this format
+OK   zero count dict: [(&#x27;count&#x27;, &#x27;Lightning Bolt&#x27;)]
+ERR  neg count dict: ValueError: Lightning Bolt: count must be a non-negative integer
+OK   token in dict: [(&#x27;unsupported&#x27;, &#x27;Spirit&#x27;)]
+OK   unknown in dict: [(&#x27;unknown&#x27;, &#x27;Bolt&#x27;)]
+OK   too small: [(&#x27;format&#x27;, &#x27;format requires at least 60 main-deck cards&#x27;)]
+OK   sideboard 16: [(&#x27;format&#x27;, &#x27;sideboard&#x27;)]
+OK   sb 0 cap: [(&#x27;format&#x27;, &#x27;sideboard&#x27;)]
+OK   1001 cards: [(&#x27;format&#x27;,)]
+ERR  of_sets empty: ValueError: sets must contain at least one set code
+ERR  of_sets upper: ValueError: unknown set &quot;TLA&quot;
+ERR  of_sets str: TypeError: sets must be a sequence of set codes, not str
+ERR  of_sets unknown: ValueError: unknown set &quot;zzz&quot;
+ERR  of_boosters fra: ValueError: no booster index for &quot;fra&quot;. Use Limited(cards) with a card list
+ERR  of_boosters tle: ValueError: no booster index for &quot;tle&quot;. Use Limited(cards) with a card list
+OK   of_boosters stx: np.int64(27)
+OK   set_cards upper: []
+OK   set_cards ls: [{&#x27;card_def_id&#x27;: 642, &#x27;key&#x27;: &#x27;ths.lightning_strike&#x27;, &#x27;scryfall_id&#x27;: &#x27;bbb03f2e-2b92-4aa1-afae-301ed5d151d3&#x27;, &#x27;registry_name&#x27;: &#x27;Lightning Strike&#x27;, &#x27;eligibility&#x27;: &#x27;eligible&#x27;, &#x27;reason&#x27;:
+OK   one slot six copies: np.int32(1)
+OK   unscoped Limited cards: np.int64(1127)
+ERR  unscoped available no pools: ValueError: Limited() without cards requires pools; pass pools=... or construct Limited(cards)
+ERR  pool outside list: ValueError: Llanowar Elves: not legal in this format
+OK   repr: (&#x27;Constructed(cards=6, min_cards=60, max_copies=4, max_sideboard=15)&#x27;, &#x27;Limited(cards=347)&#x27;)
+OK   basic_cards: [&#x27;Forest&#x27;, &#x27;Island&#x27;, &#x27;Mountain&#x27;, &#x27;Plains&#x27;, &#x27;Swamp&#x27;]
+OK   props: (60, 4, 15, 40, None, None)
+</pre>
 
-<h2>Fixed</h2>
-<p>The guide pointed readers at <code>managym.set_cards(["tla"])</code> for the legal list, but that returns definition records. Passing them in directly raised <code>TypeError: 'dict' object cannot be converted to 'PyString'</code>. The guide now shows how to take <code>registry_name</code> and add a reprint:</p>
-<lf-diff path="docs/deck-building.md"></lf-diff>
+<h2>4. A caller written for 0.2.6</h2>
+<p>The old positional <code>Limited().available(pools, decks)</code> fails loudly rather than misreading the pool as decks:</p>
+<pre>TypeError argument 'max_cards': only integer scalar arrays can be converted to a scalar index
+TypeError Limited.legal() takes 1 positional arguments but 2 were given</pre>
+<p>No caller in <code>manabot/</code>, <code>experiments/</code> or <code>scripts/</code> uses the old order. <code>scripts/public_api.py check</code> matches the snapshot.</p>
 
-<h2>Outcome</h2>
-<ul>
-<li>Works: the guide's examples, construction and array validation, the clipped offers, sideboard and setup caps, section attribution, builders driven to completion, and play with the decks they build. The public API check, 46 format and API tests, and 8 Limited foundation tests pass.</li>
-<li>Not reached: the cp312 installed-wheel consumer (no packaging change here) and GPU builders (the mask was checked only in NumPy).</li>
-<li>Still rough, worst first: (1) <code>Constructed("Llanowar Elves")</code> raises PyO3's <code>Can't extract str to Vec</code> rather than a message about the format. (2) An explicit Deck with a negative count fails in <code>Deck</code> itself with <code>OverflowError</code>; this predates the change.</li>
-</ul>
+<h2>Result</h2>
+<p><strong>Works:</strong> both formats, both set factories, pool and pool-free Limited, array offers and masks, dict and <code>Deck</code> validation, and built decks play. Nothing broke; no code was changed in this pass.</p>
+<p><strong>Not reached:</strong> nothing needed a person. Full Rust/Python suites and Clippy are left to CI.</p>
+<p><strong>Still rough, worst first:</strong></p>
+<ol>
+<li>The 0.2.6 positional <code>Limited.available(pools, decks)</code> break has no deprecation path; the <code>max_cards</code> TypeError does not tell an old caller the order changed. This conflicts with the patch-clean-main rule and is a ship-review decision (already in <code>scratch/questions.md</code>).</li>
+<li><code>managym.set_cards(["TLA"])</code> silently returns <code>[]</code> while the factories raise on uppercase (Review Q3, kept as built).</li>
+<li><code>Limited.of_boosters(["tle"])</code> says to use <code>Limited(cards)</code>; it could instead say TLE cards are reached through <code>["tla"]</code>.</li>
+</ol>

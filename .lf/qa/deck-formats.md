@@ -22,6 +22,10 @@ Read when the change touches deck formats or deck building (`managym/src/format/
   Force of Negation from the TLE Source Material sheet. Verify Aang, Air Nomad
   stays outside the TLA booster pool. Check that unknown set codes, empty set
   lists and bare strings raise errors.
+- Pools: array methods take `pools=` int32 `[n, cards]`; `issues` and
+  `build` take a `managym.CardPool` (`CardPool.from_counts(row)`), not a dict.
+  A 0.2.6-style positional `Limited().available(pools, decks)` raises
+  `TypeError` on `max_cards`.
 - With one main-deck slot left and six copies still in the pool, Limited
   offers one. A basic listed in `Constructed(cards, include_basics=False)`
   raises `ValueError`.
