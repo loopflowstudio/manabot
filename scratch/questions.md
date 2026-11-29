@@ -13,10 +13,12 @@ Kickoff ran headless; these were decided without anyone to ask.
 - Mini (M1) and L4 `w384l8` rows reuse the brief's numbers, which came from
   plain independent processes before `--workers` existed. No summaries for them
   were found on this machine.
-- CUDA worker default `min(4, cpus // 3, free VRAM // 3 GiB)`: the 3 GiB per
+- CUDA worker default `min(4, cpus // 3, VRAM // 3 GiB)` (VRAM from `nvidia-smi`, not a parent CUDA context): the 3 GiB per
   worker budget is a guess above the measured 1.89 GB RSS; VRAM per worker was
   not in the brief.
 - MPS default K=1 rests on exp-07 ("MPS … doesn't multiplex processes"), not on
   a K sweep.
-- Idea not planned: a pull queue instead of static shards, if tail imbalance
-  shows up in the M4 Max end-to-end numbers.
+- Idea not planned: a pull queue instead of locality shards, if tail
+  imbalance shows up in the M4 Max end-to-end numbers.
+- Concept review (2026-11-29) questions answered headless with its
+  recommended options 1a–6a; see the plan's "Choices made for review".

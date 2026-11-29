@@ -50,146 +50,165 @@ keeps working unchanged.
 
 ## Design
 
+Revised after `scratch/concept-review.html` (2026-11-29). The review's single
+cause: the first sketch kept Etude's old process seam (string callback, per-arena
+checkpoint reader, checkpoint-only grouping) inside a runner Manabot now owns.
+
 ### `manabot/eval/batch_play.py` (framework-free)
 
 ```python
 type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], ModelForward]
 
 class PolicyCache:
-    """Loaded policies by (checkpoint sha256, precision), least recently used
-    evicted past `capacity`. Invariant: at most `capacity` policies are held
-    by the cache; a policy in use stays alive through its caller's reference."""
-    def __init__(self, load: LoadPolicy, capacity: int = 4) -> None: ...
+    """One resident checkpoint = verified host inputs + loaded device forward.
+    Invariant: at most `capacity` forwards held, keyed (sha256, precision);
+    bytes are verified (sha256 + size) before any weights load."""
+    def __init__(self, load: LoadPolicy, capacity: int = 4,
+                 on_evict: Callable[[], None] | None = None) -> None: ...
+    def read(self, ref: CheckpointRef) -> CheckpointInputs: ...   # a CheckpointReader
     def forward(self, ref: CheckpointRef, precision: EvalPrecision) -> ModelForward: ...
-    loads: int            # for reports and tests
+    loads: int
     load_seconds: float
 
 @dataclass(frozen=True)
 class BatchReport:
     matches: int
-    seconds: float            # whole call
-    play_seconds: float       # after policies are loaded
+    seconds: float
+    play_seconds: float
     load_seconds: float
     forward_seconds: float
-    forward_rows: tuple[int, ...]   # one entry per forward call
-    peak_rss_bytes: int
+    forward_rows: tuple[int, ...]
+    process_peak_rss_bytes: int    # ru_maxrss normalized (bytes macOS, KiB Linux); process lifetime
 
 def play_batch(
-    matches: Sequence[Match],
+    batch: Sequence[tuple[Match, PairingSpec]],
     emit: Callable[[Match, Result | Exception], None],
-    *,
-    spec_for: Callable[[Match], PairingSpec],
-    policies: PolicyCache,
-    slots: int = VECTOR_SLOTS,
-    replay_workers: int = REPLAY_WORKERS,
-    output_dir: Path | None = None,
+    *, policies: PolicyCache, slots: int = VECTOR_SLOTS,
+    replay_workers: int = REPLAY_WORKERS, output_dir: Path | None = None,
 ) -> BatchReport
 ```
 
-`play_batch` resolves each checkpoint player's forward from the cache
-(precision from `spec_for(match).precision`), wraps it to count rows and
-seconds, builds seats with the existing `build`/`local_forward`, and drains
-`play_pairings` over `LocalMatches` with `asyncio.run`, calling `emit` as each
-deal settles. A batch may name more checkpoints than the cache holds: the batch
-keeps its own references, and the cache trims afterwards. No "homogeneous"
-precondition is enforced. A load failure is emitted as that match's exception;
-other matches play.
+- A ref without `artifact.sha256`/`size_bytes` is rejected by `read`, emitted
+  as that match's error; nothing reaches the device.
+- `play_batch` feeds `play_pairings` a lazy `MatchSource` whose `take(limit)`
+  verifies inputs and fetches forwards only for matches being admitted, with
+  `target_matches = len(batch)` so small shards open no idle slots. Resident
+  policies are bounded by the active window, not the batch. Load errors are
+  emitted directly. The generator is drained under `aclosing`.
+- `on_evict` lets the backend loader release allocator caches
+  (`mx.clear_cache()` / `torch.cuda.empty_cache()`); `serve` supplies it.
+- Specs are resolved by the caller (see `eval_workers`), so `play_batch`
+  takes `(Match, PairingSpec)` pairs.
 
-The cache is passed in, never a module global. Whoever owns the process owns
-the cache: the worker child below, or (later) the module that hands Etude its
-`play_batch`.
+### `manabot/eval/vector.py` changes (small, both backward compatible)
+
+- `play_pairings(..., read: CheckpointReader | None = None)`: defaults to
+  today's `checkpoint_reader(2 * slots)`; `play_batch` passes
+  `policies.read`, so warm batches do no disk hashing.
+- `step_round` groups samplers by `(checkpoint_key, precision)` (precision from
+  the match's `PairingSpec`), and forward errors match on the same key. Managed
+  play has one precision per worker, so its grouping is unchanged.
 
 ### `manabot/eval/workers.py`
 
 ```python
-def recommended_workers(device: EvalTarget, *, cpus: int, accelerator_bytes: int | None) -> int
+def recommended_workers(device: EvalTarget, *, cpus: int, legs: int, slots: int,
+                        accelerator_bytes: int | None) -> int
 def usable_cpus() -> int      # affinity, then cgroup cpu.max, then os.cpu_count
 
 @contextmanager
-def eval_workers(
-    count: int, *, spec_for: str,           # "module:function", imported in the child
-    device: EvalTarget, slots: int = VECTOR_SLOTS,
-    replay_workers: int = REPLAY_WORKERS, output_dir: Path, cache: int = 4,
-) -> Iterator[Callable[[Sequence[Match], Emit], list[BatchReport]]]
+def eval_workers(count: int, *, device: EvalTarget, slots: int = VECTOR_SLOTS,
+                 replay_workers: int = REPLAY_WORKERS, output_dir: Path,
+                 cache: int = 4) -> Iterator[PlayBatches]
+# PlayBatches = Callable[[Sequence[Match], Emit, Callable[[Match], PairingSpec]], list[BatchReport]]
 
-def serve(connection: Connection, ...) -> None   # ChildProcess target
+def serve(connection: Connection, ...) -> None   # ChildProcess target, composition root
 ```
 
-`eval_workers` starts `count` children and yields a `play(matches, emit)`
-function. Each call deals the matches round-robin (`matches[i::count]`), sends
-one shard per child, and relays `(match key, Result | error)` messages to
-`emit` as they arrive (`multiprocessing.connection.wait`), returning one
-`BatchReport` per child. Children stay alive between calls with their
-`PolicyCache`, so a ladder's consecutive batches reuse loaded policies. A child
-that exits mid-batch yields an error for each of its unfinished matches; the
-call never hangs. Leaving the context closes every child.
+- `play(matches, emit, spec_for)` resolves `spec_for` once per match in the
+  parent (a failing spec is emitted at once) and ships pickled
+  `(Match, PairingSpec)` shards (`managym.Deck` has `__reduce__`). Children
+  never parse the corpus.
+- `count == 1` runs `play_batch` in the parent with one `PolicyCache`; no
+  child, no caller branch. Both paths run the same function.
+- Sharding: group matches by their sorted checkpoint-key set; with ≥ K groups
+  assign whole groups to workers (largest first, least-loaded worker); with
+  fewer, split each group evenly across workers. A one-checkpoint run is
+  round-robin as measured.
+- A child that exits mid-batch: its unfinished matches are emitted as errors
+  naming the exit code; sends are guarded against `BrokenPipeError`/`OSError`;
+  any dead child is respawned before the next `play()` call. Leaving the
+  context closes every child.
 
-`serve` is the composition root: it imports
-`agent_loader.load_with_precision`, builds one `PolicyCache`, and loops on
-batches. `count == 1` in the experiment calls `play_batch` in the parent
-process instead; both paths run the same function.
-
-Worker default (`recommended_workers`), from the brief's panel:
+Worker default:
 
 | Device | K | Basis |
 | --- | --- | --- |
 | `mlx` | 2 | M4 Max and M1 both peak at K=2–3; K=4 regresses on M4 Max |
-| `cuda` | `min(4, cpus // 3, free VRAM // 3 GiB)`, at least 1 | L4 16 vCPU: K=4 best, 1.89 GB RSS per process |
-| `mps` | 1 | "MPS … doesn't multiplex processes" (exp-07); not in the brief's panel |
-| `cpu` | `cpus` | brief: "K=N_cpus on CPU-only" |
+| `cuda` | `min(4, cpus // 3, VRAM // 3 GiB)`, at least 1 | L4 16 vCPU: K=4 best, 1.89 GB RSS per process |
+| `mps` | 1 | "MPS … doesn't multiplex processes" (exp-07) |
+| `cpu` | `min(cpus, deals)` | brief: "K=N_cpus on CPU-only"; 64-row batching barely helps CPU (MTG-497) |
 
-K is also capped at `legs // slots` (at least 1), so a small batch does not pay
-for processes it cannot fill. Free CUDA memory is read in `agent_loader`
-(`torch.cuda.mem_get_info`), keeping `workers.py` Torch-free.
+Accelerator targets are also capped at `legs // slots` (at least 1); CPU is
+not. VRAM is read without creating a CUDA context in the parent (`nvidia-smi
+--query-gpu=memory.free`, falling back to `torch.cuda.get_device_properties(0)
+.total_memory` only if that fails); `workers.py` stays Torch-free.
 
 ### `experiments/eval_throughput.py`
 
-- `--workers K` for `--runner vector`; default `recommended_workers` for the
-  selected device. Rejected for `scalar` and `managed`.
-- Vector default deals becomes 128 (same as managed); scalar stays 32.
-- `run_local`'s vector branch calls `play_batch` or `eval_workers`. Summary
-  gains `workers`, `play_games_per_hour` (games over the slowest worker's
-  `play_seconds`), `peak_rss_bytes` per worker, `policy_load_seconds`;
-  `games_per_hour` stays end to end, including process start and load. Batch
-  size statistics come from `BatchReport.forward_rows` across workers.
-- The scalar and managed runners are untouched.
+- `--workers K` for `--runner vector`; default `recommended_workers`. Rejected
+  for `scalar` and `managed`. Vector default deals becomes 128; scalar stays 32.
+- The vector branch of `run_local` always goes through `eval_workers` with
+  `spec_for = specs.__getitem__` over `local_pairings` (keeps float32 match
+  keys across precisions and `arena="eval-throughput"`).
+- Summary gains `workers`, `play_games_per_hour` (games over the slowest
+  worker's `play_seconds`; excludes start-up and load skew, stated in the
+  report), `process_peak_rss_bytes` per worker, `policy_load_seconds`.
+  `games_per_hour` stays end to end. `stage_metrics` is computed only for
+  K=1; K>1 reports `worker_forward_seconds` (sum, like managed's
+  `background_forward_seconds`) and never derives `other_arena` from it.
+- Scalar and managed runners untouched.
+
+### Etude adapter (documented, not built)
+
+The future Etude `play_batch(matches, emit)` is a worker-scoped factory called
+once when the Etude worker starts (e.g. `batch_player(spec_for=..., device=...,
+cache=4)` returning a closure that owns its `PolicyCache`), never a
+module-level `partial`. Written into `docs/evaluation.md`; no code until
+Etude's contract exists.
 
 ### Report and docs
 
 - `experiments/reports/eval_throughput.md` opens with **Maximum-throughput
   evaluation recipes**: one row per machine × model (M4 Max, Mini M1, RunPod L4
-  × `w160l8`, `w384l8`) with backend, precision, K, slots, replay threads,
-  games/hr (end to end and play), RSS per process, and the command. A short
-  note under it says how a row is replaced when a faster recipe is measured.
-  - M4 Max rows: measured in this Task with the shipped command.
-  - Mini and L4 `w384l8` rows: the brief's 2026-11-29 numbers, labelled as
+  × `w160l8`, `w384l8`): backend, precision, K, slots, replay threads, games/hr
+  (end to end and play), RSS per process, command. A note says how a row is
+  replaced.
+  - M4 Max: measured in this Task with the shipped command.
+  - Mini and L4 `w384l8`: the brief's 2026-11-29 numbers, labelled as
     independent processes at `cbf310414` before `--workers` existed.
-  - L4 `w160l8`: no K-worker measurement exists. The row carries the MTG-513
-    single-process float32 value (12,099 games/hr) and says K>1 is unmeasured.
-  - Below the table, the K sweep and the Etude 0.5.0 managed comparison from
-    the brief, as a new dated section.
-- `docs/evaluation.md`: the throughput CLI section and option table gain
-  `--workers`; "The `vector` and `scalar` runners use one process" is
-  replaced; a short section describes `play_batch` and `eval_workers`.
+  - L4 `w160l8`: MTG-513 single-process float32 (12,099 games/hr); K>1 unmeasured.
+  - Below the table, the brief's K sweep and Etude 0.5.0 managed comparison.
+- `docs/evaluation.md`: `--workers` in the CLI section and option table;
+  replace "The `vector` and `scalar` runners use one process" and the "32
+  local" default; short section on `play_batch`, `eval_workers` and the Etude
+  adapter shape.
 - `.lf/wave/infrastructure/MEMORY.md`: one entry for the K-worker finding.
 
 ## Choices made for review
 
-- **"Local evaluation" means the library runner plus the throughput CLI, not
-  `manabot.eval.local`.** That CLI is a deadline-bounded CPU check whose
-  evaluation key names `policy-cpu-one-thread-one-pass`; routing it through
-  GPU bf16 workers would change what its stored results mean. Passed over:
-  adding `--workers` there.
-- **Workers persist across batches** (a context manager) rather than a
-  one-shot fan-out, so the checkpoint cache earns its place in our own runner
-  before Etude's contract lands.
-- **Static round-robin shards**, as measured, over a pull queue. A slow worker
-  leaves a tail; the report's end-to-end number includes it.
-- **No `play_batch` attribute is added to `experiments/tla_trophies.py`.**
-  Nothing would call it until Etude's contract exists; the adapter is a
-  `partial` over `play_batch`.
-- **No paid rental.** The CUDA default is tested as a pure function and is
-  unverified on a GPU in this Task.
+- **"Local evaluation" = library runner + throughput CLI, not
+  `manabot.eval.local`** (its key names `policy-cpu-one-thread-one-pass`).
+  Review agreed (Q6a). A general fast local CLI is deferred below.
+- **Precision collisions fixed in `vector.py` grouping** (Q2a) rather than
+  partitioning batches by precision inside `play_batch` (Q2b): one-line key
+  change, keeps mixed batches in one vector.
+- **Dead workers respawn before the next call** (Q5a) rather than failing the
+  pool: a ladder survives one crash; the crashed batch still reports errors.
+- **Locality sharding** over a pull queue; a slow worker leaves a tail that the
+  end-to-end number includes.
+- **No paid rental.** CUDA default tested as a pure function; the
+  `nvidia-smi` path is unverified on a GPU in this Task.
 
 ## Acceptance check
 
@@ -242,29 +261,34 @@ summary; other Graphs on the laptop can depress absolute numbers.
 
 ## Passes
 
-1. **Runner and cache, proven on two checkpoints.** `batch_play.py` with
-   `PolicyCache` and `play_batch`; tests in `tests/eval/test_batch_play.py`
-   on a small CPU float32 checkpoint: (a) results equal `play_pairings` for
-   checkpoint vs heuristic; (b) **checkpoint A vs checkpoint B** completes
-   four legs, passes replay and matches scalar `play_pairing`; (c) two
-   consecutive batches load each policy once; (d) a fifth checkpoint evicts
-   the least recently used. This pass can prove the plan wrong: if two
-   checkpoints in one vector do not replay, the fix belongs in `vector.py`
-   before anything else.
-2. **Workers and CLI.** `workers.py`, `--workers`, summary fields; tests in
-   `tests/eval/test_eval_workers.py`: K=2 float32 results equal K=1 for the
-   same matches through real `ChildProcess` children, a killed child reports
-   its matches, `recommended_workers` table by device; the existing
+1. **Runner, cache and vector seams, proven on two checkpoints.**
+   `batch_play.py` (`PolicyCache` with verified `read`, lazy source,
+   `play_batch`), `vector.py` `read=` and `(checkpoint_key, precision)`
+   grouping. Tests in `tests/eval/test_batch_play.py` on a small CPU float32
+   checkpoint: (a) equals `play_pairings` for checkpoint vs heuristic;
+   (b) checkpoint A vs B completes four legs, passes replay, matches scalar
+   `play_pairing`; (c) two batches load and hash each policy once;
+   (d) a fifth checkpoint evicts the LRU; (e) one checkpoint at float32 and
+   bf16-substitute (distinct forward stubs) in one batch routes rows to the
+   right forward; (f) a ref with a wrong digest is emitted as an error with no
+   load. Can prove the plan wrong: if A vs B does not replay, fix `vector.py` first.
+2. **Workers and CLI.** `workers.py`, `--workers`, summary fields. Tests in
+   `tests/eval/test_eval_workers.py`: K=2 equals K=1 through real
+   `ChildProcess` children; a killed child reports its matches and the next
+   call succeeds after respawn; locality sharding on a 4-checkpoint ladder;
+   `recommended_workers` table incl. CPU uncapped by `legs // slots`;
    `tests/eval/test_eval_throughput.py` argument tests extended.
 3. **Measure and write.** M4 Max arms (`w384l8` and trained `w160l8`, K=1, 2
-   and default; one CPU arm at default K to check the brief's CPU rule against
-   its 6,215 games/hr scalar figure), the report table and section, docs, Wave
-   memory.
+   and default; one CPU arm at default K), report table and section, docs,
+   Wave memory.
 
 Checks before delivery: `uv run python scripts/public_api.py check`,
 `uv run --extra dev pytest tests/test_package_boundaries.py
 tests/eval/test_batch_play.py tests/eval/test_eval_workers.py
 tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py -q`.
+
+Next: pass 1. It teaches whether two checkpoints share one vector cleanly and
+whether the lazy source keeps `play_pairings`' backfill behavior.
 
 ## Done when
 
@@ -277,3 +301,10 @@ tests/eval/test_eval_throughput.py tests/eval/test_vector_eval.py -q`.
   an honest source for its number.
 - Managed Etude 0.5.0 runs, the public API check and the package boundary
   tests pass unchanged.
+
+## Deferred findings
+
+- **General fast local evaluation CLI** (concept review): K-worker evaluation
+  for arbitrary matchups / checkpoint-vs-checkpoint outside the TLA throughput
+  experiment. Needs its own compute envelope name and output contract; a
+  separate Task, leaving `manabot.eval.local` unchanged.
