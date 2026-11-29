@@ -1,7 +1,7 @@
 //! Every card names the Scryfall printing of the set file it lives in, and
 //! every token its first token printing unless it was never printed.
 //! `check_scryfall.py` beside these tests confirms names and sets online; this
-//! offline check keeps the ids well formed and unique and the keys in shape.
+//! offline checks validate ids, definition keys and the reprint table.
 
 use std::collections::BTreeSet;
 
@@ -54,6 +54,35 @@ fn every_card_key_names_its_set_and_is_unique() {
             "duplicate key {}",
             definition.key
         );
+    }
+}
+
+#[test]
+fn reprint_rows_name_sorted_catalog_keys_and_other_sets() {
+    let keys: BTreeSet<_> = catalog().iter().map(|card| card.key).collect();
+    let mut previous = "";
+    for line in include_str!("../../src/reprints.tsv").lines().skip(1) {
+        let (key, sets) = line.split_once('\t').expect("reprint record");
+        assert!(keys.contains(key), "{key}: unknown card definition");
+        assert!(
+            previous < key,
+            "{key}: expected a unique key after {previous}"
+        );
+        previous = key;
+
+        let (authored_set, _) = key.split_once('.').expect("<set>.<card> key");
+        assert!(
+            sets.split_ascii_whitespace().next().is_some(),
+            "{key}: no reprints"
+        );
+        for set in sets.split_ascii_whitespace() {
+            assert!(
+                set.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()),
+                "{key}: invalid set code {set:?}"
+            );
+            assert_ne!(set, authored_set, "{key}: includes its authored set");
+        }
     }
 }
 

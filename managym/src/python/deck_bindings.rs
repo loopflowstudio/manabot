@@ -64,8 +64,12 @@ fn unlimited_names(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     string_sequence(value, "unlimited", "card names")
 }
 
+pub(super) fn set_codes(value: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
+    string_sequence(value, "sets", "set codes")
+}
+
 fn names_from_sets(sets: &Bound<'_, PyAny>, include_basics: bool) -> PyResult<Vec<String>> {
-    let sets = string_sequence(sets, "sets", "set codes")?;
+    let sets = set_codes(sets)?;
     set_card_names(&sets, include_basics).map_err(value_error)
 }
 

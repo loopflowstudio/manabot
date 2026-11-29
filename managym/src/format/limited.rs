@@ -145,12 +145,22 @@ impl Limited {
         Ok(())
     }
 
-    fn require_set(&self, missing: &str) -> Result<&[bool], ContentError> {
-        self.set.as_deref().ok_or_else(|| {
-            ContentError(format!(
-                "Limited() without cards requires {missing}; pass {missing} or construct Limited(cards)"
-            ))
-        })
+    fn rules<'a>(
+        &'a self,
+        pool: Option<&'a [u32]>,
+        pool_parameter: &str,
+    ) -> Result<DeckRules<'a>, ContentError> {
+        let set = self.set.as_deref();
+        if let Some(pool) = pool {
+            self.check_pool(pool)?;
+            Ok(DeckRules::Pool { pool, set })
+        } else if let Some(set) = set {
+            Ok(DeckRules::SetLimited(set))
+        } else {
+            Err(ContentError(format!(
+                "Limited() without cards requires {pool_parameter}; pass {pool_parameter} or construct Limited(cards)"
+            )))
+        }
     }
 
     /// Construction issues of a finished main deck, independent of any cap.
@@ -168,31 +178,14 @@ impl Limited {
         deck: &Deck,
         pool: Option<&CardPool>,
     ) -> Result<Vec<DeckIssue>, ContentError> {
-        match pool {
-            Some(pool) => Ok(DeckRules::Pool {
-                pool: pool.counts(),
-                set: self.set.as_deref(),
-            }
-            .issues(deck)),
-            None => Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
-        }
+        Ok(self.rules(pool.map(CardPool::counts), "pool")?.issues(deck))
     }
 
     /// Whether a deck row passes the Limited rules, with no cap. Fails only
     /// for a malformed row, a missing pool on unscoped `Limited()`, or a pool
     /// holding an unsupported or out-of-set card.
     pub fn legal(&self, deck: &[u32], pool: Option<&[u32]>) -> Result<bool, ContentError> {
-        match pool {
-            Some(pool) => {
-                self.check_pool(pool)?;
-                DeckRules::Pool {
-                    pool,
-                    set: self.set.as_deref(),
-                }
-                .legal(deck)
-            }
-            None => DeckRules::SetLimited(self.require_set("pools")?).legal(deck),
-        }
+        self.rules(pool, "pools")?.legal(deck)
     }
 
     /// Copies that may still be added and whether stopping is legal. With a
@@ -214,17 +207,7 @@ impl Limited {
         max_cards: usize,
         pool: Option<&[u32]>,
     ) -> Result<Available, ContentError> {
-        match pool {
-            Some(pool) => {
-                self.check_pool(pool)?;
-                DeckRules::Pool {
-                    pool,
-                    set: self.set.as_deref(),
-                }
-                .available(deck, max_cards)
-            }
-            None => DeckRules::SetLimited(self.require_set("pools")?).available(deck, max_cards),
-        }
+        self.rules(pool, "pools")?.available(deck, max_cards)
     }
 
     pub fn build(&self, pool: CardPool, max_cards: usize) -> Result<LimitedBuild, ContentError> {
@@ -445,6 +428,9 @@ mod tests {
         assert!(set
             .available(&row(&[]), None, Some(bad_pool.counts()))
             .is_err());
+        assert!(set
+            .issues(&BTreeMap::from([("Forest".into(), 40)]), Some(&bad_pool))
+            .is_err());
         // With a pool, pool counts limit non-basics; without a pool, set cards are uncapped.
         let with_pool = set
             .available(&row(&[]), None, Some(legal_pool.counts()))
@@ -456,7 +442,7 @@ mod tests {
         let issues = set
             .issues(
                 &BTreeMap::from([("Forest".into(), 39), ("Giant Growth".into(), 1)]),
-                Some(&bad_pool),
+                Some(&legal_pool),
             )
             .unwrap();
         assert_eq!(issues.len(), 1);

@@ -289,8 +289,8 @@ impl DeckRules<'_> {
         let [main, sideboard] = sizes;
         if main < self.min_cards() {
             let format = match self {
-                Self::Pool { .. } => "Limited",
-                _ => "format",
+                Self::Pool { .. } | Self::SetLimited(_) => "Limited",
+                Self::Constructed(_) => "format",
             };
             issues.push(DeckIssue {
                 section: Some(DeckSection::Main),

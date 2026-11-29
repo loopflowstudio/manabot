@@ -168,7 +168,13 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
 def test_limited_offers_clip_pool_remainder_to_slots_left() -> None:
     limited = Limited()
     pool = _rows({"Llanowar Elves": 6})
-    copies, can_stop = limited.available(_rows({"Forest": 39}), 40, pools=pool)
+    decks = _rows({"Forest": 39})
+    copies, can_stop = limited.available(decks, 40, pools=pool)
+    slots_left = 40 - decks.sum(axis=1, keepdims=True)
+    expected = np.where(
+        limited.basics, slots_left, np.minimum(pool - decks, slots_left)
+    )
+    np.testing.assert_array_equal(copies, expected)
     assert copies[0, _card_ids()["Llanowar Elves"]] == 1
     assert copies[0, _card_ids()["Forest"]] == 1
     assert not can_stop[0]
@@ -219,11 +225,21 @@ def test_unscoped_limited_requires_pool_and_set_scoped_validates_pools() -> None
         scoped.legal(_rows({"Forest": 40}), pools=_rows({"Giant Growth": 1}))
     with pytest.raises(ValueError, match="Giant Growth: not legal in this format"):
         scoped.available(_rows({}), pools=_rows({"Giant Growth": 1}))
-    copies, _ = scoped.available(_rows({}), pools=_rows({"Llanowar Elves": 2}))
+    with pytest.raises(ValueError, match="Giant Growth: not legal in this format"):
+        scoped.issues({"Forest": 40}, pool=bad_pool)
+    good_rows = _rows(good_pool.cards)
+    copies, _ = scoped.available(_rows({}), pools=good_rows)
     assert copies[0, _card_ids()["Llanowar Elves"]] == 2
-    assert scoped.issues({"Forest": 40, "Giant Growth": 1}, pool=bad_pool)[0].code == (
-        "format_card"
-    )
+    named = {"Forest": 38, "Llanowar Elves": 2}
+    assert scoped.legal(_rows(named), pools=good_rows)[0]
+    assert scoped.issues(named, pool=good_pool) == []
+    issues = scoped.issues({"Forest": 39, "Giant Growth": 1}, pool=good_pool)
+    assert [(i.code, i.card_name, i.section) for i in issues] == [
+        ("format_card", "Giant Growth", "main")
+    ]
+    with_pool = scoped.issues({"Forest": 39}, pool=good_pool)
+    assert with_pool == scoped.issues({"Forest": 39})
+    assert with_pool[0].message == "Limited requires at least 40 main-deck cards"
 
 
 @pytest.mark.parametrize(

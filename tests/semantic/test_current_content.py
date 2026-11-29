@@ -101,7 +101,7 @@ def test_defined_cards_are_eligible_in_the_world_pool(name: str) -> None:
 
 
 def test_set_filter_includes_reprints_with_the_same_catalog_identity() -> None:
-    tla = {row["registry_name"]: row for row in managym.set_cards(["tla"])}
+    tla = {row["registry_name"]: row for row in managym.set_cards(("tla",))}
     pool = {
         row["registry_name"]: row
         for row in managym.content_pool("world")["definitions"]
@@ -118,6 +118,8 @@ def test_set_filter_includes_reprints_with_the_same_catalog_identity() -> None:
     assert "Bloodchief Ascension" in names
     assert "Forest" in names
     assert managym.set_cards(["zzz"]) == []
+    with pytest.raises(TypeError, match="sets must be a sequence of set codes"):
+        managym.set_cards("tla")
 
 
 def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_academy_views() -> (

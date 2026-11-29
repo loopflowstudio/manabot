@@ -11,10 +11,13 @@ import numpy as np
 from . import CardPool, Deck, DeckIssue
 
 class Limited:
-    """Limited rules: at least 40 cards, basics free, no copy limit.
+    """Limited rules: at least 40 main-deck cards, basics free, no copy limit.
 
-    Pass ``cards`` for set-level Limited (no pool required). Omit ``cards`` for
-    pool-based Limited, passing ``pools`` / ``pool`` on each check."""
+    Pass ``cards`` for set-level Limited (no pool required). Unscoped
+    ``Limited()`` requires ``pools=`` for ``available`` and ``legal``, and
+    ``pool=`` for ``issues``. Its ``cards`` and ``unlimited`` contain all
+    world-eligible cards. For GPU masks over a pool, use ``basics`` as the
+    exemption from pool counts."""
     def __init__(self, cards: Sequence[str] | None = None) -> None: ...
     @staticmethod
     def of_sets(sets: Sequence[str]) -> Limited:

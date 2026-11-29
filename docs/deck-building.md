@@ -130,12 +130,11 @@ counts in the same range and reports an illegal deck as `False`. A pool row, and
 the world does not support; both forms raise `ValueError`, as the name form
 does.
 
-`limited.basics` and `min_cards` are plain data, so a builder on a GPU can
-compute `where(basics, slots_left, minimum(pools - decks, slots_left))` without
-a round trip; the native forms are the authority it is tested against. The
-name form is the same native function: `build.available` and
-`build.can_stop` read one row of `limited.available`. managym returns NumPy
-arrays and never imports torch.
+For admitted pools and reachable decks, a GPU builder can reproduce native offers with
+`where(limited.basics, slots_left, minimum(pools - decks, slots_left))`.
+`limited.basics` identifies the cards exempt from pool counts.
+`build.available` and `build.can_stop` read one row of `limited.available`.
+managym returns NumPy arrays and never imports torch.
 
 Native world admission still applies when starting a game with the resulting
 deck. Construction legality does not establish checkpoint compatibility or
@@ -202,19 +201,22 @@ the copy limit.
 `Limited(cards)` requires at least 40 main-deck cards, includes all supported
 basics, and has no copy limit or sideboard cap. Omitting `pools` / `pool` uses
 the set's legal card list directly; passing `pools=` / `pool=` also checks
-against that pool and rejects pool cards outside the set. `Limited()` without
-`cards` requires `pools=` / `pool=` on each call. Both constructors accept
-an empty list, duplicate entries, or lists larger than 1,000 cards. Each
-name must resolve to an eligible world definition. An invalid name raises
-`ValueError` identifying the card. Pass card names in a sequence, even for
-a single card.
+against that pool. `available`, `legal`, `issues`, and `build` raise
+`ValueError` if a supplied pool contains a card outside the format's list.
+For unscoped `Limited()`, `available` and `legal` require `pools=`, and
+`issues` requires `pool=`. Its `cards` and `unlimited` masks both contain
+all world-eligible cards. Both constructors accept an empty list, duplicate
+entries, or lists larger than 1,000 cards. Each name must resolve to an
+eligible world definition. An invalid name raises `ValueError` identifying
+the card. Pass card names in a sequence, even for a single card.
 
 Use `of_sets` to build from supported cards printed in one or more sets.
 Both formats include reprints such as *Lightning Strike* in TLA.
 `Constructed.of_sets` takes the same construction options as `Constructed`,
 and excludes all basic lands when `include_basics=False`.
-The factories raise `ValueError` for an empty list or an unrecognized set
-code. List bonus sheets separately when they have their own set code.
+Pass lowercase set codes. The factories raise `ValueError` for an empty list
+or an unrecognized set code. List bonus sheets separately when they have
+their own set code.
 
 ```python
 tla_limited = Limited.of_sets(["tla", "tle"])
@@ -248,9 +250,10 @@ including the original key and Scryfall ID for each definition.
 It must be in `fmt.min_cards..=1000`, including for an empty batch.
 
 For a reachable deck, `available` clips each offer to the remaining slots.
-A GPU builder can reproduce these offers using the same elementwise
-operations. The singleton dimension in `slots_left` broadcasts one cap
-across every card in a row.
+The example below uses the format's `unlimited` mask for Constructed and
+pool-free Limited. When building from a pool, use `fmt.basics` for the
+exemption mask and the pool remainder for other cards. The singleton
+dimension in `slots_left` broadcasts the remaining slots across each row.
 
 ```python
 max_cards = 60

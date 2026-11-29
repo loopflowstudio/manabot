@@ -168,7 +168,7 @@ class WorldIdentity(TypedDict):
 def world_identity() -> WorldIdentity:
     """The digest of the installed world's cards."""
 
-def set_cards(sets: list[str]) -> list[PoolDefinition]:
+def set_cards(sets: Sequence[str]) -> list[PoolDefinition]:
     """World pool rows for cards printed in ``sets``, including reprints."""
 
 def unsupported_cards(names: list[str]) -> list[str]:
