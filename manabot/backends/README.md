@@ -38,9 +38,11 @@ evaluation and baseline verification also run on MLX in explicit CPU float32.
 Tracked training defaults to PyTorch. MLX half's measured speed advantage
 still needs learning-quality validation.
 See the [MPS retest](../../experiments/reports/mps_retest.md) for results and limits.
-Both follow [one precision rule](../../docs/training.md#reduced-precision):
-bfloat16 forwards for models of width 256 or more on MPS and MLX, as on CUDA,
-with float32 log-probabilities, master weights and optimizer state.
+Tracked recipes declare precision. Unconfigured MLX policies use bfloat16
+from width 160. The automatic evaluation probe also uses that floor on MLX
+and defaults to float32 on MPS.
+[Training precision](../../docs/training.md#reduced-precision),
+[evaluation precision](../../docs/evaluation.md#etude-agents)
 
 ## Layout
 

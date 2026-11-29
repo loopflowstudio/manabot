@@ -35,8 +35,9 @@ from experiments.eval_throughput import (
     DEALS,
     checkpoint_ref,
     count_vector_games,
+    local_pairings,
     random_checkpoint,
-    trophy_deals,
+    trophy_matches,
 )
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.policy import ActorCritic
@@ -128,7 +129,8 @@ def capture(
     slots: int,
 ) -> None:
     ref = checkpoint_ref(checkpoint, ARENA)
-    heuristic, specs, matches = trophy_deals(ref, deals, "float32")
+    matches = trophy_matches(ref, deals)
+    specs = local_pairings(matches, "float32")
     out.mkdir(parents=True, exist_ok=False)
     os.environ["MANABOT_EVAL_DEVICE"] = device
     os.environ["OMP_NUM_THREADS"] = "1"
@@ -176,7 +178,7 @@ def capture(
             count += 1
             return outputs
 
-        agents = (local_forward(record), build(heuristic, {}))
+        agents = (local_forward(record), build(matches[0].players[1], {}))
         source = LocalMatches([(match, agents) for match in matches])
 
         results = play_pairings(

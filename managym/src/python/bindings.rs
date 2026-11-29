@@ -22,7 +22,10 @@ use pyo3::{
     types::{PyDict, PyInt, PyList, PyModule, PySet},
 };
 #[cfg(feature = "python")]
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::value::{Error as ValueError, StrDeserializer},
+    Deserialize, Serialize,
+};
 #[cfg(feature = "python")]
 use serde_json::{json, Value};
 
@@ -43,6 +46,7 @@ use crate::{
         shared_effects,
         vector_env::ObservationRead,
     },
+    cards::content_pack::default_content_pack,
     decision::Command as SemanticCommand,
     experience::{
         Command as ExperienceCommand, CommandId, MatchId, OfferId as ExperienceOfferId, PromptId,
@@ -50,7 +54,10 @@ use crate::{
     },
     flow::{
         search::DeterminizeError,
-        state_edit::{GameStateEdit, PermanentDestination},
+        state_edit::{
+            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            SourceZone,
+        },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
     known_decklist::{HypothesisError, KnownDecklist},
@@ -58,6 +65,7 @@ use crate::{
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
+        game_object::ObjectKind,
         mana::ManaCost,
         permanent::CounterKind,
         player::{DecklistDisclosure, PlayerConfig},
@@ -65,7 +73,7 @@ use crate::{
     },
 };
 
-/// One counterfactual change, addressed by an observed permanent id or native seat.
+/// One counterfactual change, addressed by observation ids, native seats or catalog names.
 #[cfg(feature = "python")]
 #[pyclass(name = "GameStateEdit", frozen, eq, hash)]
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -76,15 +84,24 @@ impl PyGameStateEdit {
     pub(super) fn batch(edits: Vec<Self>) -> Arc<[GameStateEdit]> {
         edits.into_iter().map(|edit| edit.0).collect()
     }
+
+    fn seat(seat: isize, field: &str) -> PyResult<usize> {
+        if !(0..=1).contains(&seat) {
+            return Err(map_agent_err(AgentError(format!(
+                "game state edits: {field} must be 0 or 1"
+            ))));
+        }
+        Ok(seat as usize)
+    }
 }
 
 #[cfg(feature = "python")]
 #[pymethods]
 impl PyGameStateEdit {
     /// The constructor call that rebuilds this edit.
-    fn __repr__(&self) -> String {
-        let py_bool = |value: bool| if value { "True" } else { "False" };
-        match self.0 {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let literal = |value: &dyn ToPyObject| value.to_object(py).into_bound(py).repr();
+        Ok(match &self.0 {
             GameStateEdit::MovePermanent { permanent, to } => {
                 // The journal spelling of the destination is the keyword value.
                 let to = serde_json::to_value(to).expect("destination serializes");
@@ -94,7 +111,10 @@ impl PyGameStateEdit {
                 )
             }
             GameStateEdit::SetTapped { permanent, tapped } => {
-                format!("GameStateEdit.set_tapped({permanent}, {})", py_bool(tapped))
+                format!(
+                    "GameStateEdit.set_tapped({permanent}, {})",
+                    literal(tapped)?
+                )
             }
             GameStateEdit::SetDamage { permanent, damage } => {
                 format!("GameStateEdit.set_damage({permanent}, {damage})")
@@ -110,16 +130,86 @@ impl PyGameStateEdit {
             GameStateEdit::SetLife { player, life } => {
                 format!("GameStateEdit.set_life({player}, {life})")
             }
-        }
+            GameStateEdit::CreateToken {
+                key,
+                controller,
+                ready,
+                tapped,
+            } => format!(
+                "GameStateEdit.create_token({}, {controller}, ready={}, tapped={})",
+                literal(key)?,
+                literal(ready)?,
+                literal(tapped)?
+            ),
+            GameStateEdit::MoveToBattlefield {
+                player,
+                name,
+                zone,
+                controller,
+                ready,
+                tapped,
+                attached_to,
+            } => format!(
+                "GameStateEdit.move_to_battlefield({player}, {}, zone={}, controller={}, ready={}, tapped={}, attached_to={})",
+                literal(name)?,
+                literal(&zone.map(SourceZone::as_str))?,
+                literal(controller)?,
+                literal(ready)?,
+                literal(tapped)?,
+                literal(attached_to)?
+            ),
+        })
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (key, controller, *, ready=true, tapped=false))]
+    fn create_token(key: String, controller: isize, ready: bool, tapped: bool) -> PyResult<Self> {
+        let controller = Self::seat(controller, "controller")?;
+        validate_edit_token(&key).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::CreateToken {
+            key,
+            controller,
+            ready,
+            tapped,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (player, name, zone=None, *, controller=None, ready=true, tapped=false, attached_to=None))]
+    fn move_to_battlefield(
+        player: isize,
+        name: String,
+        zone: Option<&str>,
+        controller: Option<isize>,
+        ready: bool,
+        tapped: bool,
+        attached_to: Option<i32>,
+    ) -> PyResult<Self> {
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
+        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::MoveToBattlefield {
+            player: Self::seat(player, "player")?,
+            name,
+            zone,
+            controller: controller
+                .map(|seat| Self::seat(seat, "controller"))
+                .transpose()?,
+            ready,
+            tapped,
+            attached_to,
+        }))
     }
 
     #[staticmethod]
     #[pyo3(signature = (permanent, to="graveyard"))]
     fn move_permanent(permanent: i32, to: &str) -> PyResult<Self> {
-        let to = PermanentDestination::deserialize(serde::de::value::StrDeserializer::<
-            serde::de::value::Error,
-        >::new(to))
-        .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        let to = PermanentDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
         Ok(Self(GameStateEdit::MovePermanent { permanent, to }))
     }
 
@@ -162,13 +252,8 @@ impl PyGameStateEdit {
 
     #[staticmethod]
     fn set_life(player: isize, life: i32) -> PyResult<Self> {
-        if !(0..=1).contains(&player) {
-            return Err(map_agent_err(AgentError(
-                "game state edits: player must be 0 or 1".into(),
-            )));
-        }
         Ok(Self(GameStateEdit::SetLife {
-            player: player as usize,
+            player: Self::seat(player, "player")?,
             life,
         }))
     }
@@ -5810,6 +5895,46 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
+/// Printed characteristics for the catalog keys accepted by GameStateEdit.create_token.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
+    let definitions = PyList::empty_bound(py);
+    for token in default_content_pack()
+        .definitions()
+        .filter(|row| row.kind == ObjectKind::Token)
+    {
+        let item = PyDict::new_bound(py);
+        item.set_item("key", token.key)?;
+        item.set_item("name", &token.name)?;
+        item.set_item("power", token.power)?;
+        item.set_item("toughness", token.toughness)?;
+        item.set_item(
+            "colors",
+            token
+                .colors()
+                .into_iter()
+                .map(|color| color.symbol())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "types",
+            token
+                .types
+                .types
+                .iter()
+                .map(|kind| format!("{kind:?}"))
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item("supertypes", &token.supertypes)?;
+        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item("keywords", token.keywords.names())?;
+        item.set_item("text_box", &token.text_box)?;
+        definitions.append(item)?;
+    }
+    Ok(definitions)
+}
+
 /// The installed world's card digest.
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -6020,6 +6145,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::deck_bindings::register(py, m)?;
     m.add_function(wrap_pyfunction!(authored_deck_keys, m)?)?;
     m.add_function(wrap_pyfunction!(content_pool, m)?)?;
+    m.add_function(wrap_pyfunction!(token_definitions, m)?)?;
     m.add_function(wrap_pyfunction!(world_identity, m)?)?;
     m.add_function(wrap_pyfunction!(set_cards, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_tokens, m)?)?;

@@ -192,11 +192,63 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   (38 steps), then run each edit on `env.clone_env()` and step 30 random
   actions after it; the original `state_digest()` must not move. Gray Ogre /
   Hill Giant mirrors (seed 11, always attack) reach `DeclareBlocker` by turn 7.
+  At `DeclareAttacker`, batch `create_token("token.spirit", seat)` with a
+  tapped creature via `move_to_battlefield(seat, name, "hand", tapped=True)`
+  and an unready creature via
+  `move_to_battlefield(opponent, name, "library", controller=seat, ready=False)`.
+  Decline each attack to see the Spirit offered in the remaining prompts.
+  The tapped and unready creatures should stay out of those prompts.
+  If an Aura is in hand, move it with `attached_to` set to a surviving
+  host's `Permanent.id`. Try `zone="graveyard"` and `zone="exile"` at Priority.
+  Confirm a batch that requests more copies than the zone holds leaves the
+  replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
+  in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
+  after the same action. With the only copy in the opponent's hidden hand,
+  omitting the zone moves it to the board before determinizing, preserving
+  hand size by taking a random remaining pre-batch library card. Cold replay
+  should reproduce the same digest, with a quiet library-to-hand movement in
+  capture. In a batch, take the last library card with a second edit and
+  confirm the hand refill yields to that edit.
+  To reach a hand-only copy in a real game, give each deck one off-color
+  singleton (Lotus Cobra in a Forest-free hero deck and in a mono-Mountain
+  villain deck): a land/cast/pass policy reached both Cobras in hand at a
+  turn-15 hero Priority at seed 12. `move_to_battlefield(0, "Lotus Cobra")`
+  then keeps hand size, drops the library by one and journals `"zone":null`;
+  `determinize(0, s, game_state_edits=[move_to_battlefield(1, "Lotus Cobra")])`
+  does the same for the villain's hidden hand, while `zone="library"` is
+  refused against the original snapshot. To empty a library, compute what is
+  left from the decklist minus `agent_cards` and non-token `agent_permanents`
+  (battlefield cards are not in `agent_cards`) and move each with
+  `zone="library"`; instants cannot move, so the refill lands on one.
+  Marked exile from a real card: 12 Plains / 12 Mountain / 12 Charming Prince /
+  12 Gray Ogre against Mountains, random mode and target choices, reached a
+  Prince-exiled Ogre at a hero Priority at seed 24. `move_permanent` another
+  Ogre to exile, then `move_to_battlefield(0, "Gray Ogre", "exile")` takes
+  that plain copy and the Prince's copy still returns at end step.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel
   shows **Branch · game state edited**. Only the branch kind reaches the
   browser, never edit ids or destinations.
+  For battlefield-adding edits, a hero deck with Pacifism, Lotus Cobra, Leaves
+  from the Vine (Saga), Lightning Bolt and Liliana, Dreadhorde General against
+  Mountain/Gray Ogre/Hill Giant reached a turn-9 hero `DeclareAttacker` with
+  Pacifism in hand at seed 6 (play land, cast, pass; decline other attacks).
+  Read new permanents by ids absent before the edit: `controller_id`,
+  `is_token`, `is_summoning_sick`, `attached_to`, `counters` (`loyalty`,
+  `lore`). A battlefield card's `Card.id` is its `Permanent.object_id`;
+  `Permanent.card` is a `Card` object. Mana abilities are never standalone
+  Priority offers, so an added Treasure shows up as newly castable spells.
+  A random-batch sweep (1–4 edits at 8% of supported decisions, cold
+  `from_replay_json` after each accepted batch) ran 200 games in about 15 min
+  on the debug wheel, mostly in those replays; 10 games take about 10 s.
+  Run these scripts from `.runs/<dir>` as `PYTHONPATH=site:. ../../.venv/bin/python -P x.py`:
+  `-I` ignores `PYTHONPATH` and silently loads the checkout's editable `managym`
+  (print `managym.__file__`). `managym.token_definitions()` lists token keys
+  with their names and printed characteristics. A 30-game sweep took about 22 s.
+  For the Academy view, `npm --prefix academy/ui ci` and the static build
+  take about a minute; a Playwright script must sit inside `academy/ui` to
+  resolve `@playwright/test`.
 - Hidden-zone sampling (`determinize`, `materialize_possible_world`, the
   prepared materializer, `RestoreOptions.determinize`): play a seeded game
   where seat 1 (`30 Mountain / 15 Sozin's Comet / 15 Gray Ogre`) takes any
