@@ -178,6 +178,14 @@ Deferred to CI: `Engine Budget` (digest should not move; adopt with
    out of the world-weight loop, the final engine-only run passed all 40
    cases matching the same filter.
 
+4. After syncing with `main`, all 76 focused Rust tests passed again. The
+   rebuilt CPython 3.13 extension passed 125 belief and search tests with
+   four MLX skips, including the frozen conditional-search fixture check.
+   The 242 recorded sampling outputs for positions without hidden slots
+   matched the base wheel byte for byte. A base-era replay also restored
+   to its original digest in QA. Sampling outcomes can differ for seeds
+   that deal hidden slots. Stored replays themselves keep their format.
+
 ## Deferred findings
 
 None.
