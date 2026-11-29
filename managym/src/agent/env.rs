@@ -4,6 +4,7 @@ use crate::state::player::{ManaFloats, ManaPayment};
 use crate::{
     agent::{
         action::AgentError,
+        decision_surface::{DecisionSubmission, DecisionSurface},
         heuristic::Heuristic,
         observation::{EventData, Observation},
         observation_encoder::{
@@ -11,7 +12,6 @@ use crate::{
             ObservationEncoderConfig,
         },
         player_policy::PlayerPolicy,
-        structured_offer::{OfferSubmission, StructuredOfferSet},
     },
     cards::{
         content_pack::{default_content_pack, ContentPackManifest},
@@ -21,7 +21,7 @@ use crate::{
         Command as SemanticCommand, DecisionFrame, Observation as SemanticObservation,
         SemanticTransition,
     },
-    flow::{card_capture::CaptureMode, game::Game, search::mix_seed},
+    flow::{card_capture::CaptureMode, game::Game, search::mix_seed, state_edit::GameStateEdit},
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
     search_state::{witness, SearchStateWitness},
@@ -131,6 +131,8 @@ pub struct FlatMcResult {
 
 mod provenance;
 mod snapshot;
+#[cfg(test)]
+mod state_edit_tests;
 use provenance::{GameProvenance, Intervention, RecordedAction};
 pub use snapshot::{BranchMode, GameSnapshot, RestoreOptions, SnapshotMetadata};
 
@@ -139,9 +141,12 @@ pub struct Env {
     game: Option<Game>,
     pub(crate) heuristics: [Option<Box<Heuristic>>; 2],
     player_policies: [PlayerPolicy; 2],
+    // The chooser at the failing operation, even if a step already advanced state.
+    pub(super) gameplay_seat: Option<usize>,
     // Observation::for_player deliberately omits events. Built-in index stepping
     // must reuse the live projection's events, especially combat declarations.
     heuristic_events: Vec<EventData>,
+    decision_events: bool,
     provenance: Option<GameProvenance>,
     reset_setup: Option<Arc<GameSetup>>,
     collect_statistics: bool,
@@ -149,6 +154,7 @@ pub struct Env {
     drained_generation: Option<u64>,
     pub(crate) record_terminal: bool,
     capture: Option<CaptureMode>,
+    capture_choices: bool,
     retained_exposure: Vec<String>,
     skip_trivial: bool,
     decision_memory_enabled: bool,
@@ -244,7 +250,9 @@ impl Env {
             game: None,
             heuristics: [None, None],
             heuristic_events: Vec::new(),
+            decision_events: false,
             player_policies: [PlayerPolicy::Agent; 2],
+            gameplay_seat: None,
             provenance: None,
             reset_setup: None,
             collect_statistics: false,
@@ -252,6 +260,7 @@ impl Env {
             drained_generation: None,
             record_terminal: false,
             capture: None,
+            capture_choices: false,
             retained_exposure: Vec::new(),
             skip_trivial,
             decision_memory_enabled: false,
@@ -285,6 +294,7 @@ impl Env {
             game: Some(game),
             heuristics: self.heuristics.clone(),
             heuristic_events: self.heuristic_events.clone(),
+            decision_events: self.decision_events,
             player_policies: self.player_policies,
             reset_seed: self.reset_seed,
             reset_setup: self.reset_setup.clone(),
@@ -304,7 +314,16 @@ impl Env {
         &mut self,
         player_configs: impl Into<GameSetup>,
     ) -> Result<(Observation, InfoDict), AgentError> {
-        let mut player_configs = player_configs.into();
+        self.prepare_root(player_configs.into(), self.player_policies)?;
+        self.open_game()
+    }
+
+    /// Admit the setup and retire the previous game before attempting gameplay.
+    pub(super) fn prepare_root(
+        &mut self,
+        mut player_configs: GameSetup,
+        player_policies: [PlayerPolicy; 2],
+    ) -> Result<(), AgentError> {
         if player_configs.len() != 2 {
             return Err(AgentError(format!(
                 "expected exactly 2 player configs, got {}",
@@ -326,30 +345,45 @@ impl Env {
                 let valid = content
                     .definition_id(name)
                     .and_then(|id| content.definition(id))
-                    .is_some_and(|definition| !definition.is_token);
+                    .is_some_and(|definition| {
+                        definition.kind == crate::state::game_object::ObjectKind::Card
+                    });
                 if *count == 0 || !valid {
                     return Err(AgentError(format!("invalid sideboard card: {name}")));
                 }
             }
         }
-        let _scope = self.profiler.track("env_reset");
         let evidence = self.current_recording()?;
         self.retained_exposure.extend(evidence.exposure);
         self.retained_statistics.extend(evidence.statistics);
+        self.capture_generation = GAME_GENERATION.fetch_add(1, Ordering::Relaxed);
+        self.reset_seed = self.seed;
+        self.reset_setup = Some(Arc::new(player_configs));
+        self.player_policies = player_policies;
+        self.game = None;
+        self.provenance = None;
+        self.heuristics = [None, None];
+        self.gameplay_seat = None;
+        Ok(())
+    }
+
+    /// Construct the admitted game and play through to its first external choice.
+    pub(super) fn open_game(&mut self) -> Result<(Observation, InfoDict), AgentError> {
+        let _scope = self.profiler.track("env_reset");
+        let setup = self.reset_setup.as_ref().expect("admitted reset setup");
         let mut game = Game::construct(
-            &player_configs,
+            setup,
             self.seed,
             self.skip_trivial,
             self.capture,
             self.collect_statistics,
-        );
+        )?;
         game.decision_memory_enabled =
             self.decision_memory_enabled || self.decision_memory_include_own;
         game.decision_memory_include_own = self.decision_memory_include_own;
-        let setup = Arc::new(player_configs);
-        self.reset_setup = Some(setup.clone());
+        game.committed_choices = self.capture_choices.then(Arc::default);
         self.provenance = Some(GameProvenance {
-            setup,
+            setup: setup.clone(),
             skip_trivial: self.skip_trivial,
             player_policies: self.player_policies,
             decision_memory: game.decision_memory_enabled,
@@ -359,10 +393,7 @@ impl Env {
         });
         let events = game.take_observation_events();
         let observation = Observation::new(&game, &events);
-        self.capture_generation = GAME_GENERATION.fetch_add(1, Ordering::Relaxed);
-        self.reset_seed = self.seed;
         self.game = Some(game);
-        self.heuristics = [None, None];
         drop(_scope);
         self.remember_heuristic_events(&observation);
         let (observation, _, _, _, info) =
@@ -392,11 +423,16 @@ impl Env {
         })
     }
 
-    pub(crate) fn replacement_root(&self, seed: u64) -> Self {
+    pub(crate) fn enable_decision_events(&mut self) {
+        self.decision_events = true;
+    }
+
+    pub(crate) fn replacement_root(&self, seed: u64, policies: [PlayerPolicy; 2]) -> Self {
         let mut next = Self::new(seed, self.skip_trivial, self.profiler.is_enabled(), false)
-            .with_player_policies(self.player_policies)
+            .with_player_policies(policies)
             .with_decision_memory(self.decision_memory_enabled)
             .with_decision_memory_include_own(self.decision_memory_include_own);
+        next.decision_events = self.decision_events;
         next.collect_statistics = self.collect_statistics;
         next.capture = self.capture;
         next
@@ -404,6 +440,7 @@ impl Env {
 
     /// Publish a prepared slot, moving undrained evidence only after admission.
     pub(crate) fn replace_slot(&mut self, mut next: Self, evidence: GameRecording) {
+        next.decision_events = self.decision_events;
         next.collect_statistics = self.collect_statistics;
         next.capture = self.capture;
         next.record_terminal = self.record_terminal;
@@ -464,6 +501,27 @@ impl Env {
         Ok(())
     }
 
+    /// Capture published choices from the opening onward, including native seats.
+    pub fn enable_choice_capture(&mut self) -> Result<(), AgentError> {
+        if self.game.is_some() {
+            return Err(AgentError(
+                "choice capture must be enabled before reset".into(),
+            ));
+        }
+        self.capture_choices = true;
+        Ok(())
+    }
+
+    /// Published choices in execution order as (acting seat, action index).
+    /// Each reset starts a fresh log. Forks leave the log with its source game.
+    pub fn committed_choices(&self) -> Result<&[(usize, usize)], AgentError> {
+        self.game
+            .as_ref()
+            .and_then(|game| game.committed_choices.as_ref())
+            .map(|choices| choices.as_slice())
+            .ok_or_else(|| AgentError("choice capture unavailable".into()))
+    }
+
     pub fn exposure_json(&self) -> Result<String, AgentError> {
         let game = self
             .game
@@ -518,21 +576,23 @@ impl Env {
 
     /// The current game's resolved disclosure; open before the first reset.
     pub fn decklists(&self) -> DecklistDisclosure {
-        self.game
-            .as_ref()
-            .map_or(Default::default(), |game| game.state.disclosure)
+        self.reset_setup
+            .as_deref()
+            .map_or_else(DecklistDisclosure::default, |setup| {
+                setup.decklists.resolve(self.reset_seed)
+            })
     }
 
     pub fn mana_payment(&self) -> [ManaPayment; 2] {
-        self.game
-            .as_ref()
-            .map_or([ManaPayment::Manual; 2], |game| game.mana_payment)
+        self.reset_setup
+            .as_deref()
+            .map_or([ManaPayment::Manual; 2], |setup| setup.mana_payment)
     }
 
     pub fn mana_floats(&self) -> [ManaFloats; 2] {
-        self.game
-            .as_ref()
-            .map_or([ManaFloats::Off; 2], |game| game.mana_floats)
+        self.reset_setup
+            .as_deref()
+            .map_or([ManaFloats::Off; 2], |setup| setup.mana_floats)
     }
 
     /// Setups this game was reset with; empty before the first reset.
@@ -595,14 +655,20 @@ impl Env {
         self
     }
 
+    #[cfg(any(feature = "python", test))]
+    pub(super) fn player_policies(&self) -> [PlayerPolicy; 2] {
+        self.player_policies
+    }
+
     /// A negative action requests one built-in decision. Mixed games then settle
     /// built-ins until an external chooser or terminal; two built-ins step once.
     pub fn step(
         &mut self,
         action: i64,
     ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
+        self.gameplay_seat = self.current_agent_index();
         let chooser = self
-            .current_agent_index()
+            .gameplay_seat
             .ok_or_else(|| AgentError("no active chooser".into()))?;
         let external_action = action;
         let policy = self.player_policies[chooser];
@@ -635,7 +701,15 @@ impl Env {
         chooser: usize,
         action: i64,
     ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
-        let (obs, mut reward, terminated, truncated, info) = self.step_once(action)?;
+        let result = self.step_once(action)?;
+        self.finish_and_settle(chooser, result)
+    }
+
+    fn finish_and_settle(
+        &mut self,
+        chooser: usize,
+        (obs, mut reward, terminated, truncated, info): (Observation, f64, bool, bool, InfoDict),
+    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
         // A mixed game's rewards belong to its external seat.
         if self.external_seat().is_some_and(|seat| seat != chooser) {
             reward = -reward;
@@ -673,6 +747,7 @@ impl Env {
             if terminated || truncated || chooser == external {
                 return Ok((obs, reward, terminated, truncated, info));
             }
+            self.gameplay_seat = Some(chooser);
             let action = self.player_policies[chooser].select_for_step(self, &obs)?;
             (obs, reward, terminated, truncated, info) = self.step_once(action)?;
             reward = -reward;
@@ -702,6 +777,7 @@ impl Env {
         let agent = action_space
             .player
             .ok_or_else(|| AgentError("no agent player in current action space".to_string()))?;
+        self.gameplay_seat = Some(agent.0);
         let action_count = action_space.actions.len();
         let out_of_bounds = || {
             AgentError(format!(
@@ -716,7 +792,7 @@ impl Env {
         let done = game.step(action)?;
         let mut result = finish_game_step(game, agent, done);
         // The profiler scope borrows self, so this cannot call remember_heuristic_events.
-        if self.player_policies.contains(&PlayerPolicy::Heuristic) {
+        if self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic) {
             self.heuristic_events.clone_from(&result.0.recent_events);
         }
         if done {
@@ -726,9 +802,19 @@ impl Env {
     }
 
     fn remember_heuristic_events(&mut self, observation: &Observation) {
-        if self.player_policies.contains(&PlayerPolicy::Heuristic) {
+        if self.decision_events || self.player_policies.iter().any(PlayerPolicy::is_heuristic) {
             self.heuristic_events.clone_from(&observation.recent_events);
         }
+    }
+
+    /// Current chooser view preserving the last step's emitted events, matching
+    /// what scalar `Env::reset` / `Env::step` returns to external callers.
+    pub(crate) fn decision_observation(&self) -> Result<Observation, AgentError> {
+        let mut obs = self.observation_for_player(self.current_agent_index().unwrap_or(0))?;
+        if self.decision_events {
+            obs.recent_events.clone_from(&self.heuristic_events);
+        }
+        Ok(obs)
     }
 
     fn require_external_chooser(&self) -> Result<(), AgentError> {
@@ -744,7 +830,7 @@ impl Env {
     }
 
     /// Project the exact currently supported structured decision.
-    pub fn structured_offers(&self) -> Result<StructuredOfferSet, AgentError> {
+    pub fn structured_offers(&self) -> Result<DecisionSurface, AgentError> {
         self.game
             .as_ref()
             .ok_or_else(|| AgentError("env.structured_offers called before reset".to_string()))?
@@ -753,7 +839,7 @@ impl Env {
     }
 
     /// Project the complete action-aligned structured surface used by search.
-    pub fn compound_offers(&self) -> Result<StructuredOfferSet, AgentError> {
+    pub fn compound_offers(&self) -> Result<DecisionSurface, AgentError> {
         self.game
             .as_ref()
             .ok_or_else(|| AgentError("env not reset".into()))?
@@ -763,8 +849,8 @@ impl Env {
 
     pub fn compound_commands(
         &self,
-        offers: &StructuredOfferSet,
-        submission: &OfferSubmission,
+        offers: &DecisionSurface,
+        submission: &DecisionSubmission,
     ) -> Result<Vec<SemanticCommand>, AgentError> {
         self.game
             .as_ref()
@@ -773,21 +859,25 @@ impl Env {
             .map_err(|error| AgentError(error.to_string()))
     }
 
-    pub fn structured_search_offers(&self) -> Result<StructuredOfferSet, AgentError> {
+    /// Project the action-aligned decision surface for the current prompt.
+    pub fn decision_surface(&self) -> Result<DecisionSurface, AgentError> {
         self.game
             .as_ref()
-            .ok_or_else(|| {
-                AgentError("env.structured_search_offers called before reset".to_string())
-            })?
-            .structured_search_offers()
+            .ok_or_else(|| AgentError("env.decision_surface called before reset".to_string()))?
+            .decision_surface()
             .map_err(|error| AgentError(error.to_string()))
+    }
+
+    /// Deprecated compatibility alias for [`Self::decision_surface`] (removed in 0.3.0).
+    pub fn structured_search_offers(&self) -> Result<DecisionSurface, AgentError> {
+        self.decision_surface()
     }
 
     /// Apply one prompt-bound structured submission through the atomic path.
     pub fn step_structured(
         &mut self,
-        offers: &StructuredOfferSet,
-        submission: &OfferSubmission,
+        offers: &DecisionSurface,
+        submission: &DecisionSubmission,
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
         let mut result = {
@@ -814,8 +904,8 @@ impl Env {
     /// adapter. The final count is the number of legacy actions consumed.
     pub fn step_legacy_submission(
         &mut self,
-        offers: &StructuredOfferSet,
-        submission: &OfferSubmission,
+        offers: &DecisionSurface,
+        submission: &DecisionSubmission,
     ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
         self.require_external_chooser()?;
         let (mut result, legacy_actions) = {
@@ -870,6 +960,7 @@ impl Env {
     }
 
     /// Read-only whole-declaration preview; see [`Game::combat_preview`].
+    /// Deprecated wrapper over [`Env::preview`], removed in 0.3.0.
     pub fn combat_preview(
         &self,
         viewer: usize,
@@ -881,6 +972,103 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
             .combat_preview(PlayerId(viewer), revision, fingerprint, plan)
+    }
+
+    /// Active decision for `viewer` (defaults to the current actor); see [`Game::decision`].
+    pub fn decision(
+        &self,
+        viewer: Option<usize>,
+    ) -> Result<Option<crate::flow::decision_group::ActiveDecision>, AgentError> {
+        if let Some(seat) = viewer {
+            if seat >= 2 {
+                return Err(AgentError("viewer out of bounds".into()));
+            }
+        }
+        Ok(self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .decision(viewer.map(PlayerId)))
+    }
+
+    /// Read-only preview of a single or grouped choice; see [`Game::preview`].
+    pub fn preview(
+        &self,
+        at: Option<&crate::flow::decision_group::DecisionAddress>,
+        choice: &crate::flow::decision_group::DecisionChoice,
+    ) -> Result<crate::flow::decision_group::DecisionPreview, AgentError> {
+        if let Some(address) = at {
+            if address.viewer >= 2 {
+                return Err(AgentError("viewer out of bounds".into()));
+            }
+        }
+        self.game
+            .as_ref()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .preview(at, choice)
+    }
+
+    /// Validate `choice` on a clone, execute all compiled sequential steps
+    /// atomically, drain observation events, and settle any built-in opponent
+    /// policies so mixed-policy envs match manual `Env::step` identically.
+    pub fn submit(
+        &mut self,
+        at: Option<&crate::flow::decision_group::DecisionAddress>,
+        choice: &crate::flow::decision_group::DecisionChoice,
+    ) -> Result<(Observation, f64, bool, bool, InfoDict), AgentError> {
+        self.require_external_chooser()?;
+        let preview = self.preview(at, choice)?;
+        preview.require_submittable()?;
+        let chooser = preview.decision.address.viewer;
+        let mut last_result = None;
+        for step in &preview.steps {
+            self.game
+                .as_ref()
+                .ok_or_else(|| AgentError("no active game".into()))?
+                .verify_step(step)?;
+            let result = self.step_once(step.action_index as i64)?;
+            if let Some(trace) = &mut self.provenance {
+                trace.push(RecordedAction::Index(step.action_index as i64));
+            }
+            last_result = Some(result);
+        }
+        self.finish_and_settle(chooser, last_result.expect("preview.steps is non-empty"))
+    }
+
+    /// Tell the current game's facts until it ends; see
+    /// [`crate::flow::presentation`].
+    pub fn enable_presentation(&mut self) -> Result<(), AgentError> {
+        self.game
+            .as_mut()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .enable_presentation();
+        Ok(())
+    }
+
+    pub fn presentation_facts(
+        &self,
+        viewer: usize,
+    ) -> Result<Vec<crate::flow::presentation::PresentationFact>, AgentError> {
+        if viewer >= 2 {
+            return Err(AgentError("viewer out of bounds".into()));
+        }
+        Ok(self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .presentation_facts(PlayerId(viewer)))
+    }
+
+    pub fn take_presentation_positions(&mut self) -> Result<Vec<Env>, AgentError> {
+        let positions = self
+            .game
+            .as_mut()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .take_presentation_positions();
+        Ok(positions
+            .into_iter()
+            .map(|game| self.branch_from_game(game))
+            .collect())
     }
 
     /// Public event identities used to explain a committed transition.
@@ -914,6 +1102,21 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("env.player_controls called before reset".into()))?;
         Ok(game.player_control_views())
+    }
+
+    pub fn permanent_details(
+        &self,
+        viewer: usize,
+    ) -> Result<std::collections::BTreeMap<u32, crate::experience::PermanentDetails>, AgentError>
+    {
+        if viewer >= 2 {
+            return Err(AgentError("viewer out of bounds".into()));
+        }
+        Ok(self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("no active game".into()))?
+            .permanent_details(PlayerId(viewer)))
     }
 
     pub fn decision_context(
@@ -1270,7 +1473,7 @@ impl Env {
             .ok_or_else(|| AgentError("env.state_digest called before reset".to_string()))?;
         Ok(snapshot::state_digest(
             &game.state,
-            &game.current_action_space,
+            game.action_space(),
             &game.pending_choice,
             game.skip_trivial,
             game.skip_trivial_count,
@@ -1358,6 +1561,18 @@ impl Env {
         self.apply_intervention(Intervention::Reseed { seed })
     }
 
+    /// Apply one counterfactual batch and observe the refreshed decision as its chooser.
+    pub fn edit_game_state(
+        &mut self,
+        edits: impl Into<Arc<[GameStateEdit]>>,
+    ) -> Result<Observation, AgentError> {
+        self.apply_intervention(Intervention::GameStateEdits {
+            edits: edits.into(),
+        })?;
+        let game = self.game.as_ref().expect("edited live game");
+        Ok(Observation::for_player(game, game.agent_player()))
+    }
+
     pub(crate) fn restore_frame_candidates(
         &self,
         take: impl FnOnce(&str) -> Result<bool, AgentError>,
@@ -1402,6 +1617,12 @@ impl Env {
                     ));
                 }
                 self.step_and_settle(chooser, action as i64)?;
+            }
+            Intervention::GameStateEdits { ref edits } => {
+                game.edit_game_state(edits)?;
+                if edits.is_empty() {
+                    return Ok(());
+                }
             }
         }
         if let Some(trace) = &mut self.provenance {
@@ -1568,7 +1789,7 @@ impl Env {
     /// Constructed-position access for native measurement and card tests,
     /// absent from Python/wheels. The caller must refresh priority after
     /// changing its constructed board.
-    #[cfg(feature = "fixtures")]
+    #[cfg(any(test, feature = "fixtures"))]
     pub fn fixture_game_mut(&mut self) -> &mut Game {
         self.scenario_game_mut("fixture_game_mut").unwrap()
     }
@@ -1628,6 +1849,8 @@ impl Env {
     pub fn scenario_refresh(&mut self) -> Result<Observation, AgentError> {
         let game = self.scenario_game_mut("scenario_refresh")?;
         game.scenario_refresh_priority()?;
+        // A constructed position tells nothing: it starts with no events.
+        game.take_presentation_positions();
         Ok(Observation::new(game, &[]))
     }
 
@@ -1878,6 +2101,58 @@ impl Env {
         }
         insert_info(info, "profiler", InfoValue::Map(out));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn choice_capture_tracks_live_commitments_and_resets() {
+    let setup = || {
+        ["a", "b"]
+            .map(|name| {
+                PlayerConfig::new(
+                    name,
+                    BTreeMap::from([("Mountain".into(), 8), ("Gray Ogre".into(), 4)]),
+                )
+            })
+            .to_vec()
+    };
+    let mut env = Env::new(7, true, false, false)
+        .with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
+    env.enable_choice_capture().unwrap();
+    env.reset(setup()).unwrap();
+    let opening = env.committed_choices().unwrap().to_vec();
+    assert!(!opening.is_empty());
+    assert!(opening.iter().all(|&(seat, _)| seat == 0));
+    assert_eq!(env.current_agent_index(), Some(1));
+    assert!(env.enable_choice_capture().is_err());
+    assert!(env.step(i64::MAX).is_err());
+    assert_eq!(env.committed_choices().unwrap(), opening);
+
+    let frame = env.semantic_decision_frame().unwrap();
+    let command = SemanticCommand {
+        command_id: "choice-capture".into(),
+        expected_revision: frame.revision,
+        offer_id: frame.offers[0].id.0,
+        answers: vec![],
+        object_preconditions: vec![],
+    };
+    env.execute_semantic_command(&command).unwrap();
+    let mut expected = opening.clone();
+    expected.push((1, 0));
+    assert_eq!(env.committed_choices().unwrap(), expected);
+    assert!(env.execute_semantic_command(&command).is_err());
+    assert_eq!(env.committed_choices().unwrap(), expected);
+    assert!(env.fork().unwrap().committed_choices().is_err());
+    assert!(env
+        .snapshot()
+        .unwrap()
+        .restore(RestoreOptions::default())
+        .unwrap()
+        .committed_choices()
+        .is_err());
+
+    env.reset(setup()).unwrap();
+    assert_eq!(env.committed_choices().unwrap(), opening);
 }
 
 #[cfg(test)]
@@ -2169,7 +2444,7 @@ mod content_pack_contract_tests {
             let definition = admitted
                 .definition(entry.card_def_id)
                 .expect("manifest definition");
-            assert_eq!(definition.name, entry.registry_name);
+            assert_eq!(definition.registry_name(), entry.registry_name);
             assert_eq!(definition.key, entry.key.as_deref().unwrap_or(""));
         }
 

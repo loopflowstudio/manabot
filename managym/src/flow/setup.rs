@@ -5,6 +5,7 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
+    agent::action::AgentError,
     cards::{content_pack::default_content_pack, deck_admission::admit_submitted},
     flow::{
         card_capture::{snapshots, CaptureMode, CardCapture},
@@ -23,6 +24,7 @@ use crate::{
 #[cfg(test)]
 thread_local! {
     pub(crate) static CONSTRUCTIONS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub(crate) static FAIL_CONSTRUCTION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
 impl Game {
@@ -30,6 +32,7 @@ impl Game {
     /// admission; [`crate::agent::env::Env::reset`] checks that first.
     pub fn new(player_configs: impl Into<GameSetup>, seed: u64, skip_trivial: bool) -> Self {
         Self::construct(&player_configs.into(), seed, skip_trivial, None, false)
+            .expect("game setup produces an opening decision")
     }
 
     #[cfg(test)]
@@ -45,6 +48,7 @@ impl Game {
             Some(CaptureMode::Cards),
             false,
         )
+        .unwrap()
     }
 
     pub(crate) fn construct(
@@ -53,7 +57,7 @@ impl Game {
         skip_trivial: bool,
         capture: Option<CaptureMode>,
         statistics: bool,
-    ) -> Self {
+    ) -> Result<Self, AgentError> {
         #[cfg(test)]
         CONSTRUCTIONS.set(CONSTRUCTIONS.get() + 1);
         let disclosure = player_configs.decklists.resolve(seed);
@@ -100,10 +104,11 @@ impl Game {
                     .definition_id(name)
                     .unwrap_or_else(|| panic!("unknown card in sideboard: {name}"));
                 assert!(
-                    !content
+                    content
                         .definition(definition_id)
                         .expect("resolved definition")
-                        .is_token,
+                        .kind
+                        == crate::state::game_object::ObjectKind::Card,
                     "token cannot be a sideboard card: {name}"
                 );
                 for _ in 0..*qty {
@@ -181,14 +186,16 @@ impl Game {
             skip_trivial,
             mana_floats: player_configs.mana_floats,
             mana_payment: player_configs.mana_payment,
-            current_action_space: None,
+            published_decision: None,
             decision_epoch: 0,
             semantic_object_candidates: Default::default(),
             pending_choice: None,
             skip_trivial_count: 0,
             skipped_priority_passes: 0,
             card_capture: None,
+            committed_choices: None,
             statistics: None,
+            presentation: None,
             capture_drawing: None,
             capture_originals: Default::default(),
         };
@@ -197,12 +204,17 @@ impl Game {
         if capture.is_some() || statistics {
             let initial = snapshots(&game);
             if statistics {
-                game.statistics = Some(Statistics::new(&initial, true));
+                game.statistics = Some(Box::new(Statistics::new(&initial, true)));
             }
             game.card_capture = capture.map(|mode| CardCapture::new(&game, initial.clone(), mode));
             game.capture_originals = initial.into_iter().map(|card| (card.copy, card)).collect();
         }
-        let _ = game.tick();
-        game
+        #[cfg(test)]
+        if FAIL_CONSTRUCTION.get() == Some(seed) {
+            FAIL_CONSTRUCTION.set(None);
+            return Err(AgentError("stalled opening".into()));
+        }
+        game.tick()?;
+        Ok(game)
     }
 }

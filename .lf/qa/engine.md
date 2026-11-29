@@ -57,6 +57,19 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   playing randomly, and one Pay-1-life activation per turn. The choice
   is a Modal decision only with two or more cards exiled with Koh (one is
   skipped as forced). 3 of 6 games reached it (8 decisions, about 7 minutes at load ~110).
+  With a debug wheel (`uv run --extra play maturin build` without `--release`, about 6 min,
+  unzipped to `.runs/<dir>/site`, `PYTHONPATH` pointing there) the
+  `TokenWriter::into_rules_tokens` guard panics natively on any unregistered
+  program token. From `.runs/<dir>`, run `uv run --project ../.. python -m
+  manabot.verify.record_coverage --games 40 --seed 501` to stop at the first
+  bad game (about 20 s in debug). From the checkout root, the current directory
+  shadows `PYTHONPATH`, so the stale `managym/*.so` loads and the guard is
+  silently absent. A sweep that catches `BaseException` per game and keeps
+  going ran 200 world games (41k decisions, one decision per `prepare`) in
+  about 28 min. MTG-501 found Text `"all"` (`CreatureTypes::All`, a departed
+  changeling's LKI) in game 38 of seed 501; `RUST_BACKTRACE=1` names the
+  emitter. To name a pair, blake3 every string literal under `managym/` and
+  mask the first four little-endian bytes with `0x7fffffff`.
   For the negative, build a mutated release wheel with
   `-o /tmp/<dir>/wheels`, restore the source at once, unzip the wheel into
   `/tmp/<dir>/site` and run with `PYTHONPATH=/tmp/<dir>/site` (print
@@ -104,3 +117,103 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   `read_record` before retrying. Its phase should be `ready`, with both
   pre-call prefixes intact. Correcting the batch should spend the same fresh
   seed as a first successful load.
+- Trigger-resolution fixes (what an ability does to its own source or a
+  target): play seeded random games with decks built around the card, take
+  `DeclineChoice` about half the time at target choices, and count zone
+  transitions per step from both seats' `agent_cards` (for example, Eagles
+  entering exile not from a graveyard). Run the identical script against the
+  base wheel unzipped to `.runs/base-site` with `PYTHONPATH` as the control:
+  in MTG-486, 100 games took about 2 s per engine, with 625 self-exiles on base
+  and 0 after the fix.
+- `tests/env/test_skip_forced_decisions.py::test_no_runner_turns_skipping_off`
+  greps every `.rs`/`.py` line under `managym/src`, `manabot`, `academy`,
+  `scripts` and `experiments` for `skip_trivial=false`/`False`, comments
+  included. Describe lockstep or debug paths in prose ("with and without
+  `skip_trivial`") rather than writing the assignment in a doc comment.
+- Folded offers and the decision APIs without a browser: play seeded games
+  between token-heavy decks (`22 Mountain / 30 Raging Goblin / 8 Burst
+  Lightning`; `12 Mountain / 10 Island / 14 Dragon Fodder / 8 Geyser Leaper /
+  8 Lightning Bolt`) through `Env.decision` / `Env.preview` / `Env.submit`,
+  drafting attacks from the *last* declarable copies so plans name creatures
+  the engine is not asking. An attacker with empty `can_attack` attacks the
+  single default defender (`defender=None`); `PlannedAttack` needs
+  `incarnation`. For the deprecated compound surface, use
+  `env.compound_offers()` (`structured_offers()` only covers priority and
+  raises elsewhere) with `RaggedPolicyDecoder` + `SeededSemanticScorer` and
+  `step_structured`. 32 games take about a second. Repeated candidate labels
+  are usually real distinctions the observation hides: haste masks differing
+  summoning sickness (control since the turn began, CR 302.6), the creature
+  activating a waterbend ability is named by the payment, and a spell on the
+  stack names its target. To explain one, cast Bolt on an `env.clone_env()` at
+  each step and watch when the copy stops sharing a target offer's aliases.
+- Manual mana payment (`mana_payment=("manual", "manual")`): a fresh
+  `uv venv --python 3.13 .runs/venv`, `uv pip install maturin numpy`, then a
+  debug `maturin build -m managym/Cargo.toml -o .runs/wheels` with
+  `CARGO_TARGET_DIR=.runs/target` (about a minute warm) installed into that
+  venv; run scripts from `.runs/` with `-I` so the checkout's `managym/` (no
+  `.so`) does not shadow the wheel. Build constructed positions as
+  `scratch/repro_mana_payment.py` does and walk every payment order on
+  `env.clone_env()` children until `Priority` with a stack object or game over.
+  Space kinds print as `ActionSpaceEnum.Priority` / `PayOrNot` / `Modal`
+  (CamelCase): an upper-case comparison never matches and the walk plays the
+  whole game. With skipping on, a finished payment can run through forced
+  passes into the opponent's turn, so read the payer's result through
+  `env.observation_for_player(0)`. For collection, `VectorEnv` with
+  `set_observation_layout({"rewards", "terminated", "truncated"} buffers,
+  managym.ObservationLayout())`, `reset_all_into_buffers(setup)`, random
+  actions from `current_action_summaries()`, `step_isolated_into_buffers`,
+  slot errors from `get_last_info()[i]["game_error_class"]`, and
+  `load_slots_into_buffers([SlotLoad.fresh(i)])` for finished or errored
+  slots (plain `VectorEnv.step` does not reset and raises on a terminal slot).
+  Run it in a child process whose parent `sample`s and kills it if no step
+  finishes within a minute. The authored `ur-lessons-vs-gw-allies` decks with two
+  basics swapped for Tarnished Citadel, Sunbaked Canyon, Fabled Passage and
+  Airship Engine Room or Treetop Village, plus Heartbeat of Spring and The
+  Great Henge, gave about 30 games a minute at 32 slots in debug.
+  Coupled boards from real cards (MTG-508): force Tarnished Citadel ×2 /
+  The Great Henge / Sunbaked Canyon + Island beside Raucous Audience and
+  Angel of Vitality at 28/27, 22/21 and 25 life, cast Solemn Simulacrum and
+  walk every order; Citadel + Airship Engine Room or Sunbaked Canyon +
+  Heartbeat of Spring with Sokka is the original report. At 2-3 life the only
+  orders kill the payer (`game_over`, legal), not an empty decision. Fixed taps
+  that open a bonus choice and grants that end mid-payment have no real card;
+  only the Rust fixtures reach them. Under a shared load average near 27 a
+  debug run of 150 games took 7 minutes instead of 30 s with a 5.8 s outlier
+  step; check `uptime` and rerun before calling a step slow. The slowest real
+  step seen (two Heartbeats, Henge, Citadel, Angel, 18 lands) was ~300 ms in
+  debug.
+  Snapshots from the 0.2.6 wheel are refused with `card_digest mismatch` on
+  any later main (card definitions moved); a cross-version replay check needs
+  a replay written by the base revision.
+- Counterfactual state edits (`GameStateEdit`, `Env.edit_game_state`,
+  `RestoreOptions(game_state_edits=)`): play an authored game
+  (`authored_deck_setup("elemental-world-v2", "elemental_gr")` vs `_gw`, seed 7,
+  80% non-pass random) to a turn-6+ `Priority` with two opposing creatures
+  (38 steps), then run each edit on `env.clone_env()` and step 30 random
+  actions after it; the original `state_digest()` must not move. Gray Ogre /
+  Hill Giant mirrors (seed 11, always attack) reach `DeclareBlocker` by turn 7.
+  For Academy, a snapshot replay that ends at the edit shows the edited board
+  but no branch note (the note rides the next recorded choice): step 25
+  actions past the edit before `to_replay_json()`, then the History panel
+  shows **Branch · game state edited**. Only the branch kind reaches the
+  browser, never edit ids or destinations.
+- Hidden-zone sampling (`determinize`, `materialize_possible_world`, the
+  prepared materializer, `RestoreOptions.determinize`): play a seeded game
+  where seat 1 (`30 Mountain / 15 Sozin's Comet / 15 Gray Ogre`) takes any
+  offer labelled `Foretell …` and otherwise plays lands and passes; seed 3
+  reaches two foretold Comets by turn 7. Offer labels come from
+  `semantic_decision_frame_json()["offers"]` (index = action); casts are
+  verb `cast` with an unnamed label. `possible_world_space_json(0)` is the
+  exact reference: its weighted `worlds` give the hand distribution, and the
+  library's top card is uniform over what remains. Read seat 1's sampled
+  hand with `hand_snapshot(1).cards`, the next draw by passing until that
+  hand grows, and face-down permanents (whose names read blank) by
+  `registry_key` joined to `agent_cards`. For manifests, seat 1
+  (`20 Mountain / 16 Forest / 12 Manifest Dread / 12 Sozin's Comet`) casts
+  whatever it can; seed 0 reaches four manifests and a foretold Comet. In
+  MTG-512, 3000 debug determinizations per arm took about a minute; the base
+  put 0.33 Comets in hand against 1.18 exact. A prepared materializer
+  refuses a new batch until the previous batch's envs are released (`del`
+  the list and the loop variable). For seed-for-seed claims, hash
+  `state_digest()` per seed on roots without hidden slots against a base
+  wheel at `.runs/<dir>/base-site`.

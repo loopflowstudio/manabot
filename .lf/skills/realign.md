@@ -3,9 +3,11 @@ extends: builtin
 ---
 ## In this repository
 
-**The next slice comes from the plan.** Name the plan's next unbuilt slice,
-whole; don't shrink it to one card. Iterate while the plan has unbuilt slices
-and advance when none remain.
+**The next slice comes from the plan.** Keep the planned slice whole and
+batch its concept fixes, refactors, deletions and failing checks into one
+30–50 minute pass. At the final release check, iterate for
+broken or missing promised behavior. Defer optional polish and advance once
+the check passes.
 
 **Keep the plan short.** Every later step reads all of `scratch/plan.md`.
 Collapse a finished slice to one line with its commit; its detail is in git.
@@ -15,7 +17,6 @@ said.
 **Reuse what implement ran.** Read the slice's commits and recorded test
 results; don't rerun checks or reread finished slices.
 
-When a slice depends on another Task's release, record the version or artifact
-that unblocks it and the first command to run once available. Finish the step
-without waiting inside it or returning to implementation while the release is
-pending.
+Schedule independent work and integration checks that can use the upstream
+checkout first. For checks that require a published release, record the
+version and first command to run when it ships.

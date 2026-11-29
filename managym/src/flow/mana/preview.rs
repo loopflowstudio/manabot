@@ -4,6 +4,7 @@ use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
 use crate::flow::game::CastChoices;
+use crate::flow::payment::AnnouncedSpell;
 use crate::flow::payment::CostComponent;
 use crate::flow::play::CastAuthority;
 
@@ -56,7 +57,8 @@ impl From<&Mana> for PreviewPool {
                 .iter()
                 .map(|(class, amounts)| PooledManaView {
                     mana: amounts.map(i32::from),
-                    combat: class.combat,
+                    combat: class.expiry == crate::state::mana::ManaExpiry::EndOfCombat,
+                    expiry: class.expiry.as_str().into(),
                     restriction: class.restriction.as_ref().map(|r| r.describe()),
                     effect: class
                         .effect
@@ -116,16 +118,16 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Vec<CostComponent> {
-        self.cost_components(
-            player,
-            &Operation::Spell {
-                object,
-                cast,
-                mode: None,
-                targets: Vec::new(),
-                target_req_indices: Vec::new(),
-            },
-        )
+        let operation: Operation = Operation::Spell(AnnouncedSpell {
+            object,
+            cast,
+            mode: None,
+            targets: Vec::new(),
+            target_req_indices: Vec::new(),
+            target_divisions: Vec::new(),
+            target_shares: Vec::new(),
+        });
+        self.cost_components(player, &operation)
     }
 
     /// Query one legal action at its exact semantic authority address.
@@ -162,10 +164,18 @@ impl Game {
         // Whether convoke, improvise or delve may pay where mana cannot.
         let mut helped = false;
         // A deliberate tap in a payment previews its own production first.
-        let offered_tap = match action {
-            Action::TapForMana { permanent, .. } => Some(AutomaticTap::fixed(*permanent)),
-            _ => None,
-        };
+        if let Action::TapForMana { permanent, .. } = action {
+            let Some(source) = position
+                .to_mut()
+                .preview_tap(player, AutomaticTap::fixed(*permanent))
+            else {
+                return Ok(PaymentPreview::message(
+                    PaymentPreviewState::NeedsChoice,
+                    "Choose the bonus mana this tap produces.",
+                ));
+            };
+            sources.push(source);
+        }
         // A resolving instruction's offer (CR 608.2g) or a priority play;
         // front-face resolution offers are card selections.
         let offered_cast = match (action, self.state.suspended_decision.as_ref()) {
@@ -224,36 +234,30 @@ impl Game {
                 self.effective_spell_cost(player, *object, cast, None)
             }
             Action::ChooseTarget { target, .. } => match &self.pending_choice {
-                Some(PendingChoice::ChooseTargets {
-                    object,
-                    cast,
-                    mode,
-                    requirement_index,
-                    chosen,
-                    chosen_req_indices,
-                    ..
-                }) => {
-                    let card = cast.spell(&self.state[*object]);
-                    let owed = self.spell_owed(player, *object, *cast);
+                Some(PendingChoice::ChooseTargets { targeting, .. }) => {
+                    let card = targeting.cast.spell(&self.state[targeting.object]);
+                    let owed = self.spell_owed(player, targeting.object, targeting.cast);
                     if will_owe_a_choice(&owed) {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = keyword_help(&owed);
-                    let requirements = card.target_requirements_for_mode(*mode);
-                    let completes = *requirement_index + 1 == requirements.len()
-                        && chosen_req_indices
-                            .iter()
-                            .filter(|index| **index == *requirement_index)
-                            .count()
-                            + 1
-                            >= requirements[*requirement_index].max_for(cast.x);
+                    let requirements = card.target_requirements_for_mode(targeting.mode);
+                    let completes = targeting.requirement_index + 1 == requirements.len()
+                        && targeting.clause_slots(targeting.requirement_index).count() + 1
+                            >= requirements[targeting.requirement_index]
+                                .max_for(i32::from(targeting.cast.x), targeting.cast.kicked);
                     if card.cost_reduction_if_targets().is_some() && !completes {
                         return Ok(PaymentPreview::message(PaymentPreviewState::NeedsChoice,
                             "Choose the remaining targets before previewing this target-dependent cost."));
                     }
-                    let mut targets = chosen.clone();
+                    let mut targets = targeting.chosen.clone();
                     targets.push(*target);
-                    self.effective_spell_cost(player, *object, *cast, Some(&targets))
+                    self.effective_spell_cost(
+                        player,
+                        targeting.object,
+                        targeting.cast,
+                        Some(&targets),
+                    )
                 }
                 _ => None,
             },
@@ -269,11 +273,8 @@ impl Game {
                 // A cost paid in life has no mana route: `None` answers
                 // `not_applicable` below, as for any other decision.
                 match suspended.decision {
-                    Decision::Payment(payment) => match payment.owed.clone() {
-                        CostComponent::Mana { cost, .. } => {
-                            sources.extend(
-                                offered_tap.map(|tap| position.to_mut().preview_tap(player, tap)),
-                            );
+                    Decision::Payment(payment) => match payment.owed.first().cloned() {
+                        Some(CostComponent::Mana { cost, .. }) => {
                             resolution = Some((payment, suspended.frame));
                             Some(cost)
                         }
@@ -288,8 +289,6 @@ impl Game {
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
                     helped = keyword_help(&payment.owed);
-                    sources
-                        .extend(offered_tap.map(|tap| position.to_mut().preview_tap(player, tap)));
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }
@@ -317,12 +316,9 @@ impl Game {
                         "No automatic activation fee preview.",
                     ));
                 }
-                let operation = Operation::Activation {
-                    source: ActivationSource::Permanent(*permanent),
-                    ability_index: *ability_index,
-                    targets: Vec::new(),
-                    x: 0,
-                };
+                let source = ActivationSource::Permanent(*permanent);
+                let operation =
+                    Operation::activation(source, *ability_index, Box::new(ability.clone()), 0);
                 let owed = self.cost_components(player, &operation);
                 if ability.mana_cost.x > 0 || will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::message(
@@ -365,10 +361,13 @@ impl Game {
             return Ok(preview);
         };
         let position = position.to_mut();
-        sources.extend(
-            taps.into_iter()
-                .map(|tap| position.preview_tap(player, tap)),
-        );
+        for tap in taps {
+            sources.push(
+                position
+                    .preview_tap(player, tap)
+                    .ok_or_else(automatic_bonus_choice)?,
+            );
+        }
         let pool = position.pooled_mana(player);
         if let Some((payment, frame)) = resolution {
             *position.state.suspended_decision_mut() = Some(SuspendedResolution {
@@ -411,7 +410,7 @@ impl Game {
     }
     /// Run only the selected production on the isolated preview position. Its
     /// pool delta includes triggered production, spend riders and expiry.
-    fn preview_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> PaymentSourcePreview {
+    fn preview_tap(&mut self, player: PlayerId, tap: AutomaticTap) -> Option<PaymentSourcePreview> {
         let permanent = tap.permanent;
         let object = self.permanent_object(permanent).expect("planned source");
         let source = SubjectRef::Object {
@@ -422,7 +421,9 @@ impl Game {
         };
         let label = self.observed_object_name(object);
         let before = self.pooled_mana(player);
-        self.perform_automatic_tap(player, tap);
+        if self.produce_tap(player, tap, None).is_some() {
+            return None;
+        }
         let after = self.pooled_mana(player);
         let mut output = Mana {
             mana: std::array::from_fn(|i| after.mana[i] - before.mana[i]),
@@ -435,11 +436,11 @@ impl Game {
                 std::array::from_fn(|i| amounts[i] - previous[i]),
             ));
         }
-        PaymentSourcePreview {
+        Some(PaymentSourcePreview {
             source,
             label,
             output: PreviewPool::from(&output),
-        }
+        })
     }
 }
 
@@ -680,14 +681,14 @@ mod tests {
             &Mana::restricted_to(ManaRestriction::spell(["Lesson"]), blue),
             None,
         );
-        game.state.combat_mana_pool_mut(payer).add(
+        game.state.mana_pool_mut(payer).add(
             &Mana::of_class(
                 ManaClass {
                     restriction: Some(ManaRestriction::spell(["Pirate"])),
                     effect: Some(SpendEffect::CreatureEntersWithPlusOneCounter {
                         without_subtype: "Human".into(),
                     }),
-                    combat: false,
+                    expiry: crate::state::mana::ManaExpiry::EndOfCombat,
                 },
                 blue,
             ),
@@ -745,9 +746,17 @@ mod tests {
         let rider = crate::state::mana::SpendEffect::CreatureEntersWithPlusOneCounter {
             without_subtype: "Human".into(),
         };
-        game.state
-            .combat_mana_pool_mut(PlayerId(0))
-            .add(&Mana::of_class(rider.into(), [0, 0, 0, 1, 0, 0]), None);
+        game.state.mana_pool_mut(PlayerId(0)).add(
+            &Mana::of_class(
+                crate::state::mana::ManaClass {
+                    expiry: crate::state::mana::ManaExpiry::EndOfCombat,
+                    restriction: None,
+                    effect: Some(rider),
+                },
+                [0, 0, 0, 1, 0, 0],
+            ),
+            None,
+        );
         let result = preview(&game, cast_index(&game));
         assert!(result.sources.is_empty());
         let final_pool = result.pool_after_spending.unwrap();

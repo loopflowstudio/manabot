@@ -1,37 +1,37 @@
 {
   "tolerance": 0.1,
   "reference": {
-    "commit": "7d3ac1eb1c30488e4a54b9bb1b0213e44c5f6d55",
-    "date": "2026-11-25",
-    "run": "https://github.com/loopflowstudio/manabot/actions/runs/45532634475",
-    "runner": "GitHub-hosted ubuntu-24.04, AMD EPYC 7763 64-Core Processor (4 vCPU), release",
-    "reason": "Battlefield forms, copiable snapshots and persistent ability sources (MTG-420): one effective characteristics projection per permanent costs 4-12% headless step throughput depending on runner CPU; digests unchanged"
+    "commit": "4c85b7f3202d01c1d74922709da95f048d104979",
+    "date": "2026-11-27",
+    "run": "https://github.com/loopflowstudio/manabot/actions/runs/45927645401",
+    "runner": "GitHub-hosted ubuntu-24.04, Intel(R) Xeon(R) 6975P-C (4 vCPU), release",
+    "reason": "Canonicalize indistinguishable game objects across legal actions and tie-break autotapper equal-reluctance sources by color/output class (MTG-487): action spaces and digests move intentionally; same-runner search total 71.261s -> 63.715s (-10.6%), worst reply 1.780s -> 1.700s (-4.5%), steps 31,166.3 -> 32,175.9/s (+3.2%)"
   },
   "bench_search": {
-    "worst_s": 3.9820356529999996,
-    "total_s": 163.988,
+    "worst_s": 1.700499218,
+    "total_s": 63.715,
     "seeds": {
       "1": {
-        "worst_s": 3.9820356529999996,
-        "total_s": 52.033968216500014,
-        "digest": 13638875039089371439
+        "worst_s": 1.340348774,
+        "total_s": 25.717211274,
+        "digest": 16432375288198849020
       },
       "2": {
-        "worst_s": 3.8323289794999997,
-        "total_s": 63.374016876000006,
-        "digest": 5466143068363283977
+        "worst_s": 1.1355771495,
+        "total_s": 18.353014688000002,
+        "digest": 12945150739141146268
       },
       "3": {
-        "worst_s": 3.554504098,
-        "total_s": 48.580169143000006,
-        "digest": 9998925852575961750
+        "worst_s": 1.700499218,
+        "total_s": 19.6449115285,
+        "digest": 200128212830785895
       }
     }
   },
   "bench_steps": {
-    "steps_per_s": 15227.727781353018,
-    "steps": 118559,
+    "steps_per_s": 32175.86105283769,
+    "steps": 119453,
     "games": 512,
-    "digest": 10601622128491155944
+    "digest": 9897414478134187774
   }
 }

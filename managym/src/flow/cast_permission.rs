@@ -12,8 +12,7 @@
 // A card face down in exile (CR 406.3) is hidden by its grant: Foretell
 // (CR 702.143) marks it `foretold`, visible to its owner; Flameshape marks
 // it `face_down`, visible to the grant's player only while the grant's
-// `condition` holds. Determinization refills both kinds of hidden slot at
-// once (`refill_hidden_exile_slots`).
+// `condition` holds.
 
 use crate::{
     agent::action::AgentError,
@@ -23,7 +22,7 @@ use crate::{
         proposed_event::ZoneEntry,
     },
     state::{
-        ability::{LinkedGrant, PlayWindow},
+        ability::LinkedGrant,
         game_object::{CardId, ObjectId, PlayerId},
         mana::ManaCost,
         zone::ZoneType,
@@ -236,39 +235,6 @@ impl Game {
         });
     }
 
-    /// "Exile the top `count` cards of your library [face down]. You may
-    /// play them [this turn | until the end of your next turn | for as long
-    /// as they remain exiled] [if `condition`]."
-    pub(crate) fn exile_top_cards_to_play(
-        &mut self,
-        player: PlayerId,
-        count: usize,
-        until: PlayWindow,
-        face_down: bool,
-        condition: Option<&crate::state::ability::Condition>,
-    ) {
-        let turn = self.state.turn.turn_number;
-        for _ in 0..count {
-            let Some(object_id) = self.state.zones.top(ZoneType::Library, player) else {
-                return;
-            };
-            // The known order of the rest of the library shifts up by one.
-            let entry = ZoneEntry {
-                face_down,
-                library_top_departure: true,
-                ..ZoneEntry::default()
-            };
-            self.exile_with_play_grant(object_id, entry, |object| PlayGrant {
-                this_turn: until == PlayWindow::ThisTurn,
-                through_next_turn: (until == PlayWindow::ThroughYourNextTurn).then_some(turn),
-                face_down,
-                condition: condition.cloned(),
-                play_lands: true,
-                ..PlayGrant::new(object, player)
-            });
-        }
-    }
-
     /// Whether `player` may foretell `card` now: a card with foretell in
     /// their hand, during their turn, with {2} available (CR 702.143a).
     pub(crate) fn can_foretell(&self, player: PlayerId, card: CardId) -> bool {
@@ -381,57 +347,6 @@ impl Game {
         (foretold, hidden.len() as u32 - foretold)
     }
 
-    /// Determinization: refill every face-down exile slot of `owner` hidden
-    /// from `viewer` from the ordered unseen `pool`, which holds those slots'
-    /// own cards. Foretold slots take the pool's first foretell-bearing
-    /// cards; the other face-down slots then take its first remaining cards.
-    /// A chosen card already in a slot of its kind keeps it; every other slot
-    /// takes one incoming card and keeps its grants, and the cards leaving
-    /// exile stay in `pool` for the caller to deal to the hand or library.
-    /// Slots and grants move in one simultaneous exchange, so a card moving
-    /// between slots never doubles in exile. Returns false, changing nothing,
-    /// when the pool cannot fill every slot.
-    pub(crate) fn refill_hidden_exile_slots(
-        &mut self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        pool: &mut Vec<ObjectId>,
-    ) -> bool {
-        let (foretold_slots, face_down_slots): (Vec<ObjectId>, Vec<ObjectId>) = self
-            .hidden_face_down_exile(owner, viewer)
-            .into_iter()
-            .partition(|object| self.is_foretold(*object));
-        let bearers = pool
-            .iter()
-            .filter(|object| self.state[**object].retained_base().1.foretell().is_some())
-            .count();
-        if bearers < foretold_slots.len()
-            || pool.len() < foretold_slots.len() + face_down_slots.len()
-        {
-            return false;
-        }
-        let mut foretold = Vec::with_capacity(foretold_slots.len());
-        pool.retain(|object| {
-            let take = foretold.len() < foretold_slots.len()
-                && self.state[*object].retained_base().1.foretell().is_some();
-            if take {
-                foretold.push(*object);
-            }
-            !take
-        });
-        let face_down: Vec<ObjectId> = pool.drain(..face_down_slots.len()).collect();
-        let mut exchange = fill_slots(&foretold_slots, &foretold);
-        exchange.extend(fill_slots(&face_down_slots, &face_down));
-        exchange.retain(|(old, new)| old != new);
-        self.state.zones.exchange_face_down_exile(owner, &exchange);
-        for grant in &mut self.state.cast_permissions.grants {
-            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
-                grant.object = *new;
-            }
-        }
-        true
-    }
-
     /// Link the exiled arrival `exiled` to `source`: while `player` controls
     /// `source`, they may cast it during their turn as `linked` allows (Hama,
     /// Azula). Each arrival of a melded pair costs its own mana value.
@@ -464,10 +379,9 @@ impl Game {
         });
     }
 
-    /// Exile `object` with `entry` (face down per CR 406.3, or from the top
-    /// of a library) and add the play grant `grant` builds for the exiled
-    /// object. A token, or a card a replacement kept out of exile, receives
-    /// no grant.
+    /// Exile `object` with `entry` (face down per CR 406.3) and add the play
+    /// grant `grant` builds for the exiled object. A token, or a card a
+    /// replacement kept out of exile, receives no grant.
     fn exile_with_play_grant(
         &mut self,
         object: ObjectId,
@@ -664,9 +578,11 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = ObjectId> + '_ {
         let mut seen = std::collections::BTreeSet::new();
-        let counter_plays = !self.layer_board().play_permissions[player.0]
-            .exile_counter_plays
-            .is_empty();
+        let counter_plays = self.with_layer_board(|board| {
+            !board.play_permissions[player.0]
+                .exile_counter_plays
+                .is_empty()
+        });
         let marked = self
             .state
             .object_counters
@@ -687,21 +603,4 @@ impl Game {
             .chain(marked)
             .filter(move |object| seen.insert(*object))
     }
-}
-
-/// Pair each slot with the chosen card filling it: a chosen card already in
-/// one of `slots` keeps it, and the other slots take the rest in order.
-fn fill_slots(slots: &[ObjectId], chosen: &[ObjectId]) -> Vec<(ObjectId, ObjectId)> {
-    let mut incoming = chosen.iter().filter(|object| !slots.contains(object));
-    slots
-        .iter()
-        .map(|old| {
-            let new = if chosen.contains(old) {
-                *old
-            } else {
-                *incoming.next().expect("one incoming card per vacated slot")
-            };
-            (*old, new)
-        })
-        .collect()
 }

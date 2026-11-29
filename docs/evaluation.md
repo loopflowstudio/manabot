@@ -102,12 +102,21 @@ Select `--opponent heuristic` for local evaluation or
 `MonitorProtocol(opponent="heuristic")` for checkpoint monitoring. The scalar
 adapter and batched opponent share the
 [native heuristic rules](engine.md#built-in-heuristic).
-New arena registrations use `version="native-v2"` and bind the native rule
-sources and adapter as their source identity. The `managym` wheel includes engine
-sources at their original package paths, so installed registration and validation hash
-the same paths and bytes as a checkout. Results recorded against the Python
-heuristic retain their original identity.
+New arena registrations use `version="native-v3"` and bind the native rule
+sources, native policy driver (`player_policy.rs`), and adapter as their source
+identity. Both scalar and vector evaluation runners keep one heuristic instance
+per game so within-turn state matches training's native opponent. The `managym`
+wheel includes engine sources at their original package paths, so installed
+registration and validation hash the same paths and bytes as a checkout.
+Results recorded against earlier heuristic versions (`native-v2` and the Python
+heuristic) retain their original identity.
 A changed anchor identity needs a new version, never a relabeling of old games.
+Etude keys a `Code` player by name and config. Set `config={"version":
+"native-v3", "max_actions": 64}` for a new built-in heuristic tournament with
+a 64-action cap. The builder and paired-deal admission reject a missing or
+different version. The throughput probe declares this version and size. Run
+the current heuristic under new tournament and seating identities. Use the
+revision that wrote an existing tournament to resume it.
 The code anchors `scripted_greedy` and `random`
 (`manabot.sim.anchors`, frozen v1 sources) remain admissible for compatibility
 and diagnostics, not as working anchors; `fit_population` still places
@@ -407,23 +416,158 @@ print(corpus.sql("""
 
 ## Etude agents
 
-Managed evaluations declare the same `manabot.eval.agents.AGENTS` on every
-`EvalJob`, and pass those agents to `active.play`. Etude owns game processes,
-checkpoint grouping, batching, model residency, retries and performance records.
-The callback is `play(match, agents)`, with objects in seat order; it runs the
-native game and Command replay in that Etude process.
+Install the evaluation extra with `uv sync --locked --extra evaluation`.
+The locked Etude SDK 0.5.0 supports async scalar and vector evaluation.
 
-`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path`, chooses
-Torch and CPU or CUDA, and returns a deterministic forward:
+Managed evaluations declare an agent set from `manabot.eval.agents` on each
+`EvalJob`. Etude owns game processes, checkpoint grouping, batching, model
+residency, retries and performance records. A scalar job declares
+`async def play(match, agents)` and gets one object per seat. Use
+`play_scalar` to run the native game and Command replay in a worker thread
+while the Etude event loop handles checkpoint forwards.
+
+TLA trophy evaluation sets `play_many=play_many` on its `EvalJob`.
+For bfloat16, set `agents=agents_for("bf16")` on the same job.
+
+```python
+from contextlib import aclosing
+
+from etude.eval.game import MatchStream
+
+from experiments.tla_trophies import Deal, pairing_spec
+from manabot.eval.vector import play_pairings
+
+
+async def play_many(matches: MatchStream[Deal]):
+    async with aclosing(play_pairings(matches, pairing_spec)) as stream:
+        async for outcome in stream:
+            yield outcome
+```
+
+Each worker opens one vector with a configurable slot ceiling (default 64).
+When Etude supplies `target_matches`, the worker sizes the vector for that
+share using the first deal's leg count and leaves room for every leg already
+admitted. It backfills finished slots as new matches arrive. When a seat is
+the built-in `heuristic` (an Etude `Code` player with no custom `registration`),
+the vector runner seats it natively with its declared `max_actions` cap (for example
+`("agent", "heuristic:64")` or `("heuristic:64", "agent")`). Every active slot
+against the heuristic therefore surfaces only checkpoint decisions and
+contributes a row to each round's forward batch. Custom or registered `Code`
+players remain Python seats (`("agent", "agent")`), and both runners keep one
+code-player instance per game so per-game state persists across decisions.
+
+The vector runner groups v11 observations by checkpoint key and prepares one
+host batch per checkpoint per round, including seats that blank decision
+memory. It awaits `Forward([prepared], rows=prepared.batch)`. The game worker
+reuses verified checkpoint metadata across deals. Checkpoints in one deal
+must agree on the vector observation layout, action overflow and decision-memory
+capture. Compatible deals share the environment even when their seat-specific
+mana settings differ. Finished deals verify on background replay threads
+(with `managym.Env` releasing the GIL during `reset`, `step`, and `state_digest`)
+while the main loop continues stepping active slots. The runner yields each
+`(match, Result)` as its replay completes and pauses new leg seating while
+settled games waiting in replay reach the vector's slot count. If all live legs
+finish at that limit, the runner keeps the idle vector open until a replay
+completes. When Etude withholds a grant while the worker holds matches, the
+runner retries after yielding an outcome. A checkpoint forward failure settles
+the affected matches as errors before the runner requests replacement legs.
+Unrelated games continue.
+
+For a local Etude run, pass the generator and agent set to `active.play_many`,
+or run the throughput probe on held-out trophy deals:
+
+```bash
+uv run --no-sync python -m experiments.eval_throughput \
+  --output-dir .runs/eval-throughput/w384-l4-managed \
+  --device cuda --runner managed --deals 128
+```
+
+`--runner managed` uses Etude's game processes and shares accelerator
+inference across them. Etude 0.5.0 sizes the worker pool from the host CPUs.
+The `vector` and `scalar` runners use one process. Managed runs use the
+`tla-trophies` arena and local runs use `eval-throughput`. Compare float32
+action parity within the same runner.
+
+| Option | Default and meaning |
+| --- | --- |
+| `--deals` | 128 managed, 32 local. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
+| `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. |
+| `--precision` | `bf16` on CUDA when head width (hidden dimension divided by attention heads) is a multiple of 8. Otherwise `float32`. Either value can be selected explicitly. |
+| `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
+| `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
+| `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
+
+The CLI writes and prints `summary.json` with game counts, games per hour,
+precision, replay verification, and host load averages at the start and end.
+It reports mean rows per forward. When per-call batch sizes are available,
+`row_weighted_mean_rows` gives the mean batch size experienced by a policy
+row, and `p50_rows` and `p90_rows` describe the distribution across calls.
+Managed accelerator runs read Etude's `artifacts/agents/batches.json` and
+per-worker `game-{pid}.json` for GPU `forward_seconds`, `queue_wait_seconds`,
+their shares of wall time, and `largest_stage`. Queue wait is the time the
+agent process spent selecting for requests before recorded forwards.
+`outside_agent_loop` is the wall time left after subtracting the timed
+agent stages. It includes startup, result sealing, and the run's tail. Managed
+CPU workers record aggregate forward counts and times. In vector runs,
+`background_replay_seconds` sums replay durations across workers, which can overlap each other and gameplay. For the
+single-process vector runner, the wall-clock `other_arena` stage includes
+any wait for replay. Each live decision round divides its elapsed time among
+the active slots. A game's budget and recorded execution time use its share.
+The Etude run deadline covers admission, replay and result delivery too.
+
+On the L4, the reference settings of 64 slots, a 32-row merge limit, and two
+replay threads delivered about 28,000 games/hour across 128 held-out deals.
+Recheck the reference and the fastest candidate after checkpoint loading has
+warmed up. [Managed batching panel](../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+
+Vector games record compact decision annotations carrying only runner-owned
+facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
+`policy_rng_seed`, and `latency_seconds`. They omit per-decision
+`frame_sha256`, `chosen_offer`, and `action_space_kind` (the recorded state
+digest binds the action space and the recorded action index binds the choice;
+scalar records retain live viewer frames and their hash). For a native-heuristic
+leg, the game record holds only surfaced checkpoint actions, digests, and
+annotations: replay recomputes heuristic turns between surfaced checkpoint
+decisions and binds them with the next surfaced digest and final digest.
+`decisions`, per-player latency, and `max_commands` count surfaced checkpoint
+decisions. Readers check `frame_sha256`, `chosen_offer`, and
+`action_space_kind` when present and accept compact records without them.
+Academy Replay shows the checkpoint's recorded decisions and the heuristic's
+reconstructed choices, each from the seat that made it.
+
+`manabot.eval.agent_loader.load(checkpoint)` reads `checkpoint.path` and
+prefers CUDA, followed by MLX, MPS, and CPU. MLX uses
+Metal on Apple Silicon and requires `uv sync --extra evaluation --extra mlx`.
+Set `MANABOT_EVAL_DEVICE` to `cuda`, `mlx`, `mps`, or `cpu` to require a
+specific runtime target. The default loader computes in float32. MLX keeps
+fixed weights in the declared dtype and transfers policy logits to the host.
+Declare `AGENTS_BF16` for bfloat16 on CUDA, MLX, or MPS with hardware support,
+or `AGENTS_TF32` for TF32 on CUDA, or call `agents_for(precision)`.
+The shared defaults (`AGENTS`, `AGENTS_TF32`, `AGENTS_BF16`) keep
+`play_scalar` thread concurrency bounded at 32 matches. For vector
+`play_many`, Etude merges workers' requests up to 32 rows per forward by
+default. Use the optional `max_batch=` override to sweep the vector merge
+limit. Each loader returns a deterministic forward
 `list[Prepared] -> list[masked logits]`, preserving length and order. Host
-preparation and admission happen once in the game-side sampler. The loader
+preparation and admission happen once in the game process. The loader
 merges admitted rows, rebasing their object, frame, fact and effect routes;
 it never selects an action. `build(player, leaves)` creates the heuristic or
 checkpoint sampler without importing Torch. Each decision's recorded seed
 controls NumPy PCG64 sampling in the game process.
 
-A checkpoint with a decision-memory encoder has its log prepared by the same
-sampler, and the loader forwards each such row as its own batch. A seat whose
+For padded TLA evaluation on an NVIDIA L4 with Torch 2.15.0+cu132, bf16
+attention reaches memory-efficient SDPA only when the head width
+`hidden_dim // num_attention_heads` is a multiple of 8; otherwise it falls
+back to the math backend and is slower than float32, so keep float32 there.
+The tested 20- and 36-wide heads fell back; 32-, 40- and 48-wide heads used
+memory-efficient attention. Bfloat16 was faster at 4, 16 and 64 rows per call for
+`w256l8` and `w384l8`, and at 16 and 64 rows for the aligned 160-wide
+four- and five-head controls. See the
+[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
+
+A checkpoint with a decision-memory encoder has its log prepared with the
+observation. The loader joins these memory rows and rebuilds their packed
+sequence schedule when Etude sends multiple inputs. A seat whose
 player config holds `blank_decision_memory: True` plays the same bytes with
 the log zeroed at every decision, registered as a distinct player
 ([reliance comparison](observation-and-model.md#whole-game-decision-memory));
@@ -431,19 +575,28 @@ the log zeroed at every decision, registered as a distinct player
 returns an Etude `Result` carrying outcome rows, heuristic behaviour counts
 and [card data](#card-data).
 
-Managed checkpoint registrations name `etude-policy-f32-auto-v1` and
-`numpy-pcg64-v1`. New tournaments have fresh `agents-v1` names and one native
-game group per Etude match. Frozen tournament keys, compute contracts and
-receipts are unchanged. `manabot.sim.execution` reads retained
-`shared-eval-v1` and `shared-eval-v2` records; it no longer allocates execution.
-Standalone local evaluation and training monitoring retain scalar checkpoint
-play through bounded local children.
+Managed checkpoint registrations carry the declared precision's compute class
+and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1`. The paired
+arena uses the same player seeds across precision settings. Trophy
+`held_out_jobs(runs, precision=...)` sets the loader, tournament environment
+and per-deal precision from one declaration. Float32 keeps the tournament name
+`tla-trophies-held-out-32`. BF16 and TF32 add their precision as a suffix.
+Pass the same precision to the trophy `report(precision=...)` to select its
+tournament. `manabot.sim.execution` reads the retained `shared-eval-v1` and
+`shared-eval-v2` records. Standalone local evaluation and training monitoring
+retain scalar checkpoint play through bounded local children.
 
 **Failure.** The game loop checks `game_seconds` between decisions and enforces
-`max_commands`. Before native execution it fsyncs the pending Command. Native
-`AgentError` and PyO3 `PanicException` produce invalid, score-null rows and retain
-the journal; later games in the group still run. Replay verifies Commands,
-not cross-device policy equivalence. Invalid rows never become forfeits.
+`max_commands`. Scalar play fsyncs the pending Command before native execution.
+The vector runner holds live records in memory and retains settled diagnostics
+when a deal completes. Native `AgentError` and PyO3 `PanicException` during
+construction, opening settlement or stepping isolate to the failing leg and
+poison only that slot. The invalid score-null row names the acting seat when
+the native receipt supplies one (`game_error_seat`). If a registered code
+player hits a native error while choosing an action, the runner records a crash
+for that player and ends the game at the last committed action. The failure
+details live in evaluation metadata. In both cases, other games continue.
+Replay checks the recorded Commands against the reconstructed game. Invalid rows never become forfeits.
 Other Python exceptions fail the match. Elemental also fails a match with no
 valid replayed games, preserving its evidence, so an all-invalid smoke cannot
 report success.
@@ -689,8 +842,14 @@ carries them. Tests load the INT-6 fixture's key and anchors through
 Ordinary evaluation games are retained as canonical managym records in
 `games/<cell-id>.jsonl`, with finalized per-deal shards in `games/deals/`. Evaluation
 setup, participant and runtime identities stay in private record context;
-viewer-frame hashes, player ordinals, policy seeds, latencies, inference ids and
-local-update receipts stay in decision annotations. Card eligibility and Etude
+the worker fingerprints its engine and catalog once per process and binds
+each game's matchup and observation ABI separately. Scalar journals freeze
+that context at setup and refresh it when the game closes.
+
+Player ordinals, policy seeds, latencies, inference ids and local-update
+receipts stay in decision annotations (scalar records also retain viewer-frame
+hashes, chosen offers and action-space kinds, while vector records write compact
+annotations without per-decision viewer frames). Card eligibility and Etude
 admission still require the separate successful replay audit. Its `trace_sha256`
 identifies the canonical record, including that metadata. Existing rollup names
 and `gih-copies-v1` counting rules are unchanged.

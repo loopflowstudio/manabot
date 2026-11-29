@@ -4,6 +4,9 @@ Controllers advance exactly one Command; inspection exposes only one acting
 view. The mixed canonical record and retained roots remain server-private.
 """
 
+from __future__ import annotations
+
+from collections.abc import Sequence
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass, field, replace
 import logging
@@ -11,30 +14,35 @@ from threading import Lock
 from time import monotonic
 from typing import TYPE_CHECKING, Any, TypedDict
 
-if TYPE_CHECKING:
-    from managym.recording import GameRecord
-
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from managym.bots import BotPolicy
+import managym
+from managym.bots import BotDecision, BotPolicy
+from managym.decision import Command
 from managym.disclosure import DecklistDisclosure
 from managym.policy import PolicyRunner
+from managym.recording import ForceAction, records_from_source
+from managym.replay import apply_boundary, interventions_by_offset, walk
 from managym.search import SearchConfig, SearchError
 
 from . import server
 from .attempts import AttemptStore, RecordedPlayer, bot_player
-from .deck_import import DeckImportInput
+from .deck_import import DeckImportSides
 from .extensions import bot_extension
 from .opponent import policy_registry
 from .replay_index import DecisionAddressV2
+from .trace import BRANCHING_INTERVENTIONS, GameConfig, RecordingImport
 from .villain import NATIVE_WATCH_PLAYERS, build_villain_policy, player_fields
 from .work import Work
+
+if TYPE_CHECKING:
+    from managym.recording import DecisionAnnotation, GameRecord, Intervention
+    from managym.replay import RecordedDecision, RecordWalker
 
 
 class WatchCreated(TypedDict):
     id: str
-    token: str
     finished: bool
 
 
@@ -50,7 +58,7 @@ class WatchRequest(BaseModel):
     hero_deck: str = "ur_lessons"
     villain_deck: str = "gw_allies"
     seed: int | None = Field(default=0, ge=0, lt=2**64)
-    deck_import: DeckImportInput | None = None
+    deck_import: DeckImportSides | None = None
     villain_sims: int = Field(default=16, ge=1, le=4096)
     mirror: list[SearchConfig | None] | None = Field(
         default=None, min_length=2, max_length=2
@@ -93,10 +101,12 @@ def create_watch(
         expanded = server.resolve_pool_decks(request.model_dump(), seed=request.seed)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
-    if expanded.get("deck_import") is not None and request.deck_import is None:
+    if expanded.get("deck_import") is not None:
+        # Both lists from here on: a pool side is dealt, a named side is its
+        # bundled list, beside whichever list the request carried.
         request = request.model_copy(
             update={
-                "deck_import": DeckImportInput.model_validate(expanded["deck_import"])
+                "deck_import": DeckImportSides.model_validate(expanded["deck_import"])
             }
         )
     with ExitStack() as candidates:
@@ -118,9 +128,7 @@ def create_watch(
             raise HTTPException(400, detail) from error
         if work is not None:
             work.stage("advance")
-        token = server.secrets.token_urlsafe(32)
         game = server.GameSession(watch_mode=True)
-        game.attempt_owner = server.participant_id(token)
         game.record_players = (
             recorded_players
             if recorded_players is not None
@@ -136,7 +144,6 @@ def create_watch(
             )
             game.watch_policies = (seats[0][0], seats[1][0])
             game._observe_policies()
-            record = server.SessionRecord(game.match_id, token, game)
             assert game.trace is not None
             game.trace.config.opponent = {
                 "name": " vs ".join(player.name for _, player in seats),
@@ -150,16 +157,16 @@ def create_watch(
             raise
         candidates.pop_all()
     game.work.finish()
-    server.SESSION_REGISTRY[game.match_id] = record
-    return {"id": game.match_id, "token": token, "finished": False}
+    server.LIVE_GAMES[game.match_id] = server.LiveGame(game)
+    return {"id": game.match_id, "finished": False}
 
 
 @dataclass
 class WatchSetupAttempt:
-    """One tab-owned start: status reads never load or recreate its policies."""
+    """One start, named by its handle: status reads never load or recreate
+    its policies."""
 
     request: WatchRequest
-    owner: str
     work: Work
     result: WatchCreated | None = None
     error: str | None = None
@@ -179,29 +186,17 @@ _SETUP_LOCK = Lock()
 _SETUP_ATTEMPTS: dict[str, WatchSetupAttempt] = {}
 
 
-def setup_attempt(handle: str, token: str | None) -> WatchSetupAttempt:
+def setup_attempt(handle: str) -> WatchSetupAttempt:
     with _SETUP_LOCK:
         attempt = _SETUP_ATTEMPTS.get(handle)
     if attempt is None:
         raise HTTPException(404, "Watch setup unavailable. Start again explicitly.")
-    _authorize_setup(attempt, token)
     return attempt
 
 
-def _authorize_setup(attempt: WatchSetupAttempt, token: str | None) -> None:
-    if token is None or not server.secrets.compare_digest(
-        attempt.owner, server.participant_id(token)
-    ):
-        raise HTTPException(403, "Watch setup credential required.")
-
-
-def start_setup(
-    handle: str, request: WatchRequest, token: str | None
-) -> dict[str, Any]:
-    # The public attempt ID scopes progress; the separate tab credential never
-    # appears in work metadata, URLs or public recordings.
-    if token is None or not 32 <= len(token) <= 512:
-        raise HTTPException(403, "Watch setup credential required.")
+def start_setup(handle: str, request: WatchRequest) -> dict[str, Any]:
+    """Start the Watch game `handle` names, once: the same request sent again
+    reads its progress."""
     if (
         len(handle) < 32
         or len(handle) > 128
@@ -212,7 +207,6 @@ def start_setup(
     with _SETUP_LOCK:
         previous = _SETUP_ATTEMPTS.get(handle)
         if previous is not None:
-            _authorize_setup(previous, token)
             if previous.request != request:
                 raise HTTPException(
                     409, "Watch setup already binds another configuration."
@@ -232,7 +226,7 @@ def start_setup(
                 del _SETUP_ATTEMPTS[key]
         if sum(item.finished_at is None for item in _SETUP_ATTEMPTS.values()) >= 16:
             raise HTTPException(429, "Watch setup capacity reached. Try again later.")
-        attempt = WatchSetupAttempt(request, server.participant_id(token), Work(handle))
+        attempt = WatchSetupAttempt(request, Work(handle))
         _SETUP_ATTEMPTS[handle] = attempt
     try:
         created = create_watch(request, work=attempt.work)
@@ -262,19 +256,53 @@ def start_setup(
     return attempt.payload()
 
 
-def record_for_watch(trace_id: str, token: str | None) -> server.SessionRecord:
-    record = server._live_record_for_trace(trace_id)
-    server._rest_study_owner(record, token)
-    if not record.game.watch_mode:
+def live_watch(trace_id: str) -> server.LiveGame:
+    """The watched game in memory; one dropped from memory is over."""
+    live = server._live_game_for_trace(trace_id)
+    if not live.game.watch_mode:
         raise HTTPException(409, "not_a_bot_watch")
-    return record
+    return live
 
 
-def step_watch(
-    trace_id: str, token: str | None, expected_revision: int, retry: bool = False
-) -> WatchStep:
-    record = record_for_watch(trace_id, token)
-    game = record.game
+def acting_context(game: server.GameSession) -> server.DecisionContext:
+    assert game.obs is not None
+    seat = int(game.obs.agent.player_index)
+    if seat == game.human_seat:
+        context = game._publish_current_prompt()
+        assert context is not None
+        return context
+    return game._build_decision_context(game.obs, viewer=seat)
+
+
+def commit_watch_choice(
+    game: server.GameSession,
+    context: server.DecisionContext,
+    index: int,
+    *,
+    command: Command | None = None,
+    native_random: bool = False,
+) -> None:
+    offer = next(
+        (key for key, action in context.action_by_offer.items() if action == index),
+        None,
+    )
+    if offer is None or (command is not None and command.offer_id != offer):
+        raise ValueError("selected action differs from legal offers")
+    bound = game._authority_command(context, offer, "policy")
+    if command is not None:
+        bound["command_id"] = command.command_id
+        bound["answers"] = list(command.answers)
+    game._apply_bound_command(
+        context,
+        bound,
+        source="policy",
+        native_command=command,
+        native_random=native_random,
+    )
+
+
+def step_watch(trace_id: str, expected_revision: int, retry: bool = False) -> WatchStep:
+    game = live_watch(trace_id).game
     assert game.env is not None and game.obs is not None
     if expected_revision != game.revision:
         raise HTTPException(409, "stale_watch_revision")
@@ -284,40 +312,21 @@ def step_watch(
         raise HTTPException(
             409, {**game.mirror_retry, "code": "explicit_retry_required"}
         )
-    seat = int(game.obs.agent.player_index)
-    context = (
-        game._publish_current_prompt()
-        if seat == 0
-        else game._build_decision_context(game.obs, viewer=seat)
-    )
-    assert context is not None
+    context = acting_context(game)
     assert game.watch_policies is not None
     game.mirror_retry = None
-    proposal = game._choose_bot(game.watch_policies[seat])
+    proposal = game._choose_bot(game.watch_policies[context.viewer])
     if proposal is None:
         assert game.mirror_retry is not None
         if game.mirror_retry["code"].startswith(("search_", "mirror_")):
             raise SearchError(game.mirror_retry["code"], game.mirror_retry["message"])
         raise HTTPException(422, dict(game.mirror_retry))
-    offer_id = next(
-        key
-        for key, index in context.action_by_offer.items()
-        if index == proposal.action
-    )
-    command = game._authority_command(context, offer_id, "policy")
-    game._apply_bound_command(context, command, source="policy")
+    commit_watch_choice(game, context, proposal.action)
     game._persist_attempt(end_reason="game_over" if game.obs.game_over else None)
     return {"finished": bool(game.obs.game_over), "revision": game.revision}
 
 
-def inspect_watch(
-    trace_id: str, ordinal: int, token: str | None, reveal: bool = False
-) -> dict[str, Any]:
-    access = AttemptStore(server.trace_store.TRACES_DIR / "play.sqlite").access(
-        trace_id, {server.participant_id(token)} if token else set()
-    )
-    if access is not None and not access["replay"]:
-        raise HTTPException(403, "participant_credential_required")
+def inspect_watch(trace_id: str, ordinal: int, reveal: bool = False) -> dict[str, Any]:
     recording, metadata = server._recording_read(trace_id)
     payload = recording.payload
     finished = payload.get("end_reason") == "game_over" and bool(
@@ -329,7 +338,7 @@ def inspect_watch(
         "record_interrupted",
         "record_diverged",
     }
-    record = None if closed else record_for_watch(trace_id, token)
+    live = None if closed else live_watch(trace_id)
     identities = metadata.get("players", [])
     mirrors = server._recorded_mirrors(identities)
     watched = payload["config"].get("watch_players")
@@ -337,8 +346,8 @@ def inspect_watch(
     if ordinal == -1:
         ordinal = max(0, len(replay.decisions) - 1) if replay else 0
     if replay is None or ordinal < 0 or ordinal >= len(replay.decisions):
-        if record is not None and (replay is None or not replay.decisions):
-            pending = record.game.mirror_retry
+        if live is not None and (replay is None or not replay.decisions):
+            pending = live.game.mirror_retry
             raise HTTPException(
                 409,
                 {
@@ -346,7 +355,7 @@ def inspect_watch(
                     "message": pending["message"]
                     if pending
                     else "No decision recorded yet. Continue the pending bot decision explicitly.",
-                    "revision": record.game.revision,
+                    "revision": live.game.revision,
                     "mirror": mirrors,
                 },
             )
@@ -369,7 +378,7 @@ def inspect_watch(
         "winner": payload.get("winner"),
         "players": watched or [identity["name"] for identity in identities],
         "mirror": mirrors,
-        "mirror_retry": record.game.mirror_retry if record is not None else None,
+        "mirror_retry": live.game.mirror_retry if live is not None else None,
         "source_kind": "play"
         if not watched
         else opponent.get(
@@ -380,15 +389,11 @@ def inspect_watch(
 
 
 def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
-    """Verify a training or evaluation game, then project its Commands without policies.
+    """Verify a training or evaluation game and bind its choices to Academy Commands.
 
     Source digests and receipt stay in their original namespace; the imported
     Academy match gets its own identity and retained Study roots.
     """
-    from managym.recording import records_from_source
-
-    from .trace import GameConfig
-
     records = records_from_source(game_record)
     if records is not None:
         if len(records) != 1:
@@ -431,7 +436,7 @@ def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
             for seat, name in enumerate(game_record["seat_players"])
         ],
     )
-    record = record_for_watch(created["id"], created["token"])
+    record = live_watch(created["id"])
     game = record.game
     try:
         configs = arena.configs
@@ -459,31 +464,16 @@ def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
         for expected, outputs in zip(
             game_record["decisions"], arena.decisions, strict=True
         ):
-            seat = int(game.obs.agent.player_index)
             if game.env.state_digest() != expected["pre_state_digest"]:
                 raise ValueError("Arena import root drifted")
-            context = (
-                game._publish_current_prompt()
-                if seat == 0
-                else game._build_decision_context(game.obs, viewer=seat)
-            )
-            assert context is not None
+            context = acting_context(game)
             index = int(expected["command"]["offer_id"])
-            offer = next(
-                key
-                for key, action in context.action_by_offer.items()
-                if action == index
-            )
             if outputs.probabilities and len(outputs.probabilities) != len(
                 context.offers
             ):
                 raise ValueError("Arena search evidence differs from the acting offers")
             game._bot_decision = outputs
-            game._apply_bound_command(
-                context,
-                game._authority_command(context, offer, "policy"),
-                source="policy",
-            )
+            commit_watch_choice(game, context, index)
             if game.env.state_digest() != expected["post_state_digest"]:
                 raise ValueError("Arena import transition drifted")
         game._persist_attempt(end_reason="game_over")
@@ -494,123 +484,234 @@ def import_game(game_record: dict[str, Any]) -> dict[str, Any]:
             "source_sha256": game_record["game_trace_sha256"],
         }
     except Exception:
-        server._drop_session(game.match_id, "import_failed")
+        server.end_game(game.match_id, "import_failed")
         raise
 
 
-def import_record(record: "GameRecord") -> dict[str, Any]:
+def import_record(record: GameRecord) -> dict[str, Any]:
     """Project the verified prefix through GameSession's Command authority."""
-    from managym.bots import BotDecision
-    from managym.decision import Command
-    from managym.replay import RecordedDecision, walk
-
-    from .trace import GameConfig, RecordingImport
-
     if not record.skip_trivial:
         raise ValueError("Academy requires forced-decision skipping")
-    if record.resolved_player_policies != ("agent", "agent"):
-        raise ValueError(
-            "Academy requires both seats' surfaced decisions; native-seat records are not yet viewable"
-        )
-    replay = walk(record)
+    if len(record.games) != 1:
+        raise ValueError("select exactly one game record")
+    inputs = record.games[0]
+    policies = record.policies_for(inputs)
+    native_seats = policies != ("agent", "agent")
+    replay = walk(record, capture_choices=native_seats)
     source = record.sha256
     store = AttemptStore(server.trace_store.TRACES_DIR / "play.sqlite")
     existing = store.arena_recording(source)
     if existing is not None:
         return {"id": existing, "finished": True, "source_sha256": source}
-    setups = replay.game.players
-    if len({p.disclosure for p in setups}) != 1:
-        raise ValueError("mixed deck disclosure is not supported by Watch")
-    created = create_watch(
-        WatchRequest(seed=replay.game.seed),
-        recorded_players=[
-            RecordedPlayer(
-                seat, p.name, "bot", p.name, p.name, inference={"source_sha256": source}
-            )
-            for seat, p in enumerate(setups)
-        ],
+    setups = inputs.players
+    if replay.observation is None:
+        raise ValueError("record has no playable opening")
+
+    config = GameConfig(
+        hero_deck=setups[0].decklist,
+        villain_deck=setups[1].decklist,
+        hero_sideboard=setups[0].sideboard,
+        villain_sideboard=setups[1].sideboard,
+        seed=inputs.seed,
+        villain_type="random",
+        decklists=setups[0].disclosure,
+        watch_players=[p.name for p in setups],
+        opponent={
+            "kind": "record",
+            "name": "Recorded game",
+            **(
+                {"source_kind": record.context["source_kind"]}
+                if record.context.get("source_kind") in ("training", "evaluation")
+                else {}
+            ),
+        },
     )
-    session = record_for_watch(created["id"], created["token"]).game
-    try:
-        assert session.trace is not None
-        session.env = replay.env
-        session.trace.config = GameConfig(
-            hero_deck=setups[0].decklist,
-            villain_deck=setups[1].decklist,
-            hero_sideboard=setups[0].sideboard,
-            villain_sideboard=setups[1].sideboard,
-            seed=replay.game.seed,
-            villain_type="random",
-            decklists=setups[0].disclosure,
-            watch_players=[p.name for p in setups],
-            opponent={
-                "kind": "record",
-                "name": "Recorded game",
-                **(
-                    {"source_kind": record.context["source_kind"]}
-                    if record.context.get("source_kind") in ("training", "evaluation")
-                    else {}
-                ),
-            },
+    env, obs = replay.env, replay.observation
+    if native_seats:
+        # The projection accepts Commands at either seat, including Study forks.
+        # The separate verifier owns built-in policy state and native settlement.
+        env = managym.Env(
+            seed=inputs.seed,
+            decision_memory=inputs.decision_memory,
+            decision_memory_include_own=inputs.decision_memory_include_own,
         )
-
-        def apply(decision: RecordedDecision) -> None:
-            # The verified observation includes any interventions at this boundary.
-            session.obs = decision.observation
-            session.published_prompt = None
-            seat = int(session.obs.agent.player_index)
-            context = (
-                session._publish_current_prompt()
-                if seat == 0
-                else session._build_decision_context(session.obs, viewer=seat)
-            )
-            assert context is not None
-            annotation = decision.annotation
-            probabilities = annotation.probabilities if annotation else None
-            if probabilities is not None and len(probabilities) != len(context.offers):
-                raise ValueError("recorded probabilities differ from legal offers")
-            session._bot_decision = BotDecision(
-                decision.chosen,
-                probabilities=probabilities or [],
-                search_scores=annotation.search_scores if annotation else [],
-                belief=annotation.belief if annotation else None,
-                value=annotation.value if annotation else None,
-                update=annotation.update if annotation else None,
-                unavailable="not retained" if annotation is None else None,
-            )
-            offer = next(
-                key
-                for key, action in context.action_by_offer.items()
-                if action == decision.chosen
-            )
-            bound = session._authority_command(context, offer, "policy")
-            native = decision.commitment
-            if isinstance(native, Command):
-                bound["command_id"] = native.command_id
-                bound["answers"] = list(native.answers)
-            session._apply_bound_command(
-                context,
-                bound,
-                source="policy",
-                native_command=native.to_json()
-                if isinstance(native, Command)
-                else None,
-            )
-
-        for _ in replay.run(apply):
-            pass
-        session.obs = replay.observation
+        obs, _ = env.reset(inputs.setup())
+    env.enable_presentation()
+    session = server.GameSession(watch_mode=True)
+    session.record_players = [
+        RecordedPlayer(
+            seat, p.name, "bot", p.name, p.name, inference={"source_sha256": source}
+        )
+        for seat, p in enumerate(setups)
+    ]
+    try:
+        session._begin(
+            config,
+            env,
+            obs,
+            None,
+            match_id=session._id_factory("match"),
+            timestamp=session._clock(),
+            played_from=None,
+        )
+        if native_seats:
+            project_native_record(session, replay, policies)
+        else:
+            project_agent_record(session, replay)
         session.published_prompt = None
-        assert replay.stop is not None
+        assert session.trace is not None and replay.stop is not None
         stop = replay.stop
         reason = "game_over" if stop.status == "complete" else f"record_{stop.status}"
-        session.trace.recording_import = RecordingImport(stop, replay.build_differs)
+        session.trace.recording_import = RecordingImport(
+            replace(stop, index=len(session.canonical_decisions)), replay.build_differs
+        )
         session._persist_attempt(end_reason=reason)
         return {
-            **created,
+            "id": session.match_id,
             "finished": True,
             "count": len(session.canonical_decisions),
             "stop": stop.status,
+            "source_sha256": source,
         }
     finally:
-        server._drop_session(session.match_id, "record_import_closed")
+        session.release()
+
+
+def project_recorded_choice(
+    session: server.GameSession,
+    index: int,
+    annotation: DecisionAnnotation | None,
+    *,
+    branched: Sequence[str],
+    command: Command | None = None,
+    native_random: bool = False,
+) -> None:
+    context = acting_context(session)
+    if annotation is None:
+        session._bot_decision = BotDecision(index, unavailable="not retained")
+    else:
+        probabilities = annotation.probabilities
+        if probabilities is not None and len(probabilities) != len(context.offers):
+            raise ValueError("recorded probabilities differ from legal offers")
+        session._bot_decision = BotDecision(
+            index,
+            probabilities=probabilities or [],
+            search_scores=annotation.search_scores,
+            belief=annotation.belief,
+            value=annotation.value,
+            update=annotation.update,
+        )
+    commit_watch_choice(
+        session, context, index, command=command, native_random=native_random
+    )
+    if branched:
+        # Replace the event so the trace re-encodes it.
+        assert session.trace is not None
+        events = session.trace.events
+        events[-1] = replace(events[-1], branched=list(branched))
+
+
+def project_agent_record(session: server.GameSession, replay: RecordWalker) -> None:
+    def apply(decision: RecordedDecision) -> None:
+        # Both seats accept Commands on the verifier's intervened position.
+        session.obs = decision.observation
+        project_recorded_choice(
+            session,
+            decision.chosen,
+            decision.annotation,
+            command=decision.commitment
+            if isinstance(decision.commitment, Command)
+            else None,
+            branched=[
+                op.op
+                for op in decision.interventions
+                if op.op in BRANCHING_INTERVENTIONS
+            ],
+        )
+
+    for _ in replay.run(apply):
+        pass
+    session.obs = replay.observation
+
+
+def project_native_record(
+    session: server.GameSession, replay: RecordWalker, policies: tuple[str, str]
+) -> None:
+    """Expand the verified source choices, preserving external record boundaries.
+
+    The verifier runs the original native seats and logs their committed choices.
+    Academy rebinds those choices to its Commands, drawing from the rules RNG
+    for native random selections.
+    """
+    # The projection builds its own acting views. Release each verifier observation
+    # and semantic frame as soon as its source commitment has been checked.
+    commitments = [(step.commitment, step.annotation) for step in replay]
+    assert replay.stop is not None and session.env is not None
+    if replay.stop.status == "diverged" and not commitments:
+        return
+    env = session.env
+    choices = iter(replay.choices())
+    mixed = policies.count("agent") == 1
+    remaining_frames = set(replay.game.object_candidate_frames)
+    boundaries = interventions_by_offset(replay.game)
+    pending_branches: list[str] = []
+
+    def apply_choice(
+        commitment: int | Command = -1, annotation: DecisionAnnotation | None = None
+    ) -> None:
+        choice = next(choices, None)
+        if choice is None or choice[0] != env.current_agent_index():
+            raise ValueError("native replay choice differs from the acting seat")
+        actor, selected = choice
+        if isinstance(commitment, int) and commitment not in (-1, selected):
+            raise ValueError("native replay choice differs from the recorded action")
+        project_recorded_choice(
+            session,
+            selected,
+            annotation,
+            branched=pending_branches,
+            command=commitment if isinstance(commitment, Command) else None,
+            native_random=policies[actor] == "random" and commitment == -1,
+        )
+        pending_branches.clear()
+
+    def settle() -> None:
+        # Only mixed games automatically run the built-in seat. Two built-in
+        # seats take one decision for each recorded -1.
+        if mixed:
+            while (seat := env.current_agent_index()) is not None and policies[
+                seat
+            ] != "agent":
+                apply_choice()
+
+    def restore(operations: Sequence[Intervention]) -> None:
+        for operation in operations:
+            if isinstance(operation, ForceAction):
+                apply_boundary(env, (), remaining_frames)
+                apply_choice(operation.action)
+                settle()
+            else:
+                apply_boundary(env, (operation,), remaining_frames)
+                session.obs = env.observation_for_player(env.current_agent_index() or 0)
+                if operation.op in BRANCHING_INTERVENTIONS:
+                    pending_branches.append(operation.op)
+        apply_boundary(env, (), remaining_frames)
+
+    settle()
+    for index, (commitment, annotation) in enumerate(commitments):
+        restore(boundaries.get(index, ()))
+        if (
+            index < len(replay.game.digests)
+            and env.state_digest() != replay.game.digests[index]
+        ):
+            raise ValueError("Academy projection differs from the recorded state")
+        apply_choice(commitment, annotation)
+        if isinstance(commitment, int):
+            settle()
+    if replay.stop.status != "diverged":
+        restore(boundaries.get(replay.stop.index, ()))
+        if (
+            next(choices, None) is not None
+            or env.state_digest() != replay.env.state_digest()
+        ):
+            raise ValueError("Academy projection differs from the verified ending")

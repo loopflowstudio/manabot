@@ -6,133 +6,243 @@
   },
   "prefix": [
     {
+      "offer_id": 0,
       "label": "Keep hand",
+      "before_digest": "d10a1287677bf9d038dc828789a4b070b8e5cecd71b4bafceda70f31272e89a4"
+    },
+    {
+      "offer_id": 1,
+      "label": "Play Island",
+      "before_digest": "e2572a409c8a32a81ae497ab8cf1aff984bb62c7af500fe79ec98b941aacdbc6"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "0f18cbe3121959328afe28fcda838961cbd7eb383ce85ccc422c6c5cc9b3d379"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "1eb322578afe8f96450303f542adb02cbb2debc06d47cb9962662371017853c1"
+    },
+    {
+      "offer_id": 2,
+      "label": "Play Island",
+      "before_digest": "b7143c14a4be6010210f2361cf7f5d750124356a33e34bb136c423a4f11fc57c"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "47934766a8ee4d0805b2e43af8d70a70779a0d9e1641acd96610789c1068809e"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "07fba18e2d4cbff5e1ca18cd801a59e14c8775ef02f358fb855e587f63f3ce2f"
+    },
+    {
+      "offer_id": 2,
+      "label": "Play Island",
+      "before_digest": "fafd24cc9e7b08a38c4d6366bee673750c0506484bb072d89669cf7422bb5c12"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "e3b8c42f8f8379c6b2f92c6ce4d2a69d73cb8c292a7064b63360e94261cfc25a"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "f4a1be4b8f60ad4d38f406184cf1b25e4b5739bc3ffbd0b9dca7bb09ac1cb0f8"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "28261cab14a986bd77ce5f94775c32272f194d54bccc359d6ce6239b6ddcec80"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "a3005e1179cc771360d791376006e85af0e918225322e43e2e4f51cc1cd7e170"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "766ac41ad9977cd553eb922548fc8c3945feb82d831dae9b4e3e7e0ba155fa08"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "eb0ede91d5c98957778ee577b53d164124bc8fbe48408af6a5c47730c2634f49"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "545d56a3352f06ecf3a4bdb9ab5a18dc8680678d84319daf3e226f0e38582b97"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "7c45af8026e0af03cd5aa05fa53c1a485259dbf3c9f52dbbd183345a273141c8"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "35e358e2c9205fbbad3bf8af14f76d994cd63236efe136cd092577f37c8078cc"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "7ed4dc6d19a1b509dacdffb26a244a790441c3164bb31281bfe815c3843bd8dc"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "8ee2d8cec8cee633d52a3fb4b30ac54d873284189418852c54b16f096b1b6fda"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "4d9b47f6d3384624dd96560dc7b720f072e32e062cc92a0e76625f14a4b37852"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "744f5a3ed63c21627bdb4db5e935e5ba40ac7ffda13e3a9c4d35e68dd262ddbf"
+    },
+    {
+      "offer_id": 1,
+      "label": "Pass priority",
+      "before_digest": "b85805a443bc9e9622dd33cc79cf37a1fd9a53eb3146669db9b07977053784cc"
+    },
+    {
       "offer_id": 0,
-      "before_digest": "ddce4c1ac9e473f8321ae6d0d31e5b9e8fb1089732b32443c3956b00f45eba8e"
-    },
-    {
-      "label": "Play Island",
-      "offer_id": 1,
-      "before_digest": "411e7c16868d43d23915cf63b88138b96a83be5035791faa3f03c56ddbe6ee34"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "92028a110df03f5cf2d29518e5a4701c572db8c359e107119f005f4cbe075416"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "f86d4ae912a3e570ba82a0f2ad7f616492cefb0d57b42e1d23f6aa36be63081c"
-    },
-    {
-      "label": "Play Island",
-      "offer_id": 2,
-      "before_digest": "270f432c42a0814dc168e8c8cf789317526750dca6216d6657ad1ccd59e04a2a"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "5cb873376c9b8794a63fdd36a36741a57c4655bd053e49c83992895d3478177a"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "54816a475ff88637a067f9133b1ea2e2e1c86eeabb6998928a81cf4f904645f7"
-    },
-    {
-      "label": "Play Island",
-      "offer_id": 2,
-      "before_digest": "d4a9956083ff7454a9c54fc13f4c2e1993e0349175c872519a895899a8f3d2be"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "4404bab631d3b13585e41727e8990ba641c8b5e826b7f909ec1d1ce9af48384a"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "501297a96a4ba997b34b865ef95d61d30cd801d6419e8f5679b2e2d9c2d23e2f"
-    },
-    {
       "label": "Play Mountain",
-      "offer_id": 0,
-      "before_digest": "5affafdd82e52417c958fdb78beb308b7df558551c08e1b8d94fb1381146581a"
+      "before_digest": "b14cc4a7e5f821ecd14437b66a2a36dcaf0c7dd0056d3a11e75e060fd12827c3"
     },
     {
+      "offer_id": 4,
       "label": "Pass priority",
-      "offer_id": 2,
-      "before_digest": "927b86e5af992eccfbf681c69f3ebfacd995ff34dfcc3ac30e531a066fa4e9b2"
+      "before_digest": "256858a48a378fa54e40321c9bfba8809e7903879eb2d94fd892c79328205747"
     },
     {
+      "offer_id": 2,
       "label": "Pass priority",
-      "offer_id": 2,
-      "before_digest": "d0e6ca437fc1018061bab51b6ae09233364b0119fed6c9e3000c765d7bf8eebd"
+      "before_digest": "dcc11c848499e9492346d8dfdb313dc9d4c5dcf213b8f3231c6d1cb543ce83ec"
     },
     {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "37e7fd6361b5120c2f4630ec674dd9ed7de8a97f8158c85cf899aff5576e56a6"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "7c389f203b074df6166757297a1326177e9e5deb0e10b456fe38c8661729f3a6"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "23150cc7b3f183f704bef9dfc8b31f08f126cb690a8232326121b3703d8d2adf"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "dbaf96c54674a8c1aadf10be25a4bb592e3a1841e91e72ead8974d0e7d526a8f"
+    },
+    {
+      "offer_id": 4,
+      "label": "Pass priority",
+      "before_digest": "382ea5865f099d6d7635843da831d84d285201e62f21764ef9a38f4d25b3c9ac"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "13a1316ab9189c5340cf5da4c3652190bcea73e422f94e61387a384f92dea4d7"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "dbb702d93b34b77df8996dcd76485836dbe02c60b4960c9b4d0cb0a2a11d83ba"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "857c485eb7599c833cd78425f5e6c9b09455cbdd7ff9111ec1db84e139680622"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "815ffe51f601372ff171e85e9965fac1d248fb2c780bb6e57c7e2db3ed9abfdb"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "024a1d10fcfce97d495567fc3e2892b043ffcd7e530c95a0e4171a261f628414"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "a6a1c8897f962ff55722f98cfb881d0ed78eee446df41915b2c8a7c7eb3b8b96"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "a4f5c55a45a45463a4d74aa86e93513422dacc89ff66ab30bf5864db566605e4"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "38515744f8be84e1aed47059d0fbcf58b4038303ef8c7935271e0ca93c7b29fd"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "6ca65670b276faa388c142820d33bdaddccf9f8c59b3c1ea209a96262eaa92f3"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "c8578528d35e2dbad2449bda00efa45e6937ecb621f74eb8a618f89cb6eb70a3"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "0b2ef2b7c69caf259d30bfd7636f436109a25c4c8b6c750086e3da8942c492a2"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "08c97580ffc1fb9b072b18299c308f46190373356a8f9b8c8b30e561c09765fa"
+    },
+    {
+      "offer_id": 2,
+      "label": "Pass priority",
+      "before_digest": "3f85b16f9c83db688c2a925c9064323c87f6b9b3d501d9d879aaa0934c49320f"
+    },
+    {
+      "offer_id": 4,
       "label": "Play Mountain",
-      "offer_id": 2,
-      "before_digest": "36f3d0b7b21fa9183d8a9c6a5dc1046601ca75af1341e076d1f063a352fc2025"
+      "before_digest": "6556820a93ca4894d17f32ce126bb34d7924042d32efebc1e71c1ccf1333b72b"
     },
     {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "2acd3c778f4fe2c17f6f85f4d9a249bc493a3b2f82a0a715672d92477f42e5b3"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "2a2d89007f67945a04ed627fa596dc091a66e1806635276fbb58dcbac999e3e6"
-    },
-    {
-      "label": "Play Island",
-      "offer_id": 3,
-      "before_digest": "f65d73c0b03cb9aa2b70dbd06cdeb1882f13b812130e8da4685266febd6edafc"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "e91da1909e90ab97574e74eb0279bfa233df379cb6aecb777ef3c23cdfe0941d"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "6582de293c55804f9845228f8fea4bde4a02e5e60b46ebc76aeaf9e9e1e83b87"
-    },
-    {
-      "label": "Play Mountain",
-      "offer_id": 3,
-      "before_digest": "f034882148417ddd0ff3ac9b2ad3f4678949954ea0e6294f3eaaa71d5abcb915"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "cff44f74fe15ee477afb8cdbdb44533370d275ea769622483a395d04dceac202"
-    },
-    {
-      "label": "Pass priority",
-      "offer_id": 3,
-      "before_digest": "ab7f07deee77feb68c4b9b8060bbf329c708b18667a5b83f814995abb664c4e0"
-    },
-    {
+      "offer_id": 1,
       "label": "Cast Divide by Zero",
-      "offer_id": 0,
-      "before_digest": "7a78e23685b690d6c7323b2ee002967dc426e93fd47e12628a82222c76eccc6c"
+      "before_digest": "37cc70d2532a3189cfa8a366b53415c42b6c7914018b126ea558e0f94cdb9b70"
     },
     {
+      "offer_id": 2,
       "label": "Pay the cost",
-      "offer_id": 7,
-      "before_digest": "6407c29df36f1f13e02e7af56a6a189e5a1b04d7fb0cf5894ba44ec349b1cde3"
+      "before_digest": "3b37d4439cf0bf40b7b13129bba2e7018ab094d0507874c14c42ab0492468c40"
     },
     {
+      "offer_id": 2,
       "label": "Pass priority",
-      "offer_id": 1,
-      "before_digest": "a690f6813ce68a67841a139f991cd74c5588f00231aa0f453038eb942c2dd731"
+      "before_digest": "748947622db6b5f6710eb6dba0c68159ea467bcd57348faeb0c8cccaef6ac97c"
     }
   ],
-  "decision_digest": "fdebe121817c1a825f288c94b36c672303f5e5235fd182ec9536d123de92f200",
-  "decision_revision": 58,
+  "decision_digest": "117d1ad4868a1fb90df29e5723aec4f2ece7adb34567c37084935123c4ee39a6",
+  "decision_revision": 60,
   "decision_kind": "LEARN",
-  "manifest_digest": "2b5742b7e1daf5f85a0a8e1584e4fde931ca2b9f829ad83681bf25b9140298dd"
+  "manifest_digest": "8784a7c92d3bdbe4720e3f454218b2eebc7378eaec39090811e22056711dc406"
 }

@@ -1,5 +1,16 @@
 Read when the change touches evaluation, search or simulation (`manabot/eval`, `manabot/sim`).
 
+- A checkout `.venv` can be empty (only `_virtualenv.py`). Fill it without
+  rebuilding the engine: `uv sync --locked --extra dev --extra artifacts
+  --extra evaluation --extra play --extra reports --no-install-package
+  managym --no-install-project`, then run from the root with
+  `PYTHONPATH=$PWD:<etude src>` so `managym` imports from the checkout and
+  its in-place `.so`. `maturin` is not in that venv: build with
+  `uvx --from 'maturin>=1.5,<2' maturin build -i .venv/bin/python -m
+  managym/Cargo.toml -o .runs/<x>/wheels` (debug, about 45 s incremental).
+  `experiments.eval_throughput --deals 4` on that debug build took 4 min
+  end to end (22 s measured) and played 16 games with 1,585 checkpoint rows.
+
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
   seconds that receipts still equal main's, field for field; the
@@ -46,11 +57,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
 - Benchmarks on `play_pairing` and the card page: as the author, train
   `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
   (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
-  `.runs/` directory on `PYTHONPATH`: a callback module (`play(match, agents)`
-  returning `play_pairing(...)` with `AuthoredMatchup("ur-lessons-vs-gw-allies",
-  "ur_lessons", "gw_allies", world=managym.WORLD_SETUP)`), and `NAME.py`
-  importing it, whose `eval_jobs` seats each run's last checkpoint against
-  `Code(name="heuristic")` in a `Benchmark` with a literal
+  `.runs/` directory on `PYTHONPATH`. In the callback module, follow
+  `experiments/mana_taps.py` for the async `play_scalar` wrapper. Call
+  `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
+  role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
+  In `NAME.py`, import the callback and seat each run's last checkpoint against
+  `Code(name="heuristic", config={"version": "native-v3"})` in a new
+  `Benchmark` with a literal
   `Environment(name="fixture", files="0"*64)` (ignored files cannot be digested). A callback
   defined in the discovered file itself is `<run_path>` and cannot be
   imported. `uv run --extra evaluation etude eval NAME.py --source "$ETUDE_HOME/track"`
@@ -59,3 +72,95 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   stored before a change, put the base's `pairing.py` in that directory under
   another module name. Changing an existing seating's configs raises
   `seating_conflict`; add a new seating instead.
+- Vector trophy evaluation (`play_pairings`): drive
+  `experiments/eval_throughput.py` as in its report's Reproduce section
+  with `--deals 4` (16 games): CPU scalar about 55 s, MPS/MLX vector-64
+  about 10–12 s on the M4 Max, `--slots 3` exercises backfill. Compare arms
+  leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
+  `games[].actions`, `digests` and `end` keyed by
+  `context.evaluation.(deal_seed, leg)`; float32 arms must be identical,
+  bf16 may differ. Receipts from before an engine merge can differ in every
+  `digests` while `actions` stay identical (the state hash moved); compare
+  `actions` and the first differing digest index before calling it a regression. The CLI's Match differs from a managed one, so player
+  seeds (and games) differ between the CLI and a managed run of a deal.
+- Managed `play_many` locally: `etude.eval.tournament.evaluating(
+  Environment(...), experiment=..., matches=[Match(..., config=
+  held_out_deal(i).model_dump(), games=4)], directory=out / "track")` then
+  `run.play_many(experiments.tla_trophies.play_many, agents=agents_for(p))`
+  with `ETUDE_OUTPUT_DIR` set; the script needs an `if __name__ ==
+  "__main__"` guard because Etude spawns its game process. Two deals take
+  about 10 s on MPS. Explicit-match runs never resume: rerunning one
+  replays everything under a new name. A background job started with `&`
+  ignores SIGINT; to simulate Ctrl-C restore
+  `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
+- For managed throughput tuning, run the
+  [128-deal panel](../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+  in fresh output directories with one checkpoint file and one release
+  engine per host. Repeat the reference and the fastest candidate on the
+  warmed host. Compare the agent's checkpoint-load time alongside wall time
+  and verify all four legs per deal from the retained `arena/*/replay.json`
+  receipts.
+- Returning experiments (changes to `experiments/tla_trophies*.py`,
+  `pairing.py` or anything an `Environment` hashes): check that each stored
+  experiment still plans without conflict and without replaying, without
+  playing a game. Replace `etude.controller.advance._play_here` with a stub
+  that prints `len(spec.matches)` and returns `SimpleNamespace(played=0)`
+  per spec, then call `advance(read_experiment(Path(file),
+  experiment=name), source=storage_from_uri("r2://manabot/jobs/<name>"))`
+  under `doppler run -p manabot -c prd`. Each pass takes seconds. A healthy
+  pass prints "nothing to play" for every stored tournament.
+  `tournament_conflict` means an environment identity moved (compare
+  `stored_runs(...).tournaments[name].tournament.environment` with the
+  declaration's). Check `tla_trophies_floor`, `tla_frontier_snapshots` and
+  `experiments/tla_trophies_colab.py` under its stored experiment name
+  `tla_trophies_colab_500k_v2`. The file's own name has no stored runs.
+  `tla_trophies` already conflicts on `main`.
+- To verify live resume, run a named `Benchmark` with one
+  `CheckpointSlot` seating through `uv run --locked --extra evaluation etude eval FILE --source DIR`.
+  Add a distinct checkpoint to the same declaration and rerun. Expect one new
+  played deal with the new checkpoint, the old result block's checksum to
+  match and all four new legs to replay. A third pass reports
+  `nothing to play`. Use a temporary track directory and retain each run's
+  arena output separately.
+- The throughput CLI needs the held-out corpus. Fetch it with
+  `doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json`.
+  Use `caffeinate -i` during throughput measurements on an idle Mac.
+- Custom (registered) code opponents in the vector runner: build the anchor
+  per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
+  [None, None], spec).request.candidate` → `register_anchor(..., "random",
+  player_id="opponent")` with `source_sha256` from
+  `source_digest(registration_source_paths(...))`, then seat
+  `Code(name="random", config={"registration": ...})`. A registration bound
+  to another deal's pairing fails with "player is not bound to the selected
+  matchup". Mix these deals with built-in heuristic deals in one
+  `play_pairings` call: heuristic legs record `("agent", "heuristic:64")` or
+  the swapped pair, custom legs `("agent", "agent")`; all replay through
+  `replay_game`. Driver: `.runs/qa506/drivers/custom_vector.py` (MTG-506 QA).
+- Precision profiling (`experiments/eval_precision_profile.py`) without a
+  GPU: a fresh checkout needs `uv venv --python 3.13`, then `uv sync --locked --extra
+  evaluation --extra artifacts --extra dev --no-install-package managym` and a
+  `managym.pth` holding the checkout path in `.venv/lib/python3.13/site-packages`
+  (the in-tree `.so` serves when the Rust is unchanged since it was built).
+  Use the locked Etude SDK 0.5.0 for current QA. To reproduce the historical
+  L4 run's exact SDK revision, create `.runs/etude-d876a7b1`, extract into it with
+  `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
+  `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
+  `manabot.data fetch` need `doppler run -p manabot -c prd --`. On CPU a
+  one-deal `capture` took about 20 s (315 calls). Replay supports `float32`
+  on every device, both bf16 variants on CUDA and MPS, and `tf32` on CUDA.
+  Rendering `.runs/eval-precision-profile/l4-a468879a7a` with `render_report`
+  must reproduce that directory's `l4-tables.md` byte for byte. A refused
+  replay (bf16 on CPU, another checkpoint's arena batches, or an empty grid)
+  must leave no `--output-dir`.
+- Throughput CLI smoke on the M4 Max (MTG-514 QA): `--runner managed
+  --deals 2 --device mps` takes about 8 s end to end; `--device cpu`
+  managed takes direct inference (no `batches.json`, null percentiles) and
+  4 deals take about 21 s. Two managed arms of the same deals at different
+  `--slots`/`--replay-workers`/`--max-batch` must match leg for leg in
+  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py
+  A B` does the comparison. To test Ctrl-C, run the module through
+  `.venv/bin/python -c "import signal,runpy,sys; signal.signal(signal.SIGINT,
+  signal.default_int_handler); sys.argv=[...]; runpy.run_module(
+  'experiments.eval_throughput', run_name='__main__')"` in the background;
+  it exits within 2 s and leaves no `multiprocessing` children. The partial
+  output directory then refuses reuse, by design.

@@ -13,8 +13,7 @@ interface, including encoder selection, replay and checkpoint compatibility.
 
 ## Quickstart
 
-Start in the [checkout environment](../docs/development.md#environment-and-commands)
-with Etude SDK 0.4.7 or newer.
+Start in the [checkout environment](../docs/development.md#environment-and-commands).
 
 ```bash
 uv run etude train manabot/recipes/local.py      # local production-path smoke
@@ -52,9 +51,10 @@ CUDA. All five shipped recipes (`local`, `baseline`, `elemental`,
 (with `device="mps"` or `"cpu"` for self-play).
 [MLX training and recovery](backends/mlx.md#tracked-training-and-recovery)
 
-Torch MPS self-play requires Torch 2.15 or newer. Evaluation and search run
-on CPU. The device guide covers precision, belief inputs and frozen opponents.
-[Training devices](../docs/training.md#run-training)
+Torch MPS self-play requires Torch 2.15 or newer. Training monitoring and
+search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
+[Training devices](../docs/training.md#run-training) ·
+[Etude agents](../docs/evaluation.md#etude-agents)
 
 The loop logs completed updates and cumulative transitions, publishes raw
 and configured EMA policies, and saves the learner, Adam, EMA and counts under
@@ -154,7 +154,9 @@ Lease and spending limits remain in hours and dollars. See
 New self-play training learns from both seats by default (`baseline-v3`).
 Set `SelfPlay.learning_seats="one"` for an explicit one-seat control.
 Batches close after complete games by default, whoever learns; `batch_closure`
-declares it, and `"exact-quota"` is the one-seat alternative. See
+declares it, and `"exact-quota"` is the fixed-row alternative for either one or
+both learning seats (eliminating idle stream steps and bootstrapping unfinished
+games at the boundary). See
 [batch closure](../docs/training.md#batch-closure).
 Use `games_per_stream` on both arms to match complete-game budgets. Distinct
 learning models can use `PairedLearners` to update both independent optimizers
@@ -885,10 +887,12 @@ embedding. Native `record_vocabulary` lists every counter kind, color,
 subtype, keyword, modification, set name and combat restriction the encoders
 hash. Each reads the row of the card token for the same concept (a granted
 `flying` and a printed `Keyword::flying` share one row) or a row appended after
-the card tokens. Captured program tokens read their card-token rows; integers
-and booleans read one row per kind plus their exact value. Fact and effect
-sources read the card encoder's row for that definition, and ability or frame
-ordinals are numbers. An id outside the vocabulary fails. Checkpoints with `world="world"`
+the card tokens. Runtime program tokens use the printed and registered rows in
+the [program-token vocabulary](../docs/engine.md#program-token-vocabulary).
+Integers and booleans read one row per kind plus their exact value. Fact and
+effect sources read the card encoder's row for that definition, and ability
+or frame ordinals are numbers. Admission reports missing symbolic pairs as
+`(kind, 0x…)`. Checkpoints with `world="world"`
 that omit the field load the `hashed` layout through `ModelConfig.from_checkpoint`
 (elsewhere both values build the same model and omission reads as the default): 4096
 learned rows per id column, which held 80% of a w64 L2 model (1,958,402
@@ -1029,12 +1033,13 @@ execution remain outside it.
 
 ### Managed evaluation inference
 
-Etude owns process allocation, model residency and batching. Every evaluation
-job uses `manabot.eval.agents.AGENTS`: the loader returns deterministic masked
-logits from Prepared rows, and Torch-free game agents prepare and sample with
-the decision seed. Native play and replay run in the Etude game process.
-Standalone local checks remain scalar. See [evaluation](../docs/evaluation.md#etude-agents)
-for failure limits and retained compute identities.
+Etude owns process allocation, model residency and batching. The loader in
+`manabot.eval.agents.AGENTS` returns deterministic masked logits from Prepared
+rows. Torch-free game agents prepare observations and sample from each
+decision seed. Native play and replay run in the Etude game process. TLA
+trophies use `play_many` to step and refill concurrent games, batching policy
+rows within each round. See [evaluation](../docs/evaluation.md#etude-agents)
+for the async callback contracts and compute identities.
 
 ### Native decision text
 
