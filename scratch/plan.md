@@ -281,10 +281,13 @@ Details pinned down while writing the examples:
 ## Passes
 
 1. **Evidence, floor and plumbing** — `a6050c202`, including the floor's sequential sightings and all 20 focused tests.
-2. **Mixture and sightings** — build `deck_mixture.py`, `deck_data.py` and
-   `deck_fit.py` on the format mask and batch helpers in `deck_belief.py`.
-   Extend the closed TLA and Sozin's Comet tests to the mixture and add the
-   five Torch-free boundary entries. This checkout has a current debug engine
-   and a locked environment. Use `uv run --no-sync` to reuse them.
+2. **Mixture and sightings** — `6d279a20a`; 28 focused tests and six Torch-free import checks passed. Over all 873 held-out trophy decks at K=12, the floor, unigram, and 64-component mixture scored 5.8493, 4.5483, and 3.7333 nats per draw.
 3. **Baselines command** — `experiments/deck_belief.py baselines`, run once;
    table goes in the PR description.
+
+Use `uv run --no-sync` with this checkout's debug engine and locked environment.
+The K=12 probe read the frozen corpus in
+`/Users/jack/src/manabot.mtg-425-run-exploratory-tla/experiments/data/mtg409/pools-v2/corpus.json`
+and scored each arm with `score_deck_arm` and
+`exchangeable_deck_log_probability`. Four proposals per reveal took about
+two seconds per arm at one K on this machine.

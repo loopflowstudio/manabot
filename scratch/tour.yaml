@@ -1,13 +1,21 @@
-at: a6050c2020e7b27f87eda3d86eb930ca3469ee68
+at: 6d279a20a297ca9ff48e56e6bd59815dcae4d754
 first:
   - path: manabot/README.md
-    why: Closed search examples and the evidence contract.
+    why: Closed search examples and evidence contract.
   - path: manabot/belief/deck_belief.py
-    why: Viewer evidence, format masks, and uniform deck completion.
+    why: Viewer evidence and shared format-masked deck sampling.
+  - path: manabot/belief/deck_mixture.py
+    why: EM fitting, key-bound artifacts, and archetype posterior.
   - path: manabot/sim/search/deck_worlds.py
     why: Seeded branch materialization and weighted action scores.
+  - path: manabot/belief/deck_data.py
+    why: Frozen draft splits and physical-copy reveals.
+  - path: manabot/belief/deck_fit.py
+    why: Held-out density and residual inclusion calibration.
   - path: tests/sim/test_closed_deck_search.py
-    why: Closed TLA search, hidden Foretell, and equal viewer evidence.
+    why: Closed TLA search, Foretell, and equal viewer evidence.
+  - path: tests/belief/test_deck_mixture.py
+    why: Posterior, masked density, artifact rebinding, and held-out metrics.
   - path: tests/belief/test_deck_belief.py
     why: Format legality and ordered completion density.
 hide: []
