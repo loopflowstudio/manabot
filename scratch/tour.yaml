@@ -1,4 +1,4 @@
-at: d332ace26bd228142ce1faac9a2068d1c37e2947
+at: 5f4edb562dd2fd294289b00f3b457e642e4c4fc7
 first:
   - path: docs/deck-building.md
     why: Runnable examples and the published format rules.
@@ -13,11 +13,12 @@ first:
   - path: managym/src/cards/deck_admission.rs
     why: Deck-entry eligibility used by every format.
   - path: managym/src/python/deck_bindings.rs
-    why: Shared NumPy output and format registration.
+    why: Python count parsing, NumPy offers and format registration.
   - path: tests/training/test_format_legality.py
-    why: Array offers, full-deck diagnostics and the TLA fixture.
+    why: Offer bounds, named-deck parity and the TLA fixture.
   - path: scripts/public_api.py
     why: Snapshot and runtime verification for the native submodule.
+  - path: tests/test_public_api_contract.py
 hide:
   - path: tests/public_api.json
     why: Generated additive snapshot of the stub declarations.
