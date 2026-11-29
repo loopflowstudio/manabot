@@ -1,5 +1,16 @@
 Read when the change touches evaluation, search or simulation (`manabot/eval`, `manabot/sim`).
 
+- A checkout `.venv` can be empty (only `_virtualenv.py`). Fill it without
+  rebuilding the engine: `uv sync --locked --extra dev --extra artifacts
+  --extra evaluation --extra play --extra reports --no-install-package
+  managym --no-install-project`, then run from the root with
+  `PYTHONPATH=$PWD:<etude src>` so `managym` imports from the checkout and
+  its in-place `.so`. `maturin` is not in that venv: build with
+  `uvx --from 'maturin>=1.5,<2' maturin build -i .venv/bin/python -m
+  managym/Cargo.toml -o .runs/<x>/wheels` (debug, about 45 s incremental).
+  `experiments.eval_throughput --deals 4` on that debug build took 4 min
+  end to end (22 s measured) and played 16 games with 1,585 checkpoint rows.
+
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
   seconds that receipts still equal main's, field for field; the
@@ -51,7 +62,8 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
   role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
   In `NAME.py`, import the callback and seat each run's last checkpoint against
-  `Code(name="heuristic")` in a `Benchmark` with a literal
+  `Code(name="heuristic", config={"version": "native-v3"})` in a new
+  `Benchmark` with a literal
   `Environment(name="fixture", files="0"*64)` (ignored files cannot be digested). A callback
   defined in the discovered file itself is `<run_path>` and cannot be
   imported. `uv run --extra evaluation etude eval NAME.py --source "$ETUDE_HOME/track"`
@@ -103,6 +115,20 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   match and all four new legs to replay. A third pass reports
   `nothing to play`. Use a temporary track directory and retain each run's
   arena output separately.
+- The throughput CLI needs the held-out corpus. Fetch it with
+  `doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json`.
+  Use `caffeinate -i` during throughput measurements on an idle Mac.
+- Custom (registered) code opponents in the vector runner: build the anchor
+  per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
+  [None, None], spec).request.candidate` → `register_anchor(..., "random",
+  player_id="opponent")` with `source_sha256` from
+  `source_digest(registration_source_paths(...))`, then seat
+  `Code(name="random", config={"registration": ...})`. A registration bound
+  to another deal's pairing fails with "player is not bound to the selected
+  matchup". Mix these deals with built-in heuristic deals in one
+  `play_pairings` call: heuristic legs record `("agent", "heuristic:64")` or
+  the swapped pair, custom legs `("agent", "agent")`; all replay through
+  `replay_game`. Driver: `.runs/qa506/drivers/custom_vector.py` (MTG-506 QA).
 - Precision profiling (`experiments/eval_precision_profile.py`) without a
   GPU: a fresh checkout needs `uv venv --python 3.13`, then `uv sync --locked --extra
   evaluation --extra artifacts --extra dev --no-install-package managym` and a

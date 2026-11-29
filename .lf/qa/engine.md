@@ -249,3 +249,23 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   For the Academy view, `npm --prefix academy/ui ci` and the static build
   take about a minute; a Playwright script must sit inside `academy/ui` to
   resolve `@playwright/test`.
+- Hidden-zone sampling (`determinize`, `materialize_possible_world`, the
+  prepared materializer, `RestoreOptions.determinize`): play a seeded game
+  where seat 1 (`30 Mountain / 15 Sozin's Comet / 15 Gray Ogre`) takes any
+  offer labelled `Foretell …` and otherwise plays lands and passes; seed 3
+  reaches two foretold Comets by turn 7. Offer labels come from
+  `semantic_decision_frame_json()["offers"]` (index = action); casts are
+  verb `cast` with an unnamed label. `possible_world_space_json(0)` is the
+  exact reference: its weighted `worlds` give the hand distribution, and the
+  library's top card is uniform over what remains. Read seat 1's sampled
+  hand with `hand_snapshot(1).cards`, the next draw by passing until that
+  hand grows, and face-down permanents (whose names read blank) by
+  `registry_key` joined to `agent_cards`. For manifests, seat 1
+  (`20 Mountain / 16 Forest / 12 Manifest Dread / 12 Sozin's Comet`) casts
+  whatever it can; seed 0 reaches four manifests and a foretold Comet. In
+  MTG-512, 3000 debug determinizations per arm took about a minute; the base
+  put 0.33 Comets in hand against 1.18 exact. A prepared materializer
+  refuses a new batch until the previous batch's envs are released (`del`
+  the list and the loop variable). For seed-for-seed claims, hash
+  `state_digest()` per seed on roots without hidden slots against a base
+  wheel at `.runs/<dir>/base-site`.
