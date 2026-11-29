@@ -1,0 +1,83 @@
+<h1>MTG-512 QA: sampled hidden-slot deals on the real engine</h1>
+<p>Driven through the Python <code>managym</code> API on a debug wheel of this branch (<code>debug_assert!</code> live), with a debug wheel of the base <code>533d879f72</code> as control. Games are real seeded games where the opponent (seat 1) foretells Sozin's Comet and casts Manifest Dread; seat 0 is the viewer whose search samples seat 1's hidden cards. The reference is <code>possible_world_space_json(0)</code>.</p>
+
+<h2>1. Determinize after two foretells (seed 3, turn 7)</h2>
+<p>Seat 1 holds 5 unknown cards in hand plus 2 foretold Comets; the unseen pool is 15 Ogre / 27 Mountain / 15 Comet. 3000 <code>env.clone_env().determinize(seed, 0)</code> calls per engine:</p>
+<pre>engine: /Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/base-site/managym/__init__.py
+pooled chi2 (cells with expectation >=5, rest pooled; df=19): 4079.9
+pool={'Gray Ogre': 15, 'Mountain': 27, "Sozin's Comet": 15} hand=5 foretold=2
+mean comets in hand: sampled 0.3283  exact 1.1818
+chi2 over 21 hand worlds (df=20): 4096.5
+next draw is a comet: 0.2753 of 1500  exact 0.2364
+foretold slots hold (owner view): {"Sozin's Comet": 6000}
+unsupported hands sampled: []</pre>
+<pre>engine: /Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/site/managym/__init__.py
+pooled chi2 (cells with expectation >=5, rest pooled; df=19): 32.0
+pool={'Gray Ogre': 15, 'Mountain': 27, "Sozin's Comet": 15} hand=5 foretold=2
+mean comets in hand: sampled 1.1947  exact 1.1818
+chi2 over 21 hand worlds (df=20): 32.5
+next draw is a comet: 0.2313 of 1500  exact 0.2364
+foretold slots hold (owner view): {"Sozin's Comet": 6000}
+unsupported hands sampled: []</pre>
+<p>The base hand distribution was nowhere near the exact one (χ² 4080). On the branch the same seeds give χ² 32 on 19 df (p ≈ 0.03), so I reran on two fresh seed ranges of 4000 each:</p>
+<pre>pooled chi2 (cells with expectation >=5, rest pooled; df=19): 26.3
+mean comets in hand: sampled 1.1815  exact 1.1818
+next draw is a comet: 0.2390 of 2000  exact 0.2364
+pooled chi2 (cells with expectation >=5, rest pooled; df=19): 20.9
+mean comets in hand: sampled 1.1825  exact 1.1818
+next draw is a comet: 0.2370 of 2000  exact 0.2364</pre>
+<p>p ≈ 0.12 and 0.34, with no cell deviating consistently between runs. The first result was chance.</p>
+
+<h2>2. Materializing one hand world</h2>
+<p>World 9 (Ogre, 3 Mountain, Comet in hand), 2000 seeds through <code>materialize_possible_world</code> and the prepared materializer. The next card seat 1 draws:</p>
+<pre>/Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/base-site/managym/__init__.py
+world 9 hand {'Gray Ogre': 1, 'Mountain': 3, "Sozin's Comet": 1}; wrong-hand/slot worlds: 0
+materialize_possible_world next draw comet: 0.2780 (n=2000) exact 0.2400
+prepared materializer   next draw comet: 0.2780 (n=2000) exact 0.2400</pre>
+<pre>/Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/site/managym/__init__.py
+world 9 hand {'Gray Ogre': 1, 'Mountain': 3, "Sozin's Comet": 1}; wrong-hand/slot worlds: 0
+materialize_possible_world next draw comet: 0.2475 (n=2000) exact 0.2400
+prepared materializer   next draw comet: 0.2475 (n=2000) exact 0.2400</pre>
+
+<h2>3. Hidden manifests plus a foretold card (Manifest Dread game, seed 0)</h2>
+<pre>/Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/base-site/managym/__init__.py
+space ok, worlds 10 {'pool': {'Forest': 12, 'Manifest Dread': 7, 'Mountain': 13, "Sozin's Comet": 11}, 'hand_size': 2, 'foretold': 1}
+viewer sees opponent face-down keys: [-1, -1, -1, -1]
+root manifests (owner view): ['Manifest Dread', "Sozin's Comet", 'Forest', "Sozin's Comet"]
+manifests M=4, foretold F=1, unseen=43
+  manifest is Forest: 0.2868 exact 0.2857
+  manifest is Manifest Dread: 0.1667 exact 0.1667
+  manifest is Mountain: 0.3129 exact 0.3095
+  manifest is Sozin's Comet: 0.2337 exact 0.2381
+comets in hand: 0.1913 exact 0.4762
+foretold slot holds a comet in 3000/3000</pre>
+<pre>/Users/jack/src/manabot.mtg-512-fix-foretell-hand/.runs/qa/site/managym/__init__.py
+space ok, worlds 10 {'pool': {'Forest': 12, 'Manifest Dread': 7, 'Mountain': 13, "Sozin's Comet": 11}, 'hand_size': 2, 'foretold': 1}
+viewer sees opponent face-down keys: [-1, -1, -1, -1]
+root manifests (owner view): ['Manifest Dread', "Sozin's Comet", 'Forest', "Sozin's Comet"]
+manifests M=4, foretold F=1, unseen=43
+  manifest is Forest: 0.2809 exact 0.2857
+  manifest is Manifest Dread: 0.1727 exact 0.1667
+  manifest is Mountain: 0.3106 exact 0.3095
+  manifest is Sozin's Comet: 0.2357 exact 0.2381
+comets in hand: 0.4860 exact 0.4762
+foretold slot holds a comet in 3000/3000</pre>
+<p>Manifests were already redealt at the right shares on base. The hand bias is gone. The viewer still sees <code>registry_key -1</code> on face-down permanents, so nothing leaks.</p>
+
+<h2>4. Deals with no hidden slots keep their seeds</h2>
+<p>242 digests, identical byte for byte on both engines (<code>cmp</code>): determinize from both seats on a game with no foretell cards, the foretelling player's own-view determinize, materialized worlds, <code>RestoreOptions.determinize</code> and <code>shuffle_libraries</code> restores, and <code>flat_mc_scores</code>.</p>
+
+<h2>5. Returning user: a replay written by the base engine</h2>
+<pre>base wrote:  digest 2a0fd2c312ab105748de29594cef26590ce6f3fc4afec8a00cc7c3cc037e580d
+branch read: exact restore digest 2a0fd2c312ab105748de29594cef26590ce6f3fc4afec8a00cc7c3cc037e580d
+             restore-determinize comets in hand 1.183 (exact 1.182)
+             flat_mc_scores on foretell root: [0.969, 0.984, 1.0] 192 worlds, 0 errors
+             rollout_pool: RolloutPool</pre>
+
+<h2>What works now, what I couldn't reach, what is still wrong</h2>
+<ul>
+<li><b>Works:</b> hand, next-draw, foretold-slot and manifest frequencies match the exact space through every public sampler. Roots without hidden slots sample the same deals as before, seed for seed. Base-era replays restore and determinize.</li>
+<li><b>Not reached through real play:</b> a stolen manifest (opponent controls the owner's face-down card) during a known-library shuffle, and two foretold slots told apart only by <code>after_turn</code> (same-name Comets make the swap unobservable by name). The Rust regressions in <code>managym/src/flow/resolution_tests.rs</code> cover both. The constrained (<code>known_hand</code>) path was not set up from a real game either.</li>
+<li><b>Still wrong:</b> nothing found. <code>Engine Budget</code> runs in CI. The in-tree <code>managym/_managym.cpython-313-darwin.so</code> predates the last Rust commit; QA used wheels under <code>.runs/qa/</code>.</li>
+</ul>
+<p>Fixes made during QA: none needed. The scripts are in <code>.runs/qa/scripts/</code>, and <code>.lf/qa/engine.md</code> now records how to reach these positions.</p>
