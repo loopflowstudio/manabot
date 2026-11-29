@@ -93,6 +93,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
   `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
+- For managed throughput tuning, run the
+  [128-deal panel](../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+  in fresh output directories with one checkpoint file and one release
+  engine per host. Repeat the reference and the fastest candidate on the
+  warmed host. Compare the agent's checkpoint-load time alongside wall time
+  and verify all four legs per deal from the retained `arena/*/replay.json`
+  receipts.
 - Returning experiments (changes to `experiments/tla_trophies*.py`,
   `pairing.py` or anything an `Environment` hashes): check that each stored
   experiment still plans without conflict and without replaying, without

@@ -173,3 +173,14 @@ benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
 
 The rule for evaluation benchmarks and defaults lives in the
 [repository guide](../../../AGENTS.md#experiments).
+
+## Managed evaluation batching (MTG-514, 2026-11-29)
+
+Etude SDK 0.5.0 merged requests up to its configured row limit and passed
+through larger prepared requests from individual workers. With a 32-row
+limit the L4 reference reached 44 rows. Increasing the limit to 128 raised
+steady-state rows from about 42 to 120 and left warm wall time near 65
+seconds. Queue wait remained under 5%. Repeating the reference after
+checkpoint loading warmed up resolved an apparent gain above 2%. The
+[128-deal panel](../../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+keeps the run procedure, replay evidence, and defaults.

@@ -507,8 +507,10 @@ Managed runs default to 128 deals and local runs default to 32. Omitting
 (and `float32` on MPS, MLX, and CPU); pass `--precision float32` or
 `--precision bf16` to override explicitly. `--max-batch` sets the streaming row
 limit passed to `agents_for` on `--runner managed` (rejected on single-process
-runners). `--slots` sets the per-worker slot ceiling, and
-`--replay-workers` sets replay threads per vector worker (default 2).
+runners). Etude uses the limit when merging requests. A single worker can
+send an already prepared batch with more rows than the limit.
+`--slots` sets the per-worker slot ceiling, and `--replay-workers` sets
+replay threads per vector worker (default 2).
 
 The CLI writes and prints `summary.json` with game counts, games per hour,
 precision, replay verification, and host load averages at the start and end.
@@ -527,6 +529,11 @@ across workers, which can overlap each other and gameplay, and the wall-clock
 divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
+
+On the L4, the reference settings of 64 slots, a 32-row merge limit, and two
+replay threads delivered about 28,000 games/hour across 128 held-out deals.
+Recheck the reference and the fastest candidate after checkpoint loading has
+warmed up. [Managed batching panel](../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
