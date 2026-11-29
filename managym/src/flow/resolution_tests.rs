@@ -5163,6 +5163,18 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             }],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        for seed in 0..8 {
+            let mut branch = game.clone();
+            branch.determinize(viewer, seed).unwrap();
+            assert_eq!(
+                branch.library_facts(owner, viewer).get(&0),
+                Some(&definition)
+            );
+        }
+        let space = PossibleWorldSpace::for_viewer(&game, viewer);
+        space
+            .materialize_index(&game, 0, 7, MaterializeMode::RefreshOpponentCommitment)
+            .unwrap();
         let selected = game
             .state
             .zones
@@ -5178,18 +5190,30 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
                 object: selected,
             },
         );
+        let error = game.clone().determinize(viewer, 0).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("selected distinct names in a private search"),
+            "unexpected error: {error}"
+        );
+        assert!(matches!(
+            PossibleWorldSpace::for_viewer(&game, viewer).materialize_index(
+                &game,
+                0,
+                7,
+                MaterializeMode::RefreshOpponentCommitment,
+            ),
+            Err(crate::possible_worlds::MaterializeError::UnsupportedActingPrompt)
+        ));
         for seed in 0..8 {
             let mut branch = game.clone();
-            branch.determinize(viewer, seed).unwrap();
+            branch.determinize(owner, seed).unwrap();
             assert_eq!(
-                branch.library_facts(owner, viewer).get(&0),
+                branch.library_facts(owner, owner).get(&0),
                 Some(&definition)
             );
         }
-        let space = PossibleWorldSpace::for_viewer(&game, viewer);
-        space
-            .materialize_index(&game, 0, 7, MaterializeMode::RefreshOpponentCommitment)
-            .unwrap();
     }
 }
 
