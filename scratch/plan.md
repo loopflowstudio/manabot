@@ -325,59 +325,72 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 6. **MTG-512 and library visibility** — `c170cad784` integrated uniform foretell sampling; `60755544b` shares exact library exposure, rebinds private top-card casts, refuses unsafe retained choices, and preserves typed Python search exhaustion.
 
-## Settled review rules (reviews 1–2, implemented)
+7. **One evidence boundary, every pending move, control expiry** (next;
+   from review 5, `scratch/concept-review.html` at `011dfca240`). See below.
 
-Off-turn branches always advance the revision; opponent mid-cast refuses; no
-unpinned predicate matching in `hidden_commitments`; one scrub (heuristics
-included) for open and closed games; `source_observation` opaque in Python.
-Postconditions: `viewer_state_hash` equal always; full `ObservationIdentity`
-and `DecisionFrame` equal on viewer-acting roots; `ObservationIdentity` equal
-on terminal roots; on opponent-acting roots revision = source + 1 and a source
-Command is `StaleRevision`.
+## Review 5 findings (queued for pass 7)
 
-## Pass 4 verification
+Reviews 1–4 are implemented; their rules are in the design above. Review 5
+found three in-scope defects:
 
-- The CPython 3.13 release wheel built and the public API snapshot check passed.
-  Focused Python checks covered both disclosure modes, memory on and off,
-  search on the hypothesis, replay journaling, invalid decks and typed
-  infeasibility. The original run passed 35 cases. The updated v11 deck row
-  check and the direct determinization replay case passed in a 10-case rerun.
-- The 24 debug checks in the acceptance filter passed. The native exhaustion
-  fixture verifies the typed determinization path restores the original state.
-- The release Engine Budget candidate matched the committed step digest
-  `9897414478134187774` across 119,453 steps in 512 games. Its three search
-  digests also matched: `16432375288198849020`, `12945150739141146268` and
-  `200128212830785895`. The paired timing comparison remains a CI check.
-- The control that sorts by old printing needs two proposed unseen printings.
-  Its first run used only Island, so both assignments produced one deal even
-  when the slot order depended on the real deck.
+1. **Two definitions of exact known cards.** `KnownDecklist::read`
+   (`known_decklist.rs:333`) passes `&[]` to `DeckEvidence::read`;
+   `VisibleDeck::read` (`known_decklist.rs:201`) passes
+   `&game.pinned_objects(viewer)`. That pins (a) face-down `pending_movers`
+   under `entry.controller == viewer` that CR 708.2, `Observation` and
+   `KnownDecklist` hide: a leak through `InfeasibleHypothesis` and an
+   unrewritten printing; (b) live captured bindings with
+   `known_to[viewer]`, omitted by `KnownDecklist`: a false
+   `InfeasibleHypothesis` for a deck matching `known`; and after
+   `PlayerControl` expires such a face-down capture sits in both
+   `hidden_manifests`/`hidden_face_down_exile` and `commitments.pinned`, so
+   `hidden_commitments_feasible` rejects even the true deck.
+   Fix: `DeckEvidence::read` itself includes live opponent captured bindings
+   known to the viewer, and `VisibleDeck::read` drops the pin argument, so
+   both read one set. **Q1a [review]:** `pinned_objects`' face-down
+   `pending_movers` arm pins only when `shares_information(viewer, owner)`;
+   unpinned movers are slotted (finding 2). Alternative 1b, exposing the
+   pending face-down card to `entry.controller` early in `Observation` and
+   `KnownDecklist`, passed over: it changes observation visibility before the
+   entry commits. Pools (`hidden_slots`, `hidden_manifests`,
+   `hidden_face_down_exile`) exclude pinned objects. Replace AGENTS.md:442
+   "Sampling pins can constrain hidden slots before the viewer learns their
+   names" (CLAUDE.md is the same file) with the one-boundary rule.
+   Tests: both counterexamples (pending face-down manifest under viewer
+   control at `OrderReplacement`; `known_to` capture after control expiry,
+   `resolution_tests.rs:1258` shape, plus a second visible copy).
+2. **Only hand discards are slotted.** `hidden_commitments`
+   (`selection_sampling.rs:832-848`) slots `batch.hand_discards()`; any
+   other unpinned hidden `ProposedEvent::ZoneMove` from `Hand | Library` in
+   `pending_batches()` (opponent manifest paused at `OrderReplacement`,
+   `resolution_tests.rs:6471`) can be dealt into another zone and the
+   resumed batch moves it from the wrong zone. Fix: slot every unpinned
+   such move in its `from` zone; `rebind_frame_selection` already rebinds
+   all `ZoneMove`s. Test `determinize` and `hypothesize_decklist` on that
+   fixture. (Unseen hand discards still refuse, review 3.)
+3. **Ledger loses control-interval visibility.** `tick.rs:165-169` folds
+   `remember_decklist` only when `suspended_decision.is_some()`;
+   `end_control_interval` (`turn.rs:493-502`) drops `PlayerControl` without
+   folding, so `known_decklist(viewer)` shrinks after control ends. Fix: fold
+   at published decisions when `player_controls` is nonempty and before
+   `advance_step`/`start_cleanup` expire an interval (empty-`Vec` check on
+   ordinary games). Test monotonicity across expiry.
 
-## Pass 5 verification
+Pass 7 should teach whether one evidence set (`DeckEvidence::read` without a
+pin argument) suffices for both reporting and rewriting; if a caller still
+needs a pin-only extra, that is the next concept split.
 
-- All 53 focused Rust cases passed, including the acceptance filter. Three
-  additional open-game flat Monte Carlo cases passed.
-- The CPython 3.13 release wheel built. The two acceptance files passed all
-  35 cases, seven additional snapshot and vector cases passed, and the public
-  API snapshot matched.
-- The optimized Engine Budget search workload completed for all three seeds
-  and matched all three recorded digests. Paired timing remains in CI.
-- Changed files pass formatting. Workspace formatting flags two pre-existing
-  assertions in `managym/src/agent/decision_memory.rs`.
+## Verification so far
 
-## Pass 6 verification
-
-- The focused Rust filter covered 45 cases. Two constructed fixtures needed
-  corrections (a live mana obligation and the front-face cast action); both
-  passed on rerun. The whole-state equivalence test also passed its control
-  that sorts by the old printing.
-- The CPython 3.13 wheel passed 36 acceptance cases and matched the public
-  API snapshot. The Elemental Teachings scoring case failed against the prior
-  wheel and passed with the library pins. The 64-attempt score and rollout
-  exhaustion checks use the constructed native position, since the Python
-  scenario API cannot create its retained seven-card selection.
-- Release Engine Budget matched the step digest across 119,453 steps in
-  512 games and the search digests for seeds 1, 2 and 3. Paired timing
-  remains a CI check.
+- Passes 4–6: acceptance filter green in debug; CPython 3.13 wheel passed the
+  acceptance files (36 cases at pass 6) and `public_api.py check`; release
+  Engine Budget matched step digest `9897414478134187774` (119,453 steps,
+  512 games) and search digests `16432375288198849020`,
+  `12945150739141146268`, `200128212830785895`. Paired timing is a CI check.
+- The old-printing sort control needs two proposed unseen printings; with
+  only Island both orders give one deal.
+- Workspace `cargo fmt` flags two pre-existing assertions in
+  `managym/src/agent/decision_memory.rs`.
 
 ## Done when
 

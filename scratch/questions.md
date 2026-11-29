@@ -58,3 +58,7 @@ Made without anyone to ask; each is reversible.
 - **Opponent mid-`SearchDistinctNames` with chosen cards refuses sampling**
   (review4 Q1a). Alternative 1b: model `selected` as distinct-name constrained
   slots in `hidden_commitments`, feasibility and `PossibleWorldSpace`.
+- **A pending face-down entry under the viewer's control stays hidden until
+  it enters** (review5 Q1a): pin only when the viewer shares the owner's
+  information; otherwise slot it. Alternative 1b: show it to
+  `entry.controller` early in observation and `KnownDecklist`.
