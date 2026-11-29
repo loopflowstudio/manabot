@@ -1,46 +1,38 @@
-at: bcc271a7be3df717223ab5a3a6e1b33a6d6384d3
+at: 22d19d9616b56ef4a8e94b7336aac5fa06edbe4c
 first:
   - path: docs/deck-building.md
-    why: Booster and set examples, deck checks, and array masks.
+    why: Format factories, legal decks, and batch offer examples.
   - path: managym/format.pyi
-    why: Public formats, booster and set factories, and array shapes.
-  - path: managym/__init__.pyi
-    why: Public set lookup accepts sequences of set codes.
-  - path: managym/src/world.rs
-    why: Format lookups join printing indexes to eligible definitions.
-  - path: managym/cards/src/printings.rs
-    why: Indexes Scryfall sets and booster pools by set code.
-  - path: managym/cards/src/bonus_sheets.tsv
-    why: Identifies booster hosts and their bonus sheet printings.
-  - path: scripts/cards/refresh_printings.py
-    why: Filters standalone products and adds paired bonus sheets.
+    why: Public constructors, masks, pool arguments, and return shapes.
   - path: managym/src/format/mod.rs
-    why: Shared card axis, DeckRules offers, and named-deck diagnostics.
+    why: Shared copy limits, offers, and main-plus-sideboard diagnostics.
   - path: managym/src/format/limited.rs
-    why: Shared pool admission for all four Limited methods.
+    why: Limited card masks, admitted pools, and build selections.
   - path: managym/src/format/constructed.rs
-    why: Constructed defaults, copy limits, and sideboard cap.
+    why: Constructed minima, copy exemptions, and sideboard caps.
   - path: managym/src/cards/deck_admission.rs
-    why: Resolves eligible definitions for named cards.
+    why: Resolves names to eligible definitions for both formats.
+  - path: scripts/cards/refresh_printings.py
+    why: Joins authored printings, reprints, and booster bonus sheets.
+  - path: managym/cards/src/printings.rs
+    why: Indexes catalog keys by set and booster product.
+  - path: managym/src/world.rs
+    why: Selects world definitions from the printing indexes.
   - path: managym/src/python/deck_bindings.rs
-    why: Shared set-code parsing, deck conversion, and NumPy bindings.
-  - path: managym/src/python/bindings.rs
-    why: Set lookup uses the factories' set-code parser.
+    why: Converts Python decks and pairs batches with optional pools.
   - path: tests/training/test_format_legality.py
-    why: Booster membership, pool admission, diagnostics, and offer parity.
-  - path: tests/semantic/test_current_content.py
-    why: Set lookup preserves reprint identities and rejects strings.
+    why: Exercises masks, factories, sideboards, and pool diagnostics.
   - path: managym/cards/tests/cards/scryfall.rs
-    why: Offline bonus sheet checks and unindexed set coverage.
+    why: Verifies booster membership against the retained Source Material list.
+  - path: tests/semantic/test_current_content.py
+    why: Checks set lookup preserves reprint identities.
   - path: scripts/public_api.py
-    why: Verifies the format stub against the native module.
-  - path: tests/test_public_api_contract.py
-    why: Public API contract and runtime member checks.
+    why: Checks native format members against the published stub.
 hide:
   - path: managym/cards/src/reprints.tsv
-    why: Generated reprint metadata from the Scryfall snapshot.
+    why: Generated set membership from the Scryfall snapshot.
   - path: managym/cards/src/boosters.tsv
-    why: Generated membership from bulk cards and bonus sheets.
+    why: Generated booster membership from printings and paired sheets.
   - path: tests/public_api.json
     why: Generated snapshot of published signatures.
   - path: scratch/
