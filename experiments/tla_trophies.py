@@ -252,14 +252,18 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -> str:
-    if precision != "float32" and not heuristic_version:
+    # Only the stored float32 tournament predates versioned heuristic seats.
+    if precision == "float32" and heuristic_version is None:
+        return BENCHMARK
+    if not heuristic_version:
         raise ValueError(f"precision {precision} requires a heuristic_version")
-    parts = [BENCHMARK]
-    if heuristic_version is not None:
-        parts.append(heuristic_version)
-    if precision != "float32":
-        parts.append(precision)
-    return "-".join(parts)
+    name = f"{BENCHMARK}-{heuristic_version}"
+    return name if precision == "float32" else f"{name}-{precision}"
+
+
+def trophy_heuristic(version: str | None) -> Code:
+    config = HEURISTIC if version is None else {**HEURISTIC, "version": version}
+    return Code(name="heuristic", source=heuristic_source_paths(), config=config)
 
 
 def held_out_jobs(
@@ -273,15 +277,7 @@ def held_out_jobs(
     checkpoints = [c for run in runs for c in run.checkpoints]
     if not checkpoints:
         return []
-    heuristic = Code(
-        name="heuristic",
-        source=heuristic_source_paths(),
-        config=(
-            {**HEURISTIC, "version": heuristic_version}
-            if heuristic_version is not None
-            else HEURISTIC
-        ),
-    )
+    heuristic = trophy_heuristic(heuristic_version)
     # Etude divides games among the seeds of each job independently.
     seeds = len({run.seed for run in runs})
     seatings = tuple(

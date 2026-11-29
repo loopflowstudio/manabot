@@ -16,7 +16,6 @@ import os
 from pathlib import Path
 import platform
 import time
-from typing import cast
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.agents import ModelForward
@@ -26,21 +25,20 @@ from etude.records import ArtifactRef
 import torch
 
 from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import HEURISTIC, model
+from experiments.tla_frontier import model
 from experiments.tla_trophies import (
     corpus_input,
     corpus_path,
     held_out_deal,
     held_out_pairing,
     playable,
+    trophy_heuristic,
 )
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EVAL_DEVICES,
-    EvalTarget,
-    device_available,
     load_with_precision,
     resolve_eval_precision,
     select_device,
@@ -49,12 +47,11 @@ from manabot.eval.agent_loader import (
 from manabot.eval.agents import build, local_forward
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.vector import LocalMatches, play_pairings
-from manabot.infra.config import ModelConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Prepared
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-throughput"
@@ -87,24 +84,16 @@ def random_checkpoint(
     """Generate seeded weights, optionally keeping another policy's input contract."""
     torch.manual_seed(RANDOM_SEED)
     if template is None:
-        space, base, readings = ObservationSpace(OBSERVATION), None, None
+        space, base, readings = ObservationSpace(OBSERVATION), model("w160l8"), None
     else:
         source = read_container(template)
         space, base, readings = source.space, source.model, source.readings
     policy = ActorCritic(
         space,
-        random_model(width, heads, base=base),
+        base.model_copy(update={"hidden_dim": width, "num_attention_heads": heads}),
         readings=readings,
     )
     save_checkpoint(policy, space, path, player_configs=None)
-
-
-def random_model(
-    width: int, heads: int = 8, *, base: ModelConfig | None = None
-) -> ModelConfig:
-    return (base or model("w160l8")).model_copy(
-        update={"hidden_dim": width, "num_attention_heads": heads}
-    )
 
 
 def checkpoint_ref(path: Path, experiment: str) -> CheckpointRef:
@@ -131,11 +120,7 @@ def trophy_deals(
     if len(pools) < 2 * count:
         raise ValueError(f"the trophy split has fewer than {2 * count} playable pools")
     candidate = checkpoint_player(ref)
-    heuristic = Code(
-        name="heuristic",
-        source=heuristic_source_paths(),
-        config={**HEURISTIC, "version": HEURISTIC_VERSION},
-    )
+    heuristic = trophy_heuristic(HEURISTIC_VERSION)
     specs: dict[str, PairingSpec] = {}
     matches: list[Match] = []
     for i in range(count):
@@ -191,23 +176,12 @@ def main() -> None:
         parser.error("--slots must be positive")
     if not 1 <= args.deals <= DEALS:
         parser.error(f"--deals must be between 1 and {DEALS}")
-    if args.device is None:
-        try:
-            device = select_device()
-        except ValueError as error:
-            parser.error(str(error))
-    else:
-        device = cast(EvalTarget, args.device)
-        if not device_available(device):
-            parser.error(f"--device {device} is unavailable on this host")
-    requested = (
-        cast(EvalPrecision, args.precision) if args.precision != "auto" else None
-    )
-    if requested is not None:
-        try:
-            validate_eval_precision(device, requested)
-        except ValueError as error:
-            parser.error(str(error))
+    try:
+        device = select_device(args.device)
+        if args.precision != "auto":
+            validate_eval_precision(device, args.precision)
+    except ValueError as error:
+        parser.error(str(error))
     if args.checkpoint is not None and not args.checkpoint.is_file():
         parser.error(f"--checkpoint {args.checkpoint} is not a file")
     if not corpus_path().is_file():
@@ -224,22 +198,22 @@ def main() -> None:
     checkpoint = read_container(path) if path is not None else None
     if checkpoint is not None and not checkpoint.space.one_token:
         parser.error("the throughput comparison requires a v11 checkpoint")
-    config = (
-        checkpoint.model if checkpoint is not None else random_model(args.random_width)
-    )
-    precision = requested or resolve_eval_precision(device, config)
-
     out.mkdir(parents=True)
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)
     os.environ["OMP_NUM_THREADS"] = "1"
     torch.set_num_threads(1)
-    if path is None:
+    if checkpoint is None:
         path = out / f"w{args.random_width}l8.safetensors"
         random_checkpoint(path, args.random_width)
         checkpoint = read_container(path)
     ref = checkpoint_ref(path, ARENA)
+    config = checkpoint.model
     model_name = f"w{config.hidden_dim}l{config.attention_layers}"
-    assert checkpoint is not None
+    precision = (
+        resolve_eval_precision(device, config)
+        if args.precision == "auto"
+        else args.precision
+    )
     parameters = sum(int(value.size) for value in checkpoint.parameters.values())
     del checkpoint
 

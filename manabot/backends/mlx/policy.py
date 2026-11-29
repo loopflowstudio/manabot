@@ -203,21 +203,6 @@ class ObjectAttention(nn.Module):
         return self.norm2(x + self.mlp(x)) * keep
 
 
-def attention_stack(
-    layers: tuple[ObjectAttention, ...],
-    final_norm: nn.LayerNorm | None,
-    objects: mx.array,
-    sign: mx.array,
-    mask: mx.array,
-    keep: mx.array,
-    live: CompactAttention[mx.array] | None = None,
-    summaries: mx.array | None = None,
-) -> mx.array:
-    for layer in layers:
-        objects = layer(objects, sign, mask, keep, live, summaries)
-    return final_norm(objects) * keep if final_norm is not None else objects
-
-
 class AttentionReadout(nn.Module):
     """Pool valid final objects with one learned query for the critic alone."""
 
@@ -1158,6 +1143,19 @@ class MLXActorCritic(nn.Module):
 
         return logits, values
 
+    def attention_stack(
+        self,
+        objects: mx.array,
+        sign: mx.array,
+        mask: mx.array,
+        keep: mx.array,
+        live: CompactAttention[mx.array] | None = None,
+        summaries: mx.array | None = None,
+    ) -> mx.array:
+        for layer in (self.attention, *self.extra_attention):
+            objects = layer(objects, sign, mask, keep, live, summaries)
+        return self.final_norm(objects) * keep if "final_norm" in self else objects
+
     def _attend_objects(
         self,
         objects: mx.array,
@@ -1210,15 +1208,8 @@ class MLXActorCritic(nn.Module):
             mask = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(objects.dtype)[
                 :, None, None, :
             ]
-        encoded_objects = attention_stack(
-            (self.attention, *self.extra_attention),
-            self.get("final_norm"),
-            attended,
-            sign,
-            mask,
-            keep,
-            live,
-            summaries,
+        encoded_objects = self.attention_stack(
+            attended, sign, mask, keep, live, summaries
         )
         if index is not None:
             restored = mx.zeros((shape[0] * shape[1], shape[-1]), objects.dtype)
@@ -1237,8 +1228,6 @@ class MLXActorCritic(nn.Module):
         restore [B,N,D]; missing objects read a constant zero vector."""
         hidden = objects.shape[-1]
         encoded = []
-        layers = (self.attention, *self.extra_attention)
-        final_norm = self.get("final_norm")
         for group in packed.groups:
             slots = mx.array(group)
             indices = mx.maximum(slots, 0)
@@ -1247,7 +1236,7 @@ class MLXActorCritic(nn.Module):
             keep = slots >= 0
             mask = mx.where(keep, 0.0, -mx.inf).astype(attended.dtype)[:, None, None, :]
             keep = keep[..., None].astype(attended.dtype)
-            attended = attention_stack(layers, final_norm, attended, owners, mask, keep)
+            attended = self.attention_stack(attended, owners, mask, keep)
             encoded.append(attended.reshape(-1, hidden))
         encoded.append(mx.zeros((1, hidden), objects.dtype))
         return _take(mx.concatenate(encoded), mx.array(packed.restore))

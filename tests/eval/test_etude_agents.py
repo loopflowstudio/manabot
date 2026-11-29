@@ -325,6 +325,9 @@ def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> No
         select_device()
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "tpu")
+    assert select_device("cpu") == "cpu"
+    with pytest.raises(ValueError, match=r"--device.*CUDA is unavailable"):
+        select_device("cuda")
     with pytest.raises(ValueError, match=r"cuda, mlx, mps, cpu"):
         select_device()
 

@@ -27,5 +27,4 @@ in this area and the public API matches `tests/public_api.json`.
 ## Deferred findings
 
 - Cloned trophy jobs (`tla_trophies_colab.py`, `tla_trophies_floor.py`) build bare `trophies.Deal(...)` with no check tying loader precision to `Deal.precision`. Separate Task: bind declared agents and deal precision together; frozen experiments keep their definitions.
-- `tla_trophies.benchmark_name("float32", "")` yields `tla-trophies-held-out-32-` instead of rejecting an empty heuristic version (runtime `require_heuristic_version` still rejects it). One-line guard if the file is touched again.
 - Evaluate training stability before changing the unconfigured MLX training width rule.

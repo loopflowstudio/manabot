@@ -469,53 +469,33 @@ withholds a grant while the worker holds matches, the runner retries after
 yielding an outcome. A checkpoint forward failure settles the affected
 matches as errors before the runner
 requests replacement legs. Unrelated games continue.
-For a local Etude run, pass the generator and agent set to `active.play_many`,
-or run the local throughput probe on held-out trophy deals (fetch the corpus
-first with `uv run python -m manabot.data fetch
-experiments/data/mtg409/pools-v2/corpus.json`; omit `--checkpoint` to generate a
-seeded `w384l8` via `--random-width {160,384}`):
+For a local Etude run, pass the generator and agent set to `active.play_many`.
+To measure throughput on the held-out trophy deals, fetch the corpus and run the
+probe with a fresh output directory.
 
 ```bash
+uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160 \
   --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
 
-```text
-{
-  "device": "mlx",
-  "precision": "bf16",
-  "runner": "vector",
-  "slots": 64,
-  "model": "w160l8",
-  "games": 128,
-  "mean_rows_per_forward": 35.92,
-  "largest_stage": "forward",
-  "stage_seconds": { "forward": ..., "other_arena": ... },
-  "background_replay_seconds": ...
-}
-```
+With just `--output-dir`, the probe generates a seeded `w384l8` checkpoint
+(`--random-width 160` selects `w160l8`). It runs 64 vector slots with the
+native heuristic, compact records and background replay. Device selection uses
+`--device`, then `MANABOT_EVAL_DEVICE`, then the first available device in
+the order CUDA, MLX, MPS, CPU. The default `--precision auto` uses the
+checkpoint shape and device. Use `--precision float32` for trace comparisons,
+adding `--device cpu --runner scalar` for the reference. An unsupported
+explicit precision fails before the probe creates the output directory.
 
-With no flags beyond `--output-dir`, the probe selects the default stacked path:
-`--device` defaults to `select_device()` (`cuda` → `mlx` → `mps` → `cpu`,
-honoring `MANABOT_EVAL_DEVICE` when `--device` is omitted), `--runner` defaults
-to `vector` (`--slots 64`, native heuristic seats, compact records, and
-background replay), and `--precision` defaults to `auto` (`auto`, `float32`, or
-`bf16`), resolved from the checkpoint's `ModelConfig` through
-`resolve_eval_precision`. Pass `--precision float32` (and `--device cpu --runner
-scalar` for a scalar reference) for trace-parity checks. An explicit precision
-unsupported on the selected device fails before `--output-dir` is created,
-leaving no directory behind.
-
-The probe prints and saves `summary.json` (recording the resolved `device` and
-`precision`, `games`, `games_per_hour`, `mean_rows_per_forward`,
-`largest_stage`, and separate timings for wall-clock stages and background
-replay) alongside `arena/` diagnostics. In vector runs,
-`background_replay_seconds` sums replay durations across workers, which can
-overlap each other and gameplay. The wall-clock `other_arena` stage includes any
-wait for replay. Each live decision round divides its elapsed time among the
-active slots. A game's budget and recorded execution time use its share. The
-Etude run deadline covers admission, replay and result delivery too.
+The probe prints and saves `summary.json` alongside the `arena/` diagnostics.
+It records the device, resolved precision, games per hour, rows per forward
+and wall time by stage. In vector runs, `background_replay_seconds` sums work
+across replay workers, which can overlap gameplay. The `other_arena` stage
+includes time spent waiting for replay. Each game is charged its share of each
+decision round across active slots. The Etude run deadline also covers
+admission, replay and result delivery.
 
 Vector games record compact decision annotations carrying only runner-owned
 facts: actor, revision, `player_id`, `player_seed`, `player_decision_ordinal`,
@@ -548,33 +528,28 @@ selects an action. `build(player, leaves)` creates the heuristic or checkpoint
 sampler without importing Torch. Each decision's recorded seed controls NumPy
 PCG64 sampling in the game process.
 
-Evaluation precision selection lives in `manabot.eval.agent_loader` (Torch- and
-MLX-free at import):
+Use `manabot.eval.agent_loader.recommended_eval_precision(device, model)` when
+authoring an experiment off-GPU. It chooses from the device family and model shape.
 
-- `recommended_eval_precision(device, model)` chooses precision from device
-  family and model shape. Use it off-GPU when authoring an experiment:
-  - `cuda`: `bf16` when `model.attention_on`, `model.hidden_dim >= 160`, and
-    `hidden_dim // num_attention_heads` is a multiple of 8; otherwise `float32`.
-    On an NVIDIA L4 with Torch 2.15.0+cu132, padded bf16 attention reaches
-    memory-efficient SDPA only on 8-aligned head widths (32-, 40-, and 48-wide
-    heads); 20- and 36-wide heads fall back to math SDPA and run slower than
-    float32, and the 160-wide floor keeps unmeasured `w64` in float32. See the
-    [L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
-  - `mlx`: `bf16`. The M4 Max vector-64 panel measured 46% and 37% higher
-    median throughput on the trained `w160l8` and seeded `w384l8`.
-    [Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
-  - `mps`: `float32`. The same panel measured a 2% median loss on `w160l8`
-    with bf16 and a 3% median gain on `w384l8`, with overlapping throughput
-    ranges.
-    [Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
-  - `cpu`: `float32`.
-- `bf16_supported(device)` checks host bfloat16 support
-  (`torch.cuda.is_bf16_supported()` on CUDA, macOS 14.0+ on MPS, MLX
-  availability on Apple Silicon, `False` on CPU).
-- `resolve_eval_precision(device, model)` applies `recommended_eval_precision`
-  and falls back to `float32` when `bf16_supported(device)` is false, so
-  `--precision auto` never selects an unsupported dtype while explicit `bf16`
-  still fails loudly.
+| Device | Recommended precision |
+| --- | --- |
+| CUDA | bf16 with attention enabled, hidden width ≥160 and head width divisible by 8. Otherwise float32. |
+| MLX | bf16 |
+| MPS, CPU | float32 |
+
+On the L4, 32-, 40- and 48-wide bf16 heads used memory-efficient SDPA.
+20- and 36-wide heads fell back to math SDPA and ran slower than float32.
+The width floor keeps the unmeasured `w64` model in float32.
+[L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md)
+
+On the M4 Max, eager MLX bf16 improved median throughput over compiled float32
+by 46% on the trained `w160l8` and 37% on the seeded `w384l8`. On MPS, bf16
+changed throughput by −2% and +3%, with overlapping ranges.
+[Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
+
+At runtime, `resolve_eval_precision(device, model)` falls back to float32 if
+`bf16_supported(device)` is false. Explicit bf16 requires CUDA bf16 support,
+MLX with Metal, or MPS on macOS 14.0 or newer.
 
 A checkpoint with a decision-memory encoder has its log prepared with the
 observation. The loader joins these memory rows and rebuilds their packed

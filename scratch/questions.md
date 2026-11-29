@@ -21,3 +21,5 @@
 - Concept review 2026-11-28: deleting compiled MLX attention (1a) over
   keeping it with `inputs=self.state` (1b); rejecting unversioned non-float32
   trophy declarations (2a); MLX bf16 kept unconditional (3a) over a w160 floor.
+- An omitted float32 heuristic version selects the stored tournament. An
+  explicitly empty string is a declaration error, including for float32.

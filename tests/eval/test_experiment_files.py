@@ -328,6 +328,8 @@ def test_trophy_calibration_job_and_held_out_deals(tmp_path: Path) -> None:
     )
     state = ExperimentState(experiment="fixture", runs=(pilot, raw, second))
     (evaluation,) = tla_trophies.eval_jobs(state)
+    assert evaluation.name == "tla-trophies-held-out-32"
+    assert "heuristic_version" not in evaluation.tournament.environment.config
     assert evaluation.max_usd == Decimal("1.30")
     assert evaluation.max_attempts == 1
     assert list(evaluation.checkpoints) == [*raw.checkpoints, *second.checkpoints]
@@ -356,7 +358,7 @@ def test_trophy_job_omitted_precision_keeps_float32_identity(
     run = _finished_run(tmp_path, [100], name=job, job=job)
     (default,) = tla_trophies.held_out_jobs([run])
     (explicit,) = tla_trophies.held_out_jobs([run], precision="float32")
-    assert default.recorded().model_dump_json() == explicit.recorded().model_dump_json()
+    assert default.recorded() == explicit.recorded()
     assert default.agents == explicit.agents
 
 
@@ -387,43 +389,42 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             experiment="fixture",
             directory=directory,
         ) as active:
+            assert (
+                job.tournament.environment.config["heuristic_version"]
+                == heuristic_version
+            )
+            assert all(
+                match.players[1].config["version"] == heuristic_version
+                for match in active.matches
+            )
             deals = [tla_trophies.Deal.model_validate(m.config) for m in active.matches]
             assert sorted(deals, key=lambda deal: deal.seed) == [
                 tla_trophies.held_out_deal(i, precision) for i in range(32)
             ]
 
 
-@pytest.mark.parametrize("heuristic_version", [None, ""])
-@pytest.mark.parametrize("precision", ["bf16", "tf32"])
-def test_trophy_non_float32_precision_requires_heuristic_version(
+@pytest.mark.parametrize(
+    ("precision", "heuristic_version"),
+    [("float32", ""), ("bf16", None), ("bf16", ""), ("tf32", None), ("tf32", "")],
+)
+def test_trophy_rejects_missing_heuristic_version(
     precision: EvalPrecision, heuristic_version: str | None
 ) -> None:
-    with pytest.raises(
-        ValueError, match=f"precision {precision} requires a heuristic_version"
-    ):
+    error = f"precision {precision} requires a heuristic_version"
+    with pytest.raises(ValueError, match=error):
         tla_trophies.held_out_jobs(
             [], precision=precision, heuristic_version=heuristic_version
         )
-    with pytest.raises(
-        ValueError, match=f"precision {precision} requires a heuristic_version"
-    ):
+    with pytest.raises(ValueError, match=error):
         tla_trophies.report(precision=precision, heuristic_version=heuristic_version)
 
 
-@pytest.mark.parametrize("precision", ["float32", "bf16"])
 def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
-    tmp_path: Path, precision: EvalPrecision
+    tmp_path: Path,
 ) -> None:
     run = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
     (stored,) = tla_trophies.held_out_jobs([run])
-    (current,) = tla_trophies.held_out_jobs(
-        [run], precision=precision, heuristic_version=HEURISTIC_VERSION
-    )
-    expected = f"tla-trophies-held-out-32-{HEURISTIC_VERSION}"
-    if precision == "bf16":
-        expected += "-bf16"
-    assert current.name == expected
-    assert "heuristic_version" not in stored.tournament.environment.config
+    (current,) = tla_trophies.held_out_jobs([run], heuristic_version=HEURISTIC_VERSION)
     assert (
         current.tournament.environment.config["heuristic_version"] == HEURISTIC_VERSION
     )
@@ -431,8 +432,8 @@ def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
         current.tournament.environment.identity
         != stored.tournament.environment.identity
     )
-    page = tla_trophies.report(precision=precision, heuristic_version=HEURISTIC_VERSION)
-    assert page.evals[0].matches == Matches(tournament=expected)
+    page = tla_trophies.report(heuristic_version=HEURISTIC_VERSION)
+    assert page.evals[0].matches == Matches(tournament=current.name)
 
     with evaluating(
         current.tournament,

@@ -62,34 +62,30 @@ def device_available(device: EvalTarget) -> bool:
     return torch.backends.mps.is_available()
 
 
-def select_device() -> EvalTarget:
-    """Choose the available evaluation device in order, unless explicitly set."""
-    override = os.environ.get("MANABOT_EVAL_DEVICE")
-    if override:
-        if override not in EVAL_DEVICES:
-            accepted = ", ".join(EVAL_DEVICES)
-            raise ValueError(
-                f"unknown MANABOT_EVAL_DEVICE {override!r}; expected one of: {accepted}"
-            )
-        device = cast(EvalTarget, override)
-        if not device_available(device):
-            extra = (
-                " (requires Apple Silicon and uv sync --extra mlx)"
-                if device == "mlx"
-                else ""
-            )
-            raise ValueError(
-                f"MANABOT_EVAL_DEVICE={device!r} requested, but {device.upper()} is unavailable{extra}"
-            )
-        return device
-    return next(device for device in EVAL_DEVICES if device_available(device))
+def select_device(device: EvalTarget | None = None) -> EvalTarget:
+    """Use the requested device, the environment override, or the first available."""
+    source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
+    requested = device or os.environ.get("MANABOT_EVAL_DEVICE")
+    if not requested:
+        return next(target for target in EVAL_DEVICES if device_available(target))
+    if requested not in EVAL_DEVICES:
+        accepted = ", ".join(EVAL_DEVICES)
+        raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
+    target = cast(EvalTarget, requested)
+    if not device_available(target):
+        extra = (
+            " (requires Apple Silicon and uv sync --extra mlx)"
+            if target == "mlx"
+            else ""
+        )
+        raise ValueError(
+            f"{source}={target!r} requested, but {target.upper()} is unavailable{extra}"
+        )
+    return target
 
 
 def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
-    """Choose evaluation precision from device family and shape, independent of this host.
-
-    MLX's training width rule lives in `manabot.backends.mlx.arrays`.
-    """
+    """Choose precision from device family and model shape, independent of this host."""
     if device == "mlx":
         return "bf16"
     if device == "cuda" and model.attention_on and model.hidden_dim >= 160:
@@ -100,20 +96,35 @@ def recommended_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPr
     return "float32"
 
 
-def bf16_supported(device: EvalTarget) -> bool:
-    """Check bfloat16 support on the host where the forward will run."""
+def bf16_unavailable_reason(device: EvalTarget) -> str | None:
+    """Explain why this host cannot run the requested bfloat16 forward."""
     if device == "mlx":
-        return mlx_available()
+        return (
+            None
+            if mlx_available()
+            else "precision bf16 requires MLX with Metal support"
+        )
     if device == "cpu":
-        return False
+        return "precision bf16 requires CUDA, MLX, or MPS"
 
     import torch
 
     if device == "cuda":
-        return torch.cuda.is_bf16_supported()
-    return torch.backends.mps.is_available() and torch.backends.mps.is_macos_or_newer(
-        14, 0
-    )
+        return (
+            None
+            if torch.cuda.is_bf16_supported()
+            else "precision bf16 is not supported on this CUDA device"
+        )
+    if not torch.backends.mps.is_available():
+        return "precision bf16 on MPS requires an available MPS device"
+    if not torch.backends.mps.is_macos_or_newer(14, 0):
+        return "precision bf16 on MPS requires macOS 14.0 or newer"
+    return None
+
+
+def bf16_supported(device: EvalTarget) -> bool:
+    """Check bfloat16 support on the host where the forward will run."""
+    return bf16_unavailable_reason(device) is None
 
 
 def resolve_eval_precision(device: EvalTarget, model: ModelConfig) -> EvalPrecision:
@@ -129,16 +140,10 @@ def validate_eval_precision(device: EvalTarget, precision: EvalPrecision) -> Non
     etude_compute_class(precision)
     if precision == "tf32" and device != "cuda":
         raise ValueError("precision tf32 requires CUDA")
-    if precision == "bf16" and not bf16_supported(device):
-        if device == "mps" and not device_available(device):
-            raise ValueError("precision bf16 on MPS requires an available MPS device")
-        messages = {
-            "cuda": "precision bf16 is not supported on this CUDA device",
-            "mps": "precision bf16 on MPS requires macOS 14.0 or newer",
-            "mlx": "precision bf16 requires MLX with Metal support",
-            "cpu": "precision bf16 requires CUDA, MLX, or MPS",
-        }
-        raise ValueError(messages[device])
+    if precision == "bf16":
+        reason = bf16_unavailable_reason(device)
+        if reason is not None:
+            raise ValueError(reason)
 
 
 def mlx_logits(path: Path, precision: EvalPrecision) -> Logits:
