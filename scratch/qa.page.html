@@ -46,9 +46,26 @@ tla-trophies-held-out-32-native-v3-bf16: mlx bf16, 4 games replayed      (5.0 s 
 <p><code>benchmark_name("float32", "")</code> said "precision float32 requires a heuristic_version", but float32 does not need one. It now says the version must not be empty. The parametrized test checks both messages.</p>
 <lf-diff path="experiments/tla_trophies.py"></lf-diff>
 
+<h2>7. The shared width floor and aligned heads at <code>ece0ed171</code></h2>
+<p>After the ship-review build pass (<code>BF16_MIN_HIDDEN_DIM</code> lowered from 256 to 160, used by both training and the evaluation probe, and recipe builders refusing head widths not divisible by 8), I ran the CLI again with <code>--deals 1</code> on the pass-5 w152l8 and w160l8 checkpoints. The output is under <code>.runs/eval-throughput/mtg513/pass-6/</code>.</p>
+<pre>$ uv run python -m experiments.eval_throughput --output-dir … --deals 1 --checkpoint w152l8.safetensors
+{'device': 'mlx', 'precision': 'float32', 'runner': 'vector', 'slots': 64, 'games': 4, 'model': 'w152l8'}   replay passed
+$ … --checkpoint w160l8.safetensors
+{'device': 'mlx', 'precision': 'bf16', 'runner': 'vector', 'slots': 64, 'games': 4, 'model': 'w160l8'}     replay passed: 202 decisions, 0 mismatches
+$ … --device mps --precision auto --checkpoint w160l8.safetensors
+{'device': 'mps', 'precision': 'float32', 'runner': 'vector', 'games': 4}                                   replay passed
+$ … --device mlx --precision float32 --checkpoint w160l8.safetensors
+{'device': 'mlx', 'precision': 'float32', 'runner': 'vector', 'games': 4}                                   replay passed
+$ … --device cpu --precision bf16
+eval_throughput.py: error: precision bf16 requires CUDA, MLX, or MPS            (no output directory written)</pre>
+<p>I called <code>sampled_self_play</code> the way a recipe author would. A w152 model with 8 heads (19-wide heads) is refused before any run is created:</p>
+<pre>ValueError: training attention head width must be divisible by 8 (hidden_dim=152, num_attention_heads=8)</pre>
+
 <h2>Summary</h2>
 <ul>
 <li><b>Works:</b> the default CLI path (MLX / bf16 / vector-64), explicit float32 and bf16 on MLX and MPS, CPU scalar, trained and seeded checkpoints, argument validation, the stored tournament identities, and a fresh versioned bf16 managed tournament. Every replay passed.</li>
 <li><b>CUDA evidence:</b> The CUDA bf16 shape rule (width ≥160, head width divisible by 8) uses the L4 results recorded at <code>fee5415c93</code>. This Mac tested Metal on its Apple GPU.</li>
-<li><b>Still wrong (not from this change):</b> Etude warns that the <code>experiments.tla_trophies</code> game module imports Torch. This branch did not change that module's imports.</li>
+<li><b>Works at HEAD:</b> one width floor (w152 float32, w160 bf16 on MLX), float32 on MPS by default, explicit float32, the CPU bf16 refusal, and the recipe-builder head-width refusal.</li>
+<li><b>Worth knowing:</b> <code>experiments/tla_frontier.py</code> still declares w160l8 with 8 heads, which are 20 wide. It does not use the recipe builders, so the alignment check does not apply. That keeps the frozen experiment as it was. A new frontier copied from it would inherit the unaligned heads, and CUDA's automatic evaluation would choose float32 for it. Change the head count in the copy (for example, 4 heads of width 40).</li>
+<li><b>Known, dropped in ship review:</b> Etude warns that the <code>experiments.tla_trophies</code> game module imports Torch.</li>
 </ul>

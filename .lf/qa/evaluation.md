@@ -137,6 +137,12 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   and four completed games. An explicit `--device cpu --precision bf16`
   exits with an argument error and leaves the output directory absent.
   Use `caffeinate -i` during throughput measurements on an idle Mac.
+  To check automatic precision, run one deal on MLX with a w152l8 and a w160l8
+  checkpoint (`--checkpoint`). w152 must choose float32 and w160 bf16, and MPS
+  `--precision auto` stays float32. Each run takes 2–4 s measured and about
+  10 s end to end. Each `arena/*/replay.json` must report `"passed": true`.
+  In zsh an unmatched glob aborts the command, so pass checkpoint paths
+  literally rather than through `ls *w152*`.
 - Custom (registered) code opponents in the vector runner: build the anchor
   per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
   [None, None], spec).request.candidate` → `register_anchor(..., "random",

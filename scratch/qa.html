@@ -902,13 +902,13 @@ tla-trophies-held-out-32-native-v3-bf16: mlx bf16, 4 games replayed      (5.0 s 
 <tr class="lf-del lf-code-row" data-old-line="254"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>def benchmark_name(precision: EvalPrecision) -&gt; str:</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="255"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    return BENCHMARK if precision == &quot;float32&quot; else f&quot;{BENCHMARK}-{precision}&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="254"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign">+</td><td>def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -&gt; str:</td></tr>
-<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>    # Only the stored float32 tournament predates versioned heuristic seats.</td></tr>
-<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>    if precision == &quot;float32&quot; and heuristic_version is None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>        return BENCHMARK</td></tr>
-<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>    if heuristic_version == &quot;&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;heuristic_version must not be empty&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>    if heuristic_version is None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>        raise ValueError(f&quot;precision {precision} requires a heuristic_version&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="255"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">255</td><td class="lf-sign">+</td><td>    if heuristic_version is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="256"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">256</td><td class="lf-sign">+</td><td>        # Only the stored float32 tournament predates versioned heuristic seats.</td></tr>
+<tr class="lf-add lf-code-row" data-line="257"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">257</td><td class="lf-sign">+</td><td>        if precision == &quot;float32&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="258"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">258</td><td class="lf-sign">+</td><td>            return BENCHMARK</td></tr>
+<tr class="lf-add lf-code-row" data-line="259"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">259</td><td class="lf-sign">+</td><td>        raise ValueError(f&quot;precision {precision} requires a heuristic_version&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="260"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">260</td><td class="lf-sign">+</td><td>    if heuristic_version == &quot;&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="261"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">261</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;heuristic_version must not be empty&quot;)</td></tr>
 <tr class="lf-add lf-code-row" data-line="262"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">262</td><td class="lf-sign">+</td><td>    name = f&quot;{BENCHMARK}-{heuristic_version}&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="263"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign">+</td><td>    return name if precision == &quot;float32&quot; else f&quot;{name}-{precision}&quot;</td></tr>
 <tr class="lf-add lf-code-row" data-line="264"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign">+</td><td></td></tr>
@@ -972,14 +972,31 @@ tla-trophies-held-out-32-native-v3-bf16: mlx bf16, 4 games replayed      (5.0 s 
 <tr class="lf-ctx lf-code-row" data-old-line="312" data-line="332"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign"> </td><td>        score=Score(table=&quot;plays&quot;, value=&quot;score&quot;, reference=0.5),</td></tr>
 </tbody></table></div></div>
 
+<h2>7. The shared width floor and aligned heads at <code>ece0ed171</code></h2>
+<p>After the ship-review build pass (<code>BF16_MIN_HIDDEN_DIM</code> lowered from 256 to 160, used by both training and the evaluation probe, and recipe builders refusing head widths not divisible by 8), I ran the CLI again with <code>--deals 1</code> on the pass-5 w152l8 and w160l8 checkpoints. The output is under <code>.runs/eval-throughput/mtg513/pass-6/</code>.</p>
+<pre>$ uv run python -m experiments.eval_throughput --output-dir … --deals 1 --checkpoint w152l8.safetensors
+{'device': 'mlx', 'precision': 'float32', 'runner': 'vector', 'slots': 64, 'games': 4, 'model': 'w152l8'}   replay passed
+$ … --checkpoint w160l8.safetensors
+{'device': 'mlx', 'precision': 'bf16', 'runner': 'vector', 'slots': 64, 'games': 4, 'model': 'w160l8'}     replay passed: 202 decisions, 0 mismatches
+$ … --device mps --precision auto --checkpoint w160l8.safetensors
+{'device': 'mps', 'precision': 'float32', 'runner': 'vector', 'games': 4}                                   replay passed
+$ … --device mlx --precision float32 --checkpoint w160l8.safetensors
+{'device': 'mlx', 'precision': 'float32', 'runner': 'vector', 'games': 4}                                   replay passed
+$ … --device cpu --precision bf16
+eval_throughput.py: error: precision bf16 requires CUDA, MLX, or MPS            (no output directory written)</pre>
+<p>I called <code>sampled_self_play</code> the way a recipe author would. A w152 model with 8 heads (19-wide heads) is refused before any run is created:</p>
+<pre>ValueError: training attention head width must be divisible by 8 (hidden_dim=152, num_attention_heads=8)</pre>
+
 <h2>Summary</h2>
 <ul>
 <li><b>Works:</b> the default CLI path (MLX / bf16 / vector-64), explicit float32 and bf16 on MLX and MPS, CPU scalar, trained and seeded checkpoints, argument validation, the stored tournament identities, and a fresh versioned bf16 managed tournament. Every replay passed.</li>
 <li><b>CUDA evidence:</b> The CUDA bf16 shape rule (width ≥160, head width divisible by 8) uses the L4 results recorded at <code>fee5415c93</code>. This Mac tested Metal on its Apple GPU.</li>
-<li><b>Still wrong (not from this change):</b> Etude warns that the <code>experiments.tla_trophies</code> game module imports Torch. This branch did not change that module's imports.</li>
+<li><b>Works at HEAD:</b> one width floor (w152 float32, w160 bf16 on MLX), float32 on MPS by default, explicit float32, the CPU bf16 refusal, and the recipe-builder head-width refusal.</li>
+<li><b>Worth knowing:</b> <code>experiments/tla_frontier.py</code> still declares w160l8 with 8 heads, which are 20 wide. It does not use the recipe builders, so the alignment check does not apply. That keeps the frozen experiment as it was. A new frontier copied from it would inherit the unaligned heads, and CUDA's automatic evaluation would choose float32 for it. Change the head count in the copy (for example, 4 heads of width 40).</li>
+<li><b>Known, dropped in ship review:</b> Etude warns that the <code>experiments.tla_trophies</code> game module imports Torch.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-513"},"directory":"/Users/jack/src/manabot.mtg-513-make-bf16-and","base":"c170cad784d55d16e5e4d357c7625ce6be3ae410","head":"1d10762c1","path":"scratch/qa.html","build_id":"e08dc200411061ab","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-513"},"directory":"/Users/jack/src/manabot.mtg-513-make-bf16-and","base":"c170cad784d55d16e5e4d357c7625ce6be3ae410","head":"ece0ed171","path":"scratch/qa.html","build_id":"6d435170f7c5a088","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
