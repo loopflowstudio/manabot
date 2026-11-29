@@ -1,0 +1,29 @@
+<h1>MTG-523 QA: K-worker batched evaluation on the M4 Max</h1>
+<p>Run against the built checkout (release engine already in place, no Rust changes) with the trained <code>w160l8</code> policy at <code>.runs/eval-throughput/policy/00002000-raw.safetensors</code>. Every run's output is under <code>.runs/qa523/</code>. The host was shared, with a load average of about 4.</p>
+
+<h2>Scenarios</h2>
+<table>
+<tr><th>Scenario</th><th>What I did</th><th>What I saw</th></tr>
+<tr><td>Two workers, MLX</td><td><code>--checkpoint P --deals 8 --workers 2</code></td><td><code>device mlx, precision bf16, workers 2, games 32, replay.passed true</code>, 21,989 g/h end to end and 25,852 g/h of play. Peak RSS was 480 MB and 475 MB, and the run took 6.4 s.</td></tr>
+<tr><td>Default workers, small run</td><td><code>--deals 8</code> with no <code>--workers</code></td><td><code>workers: 1</code>. The <code>legs // slots</code> cap gives 32/64, which rounds to one worker. This is by design, but you have to pass <code>--workers</code> to try the pool on a smoke-sized run.</td></tr>
+<tr><td>CPU default</td><td><code>--device cpu --deals 4</code></td><td><code>workers: 4</code>, float32, 16 games, replay passed, in 22 s.</td></tr>
+<tr><td>Bad arguments</td><td><code>--workers 0</code>, and <code>--workers 2</code> with <code>scalar</code> or <code>managed</code></td><td>The errors were <code>--workers must be positive</code> and <code>--workers requires --runner vector</code>. No output directory was created.</td></tr>
+<tr><td>Reused output</td><td>Reran into <code>k2/</code></td><td><code>--output-dir … exists; each arm needs a fresh directory</code></td></tr>
+<tr><td>Missing or corrupt checkpoint</td><td>A nonexistent path, and a 4 KiB truncated file</td><td>The run stopped with <code>is not a file</code> or <code>NotAContainer</code> before any output existed. The truncated file still prints a full traceback, as it did before this change.</td></tr>
+<tr><td>Workers &gt; deals</td><td><code>--deals 2 --workers 8</code></td><td>The pool started 2 workers, and all 8 games passed replay.</td></tr>
+<tr><td>Ctrl-C</td><td>SIGINT to the parent of a 64-deal K=2 run</td><td>It exited 130 within 2 s, and both children were gone.</td></tr>
+<tr><td>Worker crash</td><td><code>kill -KILL</code> on one child of a 32-deal K=2 run</td><td>It exited 1 after 9 s, once the other worker finished. The output was <code>evaluation worker 1 exited with code -9</code> → <code>RuntimeError: deal d7a2…5199 failed</code>, and no orphans were left.</td></tr>
+<tr><td>Checkpoint vs checkpoint, warm reuse</td><td><code>.runs/qa523/drivers/pvp.py</code>: <code>eval_workers(2, device="mlx")</code> called twice. Each call ran 4 deals of trained w160 vs a random w384 plus 4 deals of trained vs heuristic, all bf16.</td><td><pre>cold 7.6s emitted 8 errors {} replay True 32 load_s [0.28, 0.64] matches/worker [4, 4]
+warm 5.9s emitted 8 errors {} replay True 32 load_s [0.0, 0.0] matches/worker [4, 4]</pre></td></tr>
+</table>
+
+<h2>Fixed</h2>
+<p>Before the fix, <code>--help</code> stated no default for <code>--workers</code> or <code>--deals</code>, and both depend on the device or runner.</p>
+<lf-diff path="experiments/eval_throughput.py"></lf-diff>
+
+<h2>Outcome</h2>
+<ul>
+<li><b>Works:</b> the default command's K=2 MLX path, the CPU default, every argument error, Ctrl-C, a crashed worker, checkpoint vs checkpoint, and warm reuse with no reload. All replays passed.</li>
+<li><b>Not reached:</b> CUDA and <code>nvidia-smi</code> sizing, which needs a GPU rental, and the full 128-deal acceptance pair, which Pass 3 already measured.</li>
+<li><b>Still rough (worst first):</b> after a worker crash, the CLI waits for the surviving worker before it reports. A truncated checkpoint prints a traceback whose remedy suggests converting a <code>.pt</code> file (this predates the change). Small runs default to one accelerator worker without saying why.</li>
+</ul>

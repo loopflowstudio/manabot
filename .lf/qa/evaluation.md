@@ -189,3 +189,17 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   'experiments.eval_throughput', run_name='__main__')"` in the background;
   it exits within 2 s and leaves no `multiprocessing` children. The partial
   output directory then refuses reuse, by design.
+- K-worker vector evaluation (`--workers`, `manabot.eval.workers`, MTG-523):
+  the default worker count is capped at `legs // slots`, so a small smoke
+  (`--deals 8` = 32 legs at 64 slots) picks one worker on MLX; pass
+  `--workers 2` to exercise the pool. Eight deals at K=2 on the M4 Max took
+  about 6 s end to end; CPU `--deals 4` picks four workers (about 22 s).
+  To check crash handling, start a 32-deal K=2 run, find the parent with
+  `pgrep -f "experiments.eval_throughput --output-dir <dir>"` (the `uv` wrapper
+  is its parent), `kill -KILL` one of its `pgrep -P` children: the CLI exits 1
+  with `evaluation worker N exited with code -9` and `deal <key> failed`, and
+  leaves no children. For checkpoint vs checkpoint and warm reuse, drive
+  `eval_workers` twice with `checkpoint_ref`, `held_out_deal`,
+  `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
+  opponent; the warm call reports `load_seconds == 0` per worker. Driver:
+  `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).

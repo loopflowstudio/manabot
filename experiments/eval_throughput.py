@@ -491,8 +491,16 @@ def main() -> None:
         "--max-batch", type=int, help="row limit for merging worker requests"
     )
     parser.add_argument("--replay-workers", type=int)
-    parser.add_argument("--workers", type=int, help="independent vector workers")
-    parser.add_argument("--deals", type=int, help="disjoint held-out pool pairs")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        help="independent vector workers (default: recommended for the device)",
+    )
+    parser.add_argument(
+        "--deals",
+        type=int,
+        help="disjoint held-out pool pairs (default: 32 scalar, 128 otherwise)",
+    )
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--checkpoint", type=Path, help="local v11 policy")
     policy.add_argument("--random-width", type=int, choices=(160, 384), default=384)
