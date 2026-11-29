@@ -31,3 +31,5 @@ Kickoff ran headless; these were decided without anyone to ask.
   present. CUDA sizing uses the smallest free VRAM reported by `nvidia-smi`
   on a multi-GPU host. Explicit worker counts cap the pool at the number of
   valid deals to avoid starting empty children.
+- Post-build concept review (2026-11-29 10:40) questions answered headless
+  with its recommended options 1a–5a; see the plan's Pass 4.

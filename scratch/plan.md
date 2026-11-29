@@ -223,7 +223,16 @@ Etude's contract exists.
 - **Dead workers respawn before the next call** (Q5a) rather than failing the
   pool: a ladder survives one crash; the crashed batch still reports errors.
 - **Locality sharding** over a pull queue; a slow worker leaves a tail that the
-  end-to-end number includes.
+  end-to-end number includes. Post-build review (2a): contiguous balanced
+  slices by `(checkpoints, precision)` replace bin-pack/round-robin; passed
+  over whole-group bin-packing with fallback (2b), which still starves workers
+  on skewed groups.
+- **Residency is enforced at admission (1a)**, not by per-round lookup.
+  Passed over sequential waves per capacity (1b: drains the vector between
+  waves) and documenting `cache ≥ working set` (1c: silent reload cliff).
+- **Stat-based invalidation stays (5a)**; passed over the immutable-path
+  contract of `agents.checkpoint_reader` (5b), which would stop catching a
+  locally rewritten checkpoint.
 - **No paid rental.** CUDA default tested as a pure function; the
   `nvidia-smi` path is unverified on a GPU in this Task.
 
@@ -282,6 +291,14 @@ summary; other Graphs on the laptop can depress absolute numbers.
 2. **Done in `fe7e52c73`.** One and two CPU workers matched actions, digests and endings and reused warm policies. A killed child reported its unfinished deal and was replaced. The local vector, scalar and Etude 0.5.0 managed CLI smokes replayed all 16 games.
 3. **Done in `b16b0455a`.** Two-worker MLX defaults beat one worker at both widths, and all 3,584 games from seven release arms passed Command replay. Seeded MLX traces matched across worker counts, while trained bf16 trajectories varied across runs. The report, guide, and Wave memory now carry the results.
 
+4. **Next: review fixes from the post-build concept review** (`scratch/concept-review.html`, 2026-11-29 10:40, at `3a209d0d3`; options 1a–5a taken headless). Verified in code: `bind_forward` re-fetches `policies.forward` every round (`batch_play.py:153`), `play_batch` feeds an ungated `LocalMatches` (`:182`), `_inputs` shares the GPU cap (`:88`), `shard_batch` groups by checkpoint key only (`workers.py:94`), `cuda_memory_bytes` sits in `experiments/eval_throughput.py:75`. One pass, all in `manabot/eval/batch_play.py`, `manabot/eval/workers.py`, `experiments/eval_throughput.py`, `docs/evaluation.md` and their tests:
+   - **Capacity-gated admission (1a).** Replace `LocalMatches` in `play_batch` with a `MatchSource` that admits a match only while active `(sha256, precision)` keys stay within `policies.capacity`, preferring matches whose keys are resident, returning `[]` when full (vector.py already pauses grants), and releasing keys when the match's outcome is yielded. Bind each admitted match's forward once; no per-round `forward()`/`stat()`. Reject a match needing more than `capacity` keys and duplicate `match.key` with `ValueError`. Load weights only after the match passes the host checks that can be run before admission, or document why not. Cap `_inputs` separately (`max(capacity, 2 * slots)`), time cold `read` inside `load_seconds`, and record `forward_rows`/`forward_seconds` only for successful forwards. Test: a 5-checkpoint batch at `capacity=4` loads each policy once (`loads == 5`) and never exceeds four resident; a 2-checkpoint match at `capacity=1` is rejected.
+   - **Sharding (2a).** Group by `(sorted checkpoint keys, precision)`, sort groups by key, slice contiguously into `count` shards differing by at most one deal. Tests: fp32+bf16 of one checkpoint on K=2 puts each precision on its own worker; 2 checkpoints on K=4 gives 2 workers each; 120+8 on K=2 gives 64/64; same input order yields the same assignment.
+   - **Lifecycle (3a).** Spawn all children before sending any shard; on pool exit close each connection, join with a short timeout, then `close()` stragglers; reject duplicate `match.key` in `eval_workers.play`.
+   - **CUDA probe (4a).** Move `cuda_memory_bytes` into `manabot/eval/workers.py`, query the first `CUDA_VISIBLE_DEVICES` entry (else `-i 0`), call it from the throughput CLI and the `docs/evaluation.md` library example. Keep the mocked test.
+   - **Flaky test (5a).** `test_unverified_checkpoint_never_loads[replaced-file]` replaces via atomic rename (new inode) instead of a same-inode equal-length overwrite.
+   - Re-run the focused eval tests, `scripts/public_api.py check`, `tests/test_package_boundaries.py`, and one short CPU K=2 throughput smoke with replay. Measured recipe numbers stand unless sharding of a one-checkpoint run changes (it should not: one group splits contiguously like round-robin by count).
+
 The public API and focused package boundary checks passed in pass 2, along
 with the mocked CUDA sizing query. Release run summaries, replay receipts
 and `arm-parity.json` are under `.runs/eval-throughput/mtg523/`. Broader
@@ -305,3 +322,5 @@ suites and live CUDA verification are deferred to CI or review.
   for arbitrary matchups / checkpoint-vs-checkpoint outside the TLA throughput
   experiment. Needs its own compute envelope name and output contract; a
   separate Task, leaving `manabot.eval.local` unchanged.
+- **Wire `tla_trophies` to Etude's future `play_batch(matches, emit)`**
+  reusing the worker-scoped `PolicyCache`: needs Etude's contract first.
