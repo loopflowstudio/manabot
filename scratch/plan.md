@@ -119,8 +119,9 @@ spell copies; melded pairs count two; a card counts under its own printing,
 `retained_base`); hand = `max(known_hand[D], hand objects an active decision
 or pending_public_entries shows)`; library = library facts deduplicated against
 inspected library `ObjectId`s, as `Observation::unseen_counts` does
-(`agent/observation.rs:1396-1405`). Hidden face-down exile and hidden
-manifests count nothing. `main[D] = max(main[D], visible(D) − sideboard[D])`.
+(`agent/observation.rs:1396-1405`). A still-live capture also counts when the
+viewer knows its exact printing. Unknown face-down cards count nothing.
+`main[D] = max(main[D], visible(D) − sideboard[D])`.
 (Review: summing `known_hand`/library facts with decision objects counted one
 card twice and would reject the true deck.)
 
@@ -129,8 +130,9 @@ proven copies or one depending on hidden identity. The running maximum is
 lossy and never wrong.
 
 Fold sites: a move from an identified appearance to a hidden zone in the one
-zone-move path, `known_hand` decrements, library-fact forgetting, the end of a
-revealing decision, and **every reveal site directly** (`reveal_object_to_hand`,
+zone-move path, `known_hand` decrements, library-fact forgetting, publication
+of inspecting decisions, player control before expiry, and **every reveal site
+directly** (`reveal_object_to_hand`,
 `reveal_hand`, `Effect::Reveal { what: Selected }`, `RevealUntil`), folding the
 revealed batch as a temporary visible set. Not inside `emit(CardRevealed)`:
 that event fires before `known_hand` updates and `Effect::Reveal`/`RevealUntil`
@@ -230,8 +232,8 @@ Closed game, on a clone, in this order:
    `DiscardReplacements` and `ReplacementCandidate::rebind_source` go.
 2. **Rosters.** Outside-game sideboard cards get
    `deck.sideboard − known_sideboard` in card-id order. In-game opponent cards
-   the viewer does not currently see (hand, library, hidden face-down exile,
-   hidden manifests, minus pins) get `deck.main + known_sideboard − visible`,
+   outside the viewer's exact evidence (hand, library, face-down exile and
+   manifests) get `deck.main + known_sideboard − visible`,
    shuffled by `seed` over slots sorted by slot only, never by old definition
    (as `determinize_zones`' manifest branch does, `search.rs:196`).
 3. **Roster membership is re-derived** (choice in `questions.md`): in-game
@@ -325,63 +327,14 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 6. **MTG-512 and library visibility** — `c170cad784` integrated uniform foretell sampling; `60755544b` shares exact library exposure, rebinds private top-card casts, refuses unsafe retained choices, and preserves typed Python search exhaustion.
 
-7. **One evidence boundary, every pending move, control expiry** (next;
-   from review 5, `scratch/concept-review.html` at `011dfca240`). See below.
-
-## Review 5 findings (queued for pass 7)
-
-Reviews 1–4 are implemented; their rules are in the design above. Review 5
-found three in-scope defects:
-
-1. **Two definitions of exact known cards.** `KnownDecklist::read`
-   (`known_decklist.rs:333`) passes `&[]` to `DeckEvidence::read`;
-   `VisibleDeck::read` (`known_decklist.rs:201`) passes
-   `&game.pinned_objects(viewer)`. That pins (a) face-down `pending_movers`
-   under `entry.controller == viewer` that CR 708.2, `Observation` and
-   `KnownDecklist` hide: a leak through `InfeasibleHypothesis` and an
-   unrewritten printing; (b) live captured bindings with
-   `known_to[viewer]`, omitted by `KnownDecklist`: a false
-   `InfeasibleHypothesis` for a deck matching `known`; and after
-   `PlayerControl` expires such a face-down capture sits in both
-   `hidden_manifests`/`hidden_face_down_exile` and `commitments.pinned`, so
-   `hidden_commitments_feasible` rejects even the true deck.
-   Fix: `DeckEvidence::read` itself includes live opponent captured bindings
-   known to the viewer, and `VisibleDeck::read` drops the pin argument, so
-   both read one set. **Q1a [review]:** `pinned_objects`' face-down
-   `pending_movers` arm pins only when `shares_information(viewer, owner)`;
-   unpinned movers are slotted (finding 2). Alternative 1b, exposing the
-   pending face-down card to `entry.controller` early in `Observation` and
-   `KnownDecklist`, passed over: it changes observation visibility before the
-   entry commits. Pools (`hidden_slots`, `hidden_manifests`,
-   `hidden_face_down_exile`) exclude pinned objects. Replace AGENTS.md:442
-   "Sampling pins can constrain hidden slots before the viewer learns their
-   names" (CLAUDE.md is the same file) with the one-boundary rule.
-   Tests: both counterexamples (pending face-down manifest under viewer
-   control at `OrderReplacement`; `known_to` capture after control expiry,
-   `resolution_tests.rs:1258` shape, plus a second visible copy).
-2. **Only hand discards are slotted.** `hidden_commitments`
-   (`selection_sampling.rs:832-848`) slots `batch.hand_discards()`; any
-   other unpinned hidden `ProposedEvent::ZoneMove` from `Hand | Library` in
-   `pending_batches()` (opponent manifest paused at `OrderReplacement`,
-   `resolution_tests.rs:6471`) can be dealt into another zone and the
-   resumed batch moves it from the wrong zone. Fix: slot every unpinned
-   such move in its `from` zone; `rebind_frame_selection` already rebinds
-   all `ZoneMove`s. Test `determinize` and `hypothesize_decklist` on that
-   fixture. (Unseen hand discards still refuse, review 3.)
-3. **Ledger loses control-interval visibility.** `tick.rs:165-169` folds
-   `remember_decklist` only when `suspended_decision.is_some()`;
-   `end_control_interval` (`turn.rs:493-502`) drops `PlayerControl` without
-   folding, so `known_decklist(viewer)` shrinks after control ends. Fix: fold
-   at published decisions when `player_controls` is nonempty and before
-   `advance_step`/`start_cleanup` expire an interval (empty-`Vec` check on
-   ordinary games). Test monotonicity across expiry.
-
-Pass 7 should teach whether one evidence set (`DeckEvidence::read` without a
-pin argument) suffices for both reporting and rewriting; if a caller still
-needs a pin-only extra, that is the next concept split.
+7. **One evidence boundary, pending moves and control expiry** — `d8e7e891c` shares exact printing evidence between reporting and rewriting, rebinds hidden pending moves within their source zones, and folds visibility at publication and before control expires.
 
 ## Verification so far
 
+- Pass 7: 32 debug acceptance tests and 13 retained-selection tests passed.
+  The rebuilt CPython 3.13 wheel passed both Python acceptance files (36
+  tests), and `scripts/public_api.py check` matched the snapshot. Paired
+  Engine Budget timing remains for CI.
 - Passes 4–6: acceptance filter green in debug; CPython 3.13 wheel passed the
   acceptance files (36 cases at pass 6) and `public_api.py check`; release
   Engine Budget matched step digest `9897414478134187774` (119,453 steps,

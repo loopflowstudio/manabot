@@ -1,17 +1,19 @@
-at: 60755544bfa13497dae5d3c4b547741746d4a6a7
+at: d8e7e891cbf0cbacf46624e6624050b4de815c92
 first:
   - path: docs/engine.md
     why: Search from a viewer's known opponent deck facts
   - path: managym/__init__.pyi
     why: Python record, branch methods, and typed sampling errors
   - path: managym/src/known_decklist.rs
-    why: Proven deck counts and the physical roster rewrite
+    why: Shared evidence for deck counts and roster rewriting
   - path: managym/src/flow/search.rs
     why: Sampling authority, refused continuations, and decision invalidation
   - path: managym/src/flow/selection_sampling.rs
-    why: Exact hand and library exposure, pins, and rebinding
+    why: Preserve known captures and rebind hidden pending moves
+  - path: managym/src/flow/tick.rs
+    why: Fold temporary evidence before visibility expires
   - path: managym/src/agent/continuation.rs
-    why: References use shared hand and library visibility
+    why: Printing visibility for evidence and captures
   - path: managym/src/decision.rs
     why: Semantic observations validate the same hand permission
   - path: managym/src/flow/knowledge.rs
@@ -35,9 +37,9 @@ first:
   - path: managym/tests/rules/hypothesize_decklist.rs
     why: Hidden-truth equivalence and typed sampler exhaustion
   - path: managym/src/known_decklist/tests.rs
-    why: Ledger visibility and exact offers in hidden zones
+    why: Ledger retention, capture evidence, and exact offers
   - path: managym/src/flow/resolution_tests.rs
-    why: Refused hidden payments and replacement pauses
+    why: Pending manifest resampling and refused hidden payments
   - path: tests/env/test_hypothesize_decklist.py
     why: Exercise branch search and revealed offers through Python
 hide:
