@@ -30,6 +30,8 @@ has the runnable examples and the array mask. The review order is in
 7. Added a Scryfall booster index with the TLA Source Material pairing, replaced Limited's set factory with `Limited.of_boosters`, and recorded the API in 624f19768.
 8. Restricted the booster index to standalone Limited products, added the bonus sheet table and used the documented fallback for unflagged sets in bcc271a7b.
 
+A concept review of 7c6643766 found nothing to fix here (recorded in 419c543b3). No implementation pass remains; the two choices below go to ship-review.
+
 ## Checks
 
 - The documented Python examples reproduced their output on the rebuilt CPython 3.13 extension. The documented mask matched native offers.
@@ -57,7 +59,7 @@ applying in both cases.
 
 ## Choices for ship-review (headless, reversible)
 
-- **Review Q2 (concept review at bed3ba057; earlier Q1) — unscoped `Limited().cards` / `.unlimited`:** kept as built (1a). Both return all 1,127 world-eligible cards, with a doc note added. Alternative 1b would return `None` for pool-only `Limited()`. That alternative was not taken because it makes the array typing optional. Changing the return type later would break callers on 0.2.x, so ship-review must confirm.
+- **Review Q1 (concept reviews at bed3ba057 and 7c6643766) — unscoped `Limited().cards` / `.unlimited`:** kept as built (1a). Both return all 1,127 world-eligible cards, with a doc note added. Alternative 1b would return `None` for pool-only `Limited()`. That alternative was not taken because it makes the array typing optional. Changing the return type later would break callers on 0.2.x, so ship-review must confirm.
 - **Review Q3 (earlier Q2) — set-code case:** kept strictly lowercase (2a). Normalizing case can be added later without a break. `set_cards(["TLA"])` returns `[]` silently, while `of_sets` raises on an unknown set.
 
 ## Deferred findings
