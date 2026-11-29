@@ -245,6 +245,21 @@ def load_with_precision(
     return forward
 
 
+def clear_backend_cache(device: EvalTarget) -> None:
+    """Release unused allocator memory after a resident policy is evicted."""
+    if device == "mlx":
+        import mlx.core as mx
+
+        mx.clear_cache()
+    elif device in ("cuda", "mps"):
+        import torch
+
+        if device == "cuda":
+            torch.cuda.empty_cache()
+        else:
+            torch.mps.empty_cache()
+
+
 def load(checkpoint: CheckpointRef) -> Callable[[list[object]], list[object]]:
     """Load an Etude checkpoint under float32 precision."""
     return load_with_precision(checkpoint, "float32")

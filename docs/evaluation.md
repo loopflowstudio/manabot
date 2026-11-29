@@ -512,7 +512,7 @@ output directory.
 | --- | --- |
 | `--runner` | `vector` with independent worker processes, the native heuristic, compact records and background replay. |
 | `--device` | Uses `MANABOT_EVAL_DEVICE` if set, then the first available device in the order CUDA, MLX, MPS, CPU. |
-| `--workers` | Vector only. Independent Manabot worker processes; defaults to `recommended_workers` for the resolved device, CPUs, deals, slots, and CUDA free VRAM. Rejected with `scalar` or `managed`. |
+| `--workers` | Vector only. Maximum independent Manabot workers. The default comes from `recommended_workers` for the resolved device, CPUs, deals, slots, and CUDA free VRAM. |
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |
 | `--precision` | `auto` uses the checkpoint shape and available hardware. Pass `float32` or `bf16` to select either explicitly. |
@@ -530,10 +530,11 @@ the worker count from the resolved target:
 | `mps` | `1` |
 | `cpu` | `min(cpus, deals)` |
 
-`usable_cpus()` reads process CPU affinity, then cgroup `cpu.max`, then
-`os.cpu_count()`. On CUDA, free VRAM is queried via `nvidia-smi` without
-creating a CUDA context in the parent process (falling back to
-`torch.cuda.get_device_properties(0).total_memory` only if `nvidia-smi` fails).
+`usable_cpus()` uses process CPU affinity or `os.cpu_count()` and applies any
+lower cgroup v2 `cpu.max` quota. On CUDA, `nvidia-smi` reports free VRAM
+without creating a CUDA context in the parent. The estimate uses the smallest
+free value when several GPUs are reported. If the query fails, it uses
+`torch.cuda.get_device_properties(0).total_memory`.
 
 The CLI writes and prints `summary.json` alongside the `arena/` diagnostics.
 It records game counts, end-to-end `games_per_hour`, device, resolved
@@ -622,14 +623,15 @@ against the heuristic), each group splits evenly across workers. Each deal
 writes its retained files under `<output_dir>/arena/<match.key>/`, so workers
 safely share one `output_dir`.
 
-Calling `play(...)` again inside the same `with` block reuses the live workers
-and their resident policies without re-hashing or reloading cached checkpoints.
+Calling `play(...)` again inside the same `with` block reuses the live workers.
+A checkpoint still in that worker's cache skips hashing and loading.
 When `workers == 1`, `eval_workers` executes `play_batch` directly in the
 parent process with one `PolicyCache` and spawns no child, so callers do not
 branch on worker count. If a child exits mid-batch, its unfinished matches are
 emitted as errors naming the exit code while the other workers finish, and dead
 children are respawned before the next `play(...)` call. Exiting the `with`
-block closes every child. `reports` contains one `BatchReport` per worker with
+block closes every child. The pool starts workers as it assigns them deals.
+`reports` contains one `BatchReport` per worker that reports completion, with
 `matches`, `seconds`, `play_seconds` (excluding policy loads), `load_seconds`,
 `forward_seconds`, per-call `forward_rows`, and `process_peak_rss_bytes`.
 
