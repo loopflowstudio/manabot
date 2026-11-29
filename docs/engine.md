@@ -427,8 +427,10 @@ mana settings. Replay export requires the original setup.
 | `managym.SamplingExhausted` | Sixty-four seeded deals missed the retained selection commitments. Retry with a different seed. |
 
 Both specific exceptions subclass `managym.AgentError`. Callers supply their
-own deck hypotheses. The ledger is available through `known_decklist` and
-stays outside policy observations.
+own deck hypotheses; in manabot, [`DeckBelief` and `closed_flat_mc_scores`](../manabot/README.md#closed-decklist-beliefs-and-search)
+build format-legal deck proposals from viewer evidence and pool flat Monte Carlo
+scores across hypothesized branches. The ledger is available through
+`known_decklist` and stays outside policy observations.
 
 ## Batched games
 

@@ -223,12 +223,18 @@ These exist and run, and none of them is on the training path today.
   rolled-out worlds, following Ataraxos supplement S3.7, and retains a
   replayable receipt ([local-update usage](manabot/README.md#local-update-search)).
   Worlds come from the compatible-deal prior, a learned sampler, or the small
-  exact tracker. None has shown a strength gain over the policy alone.
+  exact tracker. For closed-decklist games, `deck_worlds.closed_flat_mc_scores`
+  materializes proposed opponent decks and pools flat Monte Carlo win rates
+  ([closed-decklist beliefs and search](manabot/README.md#closed-decklist-beliefs-and-search));
+  registered search players remain open-decklist only. None has shown a strength
+  gain over the policy alone.
 - **Beliefs** (`manabot/belief`). `managym/src/possible_worlds.rs` owns the
   hidden-hand domain; `manabot.belief` puts probability on it: `BeliefState`
   over one `PossibleWorldSpace`, a tracker fed by viewer observations, and the
   `AutoregressiveBeliefSampler`, which learns opponent hand counts from a
-  frozen policy's games. The `collect_belief` and `train_belief` steps fit it
+  frozen policy's games. For closed-decklist opponent decks, `DeckBelief`
+  (`FormatDeckBelief` and the EM `MixtureDeckBelief`) completes legal decks
+  from viewer-safe evidence without Torch. The `collect_belief` and `train_belief` steps fit it
   on an immutable dataset (`experiments/belief.py` declares the bounded pilot
   as a policy job and a sampler job), and
   `python -m manabot.reports.belief` scores a sampler by held-out joint NLL,

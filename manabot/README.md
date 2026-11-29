@@ -519,6 +519,158 @@ The [measurement record](../docs/benchmarks/local-update.md) separates the
 equal-work batching comparison from the later canonical-writer optimization,
 including the unresolved near-singleton latency target.
 
+## Closed-decklist beliefs and search
+
+In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
+decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
+isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
+rates per offered root action. Everything in this path is NumPy-only (no Torch
+import) and establishes no playing-strength claim. Registered search players
+(`make_player`, `LocalUpdatePlayer`) still require open decklists.
+
+Score a closed TLA root with the format-uniform baseline:
+
+```python
+import managym
+from managym.decision import Observation
+
+from manabot.belief.deck_belief import FormatDeckBelief
+from manabot.belief.state import ViewerHistory
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+players = [
+    managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+    for key in ("ur_lessons", "gw_allies")
+]
+game = managym.Env(seed=42)
+game.reset(managym.GameSetup(players, decklists="closed"))
+
+viewer = game.current_agent_index()
+assert viewer is not None
+history = ViewerHistory.from_observation(
+    Observation.from_json(game.semantic_observation_json(viewer))
+)
+fmt = managym.format.Limited.of_boosters(["tla"])
+belief = FormatDeckBelief(fmt)
+
+result = closed_flat_mc_scores(
+    game,
+    belief,
+    history,
+    decks=8,
+    rollouts=4,
+    seed=7,
+)
+assert len(result.scores) == game.action_count()
+assert all(0.0 <= score <= 1.0 for score in result.scores)
+```
+
+`ClosedScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
+action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
+effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
+rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
+accounting (`simulations`, `cap_hits`, `seconds`). The same viewer evidence,
+belief, and seed produce the same `DeckBatch` and scores regardless of the
+opponent's actual hidden deck.
+
+### Archetype mixture belief
+
+`fit_archetype_mixture` fits a Dirichlet-smoothed multinomial mixture over
+main-deck counts via EM, and `MixtureDeckBelief` conditions its exact posterior
+on the viewer's observed cards:
+
+```python
+from pathlib import Path
+
+from manabot.belief.deck_belief import deck_counts
+from manabot.belief.deck_data import corpus_decks
+from manabot.belief.deck_mixture import (
+    MixtureDeckBelief,
+    fit_archetype_mixture,
+    load_archetype_mixture,
+    save_archetype_mixture,
+)
+from manabot.pools import PoolCorpus
+
+corpus = PoolCorpus.read(Path("experiments/data/mtg409/pools-v2/corpus.json"))
+train = corpus_decks(corpus, "train")
+counts, keys = deck_counts([example.main for example in train], fmt)
+
+mixture = fit_archetype_mixture(
+    counts, keys, components=64, alpha=0.05, iterations=80, seed=0
+)
+save_archetype_mixture(mixture, Path("tla-mixture.safetensors"))
+
+loaded = load_archetype_mixture(Path("tla-mixture.safetensors"))
+belief = MixtureDeckBelief(loaded, fmt)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+```
+
+Mixtures serialize to `.safetensors` keyed by card definition key, with a
+per-component `unseen_probability` so reloading reindexes cleanly when a format
+axis is reordered or adds cards the fit never saw. To compare the uniform
+floor, `components=1`, and `components=64` on held-out TLA trophy decks and
+inspect one closed root:
+
+```bash
+uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief baselines
+```
+
+The command prints held-out nats per draw at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
+known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
+~4.55 for `components=1`, ~3.74 for `components=64`), followed by one closed
+root's known cards, three sampled decks per belief (land count and colors), and
+per-action scores with ESS and feasibility counts.
+
+### Evidence, protocols, and limits
+
+To sample decks or open branches directly without flat Monte Carlo:
+
+```python
+from manabot.belief.deck_belief import deck_evidence
+from manabot.sim.search.deck_worlds import hypothesized_worlds
+
+evidence = deck_evidence(game, history, fmt)
+batch = belief.sample(evidence, count=8, seed=7)
+worlds = hypothesized_worlds(game, batch, seed=7, attempts=4)
+```
+
+- **Format scope (`DeckFormat`).** Pass a scoped format such as
+  `managym.format.Limited.of_boosters(["tla"])` or
+  `managym.format.Constructed.of_sets(["tla"])`. Unscoped `Limited()` requires
+  a pool and fails at construction. For `Constructed`, the engine's public
+  `sideboard_size` wins over `fmt.max_sideboard`, and shared copy limits across
+  main deck and sideboard are respected.
+- **Hidden-slot sightings.** `deck_evidence` records the difference between
+  `opponent.zone_counts[exile]` and visible opponent exile cards as
+  `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
+  top of `known_main` and re-conditioning between draws so hidden foretold
+  cards (such as Sozin's Comet) remain feasible. Until native hidden-slot class
+  reporting exists, non-foretold face-down opponent exile cards share this
+  count (none exist in TLA).
+- **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
+  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
+  Every `DeckBelief` reports `DeckSample.log_probability` as ordered-draw
+  density over the remaining cards; `validate_deck` enforces format and
+  evidence constraints before branches open. Offline scoring (`score_deck_arm`
+  in `manabot.belief.deck_fit`) calls the same `sample` with
+  `evidence.binding = None`. Pass a `SideboardFill` to `FormatDeckBelief` or
+  `MixtureDeckBelief` to override the default `pad_sideboard` (which fills
+  missing sideboard slots with the format's first unlimited basic by name).
+
+| Condition | Result |
+| --- | --- |
+| `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
+| Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
+| `evidence.format_identity` differs from `belief.format` | `ValueError` from `sample` |
+| Known card outside format or above `max_copies` | Kept in every sampled deck and listed in `evidence.off_format`; carries no mixture likelihood term |
+| All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
+| `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
+| `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
+| Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
+| Short known sideboard with no unlimited basic under `pad_sideboard` | `ValueError` naming the fill |
+
 ## World identity
 
 Ordinary checkpoints require `world_binding` from
@@ -594,7 +746,9 @@ world. The cross-package contracts are in the
    `sim/action` owns the structured-offer prototype decoder and its benchmark.
    `sim/search` owns frozen-policy planning, world sampling and search evidence:
    `puct.py` implements tree search; `conditional.py` compares its action estimates
-   under different hidden-information assumptions at the same decision.
+   under different hidden-information assumptions at the same decision;
+   `deck_worlds.py` materializes closed-decklist branches and pools flat Monte
+   Carlo scores.
 4. **`manabot.semantic`**: semantic-program projection and production encoders
 5. **`manabot.verify`**: competency scenarios, behavioral probes, and the
    run-provenance store
@@ -996,7 +1150,9 @@ with those packages blocked.
 - `training/state/`: game-failure ledgers and numerical incidents.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
-  scores hand samplers and `checkpoint.py` persists them.
+  scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
+  `deck_mixture.py`, `deck_data.py` and `deck_fit.py` own closed-decklist deck
+  beliefs, EM archetype mixtures and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the
