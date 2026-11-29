@@ -271,9 +271,10 @@ Closed game, on a clone, in this order:
 - Viewer out of range: error, never a panic.
 - Terminal game: `known_decklist` answers; `hypothesize_decklist` works (a
   branch of a finished game), matching `materialize_sampled_hand`.
-- Opponent mid-cast/mid-activation/mid-foretell (any continuation, not only
-  `PendingChoice`) or an unseen opponent hand discard mid-batch:
-  `hypothesize_decklist` and `determinize` raise `AgentError` **[review3]**.
+- `hypothesize_decklist` and `determinize` raise `AgentError` during an
+  opponent's private cast, activation, or foretell, after a private
+  distinct-name search selection, or during evaluated hidden moves from
+  face-down exile or an inspected library prefix, or to a face-up destination.
 - Decision memory off: logs are empty either way; the test runs both settings.
 - A hypothesized branch asked to sample for the *opponent* seat still refuses.
 - Rejection must not leak: every `InvalidDeck`/`InfeasibleHypothesis` verdict
@@ -329,53 +330,18 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 7. **One evidence boundary, pending moves and control expiry** — `d8e7e891c` shares exact printing evidence between reporting and rewriting, rebinds hidden pending moves within their source zones, and folds visibility at publication and before control expires.
 
-8. **Pending-entry visibility, rank-safe pending moves, complete fold** (next;
-   concept review 6, `scratch/concept-review.html` at `da9e67c9a`). Three
-   confirmed mismatches, all in scope:
-   - *Pending face-down entries leak.* `pinned_objects`
-     (`selection_sampling.rs:714`) pins a face-down battlefield mover when
-     `shares_information(viewer, owner)`, so the owner's own unseen library
-     top (or a controlled opponent's) leaves `unseen_objects`: it leaks via
-     `Observation::unseen_counts`, is never resampled by `determinize`, and
-     under PlayerControl freezes one hypothesis rewrite. Fix: start the pin
-     set from `pending_public_entries()` only; source-zone exposure stays
-     pinned through `known_captures`/`exposed_*`/`known_hand`. Update
-     `resolution_tests.rs:6512` to assert no pin and that `unseen_counts`
-     keeps the card. Opposite half: `visible_reference`
-     (`continuation.rs:364`) lets `hides_face_down_exile` override
-     `pending_public_entries()`; a face-up entrant from face-down exile must
-     count as visible. This supersedes the review-5 Q1a note "pin only when
-     the viewer shares the owner's information".
-   - *Pending library moves lose their rank.* `hidden_commitments`
-     (`selection_sampling.rs:865`) slots unpinned Library movers with no rank,
-     so a rebound `library_top_departure` move removes a deeper card while
-     `commit_zone_move` (`zones.rs:916`) calls `remove_top()` — wrong card in
-     release, `assert_library_knowledge` panic in debug when ranks 0–1 are
-     known. Fix: `inspection_slots` binds each unpinned top-departure mover
-     to its exact top rank (0..k per owner in batch order). Regression test:
-     known ranks 0–1, manifest paused at `OrderReplacement`, sample, resume.
-     **[review6 Q1a]** `require_sampleable_prompt` (`search.rs:410`)
-     generalizes the evaluated-discard refusal: refuse when an unpinned hidden
-     opponent move at index ≤ cursor is not face-down, has
-     `inspected_library_departure`, or comes from Exile. Alternative 1b
-     (persist prefix bounds, rebind exile movers, record evaluated
-     predicates) passed over: parallel machinery for rare pauses.
-   - *Temporary visibility still drops.* `remember_player_information`
-     (`tick.rs:324`) returns early without inspections or player control, so
-     a live `known_to[viewer]` capture or a conditional face-down exile grant
-     (`cast_permission.rs:298`) is reported, then lost when it expires. Fix:
-     also fold when any grant is `face_down` or any trigger binding has
-     `known_to` set (empty-Vec checks on ordinary steps). Tests: an expiring
-     capture and an expiring/flipping face-down grant keep their count.
+8. **Pending entries and temporary visibility** — `f8b590226` uses source-zone visibility for pending face-down entries and exposes pending face-up entries, preserves top-departure ranks, refuses incompatible evaluated moves, and remembers known captures and face-down permissions across expiry.
 
-   Pass 8 teaches whether the boundary has converged. Reviews 3–6 each found
-   narrower mid-batch cases. After pass 8, a further finding confined to a
-   paused replacement batch goes to `## Deferred findings` as a bug Task
-   instead of another pass, unless it panics or leaks on an ordinary
-   published decision (headless choice; alternative: keep iterating).
+After pass 8, file new findings confined to paused replacement batches as
+bug Tasks unless they panic or leak on an ordinary published decision.
 
 ## Verification so far
 
+- Pass 8: all 36 debug acceptance cases passed across the first run and
+  focused reruns. The 15 retained-selection and known-library sampler tests
+  passed. Both Python acceptance files passed against the rebuilt CPython
+  3.13 wheel (36 tests), and the public API matched the snapshot. Paired
+  Engine Budget timing remains for CI.
 - Pass 7: 32 debug acceptance tests and 13 retained-selection tests passed.
   The rebuilt CPython 3.13 wheel passed both Python acceptance files (36
   tests), and `scripts/public_api.py check` matched the snapshot. Paired

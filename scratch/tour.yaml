@@ -1,4 +1,4 @@
-at: d8e7e891cbf0cbacf46624e6624050b4de815c92
+at: f8b590226c18a252e5cb0d68c1f41bd0c7a177c6
 first:
   - path: docs/engine.md
     why: Search from a viewer's known opponent deck facts
@@ -9,11 +9,13 @@ first:
   - path: managym/src/flow/search.rs
     why: Sampling authority, refused continuations, and decision invalidation
   - path: managym/src/flow/selection_sampling.rs
-    why: Preserve known captures and rebind hidden pending moves
+    why: Bind pending top movers to their library ranks
+  - path: managym/src/flow/proposed_event.rs
+    why: Enumerate public entries and moves with evaluated replacements
   - path: managym/src/flow/tick.rs
     why: Fold temporary evidence before visibility expires
   - path: managym/src/agent/continuation.rs
-    why: Printing visibility for evidence and captures
+    why: Pending public entries grant exact printing visibility
   - path: managym/src/decision.rs
     why: Semantic observations validate the same hand permission
   - path: managym/src/flow/knowledge.rs
@@ -37,9 +39,9 @@ first:
   - path: managym/tests/rules/hypothesize_decklist.rs
     why: Hidden-truth equivalence and typed sampler exhaustion
   - path: managym/src/known_decklist/tests.rs
-    why: Ledger retention, capture evidence, and exact offers
+    why: Monotone counts after captures and exile permissions expire
   - path: managym/src/flow/resolution_tests.rs
-    why: Pending manifest resampling and refused hidden payments
+    why: Resume paused replacements after a hidden-world redraw
   - path: tests/env/test_hypothesize_decklist.py
     why: Exercise branch search and revealed offers through Python
 hide:
