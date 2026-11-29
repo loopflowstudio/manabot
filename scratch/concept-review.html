@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: managym.format legality and set printings at 46c4ea18a (MTG-515)</title>
+<title>Concept review: managym.format legality and set printings at 1a93c99bc (MTG-515)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,7 +848,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: <code>managym.format</code> legality and set printings at <code>46c4ea18a</code> (MTG-515)</h1>
+<h1>Concept review: <code>managym.format</code> legality and set printings at <code>1a93c99bc</code> (MTG-515)</h1>
 
 <p>
   <strong>Area reviewed:</strong> <code>managym.format</code>, per-set printings, and their
@@ -856,22 +856,23 @@ button.lf-btn-quiet[aria-pressed="true"] {
   (<code>managym/src/format/</code>, <code>managym/cards/src/reprints.rs</code>,
   <code>managym/src/world.rs</code>, <code>managym/src/python/deck_bindings.rs</code>,
   <code>managym/src/python/bindings.rs</code>, <code>managym/format.pyi</code>,
-  <code>docs/deck-building.md</code>, and <code>scripts/public_api.py</code>). Reviewed as built
-  at <code>46c4ea18a</code> against freshly fetched <code>origin/main</code>
-  (<code>cbf310414</code>, already merged at <code>be6f0ccdd</code> — no sync needed).
+  <code>managym/__init__.pyi</code>, <code>docs/deck-building.md</code>, and
+  <code>scripts/public_api.py</code>). Reviewed as built at <code>1a93c99bc</code> against
+  freshly fetched <code>origin/main</code> (<code>c2c4724bb</code>, already merged at
+  <code>71cca6d30</code> — no sync needed).
 </p>
 
 <p>
-  Since the earlier review at <code>3dee13c3c</code>, passes 4 and 5 (<code>7cab1d83b</code>,
-  <code>b7d4c307d</code>) reshaped the area cleanly: <code>SetLimited</code> collapsed into
-  decks-first <code>Limited(cards=None)</code>, the leftover <code>FixedList</code> wrapper was
-  deleted, <code>managym-cards</code> gained a Scryfall reprint table (<code>reprints.tsv</code>)
-  backing <code>managym.set_cards</code> and both <code>of_sets</code> factories,
-  <code>include_basics=False</code> now forbids basics strictly, and pool-based
-  <code>Limited.available(..., pools=pools)</code> now clips offers to <code>slots_left</code> so
-  every format shares one offer law. One real contract break and three smaller unfinished seams
-  remain in this work; one <code>0.2.x</code> design choice on unscoped <code>Limited()</code>
-  masks is framed below for confirmation.
+  <strong>Result: no remaining fixes in this Task.</strong> Pass 6 (<code>6ab430470</code>)
+  closed all three unfinished seams from the <code>46c4ea18a</code> review:
+  <code>Limited::rules</code> now unifies pool admission across all four <code>Limited</code>
+  methods (<code>build</code>, <code>available</code>, <code>legal</code>, and
+  <code>issues</code>), <code>DeckRules::issues</code> names <code>"Limited"</code> consistently
+  with or without <code>pool=</code>, <code>managym.set_cards</code> shares the
+  <code>sets</code> sequence guard and stub widening with <code>of_sets</code>, and
+  <code>managym/cards/tests/cards/scryfall.rs</code> validates <code>reprints.tsv</code> offline.
+  Only the already-filed consumer Task (<code>MTG-518</code>) and two reversible-until-release
+  design choices remain for confirmation at ship-review.
 </p>
 
 <h2>One concrete interaction, end to end</h2>
@@ -881,55 +882,56 @@ button.lf-btn-quiet[aria-pressed="true"] {
   (<code>Limited.of_sets(["tla", "tle"])</code> and <code>Constructed.of_sets(["tla"], ...)</code>),
   open pool / closed decklist (<code>Limited.of_sets(["tla", "tle"])</code> with
   <code>pools=</code> / <code>pool=</code>), and open decklist (<code>issues(Deck)</code>) —
-  including invalid pools, malformed inputs, and recovery:
+  including invalid pools, malformed inputs, and recovery, verified live at
+  <code>1a93c99bc</code>:
 </p>
 
 <ol>
   <li>
     <strong>Construct formats from set printings (reprints included).</strong>
-    <code>Limited.of_sets(["tla", "tle"])</code> resolves 396 eligible cards including reprints such
-    as <em>Lightning Strike</em> (<code>ths.lightning_strike</code>) and bonus-sheet
+    <code>Limited.of_sets(["tla", "tle"])</code> resolves 396 eligible cards including reprints
+    such as <em>Lightning Strike</em> (<code>ths.lightning_strike</code>) and bonus-sheet
     <em>Bloodchief Ascension</em>. <code>Constructed.of_sets(["tla"], max_copies=1,
     include_basics=False)</code> resolves 281 non-basic TLA cards, filtering basics out cleanly
     while still rejecting explicit basics passed to <code>Constructed(["Forest"],
     include_basics=False)</code>.
   </li>
   <li>
-    <strong>Offer clipping and combined main+sideboard counts agree across formats.</strong>
-    With 1 main-deck slot left and 6 copies of <em>Lightning Strike</em> in a pool,
-    <code>tla_lim.available(deck_39, 40, pools=pool_row)</code> offers <code>1</code> — the exact
-    same <code>min(limit - count, slots_left)</code> rule as <code>Constructed</code> and pool-less
-    <code>Limited(cards)</code>. <code>issues(Deck(main, sideboard))</code> checks combined
-    main+sideboard counts against <code>pool</code> (Limited) and <code>max_copies</code>
-    (Constructed).
+    <strong>Unified offer law and full-deck validation.</strong>
+    <code>DeckRules::available</code> applies one <code>(limit - count).min(slots)</code> rule
+    across <code>Constructed</code>, set-level <code>Limited</code>, pool-based
+    <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.
+    <code>issues(Deck(main, sideboard))</code> checks combined main+sideboard counts against
+    <code>pool</code> (Limited) or <code>max_copies</code> (Constructed) and enforces
+    <code>max_sideboard</code> and the 1,000-card setup limit.
   </li>
   <li>
-    <strong>Failure &amp; recovery — where the current build splits:</strong>
-    Pass a pool containing an out-of-set card (<code>CardPool({"Giant Growth": 1})</code>) to
-    <code>tla_lim</code>, pass a short deck without a pool, or pass a bare set string to
-    <code>set_cards</code> — verified live at <code>46c4ea18a</code>:
+    <strong>Failure &amp; recovery — consistent across every surface at <code>1a93c99bc</code>:</strong>
+    Off-set pools fail identically on all four <code>Limited</code> methods, short Limited decks
+    report identical wording with and without <code>pool=</code>, and bare strings fail cleanly
+    across every format constructor, set factory, and <code>managym.set_cards</code>:
   </li>
 </ol>
 
-<pre><code>tla_lim repr: Limited(cards=396)
-tla_con repr: Constructed(cards=281, min_cards=60, max_copies=1, max_sideboard=15)
-tla_lim offers (Strike/Bloodchief/Elves/Forest): [60, 60, 0, 60]
-tla_con offers (Strike/Bloodchief/Elves/Forest): [1, 0, 0, 0]
-clipped pool offer (1 slot left, 6 in pool): [1, 1]
+<pre><code>tla_lim: Limited(cards=396)
+tla_con: Constructed(cards=281, min_cards=60, max_copies=1, max_sideboard=15)
 
-# Biggest mismatch — pool-in-set check applied on 3 of 4 Limited methods, skipped on issues():
-tla_lim.build(bad_pool)                    -&gt; ValueError: Giant Growth: not legal in this format
-tla_lim.available(deck_40, pools=bad_pool) -&gt; ValueError: row 0: Giant Growth: not legal in this format
-tla_lim.legal(deck_40, pools=bad_pool)     -&gt; ValueError: row 0: Giant Growth: not legal in this format
-tla_lim.issues(40 Forest, pool=bad_pool)   -&gt; []
+# Off-set pool rejected consistently on all four Limited methods:
+build(bad_pool)              -&gt; ValueError: Giant Growth: not legal in this format
+available(bad_pool)          -&gt; ValueError: row 0: Giant Growth: not legal in this format
+legal(bad_pool)              -&gt; ValueError: row 0: Giant Growth: not legal in this format
+issues(bad_pool)             -&gt; ValueError: Giant Growth: not legal in this format
 
-# Smaller unfinished seams:
-tla_lim.issues(39 Forest)                  -&gt; [('format', 'format requires at least 40 main-deck cards')]
-tla_lim.issues(39 Forest, pool=empty)      -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
-Limited.of_sets("tla")                     -&gt; TypeError: sets must be a sequence of set codes, not str
-managym.set_cards("tla")                   -&gt; TypeError: argument 'sets': Can't extract `str` to `Vec`
-Limited().available(deck_40)               -&gt; ValueError: Limited() without cards requires pools; pass pools=... or construct Limited(cards)
-int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
+# Consistent Limited minimum-size diagnostics with and without pool=:
+issues(39 Forest)            -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
+issues(39 Forest, good_pool) -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
+
+# Bare strings rejected cleanly across constructors, set factories, and set_cards:
+Limited.of_sets("tla")       -&gt; TypeError: sets must be a sequence of set codes, not str
+Constructed.of_sets("tla")   -&gt; TypeError: sets must be a sequence of set codes, not str
+managym.set_cards("tla")     -&gt; TypeError: sets must be a sequence of set codes, not str
+Limited("Forest")            -&gt; TypeError: cards must be a sequence of card names, not str
+Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a sequence of card names, not str</code></pre>
 
 <h2>Do domain concepts and code concepts line up?</h2>
 
@@ -937,7 +939,7 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
   <thead>
     <tr>
       <th>Domain concept (what people know &amp; do)</th>
-      <th>Code concept (at <code>46c4ea18a</code>)</th>
+      <th>Code concept (at <code>1a93c99bc</code>)</th>
       <th>Match?</th>
       <th>Notes / what is wrong where No</th>
     </tr>
@@ -953,7 +955,7 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
       <td><strong>Constructed format (card list, copy limits, sideboard cap)</strong></td>
       <td><code>Constructed(cards, ...)</code> + <code>Constructed.of_sets(sets, ...)</code></td>
       <td><strong>Yes</strong></td>
-      <td>Stores its limits directly (no <code>FixedList</code> wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>.</td>
+      <td>Stores its limits directly (no leftover wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>.</td>
     </tr>
     <tr>
       <td><strong>Unified offer law across all formats</strong></td>
@@ -962,48 +964,58 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
       <td>One <code>(limit - count).min(slots)</code> rule across <code>Constructed</code>, set-level <code>Limited</code>, pool-based <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.</td>
     </tr>
     <tr>
-      <td><strong>Full-deck main + sideboard validation</strong></td>
+      <td><strong>Set-scoped <code>Limited(cards)</code> rejects off-set pools everywhere</strong></td>
+      <td><code>Limited::rules</code> + <code>Limited::check_pool</code> in <code>managym/src/format/limited.rs</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Single choke point routes <code>deck_issues</code>, <code>legal</code>, and <code>available_at_cap</code> (plus <code>build</code>) through <code>check_pool</code>; <code>legal</code> matches <code>issues == []</code> everywhere.</td>
+    </tr>
+    <tr>
+      <td><strong>Full-deck main + sideboard validation and diagnostics</strong></td>
       <td><code>DeckRules::issues</code> over <code>Deck</code> (and <code>dict</code> via one adapter)</td>
       <td><strong>Yes</strong></td>
-      <td>Combines main + sideboard counts against <code>pool</code> or <code>max_copies</code> (CR 100.4a), sets <code>section=None</code> when both sections contribute, enforces <code>max_sideboard</code> and 1,000-card setup limit.</td>
+      <td>Combines main + sideboard counts against <code>pool</code> or <code>max_copies</code> (CR 100.4a), sets <code>section=None</code> when both contribute, emits consistent <code>"Limited"</code> wording with/without <code>pool=</code>, enforces <code>max_sideboard</code> and the 1,000-card setup limit.</td>
     </tr>
     <tr>
       <td><strong>Set printings including reprints</strong></td>
       <td><code>managym_cards::cards_printed_in</code> + <code>reprints.tsv</code> + <code>world::set_cards</code></td>
-      <td><strong>No (minor)</strong></td>
-      <td><strong>Unfinished guard and missing offline invariant.</strong> <code>of_sets</code> rejects bare <code>str</code> cleanly, while sibling <code>managym.set_cards("tla")</code> still raises PyO3's <code>Can't extract `str` to `Vec`</code>. Also <code>reprints.tsv</code> has no offline catalog-key check in <code>managym/cards/tests/cards/scryfall.rs</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Set-scoped <code>Limited(cards)</code> rejects pools with off-set cards</strong></td>
-      <td><code>Limited::check_pool</code> called in <code>build</code>, <code>available</code>, <code>legal</code> — omitted in <code>deck_issues</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>Rule unapplied on one of four surfaces.</strong> <code>tla_lim.legal(deck, pools=bad_pool)</code> raises <code>ValueError</code> while <code>tla_lim.issues(deck, pool=bad_pool)</code> returns <code>[]</code>, violating <code>docs/deck-building.md</code>'s invariant that <code>legal</code> matches <code>issues == []</code> and that <code>pool=</code> rejects out-of-set pool cards.</td>
-    </tr>
-    <tr>
-      <td><strong><code>Limited</code> minimum-size diagnostic wording</strong></td>
-      <td><code>DeckRules::issues</code> matches <code>Self::Pool { .. } =&gt; "Limited"</code>, <code>_ =&gt; "format"</code></td>
-      <td><strong>No (minor)</strong></td>
-      <td><strong>One format under two names.</strong> Pool-less <code>Limited(cards).issues</code> emits <code>"format requires at least 40 main-deck cards"</code> while <code>Limited(cards).issues(..., pool=...)</code> on the same object emits <code>"Limited requires at least 40 main-deck cards"</code>.</td>
+      <td><strong>Yes</strong></td>
+      <td>Authored keys plus Scryfall reprint metadata kept outside card digests; <code>of_sets</code> and <code>managym.set_cards</code> share <code>deck_bindings::set_codes</code>; offline test in <code>scryfall.rs</code> guards table invariants.</td>
     </tr>
     <tr>
       <td><strong>Unscoped <code>Limited()</code> masks vs. pool requirement</strong></td>
       <td><code>Limited().cards</code> &amp; <code>Limited().unlimited</code> return all 1,127 world-eligible cards while <code>available</code>/<code>legal</code>/<code>issues</code> require <code>pools=</code></td>
       <td><strong>No (trade-off)</strong></td>
-      <td><strong>Silent divergence between CPU authority and GPU masks.</strong> <code>Limited()</code> refuses pool-less calls so omitting <code>pools=</code> never treats all world cards as unlimited, yet <code>Limited().cards</code> / <code>Limited().unlimited</code> return all 1,127 world cards — indistinguishable from <code>Limited(all_world_cards)</code> in public attributes. Confirm in Question 1.</td>
+      <td><strong>Documented trade-off for ship-review confirmation (Question 1).</strong> <code>Limited()</code> refuses pool-less calls so omitting <code>pools=</code> never treats all world cards as unlimited, while <code>Limited().cards</code> / <code>.unlimited</code> still return non-optional world-eligible bool arrays (documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: <code>Limited(cards).issues</code> skips <code>check_pool</code></h2>
+<h2>Pass 6 resolution &amp; the one remaining design trade-off</h2>
 
 <p>
-  <code>Limited(cards)</code> validates the pool against its set in <code>build</code>,
-  <code>legal</code>, and <code>available</code>, but <code>Limited::deck_issues</code> skips
-  <code>self.check_pool(pool.counts())?</code>:
+  <code>Limited::rules</code> now gives all four <code>Limited</code> entry points one owner
+  for pool admission and unscoped-pool checks:
 </p>
 
-<div class="lf-codeblock" data-path="managym/src/format/limited.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/limited.rs:165-196</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<div class="lf-codeblock" data-path="managym/src/format/limited.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/limited.rs:148-221</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -54,125 +50,6 @@ pub struct LimitedBuild {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="148"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="149"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn total(row: &amp;[u32]) -&gt; usize {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="150"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    row.iter().map(|&amp;n| n as usize).sum()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="151"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="152"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="153"><td class="lf-ln lf-ln-old">153</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// The pool rule: non-basics the deck holds beyond their pool counts, with</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="154"><td class="lf-ln lf-ln-old">154</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>/// each card&#39;s pool count.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="155"><td class="lf-ln lf-ln-old">155</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn over_pool&lt;&#39;a&gt;(pool: &amp;&#39;a [u32], deck: &amp;&#39;a [u32]) -&gt; impl Iterator&lt;Item = (usize, u32)&gt; + &#39;a {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="156"><td class="lf-ln lf-ln-old">156</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let basics = basics();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="157"><td class="lf-ln lf-ln-old">157</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    (0..deck.len())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="158"><td class="lf-ln lf-ln-old">158</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .filter(move |&amp;i| !basics[i] &amp;&amp; deck[i] &gt; pool[i])</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="159"><td class="lf-ln lf-ln-old">159</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        .map(move |i| (i, pool[i]))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="160"><td class="lf-ln lf-ln-old">160</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>}</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="161"><td class="lf-ln lf-ln-old">161</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="162"><td class="lf-ln lf-ln-old">162</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>fn pool_count_issue(id: usize, available: u32) -&gt; DeckIssue {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="163"><td class="lf-ln lf-ln-old">163</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let name = card_name(id);</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="164"><td class="lf-ln lf-ln-old">164</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    let message = if available == 0 {</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="165"><td class="lf-ln lf-ln-old">165</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        format!(&quot;{name}: not in the pool&quot;)</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="166"><td class="lf-ln lf-ln-old">166</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    } else {</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="167"><td class="lf-ln lf-ln-old">167</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        format!(&quot;{name}: deck exceeds the pool count of {available}&quot;)</td></tr>
@@ -1018,282 +1030,199 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
 <tr class="lf-ctx lf-code-row" data-old-line="176" data-line="53"><td class="lf-ln lf-ln-old">176</td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign"> </td><td>fn reject(issues: &amp;[DeckIssue]) -&gt; Result&lt;(), ContentError&gt; {</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="177" data-line="54"><td class="lf-ln lf-ln-old">177</td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign"> </td><td>    if issues.is_empty() {</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="178" data-line="55"><td class="lf-ln lf-ln-old">178</td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign"> </td><td>        Ok(())</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -229,85 +106,130 @@ impl CardPool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>    /// Construction issues across the main deck and sideboard.</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    pub fn deck_issues(</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        deck: &amp;Deck,</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;CardPool&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>        match pool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>            Some(pool) =&gt; Ok(DeckRules::Pool {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">deck_issues builds DeckRules::Pool without calling self.check_pool(pool.counts())?, so an off-set pool card silently passes when absent from the deck.</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>                pool: pool.counts(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>                set: self.set.as_deref(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>            .issues(deck)),</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>            None =&gt; Ok(DeckRules::SetLimited(self.require_set(&quot;pool&quot;)?).issues(deck)),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="178"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign"> </td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="179"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="254" data-line="180"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="181"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign"> </td><td>    /// Whether a deck row passes the Limited rules, with no cap. Fails only</td></tr>
-<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>    /// for a malformed row, a missing pool on unscoped `Limited()`, or a pool</td></tr>
-<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>    /// holding an unsupported or out-of-set card.</td></tr>
-<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>    pub fn legal(&amp;self, deck: &amp;[u32], pool: Option&lt;&amp;[u32]&gt;) -&gt; Result&lt;bool, ContentError&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>        match pool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>            Some(pool) =&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>                self.check_pool(pool)?;</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">legal (and available / build right below) calls self.check_pool(pool)? first and raises ValueError for the exact same pool.</td></tr>
-<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>                DeckRules::Pool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>                    pool,</td></tr>
-<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>                    set: self.set.as_deref(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>                }</td></tr>
-<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>                .legal(deck)</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>            }</td></tr>
-<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>            None =&gt; DeckRules::SetLimited(self.require_set(&quot;pools&quot;)?).legal(deck),</td></tr>
-<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="196"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -229,85 +106,113 @@ impl CardPool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td>    fn rules&lt;&#39;a&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>        &amp;&#39;a self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;&#39;a [u32]&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        pool_parameter: &amp;str,</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;DeckRules&lt;&#39;a&gt;, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>        let set = self.set.as_deref();</td></tr>
+<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>        if let Some(pool) = pool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>            self.check_pool(pool)?;</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Single pool-admission choke point: every method taking an optional pool runs check_pool before constructing DeckRules::Pool.</td></tr>
+<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>            Ok(DeckRules::Pool { pool, set })</td></tr>
+<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>        } else if let Some(set) = set {</td></tr>
+<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>            Ok(DeckRules::SetLimited(set))</td></tr>
+<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>        } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>            Err(ContentError(format!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>                &quot;Limited() without cards requires {pool_parameter}; pass {pool_parameter} or construct Limited(cards)&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>            )))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="251" data-line="163"><td class="lf-ln lf-ln-old">251</td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>    /// Construction issues of a finished main deck, independent of any cap.</td></tr>
+<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>    pub fn issues(</td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>        deck: &amp;BTreeMap&lt;String, usize&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;CardPool&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>        self.deck_issues(&amp;Deck::new(deck.clone(), BTreeMap::new()), pool)</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>    /// Construction issues across the main deck and sideboard.</td></tr>
+<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    pub fn deck_issues(</td></tr>
+<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>        deck: &amp;Deck,</td></tr>
+<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;CardPool&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>        Ok(self.rules(pool.map(CardPool::counts), &quot;pool&quot;)?.issues(deck))</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">deck_issues now shares Limited::rules with legal and available_at_cap.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="253" data-line="182"><td class="lf-ln lf-ln-old">253</td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="254" data-line="183"><td class="lf-ln lf-ln-old">254</td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="255" data-line="184"><td class="lf-ln lf-ln-old">255</td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign"> </td><td>    /// Whether a deck row passes the Limited rules, with no cap. Fails only</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>    /// for a malformed row, a missing pool on unscoped `Limited()`, or a pool</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>    /// holding an unsupported or out-of-set card.</td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    pub fn legal(&amp;self, deck: &amp;[u32], pool: Option&lt;&amp;[u32]&gt;) -&gt; Result&lt;bool, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        self.rules(pool, &quot;pools&quot;)?.legal(deck)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="189"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="190"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>    /// Copies that may still be added and whether stopping is legal. With a</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>    /// pool, non-basics offer their pool remainder up to the slots left.</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    /// Basics and legal set cards without a pool offer all slots left.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="271" data-line="194"><td class="lf-ln lf-ln-old">271</td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign"> </td><td>    pub fn available(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="272" data-line="195"><td class="lf-ln lf-ln-old">272</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td>        &amp;self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>        deck: &amp;[u32],</td></tr>
+<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>        max_cards: Option&lt;usize&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;[u32]&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Available, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>        let cap = self.build_cap(max_cards)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>        self.available_at_cap(deck, cap, pool)</td></tr>
+<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    pub(crate) fn available_at_cap(</td></tr>
+<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        &amp;self,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="274" data-line="206"><td class="lf-ln lf-ln-old">274</td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign"> </td><td>        deck: &amp;[u32],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="275" data-line="207"><td class="lf-ln lf-ln-old">275</td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign"> </td><td>        max_cards: usize,</td></tr>
+<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>        pool: Option&lt;&amp;[u32]&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="276" data-line="209"><td class="lf-ln lf-ln-old">276</td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign"> </td><td>    ) -&gt; Result&lt;Available, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>        self.rules(pool, &quot;pools&quot;)?.available(deck, max_cards)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="307" data-line="211"><td class="lf-ln lf-ln-old">307</td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="308" data-line="212"><td class="lf-ln lf-ln-old">308</td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="309" data-line="213"><td class="lf-ln lf-ln-old">309</td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign"> </td><td>    pub fn build(&amp;self, pool: CardPool, max_cards: usize) -&gt; Result&lt;LimitedBuild, ContentError&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>        check_cap(max_cards, LIMITED_MIN_CARDS)?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>        self.check_pool(pool.counts())?;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="311" data-line="216"><td class="lf-ln lf-ln-old">311</td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign"> </td><td>        Ok(LimitedBuild {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="312" data-line="217"><td class="lf-ln lf-ln-old">312</td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign"> </td><td>            pool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="313" data-line="218"><td class="lf-ln lf-ln-old">313</td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign"> </td><td>            max_cards,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -316,21 +221,14 @@ impl Limited {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="316" data-line="221"><td class="lf-ln lf-ln-old">316</td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign"> </td><td>    }</td></tr>
 </tbody></table></div></div>
 
 <p>
-  Because of that omission, <code>tests/training/test_format_legality.py</code> exercised
-  <code>format_card</code> by passing <code>bad_pool</code> directly to <code>scoped.issues</code>,
-  masking the disagreement with <code>legal</code> and <code>available</code>:
+  The one remaining conceptual trade-off is what <code>Limited().cards</code> and
+  <code>Limited().unlimited</code> return when <code>Limited()</code> is constructed without
+  <code>cards</code>. Keeping non-optional bool arrays avoids <code>ndarray | None</code> typing
+  for callers that share one protocol across formats, at the cost of making unscoped
+  <code>Limited()</code> look like <code>Limited(all_world_cards)</code> through those two
+  properties. <code>format.pyi</code> and <code>docs/deck-building.md</code> now explain that
+  pool-based GPU masking uses <code>fmt.basics</code> rather than <code>fmt.unlimited</code>:
 </p>
 
-<div class="lf-codeblock" data-path="tests/training/test_format_legality.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/training/test_format_legality.py:212-227</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,424 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>    scoped = Limited([&quot;Llanowar Elves&quot;])</td></tr>
-<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>    good_pool = managym.CardPool({&quot;Llanowar Elves&quot;: 2})</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td>    bad_pool = managym.CardPool({&quot;Giant Growth&quot;: 1})</td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>    assert scoped.build(good_pool).available[&quot;Llanowar Elves&quot;] == 2</td></tr>
-<tr class="lf-add lf-code-row" data-line="216"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">216</td><td class="lf-sign">+</td><td>    with pytest.raises(ValueError, match=&quot;Giant Growth: not legal in this format&quot;):</td></tr>
-<tr class="lf-add lf-code-row" data-line="217"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">217</td><td class="lf-sign">+</td><td>        scoped.build(bad_pool)</td></tr>
-<tr class="lf-add lf-code-row" data-line="218"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">218</td><td class="lf-sign">+</td><td>    with pytest.raises(ValueError, match=&quot;Giant Growth: not legal in this format&quot;):</td></tr>
-<tr class="lf-add lf-code-row" data-line="219"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">219</td><td class="lf-sign">+</td><td>        scoped.legal(_rows({&quot;Forest&quot;: 40}), pools=_rows({&quot;Giant Growth&quot;: 1}))</td></tr>
-<tr class="lf-add lf-code-row" data-line="220"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">220</td><td class="lf-sign">+</td><td>    with pytest.raises(ValueError, match=&quot;Giant Growth: not legal in this format&quot;):</td></tr>
-<tr class="lf-add lf-code-row" data-line="221"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">221</td><td class="lf-sign">+</td><td>        scoped.available(_rows({}), pools=_rows({&quot;Giant Growth&quot;: 1}))</td></tr>
-<tr class="lf-add lf-code-row" data-line="222"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign">+</td><td>    copies, _ = scoped.available(_rows({}), pools=_rows({&quot;Llanowar Elves&quot;: 2}))</td></tr>
-<tr class="lf-add lf-code-row" data-line="223"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign">+</td><td>    assert copies[0, _card_ids()[&quot;Llanowar Elves&quot;]] == 2</td></tr>
-<tr class="lf-add lf-code-row" data-line="224"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign">+</td><td>    assert scoped.issues({&quot;Forest&quot;: 40, &quot;Giant Growth&quot;: 1}, pool=bad_pool)[0].code == (</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Passing bad_pool here only passed because deck_issues skipped check_pool; format_card on an off-set deck card is tested cleanly against good_pool instead.</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>        &quot;format_card&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="226"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="227"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign">+</td><td></td></tr>
+<div class="lf-codeblock" data-path="managym/format.pyi"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/format.pyi:13-34</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -4,28 +4,58 @@ build draws from. A native submodule: reach it as ``managym.format``.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="11" data-line="13"><td class="lf-ln lf-ln-old">11</td><td class="lf-ln lf-ln-new">13</td><td class="lf-sign"> </td><td>class Limited:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="13"><td class="lf-ln lf-ln-old">13</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def __init__(self) -&gt; None: ...</td></tr>
+<tr class="lf-add lf-code-row" data-line="14"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">14</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Limited rules: at least 40 main-deck cards, basics free, no copy limit.</td></tr>
+<tr class="lf-add lf-code-row" data-line="15"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">15</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="16"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">16</td><td class="lf-sign">+</td><td>    Pass ``cards`` for set-level Limited (no pool required). Unscoped</td></tr>
+<tr class="lf-add lf-code-row" data-line="17"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">17</td><td class="lf-sign">+</td><td>    ``Limited()`` requires ``pools=`` for ``available`` and ``legal``, and</td></tr>
+<tr class="lf-add lf-code-row" data-line="18"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">18</td><td class="lf-sign">+</td><td>    ``pool=`` for ``issues``. Its ``cards`` and ``unlimited`` contain all</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Documents the current 1a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</td></tr>
+<tr class="lf-add lf-code-row" data-line="19"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">19</td><td class="lf-sign">+</td><td>    world-eligible cards. For GPU masks over a pool, use ``basics`` as the</td></tr>
+<tr class="lf-add lf-code-row" data-line="20"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">20</td><td class="lf-sign">+</td><td>    exemption from pool counts.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="21"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">21</td><td class="lf-sign">+</td><td>    def __init__(self, cards: Sequence[str] | None = None) -&gt; None: ...</td></tr>
+<tr class="lf-add lf-code-row" data-line="22"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">22</td><td class="lf-sign">+</td><td>    @staticmethod</td></tr>
+<tr class="lf-add lf-code-row" data-line="23"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">23</td><td class="lf-sign">+</td><td>    def of_sets(sets: Sequence[str]) -&gt; Limited:</td></tr>
+<tr class="lf-add lf-code-row" data-line="24"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">24</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Set-level Limited over the supported printings in these set codes.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="25"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">25</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="26"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">26</td><td class="lf-sign">+</td><td>    def cards(self) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="27"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">27</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Legal cards, bool ``[cards]``.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="28"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">28</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="29"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">29</td><td class="lf-sign">+</td><td>    def unlimited(self) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="30"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">30</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Legal cards with no format copy limit, bool ``[cards]``.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="31"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">31</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="32"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign">+</td><td>    def basics(self) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="33"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Basic lands supported by the world (unlimited by any pool), bool ``[cards]``.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="34"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="14" data-line="40"><td class="lf-ln lf-ln-old">14</td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign"> </td><td>    def build(self, pool: CardPool, max_cards: int = 60) -&gt; LimitedBuild: ...</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="15"><td class="lf-ln lf-ln-old">15</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def issues(self, pool: CardPool, deck: dict[str, int]) -&gt; list[DeckIssue]: ...</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="16" data-line="44"><td class="lf-ln lf-ln-old">16</td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign"> </td><td>    def available(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="17"><td class="lf-ln lf-ln-old">17</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self, pools: np.ndarray, decks: np.ndarray, max_cards: int = 60</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="18" data-line="50"><td class="lf-ln lf-ln-old">18</td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign"> </td><td>    ) -&gt; tuple[np.ndarray, np.ndarray]:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="19" data-line="51"><td class="lf-ln lf-ln-old">19</td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;Copies still addable (int32 ``[n, cards]``) and ``can_stop`` (bool ``[n]``).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="20" data-line="52"><td class="lf-ln lf-ln-old">20</td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="21"><td class="lf-ln lf-ln-old">21</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Raises ``ValueError`` naming the row for a deck no build could reach.&quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="22"><td class="lf-ln lf-ln-old">22</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def legal(self, pools: np.ndarray, decks: np.ndarray) -&gt; np.ndarray:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="23"><td class="lf-ln lf-ln-old">23</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;&quot;&quot;Whether each deck passes the rules, with no cap (bool ``[n]``).&quot;&quot;&quot;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="24"><td class="lf-ln lf-ln-old">24</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    @property</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="25"><td class="lf-ln lf-ln-old">25</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def min_cards(self) -&gt; int: ...</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="26"><td class="lf-ln lf-ln-old">26</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    @property</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="27"><td class="lf-ln lf-ln-old">27</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    def basics(self) -&gt; np.ndarray:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="28"><td class="lf-ln lf-ln-old">28</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &quot;&quot;&quot;Cards a pool does not limit, bool ``[cards]``.&quot;&quot;&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="29" data-line="59"><td class="lf-ln lf-ln-old">29</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>    @staticmethod</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="30" data-line="60"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td>    def basic_cards() -&gt; list[str]: ...</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="31" data-line="61"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td></td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current HEAD (<code>46c4ea18a</code>)</h4>
-    <pre><code>// managym/src/format/limited.rs
-pub fn deck_issues(
-    &amp;self,
-    deck: &amp;Deck,
-    pool: Option&lt;&amp;CardPool&gt;,
-) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {
-    match pool {
-        Some(pool) =&gt; Ok(DeckRules::Pool {
-            pool: pool.counts(),
-            set: self.set.as_deref(),
-        }
-        .issues(deck)),
-        None =&gt; Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
-    }
-}</code></pre>
+    <h4>Option 1a (as built, recommended for <code>0.2.x</code> typing)</h4>
+    <pre><code># managym/format.pyi
+class Limited:
+    @property
+    def cards(self) -&gt; np.ndarray: ...      # all world-eligible on Limited()
+    @property
+    def unlimited(self) -&gt; np.ndarray: ...  # all world-eligible on Limited()
+    @property
+    def basics(self) -&gt; np.ndarray: ...     # pool exemption mask
+
+# Caller shares non-optional ndarray typing across formats;
+# pool-based GPU masking uses fmt.basics (documented in guide + stub).</code></pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended (proposed fix)</h4>
-    <pre><code>// managym/src/format/limited.rs
-pub fn deck_issues(
-    &amp;self,
-    deck: &amp;Deck,
-    pool: Option&lt;&amp;CardPool&gt;,
-) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {
-    match pool {
-        Some(pool) =&gt; {
-            self.check_pool(pool.counts())?;
-            Ok(DeckRules::Pool {
-                pool: pool.counts(),
-                set: self.set.as_deref(),
-            }
-            .issues(deck))
-        }
-        None =&gt; Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
-    }
-}</code></pre>
+    <h4>Option 1b (alternative: explicit <code>None</code> for unscoped <code>Limited()</code>)</h4>
+    <pre><code># managym/format.pyi
+class Limited:
+    @property
+    def cards(self) -&gt; np.ndarray | None: ...      # None on Limited()
+    @property
+    def unlimited(self) -&gt; np.ndarray | None: ...  # None on Limited()
+    @property
+    def basics(self) -&gt; np.ndarray: ...            # always bool [cards]
+
+# fmt.cards is None makes pool-only Limited() impossible to confuse
+# with set-scoped Limited(all_world_cards), at the cost of optional types.</code></pre>
   
   </div>
 </div>
 
 
 <p>
-  <strong>Walkthrough on normal, failure, and recovery paths:</strong>
+  <strong>Counterexample check on 1a vs. 1b:</strong> If a GPU deck-builder writes the
+  pool-free mask formula <code>np.where(fmt.unlimited, slots, ...)</code> and accidentally passes
+  unscoped <code>Limited()</code> instead of a set-scoped <code>Limited(cards)</code>, 1a
+  silently offers all 1,127 world cards on GPU until validated against <code>limited.available</code>
+  (which raises <code>ValueError: Limited() without cards requires pools</code>), whereas 1b fails
+  immediately with a <code>TypeError</code> on <code>None</code>. Conversely, 1a keeps
+  <code>Limited</code> and <code>Constructed</code> strictly uniform in their property types for
+  callers that inspect <code>fmt.cards</code> without narrowing <code>None</code>. Because changing
+  <code>ndarray</code> to <code>ndarray | None</code> breaks callers on the <code>0.2.x</code>
+  patch line, confirm 1a vs. 1b before shipping.
 </p>
-<ul>
-  <li>
-    <strong>Normal path (in-set pool, in-set deck):</strong> unchanged — <code>check_pool</code>
-    succeeds and <code>DeckRules::Pool::issues</code> validates main+sideboard pool counts and deck
-    size.
-  </li>
-  <li>
-    <strong>Normal path (in-set pool, off-set card in deck):</strong> <code>good_pool</code> passes
-    <code>check_pool</code>; <code>DeckRules::Pool</code> still marks the off-set deck card with
-    <code>code="format_card"</code> (distinct from <code>"pool_count"</code> for an in-set card
-    missing from the pool).
-  </li>
-  <li>
-    <strong>Failure &amp; recovery (off-set card in pool, e.g. a TLA+TLE draft pool checked against
-    <code>Limited.of_sets(["tla"])</code>):</strong> all four methods (<code>build</code>,
-    <code>available</code>, <code>legal</code>, <code>issues</code>) now fail identically with
-    <code>ValueError: Bloodchief Ascension: not legal in this format</code>, surfacing the missing
-    <code>"tle"</code> bonus sheet instead of silently returning <code>[]</code> when the player
-    did not main-deck the bonus-sheet card.
-  </li>
-  <li>
-    <strong>Counterexample check:</strong> Could a caller ever want <code>issues(deck,
-    pool=bad_pool)</code> to succeed when <code>legal(deck, pools=bad_pool)</code> raises? No —
-    <code>legal</code> and <code>issues == []</code> share one contract in
-    <code>docs/deck-building.md</code>, and <code>Limited()</code> (unscoped) already exists when
-    set validation of the pool is not wanted.
-  </li>
-</ul>
-
-<h2>Secondary seams in this diff</h2>
-
-<p>
-  Three smaller places where the branch's own rules stopped one step short of every touched surface:
-</p>
-
-<div class="lf-codeblock" data-path="managym/src/format/mod.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/mod.rs:289-303</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,4 +1,372 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="289"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign">+</td><td>        let [main, sideboard] = sizes;</td></tr>
-<tr class="lf-add lf-code-row" data-line="290"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign">+</td><td>        if main &lt; self.min_cards() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="291"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign">+</td><td>            let format = match self {</td></tr>
-<tr class="lf-add lf-code-row" data-line="292"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">292</td><td class="lf-sign">+</td><td>                Self::Pool { .. } =&gt; &quot;Limited&quot;,</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Self::SetLimited(_) falls into _ =&gt; "format", so Limited(cards).issues emits different wording with vs. without pool=.</td></tr>
-<tr class="lf-add lf-code-row" data-line="293"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">293</td><td class="lf-sign">+</td><td>                _ =&gt; &quot;format&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="294"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">294</td><td class="lf-sign">+</td><td>            };</td></tr>
-<tr class="lf-add lf-code-row" data-line="295"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">295</td><td class="lf-sign">+</td><td>            issues.push(DeckIssue {</td></tr>
-<tr class="lf-add lf-code-row" data-line="296"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">296</td><td class="lf-sign">+</td><td>                section: Some(DeckSection::Main),</td></tr>
-<tr class="lf-add lf-code-row" data-line="297"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">297</td><td class="lf-sign">+</td><td>                ..DeckIssue::format(format!(</td></tr>
-<tr class="lf-add lf-code-row" data-line="298"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">298</td><td class="lf-sign">+</td><td>                    &quot;{format} requires at least {} main-deck cards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="299"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">299</td><td class="lf-sign">+</td><td>                    self.min_cards()</td></tr>
-<tr class="lf-add lf-code-row" data-line="300"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">300</td><td class="lf-sign">+</td><td>                ))</td></tr>
-<tr class="lf-add lf-code-row" data-line="301"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">301</td><td class="lf-sign">+</td><td>            });</td></tr>
-<tr class="lf-add lf-code-row" data-line="302"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign">+</td><td>        }</td></tr>
-<tr class="lf-add lf-code-row" data-line="303"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign">+</td><td>        if let Self::Constructed(format) = self {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/python/bindings.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/bindings.rs:5890-5897</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="5890"><td class="lf-ln lf-ln-single">5890</td><td>/// World pool rows for cards printed in the given set codes, including reprints.</td></tr>
-<tr class="lf-code-row" data-line="5891"><td class="lf-ln lf-ln-single">5891</td><td>#[cfg(feature = &quot;python&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="5892"><td class="lf-ln lf-ln-single">5892</td><td>#[pyfunction]</td></tr>
-<tr class="lf-code-row" data-line="5893"><td class="lf-ln lf-ln-single">5893</td><td>fn set_cards(py: Python&lt;&#39;_&gt;, sets: Vec&lt;String&gt;) -&gt; PyResult&lt;PyObject&gt; {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">set_cards uses bare Vec&lt;String&gt; instead of deck_bindings::string_sequence, so managym.set_cards("tla") raises PyO3's Can't extract `str` to `Vec` while Limited.of_sets("tla") gives a clear TypeError.</td></tr>
-<tr class="lf-code-row" data-line="5894"><td class="lf-ln lf-ln-single">5894</td><td>    let sets = sets.iter().map(String::as_str).collect::&lt;Vec&lt;_&gt;&gt;();</td></tr>
-<tr class="lf-code-row" data-line="5895"><td class="lf-ln lf-ln-single">5895</td><td>    Ok(pool_rows(py, &amp;crate::world::set_cards(&amp;sets))?.into())</td></tr>
-<tr class="lf-code-row" data-line="5896"><td class="lf-ln lf-ln-single">5896</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="5897"><td class="lf-ln lf-ln-single">5897</td><td></td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/cards/src/reprints.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/reprints.rs:10-29</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="10"><td class="lf-ln lf-ln-single">10</td><td>/// Definition keys with a printing in the given set code.</td></tr>
-<tr class="lf-code-row" data-line="11"><td class="lf-ln lf-ln-single">11</td><td>pub fn cards_printed_in(set: &amp;str) -&gt; Option&lt;&amp;&#39;static BTreeSet&lt;&amp;&#39;static str&gt;&gt; {</td></tr>
-<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>    static PRINTINGS: OnceLock&lt;HashMap&lt;&amp;str, BTreeSet&lt;&amp;str&gt;&gt;&gt; = OnceLock::new();</td></tr>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td>    PRINTINGS</td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>        .get_or_init(|| {</td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>            let mut sets = HashMap::&lt;_, BTreeSet&lt;_&gt;&gt;::new();</td></tr>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>            for card in crate::catalog() {</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>                let (set, _) = card.key.split_once(&#39;.&#39;).expect(&quot;card key has a set code&quot;);</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>                sets.entry(set).or_default().insert(card.key);</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>            for line in include_str!(&quot;reprints.tsv&quot;).lines().skip(1) {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="2">reprints.tsv is compiled into managym-cards with include_str!, but managym/cards/tests/cards/scryfall.rs has no offline check that every key exists in catalog(), is unique/sorted, and excludes its authored set.</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>                let (key, reprints) = line.split_once(&#39;\t&#39;).expect(&quot;reprint record&quot;);</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>                for set in reprints.split_ascii_whitespace() {</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>                    sets.entry(set).or_default().insert(key);</td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>            sets</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>        })</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>        .get(set)</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>}</td></tr>
-</tbody></table></div></div>
 
 <h2>Findings</h2>
 
+<p>
+  No <strong>Fix here</strong> findings remain at <code>1a93c99bc</code>. All three findings from
+  <code>46c4ea18a</code> are resolved in <code>6ab430470</code>.
+</p>
+
 <div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Enforce check_pool in Limited::deck_issues so all four Limited methods reject off-set pools</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: this work.</strong> One line in <code>managym/src/format/limited.rs</code>
-    (<code>self.check_pool(pool.counts())?;</code> in <code>deck_issues</code>) plus updating
-    <code>tests/training/test_format_legality.py</code> to assert that <code>scoped.issues(...,
-    pool=bad_pool)</code> raises <code>ValueError</code> while <code>scoped.issues(...,
-    pool=good_pool)</code> still reports <code>format_card</code> for an off-set deck card.
-  </p>
-</div>
-  <div data-choice="f1" data-label="Enforce check_pool in Limited::deck_issues so all four Limited methods reject off-set pools">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Use &quot;Limited&quot; in DeckRules::issues minimum-size message for SetLimited too</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: this work.</strong> Change <code>Self::Pool { .. } =&gt; "Limited"</code> in
-    <code>managym/src/format/mod.rs:292</code> to <code>Self::Pool { .. } | Self::SetLimited(_)
-    =&gt; "Limited"</code> so <code>Limited(cards).issues</code> uses consistent wording with and
-    without <code>pool=</code>.
-  </p>
-</div>
-  <div data-choice="f2" data-label="Use &quot;Limited&quot; in DeckRules::issues minimum-size message for SetLimited too">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Reject bare str in managym.set_cards and add offline reprints.tsv catalog check</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: this work.</strong> Route <code>managym.set_cards</code> through the same
-    bare-string <code>TypeError</code> check used by <code>of_sets</code> (and annotate
-    <code>sets: Sequence[str]</code> in <code>managym/__init__.pyi</code>, non-breaking widening),
-    and add one offline test in <code>managym/cards/tests/cards/scryfall.rs</code> ensuring every
-    row in <code>reprints.tsv</code> names a unique, sorted <code>catalog()</code> key with
-    lowercase, non-empty reprint sets excluding its authored set.
-  </p>
-</div>
-  <div data-choice="f3" data-label="Reject bare str in managym.set_cards and add offline reprints.tsv catalog check">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
@@ -1301,11 +1230,11 @@ pub fn deck_issues(
   <div class="lf-decision-body">
   <p>
     <strong>Scope: separate outcome (already filed as <code>MTG-518</code>).</strong> No action
-    needed here; listed for completeness so the boundary between engine format rules and training
+    needed here; recorded for completeness so the boundary between engine format rules and training
     belief consumers stays explicit.
   </p>
 </div>
-  <div data-choice="f4" data-label="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers">
+  <div data-choice="f1" data-label="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1313,39 +1242,37 @@ pub fn deck_issues(
 </div>
 
 
-<h2>Questions</h2>
+<h2>Questions for ship-review</h2>
 
 <div data-choice="q1" data-label="1. Unscoped Limited().cards / Limited().unlimited">
-  <h4>1. On unscoped <code>Limited()</code> (which raises <code>ValueError</code> on pool-less <code>available</code>/<code>legal</code>/<code>issues</code>), what should <code>Limited().cards</code> and <code>Limited().unlimited</code> return?</h4>
+  <h4>1. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
   <p>
-    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changes property return type
-    or error contract). Currently both return all 1,127 world-eligible cards as <code>True</code>,
-    making <code>Limited()</code> indistinguishable from <code>Limited(all_world_cards)</code> via
-    properties and letting a GPU caller accidentally apply the pool-less mask formula to
-    <code>Limited()</code>.
+    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changing the property return
+    type later would break callers). Currently implemented as <strong>1a</strong> with doc notes in
+    <code>managym/format.pyi</code> and <code>docs/deck-building.md</code>.
   </p>
-  <button data-value="1a"><strong>1a (Recommended, as built + doc note):</strong> Keep returning world-eligible <code>np.ndarray</code> masks (preserves non-optional array typing); document in <code>docs/deck-building.md</code> and <code>format.pyi</code> that pool-based GPU masking uses <code>fmt.basics</code>, never <code>fmt.unlimited</code>, and that unscoped <code>Limited()</code> requires <code>pools=</code>.</button>
-  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so <code>fmt.cards is None</code> explicitly marks pool-only <code>Limited()</code>.</button>
+  <button data-value="1a"><strong>1a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
+  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> cannot be confused with <code>Limited(all_world_cards)</code>.</button>
 </div>
 
 <div data-choice="q2" data-label="2. Case sensitivity of set codes">
   <h4>2. Should set codes in <code>cards_printed_in</code> (<code>set_cards</code>, <code>Limited.of_sets</code>, <code>Constructed.of_sets</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
   <p>
-    17Lands exports uppercase <code>"TLA"</code> while Scryfall/<code>managym-cards</code> use
+    17Lands exports uppercase <code>"TLA"</code> while Scryfall and <code>managym-cards</code> use
     lowercase <code>"tla"</code>. Strictly lowercase fails fast in <code>of_sets</code>
-    (<code>ValueError: unknown set "TLA"</code>) but silently returns <code>[]</code> in
-    <code>set_cards(["TLA"])</code>. Normalizing case is additive and patch-safe later.
+    (<code>ValueError: unknown set "TLA"</code>) while <code>set_cards(["TLA"])</code> returns
+    <code>[]</code>. Normalizing case is additive and patch-safe later.
   </p>
   <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
   <button data-value="2b"><strong>2b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> now so <code>"TLA"</code> works in both <code>set_cards</code> and <code>of_sets</code>.</button>
 </div>
 
 <div data-question="q3" data-label="3. Other notes">
-  <h4>3. Any other constraints or adjustments before applying f1–f3?</h4>
+  <h4>3. Any other constraints or adjustments before shipping?</h4>
   <textarea placeholder="Optional notes..."></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"e41e8fabd290eb2a83164d9076936724c7ebc302","head":"46c4ea18a","path":"scratch/concept-review.html","build_id":"8115abbbc9e4ba0b","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-515"},"directory":"/Users/jack/src/manabot.mtg-515-add-constructed-and","base":"46c2abf3910a15b36007d822a0b9c033609ba736","head":"1a93c99bc","path":"scratch/concept-review.html","build_id":"9b827f70c5cc9e80","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

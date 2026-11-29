@@ -1,4 +1,4 @@
-<h1>Concept review: <code>managym.format</code> legality and set printings at <code>46c4ea18a</code> (MTG-515)</h1>
+<h1>Concept review: <code>managym.format</code> legality and set printings at <code>1a93c99bc</code> (MTG-515)</h1>
 
 <p>
   <strong>Area reviewed:</strong> <code>managym.format</code>, per-set printings, and their
@@ -6,22 +6,23 @@
   (<code>managym/src/format/</code>, <code>managym/cards/src/reprints.rs</code>,
   <code>managym/src/world.rs</code>, <code>managym/src/python/deck_bindings.rs</code>,
   <code>managym/src/python/bindings.rs</code>, <code>managym/format.pyi</code>,
-  <code>docs/deck-building.md</code>, and <code>scripts/public_api.py</code>). Reviewed as built
-  at <code>46c4ea18a</code> against freshly fetched <code>origin/main</code>
-  (<code>cbf310414</code>, already merged at <code>be6f0ccdd</code> — no sync needed).
+  <code>managym/__init__.pyi</code>, <code>docs/deck-building.md</code>, and
+  <code>scripts/public_api.py</code>). Reviewed as built at <code>1a93c99bc</code> against
+  freshly fetched <code>origin/main</code> (<code>c2c4724bb</code>, already merged at
+  <code>71cca6d30</code> — no sync needed).
 </p>
 
 <p>
-  Since the earlier review at <code>3dee13c3c</code>, passes 4 and 5 (<code>7cab1d83b</code>,
-  <code>b7d4c307d</code>) reshaped the area cleanly: <code>SetLimited</code> collapsed into
-  decks-first <code>Limited(cards=None)</code>, the leftover <code>FixedList</code> wrapper was
-  deleted, <code>managym-cards</code> gained a Scryfall reprint table (<code>reprints.tsv</code>)
-  backing <code>managym.set_cards</code> and both <code>of_sets</code> factories,
-  <code>include_basics=False</code> now forbids basics strictly, and pool-based
-  <code>Limited.available(..., pools=pools)</code> now clips offers to <code>slots_left</code> so
-  every format shares one offer law. One real contract break and three smaller unfinished seams
-  remain in this work; one <code>0.2.x</code> design choice on unscoped <code>Limited()</code>
-  masks is framed below for confirmation.
+  <strong>Result: no remaining fixes in this Task.</strong> Pass 6 (<code>6ab430470</code>)
+  closed all three unfinished seams from the <code>46c4ea18a</code> review:
+  <code>Limited::rules</code> now unifies pool admission across all four <code>Limited</code>
+  methods (<code>build</code>, <code>available</code>, <code>legal</code>, and
+  <code>issues</code>), <code>DeckRules::issues</code> names <code>"Limited"</code> consistently
+  with or without <code>pool=</code>, <code>managym.set_cards</code> shares the
+  <code>sets</code> sequence guard and stub widening with <code>of_sets</code>, and
+  <code>managym/cards/tests/cards/scryfall.rs</code> validates <code>reprints.tsv</code> offline.
+  Only the already-filed consumer Task (<code>MTG-518</code>) and two reversible-until-release
+  design choices remain for confirmation at ship-review.
 </p>
 
 <h2>One concrete interaction, end to end</h2>
@@ -31,55 +32,56 @@
   (<code>Limited.of_sets(["tla", "tle"])</code> and <code>Constructed.of_sets(["tla"], ...)</code>),
   open pool / closed decklist (<code>Limited.of_sets(["tla", "tle"])</code> with
   <code>pools=</code> / <code>pool=</code>), and open decklist (<code>issues(Deck)</code>) —
-  including invalid pools, malformed inputs, and recovery:
+  including invalid pools, malformed inputs, and recovery, verified live at
+  <code>1a93c99bc</code>:
 </p>
 
 <ol>
   <li>
     <strong>Construct formats from set printings (reprints included).</strong>
-    <code>Limited.of_sets(["tla", "tle"])</code> resolves 396 eligible cards including reprints such
-    as <em>Lightning Strike</em> (<code>ths.lightning_strike</code>) and bonus-sheet
+    <code>Limited.of_sets(["tla", "tle"])</code> resolves 396 eligible cards including reprints
+    such as <em>Lightning Strike</em> (<code>ths.lightning_strike</code>) and bonus-sheet
     <em>Bloodchief Ascension</em>. <code>Constructed.of_sets(["tla"], max_copies=1,
     include_basics=False)</code> resolves 281 non-basic TLA cards, filtering basics out cleanly
     while still rejecting explicit basics passed to <code>Constructed(["Forest"],
     include_basics=False)</code>.
   </li>
   <li>
-    <strong>Offer clipping and combined main+sideboard counts agree across formats.</strong>
-    With 1 main-deck slot left and 6 copies of <em>Lightning Strike</em> in a pool,
-    <code>tla_lim.available(deck_39, 40, pools=pool_row)</code> offers <code>1</code> — the exact
-    same <code>min(limit - count, slots_left)</code> rule as <code>Constructed</code> and pool-less
-    <code>Limited(cards)</code>. <code>issues(Deck(main, sideboard))</code> checks combined
-    main+sideboard counts against <code>pool</code> (Limited) and <code>max_copies</code>
-    (Constructed).
+    <strong>Unified offer law and full-deck validation.</strong>
+    <code>DeckRules::available</code> applies one <code>(limit - count).min(slots)</code> rule
+    across <code>Constructed</code>, set-level <code>Limited</code>, pool-based
+    <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.
+    <code>issues(Deck(main, sideboard))</code> checks combined main+sideboard counts against
+    <code>pool</code> (Limited) or <code>max_copies</code> (Constructed) and enforces
+    <code>max_sideboard</code> and the 1,000-card setup limit.
   </li>
   <li>
-    <strong>Failure &amp; recovery — where the current build splits:</strong>
-    Pass a pool containing an out-of-set card (<code>CardPool({"Giant Growth": 1})</code>) to
-    <code>tla_lim</code>, pass a short deck without a pool, or pass a bare set string to
-    <code>set_cards</code> — verified live at <code>46c4ea18a</code>:
+    <strong>Failure &amp; recovery — consistent across every surface at <code>1a93c99bc</code>:</strong>
+    Off-set pools fail identically on all four <code>Limited</code> methods, short Limited decks
+    report identical wording with and without <code>pool=</code>, and bare strings fail cleanly
+    across every format constructor, set factory, and <code>managym.set_cards</code>:
   </li>
 </ol>
 
-<pre><code>tla_lim repr: Limited(cards=396)
-tla_con repr: Constructed(cards=281, min_cards=60, max_copies=1, max_sideboard=15)
-tla_lim offers (Strike/Bloodchief/Elves/Forest): [60, 60, 0, 60]
-tla_con offers (Strike/Bloodchief/Elves/Forest): [1, 0, 0, 0]
-clipped pool offer (1 slot left, 6 in pool): [1, 1]
+<pre><code>tla_lim: Limited(cards=396)
+tla_con: Constructed(cards=281, min_cards=60, max_copies=1, max_sideboard=15)
 
-# Biggest mismatch — pool-in-set check applied on 3 of 4 Limited methods, skipped on issues():
-tla_lim.build(bad_pool)                    -&gt; ValueError: Giant Growth: not legal in this format
-tla_lim.available(deck_40, pools=bad_pool) -&gt; ValueError: row 0: Giant Growth: not legal in this format
-tla_lim.legal(deck_40, pools=bad_pool)     -&gt; ValueError: row 0: Giant Growth: not legal in this format
-tla_lim.issues(40 Forest, pool=bad_pool)   -&gt; []
+# Off-set pool rejected consistently on all four Limited methods:
+build(bad_pool)              -&gt; ValueError: Giant Growth: not legal in this format
+available(bad_pool)          -&gt; ValueError: row 0: Giant Growth: not legal in this format
+legal(bad_pool)              -&gt; ValueError: row 0: Giant Growth: not legal in this format
+issues(bad_pool)             -&gt; ValueError: Giant Growth: not legal in this format
 
-# Smaller unfinished seams:
-tla_lim.issues(39 Forest)                  -&gt; [('format', 'format requires at least 40 main-deck cards')]
-tla_lim.issues(39 Forest, pool=empty)      -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
-Limited.of_sets("tla")                     -&gt; TypeError: sets must be a sequence of set codes, not str
-managym.set_cards("tla")                   -&gt; TypeError: argument 'sets': Can't extract `str` to `Vec`
-Limited().available(deck_40)               -&gt; ValueError: Limited() without cards requires pools; pass pools=... or construct Limited(cards)
-int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
+# Consistent Limited minimum-size diagnostics with and without pool=:
+issues(39 Forest)            -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
+issues(39 Forest, good_pool) -&gt; [('format', 'Limited requires at least 40 main-deck cards')]
+
+# Bare strings rejected cleanly across constructors, set factories, and set_cards:
+Limited.of_sets("tla")       -&gt; TypeError: sets must be a sequence of set codes, not str
+Constructed.of_sets("tla")   -&gt; TypeError: sets must be a sequence of set codes, not str
+managym.set_cards("tla")     -&gt; TypeError: sets must be a sequence of set codes, not str
+Limited("Forest")            -&gt; TypeError: cards must be a sequence of card names, not str
+Constructed("Forest")        -&gt; TypeError: argument 'cards': cards must be a sequence of card names, not str</code></pre>
 
 <h2>Do domain concepts and code concepts line up?</h2>
 
@@ -87,7 +89,7 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
   <thead>
     <tr>
       <th>Domain concept (what people know &amp; do)</th>
-      <th>Code concept (at <code>46c4ea18a</code>)</th>
+      <th>Code concept (at <code>1a93c99bc</code>)</th>
       <th>Match?</th>
       <th>Notes / what is wrong where No</th>
     </tr>
@@ -103,7 +105,7 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
       <td><strong>Constructed format (card list, copy limits, sideboard cap)</strong></td>
       <td><code>Constructed(cards, ...)</code> + <code>Constructed.of_sets(sets, ...)</code></td>
       <td><strong>Yes</strong></td>
-      <td>Stores its limits directly (no <code>FixedList</code> wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>.</td>
+      <td>Stores its limits directly (no leftover wrapper); <code>include_basics=False</code> forbids basics strictly and filters them in <code>of_sets</code>.</td>
     </tr>
     <tr>
       <td><strong>Unified offer law across all formats</strong></td>
@@ -112,221 +114,143 @@ int(Limited().unlimited.sum())             -&gt; 1127</code></pre>
       <td>One <code>(limit - count).min(slots)</code> rule across <code>Constructed</code>, set-level <code>Limited</code>, pool-based <code>Limited</code>, and <code>LimitedBuild</code>; offers always fit <code>int32</code>.</td>
     </tr>
     <tr>
-      <td><strong>Full-deck main + sideboard validation</strong></td>
+      <td><strong>Set-scoped <code>Limited(cards)</code> rejects off-set pools everywhere</strong></td>
+      <td><code>Limited::rules</code> + <code>Limited::check_pool</code> in <code>managym/src/format/limited.rs</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Single choke point routes <code>deck_issues</code>, <code>legal</code>, and <code>available_at_cap</code> (plus <code>build</code>) through <code>check_pool</code>; <code>legal</code> matches <code>issues == []</code> everywhere.</td>
+    </tr>
+    <tr>
+      <td><strong>Full-deck main + sideboard validation and diagnostics</strong></td>
       <td><code>DeckRules::issues</code> over <code>Deck</code> (and <code>dict</code> via one adapter)</td>
       <td><strong>Yes</strong></td>
-      <td>Combines main + sideboard counts against <code>pool</code> or <code>max_copies</code> (CR 100.4a), sets <code>section=None</code> when both sections contribute, enforces <code>max_sideboard</code> and 1,000-card setup limit.</td>
+      <td>Combines main + sideboard counts against <code>pool</code> or <code>max_copies</code> (CR 100.4a), sets <code>section=None</code> when both contribute, emits consistent <code>"Limited"</code> wording with/without <code>pool=</code>, enforces <code>max_sideboard</code> and the 1,000-card setup limit.</td>
     </tr>
     <tr>
       <td><strong>Set printings including reprints</strong></td>
       <td><code>managym_cards::cards_printed_in</code> + <code>reprints.tsv</code> + <code>world::set_cards</code></td>
-      <td><strong>No (minor)</strong></td>
-      <td><strong>Unfinished guard and missing offline invariant.</strong> <code>of_sets</code> rejects bare <code>str</code> cleanly, while sibling <code>managym.set_cards("tla")</code> still raises PyO3's <code>Can't extract `str` to `Vec`</code>. Also <code>reprints.tsv</code> has no offline catalog-key check in <code>managym/cards/tests/cards/scryfall.rs</code>.</td>
-    </tr>
-    <tr>
-      <td><strong>Set-scoped <code>Limited(cards)</code> rejects pools with off-set cards</strong></td>
-      <td><code>Limited::check_pool</code> called in <code>build</code>, <code>available</code>, <code>legal</code> — omitted in <code>deck_issues</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>Rule unapplied on one of four surfaces.</strong> <code>tla_lim.legal(deck, pools=bad_pool)</code> raises <code>ValueError</code> while <code>tla_lim.issues(deck, pool=bad_pool)</code> returns <code>[]</code>, violating <code>docs/deck-building.md</code>'s invariant that <code>legal</code> matches <code>issues == []</code> and that <code>pool=</code> rejects out-of-set pool cards.</td>
-    </tr>
-    <tr>
-      <td><strong><code>Limited</code> minimum-size diagnostic wording</strong></td>
-      <td><code>DeckRules::issues</code> matches <code>Self::Pool { .. } =&gt; "Limited"</code>, <code>_ =&gt; "format"</code></td>
-      <td><strong>No (minor)</strong></td>
-      <td><strong>One format under two names.</strong> Pool-less <code>Limited(cards).issues</code> emits <code>"format requires at least 40 main-deck cards"</code> while <code>Limited(cards).issues(..., pool=...)</code> on the same object emits <code>"Limited requires at least 40 main-deck cards"</code>.</td>
+      <td><strong>Yes</strong></td>
+      <td>Authored keys plus Scryfall reprint metadata kept outside card digests; <code>of_sets</code> and <code>managym.set_cards</code> share <code>deck_bindings::set_codes</code>; offline test in <code>scryfall.rs</code> guards table invariants.</td>
     </tr>
     <tr>
       <td><strong>Unscoped <code>Limited()</code> masks vs. pool requirement</strong></td>
       <td><code>Limited().cards</code> &amp; <code>Limited().unlimited</code> return all 1,127 world-eligible cards while <code>available</code>/<code>legal</code>/<code>issues</code> require <code>pools=</code></td>
       <td><strong>No (trade-off)</strong></td>
-      <td><strong>Silent divergence between CPU authority and GPU masks.</strong> <code>Limited()</code> refuses pool-less calls so omitting <code>pools=</code> never treats all world cards as unlimited, yet <code>Limited().cards</code> / <code>Limited().unlimited</code> return all 1,127 world cards — indistinguishable from <code>Limited(all_world_cards)</code> in public attributes. Confirm in Question 1.</td>
+      <td><strong>Documented trade-off for ship-review confirmation (Question 1).</strong> <code>Limited()</code> refuses pool-less calls so omitting <code>pools=</code> never treats all world cards as unlimited, while <code>Limited().cards</code> / <code>.unlimited</code> still return non-optional world-eligible bool arrays (documented in <code>format.pyi</code> and <code>docs/deck-building.md</code>).</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: <code>Limited(cards).issues</code> skips <code>check_pool</code></h2>
+<h2>Pass 6 resolution &amp; the one remaining design trade-off</h2>
 
 <p>
-  <code>Limited(cards)</code> validates the pool against its set in <code>build</code>,
-  <code>legal</code>, and <code>available</code>, but <code>Limited::deck_issues</code> skips
-  <code>self.check_pool(pool.counts())?</code>:
+  <code>Limited::rules</code> now gives all four <code>Limited</code> entry points one owner
+  for pool admission and unscoped-pool checks:
 </p>
 
-<lf-diff path="managym/src/format/limited.rs" lines="165-196">
-  <lf-note line="172">deck_issues builds DeckRules::Pool without calling self.check_pool(pool.counts())?, so an off-set pool card silently passes when absent from the deck.</lf-note>
-  <lf-note line="187">legal (and available / build right below) calls self.check_pool(pool)? first and raises ValueError for the exact same pool.</lf-note>
+<lf-diff path="managym/src/format/limited.rs" lines="148-221">
+  <lf-note line="155">Single pool-admission choke point: every method taking an optional pool runs check_pool before constructing DeckRules::Pool.</lf-note>
+  <lf-note line="181">deck_issues now shares Limited::rules with legal and available_at_cap.</lf-note>
 </lf-diff>
 
 <p>
-  Because of that omission, <code>tests/training/test_format_legality.py</code> exercised
-  <code>format_card</code> by passing <code>bad_pool</code> directly to <code>scoped.issues</code>,
-  masking the disagreement with <code>legal</code> and <code>available</code>:
+  The one remaining conceptual trade-off is what <code>Limited().cards</code> and
+  <code>Limited().unlimited</code> return when <code>Limited()</code> is constructed without
+  <code>cards</code>. Keeping non-optional bool arrays avoids <code>ndarray | None</code> typing
+  for callers that share one protocol across formats, at the cost of making unscoped
+  <code>Limited()</code> look like <code>Limited(all_world_cards)</code> through those two
+  properties. <code>format.pyi</code> and <code>docs/deck-building.md</code> now explain that
+  pool-based GPU masking uses <code>fmt.basics</code> rather than <code>fmt.unlimited</code>:
 </p>
 
-<lf-diff path="tests/training/test_format_legality.py" lines="212-227">
-  <lf-note line="224">Passing bad_pool here only passed because deck_issues skipped check_pool; format_card on an off-set deck card is tested cleanly against good_pool instead.</lf-note>
+<lf-diff path="managym/format.pyi" lines="13-34">
+  <lf-note line="18">Documents the current 1a contract: world-eligible arrays on unscoped Limited(), with basics as the pool-mode GPU mask.</lf-note>
 </lf-diff>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current HEAD (<code>46c4ea18a</code>)</h4>
-    <pre><code>// managym/src/format/limited.rs
-pub fn deck_issues(
-    &amp;self,
-    deck: &amp;Deck,
-    pool: Option&lt;&amp;CardPool&gt;,
-) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {
-    match pool {
-        Some(pool) =&gt; Ok(DeckRules::Pool {
-            pool: pool.counts(),
-            set: self.set.as_deref(),
-        }
-        .issues(deck)),
-        None =&gt; Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
-    }
-}</code></pre>
+    <h4>Option 1a (as built, recommended for <code>0.2.x</code> typing)</h4>
+    <pre><code># managym/format.pyi
+class Limited:
+    @property
+    def cards(self) -&gt; np.ndarray: ...      # all world-eligible on Limited()
+    @property
+    def unlimited(self) -&gt; np.ndarray: ...  # all world-eligible on Limited()
+    @property
+    def basics(self) -&gt; np.ndarray: ...     # pool exemption mask
+
+# Caller shares non-optional ndarray typing across formats;
+# pool-based GPU masking uses fmt.basics (documented in guide + stub).</code></pre>
   </div>
   <div slot="after">
-    <h4>Recommended (proposed fix)</h4>
-    <pre><code>// managym/src/format/limited.rs
-pub fn deck_issues(
-    &amp;self,
-    deck: &amp;Deck,
-    pool: Option&lt;&amp;CardPool&gt;,
-) -&gt; Result&lt;Vec&lt;DeckIssue&gt;, ContentError&gt; {
-    match pool {
-        Some(pool) =&gt; {
-            self.check_pool(pool.counts())?;
-            Ok(DeckRules::Pool {
-                pool: pool.counts(),
-                set: self.set.as_deref(),
-            }
-            .issues(deck))
-        }
-        None =&gt; Ok(DeckRules::SetLimited(self.require_set("pool")?).issues(deck)),
-    }
-}</code></pre>
+    <h4>Option 1b (alternative: explicit <code>None</code> for unscoped <code>Limited()</code>)</h4>
+    <pre><code># managym/format.pyi
+class Limited:
+    @property
+    def cards(self) -&gt; np.ndarray | None: ...      # None on Limited()
+    @property
+    def unlimited(self) -&gt; np.ndarray | None: ...  # None on Limited()
+    @property
+    def basics(self) -&gt; np.ndarray: ...            # always bool [cards]
+
+# fmt.cards is None makes pool-only Limited() impossible to confuse
+# with set-scoped Limited(all_world_cards), at the cost of optional types.</code></pre>
   </div>
 </lf-component>
 
 <p>
-  <strong>Walkthrough on normal, failure, and recovery paths:</strong>
+  <strong>Counterexample check on 1a vs. 1b:</strong> If a GPU deck-builder writes the
+  pool-free mask formula <code>np.where(fmt.unlimited, slots, ...)</code> and accidentally passes
+  unscoped <code>Limited()</code> instead of a set-scoped <code>Limited(cards)</code>, 1a
+  silently offers all 1,127 world cards on GPU until validated against <code>limited.available</code>
+  (which raises <code>ValueError: Limited() without cards requires pools</code>), whereas 1b fails
+  immediately with a <code>TypeError</code> on <code>None</code>. Conversely, 1a keeps
+  <code>Limited</code> and <code>Constructed</code> strictly uniform in their property types for
+  callers that inspect <code>fmt.cards</code> without narrowing <code>None</code>. Because changing
+  <code>ndarray</code> to <code>ndarray | None</code> breaks callers on the <code>0.2.x</code>
+  patch line, confirm 1a vs. 1b before shipping.
 </p>
-<ul>
-  <li>
-    <strong>Normal path (in-set pool, in-set deck):</strong> unchanged — <code>check_pool</code>
-    succeeds and <code>DeckRules::Pool::issues</code> validates main+sideboard pool counts and deck
-    size.
-  </li>
-  <li>
-    <strong>Normal path (in-set pool, off-set card in deck):</strong> <code>good_pool</code> passes
-    <code>check_pool</code>; <code>DeckRules::Pool</code> still marks the off-set deck card with
-    <code>code="format_card"</code> (distinct from <code>"pool_count"</code> for an in-set card
-    missing from the pool).
-  </li>
-  <li>
-    <strong>Failure &amp; recovery (off-set card in pool, e.g. a TLA+TLE draft pool checked against
-    <code>Limited.of_sets(["tla"])</code>):</strong> all four methods (<code>build</code>,
-    <code>available</code>, <code>legal</code>, <code>issues</code>) now fail identically with
-    <code>ValueError: Bloodchief Ascension: not legal in this format</code>, surfacing the missing
-    <code>"tle"</code> bonus sheet instead of silently returning <code>[]</code> when the player
-    did not main-deck the bonus-sheet card.
-  </li>
-  <li>
-    <strong>Counterexample check:</strong> Could a caller ever want <code>issues(deck,
-    pool=bad_pool)</code> to succeed when <code>legal(deck, pools=bad_pool)</code> raises? No —
-    <code>legal</code> and <code>issues == []</code> share one contract in
-    <code>docs/deck-building.md</code>, and <code>Limited()</code> (unscoped) already exists when
-    set validation of the pool is not wanted.
-  </li>
-</ul>
-
-<h2>Secondary seams in this diff</h2>
-
-<p>
-  Three smaller places where the branch's own rules stopped one step short of every touched surface:
-</p>
-
-<lf-diff path="managym/src/format/mod.rs" lines="289-303">
-  <lf-note line="292">Self::SetLimited(_) falls into _ =&gt; "format", so Limited(cards).issues emits different wording with vs. without pool=.</lf-note>
-</lf-diff>
-
-<lf-file path="managym/src/python/bindings.rs" lines="5890-5897">
-  <lf-note line="5893">set_cards uses bare Vec&lt;String&gt; instead of deck_bindings::string_sequence, so managym.set_cards("tla") raises PyO3's Can't extract `str` to `Vec` while Limited.of_sets("tla") gives a clear TypeError.</lf-note>
-</lf-file>
-
-<lf-file path="managym/cards/src/reprints.rs" lines="10-29">
-  <lf-note line="20">reprints.tsv is compiled into managym-cards with include_str!, but managym/cards/tests/cards/scryfall.rs has no offline check that every key exists in catalog(), is unique/sorted, and excludes its authored set.</lf-note>
-</lf-file>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="Enforce check_pool in Limited::deck_issues so all four Limited methods reject off-set pools" recommendation="Fix here">
-  <p>
-    <strong>Scope: this work.</strong> One line in <code>managym/src/format/limited.rs</code>
-    (<code>self.check_pool(pool.counts())?;</code> in <code>deck_issues</code>) plus updating
-    <code>tests/training/test_format_legality.py</code> to assert that <code>scoped.issues(...,
-    pool=bad_pool)</code> raises <code>ValueError</code> while <code>scoped.issues(...,
-    pool=good_pool)</code> still reports <code>format_card</code> for an off-set deck card.
-  </p>
-</lf-component>
+<p>
+  No <strong>Fix here</strong> findings remain at <code>1a93c99bc</code>. All three findings from
+  <code>46c4ea18a</code> are resolved in <code>6ab430470</code>.
+</p>
 
-<lf-component name="decision" id="f2" title="Use &quot;Limited&quot; in DeckRules::issues minimum-size message for SetLimited too" recommendation="Fix here">
-  <p>
-    <strong>Scope: this work.</strong> Change <code>Self::Pool { .. } =&gt; "Limited"</code> in
-    <code>managym/src/format/mod.rs:292</code> to <code>Self::Pool { .. } | Self::SetLimited(_)
-    =&gt; "Limited"</code> so <code>Limited(cards).issues</code> uses consistent wording with and
-    without <code>pool=</code>.
-  </p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="Reject bare str in managym.set_cards and add offline reprints.tsv catalog check" recommendation="Fix here">
-  <p>
-    <strong>Scope: this work.</strong> Route <code>managym.set_cards</code> through the same
-    bare-string <code>TypeError</code> check used by <code>of_sets</code> (and annotate
-    <code>sets: Sequence[str]</code> in <code>managym/__init__.pyi</code>, non-breaking widening),
-    and add one offline test in <code>managym/cards/tests/cards/scryfall.rs</code> ensuring every
-    row in <code>reprints.tsv</code> names a unique, sorted <code>catalog()</code> key with
-    lowercase, non-empty reprint sets excluding its authored set.
-  </p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers" recommendation="File Task">
+<lf-component name="decision" id="f1" title="Wire managym.format (Limited / Constructed) into manabot.belief closed-decklist consumers" recommendation="File Task">
   <p>
     <strong>Scope: separate outcome (already filed as <code>MTG-518</code>).</strong> No action
-    needed here; listed for completeness so the boundary between engine format rules and training
+    needed here; recorded for completeness so the boundary between engine format rules and training
     belief consumers stays explicit.
   </p>
 </lf-component>
 
-<h2>Questions</h2>
+<h2>Questions for ship-review</h2>
 
 <div data-choice="q1" data-label="1. Unscoped Limited().cards / Limited().unlimited">
-  <h4>1. On unscoped <code>Limited()</code> (which raises <code>ValueError</code> on pool-less <code>available</code>/<code>legal</code>/<code>issues</code>), what should <code>Limited().cards</code> and <code>Limited().unlimited</code> return?</h4>
+  <h4>1. On unscoped <code>Limited()</code> (which requires <code>pools=</code> / <code>pool=</code> on every check), confirm what <code>Limited().cards</code> and <code>Limited().unlimited</code> should return:</h4>
   <p>
-    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changes property return type
-    or error contract). Currently both return all 1,127 world-eligible cards as <code>True</code>,
-    making <code>Limited()</code> indistinguishable from <code>Limited(all_world_cards)</code> via
-    properties and letting a GPU caller accidentally apply the pool-less mask formula to
-    <code>Limited()</code>.
+    <strong>Irreversible once shipped on <code>0.2.x</code></strong> (changing the property return
+    type later would break callers). Currently implemented as <strong>1a</strong> with doc notes in
+    <code>managym/format.pyi</code> and <code>docs/deck-building.md</code>.
   </p>
-  <button data-value="1a"><strong>1a (Recommended, as built + doc note):</strong> Keep returning world-eligible <code>np.ndarray</code> masks (preserves non-optional array typing); document in <code>docs/deck-building.md</code> and <code>format.pyi</code> that pool-based GPU masking uses <code>fmt.basics</code>, never <code>fmt.unlimited</code>, and that unscoped <code>Limited()</code> requires <code>pools=</code>.</button>
-  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so <code>fmt.cards is None</code> explicitly marks pool-only <code>Limited()</code>.</button>
+  <button data-value="1a"><strong>1a (Recommended, as built):</strong> Keep returning world-eligible <code>np.ndarray</code> masks so <code>Limited</code> and <code>Constructed</code> keep uniform non-optional array typing; pool-based GPU masking uses <code>fmt.basics</code>.</button>
+  <button data-value="1b"><strong>1b:</strong> Return <code>None</code> for <code>Limited().cards</code> and <code>Limited().unlimited</code> when constructed without <code>cards</code>, so pool-only <code>Limited()</code> cannot be confused with <code>Limited(all_world_cards)</code>.</button>
 </div>
 
 <div data-choice="q2" data-label="2. Case sensitivity of set codes">
   <h4>2. Should set codes in <code>cards_printed_in</code> (<code>set_cards</code>, <code>Limited.of_sets</code>, <code>Constructed.of_sets</code>) stay strictly lowercase (<code>"tla"</code>) or normalize ASCII case so <code>"TLA"</code> also works?</h4>
   <p>
-    17Lands exports uppercase <code>"TLA"</code> while Scryfall/<code>managym-cards</code> use
+    17Lands exports uppercase <code>"TLA"</code> while Scryfall and <code>managym-cards</code> use
     lowercase <code>"tla"</code>. Strictly lowercase fails fast in <code>of_sets</code>
-    (<code>ValueError: unknown set "TLA"</code>) but silently returns <code>[]</code> in
-    <code>set_cards(["TLA"])</code>. Normalizing case is additive and patch-safe later.
+    (<code>ValueError: unknown set "TLA"</code>) while <code>set_cards(["TLA"])</code> returns
+    <code>[]</code>. Normalizing case is additive and patch-safe later.
   </p>
   <button data-value="2a"><strong>2a (Recommended, as built):</strong> Keep lowercase set codes matching <code>managym-cards</code> keys (can widen case-insensitively later without breaking callers).</button>
   <button data-value="2b"><strong>2b:</strong> Normalize ASCII lowercase in <code>cards_printed_in</code> now so <code>"TLA"</code> works in both <code>set_cards</code> and <code>of_sets</code>.</button>
 </div>
 
 <div data-question="q3" data-label="3. Other notes">
-  <h4>3. Any other constraints or adjustments before applying f1–f3?</h4>
+  <h4>3. Any other constraints or adjustments before shipping?</h4>
   <textarea placeholder="Optional notes..."></textarea>
 </div>
