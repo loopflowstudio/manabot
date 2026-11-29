@@ -1106,8 +1106,9 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
     assert finished.is_set()
 
 
+@pytest.mark.parametrize("target", [None, 1])
 def test_vector_runner_retries_empty_grant_after_yielding_held_match(
-    tmp_path: Path, cpu_eval: None
+    tmp_path: Path, cpu_eval: None, monkeypatch: pytest.MonkeyPatch, target: int | None
 ) -> None:
     ref = _fixture_checkpoint(tmp_path, 50, ObservationSpace())
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
@@ -1121,6 +1122,7 @@ def test_vector_runner_retries_empty_grant_after_yielding_held_match(
     empty_grants: list[Match] = []
 
     class OneMatchAtATime(LocalMatches):
+        target_matches = target
         granted: Match | None = None
 
         async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
@@ -1134,6 +1136,16 @@ def test_vector_runner_retries_empty_grant_after_yielding_held_match(
     opponent = build(heuristic, {})
     source = OneMatchAtATime([(match, [uniform_logits, opponent]) for match in matches])
     matchup = _allies_lessons_matchup()
+    slot_counts: list[int] = []
+    open_vector = vector_runner.open_vector
+
+    def observe_open(
+        num_envs: int, space: ObservationSpace
+    ) -> tuple[RecordedVectorEnv, dict[str, np.ndarray]]:
+        slot_counts.append(num_envs)
+        return open_vector(num_envs, space)
+
+    monkeypatch.setattr(vector_runner, "open_vector", observe_open)
 
     def spec_for(match: Match) -> PairingSpec:
         return PairingSpec(
@@ -1154,7 +1166,8 @@ def test_vector_runner_retries_empty_grant_after_yielding_held_match(
 
     asyncio.run(run())
     assert settled == matches
-    assert empty_grants == matches
+    assert empty_grants == (matches if target is None else [])
+    assert slot_counts and set(slot_counts) == {8 if target is None else 4}
 
 
 def test_vector_runner_bounds_deferred_layouts_before_play(
@@ -1212,11 +1225,14 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
     assert {key for key, _ in settled} == {match.key for match in matches}
 
 
-@pytest.mark.parametrize("fail_last_opening", [False, True])
+@pytest.mark.parametrize(
+    ("slots", "fail_last_opening"), [(1, False), (1, True), (4, False)]
+)
 def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     cpu_eval: None,
+    slots: int,
     fail_last_opening: bool,
 ) -> None:
     ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
@@ -1284,12 +1300,19 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         )
 
     async def run() -> None:
-        loop = asyncio.get_running_loop()
-        first_replaying = asyncio.Event()
+        wait_for_replay = asyncio.Event()
+        wait = asyncio.wait
+
+        async def observe_wait(
+            futures: Sequence[asyncio.Future[Result]],
+            *,
+            return_when: str,
+        ) -> tuple[set[asyncio.Future[Result]], set[asyncio.Future[Result]]]:
+            wait_for_replay.set()
+            return await wait(futures, return_when=return_when)
 
         def hold_first(active_match: vector_runner.ActiveMatch) -> Result:
             if active_match.match == matches[0]:
-                loop.call_soon_threadsafe(first_replaying.set)
                 assert release.wait(timeout=10), "first replay was never released"
             return finalize(active_match)
 
@@ -1297,12 +1320,13 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
             return [
                 result
                 async for _, result in play_pairings(
-                    source, spec_for, slots=1, output_dir=tmp_path
+                    source, spec_for, slots=slots, output_dir=tmp_path
                 )
             ]
 
         monkeypatch.setattr(vector_runner, "open_vector", observe_open)
         monkeypatch.setattr(vector_runner, "finalize_match", hold_first)
+        monkeypatch.setattr(asyncio, "wait", observe_wait)
         monkeypatch.setattr(
             RecordedVectorEnv,
             "load_slots_into_buffers",
@@ -1310,8 +1334,9 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         )
         playing = asyncio.create_task(consume())
         try:
-            await asyncio.wait_for(first_replaying.wait(), timeout=10)
+            await asyncio.wait_for(wait_for_replay.wait(), timeout=10)
             assert len(opened) == 1 and not opened[0]._closed
+            assert loads == (3 if slots == 1 else 0)
         finally:
             release.set()
             results = await playing
