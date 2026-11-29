@@ -1,21 +1,21 @@
-at: fee5415c93f10b9c27580c831716ddbcbbd765e8
+at: 9a0ff42623e09cbc1fd5d9be101c8096d9bee94c
 first:
   - path: docs/evaluation.md
-    why: Benchmark defaults and fresh tournament declarations
+    why: Benchmark defaults and frozen tournament declarations
   - path: experiments/reports/eval_throughput.md
     why: Timings, replay and paired parity on both hosts
   - path: manabot/eval/agent_loader.py
-    why: Shape recommendation and host capability checks
-  - path: experiments/eval_throughput.py
-    why: CLI validation and persisted execution settings
+    why: Precision recommendation, validation, and device selection
   - path: experiments/tla_trophies.py
     why: Fresh tournament opponent, compute and report identities
+  - path: experiments/eval_throughput.py
+    why: CLI validation and persisted execution settings
   - path: manabot/backends/mlx/policy.py
-    why: Compiled float32 attention and cache lifetime
+    why: Fixed-weight catalog caching and device changes
   - path: tests/model/test_mlx_backend.py
-    why: Float32 parity, layout dispatch and invalidation
+    why: Invalidation of the cached catalog
   - path: tests/eval/test_etude_agents.py
-    why: Precision recommendations and host fallback
+    why: Precision recommendations and loader admission errors
   - path: tests/eval/test_eval_throughput.py
     why: Unsupported precision leaves the filesystem untouched
   - path: tests/eval/test_experiment_files.py
