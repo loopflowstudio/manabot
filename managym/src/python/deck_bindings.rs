@@ -594,8 +594,14 @@ impl Limited {
     /// Set-level Limited over the supported cards in these booster pools.
     #[staticmethod]
     fn of_boosters(sets: &Bound<'_, PyAny>) -> PyResult<Self> {
-        let cards = format_card_names(&set_codes(sets)?, true, cards_in_booster, "booster set")
-            .map_err(value_error)?;
+        let cards = format_card_names(&set_codes(sets)?, true, cards_in_booster, |set| {
+            if cards_printed_in(set).is_some() {
+                format!("no booster index for {set:?}. Use Limited(cards) with a card list")
+            } else {
+                format!("unknown booster set {set:?}")
+            }
+        })
+        .map_err(value_error)?;
         Self::new(&cards).map_err(value_error)
     }
 
@@ -782,8 +788,10 @@ impl Constructed {
         #[pyo3(from_py_with = "unlimited_names")] unlimited: Vec<String>,
         include_basics: bool,
     ) -> PyResult<Self> {
-        let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, "set")
-            .map_err(value_error)?;
+        let cards = format_card_names(&set_codes(sets)?, include_basics, cards_printed_in, |set| {
+            format!("unknown set {set:?}")
+        })
+        .map_err(value_error)?;
         Self::py_new(
             cards,
             min_cards,

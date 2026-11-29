@@ -1,6 +1,6 @@
 //! Every card names the Scryfall printing of the set file it lives in, and
 //! every token its first token printing unless it was never printed.
-//! `check_scryfall.py` beside these tests confirms names and sets online; this
+//! `check_scryfall.py` beside these tests confirms names and sets online. The
 //! offline checks validate ids, definition keys, reprints and booster pools.
 
 use std::collections::BTreeSet;
@@ -98,14 +98,52 @@ fn reprint_rows_exclude_the_authored_set() {
     }
 }
 
+fn bonus_sheet_rows() -> impl Iterator<Item = (&'static str, &'static str, &'static str)> {
+    include_str!("../../src/bonus_sheets.tsv")
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let (host, rest) = line.split_once('\t').expect("bonus sheet host");
+            let (sheet, selector) = rest.split_once('\t').expect("bonus sheet selector");
+            (host, sheet, selector)
+        })
+}
+
+#[test]
+fn whole_bonus_sheets_are_indexed_under_their_host_sets() {
+    let mut hosts = BTreeSet::new();
+    for (host, sheet, _) in bonus_sheet_rows().filter(|&(_, _, selector)| selector == "*") {
+        assert!(hosts.insert(host), "duplicate whole-sheet host {host}");
+        let bonus = cards_printed_in(sheet).unwrap();
+        let pool = cards_in_booster(host).unwrap();
+        assert!(bonus.is_subset(pool), "missing {sheet} cards from {host}");
+        assert!(cards_in_booster(sheet).is_none(), "standalone {sheet} pool");
+    }
+    assert_eq!(hosts, BTreeSet::from(["bro", "fin", "mom", "stx", "woe"]));
+}
+
 #[test]
 fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
     let tla = cards_printed_in("tla").unwrap();
     let tle = cards_printed_in("tle").unwrap();
     let mut expected = tla.clone();
+    let mut printing_ids = BTreeSet::new();
+    for (host, sheet, printing) in bonus_sheet_rows().filter(|&(_, _, selector)| selector != "*") {
+        assert_eq!((host, sheet), ("tla", "tle"));
+        assert!(well_formed(printing), "malformed Scryfall id {printing:?}");
+        assert!(
+            printing_ids.insert(printing),
+            "duplicate printing {printing}"
+        );
+    }
     assert_eq!(tla.len(), 286);
     for line in include_str!("../fixtures/tle-bonus-sheet.jsonl").lines() {
         let row: serde_json::Value = serde_json::from_str(line).unwrap();
+        let printing = row["tle_printing_id"].as_str().unwrap();
+        assert!(
+            printing_ids.remove(printing),
+            "missing TLE printing {printing}"
+        );
         let name = row["card_name"].as_str().unwrap();
         let card = catalog()
             .iter()
@@ -114,9 +152,23 @@ fn tla_booster_pool_combines_its_set_with_exactly_the_source_material_sheet() {
         assert!(tle.contains(card.key), "{name} has no TLE printing");
         assert!(expected.insert(card.key), "{name} is already in the pool");
     }
+    assert!(
+        printing_ids.is_empty(),
+        "unexpected TLE printings {printing_ids:?}"
+    );
     assert_eq!(expected.len(), 347);
     assert_eq!(cards_in_booster("tla").unwrap(), &expected);
-    assert!(cards_in_booster("tle").is_none());
+}
+
+#[test]
+fn non_limited_products_and_unflagged_sets_have_no_booster_index() {
+    for set in ["acr", "plst", "tle", "fra", "sos", "hob", "msh", "tmt"] {
+        assert!(
+            cards_printed_in(set).is_some(),
+            "missing printings for {set}"
+        );
+        assert!(cards_in_booster(set).is_none(), "standalone {set} pool");
+    }
 }
 
 #[test]

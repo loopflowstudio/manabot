@@ -82,7 +82,7 @@ pub(crate) fn format_card_names(
     sets: &[String],
     include_basics: bool,
     lookup: impl Fn(&str) -> Option<&'static BTreeSet<&'static str>>,
-    kind: &str,
+    missing: impl Fn(&str) -> String,
 ) -> Result<Vec<String>, ContentError> {
     if sets.is_empty() {
         return Err(ContentError(
@@ -91,7 +91,7 @@ pub(crate) fn format_card_names(
     }
     let sets = sets
         .iter()
-        .map(|set| lookup(set).ok_or_else(|| ContentError(format!("unknown {kind} {set:?}"))))
+        .map(|set| lookup(set).ok_or_else(|| ContentError(missing(set))))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(definitions_in_sets(sets.into_iter())
         .filter(|row| row.eligibility == Eligibility::Eligible)

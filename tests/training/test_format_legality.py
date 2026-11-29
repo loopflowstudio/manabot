@@ -409,8 +409,14 @@ def test_tla_booster_format_includes_exactly_the_main_set_and_bonus_sheet() -> N
     assert not cards[ids["Aang, Air Nomad"]]
     with pytest.raises(ValueError, match="1000-card resource limit"):
         managym.CardPool(dict.fromkeys(tla | bonus, 60))
-    with pytest.raises(ValueError, match='unknown booster set "tle"'):
-        Limited.of_boosters(["tle"])
+
+
+def test_limited_booster_sets_report_missing_indexes() -> None:
+    for code in ("tle", "plst", "fra", "sos"):
+        with pytest.raises(
+            ValueError, match=rf'no booster index for "{code}".*Limited\(cards\)'
+        ):
+            Limited.of_boosters(["tla", code])
 
 
 def test_limited_booster_sets_union_excludes_foundations_box_cards() -> None:

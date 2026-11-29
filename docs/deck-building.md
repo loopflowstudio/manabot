@@ -210,10 +210,15 @@ entries, or lists larger than 1,000 cards. Each name must resolve to an
 eligible world definition. An invalid name raises `ValueError` identifying
 the card. Pass card names in a sequence, even for a single card.
 
-Use `Limited.of_boosters` for set-level Limited. It combines supported
-Scryfall booster printings and cataloged bonus sheets. For TLA Play Boosters,
-`["tla"]` already includes the 61 TLE Source Material cards.
-[TLA booster contents](https://magic.wizards.com/en/news/feature/collecting-avatar-the-last-airbender)
+`Limited.of_boosters` uses supported Scryfall booster-flagged printings from
+indexed Limited sets and the bonus sheets in the
+[bonus sheet table](../managym/cards/src/bonus_sheets.tsv). Pass the host set
+code. For example, `["tla"]` includes the 61 TLE Source Material cards, and
+`["stx"]` includes supported Mystical Archive cards.
+
+Sets with unpopulated Scryfall booster flags, including `fra`, `sos`, `hob`,
+`msh`, and `tmt`, have no booster index. Use `Limited(cards)` with a verified
+card list for those environments.
 
 `Constructed.of_sets` uses all supported printings in the listed sets,
 including reprints such as *Lightning Strike* in TLA. It takes the same
@@ -221,9 +226,8 @@ construction options as `Constructed`, and excludes all basic lands when
 `include_basics=False`.
 
 Pass lowercase set codes. Both factories raise `ValueError` for an empty
-sequence or a code outside their index. Use `tla` as the booster code for
-the TLE Source Material sheet. For an exact draft or sealed pool, also pass
-`pools=` or `pool=` to the format's methods.
+sequence or a code outside their index. For an exact draft or sealed pool,
+also pass `pools=` or `pool=` to the format's methods.
 
 ```python
 tla_limited = Limited.of_boosters(["tla"])
