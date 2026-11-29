@@ -159,9 +159,7 @@ def capture_incident(
             batch_tensors[f"batch/{name}"] = torch.as_tensor(
                 getattr(batch, name).reshape(-1)[selected]
             )
-        packed = type(batch.action_data).concatenate(
-            [batch.action_data.row(int(row)) for row in selected]
-        )
+        packed = batch.action_data.select(selected)
         for name in ("offsets", "slots", "log_probabilities"):
             batch_tensors[f"packed_actions/{name}"] = torch.as_tensor(
                 getattr(packed, name)
@@ -173,11 +171,11 @@ def capture_incident(
                 for key, value in packed.fields.items()
             }
         )
-        recorded = batch.recorded.index[selected]
+        observed = batch.select_observations(selected)
         batch_tensors.update(
             {
                 f"observation/{key}": torch.tensor(value)
-                for key, value in batch.recorded.gather(selected).items()
+                for key, value in observed.items()
             }
         )
         batch_tensors.update(
@@ -189,15 +187,16 @@ def capture_incident(
                 if key not in MEMORY_FIELDS
             }
         )
-        if batch.recorded.memory_capacities is not None:
-            prefixes = [batch.recorded.memory[int(row)] for row in recorded]
+        memory = retained_memory(observed)
+        if memory is not None:
+            prefixes = list(memory.prefixes)
             next_count = 0
             next_memory = retained_memory(batch.next_obs)
             if next_memory is not None:
                 next_prefixes = next_memory.prefixes[:max_rows]
                 next_count = len(next_prefixes)
                 prefixes.extend(next_prefixes)
-            archive = archive_memory(prefixes, batch.recorded.memory_capacities)
+            archive = archive_memory(prefixes, memory.memory_capacities)
             memory_metadata = {
                 "required_bytes": archive.nbytes,
                 "capacities": list(archive.capacities),

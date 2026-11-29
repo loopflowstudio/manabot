@@ -851,6 +851,9 @@
             "kind": "field",
             "required": true
           },
+          "legal_counts": {
+            "kind": "property"
+          },
           "log_probabilities": {
             "kind": "field",
             "required": true
@@ -873,6 +876,10 @@
           "row": {
             "kind": "method",
             "signature": "(self, index)"
+          },
+          "select": {
+            "kind": "method",
+            "signature": "(self, indexes)"
           },
           "selected_types": {
             "kind": "method",
@@ -898,6 +905,7 @@
         "kind": "opaque"
       },
       "RecordedObservations": {
+        "deprecated": true,
         "kind": "class",
         "members": {
           "__init__": {
@@ -947,7 +955,11 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, recorded, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=...)"
+            "signature": "(self, recorded, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., *, _trajectory_seats=...)"
+          },
+          "action_columns": {
+            "kind": "method",
+            "signature": "(self, positions, columns)"
           },
           "action_data": {
             "kind": "field",
@@ -956,6 +968,10 @@
           "actions": {
             "kind": "field",
             "required": true
+          },
+          "as_trajectories": {
+            "kind": "method",
+            "signature": "(self)"
           },
           "assignments": {
             "kind": "field",
@@ -973,6 +989,10 @@
             "kind": "field",
             "required": false
           },
+          "check_behavior": {
+            "kind": "method",
+            "signature": "(self, validator)"
+          },
           "concatenate": {
             "kind": "classmethod",
             "signature": "(cls, batches)"
@@ -984,6 +1004,10 @@
           "episode_source": {
             "kind": "field",
             "required": false
+          },
+          "export_rows": {
+            "kind": "method",
+            "signature": "(self, indexes)"
           },
           "is_root_decision": {
             "kind": "field",
@@ -1001,11 +1025,15 @@
             "kind": "field",
             "required": true
           },
+          "observation_selection": {
+            "kind": "property"
+          },
           "observations": {
             "kind": "method",
             "signature": "(self, indexes=...)"
           },
           "ordered_obs": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },
@@ -1033,6 +1061,14 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "select_observations": {
+            "kind": "method",
+            "signature": "(self, indexes)"
+          },
+          "selected_action_types": {
+            "kind": "method",
+            "signature": "(self, type_width)"
+          },
           "snapshot_id": {
             "kind": "field",
             "required": false
@@ -1049,7 +1085,35 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "trajectory_spans": {
+            "kind": "property"
+          },
           "values": {
+            "kind": "field",
+            "required": true
+          }
+        }
+      },
+      "TrajectorySpan": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, start, stop, seat, bootstrap_index=...)"
+          },
+          "bootstrap_index": {
+            "kind": "field",
+            "required": false
+          },
+          "seat": {
+            "kind": "field",
+            "required": true
+          },
+          "start": {
+            "kind": "field",
+            "required": true
+          },
+          "stop": {
             "kind": "field",
             "required": true
           }

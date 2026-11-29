@@ -253,7 +253,7 @@ collector = open_collector(
     numerics=CollectionSession(device="cpu", seed=0),
 )
 try:
-    batch = collect(collector, agent, 16)
+    batch = collect(collector, agent, 16).as_trajectories()
 finally:
     close_collector(collector)
 
@@ -309,12 +309,20 @@ installed wheel names the same boundary as this table:
 | `manabot.backends.torch.collection` | `CollectionSession` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.policy.prepare` | `Prepared`, `reference_distribution` |
-| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `RecordedObservations` |
+| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `TrajectorySpan`, plus 0.3.0-deprecated `RecordedObservations` |
 | `manabot.training.rollout.actions` | `PackedActions`, `ActionRows` |
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
 (for example `managym.Env`, `managym.Deck`, `managym.catalog_tokens()`).
+
+`RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
+and the native `observation_selection`, including retained decision memory.
+Send these batches between processes with pickle and join them with
+`RolloutBatch.concatenate`. The 0.2.7 rectangular layout, `batch.recorded`
+and `PackedActions.native` are deprecated for removal in 0.3.0. Use
+`batch.export_rows(indexes)` when a consumer needs editable NumPy arrays.
+[Training loops and transport](../docs/training-loop.md#play)
 
 **Stability promise.** Within a `0.Y.x` patch line, published symbols, callable
 signatures, dataclass/Pydantic fields, attributes, and `managym` enum values

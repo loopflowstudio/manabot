@@ -13,7 +13,6 @@ import numpy as np
 
 from manabot.env.observation import ObservationSpace
 from manabot.policy.protocol import BackendPolicy
-from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import RolloutBatch
 
 
@@ -66,16 +65,16 @@ def combat_columns(space: ObservationSpace) -> CombatColumns | None:
 
 
 def combat_rows(
-    packed: PackedActions, kind: int, declared: int, limit: int
+    batch: RolloutBatch, kind: int, declared: int, limit: int
 ) -> np.ndarray:
     """Evenly spaced decisions with one declare and one decline of this kind."""
     if limit < 1:
         raise ValueError("combat probe row limit must be positive")
-    two = np.flatnonzero(np.diff(packed.offsets) == 2)
-    first = packed.offsets[two]
+    two = np.flatnonzero(batch.action_data.legal_counts == 2)
+    first = batch.action_data.offsets[two]
     second = first + 1
-    left = packed.action_columns(first, (kind, declared))
-    right = packed.action_columns(second, (kind, declared))
+    left = batch.action_columns(first, (kind, declared))
+    right = batch.action_columns(second, (kind, declared))
     rows = two[
         (left[:, 0] > 0) & (right[:, 0] > 0) & ((left[:, 1] > 0) != (right[:, 1] > 0))
     ]
@@ -177,10 +176,10 @@ def combat_probe(
         ("attack", columns.declare_attacker),
         ("block", columns.declare_blocker),
     ):
-        selected = combat_rows(batch.action_data, index, columns.declared, limit)
+        selected = combat_rows(batch, index, columns.declared, limit)
         width = execution_rows or limit
         chunks = (
-            batch.observations(selected[start : start + width]).observation
+            batch.export_rows(selected[start : start + width]).observation
             for start in range(0, len(selected), width)
         )
         for name, value in gap_shifts(policy, chunks, columns).items():

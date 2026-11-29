@@ -109,11 +109,7 @@ def update_damped_iteration(
     categorical = learner.agent.config.value_kind == "categorical_wdl"
     track = learner.profiler.track
     with track("Batch transfer and behavior checks"):
-        batch.action_data.check(
-            batch.actions,
-            batch.logprobs,
-            validator=backend.rollout,
-        )
+        batch.check_behavior(backend.rollout)
         admitted = backend.rollout.AdmittedRollout(learner.agent, batch)
         actions = to_device(batch.actions, device)
     with track("Targets"):
@@ -175,7 +171,7 @@ def update_damped_iteration(
             residuals,
             actor_rows,
             batch.dones,
-            batch.action_data.selected_types(batch.actions, ACTION_TYPE_DIM),
+            batch.selected_action_types(ACTION_TYPE_DIM),
             batch.segment_ends(),
         )
         diagnostics["value_scale"] = value_scale(

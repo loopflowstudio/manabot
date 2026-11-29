@@ -31,13 +31,19 @@ from manabot.env.memory_store import (
     restore_prefix,
     select_rows,
 )
-from manabot.env.observation import ObservationBuffers, ObservationSpace
+from manabot.env.observation import (
+    ACTION_TYPE_DIM,
+    ObservationBuffers,
+    ObservationSpace,
+    column,
+)
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
     ObservationConfig,
     RewardConfig,
 )
+from manabot.policy.returns import transition_gae
 from manabot.policy.spans import ObservationSelection
 from manabot.sim.child import ChildProcess
 from manabot.training.rollout.actions import ACTION_FIELDS, PackedActions
@@ -191,6 +197,18 @@ def test_worker_queue_preserves_learner_rows(memory: bool) -> None:
         crossing.log_probabilities, expected.log_probabilities
     )
     assert_same_inputs(agent, crossing.observation, expected.observation)
+    first, second = original.as_trajectories(), received.as_trajectories()
+    unified = RolloutBatch.concatenate([first, second])
+    assert unified.trajectories is not None
+    assert unified.trajectory_spans[-1].stop == unified.actions.size
+    assert unified.observation_selection is not None
+    assert joined.observation_selection is not None
+    assert (
+        unified.observation_selection.coordinates
+        == joined.observation_selection.coordinates
+    )
+    assert unified.next_done.size == 0
+    assert unified.as_trajectories() is unified
 
 
 @pytest.fixture
@@ -358,8 +376,18 @@ def test_concatenate_complete_games(
     workers: tuple[ActorCritic, RolloutBatch, RolloutBatch],
 ) -> None:
     agent, first, second = workers
-    # Paired collection leaves both learners' rows in the same store.
-    assert len(first.recorded.rows.coordinates) > first.actions.size
+    # A paired batch retains only this learner's decisions, in trajectory order.
+    selection = first.observation_selection
+    assert selection is not None and len(selection.coordinates) == first.actions.size
+    with pytest.warns(DeprecationWarning, match="RolloutBatch.recorded.*0.3.0"):
+        record = first.recorded
+    assert record.rows is selection
+    with pytest.warns(DeprecationWarning, match="RecordedObservations.index.*0.3.0"):
+        np.testing.assert_array_equal(record.index, np.arange(first.actions.size))
+    with pytest.warns(DeprecationWarning, match="RecordedObservations.memory.*0.3.0"):
+        assert record.memory is selection.memory.prefixes
+    with pytest.warns(DeprecationWarning, match="PackedActions.native.*0.3.0"):
+        assert first.action_data.native is selection
     first = replace(first, recorded=replace(first.recorded, needs=None))
     assert RolloutBatch.concatenate([first]) is first
     merged = RolloutBatch.concatenate([first, second])
@@ -376,6 +404,69 @@ def test_concatenate_complete_games(
         merged.recorded.needs[row_count:], second.recorded.needs
     )
     assert_worker_rows(agent, merged, (first, second))
+
+
+@pytest.mark.filterwarnings("error::DeprecationWarning")
+def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
+    torch.set_num_threads(1)
+    space = ObservationSpace(ObservationConfig(max_actions=64))
+    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    deck = {"Mountain": 8, "Raging Goblin": 8}
+    collector = open_collector(
+        space,
+        Match(MatchConfig(hero_deck=deck, villain_deck=deck)),
+        Reward(RewardConfig()),
+        num_envs=2,
+        seed=17,
+        learning_seats="one",
+        batch_closure="exact-quota",
+        opponent_mode="self",
+        numerics=CollectionSession(device="cpu", seed=17, precision="float32"),
+    )
+    try:
+        legacy = collect(collector, agent, 2)
+    finally:
+        close_collector(collector)
+    assert legacy.actions.shape == (2, 2)
+    assert not legacy.next_done.any()
+    with pytest.warns(DeprecationWarning, match="Rectangular.*0.3.0"):
+        assert list(legacy.trajectory_rows()) == [range(0, 4, 2), range(1, 4, 2)]
+    with pytest.warns(DeprecationWarning, match="Rectangular.*0.3.0"):
+        assert legacy.observations().log_probabilities.shape[:2] == (2, 2)
+
+    flat = legacy.as_trajectories()
+    assert flat.trajectories == (TrajectorySpan(0, 2, 0, 0), TrajectorySpan(2, 4, 1, 1))
+    assert flat.observation_selection is legacy.observation_selection
+    selection = flat.observation_selection
+    assert selection is not None
+    np.testing.assert_array_equal(
+        selection["agent_player"][:, 0, column("agent_player", "seat")], [0, 0, 1, 1]
+    )
+    order = np.array([0, 2, 1, 3])
+    expected = legacy.policy_rows(order)
+    np.testing.assert_array_equal(flat.actions[:, 0], legacy.actions.ravel()[order])
+    expected_types = legacy.action_data.selected_types(legacy.actions, ACTION_TYPE_DIM)
+    np.testing.assert_array_equal(
+        flat.selected_action_types(ACTION_TYPE_DIM)[:, 0], expected_types.ravel()[order]
+    )
+    np.testing.assert_array_equal(
+        flat.policy_rows(np.arange(4)).log_probabilities, expected.log_probabilities
+    )
+    assert_same_inputs(agent, selection, expected.observation)
+    tail = np.array([0.4, -0.2], np.float32)
+    advantages, _ = transition_gae(
+        legacy.rewards, legacy.values, legacy.dones, tail, 0.99, 0.95
+    )
+    packed_advantages, _ = transition_gae(
+        flat.rewards,
+        flat.values,
+        flat.dones,
+        tail,
+        0.99,
+        0.95,
+        flat.bootstrap_indexes(),
+    )
+    np.testing.assert_array_equal(packed_advantages[:, 0], advantages.ravel()[order])
 
 
 def test_archive_and_dense_worker_merge(
