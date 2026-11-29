@@ -473,8 +473,10 @@ def main() -> None:
             parser.error("--max-batch requires --runner managed")
         if args.max_batch < 1:
             parser.error("--max-batch must be positive")
-    if args.replay_workers != REPLAY_WORKERS and args.runner == "scalar":
-        parser.error("--replay-workers requires a vector or managed runner")
+    if args.runner == "scalar" and (
+        args.slots != VECTOR_SLOTS or args.replay_workers != REPLAY_WORKERS
+    ):
+        parser.error("--slots and --replay-workers require a vector or managed runner")
     deals = args.deals
     if deals is None:
         deals = MANAGED_DEALS if args.runner == "managed" else DEALS

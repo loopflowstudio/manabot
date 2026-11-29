@@ -494,8 +494,8 @@ action parity within the same runner.
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. |
 | `--precision` | `bf16` on CUDA when head width (hidden dimension divided by attention heads) is a multiple of 8. Otherwise `float32`. Either value can be selected explicitly. |
 | `--max-batch` | Managed only. Etude merges requests up to 32 rows by default. A single prepared request can exceed the limit. |
-| `--slots` | Up to 64 game slots per vector worker by default. |
-| `--replay-workers` | Two replay threads per vector worker by default. |
+| `--slots` | Vector and managed only. Up to 64 game slots per vector worker by default. |
+| `--replay-workers` | Vector and managed only. Two replay threads per vector worker by default. |
 
 The CLI writes and prints `summary.json` with game counts, games per hour,
 precision, replay verification, and host load averages at the start and end.

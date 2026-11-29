@@ -112,3 +112,19 @@ def test_default_bf16_requires_cuda_and_aligned_heads() -> None:
     assert default_precision("cuda", 48) == "bf16"
     assert default_precision("cuda", 20) == "float32"
     assert default_precision("mps", 48) == "float32"
+
+
+@pytest.mark.parametrize("flag", [["--slots", "8"], ["--replay-workers", "1"]])
+def test_scalar_runner_rejects_vector_settings(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flag: list[str],
+) -> None:
+    out = tmp_path / "arm"
+    argv = ["eval_throughput", "--output-dir", str(out), "--device", "cpu"]
+    monkeypatch.setattr("sys.argv", [*argv, "--runner", "scalar", *flag])
+    with pytest.raises(SystemExit):
+        eval_throughput.main()
+    assert "require a vector or managed runner" in capsys.readouterr().err
+    assert not out.exists()
