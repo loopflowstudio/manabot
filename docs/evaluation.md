@@ -474,8 +474,9 @@ the affected matches as errors before the runner requests replacement legs.
 Unrelated games continue.
 
 For a local Etude run, pass the generator and agent set to `active.play_many`.
-To evaluate throughput on the held-out trophy deals, fetch the corpus and run
-the probe with a fresh output directory.
+To evaluate throughput on the held-out trophy deals, fetch the corpus and the
+trained checkpoint, then run the probe with a fresh output directory. See the
+[artifact commands](../experiments/reports/eval_throughput.md#reproduce).
 
 ```bash
 uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
@@ -489,7 +490,7 @@ in `bf16` across two independent MLX worker processes (64 slots and two replay
 threads each), verifies every game through Command replay, writes per-deal
 diagnostics under `.runs/eval-throughput/w160/arena/`, and prints `summary.json`
 with `device: "mlx"`, `precision: "bf16"`, `workers: 2`, `deals: 128`,
-`games: 512`, `replay.passed: true`, end-to-end `games_per_hour`, steady-state
+`games: 512`, `replay.passed: true`, end-to-end `games_per_hour`,
 `play_games_per_hour`, per-worker `process_peak_rss_bytes`, and
 `policy_load_seconds`. Pass `--workers 1` with a fresh `--output-dir` to
 compare against one in-process worker on the same deals.
@@ -503,8 +504,9 @@ uses Etude's game processes and shares accelerator inference across them; Etude
 0.5.0 sizes its worker pool from the host CPUs. Managed runs use the
 `tla-trophies` arena and local runs (`vector` and `scalar`) use
 `eval-throughput`. Use `--precision float32` for trace comparisons and keep the
-runner fixed when changing hardware. Use `--device cpu --runner scalar` for the
-scalar reference. An unsupported explicit precision, `--workers` below 1, or
+runner and worker count fixed when changing hardware. Use
+`--device cpu --runner scalar` for the scalar reference. An unsupported
+explicit precision, `--workers` below 1, or
 `--workers` with `scalar` or `managed` fails before the probe creates the
 output directory.
 
@@ -565,8 +567,13 @@ elapsed time among the active slots. A game's budget and recorded execution
 time use its share. The Etude run deadline covers admission, replay and result
 delivery too.
 
-For measured per-machine throughput recipes across Apple Silicon and RunPod L4,
-see [paired evaluation throughput](../experiments/reports/eval_throughput.md).
+On the M4 Max release panel, both two-worker MLX bf16 runs at each width
+finished 512 replay-verified games faster than the one-worker reference.
+The seeded `w384l8` traces matched across all MLX arms. The trained
+`w160l8` passed replay in every arm and its recorded trajectories varied
+between runs. See the measurements and Apple Silicon and RunPod commands in
+[maximum-throughput evaluation recipes](../experiments/reports/eval_throughput.md#maximum-throughput-evaluation-recipes).
+
 On the L4 under `--runner managed`, the reference settings of 64 slots, a
 32-row merge limit, and two replay threads delivered about 28,000 games/hour
 across 128 held-out deals. Recheck the reference and the fastest candidate
@@ -683,13 +690,15 @@ factory called once at worker startup—never a module-level `functools.partial`
 that would hold mutable device state or probe hardware at import time:
 
 ```python
+from manabot.eval.agent_loader import clear_backend_cache
+
 # Intended adapter shape for a future Etude worker contract (not yet wired).
 def batch_player(spec_for, *, device=None, cache=4):
     target = select_device(device)
     policies = PolicyCache(
         lambda ref, precision: load_with_precision(ref, precision, device=target),
         capacity=cache,
-        on_evict=clear_backend_cache(target),
+        on_evict=lambda: clear_backend_cache(target),
     )
 
     def play(matches, emit):

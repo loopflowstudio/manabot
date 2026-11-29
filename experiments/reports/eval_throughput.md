@@ -1,12 +1,131 @@
 # Paired evaluation throughput
 
-The comparison measures completed, replay-verified games per hour through the
-full paired arena. The first exploratory calibration (MTG-497) ran at
-`08a854747f` on 2026-11-27 on an Apple M4 Max
-(16 CPU cores, 40-core GPU, 128 GiB unified memory, macOS 26.7.4, PyTorch
-2.15.0).
+## Maximum-throughput evaluation recipes
+
+Each vector worker steps its own games, serves its own checkpoint, and
+verifies finished deals in the background. Rates count replay-verified games.
+Use the commands with a release engine and the [corpus and checkpoints](#reproduce).
+
+| Host | Checkpoint | Device / precision | Workers | Slots / replay threads per worker | Games/hr end to end / play | Peak RSS per worker | Command |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- |
+| M4 Max | Trained `w160l8` | MLX / bf16 | 2 | 64 / 2 | 27,584 / 27,950 | 0.94–0.96 GB | `probe m4-w160 --device mlx --precision bf16 --workers 2 --deals 128 --checkpoint "$trained"` |
+| M4 Max | Seeded `w384l8` | MLX / bf16 | 2 | 64 / 2 | 25,294 / 26,046 | 1.17–1.19 GB | `probe m4-w384 --device mlx --precision bf16 --workers 2 --deals 128` |
+| Mini (M1) | Trained `w160l8` | MLX / bf16 | 2 | 64 / 2 | 4,300 / 4,339 | — | `probe mini-w160 --device mlx --precision bf16 --workers 2 --deals 64 --checkpoint "$trained"` |
+| Mini (M1) | Seeded `w384l8` | MLX / bf16 | 2 | 64 / 2 | 3,025 / 3,079 | — | `probe mini-w384 --device mlx --precision bf16 --workers 2 --deals 64` |
+| RunPod L4 | Trained `w160l8` | CUDA / float32 | 1 | 64 / 2 | 12,099 after load | — | `probe l4-w160 --device cuda --precision float32 --workers 1 --deals 32 --checkpoint "$trained"` |
+| RunPod L4 | Seeded `w384l8` | CUDA / bf16 | 4 | 64 / 2 | 29,945 / 33,662 | 1.89 GB | `probe l4-w384 --device cuda --precision bf16 --workers 4 --deals 128` |
+
+```bash
+trained=.runs/eval-throughput/policy/00002000-raw.safetensors
+probe() {
+  local arm="$1"
+  shift
+  uv run --no-sync python -m experiments.eval_throughput \
+    --output-dir ".runs/eval-throughput/recipes/$arm" \
+    --runner vector --slots 64 --replay-workers 2 "$@"
+}
+```
+
+The M4 Max rows show the fastest arms in the [release panel](#m4-max-release-panel).
+The Mini and seeded L4 rates come from independent processes at `cbf310414`,
+before `--workers` existed. The Mini's 8-core CPU, 8-core GPU and 16 GiB host
+ran 32–64 deals per arm. The brief reports 1.22 GB and 1.82 GB for the trained
+and seeded runs, respectively. Per-worker RSS and the exact deal count per
+arm are unavailable. The seeded L4 used a 24 GiB GPU and 16 vCPUs. The
+trained L4 number comes from the [32-deal precision panel](#runpod-l4-vector-64),
+which timed play after model load. Multi-worker throughput on that trained
+checkpoint is unmeasured.
+
+Replace a row after a replay-verified run on that host and checkpoint beats
+the reference with matched deals, precision and timing. Retain both summaries,
+including load averages and per-process peak RSS, and record the revision
+beside the comparison. Start each arm with a fresh output directory and reuse
+the seeded checkpoint bytes across its comparisons.
+
+## Manabot-owned evaluation workers (MTG-523)
+
+### M4 Max release panel
+
+The November 29, 2026 panel ran evaluation code at `d8143855c` on a
+16-core M4 Max with a 40-core GPU, 128 GiB unified memory, macOS 26.7.4,
+Python 3.13.15, Torch 2.15.0 and MLX 0.32.4. The release engine extension's
+SHA-256 was `7fdea1712dfbeb245be34841930d79f6261b40c1841796b383620f6992308d39`.
+Each sequential arm used the first 128 held-out trophy deals (512 games),
+native-v3 heuristic, 64 slots and two replay threads per worker. Across
+arms of each width, the trained raw update-2000 checkpoint
+(`26ff27b76cff…`) and the seed-1 wide checkpoint (`25b93ce31689…`) each
+kept the same bytes.
+
+End-to-end wall time starts at worker-pool entry and ends at teardown. It
+includes worker startup, policy loading, vector play, replay and retention.
+The CLI prepares the matches before that timer and reads the replay receipts
+afterward. The play rate divides 512 games by the slowest worker's batch
+duration after subtracting its policy loads. RSS is the minimum and maximum
+of the worker high-water marks in decimal GB. The one-worker arm measures
+the CLI process and the multi-worker arms measure the children. Each row is
+one fresh run.
+
+| Checkpoint | Arm | Workers | Wall (s) | Games/hr end to end | Games/hr play | Policy decisions | Peak RSS per worker (GB) | One-minute load start → end |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Trained `w160l8` | MLX bf16, explicit | 1 | 79.87 | 23,078 | 23,119 | 45,038 | 1.19 | 3.01 → 5.97 |
+| Trained `w160l8` | MLX bf16, default | 2 | 67.81 | 27,181 | 27,700 | 44,774 | 0.94 | 4.47 → 4.12 |
+| Trained `w160l8` | MLX bf16, explicit | 2 | 66.82 | 27,584 | 27,950 | 44,981 | 0.94–0.96 | 4.03 → 4.18 |
+| Seeded `w384l8` | MLX bf16, explicit | 1 | 100.71 | 18,302 | 18,335 | 25,598 | 1.50 | 3.37 → 2.75 |
+| Seeded `w384l8` | MLX bf16, default | 2 | 72.87 | 25,294 | 26,046 | 25,598 | 1.17–1.19 | 5.28 → 3.74 |
+| Seeded `w384l8` | MLX bf16, explicit | 2 | 88.21 | 20,895 | 21,244 | 25,598 | 1.19 | 5.97 → 4.47 |
+| Trained `w160l8` | CPU float32, default | 16 | 194.96 | 9,454 | 9,570 | 44,796 | 1.46–1.49 | 4.18 → 62.18 |
+
+With device, precision and worker count omitted, the CLI selected MLX bf16
+and two workers. The two-worker arms beat their one-worker references by
+18–20% at `w160l8` and 14–38% at `w384l8`, across two runs with two
+workers per width on a shared host.
+
+With `--device cpu`, the default started 16 workers with eight deals each,
+so each vector peaked at 32 live games.
+
+Every arm passed Command replay for all 512 games. The seeded MLX arms
+matched actions, pre-decision digests, endings and winners for all 512 legs.
+The trained MLX comparisons varied across runs, including at the same worker
+count. Forward batch composition can change when deals backfill as replay
+finishes. Each arm's rate counts the games it actually played.
+
+| Trained MLX bf16 comparison | Matching action traces | Matching pre-decision digest sequences | Matching endings | Matching winners |
+| --- | ---: | ---: | ---: | ---: |
+| Default two workers vs one worker | 491 | 492 | 492 | 511 |
+| Explicit two workers vs one worker | 490 | 492 | 492 | 511 |
+| Default vs explicit two workers | 489 | 491 | 491 | 510 |
+
+The measuring checkout retains the checkpoint, seven summaries, replay
+receipts and `arm-parity.json` under `.runs/eval-throughput/mtg523/`.
+
+### Independent processes at `cbf310414`
+
+The MTG-523 brief recorded this November 29, 2026 sweep. Independent
+processes used 64 slots and two replay threads each. All games passed
+Command replay. M4 Max and L4 used 128 deals per arm. The Mini used 32–64.
+The original per-arm summaries were unavailable in the measuring checkout.
+
+| Host | Checkpoint | Backend and precision | Independent games/hr by worker count | Etude 0.5.0 shared inference games/hr |
+| --- | --- | --- | --- | ---: |
+| M4 Max | Trained `w160l8` | MLX bf16 | 1: 24,243 · 2: 33,000 · 3: 33,455 · 4: 23,018 | ~21,943 (15 game processes) |
+| M4 Max | Seeded `w384l8` | MLX bf16 | 1: 22,443 · 2: 26,119 · 4: 23,803 | 21,032 (15 game processes) |
+| Mini (M1) | Trained `w160l8` | MLX bf16 | 1: 3,484 · 2: 4,300 | 3,586 (7 game processes) |
+| Mini (M1) | Seeded `w384l8` | MLX bf16 | 1: 2,848 · 2: 3,025 | — |
+| RunPod L4 | Seeded `w384l8` | CUDA bf16 | 1: 17,627 · 2: 26,822 · 3: 29,249 · 4: 29,945 | 28,215–29,268 (MTG-514, 12 game processes) |
+
+The brief attributed 13.1 s (15% of wall time) to agent transport for
+the M4 Max's seeded managed arm and 34.2 s (13.3%) for the Mini's trained
+managed arm. The Mini's trained MLX float32 arms delivered 2,770 and 3,214
+games/hour at one and two workers. Its seeded MLX float32 arm delivered
+2,376 at one worker. The trained MPS float32 and six-process CPU scalar
+rates were 1,932 and 1,452. The M4 Max's 12-process trained CPU scalar run
+delivered 6,215 games/hour.
 
 ## Native heuristic and background replay (MTG-506)
+
+The first exploratory calibration (MTG-497) ran at `08a854747f` on
+2026-11-27 on the M4 Max (16 CPU cores, 40-core GPU, 128 GiB unified memory,
+macOS 26.7.4, PyTorch 2.15.0).
 
 At `ad8b9dbaab`, the vector runner settled the built-in heuristic's turns
 inside the engine, retained compact decision annotations, and checked each
@@ -562,7 +681,8 @@ Fetch the corpus and the trained policy into local files.
 
 ```bash
 uv run --no-sync python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run --no-sync etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
+doppler run -p manabot -c prd -- \
+  uv run --no-sync etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
   policies/00002000-raw.safetensors .runs/eval-throughput/policy
 ```
 
@@ -572,16 +692,16 @@ Use a fresh output directory for each arm. The default creates the seeded
 trophy runner's 120-second game budget.
 
 ```bash
-uv run --no-sync python -m experiments.eval_throughput \
+uv run --no-sync python -m experiments.eval_throughput --deals 32 --workers 1 \
   --output-dir .runs/eval-throughput/w384-mps-64 --device mps --runner vector \
   --precision float32 --slots 64
 uv run --no-sync python -m experiments.eval_throughput \
   --output-dir .runs/eval-throughput/w160-cpu-scalar --device cpu --runner scalar \
   --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
-uv run --no-sync python -m experiments.eval_throughput \
+uv run --no-sync python -m experiments.eval_throughput --deals 32 --workers 1 \
   --output-dir .runs/eval-throughput/w160-mlx-64 --device mlx --runner vector --slots 64 \
   --precision float32 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
-uv run --no-sync python -m experiments.eval_throughput \
+uv run --no-sync python -m experiments.eval_throughput --deals 32 --workers 1 \
   --output-dir .runs/eval-throughput/w160-l4-bf16 --device cuda --runner vector --slots 64 \
   --precision bf16 --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
