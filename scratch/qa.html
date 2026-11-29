@@ -865,7 +865,7 @@ replay.json: passed=true, decisions=202, command_mismatches=0, trace_mismatches=
 --checkpoint 00002000-raw   mlx  bf16    vector 64  w160l8 4  1.85  (True, 0, 0)
   … --precision float32     mlx  float32 vector 64  w160l8 4  2.08  (True, 0, 0)
 --runner scalar --device cpu cpu float32 scalar 1   w384l8 4 12.92  (True, 0, 0)</pre>
-<p>On MPS the automatic choice is float32, which matches the measured table in <code>docs/evaluation.md</code>: bf16 on MPS did not raise throughput. Explicit bf16 on MPS still runs.</p>
+<p>MPS defaults to float32. In the full-game panel, bf16 changed median throughput by −2% on the trained checkpoint and +3% on the seeded checkpoint, with overlapping time ranges. Explicit bf16 on MPS still runs.</p>
 
 <h2>3. Wrong input</h2>
 <p>Each of these exits with status 2 and a one-line argument error before creating the output directory:</p>
@@ -975,7 +975,7 @@ tla-trophies-held-out-32-native-v3-bf16: mlx bf16, 4 games replayed      (5.0 s 
 <h2>Summary</h2>
 <ul>
 <li><b>Works:</b> the default CLI path (MLX / bf16 / vector-64), explicit float32 and bf16 on MLX and MPS, CPU scalar, trained and seeded checkpoints, argument validation, the stored tournament identities, and a fresh versioned bf16 managed tournament. Every replay passed.</li>
-<li><b>Not reached:</b> CUDA. This Mac has no GPU, so the CUDA bf16 shape rule (width ≥160, head width divisible by 8) was not run here. The report's L4 panel at <code>fee5415c93</code> is its evidence.</li>
+<li><b>CUDA evidence:</b> The CUDA bf16 shape rule (width ≥160, head width divisible by 8) uses the L4 results recorded at <code>fee5415c93</code>. This Mac tested Metal on its Apple GPU.</li>
 <li><b>Still wrong (not from this change):</b> Etude warns that the <code>experiments.tla_trophies</code> game module imports Torch. This branch did not change that module's imports.</li>
 </ul>
 </main>
