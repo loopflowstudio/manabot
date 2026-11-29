@@ -95,7 +95,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   artifact=...)` for a local file without tracking lines and declare
   `HEURISTIC_VERSION` on a fresh heuristic seat. Guard the entry point with
   `if __name__ == "__main__"` because Etude spawns its game process.
-  Two deals take about 10 s on MPS. Explicit-match runs never resume: rerunning one
+  Two deals take about 10 s on MPS. To go through the declaration a fresh
+  experiment uses, build a `TrainingRunSummary` around one `CheckpointRecord`,
+  take `held_out_jobs([run], precision=..., heuristic_version=HEURISTIC_VERSION)`,
+  keep its first seating with `job.tournament.model_copy(update={"seatings": ...[:1]})`
+  and call `evaluating(tournament, checkpoints=job.recorded().checkpoints, ...)`
+  then `active.play_many(job.play_many, agents=job.agents)`; one deal took 5 s
+  on MLX bf16 (`.runs/eval-throughput/mtg513/qa-1d10762c1/fresh_tournament.py`). Explicit-match runs never resume: rerunning one
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
   `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
@@ -107,7 +113,10 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   per spec, then call `advance(read_experiment(Path(file),
   experiment=name), source=storage_from_uri("r2://manabot/jobs/<name>"))`
   under `doppler run -p manabot -c prd`. Each pass takes seconds. A healthy
-  pass prints "nothing to play" for every stored tournament.
+  pass prints "nothing to play" or "0 new, 0 running, N failed" for every
+  stored tournament (failed matches are stored history; only
+  `retry_failed=True` replays them) and the stub never fires. Driver:
+  `.runs/eval-throughput/mtg513/qa-1d10762c1/plan_check.py FILE NAME`.
   `tournament_conflict` means an environment identity moved (compare
   `stored_runs(...).tournaments[name].tournament.environment` with the
   declaration's). Check `tla_trophies_floor`, `tla_frontier_snapshots` and

@@ -255,7 +255,9 @@ def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -> s
     # Only the stored float32 tournament predates versioned heuristic seats.
     if precision == "float32" and heuristic_version is None:
         return BENCHMARK
-    if not heuristic_version:
+    if heuristic_version == "":
+        raise ValueError("heuristic_version must not be empty")
+    if heuristic_version is None:
         raise ValueError(f"precision {precision} requires a heuristic_version")
     name = f"{BENCHMARK}-{heuristic_version}"
     return name if precision == "float32" else f"{name}-{precision}"

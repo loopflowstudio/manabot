@@ -410,7 +410,11 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
 def test_trophy_rejects_missing_heuristic_version(
     precision: EvalPrecision, heuristic_version: str | None
 ) -> None:
-    error = f"precision {precision} requires a heuristic_version"
+    error = (
+        "heuristic_version must not be empty"
+        if heuristic_version == ""
+        else f"precision {precision} requires a heuristic_version"
+    )
     with pytest.raises(ValueError, match=error):
         tla_trophies.held_out_jobs(
             [], precision=precision, heuristic_version=heuristic_version
