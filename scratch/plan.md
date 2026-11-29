@@ -298,6 +298,17 @@ is under `.runs/eval-throughput/mtg523/review-fixes-cpu-k2/`. The release panel
 records the original round-robin assignment and timing. Broad suites and
 live CUDA verification remain for CI or review.
 
+## Post-Pass 4 concept review (2026-11-29 10:56)
+
+No conceptual mismatch remains at `146a936bd`; all five earlier findings are
+closed. Answered headless with its recommended 1a: advance without another
+pass. Three nits stay for compress/cleanup, not this loop:
+`PolicyCache.forward` raises bare `StopIteration` if a direct caller marks
+every resident key active (unreachable from `play_batch`);
+`LocalMatches(target_matches=...)` in `vector.py` has no callers;
+`PolicyCache.size_inputs` can shrink input capacity if one cache is reused
+with smaller `slots`.
+
 ## Done when
 
 - The default throughput command on Apple Silicon starts two workers and

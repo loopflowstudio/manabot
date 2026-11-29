@@ -33,3 +33,5 @@ Kickoff ran headless; these were decided without anyone to ask.
   deals to avoid starting empty children.
 - Post-build concept review (2026-11-29 10:40) questions answered headless
   with its recommended options 1a–5a; see the plan's Pass 4.
+- Post-Pass 4 concept review (2026-11-29 10:56): answered headless with 1a
+  (advance; three nits left for compress/cleanup, listed in the plan).
