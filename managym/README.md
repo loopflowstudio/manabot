@@ -190,9 +190,10 @@ with serve(port=0) as academy:
 Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
-Use `managym.format.Limited` to build from a known `CardPool`.
-For a fixed legal card list, use `SetLimited` or configure copy limits and
-a sideboard cap with `Constructed`. The [deck-building guide](../docs/deck-building.md)
+Use `managym.format.Limited` for Limited decks (passing `pools=` / `pool=` for a
+known `CardPool`, or `Limited(cards)` for a set's legal card list), or configure
+copy limits and a sideboard cap with `Constructed`. The
+[deck-building guide](../docs/deck-building.md)
 shows how to check a named deck and compute legal picks for a batch of decks.
 
 [Engine development principles](PRINCIPLES.md) records the lessons from
@@ -216,8 +217,7 @@ are in the [README](../README.md#contracts-the-code-enforces).
    **`src/cards/`**: `ContentPack`, rules fixtures, authored setups, pool support and learning tokens
 5. **`src/format/`**: Format construction rules and card selection;
    `mod.rs` owns the card axis and shared rule, `limited.rs` provides `CardPool`,
-   `Limited`, `LimitedBuild` and `SetLimited`, and `constructed.rs` provides
-   `Constructed`
+   `Limited` and `LimitedBuild`, and `constructed.rs` provides `Constructed`
 6. **`src/infra/`**: Logging and profiler infrastructure
 7. **`src/python/`**: PyO3 bindings and Rust→Python conversions
 

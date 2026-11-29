@@ -3,9 +3,10 @@
 ## Outcome
 
 A builder can ask how many copies of each card it may still add and whether
-the main deck can stop. All three formats share native checks over the
-CardDefId axis. Limited reads a known pool. SetLimited reads a legal card
-list and treats every legal card as unlimited. Constructed reads a legal card
+the main deck can stop. Both formats (`Limited` and `Constructed`) share native
+checks over the CardDefId axis. `Limited(cards=None)` handles both known-pool
+Limited (`pools=` / `pool=`) and set-level Limited (`Limited(cards)` without a
+pool, treating every legal card as unlimited). `Constructed` reads a legal card
 list, copy limit, copy-limit exemptions, and optional sideboard cap.
 The named-deck API validates the main deck and sideboard together.
 

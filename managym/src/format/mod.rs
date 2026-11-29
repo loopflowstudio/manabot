@@ -56,6 +56,11 @@ pub fn card_count() -> usize {
     default_content_pack().len()
 }
 
+/// Which cards the installed world supports for deck entry, over the card axis.
+pub fn eligible() -> &'static [bool] {
+    &axis().eligible
+}
+
 /// Which cards a pool does not limit, over the card axis.
 pub fn basics() -> &'static [bool] {
     &axis().basics
@@ -118,7 +123,10 @@ fn total(row: &[u32]) -> usize {
 /// Both forms borrow their format's limits. A missing copy limit means
 /// unlimited; a limit of zero offers no copies.
 enum DeckRules<'a> {
-    Pool(&'a [u32]),
+    Pool {
+        pool: &'a [u32],
+        set: Option<&'a FixedList>,
+    },
     Fixed(&'a FixedList),
 }
 
@@ -135,15 +143,28 @@ pub(crate) fn check_cap(max_cards: usize, min_cards: usize) -> Result<(), Conten
 impl DeckRules<'_> {
     fn min_cards(&self) -> usize {
         match self {
-            Self::Pool(_) => limited::LIMITED_MIN_CARDS,
+            Self::Pool { .. } => limited::LIMITED_MIN_CARDS,
             Self::Fixed(list) => list.min_cards,
+        }
+    }
+
+    fn is_format_illegal(&self, id: usize) -> bool {
+        match self {
+            Self::Pool {
+                set: Some(list), ..
+            }
+            | Self::Fixed(list) => list.limits[id] == Some(0),
+            Self::Pool { set: None, .. } => false,
         }
     }
 
     fn limit(&self, id: usize) -> Option<u32> {
         match self {
-            Self::Pool(_) if basics()[id] => None,
-            Self::Pool(pool) => Some(pool[id]),
+            Self::Pool {
+                set: Some(list), ..
+            } if list.limits[id] == Some(0) => Some(0),
+            Self::Pool { .. } if basics()[id] => None,
+            Self::Pool { pool, .. } => Some(pool[id]),
             Self::Fixed(list) => list.limits[id],
         }
     }
@@ -157,17 +178,21 @@ impl DeckRules<'_> {
 
     fn copy_issue(&self, id: usize, limit: u32, section: Option<DeckSection>) -> DeckIssue {
         let name = card_name(id);
-        let (code, message) = match (self, limit) {
-            (Self::Pool(_), 0) => ("pool_count", format!("{name}: not in the pool")),
-            (Self::Pool(_), _) => (
-                "pool_count",
-                format!("{name}: deck exceeds the pool count of {limit}"),
-            ),
-            (Self::Fixed(_), 0) => ("format_card", format!("{name}: not legal in this format")),
-            (Self::Fixed(_), _) => (
-                "copy_limit",
-                format!("{name}: deck exceeds the copy limit of {limit}"),
-            ),
+        let (code, message) = if self.is_format_illegal(id) {
+            ("format_card", format!("{name}: not legal in this format"))
+        } else {
+            match (self, limit) {
+                (Self::Pool { .. }, 0) => ("pool_count", format!("{name}: not in the pool")),
+                (Self::Pool { .. }, _) => (
+                    "pool_count",
+                    format!("{name}: deck exceeds the pool count of {limit}"),
+                ),
+                (Self::Fixed(_), 0) => ("format_card", format!("{name}: not legal in this format")),
+                (Self::Fixed(_), _) => (
+                    "copy_limit",
+                    format!("{name}: deck exceeds the copy limit of {limit}"),
+                ),
+            }
         };
         DeckIssue {
             section,
@@ -200,7 +225,7 @@ impl DeckRules<'_> {
             vec![0; deck.len()]
         } else {
             let offer_ceiling = match self {
-                Self::Pool(_) => u32::MAX,
+                Self::Pool { .. } => u32::MAX,
                 Self::Fixed(_) => slots,
             };
             deck.iter()
@@ -245,7 +270,7 @@ impl DeckRules<'_> {
                     }
                 };
                 let id = definition.card_def_id.0 as usize;
-                if count > 0 && matches!(self, Self::Fixed(list) if list.limits[id] == Some(0)) {
+                if count > 0 && self.is_format_illegal(id) {
                     issues.push(self.copy_issue(id, 0, Some(section)));
                 } else {
                     counts.entry(id).or_insert([0; 2])[i] = count;
@@ -268,7 +293,7 @@ impl DeckRules<'_> {
         let [main, sideboard] = sizes;
         if main < self.min_cards() {
             let format = match self {
-                Self::Pool(_) => "Limited",
+                Self::Pool { .. } => "Limited",
                 Self::Fixed(_) => "format",
             };
             issues.push(DeckIssue {
@@ -342,6 +367,10 @@ impl FixedList {
         })
     }
 
+    pub fn allows(&self, id: usize) -> bool {
+        self.limits[id] != Some(0)
+    }
+
     pub fn cards(&self) -> Vec<bool> {
         self.limits.iter().map(|&limit| limit != Some(0)).collect()
     }
@@ -403,7 +432,7 @@ fn format_card_id(name: &str) -> Result<usize, ContentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::format::limited::{CardPool, SetLimited};
+    use crate::format::limited::{CardPool, Limited};
 
     #[test]
     fn fixed_lists_can_cover_the_world_and_offer_unlimited_copies() {
@@ -414,20 +443,19 @@ mod tests {
             .map(|definition| definition.registry_name.clone())
             .collect();
         assert!(names.len() > MAX_SETUP_CARDS);
-        let format = SetLimited::new(&names).unwrap();
-        let rules = format.rules();
-        assert_eq!(rules.cards(), axis().eligible);
-        assert_eq!(rules.unlimited(), axis().eligible);
+        let format = Limited::new(&names).unwrap();
+        assert_eq!(format.cards(), axis().eligible);
+        assert_eq!(format.unlimited(), axis().eligible);
         assert!(CardPool::new(names.into_iter().map(|name| (name, 1)).collect()).is_err());
 
         let elves = card_id("Llanowar Elves").unwrap();
         let mut row = vec![0; card_count()];
         row[elves] = 39;
-        let next = rules.available(&row, None).unwrap();
+        let next = format.available(&row, None, None).unwrap();
         assert_eq!(next.copies[elves], 21);
         assert!(!next.can_stop);
         row[elves] = 60;
-        assert!(rules.legal(&row).unwrap());
-        assert!(rules.available(&row, None).unwrap().can_stop);
+        assert!(format.legal(&row, None).unwrap());
+        assert!(format.available(&row, None, None).unwrap().can_stop);
     }
 }

@@ -2,7 +2,7 @@
 
 Questions raised during planning.
 
-- Two classes `Constructed` and `SetLimited` over one contract, rather than one `DeckFormat` with factories. Right names?
+- Collapsed `SetLimited` into `Limited(cards=None)` with decks-first methods (`available(decks, max_cards=None, *, pools=None)`, `legal(decks, *, pools=None)`, `issues(deck, *, pool=None)`), breaking `v0.2.6` positional `(pools, decks)` on `Limited` after verifying `RyanSaxe/jace` does not call `managym.format`.
 - Fixed-list formats clip finite offers to the slots left; `Limited` stays unclipped. Hard to change once shipped on 0.2.x.
 - `Constructed(include_basics=True)` by default; `SetLimited` always includes basics. Hard to change once shipped.
 - No `of_sets`: `set_cards` is first-printing, not set legality. Is a per-set printings table wanted (deferred)?

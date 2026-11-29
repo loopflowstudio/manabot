@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 import managym
-from managym.format import Constructed, Limited, SetLimited
+from managym.format import Constructed, Limited
 
 
 @cache
@@ -28,9 +28,9 @@ def _rows(*decks: dict[str, int]) -> np.ndarray:
     return counts
 
 
-@pytest.mark.parametrize("format_type", [Constructed, SetLimited])
+@pytest.mark.parametrize("format_type", [Constructed, Limited])
 def test_available_matches_mask_and_legal_matches_named_decks(
-    format_type: type[Constructed] | type[SetLimited],
+    format_type: type[Constructed] | type[Limited],
 ) -> None:
     fmt = format_type(["Llanowar Elves", "Lightning Bolt"])
     named = (
@@ -126,7 +126,7 @@ def test_constructed_limits_and_unreachable_rows() -> None:
 @pytest.mark.parametrize("name", ["Ally", "Crossroads of Destiny", "Not a Card"])
 def test_fixed_lists_reject_ineligible_names(name: str) -> None:
     with pytest.raises(ValueError, match=name):
-        SetLimited([name])
+        Limited([name])
     with pytest.raises(ValueError, match=name):
         Constructed([], unlimited=[name])
     with pytest.raises(ValueError, match=name):
@@ -149,7 +149,7 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
         Constructed([], unlimited=["Forest"], include_basics=False)
 
     empty = _rows()
-    for fmt in (Constructed([], include_basics=False), SetLimited([])):
+    for fmt in (Constructed([], include_basics=False), Limited([])):
         copies, can_stop = fmt.available(empty)
         assert copies.shape == empty.shape
         assert can_stop.shape == fmt.legal(empty).shape == (0,)
@@ -166,17 +166,17 @@ def test_fixed_list_configuration_and_empty_batches() -> None:
 def test_limited_offers_unclipped_pool_remainder() -> None:
     limited = Limited()
     pool = _rows({"Llanowar Elves": 6})
-    copies, can_stop = limited.available(pool, _rows({"Forest": 39}), 40)
+    copies, can_stop = limited.available(_rows({"Forest": 39}), 40, pools=pool)
     assert copies[0, _card_ids()["Llanowar Elves"]] == 6
     assert not can_stop[0]
 
 
-@pytest.mark.parametrize("cap", [0, 39, 1001])
+@pytest.mark.parametrize("cap", [-1, 0, 39, 1001])
 def test_limited_rejects_invalid_caps_before_building(cap: int) -> None:
     limited = Limited()
     empty = _rows()
     with pytest.raises(ValueError, match=r"build size cap must be in 40\.\.=1000"):
-        limited.available(empty, empty, cap)
+        limited.available(empty, cap, pools=empty)
     with pytest.raises(ValueError, match=r"build size cap must be in 40\.\.=1000"):
         limited.build(managym.CardPool({}), cap)
 
@@ -187,26 +187,46 @@ def test_limited_offers_fit_signed_int32() -> None:
     elves = _card_ids()["Llanowar Elves"]
     limited = Limited()
     pools[0, elves] = 2**31 - 1
-    copies, _ = limited.available(pools, decks)
+    copies, _ = limited.available(decks, pools=pools)
     assert copies.dtype == np.int32
     assert copies[0, elves] == 2**31 - 1
     pools[0, elves] = 2**31
-    assert not limited.legal(pools, decks)[0]
+    assert not limited.legal(decks, pools=pools)[0]
     with pytest.raises(ValueError, match=r"row 0: offered copies must fit int32"):
-        limited.available(pools, decks)
+        limited.available(decks, pools=pools)
     decks[0, elves] = 1
-    copies, _ = limited.available(pools, decks)
+    copies, _ = limited.available(decks, pools=pools)
     assert copies[0, elves] == 2**31 - 1
-    assert not limited.legal(pools, pools)[0]
+    assert not limited.legal(pools, pools=pools)[0]
 
 
-def test_limited_preserves_unsigned_build_caps() -> None:
-    limited = Limited()
+def test_unscoped_limited_requires_pool_and_set_scoped_validates_pools() -> None:
+    unscoped = Limited()
     empty = _rows()
-    with pytest.raises(OverflowError):
-        limited.available(empty, empty, -1)
-    with pytest.raises(OverflowError):
-        limited.build(managym.CardPool({}), -1)
+    with pytest.raises(ValueError, match="requires pools"):
+        unscoped.available(empty)
+    with pytest.raises(ValueError, match="requires pools"):
+        unscoped.legal(empty)
+    with pytest.raises(ValueError, match="requires pool"):
+        unscoped.issues({"Forest": 40})
+    assert unscoped.cards.sum() == len(_card_ids())
+    np.testing.assert_array_equal(unscoped.cards, unscoped.unlimited)
+
+    scoped = Limited(["Llanowar Elves"])
+    good_pool = managym.CardPool({"Llanowar Elves": 2})
+    bad_pool = managym.CardPool({"Giant Growth": 1})
+    assert scoped.build(good_pool).available["Llanowar Elves"] == 2
+    with pytest.raises(ValueError, match="Giant Growth: not legal in this format"):
+        scoped.build(bad_pool)
+    with pytest.raises(ValueError, match="Giant Growth: not legal in this format"):
+        scoped.legal(_rows({"Forest": 40}), pools=_rows({"Giant Growth": 1}))
+    with pytest.raises(ValueError, match="Giant Growth: not legal in this format"):
+        scoped.available(_rows({}), pools=_rows({"Giant Growth": 1}))
+    copies, _ = scoped.available(_rows({}), pools=_rows({"Llanowar Elves": 2}))
+    assert copies[0, _card_ids()["Llanowar Elves"]] == 2
+    assert scoped.issues({"Forest": 40, "Giant Growth": 1}, pool=bad_pool)[0].code == (
+        "format_card"
+    )
 
 
 @pytest.mark.parametrize(
@@ -229,12 +249,12 @@ def test_named_deck_issues_match_deck_records(
     limited = Limited()
     pool = managym.CardPool({})
     record = managym.Deck(deck)
-    issues = limited.issues(pool, deck)
-    assert issues == limited.issues(pool, record)
+    issues = limited.issues(deck, pool=pool)
+    assert issues == limited.issues(record, pool=pool)
     assert [(i.code, i.card_name, i.section) for i in issues] == [
         (code, name, "main") for code, name in expected
     ]
-    for fmt in (Constructed([]), SetLimited([])):
+    for fmt in (Constructed([]), Limited([])):
         assert fmt.issues(deck) == fmt.issues(record)
 
 
@@ -254,8 +274,8 @@ def test_issues_reject_malformed_card_counts(
     limited = Limited()
     pool = managym.CardPool({})
     with pytest.raises(error, match=message):
-        limited.issues(pool, malformed)
-    for fmt in (Constructed([]), SetLimited([])):
+        limited.issues(malformed, pool=pool)
+    for fmt in (Constructed([]), Limited([])):
         with pytest.raises(error, match=message):
             fmt.issues(malformed)
 
@@ -265,8 +285,9 @@ def test_fixed_list_reprs_describe_the_format() -> None:
     assert repr(fmt) == (
         "Constructed(cards=1, min_cards=60, max_copies=4, max_sideboard=None)"
     )
-    limited = SetLimited([])
-    assert repr(limited) == f"SetLimited(cards={len(limited.basic_cards())})"
+    assert repr(Limited()) == "Limited()"
+    limited = Limited([])
+    assert repr(limited) == f"Limited(cards={len(limited.basic_cards())})"
 
 
 def test_full_deck_diagnostics_cover_both_sections() -> None:
@@ -312,8 +333,8 @@ def test_full_deck_diagnostics_cover_both_sections() -> None:
     limited = Limited()
     pool = managym.CardPool({"Llanowar Elves": 6})
     main = {"Llanowar Elves": 3, "Forest": 37}
-    assert limited.issues(pool, managym.Deck(main, {"Llanowar Elves": 3})) == []
-    issues = limited.issues(pool, managym.Deck(main, {"Llanowar Elves": 4}))
+    assert limited.issues(managym.Deck(main, {"Llanowar Elves": 3}), pool=pool) == []
+    issues = limited.issues(managym.Deck(main, {"Llanowar Elves": 4}), pool=pool)
     assert [(i.code, i.card_name, i.section) for i in issues] == [
         ("pool_count", "Llanowar Elves", None)
     ]
@@ -344,7 +365,7 @@ def test_set_limited_tla_list_is_not_a_pool() -> None:
         if row["eligibility"] == "eligible"
     ]
     assert len(tla) > 250
-    fmt = SetLimited(tla)
+    fmt = Limited(tla)
     assert (fmt.min_cards, fmt.max_copies, fmt.max_sideboard) == (40, None, None)
     np.testing.assert_array_equal(fmt.cards, fmt.unlimited)
     ids = _card_ids()

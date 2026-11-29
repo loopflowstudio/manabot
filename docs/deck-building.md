@@ -23,12 +23,13 @@ build.select("Forest")
 assert build.can_stop                           # A legal 40-card main deck.
 assert build.available["Forest"] == 20          # Forty is a minimum; 60 is the cap.
 assert build.deck == {"Llanowar Elves": 6, "Forest": 34}
-assert limited.issues(pool, build.deck) == []
+assert limited.issues(build.deck, pool=pool) == []
 ```
 
-Use `Limited` for a known pool, `SetLimited` for an unknown pool drawn
-from a legal card list, and `Constructed` for a legal list with copy limits.
-All three check decks before play using the native rules in `managym/src/format/`.
+Use `Limited` for Limited decks (passing `pools=` / `pool=` when a player's
+pool is known, or `Limited(cards)` for a set's legal card list), and
+`Constructed` for a legal list with copy limits. Both check decks before play
+using the native rules in `managym/src/format/`.
 
 ## The Limited rules
 
@@ -42,7 +43,7 @@ Unknown names, tokens and rules fixtures are not pool cards or deck entries.
 `CardPool` holds only names and counts, and `Limited` holds only the rules;
 neither changes while a deck is built. Constructing a `CardPool` with an
 unsupported card or a malformed count raises `ValueError` naming the card.
-`limited.issues(pool, deck)` returns the construction issues of a finished
+`limited.issues(deck, pool=pool)` returns the construction issues of a finished
 deck, an empty list when it is legal. It accepts a `dict[str, int]` main deck
 or a `managym.Deck`. A dictionary gives the same issues as a `Deck` with an
 empty sideboard. Non-basic counts combine main deck and sideboard against
@@ -94,9 +95,9 @@ decks = np.zeros_like(pools)
 decks[0, forest] = 34                       # Deck 0: 34 Forests.
 decks[1, elves], decks[1, forest] = 6, 34   # Deck 1: the deck built above.
 
-available, can_stop = limited.available(pools, decks)
+available, can_stop = limited.available(decks, pools=pools)
 print(available[:, elves], available[:, forest], can_stop)
-print(limited.legal(pools, decks), limited.min_cards)
+print(limited.legal(decks, pools=pools), limited.min_cards)
 ```
 
 ```text
@@ -109,8 +110,8 @@ print(limited.legal(pools, decks), limited.min_cards)
 | `limited.min_cards` | int | The 40-card minimum |
 | `limited.basics` | bool `[cards]` | Cards the pool does not limit |
 | `pool.counts` | int `[cards]` | A `CardPool`'s counts; `managym.CardPool.from_counts(counts)` makes one |
-| `limited.available(pools, decks, max_cards=60)` | int `[n, cards]`, bool `[n]` | Copies that can still be added, and whether each deck can stop |
-| `limited.legal(pools, decks)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
+| `limited.available(decks, max_cards=None, *, pools=None)` | int `[n, cards]`, bool `[n]` | Copies that can still be added, and whether each deck can stop |
+| `limited.legal(decks, *, pools=None)` | bool `[n]` | Whether each deck passes the Limited rules, with no cap |
 
 `pools` and `decks` are integer arrays of shape `[n, cards]` with counts in
 `0..=4_294_967_295`. A single `[cards]` row is not broadcast. For a non-basic,
@@ -153,7 +154,7 @@ import json
 
 import numpy as np
 import managym
-from managym.format import Constructed, SetLimited
+from managym.format import Constructed, Limited
 
 names = [d["name"] for d in json.loads(managym.card_definitions_json())]
 elves, forest, growth = map(names.index, ["Llanowar Elves", "Forest", "Giant Growth"])
@@ -174,7 +175,7 @@ over = managym.Deck({"Llanowar Elves": 3, "Forest": 57}, {"Llanowar Elves": 2})
 print(constructed.issues(ok))
 print([(i.code, i.card_name, i.section) for i in constructed.issues(over)])
 
-set_limited = SetLimited(cards)
+set_limited = Limited(cards)
 copies, can_stop = set_limited.available(np.zeros((1, len(names)), dtype=np.int32))
 print(copies[0, elves], copies[0, forest], copies[0, growth], can_stop[0])
 ```
@@ -198,8 +199,11 @@ Basic lands are automatically legal. Set `include_basics=False` to include
 only the basics you list. Every legal basic is unlimited. Pass other legal
 names in `unlimited` to exempt them from the copy limit.
 
-`SetLimited(cards)` requires at least 40 main-deck cards, includes all supported
-basics, and has no copy limit or sideboard cap. Both constructors accept
+`Limited(cards)` requires at least 40 main-deck cards, includes all supported
+basics, and has no copy limit or sideboard cap. Omitting `pools` / `pool` uses
+the set's legal card list directly; passing `pools=` / `pool=` also checks
+against that pool and rejects pool cards outside the set. `Limited()` without
+`cards` requires `pools=` / `pool=` on each call. Both constructors accept
 an empty list, duplicate entries, or lists larger than 1,000 cards. Each
 name must resolve to an eligible world definition. An invalid name raises
 `ValueError` identifying the card.
@@ -211,7 +215,7 @@ the reprints yourself:
 
 ```python
 tla = [c["registry_name"] for c in managym.set_cards(["tla"])]
-set_limited = SetLimited([*tla, "Lightning Strike"])
+set_limited = Limited([*tla, "Lightning Strike"])
 ```
 
 ### Shared contract
@@ -219,7 +223,7 @@ set_limited = SetLimited([*tla, "Lightning Strike"])
 | Call or field | Shape / type | Meaning |
 | --- | --- | --- |
 | `fmt.cards` | bool `[cards]` | Cards legal to play in this format |
-| `fmt.unlimited` | bool `[cards]` | Legal cards with no copy limit (equal to `cards` on `SetLimited`) |
+| `fmt.unlimited` | bool `[cards]` | Legal cards with no format copy limit (equal to `cards` on `Limited`) |
 | `fmt.basics` | bool `[cards]` | Basic lands supported by the world, including basics excluded by the format |
 | `fmt.min_cards` | int | Minimum main-deck size |
 | `fmt.max_copies` | int \| None | Per-card copy limit, or `None` for unlimited |

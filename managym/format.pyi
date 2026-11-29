@@ -11,25 +11,44 @@ import numpy as np
 from . import CardPool, Deck, DeckIssue
 
 class Limited:
-    """Limited rules: at least 40 cards, non-basics within pool counts, basics free."""
-    def __init__(self) -> None: ...
+    """Limited rules: at least 40 cards, basics free, no copy limit.
+
+    Pass ``cards`` for set-level Limited (no pool required). Omit ``cards`` for
+    pool-based Limited, passing ``pools`` / ``pool`` on each check."""
+    def __init__(self, cards: Sequence[str] | None = None) -> None: ...
+    @property
+    def cards(self) -> np.ndarray:
+        """Legal cards, bool ``[cards]``."""
+    @property
+    def unlimited(self) -> np.ndarray:
+        """Legal cards with no format copy limit, bool ``[cards]``."""
+    @property
+    def basics(self) -> np.ndarray:
+        """Basic lands supported by the world (unlimited by any pool), bool ``[cards]``."""
+    @property
+    def min_cards(self) -> int: ...
+    @property
+    def max_copies(self) -> None: ...
+    @property
+    def max_sideboard(self) -> None: ...
     def build(self, pool: CardPool, max_cards: int = 60) -> LimitedBuild: ...
     def issues(
-        self, pool: CardPool, deck: Deck | dict[str, int]
+        self, deck: Deck | dict[str, int], *, pool: CardPool | None = None
     ) -> list[DeckIssue]: ...
     def available(
-        self, pools: np.ndarray, decks: np.ndarray, max_cards: int = 60
+        self,
+        decks: np.ndarray,
+        max_cards: int | None = None,
+        *,
+        pools: np.ndarray | None = None,
     ) -> tuple[np.ndarray, np.ndarray]:
         """Copies still addable (int32 ``[n, cards]``) and ``can_stop`` (bool ``[n]``).
 
         Raises ``ValueError`` naming the row for a deck no build could reach."""
-    def legal(self, pools: np.ndarray, decks: np.ndarray) -> np.ndarray:
-        """Whether each deck passes the rules, with no cap (bool ``[n]``)."""
-    @property
-    def min_cards(self) -> int: ...
-    @property
-    def basics(self) -> np.ndarray:
-        """Cards a pool does not limit, bool ``[cards]``."""
+    def legal(
+        self, decks: np.ndarray, *, pools: np.ndarray | None = None
+    ) -> np.ndarray:
+        """Whether each main deck passes the rules, with no cap (bool ``[n]``)."""
     @staticmethod
     def basic_cards() -> list[str]: ...
 
@@ -71,34 +90,6 @@ class Constructed:
     def max_copies(self) -> int: ...
     @property
     def max_sideboard(self) -> int | None: ...
-    def available(
-        self, decks: np.ndarray, max_cards: int | None = None
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Copies still addable (int32 ``[n, cards]``) and ``can_stop`` (bool ``[n]``)."""
-    def legal(self, decks: np.ndarray) -> np.ndarray:
-        """Whether each main deck is legal, with no build cap (bool ``[n]``)."""
-    def issues(self, deck: Deck | dict[str, int]) -> list[DeckIssue]: ...
-    @staticmethod
-    def basic_cards() -> list[str]: ...
-
-class SetLimited:
-    """Limited legality over a fixed card list when the pool is unknown."""
-    def __init__(self, cards: Sequence[str]) -> None: ...
-    @property
-    def cards(self) -> np.ndarray:
-        """Legal cards, bool ``[cards]``."""
-    @property
-    def unlimited(self) -> np.ndarray:
-        """Legal cards with no copy limit, bool ``[cards]``."""
-    @property
-    def basics(self) -> np.ndarray:
-        """Basic lands supported by the world, bool ``[cards]``."""
-    @property
-    def min_cards(self) -> int: ...
-    @property
-    def max_copies(self) -> None: ...
-    @property
-    def max_sideboard(self) -> None: ...
     def available(
         self, decks: np.ndarray, max_cards: int | None = None
     ) -> tuple[np.ndarray, np.ndarray]:

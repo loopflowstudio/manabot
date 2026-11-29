@@ -30,9 +30,11 @@ def test_limited_builds_select_from_a_pool_and_reject_bad_input() -> None:
     assert build.can_stop and build.available == dict.fromkeys(
         limited.basic_cards(), 20
     )
-    assert limited.issues(pool, build.deck) == []
-    assert limited.issues(pool, {"Forest": 61}) == []  # Construction is not the cap.
-    assert limited.issues(pool, {"Llanowar Elves": 7, "Forest": 40})
+    assert limited.issues(build.deck, pool=pool) == []
+    assert (
+        limited.issues({"Forest": 61}, pool=pool) == []
+    )  # Construction is not the cap.
+    assert limited.issues({"Llanowar Elves": 7, "Forest": 40}, pool=pool)
     capped = limited.build(pool, max_cards=40)
     for _ in range(40):
         capped.select("Forest")
@@ -72,8 +74,8 @@ def test_array_rules_agree_with_the_name_form_at_every_step() -> None:
         decks.append(deck)
         if pick is not None:
             build.select(pick)
-    available, can_stop = limited.available(np.stack(pools), np.stack(decks), 42)
-    legal = limited.legal(np.stack(pools), np.stack(decks))
+    available, can_stop = limited.available(np.stack(decks), 42, pools=np.stack(pools))
+    legal = limited.legal(np.stack(decks), pools=np.stack(pools))
     assert available.dtype == np.int32 and can_stop.dtype == np.bool_
     assert list(legal) == list(can_stop) == [n >= 40 for n in range(len(picks) + 1)]
     replay = limited.build(pool, max_cards=42)
@@ -90,19 +92,19 @@ def test_array_rules_reject_unreachable_rows_and_report_illegal_decks() -> None:
     pools = np.zeros((2, len(names)), dtype=np.int32)
     decks = np.zeros_like(pools)
     decks[1, names.index("Llanowar Elves")] = 1
-    assert list(limited.legal(pools, decks)) == [False, False]
+    assert list(limited.legal(decks, pools=pools)) == [False, False]
     with pytest.raises(ValueError, match="row 1: Llanowar Elves: not in the pool"):
-        limited.available(pools, decks)
+        limited.available(decks, pools=pools)
     for bad in (decks[0], decks.astype(np.float32), decks[:, :-1], -decks):
         with pytest.raises(ValueError):
-            limited.available(pools, bad)
+            limited.available(bad, pools=pools)
     with pytest.raises(ValueError, match="rows"):
-        limited.legal(pools, decks[:1])
+        limited.legal(decks[:1], pools=pools)
     token = np.zeros(len(names), dtype=np.int32)
     token[names.index("Ally")] = 1
     with pytest.raises(ValueError, match="Ally: not supported"):
         managym.CardPool.from_counts(token)
-    assert not limited.legal(pools[:1], token[None])[0]
+    assert not limited.legal(token[None], pools=pools[:1])[0]
 
 
 def _pool_source(event_ids: tuple[str, ...] = ("a", "b", "c")) -> Corpus:

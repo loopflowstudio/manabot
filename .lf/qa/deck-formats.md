@@ -1,7 +1,7 @@
 Read when the change touches deck formats or deck building (`managym/src/format/`, `managym/format.pyi`, `docs/deck-building.md`).
 
 - The rules are a native submodule: `from managym.format import Limited,
-  Constructed, SetLimited` against the checkout's `.so` with `uv run python`.
+  Constructed` against the checkout's `.so` with `uv run python`.
   Card indices for the array forms come from
   `[d["name"] for d in json.loads(managym.card_definitions_json())]`.
 - Run the guide's examples as written: extract the fenced ```python blocks

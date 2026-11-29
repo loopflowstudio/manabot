@@ -4443,11 +4443,11 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self)"
+            "signature": "(self, cards=...)"
           },
           "available": {
             "kind": "method",
-            "signature": "(self, pools, decks, max_cards=...)"
+            "signature": "(self, decks, max_cards=..., *, pools=...)"
           },
           "basic_cards": {
             "kind": "staticmethod",
@@ -4460,15 +4460,27 @@
             "kind": "method",
             "signature": "(self, pool, max_cards=...)"
           },
+          "cards": {
+            "kind": "property"
+          },
           "issues": {
             "kind": "method",
-            "signature": "(self, pool, deck)"
+            "signature": "(self, deck, *, pool=...)"
           },
           "legal": {
             "kind": "method",
-            "signature": "(self, pools, decks)"
+            "signature": "(self, decks, *, pools=...)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
           },
           "min_cards": {
+            "kind": "property"
+          },
+          "unlimited": {
             "kind": "property"
           }
         }
@@ -4488,49 +4500,6 @@
           "select": {
             "kind": "method",
             "signature": "(self, card)"
-          }
-        }
-      },
-      "SetLimited": {
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, cards)"
-          },
-          "available": {
-            "kind": "method",
-            "signature": "(self, decks, max_cards=...)"
-          },
-          "basic_cards": {
-            "kind": "staticmethod",
-            "signature": "()"
-          },
-          "basics": {
-            "kind": "property"
-          },
-          "cards": {
-            "kind": "property"
-          },
-          "issues": {
-            "kind": "method",
-            "signature": "(self, deck)"
-          },
-          "legal": {
-            "kind": "method",
-            "signature": "(self, decks)"
-          },
-          "max_copies": {
-            "kind": "property"
-          },
-          "max_sideboard": {
-            "kind": "property"
-          },
-          "min_cards": {
-            "kind": "property"
-          },
-          "unlimited": {
-            "kind": "property"
           }
         }
       }

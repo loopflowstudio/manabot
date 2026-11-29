@@ -26,13 +26,11 @@ use crate::{
         ContentError,
     },
     format::{
-        basic_lands, basics, card_count, check_cap,
+        basic_lands, basics, card_count,
         constructed::{
             Constructed, CONSTRUCTED_MAX_COPIES, CONSTRUCTED_MAX_SIDEBOARD, CONSTRUCTED_MIN_CARDS,
         },
-        limited::{
-            CardPool, Limited, LimitedBuild, SetLimited, DEFAULT_BUILD_CAP, LIMITED_MIN_CARDS,
-        },
+        limited::{CardPool, Limited, LimitedBuild, DEFAULT_BUILD_CAP, LIMITED_MIN_CARDS},
         Available,
     },
     state::deck::Deck,
@@ -353,13 +351,13 @@ fn card_counts(cards: &Bound<'_, PyDict>, min_count: usize) -> PyResult<BTreeMap
 /// A count dictionary supplies the main deck. Borrow a native Deck directly.
 fn format_issues(
     deck: &Bound<'_, PyAny>,
-    check: impl FnOnce(&Deck) -> Vec<DeckIssue>,
+    check: impl FnOnce(&Deck) -> PyResult<Vec<DeckIssue>>,
 ) -> PyResult<Vec<DeckIssue>> {
     if let Ok(deck) = deck.extract::<PyRef<'_, Deck>>() {
-        return Ok(check(&deck));
+        return check(&deck);
     }
     let main = card_counts(deck.downcast::<PyDict>()?, 0)?;
-    Ok(check(&Deck::new(main, BTreeMap::new())))
+    check(&Deck::new(main, BTreeMap::new()))
 }
 
 // Count rows cross the boundary as NumPy arrays over the card axis
@@ -524,57 +522,28 @@ impl CardPool {
 #[pymethods]
 impl Limited {
     #[new]
-    fn py_new() -> Self {
-        Self
+    #[pyo3(signature = (cards=None))]
+    fn py_new(cards: Option<Vec<String>>) -> PyResult<Self> {
+        match cards {
+            Some(cards) => Self::new(&cards).map_err(value_error),
+            None => Ok(Self::default()),
+        }
     }
 
-    #[pyo3(name = "build", signature = (pool, max_cards=DEFAULT_BUILD_CAP))]
-    fn py_build(&self, pool: &CardPool, max_cards: usize) -> PyResult<LimitedBuild> {
-        self.build(pool.clone(), max_cards).map_err(value_error)
+    #[getter(cards)]
+    fn py_cards(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.cards(), &[card_count()])
     }
 
-    #[pyo3(name = "issues")]
-    fn py_issues(&self, pool: &CardPool, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
-        format_issues(deck, |deck| self.deck_issues(pool, deck))
+    #[getter(unlimited)]
+    fn py_unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.unlimited(), &[card_count()])
     }
 
-    /// Copies that can still be added (int32 `[n, cards]`) and whether each
-    /// deck can stop (bool `[n]`); an unreachable deck raises naming its row.
-    #[pyo3(name = "available", signature = (pools, decks, max_cards=DEFAULT_BUILD_CAP))]
-    fn py_available<'py>(
-        &self,
-        py: Python<'py>,
-        pools: &Bound<'py, PyAny>,
-        decks: &Bound<'py, PyAny>,
-        max_cards: usize,
-    ) -> PyResult<Bound<'py, PyTuple>> {
-        check_cap(max_cards, LIMITED_MIN_CARDS).map_err(value_error)?;
-        let (pools, decks) = paired_rows(pools, decks)?;
-        numpy_offers(
-            py,
-            pools
-                .iter()
-                .zip(&decks)
-                .map(|(pool, deck)| self.available_at_cap(pool, deck, max_cards)),
-        )
-    }
-
-    /// Whether each deck passes the Limited rules, with no cap (bool `[n]`).
-    #[pyo3(name = "legal")]
-    fn py_legal(
-        &self,
-        py: Python<'_>,
-        pools: &Bound<'_, PyAny>,
-        decks: &Bound<'_, PyAny>,
-    ) -> PyResult<PyObject> {
-        let (pools, decks) = paired_rows(pools, decks)?;
-        numpy_legality(
-            py,
-            pools
-                .iter()
-                .zip(&decks)
-                .map(|(pool, deck)| self.legal(pool, deck)),
-        )
+    /// Basic lands supported by the world (unlimited by any pool), bool `[cards]`.
+    #[getter(basics)]
+    fn py_basics(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, basics(), &[card_count()])
     }
 
     #[getter]
@@ -582,10 +551,14 @@ impl Limited {
         LIMITED_MIN_CARDS
     }
 
-    /// Cards a pool does not limit, bool `[cards]`.
-    #[getter(basics)]
-    fn py_basics(&self, py: Python<'_>) -> PyResult<PyObject> {
-        numpy_bools(py, basics(), &[card_count()])
+    #[getter]
+    fn max_copies(&self) -> Option<u32> {
+        None
+    }
+
+    #[getter]
+    fn max_sideboard(&self) -> Option<usize> {
+        None
     }
 
     #[staticmethod]
@@ -593,84 +566,107 @@ impl Limited {
         basic_lands()
     }
 
-    fn __repr__(&self) -> &'static str {
-        "Limited()"
+    #[pyo3(name = "build", signature = (pool, max_cards=DEFAULT_BUILD_CAP as i64))]
+    fn py_build(&self, pool: &CardPool, max_cards: i64) -> PyResult<LimitedBuild> {
+        let cap = usize::try_from(max_cards).unwrap_or(0);
+        self.build(pool.clone(), cap).map_err(value_error)
+    }
+
+    #[pyo3(name = "issues", signature = (deck, *, pool=None))]
+    fn py_issues(
+        &self,
+        deck: &Bound<'_, PyAny>,
+        pool: Option<&CardPool>,
+    ) -> PyResult<Vec<DeckIssue>> {
+        format_issues(deck, |deck| {
+            self.deck_issues(deck, pool).map_err(value_error)
+        })
+    }
+
+    /// Copies that can still be added (int32 `[n, cards]`) and whether each
+    /// deck can stop (bool `[n]`); an unreachable deck raises naming its row.
+    #[pyo3(name = "available", signature = (decks, max_cards=None, *, pools=None))]
+    fn py_available<'py>(
+        &self,
+        py: Python<'py>,
+        decks: &Bound<'py, PyAny>,
+        max_cards: Option<i64>,
+        pools: Option<&Bound<'py, PyAny>>,
+    ) -> PyResult<Bound<'py, PyTuple>> {
+        let cap = self
+            .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
+            .map_err(value_error)?;
+        match pools {
+            Some(pools) => {
+                let (pools, decks) = paired_rows(pools, decks)?;
+                numpy_offers(
+                    py,
+                    pools
+                        .iter()
+                        .zip(&decks)
+                        .map(|(pool, deck)| self.available_at_cap(deck, cap, Some(pool))),
+                )
+            }
+            None => {
+                if !self.has_set() {
+                    return Err(value_error(
+                        "Limited() without cards requires pools; pass pools=... or construct Limited(cards)",
+                    ));
+                }
+                let decks = count_rows(decks, "decks", true)?;
+                numpy_offers(
+                    py,
+                    decks
+                        .iter()
+                        .map(|deck| self.available_at_cap(deck, cap, None)),
+                )
+            }
+        }
+    }
+
+    /// Whether each main deck passes the Limited rules, with no cap (bool `[n]`).
+    #[pyo3(name = "legal", signature = (decks, *, pools=None))]
+    fn py_legal(
+        &self,
+        py: Python<'_>,
+        decks: &Bound<'_, PyAny>,
+        pools: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<PyObject> {
+        match pools {
+            Some(pools) => {
+                let (pools, decks) = paired_rows(pools, decks)?;
+                numpy_legality(
+                    py,
+                    pools
+                        .iter()
+                        .zip(&decks)
+                        .map(|(pool, deck)| self.legal(deck, Some(pool))),
+                )
+            }
+            None => {
+                if !self.has_set() {
+                    return Err(value_error(
+                        "Limited() without cards requires pools; pass pools=... or construct Limited(cards)",
+                    ));
+                }
+                let decks = count_rows(decks, "decks", true)?;
+                numpy_legality(py, decks.iter().map(|deck| self.legal(deck, None)))
+            }
+        }
+    }
+
+    fn __repr__(&self) -> String {
+        if self.has_set() {
+            let cards = self.cards().into_iter().filter(|&legal| legal).count();
+            format!("Limited(cards={cards})")
+        } else {
+            "Limited()".to_owned()
+        }
     }
 }
 
-/// Both fixed-list classes expose the same format methods.
-macro_rules! fixed_list_format {
-    ($type:ty { $($methods:tt)* }) => {
-        #[pymethods]
-        impl $type {
-            $($methods)*
-
-            #[getter]
-            fn cards(&self, py: Python<'_>) -> PyResult<PyObject> {
-                numpy_bools(py, &self.rules().cards(), &[card_count()])
-            }
-
-            #[getter]
-            fn unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
-                numpy_bools(py, &self.rules().unlimited(), &[card_count()])
-            }
-
-            #[getter]
-            fn basics(&self, py: Python<'_>) -> PyResult<PyObject> {
-                numpy_bools(py, basics(), &[card_count()])
-            }
-
-            #[getter]
-            fn min_cards(&self) -> usize {
-                self.rules().min_cards()
-            }
-
-            #[getter]
-            fn max_copies(&self) -> Option<u32> {
-                self.rules().max_copies()
-            }
-
-            #[getter]
-            fn max_sideboard(&self) -> Option<usize> {
-                self.rules().max_sideboard()
-            }
-
-            #[staticmethod]
-            fn basic_cards() -> Vec<String> {
-                basic_lands()
-            }
-
-            /// Copies still addable (int32 `[n, cards]`) and whether each deck
-            /// can stop (bool `[n]`). An unreachable deck raises with its row.
-            #[pyo3(signature = (decks, max_cards=None))]
-            fn available<'py>(
-                &self,
-                py: Python<'py>,
-                decks: &Bound<'py, PyAny>,
-                max_cards: Option<i64>,
-            ) -> PyResult<Bound<'py, PyTuple>> {
-                let rules = self.rules();
-                let cap = rules
-                    .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
-                    .map_err(value_error)?;
-                let decks = count_rows(decks, "decks", true)?;
-                numpy_offers(py, decks.iter().map(|deck| rules.available_at_cap(deck, cap)))
-            }
-
-            fn legal(&self, py: Python<'_>, decks: &Bound<'_, PyAny>) -> PyResult<PyObject> {
-                let rules = self.rules();
-                let decks = count_rows(decks, "decks", true)?;
-                numpy_legality(py, decks.iter().map(|deck| rules.legal(deck)))
-            }
-
-            fn issues(&self, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
-                format_issues(deck, |deck| self.rules().issues(deck))
-            }
-        }
-    };
-}
-
-fixed_list_format!(Constructed {
+#[pymethods]
+impl Constructed {
     #[new]
     #[pyo3(signature = (
         cards, *, min_cards=CONSTRUCTED_MIN_CARDS as i64,
@@ -701,6 +697,71 @@ fixed_list_format!(Constructed {
         .map_err(value_error)
     }
 
+    #[getter]
+    fn cards(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.rules().cards(), &[card_count()])
+    }
+
+    #[getter]
+    fn unlimited(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, &self.rules().unlimited(), &[card_count()])
+    }
+
+    #[getter]
+    fn basics(&self, py: Python<'_>) -> PyResult<PyObject> {
+        numpy_bools(py, basics(), &[card_count()])
+    }
+
+    #[getter]
+    fn min_cards(&self) -> usize {
+        self.rules().min_cards()
+    }
+
+    #[getter]
+    fn max_copies(&self) -> Option<u32> {
+        self.rules().max_copies()
+    }
+
+    #[getter]
+    fn max_sideboard(&self) -> Option<usize> {
+        self.rules().max_sideboard()
+    }
+
+    #[staticmethod]
+    fn basic_cards() -> Vec<String> {
+        basic_lands()
+    }
+
+    /// Copies still addable (int32 `[n, cards]`) and whether each deck
+    /// can stop (bool `[n]`). An unreachable deck raises with its row.
+    #[pyo3(signature = (decks, max_cards=None))]
+    fn available<'py>(
+        &self,
+        py: Python<'py>,
+        decks: &Bound<'py, PyAny>,
+        max_cards: Option<i64>,
+    ) -> PyResult<Bound<'py, PyTuple>> {
+        let rules = self.rules();
+        let cap = rules
+            .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
+            .map_err(value_error)?;
+        let decks = count_rows(decks, "decks", true)?;
+        numpy_offers(
+            py,
+            decks.iter().map(|deck| rules.available_at_cap(deck, cap)),
+        )
+    }
+
+    fn legal(&self, py: Python<'_>, decks: &Bound<'_, PyAny>) -> PyResult<PyObject> {
+        let rules = self.rules();
+        let decks = count_rows(decks, "decks", true)?;
+        numpy_legality(py, decks.iter().map(|deck| rules.legal(deck)))
+    }
+
+    fn issues(&self, deck: &Bound<'_, PyAny>) -> PyResult<Vec<DeckIssue>> {
+        format_issues(deck, |deck| Ok(self.rules().issues(deck)))
+    }
+
     fn __repr__(&self) -> String {
         let rules = self.rules();
         let cards = rules.cards().into_iter().filter(|&legal| legal).count();
@@ -711,19 +772,7 @@ fixed_list_format!(Constructed {
             .map_or_else(|| "None".to_owned(), |cap| cap.to_string());
         format!("Constructed(cards={cards}, min_cards={min_cards}, max_copies={max_copies}, max_sideboard={max_sideboard})")
     }
-});
-
-fixed_list_format!(SetLimited {
-    #[new]
-    fn py_new(cards: Vec<String>) -> PyResult<Self> {
-        Self::new(&cards).map_err(value_error)
-    }
-
-    fn __repr__(&self) -> String {
-        let cards = self.rules().cards().into_iter().filter(|&legal| legal).count();
-        format!("SetLimited(cards={cards})")
-    }
-});
+}
 
 #[pymethods]
 impl LimitedBuild {
@@ -765,7 +814,6 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     format.add_class::<Limited>()?;
     format.add_class::<LimitedBuild>()?;
     format.add_class::<Constructed>()?;
-    format.add_class::<SetLimited>()?;
     m.add_submodule(&format)?;
     m.add_class::<Deck>()?;
     m.add_class::<DeckIssue>()?;
