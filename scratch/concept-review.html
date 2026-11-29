@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept Review: Native Threaded VectorEnv &amp;amp; 0.3.0-Ready RolloutBatch Unification</title>
+<title>Concept Review: Native Threaded VectorEnv &amp;amp; 0.3.0-Ready RolloutBatch Unification (Post-Pass 7)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,123 +848,90 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept Review: Native Threaded VectorEnv &amp; 0.3.0-Ready RolloutBatch Unification</h1>
+<h1>Concept Review: Native Threaded VectorEnv &amp; 0.3.0-Ready RolloutBatch Unification (Post-Pass 7)</h1>
 
 <p>
-  <strong>Area reviewed:</strong> Self-play native vector threading and <code>0.3.0</code>-ready
+  <strong>Area reviewed:</strong> Native multi-threaded vector stepping and <code>0.3.0</code>-ready
   rollout batch unification across <code>managym/src/agent/vector_env.rs</code>,
   <code>managym/src/agent/vector_env/slots.rs</code>,
-  <code>managym/src/agent/observation_rows.rs</code>,
   <code>managym/src/python/vector_env_bindings.rs</code>, <code>managym/recording.py</code>,
   <code>manabot/training/rollout/collection.py</code>,
   <code>manabot/training/rollout/actions.py</code>,
-  <code>manabot/training/rollout/snapshot_vector.py</code>, and
-  <code>tests/public_api.json</code> (Passes 5&ndash;6 of MTG-523 at <code>b16298871</code>,
-  reviewed against base <code>671ee0fc7</code> and freshly fetched <code>origin/main</code> at
-  <code>e10b53d70</code>). MTG-523&rsquo;s in-process evaluation runner (<code>manabot/eval/</code>
-  and <code>experiments/eval_throughput.py</code>) was reviewed after Pass 4 and is untouched in
-  Passes 5&ndash;6; <code>origin/main</code> (<code>e10b53d70</code>) added a multi-epoch loop in
-  <code>damped_policy.py</code> with no new rollout surface and merges cleanly.
+  <code>manabot/training/rollout/snapshot_vector.py</code>,
+  <code>scripts/public_api.py</code>, and <code>tests/public_api.json</code> at
+  <code>70631180f</code> against freshly fetched <code>origin/main</code> (<code>fa279fbf5</code>,
+  already merged in <code>dabed65a9</code>). MTG-523&rsquo;s in-process evaluation runner
+  (<code>manabot/eval/batch_play.py</code>, <code>manabot/eval/workers.py</code>,
+  <code>experiments/eval_throughput.py</code>) was reviewed after Pass 4 and remains clean and
+  untouched since.
+</p>
+
+<p>
+  <strong>Verdict:</strong> <strong>No conceptual mismatch remains at <code>70631180f</code>.</strong>
+  Pass 7 closed every blocking finding from the Passes 5&ndash;6 review (<code>b16298871</code>),
+  deferred the persistent Rust thread pool to MTG-526 as decided, and merged <code>origin/main</code>
+  cleanly. Two tiny non-blocking cleanup notes remain below; neither warrants another implementation
+  pass.
 </p>
 
 <h2>One Concrete Interaction (Normal, Failure, Recovery)</h2>
 
-<p>
-  Walk two real interactions as the branch stands at <code>b16298871</code>:
-</p>
-
 <ol>
   <li>
-    <strong>1-seat <code>exact-quota</code> collection &amp; <code>0.3.0</code> consumer migration
-    (<code>num_envs=2</code>, <code>decisions=2</code>, <code>workers=2</code>):</strong>
+    <strong>1-seat <code>exact-quota</code> collection, <code>0.3.0</code> trajectory bridge, and
+    multi-worker merge:</strong>
     <ul>
       <li>
-        <em>Normal stepping:</em> <code>open_collector</code> opens one
-        <code>RecordedVectorEnv(num_envs=2, threads=2)</code>. Native Rust threads step both slots
-        and emit one packed <code>ObservationBatch</code> per step (zero cross-shard Python
-        re-gather, one recording journal). <code>_sample_learning_rows</code> appends each step&rsquo;s
-        <code>PackedActions</code> block without per-decision <code>packed.row(j)</code> slicing,
-        and <code>_build_batch</code> retains only surviving decisions (dropping failed-game rows).
+        <em>Normal path:</em> <code>open_collector</code> opens one
+        <code>RecordedVectorEnv(num_envs=N, threads=W)</code> &mdash; including for
+        <code>adaptive</code> self-play (the stale <code>workers != 1</code> guard is gone).
+        <code>_build_batch</code> retains surviving native rows in flat <code>actions.ravel()</code>
+        order; <code>batch.observation_selection</code>, <code>batch.policy_rows(idx)</code>,
+        <code>batch.observations(idx)</code>, <code>batch.check_behavior(validator)</code>, and
+        <code>batch.action_columns(...)</code> all share that exact coordinate system.
       </li>
       <li>
-        <em>Failure 1 &mdash; split coordinate systems on one <code>RolloutBatch</code>:</em>
-        Because 0.2.7 keeps 1-seat exact-quota rectangular, <code>batch.actions</code> has shape
-        <code>(2, 2)</code> in <strong>time-major</strong> flat order
-        <code>[(t0,e0), (t0,e1), (t1,e0), (t1,e1)]</code>. So do <code>batch.rewards</code>,
-        <code>batch.dones</code>, <code>batch.action_data</code>,
-        <code>batch.select_observations(idx)</code>, <code>batch.policy_rows(idx)</code>, and
-        <code>batch.export_rows(idx)</code>. Yet on the <strong>same</strong> object,
-        <code>batch.observation_selection</code> and <code>batch.trajectory_spans</code> are in
-        <strong>trajectory (env-major)</strong> order
-        <code>[(t0,e0), (t1,e0), (t0,e1), (t1,e1)]</code>. A caller who iterates
-        <code>for span in batch.trajectory_spans:</code> and slices
-        <code>batch.rewards.ravel()[span.start:span.stop]</code> or
-        <code>batch.select_observations(np.arange(span.start, span.stop))</code> without first
-        calling <code>batch.as_trajectories()</code> gets <strong>no error</strong> and silently
-        reads cross-stream data. Likewise, <code>batch.observation_selection.select(idx)</code> and
-        <code>batch.select_observations(idx)</code> return different rows for the same
-        <code>idx</code>.
+        <em>Failure &amp; guard:</em> Reading <code>batch.trajectory_spans</code> on a rectangular
+        (<code>actions.shape[1] &gt; 1</code>) batch now fails fast with
+        <code>ValueError("call as_trajectories() before reading rectangular trajectory spans")</code>
+        rather than returning env-major spans that silently disagree with time-major arrays.
+        Calling <code>batch.as_trajectories()</code> reorders arrays, observations, and packed
+        behavior together into one <code>[N, 1]</code> column with explicit
+        <code>TrajectorySpan</code>s and only live bootstraps in <code>next_obs</code> (and is a
+        no-op when already normalized).
       </li>
       <li>
-        <em>Failure 2 &mdash; dataclass operations trip deprecations:</em>
-        Because <code>RolloutBatch.__getattribute__</code> warns on <code>recorded</code> (and
-        <code>RecordedObservations</code> / <code>PackedActions</code> warn on
-        <code>index</code> / <code>memory</code> / <code>native</code>), standard Python operations
-        that never touch deprecated fields &mdash; <code>repr(batch)</code>,
-        <code>dataclasses.replace(batch, sample_weight=...)</code>, and <code>batch == other</code>
-        &mdash; all fire <code>DeprecationWarning</code> under <code>-W error</code>. Even
-        <code>RolloutBatch.as_trajectories()</code> had to pass <code>recorded=source</code>,
-        <code>native=native</code>, and <code>memory=source._prefixes</code> into
-        <code>replace()</code> to avoid tripping its own warning.
-      </li>
-      <li>
-        <em>Failure 3 &mdash; incomplete worker merge &amp; un-removable <code>PackedActions.native</code>:</em>
-        Two workers running complete-game collection where one calls <code>collect()</code>
-        (<code>trajectories=None</code>) and another calls <code>collect().as_trajectories()</code>
-        (<code>trajectories=(...)</code>) fail <code>RolloutBatch.concatenate</code> with
-        <code>cannot mix complete-game and explicit trajectories</code>. Meanwhile,
-        <code>RolloutBatch.check_behavior</code> still delegates through
-        <code>PackedActions.check</code> &rarr; <code>backend.rollout.check_packed</code> &rarr;
-        <code>PackedActions.behavior</code> &rarr; <code>PackedActions._native</code>, and none of
-        <code>PackedActions.action_columns</code>, <code>selected_types</code>,
-        <code>unpack</code>, <code>behavior</code>, or <code>check</code> warn &mdash; so callers
-        receive no deprecation signal before 0.3.0 removes <code>PackedActions.native</code> and
-        breaks all five methods on v11 batches.
+        <em>Recovery &amp; worker transport:</em> Standard Python dataclass operations
+        (<code>repr(batch)</code>, <code>dataclasses.replace(batch, sample_weight=...)</code>,
+        <code>batch == other</code>) and pickle round-trips stay silent under
+        <code>-W error::DeprecationWarning</code>. Mixing a complete-game batch
+        (<code>trajectories=None</code>) with an explicit-trajectory batch in
+        <code>RolloutBatch.concatenate</code> normalizes the complete-game batch via
+        <code>as_trajectories()</code> instead of rejecting the mix.
       </li>
     </ul>
   </li>
   <li>
-    <strong>Sparse-tail stepping &amp; adaptive collection on <code>VectorEnv(threads=4)</code>:</strong>
+    <strong>Sparse-tail stepping &amp; viewer reads on <code>VectorEnv(threads=4)</code>:</strong>
     <ul>
       <li>
-        <em>Normal &amp; tail path:</em> On 128 streams with 4 threads, every
-        <code>step_into_buffers</code> spawns 3 fresh OS threads via
-        <code>std::thread::scope</code> (~550k thread spawns over a 1,000-update run). During
-        complete-game tails when only 2 streams remain active, <code>step_slots</code> still splits
-        all 4 ranges and spawns 3 OS threads whose chunks do nothing (unlike
-        <code>prepare_slots</code> in <code>slots.rs</code>, which already filters empty chunks).
+        <em>Normal &amp; sparse path:</em> <code>VectorEnv::step_slots</code> and
+        <code>VectorEnv::read_observations_for_players</code> filter out chunks with no active
+        slots or no requested viewer before entering <code>map_chunks</code>, so a 1-chunk tail
+        runs on the calling thread with zero spawned threads and
+        <code>PyVectorEnv::run_into_buffers</code> divides <code>encoding_nanos</code> by the
+        active chunk count rather than total threads.
       </li>
       <li>
-        <em>Stale precondition:</em> <code>open_collector(..., adaptive=cfg, workers=4)</code> still
-        raises <code>adaptive collection requires both-seat current-self, one producer and fixed
-        roots</code> &mdash; a guard left over from deleted <code>ShardedVectorEnv</code> even
-        though adaptive collection now uses the single <code>RecordedVectorEnv</code>.
+        <em>Failure &amp; isolation:</em> Isolated gameplay stepping keeps <code>main</code>&rsquo;s
+        terminal-capacity recovery inside active chunks while poisoning only the failed slot and
+        preserving exact per-slot outcome order across inactive gaps.
+        <code>PyVectorEnv::step_observation_batch</code> returns <code>(reward, done, cut)</code>
+        directly from <code>step_with_writer</code> with no shared <code>Mutex</code>.
       </li>
     </ul>
   </li>
 </ol>
-
-<p>
-  <strong>The simpler interaction:</strong> Every property and method on a <code>RolloutBatch</code>
-  indexes the <strong>same</strong> flat row order as <code>batch.actions.ravel()</code>;
-  <code>trajectory_spans</code> refuses rectangular batches (pointing straight to
-  <code>as_trajectories()</code>) rather than returning misaligned indices; no duplicate
-  <code>export_rows</code>/<code>select_observations</code> aliases or private
-  <code>_trajectory_seats</code> leak into the published 0.2.7 API; deprecations never break
-  <code>repr</code>/<code>replace</code>/<code>==</code> and cover every <code>PackedActions</code>
-  method that depends on <code>.native</code>; and native vector threading removes the stale
-  <code>adaptive</code> guard and skips empty chunks.
-</p>
 
 <h2>Domain Concepts vs. Code Concepts</h2>
 
@@ -972,559 +939,407 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <thead>
     <tr>
       <th>Domain concept (person&rsquo;s view)</th>
-      <th>Current code concept (at <code>b16298871</code>)</th>
+      <th>Code concept (at <code>70631180f</code>)</th>
       <th>Aligned?</th>
-      <th>What is wrong</th>
+      <th>Notes</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td><strong>Native multi-threaded vector stepping</strong> (one vector, one batch, one journal, N Rust threads)</td>
       <td><code>managym.VectorEnv(threads=N)</code> + <code>RecordedVectorEnv</code> + <code>RecordedSnapshotVector</code> (<code>producers.py</code> deleted)</td>
-      <td><strong>Mostly yes (2 rough edges)</strong></td>
-      <td>Big win over <code>ShardedVectorEnv</code>. Remaining mismatches: stale <code>workers != 1</code> guard on <code>adaptive</code> in <code>open_collector</code>; <code>step_slots</code> spawns OS threads for inactive chunks (and <code>map_chunks</code> spawns fresh OS threads on every step).</td>
+      <td><strong>Yes</strong></td>
+      <td>Stale <code>adaptive</code> guard removed; idle chunks skipped in <code>step_slots</code> and <code>read_observations_for_players</code>; shared outcomes <code>Mutex</code> removed. Persistent thread pool deferred to MTG-526.</td>
     </tr>
     <tr>
       <td><strong>Row indexing of a <code>RolloutBatch</code></strong> (row <code>i</code> names the same decision across all fields and methods)</td>
-      <td>Time-major flat order on <code>actions</code> / <code>rewards</code> / <code>dones</code> / <code>select_observations</code> / <code>policy_rows</code> vs. trajectory order on <code>observation_selection</code> / <code>trajectory_spans</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>One object with two conflicting coordinate systems.</strong> On rectangular 1-seat exact-quota batches, <code>trajectory_spans</code> and <code>observation_selection</code> silently disagree with <code>actions</code>, <code>rewards</code>, <code>dones</code>, and <code>select_observations</code>.</td>
+      <td>Single flat <code>actions.ravel()</code> coordinate system across <code>observation_selection</code>, <code>policy_rows</code>, <code>observations</code>, <code>check_behavior</code>, <code>action_columns</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Rectangular batches keep time-major everywhere and refuse <code>trajectory_spans</code> until <code>as_trajectories()</code> converts the whole batch.</td>
     </tr>
     <tr>
       <td><strong>Trajectory boundaries of a batch</strong> (contiguous spans + bootstrap index per cut)</td>
-      <td><code>RolloutBatch.trajectories</code> (nullable field) + <code>RolloutBatch.trajectory_spans</code> (always-computed property) + <code>_trajectory_seats</code> (leaked kw-only <code>__init__</code> parameter)</td>
-      <td><strong>No</strong></td>
-      <td><strong>One idea under two names + leaked internal cache.</strong> Complete-game batches leave <code>trajectories=None</code>, so <code>concatenate</code> rejects mixing <code>collect()</code> with <code>collect().as_trajectories()</code>; <code>_trajectory_seats</code> entered <code>tests/public_api.json</code> as a published parameter of <code>RolloutBatch.__init__</code>.</td>
+      <td><code>TrajectorySpan</code>, <code>RolloutBatch.trajectory_spans</code>, <code>RolloutBatch.as_trajectories()</code>, and normalized <code>RolloutBatch.concatenate</code></td>
+      <td><strong>Yes</strong></td>
+      <td><code>_trajectory_seats</code> removed from <code>RolloutBatch.__init__</code>; <code>concatenate</code> normalizes mixed complete-game and explicit-trajectory batches.</td>
     </tr>
     <tr>
-      <td><strong>Reading observations from a <code>RolloutBatch</code></strong> (native selection for models, editable NumPy for probes/inspection)</td>
-      <td>7 ways on <code>RolloutBatch</code>: <code>observation_selection</code>, <code>select_observations</code>, <code>observations</code>, <code>export_rows</code>, <code>policy_rows</code>, deprecated <code>ordered_obs</code>, deprecated <code>recorded</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>One idea under multiple public names.</strong> <code>export_rows(indexes)</code> is a 1-line duplicate of existing <code>observations(indexes)</code>; <code>select_observations(indexes)</code> is an internal dense-compat helper that duplicates <code>observation_selection.select(indexes)</code> (and disagrees with it on rectangular batches!).</td>
+      <td><strong>Reading observations from a <code>RolloutBatch</code></strong> (native selection for models, editable NumPy for inspection)</td>
+      <td><code>observation_selection</code> (native), <code>policy_rows(idx)</code> (learner input), <code>observations(idx)</code> (editable NumPy); <code>observations()</code> / <code>ordered_obs()</code> / <code>recorded</code> deprecated</td>
+      <td><strong>Yes</strong></td>
+      <td>Duplicate <code>export_rows</code> and internal-only <code>select_observations</code> removed from the published 0.2.7 API.</td>
     </tr>
     <tr>
       <td><strong>Behavior log-probs vs. native legal offers</strong> (<code>PackedActions</code> owns behavior logs; <code>RolloutBatch</code> owns observations)</td>
-      <td><code>PackedActions.native</code> warns on access, but un-deprecated <code>PackedActions.behavior</code> / <code>unpack</code> / <code>action_columns</code> / <code>selected_types</code> / <code>check</code> (and <code>RolloutBatch.check_behavior</code>) still read <code>_native</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>Action with no single owner &amp; incomplete deprecation.</strong> Removing <code>PackedActions.native</code> in 0.3.0 breaks all five un-deprecated <code>PackedActions</code> methods on native batches and makes <code>check_packed</code> tautological. <code>_build_batch</code> still allocates a second <code>ObservationSelection</code> for <code>action_data.native</code> on rectangular batches.</td>
+      <td><code>RolloutBatch.check_behavior</code> passes <code>observation_selection.action_counts</code> to <code>check_packed</code>; <code>PackedActions.native</code> and all 5 native-coupled methods carry <code>@deprecated</code></td>
+      <td><strong>Yes</strong></td>
+      <td>Clean 0.2.7 &rarr; 0.3.0 boundary: callers get explicit deprecation warnings before 0.3.0 removes <code>PackedActions.native</code>, and <code>_build_batch</code> allocates one <code>ObservationSelection</code>.</td>
     </tr>
     <tr>
-      <td><strong>0.2.7 deprecation warnings</strong> (warn callers using 0.3.0-removed APIs without breaking clean code)</td>
-      <td><code>__getattribute__</code> hooks on <code>RolloutBatch</code>, <code>RecordedObservations</code>, and <code>PackedActions</code></td>
-      <td><strong>No</strong></td>
-      <td><strong>Breaks standard Python dataclass protocol.</strong> <code>repr(batch)</code>, <code>dataclasses.replace(batch, ...)</code>, and <code>batch == other</code> all emit <code>DeprecationWarning</code> even when the caller never touched <code>recorded</code> or <code>native</code>. Also invisible to <code>scripts/public_api.py</code>&rsquo;s <code>deprecated</code> flag.</td>
+      <td><strong>0.2.7 deprecation warnings</strong> (warn on 0.3.0-removed APIs without breaking clean code)</td>
+      <td><code>@deprecated</code> methods/classes, dataclass <code>metadata={"deprecated": True}</code> wired into <code>scripts/public_api.py</code>, and direct-construction warning on <code>RecordedObservations</code></td>
+      <td><strong>Yes</strong></td>
+      <td><code>__getattribute__</code> traps removed; <code>repr()</code>, <code>dataclasses.replace()</code>, <code>==</code>, and pickle stay silent; <code>tests/public_api.json</code> records every deprecated field and method.</td>
     </tr>
     <tr>
       <td><strong>Surviving-row batch assembly</strong> (collect steps once, gather surviving rows in bulk)</td>
-      <td><code>collector._behavior_steps</code> + <code>PackedActions._gather</code> + <code>RecordedSpans.arrays(order)</code></td>
+      <td><code>collector._behavior_steps</code> + <code>PackedActions._gather</code> + <code>RecordedSpans.arrays(indexes)</code></td>
       <td><strong>Yes</strong></td>
-      <td>Clean, fast (111 ms &rarr; 5 ms on 32k rows), drops failed-game rows from retained native observations, and clears per-update stores after assembly.</td>
+      <td>Single gather in learner row order, drops failed-game rows from retained native spans, and clears per-update stores after assembly.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest Mismatch &amp; Recommendation</h2>
+<h2>Pass 7 Resolution (Before vs. After)</h2>
 
 <p>
-  <strong>The biggest mismatch:</strong> Pass 6 tried to preview the <code>0.3.0</code> trajectory
-  surface inside <code>0.2.7</code>&rsquo;s <code>RolloutBatch</code> by bolting 8 new public
-  members, <code>__getattribute__</code> field traps, and a leaked <code>_trajectory_seats</code>
-  constructor parameter onto the existing class. The result is a <strong>split-brain
-  <code>RolloutBatch</code></strong> whose new properties (<code>observation_selection</code>,
-  <code>trajectory_spans</code>) disagree with its own arrays (<code>actions</code>,
-  <code>rewards</code>, <code>select_observations</code>) on rectangular batches, whose
-  <code>__getattribute__</code> traps break <code>repr()</code> and
-  <code>dataclasses.replace()</code>, and whose <code>PackedActions.native</code> deprecation stops
-  short of the methods (<code>check_behavior</code>, <code>check</code>, <code>behavior</code>,
-  <code>unpack</code>, <code>action_columns</code>, <code>selected_types</code>) that still
-  depend on it. Because <code>RolloutBatch</code> and <code>PackedActions</code> are in
-  <code>PUBLIC_MODULES</code>, every extra parameter or duplicate method shipped in
-  <code>0.2.7</code> becomes a patch-line commitment in <code>tests/public_api.json</code>.
+  Every mismatch flagged at <code>b16298871</code> is closed in Pass 7 (<code>949f020df</code>,
+  <code>317e45d42</code>, <code>3fae69cbf</code>) with a smaller, patch-clean <code>0.2.7</code>
+  surface:
 </p>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>At <code>b16298871</code> (split coordinates, bloated surface, broken dataclass ops)</h4>
-    <pre><code># Rectangular batch (shape=(2, 2)): TWO row orders on ONE object
-batch.actions.ravel()               # [(t0,e0), (t0,e1), (t1,e0), (t1,e1)]
-batch.select_observations([0, 1])   # [(t0,e0), (t0,e1)]  &lt;- time-major
-batch.observation_selection         # [(t0,e0), (t1,e0), (t0,e1), (t1,e1)] &lt;- env-major!
-batch.trajectory_spans              # (Span(0,2,0,0), Span(2,4,1,1)) &lt;- WRONG for batch.rewards!
+    <h4>At <code>b16298871</code> (Passes 5&ndash;6)</h4>
+    <pre><code># Split coordinates on rectangular [T,E] batches:
+batch.observation_selection    # env-major != batch.actions.ravel()
+batch.trajectory_spans         # silently misaligned with batch.rewards
+batch.select_observations(idx) # disagreed with observation_selection.select(idx)
 
-# Dataclass protocol broken under -W error::DeprecationWarning:
-repr(batch)                         # DeprecationWarning: RolloutBatch.recorded
-replace(batch, sample_weight=w)     # DeprecationWarning: RolloutBatch.recorded
+# Leaked init param &amp; duplicate public methods:
+RolloutBatch(..., *, _trajectory_seats=...)
+batch.export_rows(idx) == batch.observations(idx)
 
-# Published API bloat + leaked private param:
-RolloutBatch.__init__(..., *, _trajectory_seats=...)  # in tests/public_api.json!
-batch.observations(idx) == batch.export_rows(idx)     # exact duplicate public method
-batch.action_data.selected_types(...)                 # NO warning, breaks when .native goes</code></pre>
+# Broken dataclass protocol &amp; incomplete deprecations:
+repr(batch) / replace(batch, ...)   # DeprecationWarning from __getattribute__
+batch.action_data.selected_types()  # no warning; breaks in 0.3.0
+RolloutBatch.concatenate([cg, exp]) # ValueError: cannot mix ...</code></pre>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended clean 0.2.7 preparation (patch-clean, 0.3.0-ready)</h4>
-    <pre><code># Single row-order invariant on EVERY RolloutBatch:
-#   observation_selection[i] ALWAYS matches actions.ravel()[i] and policy_rows([i]).
-batch.trajectory_spans              # raises ValueError on [T,E]: "call as_trajectories() first"
-flat = batch.as_trajectories()      # [N,1], trajectories=(...), live next_obs, single order
-RolloutBatch.concatenate([a, b])    # accepts complete-game batches with or without trajectories
+    <h4>At <code>70631180f</code> (Post-Pass 7)</h4>
+    <pre><code># Single flat coordinate invariant on every RolloutBatch:
+batch.observation_selection    # always matches batch.actions.ravel()
+batch.trajectory_spans         # raises ValueError on [T,E] -&gt; as_trajectories()
+batch.observations(idx)        # single public NumPy export; duplicates removed
 
-# Clean published surface (no duplicates, no leaked private init param):
-#   Keep observations(indexes) (deprecate only indexes=None); drop export_rows &amp; select_observations.
-#   Keep _trajectory_seats init=False (or out of __init__ completely).
-#   Drop __getattribute__ traps -&gt; repr(batch), replace(batch, ...), == all work cleanly.
-#   Check behavior against observation_selection.action_counts; @deprecated on native-coupled
-#   PackedActions methods (action_columns, selected_types, unpack, behavior, check).</code></pre>
+# Patch-clean 0.2.7 surface in tests/public_api.json:
+RolloutBatch.__init__          # unchanged signature vs origin/main
+repr(batch) / replace(batch, ...)   # silent under -W error::DeprecationWarning
+PackedActions.{native,action_columns,behavior,check,selected_types,unpack}
+                               # all marked deprecated in code &amp; snapshot
+RolloutBatch.concatenate([cg, exp]) # normalizes complete-game via as_trajectories()</code></pre>
   
   </div>
 </div>
 
 
-<h3>Real Code Showing the Mismatches</h3>
+<h3>Verified Diff Excerpts Against <code>origin/main</code></h3>
 
 <p>
-  <strong>1. Split coordinates, leaked <code>_trajectory_seats</code>, and
-  <code>__getattribute__</code> trap in <code>RolloutBatch</code>:</strong>
+  <strong>1. Unified row coordinates, guarded <code>trajectory_spans</code>, and clean
+  <code>check_behavior</code> in <code>RolloutBatch</code>:</strong>
 </p>
 
-<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:590-655</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -530,10 +589,176 @@ class RolloutBatch:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="531" data-line="590"><td class="lf-ln lf-ln-old">531</td><td class="lf-ln lf-ln-new">590</td><td class="lf-sign"> </td><td>    is_root_decision: np.ndarray | None = None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="532" data-line="591"><td class="lf-ln lf-ln-old">532</td><td class="lf-ln lf-ln-new">591</td><td class="lf-sign"> </td><td>    sample_weight: np.ndarray | None = None</td></tr>
-<tr class="lf-add lf-code-row" data-line="592"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">592</td><td class="lf-sign">+</td><td>    _trajectory_seats: tuple[int, ...] | None = field(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Private <code>_trajectory_seats</code> is an <code>init=True</code> dataclass field, so it leaked into <code>tests/public_api.json</code> as part of <code>RolloutBatch.__init__</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="593"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">593</td><td class="lf-sign">+</td><td>        default=None, repr=False, kw_only=True</td></tr>
-<tr class="lf-add lf-code-row" data-line="594"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">594</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="533" data-line="595"><td class="lf-ln lf-ln-old">533</td><td class="lf-ln lf-ln-new">595</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="534" data-line="596"><td class="lf-ln lf-ln-old">534</td><td class="lf-ln lf-ln-new">596</td><td class="lf-sign"> </td><td>    def __post_init__(self) -&gt; None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="535" data-line="597"><td class="lf-ln lf-ln-old">535</td><td class="lf-ln lf-ln-new">597</td><td class="lf-sign"> </td><td>        validate_rollout_metadata(self)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="536" data-line="598"><td class="lf-ln lf-ln-old">536</td><td class="lf-ln lf-ln-new">598</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="599"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">599</td><td class="lf-sign">+</td><td>    def __getattribute__(self, name: str) -&gt; object:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Intercepting field reads in <code>__getattribute__</code> breaks <code>repr(batch)</code>, <code>dataclasses.replace(batch, ...)</code>, and <code>batch == other</code> under <code>-W error::DeprecationWarning</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="600"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">600</td><td class="lf-sign">+</td><td>        if name == &quot;recorded&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="601"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">601</td><td class="lf-sign">+</td><td>            warn(</td></tr>
-<tr class="lf-add lf-code-row" data-line="602"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">602</td><td class="lf-sign">+</td><td>                &quot;RolloutBatch.recorded is removed in 0.3.0; use observation_selection&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="603"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">603</td><td class="lf-sign">+</td><td>                DeprecationWarning,</td></tr>
-<tr class="lf-add lf-code-row" data-line="604"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">604</td><td class="lf-sign">+</td><td>                stacklevel=2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="605"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">605</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="606"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">606</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, name)</td></tr>
-<tr class="lf-add lf-code-row" data-line="607"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">607</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="608"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">608</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="609"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">609</td><td class="lf-sign">+</td><td>    def _record(self) -&gt; RecordedObservations:</td></tr>
-<tr class="lf-add lf-code-row" data-line="610"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">610</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, &quot;recorded&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="611"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">611</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="612"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">612</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="613"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">613</td><td class="lf-sign">+</td><td>    def observation_selection(self) -&gt; ObservationSelection | None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="614"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">614</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Native observations in trajectory order, including any retained memory.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="615"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">615</td><td class="lf-sign">+</td><td>        source = self._record.rows</td></tr>
-<tr class="lf-add lf-code-row" data-line="616"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">616</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection):</td></tr>
-<tr class="lf-add lf-code-row" data-line="617"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">617</td><td class="lf-sign">+</td><td>            return None</td></tr>
-<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>        indexes = self._record._indexes</td></tr>
-<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>        if self.actions.shape[1] &gt; 1:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">On rectangular batches, <code>observation_selection</code> and <code>trajectory_spans</code> switch to trajectory order while <code>actions</code>, <code>rewards</code>, <code>dones</code>, and <code>select_observations</code> stay time-major on the same object.</td></tr>
-<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>            indexes = indexes.reshape(self.actions.shape).T.ravel()</td></tr>
-<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        if len(indexes) == len(source.coordinates) and np.array_equal(</td></tr>
-<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>            indexes, np.arange(len(indexes))</td></tr>
-<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>        ):</td></tr>
-<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>            return source</td></tr>
-<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>        return source.select(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>    def trajectory_spans(self) -&gt; tuple[TrajectorySpan, ...]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Seat trajectories in observation order, with indexes into `next_obs`.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td>        if self.trajectories is not None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>            return self.trajectories</td></tr>
-<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>        ranges = tuple(self._trajectory_rows())</td></tr>
-<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td>        seats = self._trajectory_seats</td></tr>
-<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>        if seats is None or len(seats) != len(ranges):</td></tr>
-<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>            heads = np.asarray([rows.start for rows in ranges], np.intp)</td></tr>
-<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>            players = self._record.gather(heads)[&quot;agent_player&quot;]</td></tr>
-<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>            seats = tuple(</td></tr>
-<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>                int(seat) for seat in players[:, 0, column(&quot;agent_player&quot;, &quot;seat&quot;)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>        ends = self.dones.ravel()</td></tr>
-<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td>        start = 0</td></tr>
-<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>        spans = []</td></tr>
-<tr class="lf-add lf-code-row" data-line="643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign">+</td><td>        for seat, rows in zip(seats, ranges, strict=True):</td></tr>
-<tr class="lf-add lf-code-row" data-line="644"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign">+</td><td>            stop = start + len(rows)</td></tr>
-<tr class="lf-add lf-code-row" data-line="645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign">+</td><td>            tail = rows[-1]</td></tr>
-<tr class="lf-add lf-code-row" data-line="646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">646</td><td class="lf-sign">+</td><td>            index = None if ends[tail] else tail % self.actions.shape[1]</td></tr>
-<tr class="lf-add lf-code-row" data-line="647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">647</td><td class="lf-sign">+</td><td>            spans.append(TrajectorySpan(start, stop, seat, index))</td></tr>
-<tr class="lf-add lf-code-row" data-line="648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">648</td><td class="lf-sign">+</td><td>            start = stop</td></tr>
-<tr class="lf-add lf-code-row" data-line="649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">649</td><td class="lf-sign">+</td><td>        return tuple(spans)</td></tr>
-<tr class="lf-add lf-code-row" data-line="650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">650</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">651</td><td class="lf-sign">+</td><td>    def as_trajectories(self) -&gt; RolloutBatch:</td></tr>
-<tr class="lf-add lf-code-row" data-line="652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">652</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Align all learner rows to explicit spans and retain only live bootstraps.</td></tr>
-<tr class="lf-add lf-code-row" data-line="653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">653</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">654</td><td class="lf-sign">+</td><td>        The packed column keeps the public array and action interfaces in 0.2.7.</td></tr>
-<tr class="lf-add lf-code-row" data-line="655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">655</td><td class="lf-sign">+</td><td>        Packed native rows keep their original observation buffers.</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -635,6 +860,21 @@ class RolloutBatch:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="635" data-line="860"><td class="lf-ln lf-ln-old">635</td><td class="lf-ln lf-ln-new">860</td><td class="lf-sign"> </td><td>            trajectories = None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="636" data-line="861"><td class="lf-ln lf-ln-old">636</td><td class="lf-ln lf-ln-new">861</td><td class="lf-sign"> </td><td>            next_obs = batches[-1].next_obs</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="637" data-line="862"><td class="lf-ln lf-ln-old">637</td><td class="lf-ln lf-ln-new">862</td><td class="lf-sign"> </td><td>            next_done = batches[-1].next_done</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="638" data-line="878"><td class="lf-ln lf-ln-old">638</td><td class="lf-ln lf-ln-new">878</td><td class="lf-sign"> </td><td>        return cls(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="639" data-line="879"><td class="lf-ln lf-ln-old">639</td><td class="lf-ln lf-ln-new">879</td><td class="lf-sign"> </td><td>            recorded=recorded,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="640" data-line="880"><td class="lf-ln lf-ln-old">640</td><td class="lf-ln lf-ln-new">880</td><td class="lf-sign"> </td><td>            actions=np.concatenate([batch.actions for batch in batches]),</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -642,12 +882,13 @@ class RolloutBatch:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="642" data-line="882"><td class="lf-ln lf-ln-old">642</td><td class="lf-ln lf-ln-new">882</td><td class="lf-sign"> </td><td>            rewards=np.concatenate([batch.rewards for batch in batches]),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="643" data-line="883"><td class="lf-ln lf-ln-old">643</td><td class="lf-ln lf-ln-new">883</td><td class="lf-sign"> </td><td>            dones=np.concatenate([batch.dones for batch in batches]),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="644" data-line="884"><td class="lf-ln lf-ln-old">644</td><td class="lf-ln lf-ln-new">884</td><td class="lf-sign"> </td><td>            values=np.concatenate([batch.values for batch in batches]),</td></tr>
+<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:618-659</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -534,12 +615,161 @@ class RolloutBatch:</td></tr>
+<tr class="lf-add lf-code-row" data-line="618"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">618</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="619"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">619</td><td class="lf-sign">+</td><td>    def observation_selection(self) -&gt; ObservationSelection | None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="620"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">620</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Native observations in `actions.ravel()` order, including retained memory.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="621"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">621</td><td class="lf-sign">+</td><td>        source = self.recorded.rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="622"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">622</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection):</td></tr>
+<tr class="lf-add lf-code-row" data-line="623"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">623</td><td class="lf-sign">+</td><td>            return None</td></tr>
+<tr class="lf-add lf-code-row" data-line="624"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">624</td><td class="lf-sign">+</td><td>        indexes = self.recorded.index</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Zero-copy when <code>recorded.index</code> is identity; always matches <code>actions.ravel()</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="625"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">625</td><td class="lf-sign">+</td><td>        if len(indexes) == len(source.coordinates) and np.array_equal(</td></tr>
+<tr class="lf-add lf-code-row" data-line="626"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">626</td><td class="lf-sign">+</td><td>            indexes, np.arange(len(indexes))</td></tr>
+<tr class="lf-add lf-code-row" data-line="627"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">627</td><td class="lf-sign">+</td><td>        ):</td></tr>
+<tr class="lf-add lf-code-row" data-line="628"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">628</td><td class="lf-sign">+</td><td>            return source</td></tr>
+<tr class="lf-add lf-code-row" data-line="629"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">629</td><td class="lf-sign">+</td><td>        return source.select(indexes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="630"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">630</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="631"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">631</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="632"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">632</td><td class="lf-sign">+</td><td>    def trajectory_spans(self) -&gt; tuple[TrajectorySpan, ...]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="633"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">633</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Seat trajectories in observation order, with indexes into `next_obs`.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="634"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">634</td><td class="lf-sign">+</td><td>        if self.actions.shape[1] &gt; 1:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Refuses rectangular batches explicitly, pointing callers to <code>as_trajectories()</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="635"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">635</td><td class="lf-sign">+</td><td>            raise ValueError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="636"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">636</td><td class="lf-sign">+</td><td>                &quot;call as_trajectories() before reading rectangular trajectory spans&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="637"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">637</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="638"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">638</td><td class="lf-sign">+</td><td>        if self.trajectories is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="639"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">639</td><td class="lf-sign">+</td><td>            return self.trajectories</td></tr>
+<tr class="lf-add lf-code-row" data-line="640"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">640</td><td class="lf-sign">+</td><td>        return self._infer_trajectory_spans()</td></tr>
+<tr class="lf-add lf-code-row" data-line="641"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">641</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="642"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">642</td><td class="lf-sign">+</td><td>    def _infer_trajectory_spans(self) -&gt; tuple[TrajectorySpan, ...]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="643"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">643</td><td class="lf-sign">+</td><td>        ranges = tuple(self._trajectory_rows())</td></tr>
+<tr class="lf-add lf-code-row" data-line="644"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">644</td><td class="lf-sign">+</td><td>        if not ranges:</td></tr>
+<tr class="lf-add lf-code-row" data-line="645"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">645</td><td class="lf-sign">+</td><td>            return ()</td></tr>
+<tr class="lf-add lf-code-row" data-line="646"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">646</td><td class="lf-sign">+</td><td>        heads = np.asarray([rows.start for rows in ranges], np.intp)</td></tr>
+<tr class="lf-add lf-code-row" data-line="647"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">647</td><td class="lf-sign">+</td><td>        players = self.recorded.gather(heads)[&quot;agent_player&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="648"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">648</td><td class="lf-sign">+</td><td>        seats = players[:, 0, column(&quot;agent_player&quot;, &quot;seat&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="649"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">649</td><td class="lf-sign">+</td><td>        ends = self.dones.ravel()</td></tr>
+<tr class="lf-add lf-code-row" data-line="650"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">650</td><td class="lf-sign">+</td><td>        start = 0</td></tr>
+<tr class="lf-add lf-code-row" data-line="651"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">651</td><td class="lf-sign">+</td><td>        spans = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="652"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">652</td><td class="lf-sign">+</td><td>        for seat, rows in zip(seats, ranges, strict=True):</td></tr>
+<tr class="lf-add lf-code-row" data-line="653"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">653</td><td class="lf-sign">+</td><td>            stop = start + len(rows)</td></tr>
+<tr class="lf-add lf-code-row" data-line="654"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">654</td><td class="lf-sign">+</td><td>            tail = rows[-1]</td></tr>
+<tr class="lf-add lf-code-row" data-line="655"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">655</td><td class="lf-sign">+</td><td>            index = None if ends[tail] else tail % self.actions.shape[1]</td></tr>
+<tr class="lf-add lf-code-row" data-line="656"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">656</td><td class="lf-sign">+</td><td>            spans.append(TrajectorySpan(start, stop, int(seat), index))</td></tr>
+<tr class="lf-add lf-code-row" data-line="657"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">657</td><td class="lf-sign">+</td><td>            start = stop</td></tr>
+<tr class="lf-add lf-code-row" data-line="658"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">658</td><td class="lf-sign">+</td><td>        return tuple(spans)</td></tr>
+<tr class="lf-add lf-code-row" data-line="659"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">659</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -635,6 +868,14 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="635" data-line="868"><td class="lf-ln lf-ln-old">635</td><td class="lf-ln lf-ln-new">868</td><td class="lf-sign"> </td><td>            trajectories = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="636" data-line="869"><td class="lf-ln lf-ln-old">636</td><td class="lf-ln lf-ln-new">869</td><td class="lf-sign"> </td><td>            next_obs = batches[-1].next_obs</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="637" data-line="870"><td class="lf-ln lf-ln-old">637</td><td class="lf-ln lf-ln-new">870</td><td class="lf-sign"> </td><td>            next_done = batches[-1].next_done</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="638" data-line="879"><td class="lf-ln lf-ln-old">638</td><td class="lf-ln lf-ln-new">879</td><td class="lf-sign"> </td><td>        return cls(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="639" data-line="880"><td class="lf-ln lf-ln-old">639</td><td class="lf-ln lf-ln-new">880</td><td class="lf-sign"> </td><td>            recorded=recorded,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="640" data-line="881"><td class="lf-ln lf-ln-old">640</td><td class="lf-ln lf-ln-new">881</td><td class="lf-sign"> </td><td>            actions=np.concatenate([batch.actions for batch in batches]),</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -642,8 +883,8 @@ class RolloutBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="642" data-line="883"><td class="lf-ln lf-ln-old">642</td><td class="lf-ln lf-ln-new">883</td><td class="lf-sign"> </td><td>            rewards=np.concatenate([batch.rewards for batch in batches]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="643" data-line="884"><td class="lf-ln lf-ln-old">643</td><td class="lf-ln lf-ln-new">884</td><td class="lf-sign"> </td><td>            dones=np.concatenate([batch.dones for batch in batches]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="644" data-line="885"><td class="lf-ln lf-ln-old">644</td><td class="lf-ln lf-ln-new">885</td><td class="lf-sign"> </td><td>            values=np.concatenate([batch.values for batch in batches]),</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="645"><td class="lf-ln lf-ln-old">645</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            action_data=PackedActions.concatenate(</td></tr>
 <tr class="lf-del lf-code-row" data-old-line="646"><td class="lf-ln lf-ln-old">646</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                [batch.action_data for batch in batches]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="647" data-line="887"><td class="lf-ln lf-ln-old">647</td><td class="lf-ln lf-ln-new">887</td><td class="lf-sign"> </td><td>            ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="648" data-line="888"><td class="lf-ln lf-ln-old">648</td><td class="lf-ln lf-ln-new">888</td><td class="lf-sign"> </td><td>            next_obs=next_obs,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="649" data-line="889"><td class="lf-ln lf-ln-old">649</td><td class="lf-ln lf-ln-new">889</td><td class="lf-sign"> </td><td>            next_done=next_done,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="650" data-line="890"><td class="lf-ln lf-ln-old">650</td><td class="lf-ln lf-ln-new">890</td><td class="lf-sign"> </td><td>            trajectories=trajectories,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="651" data-line="892"><td class="lf-ln lf-ln-old">651</td><td class="lf-ln lf-ln-new">892</td><td class="lf-sign"> </td><td>            **optional,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="652" data-line="893"><td class="lf-ln lf-ln-old">652</td><td class="lf-ln lf-ln-new">893</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="653" data-line="894"><td class="lf-ln lf-ln-old">653</td><td class="lf-ln lf-ln-new">894</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="647" data-line="888"><td class="lf-ln lf-ln-old">647</td><td class="lf-ln lf-ln-new">888</td><td class="lf-sign"> </td><td>            ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="648" data-line="889"><td class="lf-ln lf-ln-old">648</td><td class="lf-ln lf-ln-new">889</td><td class="lf-sign"> </td><td>            next_obs=next_obs,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="649" data-line="890"><td class="lf-ln lf-ln-old">649</td><td class="lf-ln lf-ln-new">890</td><td class="lf-sign"> </td><td>            next_done=next_done,</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:996-1029</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -702,41 +956,81 @@ class RolloutBatch:</td></tr>
+<tr class="lf-add lf-code-row" data-line="996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">996</td><td class="lf-sign">+</td><td>    def check_behavior(self, validator: ActionValidator) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">997</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Validate the recorded behavior distributions and sampled log probabilities.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">998</td><td class="lf-sign">+</td><td>        native = self.observation_selection</td></tr>
+<tr class="lf-add lf-code-row" data-line="999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">999</td><td class="lf-sign">+</td><td>        if native is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1000</td><td class="lf-sign">+</td><td>            validator.check_packed(self.action_data, self.actions, self.logprobs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1001</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1002</td><td class="lf-sign">+</td><td>            validator.check_packed(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1003</td><td class="lf-sign">+</td><td>                self.action_data,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1004</td><td class="lf-sign">+</td><td>                self.actions,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1005</td><td class="lf-sign">+</td><td>                self.logprobs,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1006</td><td class="lf-sign">+</td><td>                action_counts=native.action_counts,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Behavior validation reads legal counts from <code>observation_selection</code> rather than <code>PackedActions.native</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1007</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="1008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1008</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1009</td><td class="lf-sign">+</td><td>    def selected_action_types(self, type_width: int) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1010</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Action type of each sampled decision in learner row order.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1011</td><td class="lf-sign">+</td><td>        selected = self.action_data._selected_positions(self.actions)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1012</td><td class="lf-sign">+</td><td>        return (</td></tr>
+<tr class="lf-add lf-code-row" data-line="1013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign">+</td><td>            self.action_columns(selected, range(type_width))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign">+</td><td>            .argmax(-1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1015</td><td class="lf-sign">+</td><td>            .reshape(self.actions.shape)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1016</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="1017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1017</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1018</td><td class="lf-sign">+</td><td>    def action_columns(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1019</td><td class="lf-sign">+</td><td>        self, positions: np.ndarray, columns: Sequence[int]</td></tr>
+<tr class="lf-add lf-code-row" data-line="1020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1020</td><td class="lf-sign">+</td><td>    ) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1021</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Project legal offers by their indexes in the packed behavior arrays.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1022</td><td class="lf-sign">+</td><td>        source = self.recorded.rows</td></tr>
+<tr class="lf-add lf-code-row" data-line="1023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1023</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection) or self.action_data.fields:</td></tr>
+<tr class="lf-add lf-code-row" data-line="1024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign">+</td><td>            return self.action_data._action_columns(positions, columns)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign">+</td><td>        rows = self.action_data._decision_rows(positions)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign">+</td><td>        return source.action_columns(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign">+</td><td>            self.recorded.index[rows], self.action_data.slots[positions], columns</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="738" data-line="1028"><td class="lf-ln lf-ln-old">738</td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="739" data-line="1029"><td class="lf-ln lf-ln-old">739</td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1005,6 +1299,7 @@ class Collector:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1005" data-line="1299"><td class="lf-ln lf-ln-old">1005</td><td class="lf-ln lf-ln-new">1299</td><td class="lf-sign"> </td><td>    _buffers: dict[str, np.ndarray]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1006" data-line="1300"><td class="lf-ln lf-ln-old">1006</td><td class="lf-ln lf-ln-new">1300</td><td class="lf-sign"> </td><td>    _observation_keys: list[str]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1007" data-line="1301"><td class="lf-ln lf-ln-old">1007</td><td class="lf-ln lf-ln-new">1301</td><td class="lf-sign"> </td><td>    _observations: RecordedSpans | ObservationRows</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1008" data-line="1303"><td class="lf-ln lf-ln-old">1008</td><td class="lf-ln lf-ln-new">1303</td><td class="lf-sign"> </td><td>    # Shared immutable prefix chunks of the opponent decision log; None when</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1009" data-line="1304"><td class="lf-ln lf-ln-old">1009</td><td class="lf-ln lf-ln-new">1304</td><td class="lf-sign"> </td><td>    # the observation space has no decision-record capacity.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1010" data-line="1305"><td class="lf-ln lf-ln-old">1010</td><td class="lf-ln lf-ln-new">1305</td><td class="lf-sign"> </td><td>    _memory_store: MemoryStore | None</td></tr>
 </tbody></table></div></div>
 
 <p>
-  <strong>2. Duplicate public methods (<code>export_rows</code> vs <code>observations(indexes)</code>,
-  <code>select_observations</code>) and <code>check_behavior</code> still leaning on
-  <code>action_data._native</code>:</strong>
+  <strong>2. Sparse-chunk skipping in <code>VectorEnv::step_slots</code> (preserving exact slot
+  order across inactive gaps):</strong>
 </p>
 
-<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:975-1035</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -702,44 +958,83 @@ class RolloutBatch:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="726" data-line="975"><td class="lf-ln lf-ln-old">726</td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign"> </td><td>            }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="727" data-line="976"><td class="lf-ln lf-ln-old">727</td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign"> </td><td>            rows.log_probabilities = rows.log_probabilities.reshape(</td></tr>
-<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>                *self.actions.shape, -1</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="729" data-line="978"><td class="lf-ln lf-ln-old">729</td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign"> </td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>            return rows</td></tr>
-<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>        return self.export_rows(indexes)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>observations(indexes)</code> literally calls <code>export_rows(indexes)</code>: two un-deprecated public methods with identical behavior.</td></tr>
-<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign">+</td><td>    def export_rows(self, indexes: np.ndarray) -&gt; ActionRows:</td></tr>
-<tr class="lf-add lf-code-row" data-line="983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Materialize editable observation and behavior arrays for selected rows.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>        rows = self.policy_rows(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>        if isinstance(rows.observation, ObservationSelection):</td></tr>
-<tr class="lf-add lf-code-row" data-line="986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign">+</td><td>            rows.observation = rows.observation.export()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="730" data-line="987"><td class="lf-ln lf-ln-old">730</td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign"> </td><td>        return rows</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="731" data-line="988"><td class="lf-ln lf-ln-old">731</td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="732" data-line="989"><td class="lf-ln lf-ln-old">732</td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign"> </td><td>    def policy_rows(self, indexes: np.ndarray) -&gt; ActionRows:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="733" data-line="990"><td class="lf-ln lf-ln-old">733</td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;Gather native inputs for learning, retaining full admission on dense imports.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="991"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign">+</td><td>        observed = self.select_observations(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="992"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign">+</td><td>        if isinstance(observed, ObservationSelection):</td></tr>
-<tr class="lf-add lf-code-row" data-line="993"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">993</td><td class="lf-sign">+</td><td>            return ActionRows(observed, self.action_data.unpack_logs(indexes))</td></tr>
-<tr class="lf-add lf-code-row" data-line="994"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">994</td><td class="lf-sign">+</td><td>        rows = self.action_data.unpack(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="995"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">995</td><td class="lf-sign">+</td><td>        if isinstance(observed, PrefixObservation):</td></tr>
-<tr class="lf-add lf-code-row" data-line="996"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">996</td><td class="lf-sign">+</td><td>            observed.update(rows.observation)</td></tr>
-<tr class="lf-add lf-code-row" data-line="997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">997</td><td class="lf-sign">+</td><td>            rows.observation = observed</td></tr>
-<tr class="lf-add lf-code-row" data-line="998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">998</td><td class="lf-sign">+</td><td>        else:</td></tr>
-<tr class="lf-add lf-code-row" data-line="999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">999</td><td class="lf-sign">+</td><td>            rows.observation = {**rows.observation, **observed}</td></tr>
-<tr class="lf-add lf-code-row" data-line="1000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1000</td><td class="lf-sign">+</td><td>        return rows</td></tr>
-<tr class="lf-add lf-code-row" data-line="1001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1001</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1002</td><td class="lf-sign">+</td><td>    def check_behavior(self, validator: ActionValidator) -&gt; None:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>check_behavior</code> still delegates to <code>self.action_data.check(...)</code> &rarr; <code>packed._native</code> instead of checking against <code>observation_selection</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1003</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Validate the recorded behavior distributions and sampled log probabilities.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1004</td><td class="lf-sign">+</td><td>        self.action_data.check(self.actions, self.logprobs, validator=validator)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1005</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1006</td><td class="lf-sign">+</td><td>    def selected_action_types(self, type_width: int) -&gt; np.ndarray:</td></tr>
-<tr class="lf-add lf-code-row" data-line="1007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1007</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Action type of each sampled decision in learner row order.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1008</td><td class="lf-sign">+</td><td>        selected = self.action_data._selected_positions(self.actions)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1009</td><td class="lf-sign">+</td><td>        return (</td></tr>
-<tr class="lf-add lf-code-row" data-line="1010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1010</td><td class="lf-sign">+</td><td>            self.action_columns(selected, range(type_width))</td></tr>
-<tr class="lf-add lf-code-row" data-line="1011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1011</td><td class="lf-sign">+</td><td>            .argmax(-1)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1012</td><td class="lf-sign">+</td><td>            .reshape(self.actions.shape)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="738" data-line="1013"><td class="lf-ln lf-ln-old">738</td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="739" data-line="1014"><td class="lf-ln lf-ln-old">739</td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1015</td><td class="lf-sign">+</td><td>    def action_columns(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1016</td><td class="lf-sign">+</td><td>        self, positions: np.ndarray, columns: Sequence[int]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1017</td><td class="lf-sign">+</td><td>    ) -&gt; np.ndarray:</td></tr>
-<tr class="lf-add lf-code-row" data-line="1018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1018</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Project legal offers by their indexes in the packed behavior arrays.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1019</td><td class="lf-sign">+</td><td>        source = self._record.rows</td></tr>
-<tr class="lf-add lf-code-row" data-line="1020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1020</td><td class="lf-sign">+</td><td>        if not isinstance(source, ObservationSelection) or self.action_data.fields:</td></tr>
-<tr class="lf-add lf-code-row" data-line="1021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1021</td><td class="lf-sign">+</td><td>            return self.action_data.action_columns(positions, columns)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1022</td><td class="lf-sign">+</td><td>        rows = self.action_data._decision_rows(positions)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1023</td><td class="lf-sign">+</td><td>        return source.action_columns(</td></tr>
-<tr class="lf-add lf-code-row" data-line="1024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign">+</td><td>            self._record._indexes[rows], self.action_data.slots[positions], columns</td></tr>
-<tr class="lf-add lf-code-row" data-line="1025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="1026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign">+</td><td>    def select_observations(self, indexes: np.ndarray) -&gt; ObservationBuffers:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>select_observations</code> is only called by internal <code>capture_incident</code> and <code>policy_rows</code>, yet is published and disagrees with <code>observation_selection.select()</code> on rectangular batches.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Gather native observations or the non-action fields of a dense import.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="1029"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign">+</td><td>        return self._record.gather(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1030"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1031"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign">+</td><td>    def _observation_needs(self, indexes: np.ndarray) -&gt; np.ndarray | None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="1032"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign">+</td><td>        return self._record.gather_needs(indexes)</td></tr>
-<tr class="lf-add lf-code-row" data-line="1033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign">+</td><td>    @deprecated(&quot;rectangular export removed in 0.3.0; use observation_selection&quot;)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="740" data-line="1035"><td class="lf-ln lf-ln-old">740</td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign"> </td><td>    def ordered_obs(self) -&gt; ObservationBuffers:</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1005,6 +1300,7 @@ class Collector:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1005" data-line="1300"><td class="lf-ln lf-ln-old">1005</td><td class="lf-ln lf-ln-new">1300</td><td class="lf-sign"> </td><td>    _buffers: dict[str, np.ndarray]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1006" data-line="1301"><td class="lf-ln lf-ln-old">1006</td><td class="lf-ln lf-ln-new">1301</td><td class="lf-sign"> </td><td>    _observation_keys: list[str]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1007" data-line="1302"><td class="lf-ln lf-ln-old">1007</td><td class="lf-ln lf-ln-new">1302</td><td class="lf-sign"> </td><td>    _observations: RecordedSpans | ObservationRows</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1008" data-line="1304"><td class="lf-ln lf-ln-old">1008</td><td class="lf-ln lf-ln-new">1304</td><td class="lf-sign"> </td><td>    # Shared immutable prefix chunks of the opponent decision log; None when</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1009" data-line="1305"><td class="lf-ln lf-ln-old">1009</td><td class="lf-ln lf-ln-new">1305</td><td class="lf-sign"> </td><td>    # the observation space has no decision-record capacity.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1010" data-line="1306"><td class="lf-ln lf-ln-old">1010</td><td class="lf-ln lf-ln-new">1306</td><td class="lf-sign"> </td><td>    _memory_store: MemoryStore | None</td></tr>
+<div class="lf-codeblock" data-path="managym/src/agent/vector_env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env.rs:997-1037</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -804,16 +929,111 @@ impl VectorEnv {</td></tr>
+<tr class="lf-add lf-code-row" data-line="997"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">997</td><td class="lf-sign">+</td><td>    fn step_slots&lt;T: Send, E: Send&gt;(</td></tr>
+<tr class="lf-add lf-code-row" data-line="998"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">998</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="999"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">999</td><td class="lf-sign">+</td><td>        active: Option&lt;&amp;[bool]&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1000"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1000</td><td class="lf-sign">+</td><td>        inactive: impl Fn() -&gt; T + Sync,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1001</td><td class="lf-sign">+</td><td>        run: impl Fn(usize, &amp;mut Env, &amp;mut SlotState) -&gt; Result&lt;T, E&gt; + Sync,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1002"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1002</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;T&gt;, E&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1003"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1003</td><td class="lf-sign">+</td><td>        let count = self.envs.len();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1004"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1004</td><td class="lf-sign">+</td><td>        let ranges = self.slot_ranges();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1005"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1005</td><td class="lf-sign">+</td><td>        let chunks = ranges</td></tr>
+<tr class="lf-add lf-code-row" data-line="1006"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1006</td><td class="lf-sign">+</td><td>            .split(&amp;mut self.envs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1007"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1007</td><td class="lf-sign">+</td><td>            .zip(ranges.split(&amp;mut self.slots))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1008"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1008</td><td class="lf-sign">+</td><td>            .enumerate()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1009</td><td class="lf-sign">+</td><td>            .filter(|(chunk, _)| active.is_none_or(|mask| ranges.any_active(*chunk, mask)));</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Skips chunks with no active slots before <code>map_chunks</code>, avoiding idle OS threads on sparse tails.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1010</td><td class="lf-sign">+</td><td>        let chunks = map_chunks(chunks, |(chunk, (envs, states))| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1011</td><td class="lf-sign">+</td><td>            let rows = ranges</td></tr>
+<tr class="lf-add lf-code-row" data-line="1012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1012</td><td class="lf-sign">+</td><td>                .slots(chunk)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign">+</td><td>                .zip(envs.iter_mut().zip(states))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign">+</td><td>                .map(|(slot, (env, state))| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1015</td><td class="lf-sign">+</td><td>                    if active.is_none_or(|mask| mask[slot]) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1016</td><td class="lf-sign">+</td><td>                        run(slot, env, state)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1017</td><td class="lf-sign">+</td><td>                    } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1018</td><td class="lf-sign">+</td><td>                        Ok(inactive())</td></tr>
+<tr class="lf-add lf-code-row" data-line="1019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1019</td><td class="lf-sign">+</td><td>                    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1020</td><td class="lf-sign">+</td><td>                })</td></tr>
+<tr class="lf-add lf-code-row" data-line="1021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1021</td><td class="lf-sign">+</td><td>                .collect::&lt;Result&lt;Vec&lt;_&gt;, _&gt;&gt;();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1022</td><td class="lf-sign">+</td><td>            (ranges.start(chunk), rows)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1023</td><td class="lf-sign">+</td><td>        });</td></tr>
+<tr class="lf-add lf-code-row" data-line="1024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign">+</td><td>        // Preserve one outcome per slot, including gaps between active chunks.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign">+</td><td>        let mut rows = Vec::new();</td></tr>
+<tr class="lf-add lf-code-row" data-line="1026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign">+</td><td>        for (start, chunk) in chunks {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign">+</td><td>            let mut chunk = chunk?;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign">+</td><td>            if start == 0 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1029"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign">+</td><td>                rows = chunk;</td></tr>
+<tr class="lf-add lf-code-row" data-line="1030"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign">+</td><td>            } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1031"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign">+</td><td>                rows.resize_with(start, &amp;inactive);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1032"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign">+</td><td>                rows.append(&amp;mut chunk);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1035"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign">+</td><td>        rows.resize_with(count, inactive);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1036"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1036</td><td class="lf-sign">+</td><td>        Ok(rows)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="817" data-line="1037"><td class="lf-ln lf-ln-old">817</td><td class="lf-ln lf-ln-new">1037</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1010,41 +1221,6 @@ impl VectorEnv {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1010" data-line="1221"><td class="lf-ln lf-ln-old">1010</td><td class="lf-ln lf-ln-new">1221</td><td class="lf-sign"> </td><td>        })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1011" data-line="1222"><td class="lf-ln lf-ln-old">1011</td><td class="lf-ln lf-ln-new">1222</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1012" data-line="1223"><td class="lf-ln lf-ln-old">1012</td><td class="lf-ln lf-ln-new">1223</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1013"><td class="lf-ln lf-ln-old">1013</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn reset_slot(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1014"><td class="lf-ln lf-ln-old">1014</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        &amp;mut self,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1015"><td class="lf-ln lf-ln-old">1015</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        slot: usize,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1016"><td class="lf-ln lf-ln-old">1016</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        policies: [PlayerPolicy; 2],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1017"><td class="lf-ln lf-ln-old">1017</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        isolated: bool,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1018"><td class="lf-ln lf-ln-old">1018</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    ) -&gt; Result&lt;(Option&lt;Observation&gt;, InfoDict), AgentError&gt; {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1019"><td class="lf-ln lf-ln-old">1019</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let env = &amp;mut self.envs[slot];</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1020"><td class="lf-ln lf-ln-old">1020</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let next_seed = &amp;mut self.next_seeds[slot];</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1021"><td class="lf-ln lf-ln-old">1021</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self.slots[slot] == SlotState::Poisoned {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1022"><td class="lf-ln lf-ln-old">1022</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            env.replace_slot(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1023"><td class="lf-ln lf-ln-old">1023</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                env.replacement_root(*next_seed, policies),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1024"><td class="lf-ln lf-ln-old">1024</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                Default::default(),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1025"><td class="lf-ln lf-ln-old">1025</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            );</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1026"><td class="lf-ln lf-ln-old">1026</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1027"><td class="lf-ln lf-ln-old">1027</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let opening = Self::deal_fresh_game(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1028"><td class="lf-ln lf-ln-old">1028</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;self.uniform_roster,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1029"><td class="lf-ln lf-ln-old">1029</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            env,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1030"><td class="lf-ln lf-ln-old">1030</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            next_seed,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1031"><td class="lf-ln lf-ln-old">1031</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            self.seed_stride,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1032"><td class="lf-ln lf-ln-old">1032</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            &amp;self.player_configs[slot],</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1033"><td class="lf-ln lf-ln-old">1033</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            policies,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1034"><td class="lf-ln lf-ln-old">1034</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            isolated,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1035"><td class="lf-ln lf-ln-old">1035</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        )?;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1036"><td class="lf-ln lf-ln-old">1036</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.slots[slot] = if opening.0.is_none() {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1037"><td class="lf-ln lf-ln-old">1037</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            SlotState::Poisoned</td></tr>
 </tbody></table></div></div>
 
 <p>
-  <strong>3. <code>PackedActions.native</code> warns on access while its un-deprecated public
-  methods still require <code>_native</code>:</strong>
+  <strong>3. Patch-clean <code>0.2.7</code> API snapshot with deprecated fields and methods:</strong>
 </p>
 
-<div class="lf-codeblock" data-path="manabot/training/rollout/actions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/actions.py:56-75</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -54,9 +55,23 @@ class PackedActions:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="55" data-line="56"><td class="lf-ln lf-ln-old">55</td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign"> </td><td>    log_probabilities: NDArray[np.generic]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="56" data-line="57"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="57"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    # References to the same native owners as RecordedObservations, in trajectory order.</td></tr>
-<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>    # 0.3.0 compatibility: use RolloutBatch.observation_selection.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="59"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>    native: ObservationSelection | None = None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="60"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    def __getattribute__(self, name: str) -&gt; object:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Same <code>__getattribute__</code> trap: <code>repr(packed)</code> and <code>replace(packed, ...)</code> warn unless every caller passes <code>native=</code> explicitly.</td></tr>
-<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>        if name == &quot;native&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>            warn(</td></tr>
-<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>                &quot;PackedActions.native is removed in 0.3.0; use &quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>                &quot;RolloutBatch.observation_selection&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>                DeprecationWarning,</td></tr>
-<tr class="lf-add lf-code-row" data-line="67"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign">+</td><td>                stacklevel=2,</td></tr>
-<tr class="lf-add lf-code-row" data-line="68"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign">+</td><td>            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="69"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, name)</td></tr>
-<tr class="lf-add lf-code-row" data-line="70"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="71"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>    def _native(self) -&gt; ObservationSelection | None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="73"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign">+</td><td>        return object.__getattribute__(self, &quot;native&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="60" data-line="75"><td class="lf-ln lf-ln-old">60</td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign"> </td><td>    @classmethod</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="61" data-line="76"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign"> </td><td>    def pack(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="77"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign"> </td><td>        cls,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -70,12 +85,25 @@ class PackedActions:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="85"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign"> </td><td>        Distribution/selected-action checks run before learning on every row.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="71" data-line="86"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign"> </td><td>        Padding must be checked here because it is deliberately not retained.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="87"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="73"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        native = None</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="74" data-line="103"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>        if isinstance(observation, ObservationSelection):</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="75"><td class="lf-ln lf-ln-old">75</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            counts = np.asarray(observation.batch.action_counts, dtype=np.int64)</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="manabot/training/rollout/actions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/actions.py:238-317</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="238"><td class="lf-ln lf-ln-single">238</td><td>    def behavior(self, indexes: NDArray[np.int64]) -&gt; ActionRows:</td></tr>
-<tr class="lf-code-row" data-line="239"><td class="lf-ln lf-ln-single">239</td><td>        &quot;&quot;&quot;The original legal support and log probabilities for numerical checks.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="240"><td class="lf-ln lf-ln-single">240</td><td>        native = self._native</td></tr>
-<tr class="lf-code-row" data-line="241"><td class="lf-ln lf-ln-single">241</td><td>        if native is not None:</td></tr>
-<tr class="lf-code-row" data-line="242"><td class="lf-ln lf-ln-single">242</td><td>            mask = np.arange(self.capacity) &lt; native.action_counts[indexes, None]</td></tr>
-<tr class="lf-code-row" data-line="243"><td class="lf-ln lf-ln-single">243</td><td>        else:</td></tr>
-<tr class="lf-code-row" data-line="244"><td class="lf-ln lf-ln-single">244</td><td>            mask = np.zeros((len(indexes), self.capacity), dtype=bool)</td></tr>
-<tr class="lf-code-row" data-line="245"><td class="lf-ln lf-ln-single">245</td><td>            for dest, row in enumerate(indexes):</td></tr>
-<tr class="lf-code-row" data-line="246"><td class="lf-ln lf-ln-single">246</td><td>                start, stop = self.offsets[row : row + 2]</td></tr>
-<tr class="lf-code-row" data-line="247"><td class="lf-ln lf-ln-single">247</td><td>                mask[dest, self.slots[start:stop]] = True</td></tr>
-<tr class="lf-code-row" data-line="248"><td class="lf-ln lf-ln-single">248</td><td>        return ActionRows({&quot;actions_valid&quot;: mask}, self.unpack_logs(indexes))</td></tr>
-<tr class="lf-code-row" data-line="249"><td class="lf-ln lf-ln-single">249</td><td></td></tr>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>    def unpack(self, indexes: NDArray[np.int64]) -&gt; ActionRows:</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>        &quot;&quot;&quot;Restore selected rows at their original coordinates, never renumbering.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>        native = self._native</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>        if native is not None:</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>            selected = native.select(indexes)</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>            return ActionRows(</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>                    key: selected.project(key)</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>                    for key in ACTION_FIELDS</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>                    if key in selected.space.shapes</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>                },</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>                self.unpack_logs(indexes),</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="263"><td class="lf-ln lf-ln-single">263</td><td>        obs = {</td></tr>
-<tr class="lf-code-row" data-line="264"><td class="lf-ln lf-ln-single">264</td><td>            key: np.full(</td></tr>
-<tr class="lf-code-row" data-line="265"><td class="lf-ln lf-ln-single">265</td><td>                (len(indexes), self.capacity, *value.shape[1:]),</td></tr>
-<tr class="lf-code-row" data-line="266"><td class="lf-ln lf-ln-single">266</td><td>                -1 if key == &quot;action_focus&quot; else 0,</td></tr>
-<tr class="lf-code-row" data-line="267"><td class="lf-ln lf-ln-single">267</td><td>                dtype=value.dtype,</td></tr>
-<tr class="lf-code-row" data-line="268"><td class="lf-ln lf-ln-single">268</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="269"><td class="lf-ln lf-ln-single">269</td><td>            for key, value in self.fields.items()</td></tr>
-<tr class="lf-code-row" data-line="270"><td class="lf-ln lf-ln-single">270</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="271"><td class="lf-ln lf-ln-single">271</td><td>        obs[&quot;actions_valid&quot;] = np.zeros((len(indexes), self.capacity), dtype=np.float32)</td></tr>
-<tr class="lf-code-row" data-line="272"><td class="lf-ln lf-ln-single">272</td><td>        for dest, row in enumerate(indexes):</td></tr>
-<tr class="lf-code-row" data-line="273"><td class="lf-ln lf-ln-single">273</td><td>            start, stop = self.offsets[row : row + 2]</td></tr>
-<tr class="lf-code-row" data-line="274"><td class="lf-ln lf-ln-single">274</td><td>            slots = self.slots[start:stop]</td></tr>
-<tr class="lf-code-row" data-line="275"><td class="lf-ln lf-ln-single">275</td><td>            for key, value in self.fields.items():</td></tr>
-<tr class="lf-code-row" data-line="276"><td class="lf-ln lf-ln-single">276</td><td>                obs[key][dest, slots] = value[start:stop]</td></tr>
-<tr class="lf-code-row" data-line="277"><td class="lf-ln lf-ln-single">277</td><td>            obs[&quot;actions_valid&quot;][dest, slots] = 1</td></tr>
-<tr class="lf-code-row" data-line="278"><td class="lf-ln lf-ln-single">278</td><td>        return ActionRows(obs, self.unpack_logs(indexes))</td></tr>
-<tr class="lf-code-row" data-line="279"><td class="lf-ln lf-ln-single">279</td><td></td></tr>
-<tr class="lf-code-row" data-line="280"><td class="lf-ln lf-ln-single">280</td><td>    def check(</td></tr>
-<tr class="lf-code-row" data-line="281"><td class="lf-ln lf-ln-single">281</td><td>        self,</td></tr>
-<tr class="lf-code-row" data-line="282"><td class="lf-ln lf-ln-single">282</td><td>        actions: NDArray[np.generic],</td></tr>
-<tr class="lf-code-row" data-line="283"><td class="lf-ln lf-ln-single">283</td><td>        selected_logs: NDArray[np.generic],</td></tr>
-<tr class="lf-code-row" data-line="284"><td class="lf-ln lf-ln-single">284</td><td>        *,</td></tr>
-<tr class="lf-code-row" data-line="285"><td class="lf-ln lf-ln-single">285</td><td>        validator: ActionValidator,</td></tr>
-<tr class="lf-code-row" data-line="286"><td class="lf-ln lf-ln-single">286</td><td>    ) -&gt; None:</td></tr>
-<tr class="lf-code-row" data-line="287"><td class="lf-ln lf-ln-single">287</td><td>        &quot;&quot;&quot;Admit behavior evidence before learning through the chosen backend.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="288"><td class="lf-ln lf-ln-single">288</td><td>        validator.check_packed(self, actions, selected_logs)</td></tr>
-<tr class="lf-code-row" data-line="289"><td class="lf-ln lf-ln-single">289</td><td></td></tr>
-<tr class="lf-code-row" data-line="290"><td class="lf-ln lf-ln-single">290</td><td>    def selected_types(</td></tr>
-<tr class="lf-code-row" data-line="291"><td class="lf-ln lf-ln-single">291</td><td>        self, actions: NDArray[np.generic], type_width: int</td></tr>
-<tr class="lf-code-row" data-line="292"><td class="lf-ln lf-ln-single">292</td><td>    ) -&gt; NDArray[np.generic]:</td></tr>
-<tr class="lf-code-row" data-line="293"><td class="lf-ln lf-ln-single">293</td><td>        result = self.action_columns(</td></tr>
-<tr class="lf-code-row" data-line="294"><td class="lf-ln lf-ln-single">294</td><td>            self._selected_positions(actions), range(type_width)</td></tr>
-<tr class="lf-code-row" data-line="295"><td class="lf-ln lf-ln-single">295</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="296"><td class="lf-ln lf-ln-single">296</td><td>        return result.argmax(-1).reshape(actions.shape)</td></tr>
-<tr class="lf-code-row" data-line="297"><td class="lf-ln lf-ln-single">297</td><td></td></tr>
-<tr class="lf-code-row" data-line="298"><td class="lf-ln lf-ln-single">298</td><td>    def _selected_positions(self, actions: NDArray[np.generic]) -&gt; np.ndarray:</td></tr>
-<tr class="lf-code-row" data-line="299"><td class="lf-ln lf-ln-single">299</td><td>        rows = np.repeat(np.arange(actions.size), self.legal_counts)</td></tr>
-<tr class="lf-code-row" data-line="300"><td class="lf-ln lf-ln-single">300</td><td>        chosen = self.slots == actions.reshape(-1)[rows]</td></tr>
-<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>        if not np.array_equal(rows[chosen], np.arange(actions.size)):</td></tr>
-<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>            raise ValueError(&quot;selected action absent from packed support&quot;)</td></tr>
-<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>        return np.flatnonzero(chosen)</td></tr>
-<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td></td></tr>
-<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>    def _decision_rows(self, positions: np.ndarray) -&gt; np.ndarray:</td></tr>
-<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        return np.searchsorted(self.offsets, positions, side=&quot;right&quot;) - 1</td></tr>
-<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td></td></tr>
-<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>    def action_columns(</td></tr>
-<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td>        self, positions: np.ndarray, columns: Sequence[int]</td></tr>
-<tr class="lf-code-row" data-line="310"><td class="lf-ln lf-ln-single">310</td><td>    ) -&gt; np.ndarray:</td></tr>
-<tr class="lf-code-row" data-line="311"><td class="lf-ln lf-ln-single">311</td><td>        &quot;&quot;&quot;Project only requested legal offers and columns, in packed behavior order.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="312"><td class="lf-ln lf-ln-single">312</td><td>        native = self._native</td></tr>
-<tr class="lf-code-row" data-line="313"><td class="lf-ln lf-ln-single">313</td><td>        if native is None:</td></tr>
-<tr class="lf-code-row" data-line="314"><td class="lf-ln lf-ln-single">314</td><td>            return self.fields[&quot;actions&quot;][np.ix_(positions, columns)]</td></tr>
-<tr class="lf-code-row" data-line="315"><td class="lf-ln lf-ln-single">315</td><td>        rows = self._decision_rows(positions)</td></tr>
-<tr class="lf-code-row" data-line="316"><td class="lf-ln lf-ln-single">316</td><td>        return native.action_columns(rows, self.slots[positions], columns)</td></tr>
-<tr class="lf-code-row" data-line="317"><td class="lf-ln lf-ln-single">317</td><td></td></tr>
-</tbody></table></div></div>
-
-<p>
-  <strong>4. Native threading rough edges: per-step OS thread spawns, unskipped inactive chunks, and
-  stale <code>adaptive</code> <code>workers != 1</code> guard:</strong>
-</p>
-
-<div class="lf-codeblock" data-path="managym/src/agent/vector_env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env.rs:190-215</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -150,6 +150,77 @@ impl SlotState {</td></tr>
-<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>/// Run disjoint contiguous ranges and rejoin in range order. The calling</td></tr>
-<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>/// thread owns the first range, including the entire serial path.</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>fn map_chunks&lt;I: Send, T: Send&gt;(</td></tr>
-<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    chunks: impl Iterator&lt;Item = I&gt;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>    run: impl Fn(I) -&gt; T + Sync,</td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>) -&gt; Vec&lt;T&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>    let mut chunks = chunks.peekable();</td></tr>
-<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>    let Some(first) = chunks.next() else {</td></tr>
-<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>        return Vec::new();</td></tr>
-<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td>    };</td></tr>
-<tr class="lf-add lf-code-row" data-line="201"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">201</td><td class="lf-sign">+</td><td>    if chunks.peek().is_none() {</td></tr>
-<tr class="lf-add lf-code-row" data-line="202"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">202</td><td class="lf-sign">+</td><td>        return vec![run(first)];</td></tr>
-<tr class="lf-add lf-code-row" data-line="203"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">203</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="204"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">204</td><td class="lf-sign">+</td><td>    std::thread::scope(|scope| {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>std::thread::scope</code> spawns and joins <code>threads - 1</code> fresh OS threads on every step (~550k spawns per 1,000-update run).</td></tr>
-<tr class="lf-add lf-code-row" data-line="205"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">205</td><td class="lf-sign">+</td><td>        let run = &amp;run;</td></tr>
-<tr class="lf-add lf-code-row" data-line="206"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">206</td><td class="lf-sign">+</td><td>        let siblings: Vec&lt;_&gt; = chunks</td></tr>
-<tr class="lf-add lf-code-row" data-line="207"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">207</td><td class="lf-sign">+</td><td>            .map(|chunk| scope.spawn(move || run(chunk)))</td></tr>
-<tr class="lf-add lf-code-row" data-line="208"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">208</td><td class="lf-sign">+</td><td>            .collect();</td></tr>
-<tr class="lf-add lf-code-row" data-line="209"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">209</td><td class="lf-sign">+</td><td>        std::iter::once(run(first))</td></tr>
-<tr class="lf-add lf-code-row" data-line="210"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">210</td><td class="lf-sign">+</td><td>            .chain(siblings.into_iter().map(|task| task.join().unwrap()))</td></tr>
-<tr class="lf-add lf-code-row" data-line="211"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">211</td><td class="lf-sign">+</td><td>            .collect()</td></tr>
-<tr class="lf-add lf-code-row" data-line="212"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">212</td><td class="lf-sign">+</td><td>    })</td></tr>
-<tr class="lf-add lf-code-row" data-line="213"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">213</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="214"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">214</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="215"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">215</td><td class="lf-sign">+</td><td>fn join_rows&lt;T, E&gt;(chunks: Vec&lt;Result&lt;Vec&lt;T&gt;, E&gt;&gt;) -&gt; Result&lt;Vec&lt;T&gt;, E&gt; {</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="managym/src/agent/vector_env.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/vector_env.rs:975-992</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -804,16 +907,87 @@ impl VectorEnv {</td></tr>
-<tr class="lf-add lf-code-row" data-line="975"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">975</td><td class="lf-sign">+</td><td>    fn step_slots&lt;T: Send, E: Send&gt;(</td></tr>
-<tr class="lf-add lf-code-row" data-line="976"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">976</td><td class="lf-sign">+</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-add lf-code-row" data-line="977"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">977</td><td class="lf-sign">+</td><td>        run: impl Fn(usize, &amp;mut Env, &amp;mut SlotState) -&gt; Result&lt;T, E&gt; + Sync,</td></tr>
-<tr class="lf-add lf-code-row" data-line="978"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">978</td><td class="lf-sign">+</td><td>    ) -&gt; Result&lt;Vec&lt;T&gt;, E&gt; {</td></tr>
-<tr class="lf-add lf-code-row" data-line="979"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">979</td><td class="lf-sign">+</td><td>        let ranges = self.slot_ranges();</td></tr>
-<tr class="lf-add lf-code-row" data-line="980"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">980</td><td class="lf-sign">+</td><td>        let chunks = ranges</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Unlike <code>prepare_slots</code> in <code>slots.rs</code>, <code>step_slots</code> does not filter out chunks with no active slots during complete-game tails.</td></tr>
-<tr class="lf-add lf-code-row" data-line="981"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">981</td><td class="lf-sign">+</td><td>            .split(&amp;mut self.envs)</td></tr>
-<tr class="lf-add lf-code-row" data-line="982"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">982</td><td class="lf-sign">+</td><td>            .zip(ranges.split(&amp;mut self.slots))</td></tr>
-<tr class="lf-add lf-code-row" data-line="983"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">983</td><td class="lf-sign">+</td><td>            .enumerate();</td></tr>
-<tr class="lf-add lf-code-row" data-line="984"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">984</td><td class="lf-sign">+</td><td>        join_rows(map_chunks(chunks, |(chunk, (envs, states))| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="985"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">985</td><td class="lf-sign">+</td><td>            envs.iter_mut()</td></tr>
-<tr class="lf-add lf-code-row" data-line="986"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">986</td><td class="lf-sign">+</td><td>                .zip(states)</td></tr>
-<tr class="lf-add lf-code-row" data-line="987"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">987</td><td class="lf-sign">+</td><td>                .enumerate()</td></tr>
-<tr class="lf-add lf-code-row" data-line="988"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">988</td><td class="lf-sign">+</td><td>                .map(|(offset, (env, state))| run(ranges.start(chunk) + offset, env, state))</td></tr>
-<tr class="lf-add lf-code-row" data-line="989"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">989</td><td class="lf-sign">+</td><td>                .collect()</td></tr>
-<tr class="lf-add lf-code-row" data-line="990"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">990</td><td class="lf-sign">+</td><td>        }))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="817" data-line="991"><td class="lf-ln lf-ln-old">817</td><td class="lf-ln lf-ln-new">991</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="818" data-line="992"><td class="lf-ln lf-ln-old">818</td><td class="lf-ln lf-ln-new">992</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -978,9 +1144,12 @@ impl VectorEnv {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="978" data-line="1144"><td class="lf-ln lf-ln-old">978</td><td class="lf-ln lf-ln-new">1144</td><td class="lf-sign"> </td><td>        Ok(())</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="979" data-line="1145"><td class="lf-ln lf-ln-old">979</td><td class="lf-ln lf-ln-new">1145</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="980" data-line="1146"><td class="lf-ln lf-ln-old">980</td><td class="lf-ln lf-ln-new">1146</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-del lf-code-row" data-old-line="981"><td class="lf-ln lf-ln-old">981</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    fn step_slot(&amp;mut self, slot: usize, action: i64) -&gt; Result&lt;StepResult, AgentError&gt; {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="982"><td class="lf-ln lf-ln-old">982</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        self.slots[slot] = SlotState::Playing;</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="983"><td class="lf-ln lf-ln-old">983</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let env = &amp;mut self.envs[slot];</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="984" data-line="1153"><td class="lf-ln lf-ln-old">984</td><td class="lf-ln lf-ln-new">1153</td><td class="lf-sign"> </td><td>        let (obs, reward, terminated, truncated, mut info) = env.step(action).map_err(|error| {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="985" data-line="1154"><td class="lf-ln lf-ln-old">985</td><td class="lf-ln lf-ln-new">1154</td><td class="lf-sign"> </td><td>            AgentError(format!(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="986" data-line="1155"><td class="lf-ln lf-ln-old">986</td><td class="lf-ln lf-ln-new">1155</td><td class="lf-sign"> </td><td>                &quot;{}; native_failure={}&quot;,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -989,7 +1158,7 @@ impl VectorEnv {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="989" data-line="1158"><td class="lf-ln lf-ln-old">989</td><td class="lf-ln lf-ln-new">1158</td><td class="lf-sign"> </td><td>            ))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="990" data-line="1159"><td class="lf-ln lf-ln-old">990</td><td class="lf-ln lf-ln-new">1159</td><td class="lf-sign"> </td><td>        })?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="991" data-line="1160"><td class="lf-ln lf-ln-old">991</td><td class="lf-ln lf-ln-new">1160</td><td class="lf-sign"> </td><td>        if terminated || truncated {</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="992"><td class="lf-ln lf-ln-old">992</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            self.slots[slot] = SlotState::Terminal;</td></tr>
-</tbody></table></div></div>
-
-<div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:1587-1597</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1587"><td class="lf-ln lf-ln-single">1587</td><td>    if adaptive is not None and (</td></tr>
-<tr class="lf-code-row" data-line="1588"><td class="lf-ln lf-ln-single">1588</td><td>        opponent_mode != &quot;self&quot;</td></tr>
-<tr class="lf-code-row" data-line="1589"><td class="lf-ln lf-ln-single">1589</td><td>        or learning_seats == &quot;one&quot;</td></tr>
-<tr class="lf-code-row" data-line="1590"><td class="lf-ln lf-ln-single">1590</td><td>        or workers != 1</td></tr>
-<tr class="lf-code-row" data-line="1591"><td class="lf-ln lf-ln-single">1591</td><td>        or root is not None</td></tr>
-<tr class="lf-code-row" data-line="1592"><td class="lf-ln lf-ln-single">1592</td><td>        or matchup_curriculum != &quot;fixed&quot;</td></tr>
-<tr class="lf-code-row" data-line="1593"><td class="lf-ln lf-ln-single">1593</td><td>    ):</td></tr>
-<tr class="lf-code-row" data-line="1594"><td class="lf-ln lf-ln-single">1594</td><td>        raise ValueError(</td></tr>
-<tr class="lf-code-row" data-line="1595"><td class="lf-ln lf-ln-single">1595</td><td>            &quot;adaptive collection requires both-seat current-self, one producer and fixed roots&quot;</td></tr>
-<tr class="lf-code-row" data-line="1596"><td class="lf-ln lf-ln-single">1596</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="1597"><td class="lf-ln lf-ln-single">1597</td><td>    taps = observation_space.config.mana_floats</td></tr>
+<div class="lf-codeblock" data-path="tests/public_api.json"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/public_api.json:828-910</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -828,10 +828,12 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="828" data-line="828"><td class="lf-ln lf-ln-old">828</td><td class="lf-ln lf-ln-new">828</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, offsets, slots, capacity, fields, log_probabilities, native=...)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="829" data-line="829"><td class="lf-ln lf-ln-old">829</td><td class="lf-ln lf-ln-new">829</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="830" data-line="830"><td class="lf-ln lf-ln-old">830</td><td class="lf-ln lf-ln-new">830</td><td class="lf-sign"> </td><td>          &quot;action_columns&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="831"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">831</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="831" data-line="832"><td class="lf-ln lf-ln-old">831</td><td class="lf-ln lf-ln-new">832</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="832" data-line="833"><td class="lf-ln lf-ln-old">832</td><td class="lf-ln lf-ln-new">833</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, positions, columns)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="833" data-line="834"><td class="lf-ln lf-ln-old">833</td><td class="lf-ln lf-ln-new">834</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="834" data-line="835"><td class="lf-ln lf-ln-old">834</td><td class="lf-ln lf-ln-new">835</td><td class="lf-sign"> </td><td>          &quot;behavior&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="836"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">836</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="835" data-line="837"><td class="lf-ln lf-ln-old">835</td><td class="lf-ln lf-ln-new">837</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="836" data-line="838"><td class="lf-ln lf-ln-old">836</td><td class="lf-ln lf-ln-new">838</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, indexes)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="837" data-line="839"><td class="lf-ln lf-ln-old">837</td><td class="lf-ln lf-ln-new">839</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -840,6 +842,7 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="840" data-line="842"><td class="lf-ln lf-ln-old">840</td><td class="lf-ln lf-ln-new">842</td><td class="lf-sign"> </td><td>            &quot;required&quot;: true</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="841" data-line="843"><td class="lf-ln lf-ln-old">841</td><td class="lf-ln lf-ln-new">843</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="842" data-line="844"><td class="lf-ln lf-ln-old">842</td><td class="lf-ln lf-ln-new">844</td><td class="lf-sign"> </td><td>          &quot;check&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="845"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">845</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="843" data-line="846"><td class="lf-ln lf-ln-old">843</td><td class="lf-ln lf-ln-new">846</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="844" data-line="847"><td class="lf-ln lf-ln-old">844</td><td class="lf-ln lf-ln-new">847</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, actions, selected_logs, *, validator)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="845" data-line="848"><td class="lf-ln lf-ln-old">845</td><td class="lf-ln lf-ln-new">848</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -851,11 +854,15 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="851" data-line="854"><td class="lf-ln lf-ln-old">851</td><td class="lf-ln lf-ln-new">854</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;field&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="852" data-line="855"><td class="lf-ln lf-ln-old">852</td><td class="lf-ln lf-ln-new">855</td><td class="lf-sign"> </td><td>            &quot;required&quot;: true</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="853" data-line="856"><td class="lf-ln lf-ln-old">853</td><td class="lf-ln lf-ln-new">856</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-add lf-code-row" data-line="857"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">857</td><td class="lf-sign">+</td><td>          &quot;legal_counts&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="858"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">858</td><td class="lf-sign">+</td><td>            &quot;kind&quot;: &quot;property&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="859"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">859</td><td class="lf-sign">+</td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="854" data-line="860"><td class="lf-ln lf-ln-old">854</td><td class="lf-ln lf-ln-new">860</td><td class="lf-sign"> </td><td>          &quot;log_probabilities&quot;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="855" data-line="861"><td class="lf-ln lf-ln-old">855</td><td class="lf-ln lf-ln-new">861</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;field&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="856" data-line="862"><td class="lf-ln lf-ln-old">856</td><td class="lf-ln lf-ln-new">862</td><td class="lf-sign"> </td><td>            &quot;required&quot;: true</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="857" data-line="863"><td class="lf-ln lf-ln-old">857</td><td class="lf-ln lf-ln-new">863</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="858" data-line="864"><td class="lf-ln lf-ln-old">858</td><td class="lf-ln lf-ln-new">864</td><td class="lf-sign"> </td><td>          &quot;native&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="865"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">865</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="859" data-line="866"><td class="lf-ln lf-ln-old">859</td><td class="lf-ln lf-ln-new">866</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;field&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="860" data-line="867"><td class="lf-ln lf-ln-old">860</td><td class="lf-ln lf-ln-new">867</td><td class="lf-sign"> </td><td>            &quot;required&quot;: false</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="861" data-line="868"><td class="lf-ln lf-ln-old">861</td><td class="lf-ln lf-ln-new">868</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -874,7 +881,12 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="874" data-line="881"><td class="lf-ln lf-ln-old">874</td><td class="lf-ln lf-ln-new">881</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="875" data-line="882"><td class="lf-ln lf-ln-old">875</td><td class="lf-ln lf-ln-new">882</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, index)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="876" data-line="883"><td class="lf-ln lf-ln-old">876</td><td class="lf-ln lf-ln-new">883</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-add lf-code-row" data-line="884"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">884</td><td class="lf-sign">+</td><td>          &quot;select&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="885"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">885</td><td class="lf-sign">+</td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="886"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">886</td><td class="lf-sign">+</td><td>            &quot;signature&quot;: &quot;(self, indexes)&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="887"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">887</td><td class="lf-sign">+</td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="877" data-line="888"><td class="lf-ln lf-ln-old">877</td><td class="lf-ln lf-ln-new">888</td><td class="lf-sign"> </td><td>          &quot;selected_types&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="889"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">889</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="878" data-line="890"><td class="lf-ln lf-ln-old">878</td><td class="lf-ln lf-ln-new">890</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="879" data-line="891"><td class="lf-ln lf-ln-old">879</td><td class="lf-ln lf-ln-new">891</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, actions, type_width)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="880" data-line="892"><td class="lf-ln lf-ln-old">880</td><td class="lf-ln lf-ln-new">892</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -883,6 +895,7 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="883" data-line="895"><td class="lf-ln lf-ln-old">883</td><td class="lf-ln lf-ln-new">895</td><td class="lf-sign"> </td><td>            &quot;required&quot;: true</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="884" data-line="896"><td class="lf-ln lf-ln-old">884</td><td class="lf-ln lf-ln-new">896</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="885" data-line="897"><td class="lf-ln lf-ln-old">885</td><td class="lf-ln lf-ln-new">897</td><td class="lf-sign"> </td><td>          &quot;unpack&quot;: {</td></tr>
+<tr class="lf-add lf-code-row" data-line="898"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">898</td><td class="lf-sign">+</td><td>            &quot;deprecated&quot;: true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="886" data-line="899"><td class="lf-ln lf-ln-old">886</td><td class="lf-ln lf-ln-new">899</td><td class="lf-sign"> </td><td>            &quot;kind&quot;: &quot;method&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="887" data-line="900"><td class="lf-ln lf-ln-old">887</td><td class="lf-ln lf-ln-new">900</td><td class="lf-sign"> </td><td>            &quot;signature&quot;: &quot;(self, indexes)&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="888" data-line="901"><td class="lf-ln lf-ln-old">888</td><td class="lf-ln lf-ln-new">901</td><td class="lf-sign"> </td><td>          },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -898,6 +911,7 @@</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="898" data-line="911"><td class="lf-ln lf-ln-old">898</td><td class="lf-ln lf-ln-new">911</td><td class="lf-sign"> </td><td>        &quot;kind&quot;: &quot;opaque&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="899" data-line="912"><td class="lf-ln lf-ln-old">899</td><td class="lf-ln lf-ln-new">912</td><td class="lf-sign"> </td><td>      },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="900" data-line="913"><td class="lf-ln lf-ln-old">900</td><td class="lf-ln lf-ln-new">913</td><td class="lf-sign"> </td><td>      &quot;RecordedObservations&quot;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="901" data-line="915"><td class="lf-ln lf-ln-old">901</td><td class="lf-ln lf-ln-new">915</td><td class="lf-sign"> </td><td>        &quot;kind&quot;: &quot;class&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="902" data-line="916"><td class="lf-ln lf-ln-old">902</td><td class="lf-ln lf-ln-new">916</td><td class="lf-sign"> </td><td>        &quot;members&quot;: {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="903" data-line="917"><td class="lf-ln lf-ln-old">903</td><td class="lf-ln lf-ln-new">917</td><td class="lf-sign"> </td><td>          &quot;__init__&quot;: {</td></tr>
 </tbody></table></div></div>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Enforce one row coordinate system per RolloutBatch and trim redundant 0.2.7 public API additions</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">Passes 5&amp;ndash;6 findings (F1&amp;ndash;F3, F5) closed; no remaining conceptual mismatch</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope: This Task (irreversible once <code>0.2.7</code> ships).</strong>
-    <code>tests/public_api.json</code> locks every public method and <code>__init__</code> parameter
-    for the <code>0.2.x</code> line. Before cutting <code>0.2.7</code>:
+    <strong>Status: Closed in Pass 7 (<code>949f020df</code>, <code>dabed65a9</code>,
+    <code>317e45d42</code>, <code>3fae69cbf</code>).</strong>
+    Row coordinates, <code>RolloutBatch</code>/<code>PackedActions</code>/<code>RecordedObservations</code>
+    deprecations, <code>tests/public_api.json</code>, native <code>VectorEnv</code> threading
+    surfaces, and the <code>origin/main</code> sync are all aligned.
+  </p>
+  <p>
+    Two non-blocking cleanup notes (do not justify another implementation pass):
   </p>
   <ul>
     <li>
-      Make <code>observation_selection</code> always match the batch&rsquo;s own flat row order
-      (<code>actions.ravel()</code>) &mdash; zero-copy on packed batches, flat-ordered on
-      rectangular batches &mdash; so <code>batch.observation_selection</code> and
-      <code>batch.policy_rows(idx)</code> never disagree.
+      <code>docs/training-loop.md:370</code> still references the now-deprecated
+      <code>batch.trajectory_rows()</code> in the snapshot section (a one-line cleanup during
+      compress if desired).
     </li>
     <li>
-      Make <code>trajectory_spans</code> raise <code>ValueError</code> on rectangular
-      (<code>actions.shape[1] &gt; 1</code>) batches, directing callers to
-      <code>batch.as_trajectories()</code> (and avoid silently misaligned span ranges). Keep
-      <code>as_trajectories()</code> as the single bridge from rectangular or
-      <code>trajectories=None</code> batches to packed explicit spans.
-    </li>
-    <li>
-      Remove leaked <code>_trajectory_seats</code> from <code>RolloutBatch.__init__</code> (make it
-      <code>init=False</code> or populate <code>trajectories</code> / derive in
-      <code>as_trajectories()</code>), and drop the two redundant public methods
-      <code>export_rows</code> (keep <code>observations(indexes)</code>) and
-      <code>select_observations</code> (internal callers use <code>_record.gather</code> or
-      <code>observation_selection.select</code>).
-    </li>
-    <li>
-      Let <code>RolloutBatch.concatenate</code> normalize complete-game
-      (<code>trajectories=None</code>) batches when mixed with <code>as_trajectories()</code>
-      batches instead of raising <code>cannot mix complete-game and explicit trajectories</code>.
+      <code>manabot/backends/mlx/state.py:262</code> and
+      <code>manabot/backends/torch/state.py:174</code> (<code>capture_incident</code>) still read
+      <code>batch.recorded.gather(...)</code> to handle dense imports alongside v11; silent under
+      <code>-W error</code> and removed with the dense path in <code>0.3.0</code>.
     </li>
   </ul>
-  <p>
-    <em>Passed over:</em> Leaving <code>observation_selection</code> and
-    <code>trajectory_spans</code> in trajectory order on rectangular batches &mdash; creates a
-    silent indexing footgun on a single object and locks duplicate public names into
-    <code>0.2.7</code>.
-  </p>
 </div>
-  <div data-choice="f1" data-label="Enforce one row coordinate system per RolloutBatch and trim redundant 0.2.7 public API additions">
+  <div data-choice="f1" data-label="Passes 5&amp;ndash;6 findings (F1&amp;ndash;F3, F5) closed; no remaining conceptual mismatch">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1534,139 +1349,19 @@ RolloutBatch.concatenate([a, b])    # accepts complete-game batches with or with
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Replace __getattribute__ field traps and complete PackedActions.native deprecation across every native-coupled method</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: This Task (irreversible deprecation contract for <code>0.2.7</code> &rarr;
-    <code>0.3.0</code>).</strong>
-  </p>
-  <ul>
-    <li>
-      Remove <code>__getattribute__</code> hooks from <code>RolloutBatch</code>,
-      <code>RecordedObservations</code>, and <code>PackedActions</code> so standard Python
-      <code>repr()</code>, <code>dataclasses.replace()</code>, and <code>==</code> never emit
-      spurious <code>DeprecationWarning</code>s. Emit runtime warnings on deprecated methods and
-      direct external construction of <code>RecordedObservations</code> (bypassed by internal
-      <code>_view</code> via <code>object.__new__</code>), and mark deprecated members with
-      <code>@deprecated</code> so <code>scripts/public_api.py</code> records
-      <code>"deprecated": true</code> accurately.
-    </li>
-    <li>
-      Pass <code>observation_selection</code> (or its <code>action_counts</code>) into
-      <code>RolloutBatch.check_behavior</code> so behavior validation no longer depends on
-      <code>PackedActions._native</code> and <code>_build_batch</code> stops building a second
-      re-permuted <code>ObservationSelection</code> for <code>action_data.native</code>.
-    </li>
-    <li>
-      Mark <code>PackedActions.action_columns</code>, <code>selected_types</code>,
-      <code>unpack</code>, <code>behavior</code>, and <code>check</code> as
-      <code>@deprecated</code> for <code>0.3.0</code> (pointing to the <code>RolloutBatch</code>
-      methods), because all five break on v11 native batches once <code>PackedActions.native</code>
-      is removed.
-    </li>
-  </ul>
-  <p>
-    <em>Passed over:</em> Keeping <code>__getattribute__</code> with custom <code>__repr__</code> /
-    <code>__eq__</code> overrides &mdash; still breaks <code>dataclasses.replace(batch, ...)</code>
-    in every external caller (including <code>jace</code> and tests).
-  </p>
-</div>
-  <div data-choice="f2" data-label="Replace __getattribute__ field traps and complete PackedActions.native deprecation across every native-coupled method">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Finish native VectorEnv threading on every surface: drop stale adaptive guard, skip empty chunks, remove shared outcomes Mutex</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: This Task (finish the rule on every surface it touches).</strong>
-  </p>
-  <ul>
-    <li>
-      Remove the leftover <code>workers != 1</code> rejection for <code>adaptive</code> in
-      <code>open_collector</code> (<code>collection.py:1591</code>): adaptive collection now runs on
-      the single <code>RecordedVectorEnv</code> and already uses
-      <code>load_slots_into_buffers</code>.
-    </li>
-    <li>
-      Filter out ranges with no active slots in <code>VectorEnv::step_slots</code> (and
-      <code>read_observations_for_players</code>), matching <code>prepare_slots</code> in
-      <code>slots.rs</code>, so sparse complete-game tails and sparse reads don&rsquo;t spawn idle
-      threads or skew <code>buffered_call_timings()</code>&rsquo;s division by
-      <code>ranges.len()</code>.
-    </li>
-    <li>
-      In <code>PyVectorEnv::step_observation_batch</code>
-      (<code>vector_env_bindings.rs:398&ndash;408</code>), return each chunk&rsquo;s
-      <code>(reward, done, cut)</code> directly from <code>step_with_writer</code> instead of
-      locking one shared <code>outcomes: Mutex&lt;Vec&lt;...&gt;&gt;</code> on every slot.
-    </li>
-  </ul>
-</div>
-  <div data-choice="f3" data-label="Finish native VectorEnv threading on every surface: drop stale adaptive guard, skip empty chunks, remove shared outcomes Mutex">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Replace per-step std::thread::scope spawns in managym::VectorEnv with a small persistent worker pool</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
   <p>
-    <strong>Scope: Separate Task (or fold into MTG-526).</strong>
-    <code>map_chunks</code> currently creates and joins <code>threads - 1</code> fresh OS threads
-    on every call (<code>step</code>, <code>reset</code>, <code>observations_for_players</code>,
-    <code>snapshot_slots</code>). At 128 streams / 4 threads, Pass 5 measured 27.0k &rarr; 44.3k
-    &rarr; 67.6k steps/s (2.5&times;), so per-call spawn cost (~50&ndash;150 &mu;s) is modest at
-    large stream counts but grows relative to work on smaller vectors (16&ndash;64 slots) and when
-    MTG-526 moves host <code>prepare()</code> into Rust for 2-cohort overlap. A lightweight
-    <code>VectorEnv</code>-owned pool (<code>threads - 1</code> parked threads woken on a condvar,
-    joined in <code>Drop</code>) removes ~550k OS thread spawns per run with zero API change.
-  </p>
-  <p>
-    <em>Passed over:</em> Adding <code>rayon</code> as a workspace dependency &mdash; a global
-    thread pool leaks concurrency across independent <code>VectorEnv</code>s and child workers,
-    whereas an instance-owned pool bounds thread count strictly to each <code>VectorEnv</code>.
+    <strong>Scope: Separate Task (already deferred to MTG-526 in <code>scratch/plan.md</code>).</strong>
+    <code>map_chunks</code> still spawns and joins <code>threads - 1</code> OS threads per active
+    call. Keeping the persistent <code>VectorEnv</code>-owned pool in MTG-526 (parked threads woken
+    on a condvar, joined in <code>Drop</code>; no global <code>rayon</code> pool) keeps this PR
+    focused and preserves the exact public API.
   </p>
 </div>
-  <div data-choice="f4" data-label="Replace per-step std::thread::scope spawns in managym::VectorEnv with a small persistent worker pool">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Sync with origin/main (e10b53d70) before landing PR #651</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p>
-    <strong>Scope: This Task (routine sync).</strong>
-    <code>origin/main</code> moved to <code>e10b53d70</code> (multi-epoch damped-KL in
-    <code>manabot/training/updates/damped_policy.py</code>). Both branches edit
-    <code>damped_policy.py</code>; <code>git merge-tree</code> shows no conflicts and
-    <code>e10b53d70</code> introduced no new <code>RolloutBatch</code> accesses. Sync with
-    <code>lf sync main</code> before publish and re-run <code>public_api.py check</code>.
-  </p>
-</div>
-  <div data-choice="f5" data-label="Sync with origin/main (e10b53d70) before landing PR #651">
+  <div data-choice="f2" data-label="Replace per-step std::thread::scope spawns in managym::VectorEnv with a small persistent worker pool">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1676,32 +1371,18 @@ RolloutBatch.concatenate([a, b])    # accepts complete-game batches with or with
 
 <h2>Questions</h2>
 
-<div data-choice="q1" data-label="1. RolloutBatch row coordinates and trimmed 0.2.7 surface">
-  <p><strong>1.</strong> How should we resolve the split row coordinate systems and new public methods on <code>RolloutBatch</code> before <code>0.2.7</code>?</p>
-  <button data-value="1a">1a. (Recommended) Fix here: observation_selection always matches flat batch row order; trajectory_spans rejects rectangular batches (pointing to as_trajectories()); drop duplicate export_rows &amp; select_observations and keep _trajectory_seats out of __init__; let concatenate mix complete-game batches with or without trajectories.</button>
-  <button data-value="1b">1b. Keep export_rows and select_observations as published names, and only fix the rectangular coordinate mismatch + _trajectory_seats __init__ leak.</button>
-  <button data-value="1c">1c. Ship RolloutBatch as-is in 0.2.7 and accept breaking/removing the new names immediately in 0.3.0.</button>
+<div data-choice="q1" data-label="1. Next step after Pass 7 concept review">
+  <p><strong>1.</strong> No conceptual mismatch remains at <code>70631180f</code>. How should we proceed?</p>
+  <button data-value="1a">1a. (Recommended) Advance without another implementation pass (leave the <code>docs/training-loop.md:370</code> wording nit for compress/cleanup, and keep the persistent Rust thread pool in MTG-526).</button>
+  <button data-value="1b">1b. Update <code>docs/training-loop.md:370</code> now before advancing.</button>
 </div>
 
-<div data-choice="q2" data-label="2. Dataclass-safe deprecations and PackedActions.native">
-  <p><strong>2.</strong> How should <code>0.2.7</code> emit deprecation warnings for <code>RolloutBatch.recorded</code> and <code>PackedActions.native</code>?</p>
-  <button data-value="2a">2a. (Recommended) Fix here: remove __getattribute__ traps (preserving repr/replace/==); warn on deprecated methods &amp; external RecordedObservations construction; decouple RolloutBatch.check_behavior from PackedActions._native and @deprecated the 5 native-coupled PackedActions methods.</button>
-  <button data-value="2b">2b. Keep __getattribute__ warnings on recorded/native (fixing repr/eq only) and accept that dataclasses.replace(batch, ...) emits DeprecationWarning unless callers pass deprecated fields explicitly.</button>
-</div>
-
-<div data-choice="q3" data-label="3. Native VectorEnv threading cleanup and persistent pool">
-  <p><strong>3.</strong> How far should we take the <code>managym::VectorEnv</code> threading refinements in this PR vs. MTG-526?</p>
-  <button data-value="3a">3a. (Recommended) Fix the 3 small surfaces here (drop stale adaptive workers!=1 guard, skip inactive chunks in step_slots/read_observations_for_players, remove shared outcomes Mutex in step_observation_batch) and fold the persistent Rust thread pool into MTG-526.</button>
-  <button data-value="3b">3b. Build the persistent VectorEnv-owned thread pool in this PR as well, alongside the 3 small fixes.</button>
-  <button data-value="3c">3c. Leave VectorEnv as-is for PR #651 and defer even the stale adaptive guard and sparse-chunk skip.</button>
-</div>
-
-<div data-question="q4" data-label="4. Other 0.2.7 / 0.3.0 boundary constraints">
-  <p><strong>4.</strong> Any external <code>jace</code> or <code>0.2.7</code> consumer requirements we should preserve while tightening <code>RolloutBatch</code> and <code>PackedActions</code>?</p>
+<div data-question="q2" data-label="2. Other 0.2.7 / 0.3.0 consumer constraints">
+  <p><strong>2.</strong> Any remaining external <code>jace</code> or <code>0.2.7</code> consumer requirements beyond <code>RolloutBatch.concatenate</code> and <code>ObservationBatch</code> pickling?</p>
   <textarea placeholder="Optional notes..."></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-523"},"directory":"/Users/jack/src/manabot.mtg-523-own-in-process","base":"671ee0fc7c73cc6f388a2e869a9f135192c1b2be","head":"b16298871","path":"scratch/concept-review.html","build_id":"b6e15460aabb3fd8","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-523"},"directory":"/Users/jack/src/manabot.mtg-523-own-in-process","base":"origin/main","head":"70631180f","path":"scratch/concept-review.html","build_id":"aafa3d60bb010b20","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
