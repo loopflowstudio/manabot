@@ -2244,6 +2244,10 @@
             "kind": "method",
             "signature": "(self, viewer)"
           },
+          "hypothesize_decklist": {
+            "kind": "method",
+            "signature": "(self, known, deck, seed)"
+          },
           "info": {
             "kind": "method",
             "signature": "(self)"
@@ -2251,6 +2255,10 @@
           "is_game_over": {
             "kind": "method",
             "signature": "(self)"
+          },
+          "known_decklist": {
+            "kind": "method",
+            "signature": "(self, viewer)"
           },
           "materialize_possible_world": {
             "kind": "method",
@@ -2671,6 +2679,9 @@
           }
         }
       },
+      "InfeasibleHypothesis": {
+        "kind": "class"
+      },
       "Keywords": {
         "kind": "class",
         "members": {
@@ -2718,6 +2729,40 @@
           },
           "vigilance": {
             "kind": "attribute"
+          }
+        }
+      },
+      "KnownDecklist": {
+        "kind": "class",
+        "members": {
+          "complete": {
+            "kind": "property"
+          },
+          "from_dict": {
+            "kind": "staticmethod",
+            "signature": "(value)"
+          },
+          "known_main": {
+            "kind": "property"
+          },
+          "known_sideboard": {
+            "kind": "property"
+          },
+          "main_size": {
+            "kind": "property"
+          },
+          "opponent": {
+            "kind": "property"
+          },
+          "sideboard_size": {
+            "kind": "property"
+          },
+          "to_dict": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "viewer": {
+            "kind": "property"
           }
         }
       },
@@ -3635,6 +3680,9 @@
             "signature": "(self, actions)"
           }
         }
+      },
+      "SamplingExhausted": {
+        "kind": "class"
       },
       "SelectedBranchRuntime": {
         "kind": "class",

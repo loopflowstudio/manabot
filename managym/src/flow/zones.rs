@@ -66,6 +66,10 @@ impl Game {
     /// Retain only independent minima after a hand departure. A definition
     /// is supplied only when the opponent can identify the departing card.
     pub(crate) fn forget_hand_card(&mut self, player: PlayerId, definition: Option<CardDefId>) {
+        if self.state.players[player.0].known_hand.is_empty() {
+            return;
+        }
+        self.remember_decklist(player, &[]);
         let known = self.state.known_hand_mut(player);
         if let Some(definition) = definition {
             if let Some(count) = known.get_mut(&definition) {
@@ -180,8 +184,8 @@ impl Game {
     }
 
     pub(crate) fn shuffle_library(&mut self, player: PlayerId) {
+        self.forget_library_order(player);
         self.state.library_order_pins_mut(player).clear();
-        self.state.known_library_mut(player).forget_order();
         let state = &mut *self.state;
         state
             .zones
@@ -199,6 +203,7 @@ impl Game {
         entry: ZoneEntry,
     ) {
         let definition = self.state.entry_object(object).definition_id;
+        self.remember_decklist(player, &[object]);
         self.emit(GameEvent::CardRevealed {
             owner: player,
             definition,
@@ -245,6 +250,7 @@ impl Game {
         for (definition, count) in counts {
             self.set_known_hand_count(player, definition, count);
         }
+        self.remember_decklist(player, &[]);
     }
 
     /// The permanents `player` controls, in battlefield order.
@@ -878,7 +884,7 @@ impl Game {
         (!face.types.is_instant_or_sorcery()).then_some(face)
     }
 
-    /// Update knowledge while the departing appearance still holds its position.
+    /// Retain decklist evidence and update zone knowledge before the move.
     #[inline]
     pub(super) fn forget_zone_departure(
         &mut self,
@@ -890,6 +896,7 @@ impl Game {
         let owner = self.state.entry_object(prior_object).owner;
         match old_zone {
             Some(ZoneType::Library) => {
+                self.remember_library_decklist(owner);
                 self.state
                     .library_order_pins_mut(owner)
                     .remove(&prior_object);
@@ -913,6 +920,15 @@ impl Game {
                     && !entry.is_face_down())
                 .then(|| self.state.entry_object(prior_object).definition_id);
                 self.forget_hand_card(owner, seen);
+                None
+            }
+            // A visible face-down card can also lose its inspection permission.
+            Some(zone)
+                if zone != ZoneType::Hand
+                    && (matches!(to_zone, ZoneType::Hand | ZoneType::Library)
+                        || entry.is_face_down()) =>
+            {
+                self.remember_decklist(owner, &[]);
                 None
             }
             _ => None,
@@ -1249,6 +1265,9 @@ impl Game {
         }
         let object_id = permanent.object;
         let returned = returned.unwrap_or(controller == permanent.entry_controller());
+        if self.state[object_id].is_face_down() {
+            self.remember_decklist(self.state[object_id].owner, &[]);
+        }
         if let Some(combat) = &mut self.state.combat {
             combat.remove_defender(object_id);
         }

@@ -17,6 +17,11 @@ use crate::{
 };
 
 impl Game {
+    pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
+        self.remember_library_decklist(owner);
+        self.state.known_library_mut(owner).forget_order();
+    }
+
     /// `owner`'s library from the top: position 0 is the next card drawn.
     pub(crate) fn library_from_top(&self, owner: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
@@ -80,6 +85,7 @@ impl Game {
     /// them and need not reveal the order (CR 401.4), so neither position
     /// stays public while the owner remembers both.
     pub(crate) fn arrange_library_objects(&mut self, owner: PlayerId, objects: &[ObjectId]) {
+        self.remember_library_decklist(owner);
         let positions = self.library_positions_of(owner, objects);
         let knowledge = self.state.known_library_mut(owner);
         for (position, _) in positions {
@@ -92,6 +98,7 @@ impl Game {
     pub(crate) fn reveal_library_top(&mut self, owner: PlayerId) -> Option<ObjectId> {
         let object = self.state.zones.top(ZoneType::Library, owner)?;
         let definition = self.state[object].definition_id;
+        self.remember_decklist(owner, &[object]);
         let knowledge = self.state.known_library_mut(owner);
         knowledge.public.insert(0, definition);
         LibraryKnowledge::bound(&mut knowledge.public);
@@ -132,6 +139,40 @@ impl Game {
         pool: &mut Vec<ObjectId>,
         commitments: &HiddenCommitments,
     ) -> Option<Vec<(usize, ObjectId)>> {
+        if self.inspects_zone(viewer, owner, ZoneType::Library) {
+            let reserved: Vec<_> = self.library_from_top(owner).enumerate().collect();
+            pool.retain(|object| !self.state.zones.contains(*object, ZoneType::Library, owner));
+            return Some(reserved);
+        }
+        let mut reserved = Vec::new();
+        for (position, definition) in self.library_deal_facts(owner, viewer) {
+            let original = self.library_from_top(owner).nth(position)?;
+            if commitments.pins(original) {
+                if let Some(index) = pool.iter().position(|object| *object == original) {
+                    pool.remove(index);
+                }
+                reserved.push((position, original));
+                continue;
+            }
+            let index = pool
+                .iter()
+                .enumerate()
+                .filter(|(_, object)| {
+                    self.state[**object].retained_base().0 == definition
+                        && !commitments.pins(**object)
+                })
+                .min_by_key(|(_, object)| object.slot())
+                .map(|(index, _)| index)?;
+            reserved.push((position, pool.remove(index)));
+        }
+        Some(reserved)
+    }
+
+    pub(super) fn library_deal_facts(
+        &self,
+        owner: PlayerId,
+        viewer: PlayerId,
+    ) -> BTreeMap<usize, CardDefId> {
         let mut facts = self.library_facts(owner, viewer);
         if self.shares_information(viewer, owner) {
             if let Some(suspended) = &self.state.suspended_decision {
@@ -158,37 +199,7 @@ impl Game {
                 }
             }
         }
-        if facts.is_empty() {
-            return Some(Vec::new());
-        }
-        let mut reserved = Vec::new();
-        for (position, definition) in facts {
-            let original = self.library_from_top(owner).nth(position)?;
-            // Shared inspections already pin their exact objects through
-            // HiddenCommitments; ordinary facts reserve definition witnesses.
-            if commitments.pins(original)
-                || position == 0
-                    && self.shares_information(viewer, owner)
-                    && self.looks_at_library_top(owner)
-            {
-                if let Some(index) = pool.iter().position(|object| *object == original) {
-                    pool.remove(index);
-                }
-                reserved.push((position, original));
-                continue;
-            }
-            let index = pool
-                .iter()
-                .enumerate()
-                .filter(|(_, object)| {
-                    self.state[**object].retained_base().0 == definition
-                        && !commitments.pins(**object)
-                })
-                .min_by_key(|(_, object)| object.slot())
-                .map(|(index, _)| index)?;
-            reserved.push((position, pool.remove(index)));
-        }
-        Some(reserved)
+        facts
     }
 
     /// Mix held-out library cards back into the random remainder, then place
@@ -232,7 +243,10 @@ impl Game {
             let public = self.state.players[opponent.0].known_library.public.clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.
-            if !self.state.library_order_pins[opponent.0].is_empty() || !public.is_empty() {
+            if self.hypothesized_for.matches(viewer)
+                || !self.state.library_order_pins[opponent.0].is_empty()
+                || !public.is_empty()
+            {
                 let mut pins = self.pinned_objects(viewer);
                 pins.retain(|object| {
                     self.state
@@ -269,23 +283,27 @@ impl Game {
         })
     }
 
+    pub(crate) fn hand_knowledge_holds(&self, owner: PlayerId) -> bool {
+        let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
+        self.state.players[owner.0]
+            .known_hand
+            .iter()
+            .all(|(definition, minimum)| {
+                hand.iter()
+                    .filter(|object| self.state[**object].definition_id == *definition)
+                    .count()
+                    >= *minimum as usize
+            })
+    }
+
     pub(crate) fn assert_library_knowledge(&self) {
         #[cfg(debug_assertions)]
         for owner in [PlayerId(0), PlayerId(1)] {
+            assert!(
+                self.hand_knowledge_holds(owner),
+                "false known hand minimum for {owner:?}"
+            );
             let player = &self.state.players[owner.0];
-            for (definition, minimum) in &player.known_hand {
-                let count = self
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Hand, owner)
-                    .iter()
-                    .filter(|object| self.state[**object].definition_id == *definition)
-                    .count();
-                assert!(
-                    *minimum as usize <= count,
-                    "false known hand minimum for {owner:?}"
-                );
-            }
             let knowledge = &player.known_library;
             for facts in [&knowledge.public, &knowledge.own] {
                 for (position, definition) in facts {

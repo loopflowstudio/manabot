@@ -5,6 +5,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
 #[cfg(feature = "python")]
+pub(crate) use slots::SlotLoadError;
+#[cfg(feature = "python")]
 pub(crate) use slots::SlotReplacement;
 pub use slots::{SlotLoad, SlotLoadResult};
 

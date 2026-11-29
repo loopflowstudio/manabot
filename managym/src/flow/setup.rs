@@ -171,6 +171,8 @@ impl Game {
             decision_memory: Default::default(),
             decision_memory_enabled: false,
             decision_memory_include_own: false,
+            hypothesized_for: Default::default(),
+            seen: None,
             skip_trivial,
             mana_floats: player_configs.mana_floats,
             mana_payment: player_configs.mana_payment,

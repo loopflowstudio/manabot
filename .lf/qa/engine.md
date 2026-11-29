@@ -284,3 +284,21 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   closed decklists against a non-search opponent. Restarting the server and
   reopening `/?game=<id>` or "Review this game" rebuilds the closed game
   from its record.
+- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`).
+  Build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`,
+  extract it to `.runs/qa/site` and run scripts from `/tmp` with that site on
+  `PYTHONPATH`. Play closed `ur-lessons-vs-gw-allies` games with random actions.
+  At every step for both seats, assert that each `known_main[name]` stays at
+  or below the opponent's true `PlayerConfig.deck.main` count and never
+  decreases. `known_sideboard` fills when the UR seat learns (Firebending
+  Lesson, Accumulate Wisdom, It'll Quench Ya!). Every 25 steps branch with the
+  true deck and with "known cards + Island filler". Check the viewer state
+  hash and, when the viewer is choosing, the decision frame. Check that the
+  opponent's hand draws only from the proposal (including sideboard cards
+  brought into the game), then exercise `flat_mc_scores`, `rollout_pool` and
+  `possible_world_space_json` for the seat that supplied the hypothesis.
+  Verify that either seat gets an error when proposing a deck on the branch.
+  Twenty games took about 50 s in debug. About 10% of roots refuse sampling
+  while the opponent is casting or activating. Rust tests in
+  `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
+  and `SamplingExhausted` with foretell and retained selections.

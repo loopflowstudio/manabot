@@ -27,13 +27,16 @@ use crate::{
         player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
         vector_env::{
-            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadResult, SlotReplacement,
-            VectorEnv,
+            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadError, SlotLoadResult,
+            SlotReplacement, VectorEnv,
         },
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_encode_err, PyEnv, PyObservation, PyPlayerConfig},
+        bindings::{
+            map_agent_err, map_determinize_err, map_encode_err, PyEnv, PyObservation,
+            PyPlayerConfig,
+        },
         convert::{info_dict_to_pydict, require_ndarray, require_numpy_array},
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
@@ -1031,7 +1034,10 @@ impl PyVectorEnv {
                     }
                     Ok(())
                 })
-                .map_err(map_write_error)
+                .map_err(|error| match error {
+                    SlotLoadError::Write(error) => map_write_error(error),
+                    SlotLoadError::Restore(error) => map_determinize_err(error),
+                })
         })
     }
 

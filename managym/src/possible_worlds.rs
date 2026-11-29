@@ -22,7 +22,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     agent::action::ActionSpaceKind,
     decision::ObservationIdentity,
-    flow::game::Game,
+    flow::{game::Game, selection_sampling::HiddenCommitments},
     state::{
         game_object::{ObjectId, PlayerId},
         zone::ZoneType,
@@ -57,23 +57,6 @@ impl std::fmt::Display for WorldQueryDigest {
 fn digest_of(value: &impl serde::Serialize) -> WorldQueryDigest {
     let bytes = serde_json::to_vec(value).expect("query serialization is infallible");
     WorldQueryDigest(blake3::hash(&bytes))
-}
-
-/// Ordered fills of the `face_down` non-foretold slots: whatever the hand
-/// and foretold slots take, the same `r - F` unplaced cards remain, so this
-/// factor is common to every world.
-fn face_down_fills(
-    pool: &BTreeMap<String, u32>,
-    hand_size: u32,
-    known_library: &BTreeMap<String, u32>,
-    foretold: u32,
-    face_down: u32,
-) -> u128 {
-    let unplaced = pool
-        .values()
-        .sum::<u32>()
-        .saturating_sub(hand_size + known_library.values().sum::<u32>());
-    falling(unplaced.saturating_sub(foretold), face_down)
 }
 
 /// Ordered ways to fill `k` distinguishable slots from `n` cards.
@@ -216,7 +199,7 @@ impl WorldQuery {
 
     /// Fold tautologies and impossibilities against `space`'s pool.
     pub fn canonicalize(&self, space: &PossibleWorldSpace) -> CanonicalWorldQuery {
-        let minimum = |name: &str| space.known_hand.get(name).copied().unwrap_or(0);
+        let minimum = |name: &str| space.constraints.known_hand.get(name).copied().unwrap_or(0);
         // Foretold slots can make a pool copy unreachable, so the bound comes
         // from the enumerated support rather than the pool alone.
         let maximum = |name: &str| {
@@ -422,15 +405,40 @@ fn name_counts(game: &Game, objects: impl IntoIterator<Item = ObjectId>) -> BTre
 }
 
 impl HiddenHandConstraints {
+    /// After the hand and foretold slots are filled, every remaining card
+    /// can fill an unrestricted face-down slot.
+    fn face_down_fills(&self) -> u128 {
+        let reserved = self.hand_size + self.known_library.values().sum::<u32>();
+        let unplaced = self.pool.values().sum::<u32>().saturating_sub(reserved);
+        falling(unplaced.saturating_sub(self.foretold), self.face_down_exile)
+    }
+
+    fn foretold_fills(&self, hand: &BTreeMap<String, u32>) -> u128 {
+        let bearers = self
+            .foretell
+            .iter()
+            .map(|name| {
+                self.pool[name]
+                    - hand.get(name).copied().unwrap_or(0)
+                    - self.known_library.get(name).copied().unwrap_or(0)
+            })
+            .sum();
+        falling(bearers, self.foretold)
+    }
+
     pub fn for_viewer(game: &Game, viewer: PlayerId) -> Self {
+        Self::read(game, viewer).0
+    }
+
+    fn read(game: &Game, viewer: PlayerId) -> (Self, HiddenCommitments) {
         assert!(
             viewer.0 < game.state.players.len(),
             "viewer must name a player"
         );
         let opponent = PlayerId((viewer.0 + 1) % 2);
         assert!(
-            game.decklist_known(opponent, viewer),
-            "possible worlds require the opponent's open decklist"
+            game.may_sample(viewer),
+            "possible worlds require sampling authority"
         );
         let commitments = game.hidden_commitments(viewer);
         let mut unseen = commitments.unseen_objects(game, opponent);
@@ -440,15 +448,13 @@ impl HiddenHandConstraints {
             .map(|object| game.state[*object].retained_base().1.name.clone())
             .collect();
         let pool = name_counts(game, unseen.iter().copied());
-        let (foretold, face_down_exile) = game.hidden_face_down_counts(opponent, viewer);
+        let (foretold, face_down_exile) = commitments.hidden_slots(game, opponent).exile_counts();
         let hand_size = game.state.zones.size(ZoneType::Hand, opponent) as u32;
         let source_observation = game
             .semantic_observation(viewer)
             .expect("valid viewer has a semantic observation")
             .identity;
-        let known_hand = if game.shares_information(viewer, opponent)
-            || game.inspects_library(viewer, opponent)
-        {
+        let known_hand = if game.shares_information(viewer, opponent) {
             name_counts(
                 game,
                 game.state
@@ -478,7 +484,7 @@ impl HiddenHandConstraints {
                 .name;
             *known_library.entry(name.clone()).or_insert(0) += 1;
         }
-        Self {
+        let constraints = Self {
             viewer,
             opponent,
             source_observation,
@@ -489,8 +495,9 @@ impl HiddenHandConstraints {
             foretold,
             face_down_exile,
             foretell,
-            retained_selection: commitments.constrains(),
-        }
+            retained_selection: commitments.constrains_opponent(),
+        };
+        (constraints, commitments)
     }
 }
 
@@ -505,20 +512,30 @@ impl HiddenHandConstraints {
         hand: &BTreeMap<String, u32>,
         seed: u64,
     ) -> Result<Game, MaterializeError> {
-        if self.viewer.0 >= source.state.players.len()
-            || *self != Self::for_viewer(source, self.viewer)
-        {
+        if self.viewer.0 >= source.state.players.len() {
+            return Err(MaterializeError::StaleSource);
+        }
+        let (current, commitments) = Self::read(source, self.viewer);
+        if *self != current {
             return Err(MaterializeError::StaleSource);
         }
         if source.action_space().and_then(|space| space.player) != Some(self.viewer) {
             return Err(MaterializeError::UnsupportedActingPrompt);
         }
+        source
+            .require_sampleable_prompt(self.viewer)
+            .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
         let world = PossibleWorld {
             hand: hand.clone(),
             weight: 1,
         };
-        let branch =
-            self.materialize_validated(source, &world, seed, MaterializeMode::PreserveViewerRoot)?;
+        let branch = self.materialize_validated(
+            source,
+            &commitments,
+            &world,
+            seed,
+            MaterializeMode::PreserveViewerRoot,
+        )?;
         let observation = branch
             .semantic_observation(self.viewer)
             .map_err(|_| MaterializeError::StaleSource)?;
@@ -537,9 +554,36 @@ impl HiddenHandConstraints {
         Ok(branch)
     }
 
+    fn validate_source(&self, source: &Game) -> Result<HiddenCommitments, MaterializeError> {
+        if self.source_observation.schema_version != 0 {
+            let current = source
+                .semantic_observation(self.viewer)
+                .map_err(|_| MaterializeError::StaleSource)?;
+            if current.identity != self.source_observation {
+                return Err(MaterializeError::StaleSource);
+            }
+        }
+        let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
+        let commitments = source.hidden_commitments(self.viewer);
+        if name_counts(source, commitments.unseen_objects(source, self.opponent)) != self.pool
+            || current_hand_size != self.hand_size
+            || commitments
+                .hidden_slots(source, self.opponent)
+                .exile_counts()
+                != (self.foretold, self.face_down_exile)
+        {
+            return Err(MaterializeError::StaleSource);
+        }
+        source
+            .require_sampleable_prompt(self.viewer)
+            .map_err(|_| MaterializeError::UnsupportedActingPrompt)?;
+        Ok(commitments)
+    }
+
     fn materialize_validated(
         &self,
         source: &Game,
+        commitments: &HiddenCommitments,
         world: &PossibleWorld,
         seed: u64,
         mode: MaterializeMode,
@@ -565,19 +609,14 @@ impl HiddenHandConstraints {
 
         let mut branch = source.clone();
         let opponent = self.opponent;
-        let commitments = source.hidden_commitments(self.viewer);
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
-        // An active search exposes exact cards and their zones. Preserve
-        // those physical witnesses, not merely the hand's name multiset.
-        if !source.inspects_library(self.viewer, opponent)
-            && !source.shares_information(self.viewer, opponent)
-        {
+        if !source.shares_information(self.viewer, opponent) {
             // Group the opponent's unseen ObjectIds by name, sorted ascending so
             // the lowest ObjectIds of each name go to the hand deterministically.
             let mut pool = commitments.unseen_objects(&branch, opponent);
             let mut reserved = branch
-                .reserve_library_facts(opponent, self.viewer, &mut pool, &commitments)
+                .reserve_library_facts(opponent, self.viewer, &mut pool, commitments)
                 .ok_or(MaterializeError::InconsistentWorld)?;
             let mut by_name: BTreeMap<String, Vec<ObjectId>> = BTreeMap::new();
             for object in pool {
@@ -604,14 +643,22 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            new_hand.sort_unstable_by_key(|c| c.slot());
+            if source.inspects_zone(self.viewer, opponent, ZoneType::Hand) {
+                new_hand = source
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, opponent)
+                    .to_vec();
+            } else {
+                new_hand.sort_unstable_by_key(|c| c.slot());
+            }
             new_library.shuffle(&mut rng);
 
-            let slots = source.hidden_slots(opponent, self.viewer);
-            let deal = if commitments.constrains() {
+            let slots = commitments.hidden_slots(source, opponent);
+            let deal = if commitments.constrains_opponent() {
                 source.draw_constrained_hidden_slots(
                     &slots,
-                    &commitments,
+                    commitments,
                     &world.hand,
                     &mut new_library,
                     &mut rng,
@@ -634,14 +681,11 @@ impl HiddenHandConstraints {
             branch
                 .state
                 .reassign_hidden(opponent, new_hand, new_library);
+        } else {
+            branch.sample_hidden_zones(opponent, commitments, &mut rng);
         }
-        if source.shares_information(self.viewer, opponent)
-            && !source.inspects_library(self.viewer, opponent)
-        {
-            branch.sample_hidden_zones(opponent, &commitments, &mut rng);
-        }
-        branch.sample_hidden_zones(self.viewer, &commitments, &mut rng);
-        if !branch.rebind_commitments(&commitments, &mut rng) {
+        branch.sample_hidden_zones(self.viewer, commitments, &mut rng);
+        if !branch.rebind_commitments(commitments, &mut rng) {
             return Err(MaterializeError::InconsistentWorld);
         }
 
@@ -690,9 +734,7 @@ impl HiddenHandConstraints {
                             )
                         }) =>
                 {
-                    // The sampled discard satisfies the retained replacement
-                    // predicates. Its ordering choices keep their sources and
-                    // modes, as do choices over public battlefield objects.
+                    // These choices keep their public sources and modes.
                 }
                 ActionSpaceKind::Learn
                 | ActionSpaceKind::Scry
@@ -780,16 +822,7 @@ struct PossibleWorldSpaceIdentity<'a> {
 /// foretold exile, so public cards are excluded by construction).
 #[derive(Clone, Debug)]
 pub struct PossibleWorldSpace {
-    viewer: PlayerId,
-    opponent: PlayerId,
-    source_observation: ObservationIdentity,
-    hand_size: u32,
-    pool: BTreeMap<String, u32>,
-    known_hand: BTreeMap<String, u32>,
-    known_library: BTreeMap<String, u32>,
-    foretold: u32,
-    face_down_exile: u32,
-    foretell: BTreeSet<String>,
+    constraints: HiddenHandConstraints,
     worlds: Vec<PossibleWorld>,
     total_weight: u128,
 }
@@ -797,32 +830,22 @@ pub struct PossibleWorldSpace {
 impl PossibleWorldSpace {
     /// Viewer whose information boundary defines this space.
     pub fn viewer(&self) -> PlayerId {
-        self.viewer
+        self.constraints.viewer
     }
 
     /// The opponent whose hidden hand this space hypothesizes about.
     pub fn opponent(&self) -> PlayerId {
-        self.opponent
+        self.constraints.opponent
     }
 
     /// The public hand size `H` every world must sum to.
     pub fn hand_size(&self) -> u32 {
-        self.hand_size
+        self.constraints.hand_size
     }
 
     /// The opponent unseen pool as a name multiset (`{name -> n_i}`).
     pub fn pool(&self) -> &BTreeMap<String, u32> {
-        &self.pool
-    }
-
-    fn face_down_fills(&self) -> u128 {
-        face_down_fills(
-            &self.pool,
-            self.hand_size,
-            &self.known_library,
-            self.foretold,
-            self.face_down_exile,
-        )
+        &self.constraints.pool
     }
 
     /// Sum of world weights. Without foretold cards this is
@@ -842,15 +865,15 @@ impl PossibleWorldSpace {
     pub fn identity(&self) -> String {
         let payload = PossibleWorldSpaceIdentity {
             schema_version: POSSIBLE_WORLD_SPACE_VERSION,
-            viewer: self.viewer.0 as u8,
-            opponent: self.opponent.0 as u8,
-            source_observation: &self.source_observation,
-            hand_size: self.hand_size,
-            pool: &self.pool,
-            known_hand: &self.known_hand,
-            known_library: &self.known_library,
-            foretold: self.foretold,
-            face_down_exile: self.face_down_exile,
+            viewer: self.constraints.viewer.0 as u8,
+            opponent: self.constraints.opponent.0 as u8,
+            source_observation: &self.constraints.source_observation,
+            hand_size: self.constraints.hand_size,
+            pool: &self.constraints.pool,
+            known_hand: &self.constraints.known_hand,
+            known_library: &self.constraints.known_library,
+            foretold: self.constraints.foretold,
+            face_down_exile: self.constraints.face_down_exile,
             worlds: &self.worlds,
             total_weight: self.total_weight.to_string(),
         };
@@ -864,15 +887,15 @@ impl PossibleWorldSpace {
         PossibleWorldSpaceProjection {
             schema_version: POSSIBLE_WORLD_SPACE_VERSION,
             identity: self.identity(),
-            viewer: self.viewer.0 as u8,
-            opponent: self.opponent.0 as u8,
-            source_observation: self.source_observation.clone(),
-            hand_size: self.hand_size,
-            pool: self.pool.clone(),
-            known_hand: self.known_hand.clone(),
-            known_library: self.known_library.clone(),
-            foretold: self.foretold,
-            face_down_exile: self.face_down_exile,
+            viewer: self.constraints.viewer.0 as u8,
+            opponent: self.constraints.opponent.0 as u8,
+            source_observation: self.constraints.source_observation.clone(),
+            hand_size: self.constraints.hand_size,
+            pool: self.constraints.pool.clone(),
+            known_hand: self.constraints.known_hand.clone(),
+            known_library: self.constraints.known_library.clone(),
+            foretold: self.constraints.foretold,
+            face_down_exile: self.constraints.face_down_exile,
             total_weight: self.total_weight.to_string(),
             worlds: self
                 .worlds
@@ -935,25 +958,17 @@ impl PossibleWorldSpace {
     /// other player; the unseen pool is the opponent's Hand ∪ Library ∪
     /// foretold name multiset; `H` is the opponent's current hand size.
     pub fn for_viewer(game: &Game, viewer: PlayerId) -> Self {
-        let mut space = Self::from_constraints(HiddenHandConstraints::for_viewer(game, viewer));
-        let commitments = game.hidden_commitments(viewer);
-        if commitments.constrains() {
-            let slots = game.hidden_slots(space.opponent, viewer);
-            let face_down_fills = space.face_down_fills();
+        let (constraints, commitments) = HiddenHandConstraints::read(game, viewer);
+        let mut space = Self::from_constraints(constraints);
+        if space.constraints.retained_selection {
+            let slots = commitments.hidden_slots(game, space.constraints.opponent);
+            let face_down_fills = space.constraints.face_down_fills();
             for world in &mut space.worlds {
-                let bearers = space
-                    .foretell
-                    .iter()
-                    .map(|name| {
-                        space.pool[name]
-                            - world.hand.get(name).copied().unwrap_or(0)
-                            - space.known_library.get(name).copied().unwrap_or(0)
-                    })
-                    .sum();
                 // The prior measure includes every face-down fill; replace
                 // only that factor, preserving the exact hand-subset multiplicity.
-                world.weight = world.weight / falling(bearers, space.foretold) / face_down_fills
-                    * game.selection_hidden_weight(&slots, &commitments, &world.hand);
+                world.weight =
+                    world.weight / space.constraints.foretold_fills(&world.hand) / face_down_fills
+                        * game.selection_hidden_weight(&slots, &commitments, &world.hand);
             }
             space.worlds.retain(|world| world.weight > 0);
             space.total_weight = space.worlds.iter().map(|world| world.weight).sum();
@@ -993,67 +1008,33 @@ impl PossibleWorldSpace {
     }
 
     fn from_constraints(constraints: HiddenHandConstraints) -> Self {
-        let HiddenHandConstraints {
-            viewer,
-            opponent,
-            source_observation,
-            hand_size,
-            pool,
-            known_hand,
-            known_library,
-            foretold,
-            face_down_exile,
-            foretell,
-            retained_selection: _,
-        } = constraints;
-        let mut residual = pool.clone();
-        for (name, count) in &known_hand {
+        let mut residual = constraints.pool.clone();
+        for (name, count) in constraints
+            .known_hand
+            .iter()
+            .chain(&constraints.known_library)
+        {
             *residual
                 .get_mut(name)
                 .expect("known definition belongs to pool") -= count;
         }
-        for (name, count) in &known_library {
-            *residual
-                .get_mut(name)
-                .expect("known library belongs to pool") -= count;
-        }
-        let unknown_slots = hand_size - known_hand.values().sum::<u32>();
+        let unknown_slots = constraints.hand_size - constraints.known_hand.values().sum::<u32>();
         let names: Vec<_> = residual.into_iter().collect();
         let mut worlds = Vec::new();
         let mut current: BTreeMap<String, u32> = BTreeMap::new();
         enumerate(&names, unknown_slots, 1, &mut current, &mut worlds);
+        let face_down_fills = constraints.face_down_fills();
         for world in &mut worlds {
-            for (name, count) in &known_hand {
+            for (name, count) in &constraints.known_hand {
                 *world.hand.entry(name.clone()).or_insert(0) += count;
             }
-            let bearers = foretell
-                .iter()
-                .map(|name| {
-                    pool[name]
-                        - world.hand.get(name).copied().unwrap_or(0)
-                        - known_library.get(name).copied().unwrap_or(0)
-                })
-                .sum();
-            world.weight *= falling(bearers, foretold);
-        }
-        let face_down_fills =
-            face_down_fills(&pool, hand_size, &known_library, foretold, face_down_exile);
-        for world in &mut worlds {
+            world.weight *= constraints.foretold_fills(&world.hand);
             world.weight *= face_down_fills;
         }
         worlds.retain(|world| world.weight > 0);
         let total_weight = worlds.iter().map(|world| world.weight).sum();
         Self {
-            viewer,
-            opponent,
-            source_observation,
-            hand_size,
-            pool,
-            known_hand,
-            known_library,
-            foretold,
-            face_down_exile,
-            foretell,
+            constraints,
             worlds,
             total_weight,
         }
@@ -1158,7 +1139,7 @@ impl PossibleWorldSpace {
         mode: MaterializeMode,
         max_batch_size: usize,
     ) -> Result<Vec<Game>, MaterializeError> {
-        self.validate_source(source)?;
+        let commitments = self.constraints.validate_source(source)?;
         if world_indexes.is_empty() {
             return Err(MaterializeError::EmptyBatch);
         }
@@ -1184,7 +1165,13 @@ impl PossibleWorldSpace {
             .iter()
             .zip(seeds)
             .map(|(&index, &seed)| {
-                self.materialize_with_mode_validated(source, &self.worlds[index], seed, mode)
+                self.constraints.materialize_validated(
+                    source,
+                    &commitments,
+                    &self.worlds[index],
+                    seed,
+                    mode,
+                )
             })
             .collect()
     }
@@ -1196,55 +1183,9 @@ impl PossibleWorldSpace {
         seed: u64,
         mode: MaterializeMode,
     ) -> Result<Game, MaterializeError> {
-        self.validate_source(source)?;
-        self.materialize_with_mode_validated(source, world, seed, mode)
-    }
-
-    fn materialize_with_mode_validated(
-        &self,
-        source: &Game,
-        world: &PossibleWorld,
-        seed: u64,
-        mode: MaterializeMode,
-    ) -> Result<Game, MaterializeError> {
-        HiddenHandConstraints {
-            viewer: self.viewer,
-            opponent: self.opponent,
-            source_observation: self.source_observation.clone(),
-            hand_size: self.hand_size,
-            pool: self.pool.clone(),
-            known_hand: self.known_hand.clone(),
-            known_library: self.known_library.clone(),
-            foretold: self.foretold,
-            face_down_exile: self.face_down_exile,
-            foretell: self.foretell.clone(),
-            retained_selection: source.hidden_commitments(self.viewer).constrains(),
-        }
-        .materialize_validated(source, world, seed, mode)
-    }
-
-    fn validate_source(&self, source: &Game) -> Result<(), MaterializeError> {
-        if self.source_observation.schema_version != 0 {
-            let current = source
-                .semantic_observation(self.viewer)
-                .map_err(|_| MaterializeError::StaleSource)?;
-            if current.identity.schema_version != self.source_observation.schema_version
-                || current.identity.revision != self.source_observation.revision
-                || current.identity.viewer != self.source_observation.viewer
-                || current.identity.viewer_state_hash != self.source_observation.viewer_state_hash
-            {
-                return Err(MaterializeError::StaleSource);
-            }
-        }
-        let current_hand_size = source.state.zones.size(ZoneType::Hand, self.opponent) as u32;
-        if name_counts(source, source.unseen_objects(self.opponent, self.viewer)) != self.pool
-            || current_hand_size != self.hand_size
-            || source.hidden_face_down_counts(self.opponent, self.viewer)
-                != (self.foretold, self.face_down_exile)
-        {
-            return Err(MaterializeError::StaleSource);
-        }
-        Ok(())
+        let commitments = self.constraints.validate_source(source)?;
+        self.constraints
+            .materialize_validated(source, &commitments, world, seed, mode)
     }
 }
 
