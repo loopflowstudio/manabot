@@ -36,3 +36,7 @@ Choices made with nobody present; each is reversible unless marked.
 - The Foretell comparison uses sampling seed 2. With the new evidence digest,
   this seed gives four proposals per belief that miss Comet when the sighting
   is removed.
+- Third concept review options taken: shared `residual_counts` and the
+  exact `log P - log(R!/∏ r_c!)` contract (1a), symmetric public main-size
+  excuse plus `ClassSighting` validation with sorted bearer names (2a).
+  Sorted names fix the sighting digest form before Slice 3 freezes receipts.
