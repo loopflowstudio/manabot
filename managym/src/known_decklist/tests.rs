@@ -609,6 +609,57 @@ fn known_decklist_separates_learned_copies_from_the_same_name_in_main() {
 }
 
 #[test]
+fn known_decklist_preserves_rosters_when_manifest_backings_cross_them() {
+    const LESSON: &str = "Firebending Lesson";
+    let mut source = game(&[("Island", 15)], &[(LESSON, 1)]);
+    source.state.disclosure = DecklistDisclosure::Open;
+    source.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    source.tick().unwrap();
+    choose(&mut source, |act| {
+        matches!(act, Action::LearnTakeLesson { .. })
+    });
+
+    let player = &source.state.players[OWNER.0];
+    let lesson = source.state.object_of(player.sideboard[0]);
+    let cards: BTreeSet<_> = player
+        .deck
+        .iter()
+        .chain(&player.sideboard)
+        .copied()
+        .collect();
+    source.manifest(lesson, OWNER);
+    for _ in 0..3 {
+        let top = source.library_from_top(OWNER).next().unwrap();
+        source.manifest(top, OWNER);
+    }
+    let mut changed = false;
+    for seed in 0..16 {
+        let mut branch = source.clone();
+        branch.determinize(VIEWER, seed).unwrap();
+        let player = &branch.state.players[OWNER.0];
+        let side = player.sideboard[0];
+        changed |= branch.state.object_of(side) != lesson;
+        assert_eq!(
+            branch.state[branch.state.object_of(side)]
+                .retained_base()
+                .1
+                .name,
+            LESSON
+        );
+        assert_eq!(
+            player
+                .deck
+                .iter()
+                .chain(&player.sideboard)
+                .copied()
+                .collect::<BTreeSet<_>>(),
+            cards
+        );
+    }
+    assert!(changed, "the redraw exercised a cross-roster exchange");
+}
+
+#[test]
 fn known_decklist_skips_tokens_spell_copies_and_hidden_cards() {
     let mut game = game(&[("Sozin's Comet", 30)], &[]);
     let hand = game.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];

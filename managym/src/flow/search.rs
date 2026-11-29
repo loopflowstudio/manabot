@@ -549,9 +549,8 @@ impl Game {
 
 impl GameState {
     fn may_sample(&self, viewer: PlayerId) -> bool {
-        self.hypothesized_for
-            .get(viewer.0)
-            .is_some_and(|hypothesized| *hypothesized || self.disclosure.is_open())
+        viewer.0 < self.players.len()
+            && (self.disclosure.is_open() || self.hypothesized_for == Some(viewer))
     }
 
     pub(crate) fn sampling_viewer(&self, viewer: usize) -> Result<PlayerId, AgentError> {

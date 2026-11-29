@@ -421,7 +421,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         source.hypothesize_decklist(&known, &deck, 5),
         Err(HypothesisError::SamplingExhausted)
     ));
-    source.state.hypothesized_for[viewer.0] = true;
+    source.state.hypothesized_for = Some(viewer);
     let before = source.state.deterministic_hash();
     assert!(matches!(
         source.determinize_checked(viewer, 5),

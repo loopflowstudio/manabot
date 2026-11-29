@@ -72,3 +72,5 @@ Made without anyone to ask; each is reversible.
   A face-down permanent's public alias survives a backing redraw. A second
   serialized bit for public identity would duplicate what the alias already
   supplies.
+- Cross-roster manifest cycles exchange the physical cards whose new printings
+  belong to the other roster. Other cards keep their roster positions.

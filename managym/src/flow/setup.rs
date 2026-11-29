@@ -158,7 +158,7 @@ impl Game {
                 players,
                 disclosure,
                 zones,
-                hypothesized_for: [false; 2],
+                hypothesized_for: None,
                 seen: None,
                 library_order_pins: Default::default(),
                 turn: TurnState::new(PlayerId(0)),

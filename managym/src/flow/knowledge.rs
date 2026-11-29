@@ -243,7 +243,7 @@ impl Game {
             let public = self.state.players[opponent.0].known_library.public.clone();
             // Rebind surviving facts to the sampled physical witnesses. The
             // displaced opponent's private placements belong to the old deal.
-            if self.state.hypothesized_for[viewer.0]
+            if self.state.hypothesized_for == Some(viewer)
                 || !self.state.library_order_pins[opponent.0].is_empty()
                 || !public.is_empty()
             {

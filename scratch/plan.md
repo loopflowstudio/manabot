@@ -159,11 +159,11 @@ authoritative.
 
 ### 2. Sampling authority is not disclosure
 
-`GameState.hypothesized_for: [bool; 2]`: this branch's opponent cards were
-dealt from the viewer's own hypothesis. Skipped by the digest, viewer hash and
+`GameState.hypothesized_for: Option<PlayerId>` records the seat that supplied
+the branch's opponent deck. Skipped by the digest, viewer hash and
 serialized snapshots; kept by clones and in-memory snapshots.
 
-- `sampling_viewer(v)` admits when `disclosure.is_open() || hypothesized_for[v]`.
+- `sampling_viewer(v)` admits when `disclosure.is_open() || hypothesized_for == Some(v)`.
 - `Game::may_sample(viewer) -> bool` replaces the two `decklist_known` sampler
   asserts; `Game::require_open_decklist` is renamed
   `Game::require_sampling_authority` at its 7 sites (it would lie on a
@@ -248,7 +248,7 @@ Closed game, on a clone, in this order:
    `semantic_object_candidates` cleared except current-epoch viewer entries
    when the viewer acts; rules rng reseeded; opponent library knowledge
    rebuilt by `refresh_sampled_library_knowledge`.
-5. **Deal.** Set `hypothesized_for[viewer]`, run `determinize(viewer, mix(seed))`
+5. **Deal.** Set `hypothesized_for = Some(viewer)`, run `determinize(viewer, mix(seed))`
    with the step-1 commitments.
 6. **Postconditions, release builds** (`assert!`/typed error): viewer
    `semantic_observation` identity equals source, `library_knowledge_holds`,
@@ -358,6 +358,11 @@ Engine Budget timing, full debug suite).
 
 ## Verification so far
 
+- Compress: the Learn/manifest redraw regression reproduced a 15-card union of
+  two rosters containing 16 physical cards. After the repair all 66 focused
+  Rust cases passed. The 37 decklist cases passed again after consolidating
+  per-printing evidence. The engine guide's opening-decision example returned
+  two scores from 64 simulations with the existing Python extension.
 - Pass 8: all 36 debug acceptance cases passed across the first run and
   focused reruns. The 15 retained-selection and known-library sampler tests
   passed. Both Python acceptance files passed against the rebuilt CPython

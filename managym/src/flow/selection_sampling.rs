@@ -253,12 +253,19 @@ impl HiddenCommitments {
 
     pub(crate) fn constrains_opponent(&self) -> bool {
         let opponent = PlayerId(1 - self.viewer.0);
+        self.slots_for(opponent).next().is_some() || self.hidden_minimums(opponent).next().is_some()
+    }
+
+    fn slots_for(&self, owner: PlayerId) -> impl Iterator<Item = (&ObjectId, &RetainedSlot)> {
         self.slots
-            .values()
-            .any(|slot| slot.selections[0].owner == opponent)
-            || self.minimums.iter().any(|minimum| {
-                minimum.hidden && minimum.min > 0 && minimum.source.owner == opponent
-            })
+            .iter()
+            .filter(move |(_, slot)| slot.selections[0].owner == owner)
+    }
+
+    fn hidden_minimums(&self, owner: PlayerId) -> impl Iterator<Item = &SelectionMinimum> {
+        self.minimums.iter().filter(move |minimum| {
+            minimum.source.owner == owner && minimum.hidden && minimum.min > 0
+        })
     }
 
     pub(crate) fn pins(&self, object: ObjectId) -> bool {
@@ -518,30 +525,31 @@ impl Game {
                 (*from, *to, id, row.clone())
             })
             .collect();
-        let player = &self.state.players[owner.0];
-        let mut roster_moves = Vec::new();
+        // The permutation can cycle through several manifests. Swap the
+        // destinations whose incoming printings belong to the other roster.
+        let sideboard = &self.state.players[owner.0].sideboard;
+        let mut into_main = Vec::new();
+        let mut into_sideboard = Vec::new();
         for &(from, to, ..) in &assignments {
             let source = self.state.card_of(from).expect("sampled physical card");
             let target = self.state.card_of(to).expect("sampled physical card");
-            if player.sideboard.contains(&source) != player.sideboard.contains(&target) {
-                roster_moves.push((source, target));
+            match (
+                sideboard.contains(&source),
+                sideboard.iter().position(|&id| id == target),
+            ) {
+                (false, Some(index)) => into_main.push(index),
+                (true, None) => into_sideboard.push(target),
+                _ => {}
             }
         }
-        if !roster_moves.is_empty() {
+        for (index, card) in into_main.into_iter().zip(into_sideboard) {
             let player = &mut self.state.players[owner.0];
-            for (card, target) in player
+            let main = player
                 .deck
                 .iter_mut()
-                .chain(&mut player.sideboard)
-                .filter_map(|card| {
-                    roster_moves
-                        .iter()
-                        .find(|(from, _)| from == card)
-                        .map(|(_, to)| (card, *to))
-                })
-            {
-                *card = target;
-            }
+                .find(|id| **id == card)
+                .expect("main-deck card");
+            std::mem::swap(main, &mut player.sideboard[index]);
         }
         for (_, to, id, row) in assignments {
             self.assign_sampled_printing(to, id, row);
@@ -1091,9 +1099,7 @@ impl Game {
                     .map(|(position, object)| (ZoneType::Library, *object, Some(*position))),
             );
             let candidates: Vec<Vec<usize>> = commitments
-                .slots
-                .iter()
-                .filter(|(_, requirement)| requirement.selections[0].owner == owner)
+                .slots_for(owner)
                 .map(|(old, requirement)| {
                     slots
                         .iter()
@@ -1111,14 +1117,8 @@ impl Game {
                         .collect()
                 })
                 .collect();
-            for minimum in &commitments.minimums {
+            for minimum in commitments.hidden_minimums(owner) {
                 let source = &minimum.source;
-                if !minimum.hidden
-                    || source.owner != owner
-                    || !matches!(source.zone, ZoneType::Hand | ZoneType::Library)
-                {
-                    continue;
-                }
                 let matching = slots
                     .iter()
                     .filter(|(zone, object, _)| {
@@ -1262,9 +1262,7 @@ impl Game {
 
         let inspections = self.inspection_slots(viewer);
         let mut requirements: Vec<_> = commitments
-            .slots
-            .iter()
-            .filter(|(_, requirement)| requirement.selections[0].owner == owner)
+            .slots_for(owner)
             .map(|(old, requirement)| {
                 let zone = requirement.selections[0].zone;
                 let conditions = inspections.get(old).map_or(&[][..], Vec::as_slice);
@@ -1296,11 +1294,7 @@ impl Game {
             })
             .collect();
         requirements.sort_by_key(|requirement| requirement.witnesses.len());
-        let minimums: Vec<_> = commitments
-            .minimums
-            .iter()
-            .filter(|minimum| minimum.hidden && minimum.min > 0 && minimum.source.owner == owner)
-            .collect();
+        let minimums: Vec<_> = commitments.hidden_minimums(owner).collect();
         let zones: Vec<_> = slots.iter().map(|slot| slot.zone).collect();
         let mut choices: Vec<_> = slots.into_iter().map(|slot| slot.eligible).collect();
         match_retained_deal(
