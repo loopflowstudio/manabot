@@ -352,10 +352,20 @@ On the L4 host, run the scalar CPU baseline and both CUDA precision arms with
 each checkpoint, keeping the same checkpoint file and 32 deals. Use
 `--precision float32` and a fresh output directory for the other CUDA arm.
 
+For a managed L4 reference using the seeded `w384l8` checkpoint, run:
+
+```bash
+uv run --no-sync python -m experiments.eval_throughput \
+  --output-dir .runs/eval-throughput/managed-l4-reference --device cuda \
+  --runner managed --deals 128 --precision bf16 --slots 64 --max-batch 32
+```
+
 The CLI writes `summary.json` alongside the per-deal diagnostics in `arena/`.
-For the managed comparison, use `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` and `AGENTS`. Published Etude SDK 0.5.0
-uses a Unix socket for shared accelerator inference. The Gate 1 harness, receipts,
+Its managed runner calls `EvalRun.play_many` with
+`experiments.tla_trophies.play_many` at default slots and replay concurrency.
+Etude SDK 0.5.0 uses a Unix socket for shared accelerator inference and retains
+its batch and game worker receipts at the summary's `etude_artifacts` path.
+The historical Gate 1 harness, receipts,
 and per-leg comparison are under `.runs/eval-throughput/gate1-92a578b417/`.
 The zero-copy rerun uses the same harness with the original environment digest
 held fixed and an editable 6db832 at `d876a7b`. Its receipts and comparison

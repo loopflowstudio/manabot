@@ -522,19 +522,26 @@ async def step_round(
     )
 
 
+VECTOR_SLOTS = 64
+REPLAY_WORKERS = 2
+
+
 async def play_pairings(
     matches: MatchSource,
     spec_for: Callable[[Match], PairingSpec],
     *,
-    slots: int = 64,
+    slots: int = VECTOR_SLOTS,
     output_dir: Path | None = None,
     observe_prepared: ObservePrepared | None = None,
+    replay_workers: int = REPLAY_WORKERS,
 ) -> AsyncGenerator[tuple[Match, Result | Exception], None]:
     """Step paired-deal legs across one `RecordedVectorEnv` and yield settled matches.
 
     Every active slot needing the same checkpoint in a round is collated into
     one `Prepared` batch for one awaited forward. Finished or natively-failed
-    slots backfill while fewer than `slots` settled matches await replay.
+    slots backfill while fewer games await replay than the vector has slots.
+    A managed worker sizes its vector to its initial match share and any legs
+    it already admitted, up to the requested slot ceiling.
     Admission, checkpoint forward and finalization errors yield `(match, exc)`
     for the affected matches while other slots continue.
 
@@ -548,9 +555,13 @@ async def play_pairings(
     # A held deal owns its unseated legs until its last slot finishes or fails.
     held: dict[ActiveMatch, deque[PendingLeg]] = {}
     ready_errors: deque[tuple[Match, Exception]] = deque()
-    replay_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="eval-replay")
+    replay_pool = ThreadPoolExecutor(
+        max_workers=replay_workers, thread_name_prefix="eval-replay"
+    )
     loop = asyncio.get_running_loop()
-    replays: dict[asyncio.Future[Result], Match] = {}
+    replays: dict[asyncio.Future[Result], tuple[Match, int]] = {}
+    replay_games = 0
+    target_matches: int | None = getattr(matches, "target_matches", None)
     current_space: ObservationSpace | None = None
     grants_paused = False
     legs_per_match_hint = 4
@@ -566,6 +577,7 @@ async def play_pairings(
         """Fill a new vector from the oldest layout, or backfill an existing one."""
         nonlocal grants_paused, legs_per_match_hint
         layout = vector_layout_key(space) if space is not None else None
+        capacity = len(slot_states) or slots
         selected: list[PendingLeg] = []
         deferred = 0
 
@@ -586,13 +598,13 @@ async def play_pairings(
             select(active_match, queue)
         while (
             len(selected) < limit
-            and deferred < slots
+            and deferred < capacity
             and not grants_paused
             and not ready_errors
         ):
             missing = limit - len(selected)
             request_count = min(
-                slots - deferred, math.ceil(missing / legs_per_match_hint)
+                capacity - deferred, math.ceil(missing / legs_per_match_hint)
             )
             batch = await matches.take(request_count)
             if not batch:
@@ -624,6 +636,7 @@ async def play_pairings(
         *,
         end: GameEnd | None = None,
     ) -> None:
+        nonlocal replay_games
         assert vector is not None
         slot = slot_state.slot
         record = vector.take_slot_record(slot, end=end)
@@ -633,10 +646,12 @@ async def play_pairings(
         active_match = slot_state.leg.active_match
         active_match.finished_games += 1
         slot_states[slot] = None
-        if active_match.finished_games == len(active_match.plan.work):
+        games = len(active_match.plan.work)
+        if active_match.finished_games == games:
             del held[active_match]
             future = loop.run_in_executor(replay_pool, finalize_match, active_match)
-            replays[future] = active_match.match
+            replays[future] = (active_match.match, games)
+            replay_games += games
 
     def complete_failed_leg(slot_state: SlotState, info: dict[str, Any]) -> None:
         game = slot_state.leg.game
@@ -706,7 +721,7 @@ async def play_pairings(
 
     async def backfill_free_slots() -> None:
         assert vector is not None and current_space is not None
-        while len(replays) < slots and (
+        while replay_games < len(slot_states) and (
             free := [i for i, state in enumerate(slot_states) if state is None]
         ):
             seated = seat_legs(free, await take_legs(len(free), current_space))
@@ -733,7 +748,8 @@ async def play_pairings(
                 yield ready_errors.popleft()
                 grants_paused = False
             for future in [future for future in replays if future.done()]:
-                match = replays.pop(future)
+                match, games = replays.pop(future)
+                replay_games -= games
                 try:
                     result = future.result()
                 except Exception as exc:
@@ -752,12 +768,19 @@ async def play_pairings(
                     await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
                     continue
 
-                current_space = legs[0].active_match.space
-                vector, state_buffers = open_vector(slots, current_space)
-                slot_states = [None] * slots
-                seated = seat_legs(range(slots), legs)
+                first_match = legs[0].active_match
+                current_space = first_match.space
+                capacity = slots
+                if target_matches is not None:
+                    capacity = min(
+                        slots,
+                        max(len(legs), target_matches * len(first_match.plan.work)),
+                    )
+                vector, state_buffers = open_vector(capacity, current_space)
+                slot_states = [None] * capacity
+                seated = seat_legs(range(capacity), legs)
                 # Native reset needs a setup for each slot, including idle ones.
-                idle = slots - len(seated)
+                idle = capacity - len(seated)
                 vector.reset_each_into_buffers(
                     [state.leg.setup for state in seated]
                     + [seated[-1].leg.setup] * idle,
@@ -809,7 +832,7 @@ async def play_pairings(
                 continue
 
             if not any(slot_states):
-                if len(replays) >= slots:
+                if replay_games >= len(slot_states):
                     await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
                     continue
                 vector.close()

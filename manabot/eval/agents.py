@@ -304,14 +304,19 @@ _AGENTS_BY_PRECISION: dict[EvalPrecision, Agents] = {
 }
 
 
-def agents_for(precision: EvalPrecision = "float32") -> Agents:
-    """Return the Etude `Agents` declaration for a declared evaluation precision."""
+def agents_for(
+    precision: EvalPrecision = "float32", *, max_batch: int | None = None
+) -> Agents:
+    """Select a loader and optionally set the streaming forward row ceiling."""
     if precision not in _AGENTS_BY_PRECISION:
         allowed = ", ".join(_AGENTS_BY_PRECISION)
         raise ValueError(
             f"unsupported eval precision {precision!r}; choose from {allowed}"
         )
-    return _AGENTS_BY_PRECISION[precision]
+    agents = _AGENTS_BY_PRECISION[precision]
+    if max_batch is None:
+        return agents
+    return Agents(load=agents.load, build=agents.build, max_batch=max_batch)
 
 
 def game_players(players: Sequence[Player], agents: Sequence[object]) -> list[Seat]:

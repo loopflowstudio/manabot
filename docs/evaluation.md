@@ -499,24 +499,29 @@ from host CPUs, so there is no `--workers` flag). `--runner vector` and
 `--runner scalar` run single-process local arms against the same checkpoint and
 held-out pools. Pass `--checkpoint` for a local v11 policy, or omit it to
 generate the seeded `w384l8` model. `--deals` accepts from 1 up to the disjoint
-held-out pool pairs in the corpus (436 pairs from 873 playable pools; 128 or
-more measure steady state past fill and drain). Omitting `--precision` selects
+held-out pool pairs in the corpus (436 pairs from 873 playable pools).
+Managed runs default to 128 deals and local runs default to 32. Omitting
+`--precision` selects
 `bf16` on CUDA when the checkpoint's head width
 `hidden_dim // num_attention_heads` is a multiple of 8, and `float32` otherwise
 (and `float32` on MPS, MLX, and CPU); pass `--precision float32` or
 `--precision bf16` to override explicitly. `--max-batch` sets the streaming row
 limit passed to `agents_for` on `--runner managed` (rejected on single-process
-runners), and `--slots` sets the per-worker slot ceiling.
+runners). `--slots` sets the per-worker slot ceiling, and
+`--replay-workers` sets replay threads per vector worker (default 2).
 
-The CLI writes `summary.json` and prints it: `games`, `games_per_hour`,
-`precision`, whole-run and steady-state `mean_rows_per_forward` (between the
-first-full and last-full round), `host_load_avg`, and `largest_stage`. On
-`--runner managed`, the summary reads Etude's `artifacts/agents/batches.json`
-and per-worker `game-{pid}.json` to report GPU `forward_seconds`,
-`queue_wait_seconds`, `forward_share`, and replay verification counts. Managed
+The CLI writes and prints `summary.json` with game counts, games per hour,
+precision, replay verification, and host load averages at the start and end.
+It reports mean rows per forward for the whole run and for the window from
+the first to last batch at the observed peak size, when at least two reach it.
+Managed accelerator runs read Etude's `artifacts/agents/batches.json` and
+per-worker `game-{pid}.json` for GPU `forward_seconds`, `queue_wait_seconds`,
+their shares of wall time, and `largest_stage`. Queue wait is the time the
+agent process spent selecting for requests before recorded forwards. Managed
+CPU workers record aggregate forward counts and times. Managed
 runs use the `tla-trophies` arena while single-process arms use
 `eval-throughput`, so compare float32 action parity within the same runner. In
-single-process vector runs, `background_replay_seconds` sums replay durations
+vector runs, `background_replay_seconds` sums replay durations
 across workers, which can overlap each other and gameplay, and the wall-clock
 `other_arena` stage includes any wait for replay. Each live decision round
 divides its elapsed time among the active slots. A game's budget and recorded
