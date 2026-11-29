@@ -56,8 +56,13 @@ A set legality factory needs a per-set printing table. The current
    - Store Constructed's fields (`limits`, `min_cards`, `max_copies`, `max_sideboard`) directly on `Constructed` and keep `Limited` holding only `set: Option<Vec<bool>>` (or equivalent legal-card mask) feeding `DeckRules`.
 3. **Clear error for bare string passed as card list (f3):**
    - Reject a bare Python `str` passed to `cards` (on `Constructed` and `Limited`) or `unlimited` (on `Constructed`) with a clear `TypeError` (e.g. `"cards must be a sequence of card names, not str"`) instead of PyO3's `Can't extract str to Vec`.
+4. **Error on explicit basic land with `include_basics=False`:**
+   - In `Constructed(cards, ..., include_basics=False)`, raise `ValueError` if `cards` contains any basic land (making `include_basics=False` unambiguous: the format forbids basic lands). Update tests and `docs/deck-building.md` accordingly.
+5. **Clip all `available(..., max_cards)` offers to `slots_left`:**
+   - Clip pool-based `Limited.available(..., pools=pools)` non-basic offers to `min(pool - deck, slots_left)` just like `Constructed` and pool-less `Limited(cards)` (and `LimitedBuild.available`).
+   - Delete the `Pool` vs. `Fixed` offer-ceiling branch in `DeckRules::available` and remove the now-unreachable `int32` offer overflow error path (`slots_left <= MAX_SETUP_CARDS` always fits `i32`). Update `docs/deck-building.md`, Rust tests, and Python tests (including `test_limited_offers_unclipped_pool_remainder` -> verify clipped offer instead, and `test_limited_offers_fit_signed_int32`).
 
-Keep existing ship-review defaults unchanged unless directed otherwise: explicit basics under `include_basics=False` stay unlimited (CR 100.2a), fixed-list offers clip to `slots_left` while pool-based `Limited` stays unclipped, and `fmt.basics` remains world basics alongside `fmt.unlimited`.
+Keep `fmt.basics` as world basics alongside `fmt.unlimited` (`3a`). Note that an interrupted `implement` pass already started work in this worktree (including `reprints.rs` / `reprints.tsv` / `refresh_printings.py`) — inspect what's already modified, complete all 5 items above, and verify everything cleanly.
 
 ## Deferred findings
 
