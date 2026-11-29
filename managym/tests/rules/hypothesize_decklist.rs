@@ -403,7 +403,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     // The real hidden deal is a witness. A redraw needs all seven creatures
     // in the seven hand slots to resume this already-completed selection.
     let mut frame = EffectFrame::new(
-        owner,
+        viewer,
         vec![Effect::Modal {
             modes: vec![vec![], vec![Effect::gain_life(2)]],
         }],
@@ -416,6 +416,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     });
     source.run_frame(frame);
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
+    assert_eq!(source.action_space().unwrap().player, Some(viewer));
     let known = source.known_decklist(viewer).unwrap();
     assert!(matches!(
         source.hypothesize_decklist(&known, &deck, 5),
@@ -430,6 +431,14 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
     assert_eq!(source.state.deterministic_hash(), before);
     let mut env = Env::new(64, false, false, false);
     env.game = Some(source);
+    assert!(matches!(
+        env.flat_mc_scores_checked(1, 1, 5, 10),
+        Err(crate::flow::search::DeterminizeError::Exhausted(_))
+    ));
+    assert!(matches!(
+        env.rollout_pool_checked(1, 1, 5, 10),
+        Err(crate::flow::search::DeterminizeError::Exhausted(_))
+    ));
     let snapshot = env.snapshot().unwrap();
     let options = RestoreOptions {
         mode: BranchMode::Determinize {

@@ -647,6 +647,22 @@ pub enum PendingChoice {
     },
 }
 
+impl PendingChoice {
+    pub(crate) fn player(&self) -> PlayerId {
+        match self {
+            Self::Pay { player, .. }
+            | Self::AnnounceX { player, .. }
+            | Self::KickerChoice { player, .. }
+            | Self::ActivationX { player, .. }
+            | Self::SpellMode { player, .. }
+            | Self::DivideAmongTargets { player, .. }
+            | Self::DivideAmount { player, .. } => *player,
+            Self::ActivatedTarget(targeting) => targeting.player,
+            Self::ChooseTargets { targeting, .. } => targeting.player,
+        }
+    }
+}
+
 /// Counters for the data `Game` derives from state and caches in
 /// `DerivedCache`, each advanced by the writes that can change what its
 /// derivation reads:

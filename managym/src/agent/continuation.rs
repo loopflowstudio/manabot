@@ -355,11 +355,10 @@ impl Game {
                 self.shares_information(viewer, record.owner)
                     || self.exposed_opponent_hand(viewer).contains(&object)
             }
-            Some(ZoneType::Library) => {
-                self.searches_private_zones(viewer, record.owner)
-                    || self.decision_reveals(object, viewer)
-                    || self.pending_public_entries().contains(&object)
-            }
+            Some(ZoneType::Library) => self
+                .exposed_library(viewer, record.owner)
+                .binary_search(&object)
+                .is_ok(),
             _ => self.pending_public_entries().contains(&object),
         };
         if !visible || self.hides_face_down_exile(object, viewer) {
@@ -379,24 +378,6 @@ impl Game {
                 .map(|id| id.0),
             player: None,
         }
-    }
-
-    /// A hidden-zone card a suspended decision shows its chooser: the exact
-    /// cards it looks at, orders or has revealed, or the whole zone a card
-    /// selection reads. The observation lists these same cards for that viewer,
-    /// so their reference slots join its rows instead of reading as unrevealed.
-    fn decision_reveals(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let Some(suspended) = &self.state.suspended_decision else {
-            return false;
-        };
-        let (owner, zone) = (self.state[object].owner, self.state.zones.zone_of(object));
-        suspended.decisions().any(|decision| {
-            matches!(decision, Decision::ChoosePile { owner, looked, .. } if self.shares_information(viewer, *owner) && looked.contains(&object))
-                || self.shares_information(viewer, decision.player())
-                && (decision.revealed_objects().contains(&object)
-                    || matches!(decision, Decision::SelectCards { from: Some(source), .. }
-                        if source.owner == owner && Some(source.zone) == zone))
-        })
     }
 
     pub(crate) fn object_reference(

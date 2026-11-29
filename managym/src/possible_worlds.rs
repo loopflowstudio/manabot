@@ -601,7 +601,7 @@ impl HiddenHandConstraints {
                 return Err(MaterializeError::InconsistentWorld);
             }
 
-            if source.inspects_opponent_zone(self.viewer, opponent, ZoneType::Hand) {
+            if source.inspects_zone(self.viewer, opponent, ZoneType::Hand) {
                 new_hand = source
                     .state
                     .zones
@@ -692,9 +692,7 @@ impl HiddenHandConstraints {
                             )
                         }) =>
                 {
-                    // The sampled discard satisfies the retained replacement
-                    // predicates. Its ordering choices keep their sources and
-                    // modes, as do choices over public battlefield objects.
+                    // These choices keep their public sources and modes.
                 }
                 ActionSpaceKind::Learn
                 | ActionSpaceKind::Scry

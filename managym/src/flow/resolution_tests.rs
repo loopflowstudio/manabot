@@ -2558,11 +2558,13 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
 fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     use crate::{
         flow::{
+            cast_permission::PlayGrant,
             decision::{
                 Decision, EffectFrame, FrameCompletion, ManaProduction, SpendCompletion,
                 SuspendedResolution,
             },
-            payment::{AnnouncedSpell, Operation, Payment},
+            game::PendingChoice,
+            payment::{AnnouncedSpell, CostComponent, Operation, Payment},
         },
         known_decklist::HypothesisError,
         state::{card::ActivationZone, deck::Deck, player::DecklistDisclosure},
@@ -2572,9 +2574,9 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
     let (mut source, _, _) = fixture(owner);
     let spell = fixture_card(&source, owner, "Lightning Bolt");
     source.state.place_object(spell, owner, ZoneType::Hand);
-    let payment = Payment {
+    let announce = |object| Payment {
         operation: Operation::Spell(AnnouncedSpell {
-            object: spell,
+            object,
             cast: Default::default(),
             mode: None,
             targets: Vec::new(),
@@ -2585,6 +2587,7 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
         owed: Vec::new(),
         receipt: Default::default(),
     };
+    let payment = announce(spell);
     let activated = source
         .prepare_card_activated_ability(
             owner,
@@ -2691,6 +2694,77 @@ fn hypothesize_decklist_and_determinize_refuse_retained_hidden_payments() {
             expected,
             "{label}"
         );
+    }
+
+    let check = |mut game: Game| {
+        game.state.disclosure = DecklistDisclosure::Closed;
+        game.publish_action_space(game.suspended_decision_action_space().unwrap());
+        assert_eq!(game.action_space().unwrap().player, Some(viewer));
+        let known = game.known_decklist(viewer).unwrap();
+        assert!(matches!(
+            game.hypothesize_decklist(&known, &deck, 7),
+            Err(HypothesisError::Agent(error)) if error.0 == casting_or_activating
+        ));
+        game.state.disclosure = DecklistDisclosure::Open;
+        assert_eq!(
+            game.determinize(viewer, 7).unwrap_err().0,
+            casting_or_activating
+        );
+    };
+    let mana_choice = || Decision::ManaChoice {
+        player: viewer,
+        choices: vec![Default::default()],
+        production: ManaProduction::Output {
+            source: None,
+            tapped: None,
+        },
+        resume: None,
+    };
+    let mut nested = source.clone();
+    nested.pending_choice = Some(PendingChoice::Pay {
+        player: owner,
+        payment: Box::new(Payment {
+            owed: vec![CostComponent::Mana {
+                cost: crate::state::mana::ManaCost::parse("{R}"),
+                help: Default::default(),
+            }],
+            ..announce(spell)
+        }),
+    });
+    *nested.state.suspended_decision_mut() = Some(SuspendedResolution {
+        frame: EffectFrame::new(owner, Vec::new()),
+        decision: mana_choice(),
+    });
+    check(nested);
+
+    let exiled = source.move_object(spell, ZoneType::Exile);
+    source.state.cast_permissions.grants.push(PlayGrant {
+        foretold: true,
+        ..PlayGrant::new(exiled, owner)
+    });
+    assert!(source.hides_face_down_exile(exiled, viewer));
+    for saved_caller in [false, true] {
+        let mut game = source.clone();
+        let paid = SuspendedResolution {
+            frame: EffectFrame {
+                completion: FrameCompletion::Paid {
+                    player: owner,
+                    payment: announce(exiled),
+                },
+                ..EffectFrame::new(owner, Vec::new())
+            },
+            decision: mana_choice(),
+        };
+        if saved_caller {
+            *game.state.cast_caller_mut() = Some(Box::new(paid));
+            *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+                frame: EffectFrame::new(owner, Vec::new()),
+                decision: mana_choice(),
+            });
+        } else {
+            *game.state.suspended_decision_mut() = Some(paid);
+        }
+        check(game);
     }
 }
 

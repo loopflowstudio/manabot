@@ -2,12 +2,14 @@ use super::*;
 use crate::{
     agent::action::Action,
     flow::{
-        decision::{Decision, EffectFrame, SelectionOrigin},
+        decision::{Decision, EffectFrame, ResolutionCastOffer, SelectionOrigin},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
+        turn::PlayerControl,
     },
     state::{
-        ability::{Effect, ObjectSelector},
+        ability::{DistinctSearchEnd, Effect, ObjectSelector, PlayerControlDuration},
         binding::ZoneSelection,
+        card::CardType,
         player::{DecklistDisclosure, GameSetup, PlayerConfig},
         predicate::CardPredicate,
     },
@@ -199,6 +201,131 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     assert!(game.state.suspended_decision.is_none());
     assert!(game.library_facts(OWNER, VIEWER).is_empty());
     assert_eq!(main(&game), counts(&[("Island", library.len())]));
+}
+
+#[test]
+fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() {
+    let mut game = game(&[("Island", 15), ("Mountain", 15)], &[]);
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::SearchDistinctNames {
+            predicate: CardPredicate {
+                card_type: Some(CardType::Land),
+                ..Default::default()
+            },
+            count: 2,
+            end: DistinctSearchEnd::OpponentSplits { picks: 1 },
+        }],
+    ));
+    game.tick().unwrap();
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert!(known.known_main.is_empty());
+    let deck = Deck::new(
+        counts(&[("Island", 1), ("Mountain", 1), ("Swamp", 28)]),
+        counts(&[]),
+    );
+    let Err(HypothesisError::Agent(error)) = game.hypothesize_decklist(&known, &deck, 3) else {
+        panic!("a private search with a retained name must refuse sampling");
+    };
+    assert!(error.0.contains("selected distinct names"));
+    let mut open = game.clone();
+    open.state.disclosure = DecklistDisclosure::Open;
+    assert_eq!(open.determinize(VIEWER, 3).unwrap_err().0, error.0);
+
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Island", 1), ("Mountain", 1)]));
+    let exact = game.exposed_library(VIEWER, OWNER);
+    assert_eq!(exact.len(), 2);
+    let frame = game.semantic_decision_frame().unwrap();
+    for seed in 0..8 {
+        let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
+        assert_eq!(branch.exposed_library(VIEWER, OWNER), exact);
+        assert_eq!(
+            branch.semantic_decision_frame().unwrap().fingerprint,
+            frame.fingerprint
+        );
+        assert!(exact
+            .iter()
+            .all(|&object| branch.visible_reference(object, VIEWER).object.is_some()));
+        assert!(branch
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, OWNER)
+            .iter()
+            .all(|&object| branch.state[object].name == "Swamp"));
+        choose(&mut branch, |act| matches!(act, Action::SelectCard { .. }));
+    }
+}
+
+#[test]
+fn hypothesize_decklist_keeps_the_visible_top_of_a_controlled_players_library() {
+    let mut game = game(&[("Island", 29), ("Hakoda, Selfless Commander", 1)], &[]);
+    game.scenario_force_battlefield(OWNER, "Hakoda, Selfless Commander", true)
+        .unwrap();
+    game.state.turn.player_controls.push(PlayerControl {
+        player: OWNER,
+        controller: VIEWER,
+        duration: PlayerControlDuration::NextTurn,
+        active: true,
+    });
+    game.refresh_priority_actions(VIEWER);
+    assert!(game.state.suspended_decision.is_none());
+    let top = game.library_from_top(OWNER).next().unwrap();
+    assert_eq!(game.state[top].name, "Island");
+    assert!(game.visible_reference(top, VIEWER).object.is_some());
+    let known = game.known_decklist(VIEWER).unwrap();
+    let islands = game.state.zones.size(ZoneType::Hand, OWNER) + 1;
+    assert_eq!(
+        known.known_main,
+        counts(&[("Island", islands), ("Hakoda, Selfless Commander", 1)])
+    );
+    let deck = Deck::new(
+        counts(&[
+            ("Island", islands),
+            ("Hakoda, Selfless Commander", 1),
+            ("Swamp", 29 - islands),
+        ]),
+        counts(&[]),
+    );
+    let branch = game.hypothesize_decklist(&known, &deck, 3).unwrap();
+    assert_eq!(branch.library_from_top(OWNER).next(), Some(top));
+    assert_eq!(branch.state[top].name, "Island");
+    assert_eq!(branch.known_decklist(VIEWER).unwrap(), known);
+}
+
+#[test]
+fn hypothesize_decklist_rebinds_an_opponents_private_library_top_cast() {
+    let mut game = game(&[("Gray Ogre", 30)], &[]);
+    let old_top = game.library_from_top(OWNER).next().unwrap();
+    game.run_frame(EffectFrame::new(OWNER, vec![Effect::CastLibraryTopFree]));
+    game.tick().unwrap();
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert!(known.known_main.is_empty());
+    let deck = Deck::new(counts(&[("Hill Giant", 30)]), counts(&[]));
+
+    let mut moved = false;
+    for seed in 0..8 {
+        let mut branch = game.hypothesize_decklist(&known, &deck, seed).unwrap();
+        let top = branch.library_from_top(OWNER).next().unwrap();
+        moved |= top != old_top;
+        let suspended = branch.state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(
+            suspended.decision,
+            Decision::CastDuringResolution {
+                offer: ResolutionCastOffer::LibraryTop { object },
+                ..
+            } if object == top
+        ));
+        assert_eq!(branch.state[top].name, "Hill Giant");
+        choose(
+            &mut branch,
+            |act| matches!(act, Action::SelectCard { object, .. } if *object == top),
+        );
+    }
+    assert!(moved, "the fixture must replace the inspected object");
 }
 
 #[test]

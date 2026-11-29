@@ -111,22 +111,22 @@ impl DeckEvidence {
         let mut exact_objects = BTreeSet::new();
         let has_decision = game.state.suspended_decision.is_some();
         let shares_hand = game.shares_information(viewer, owner);
+        let exposed_library = game.exposed_library(viewer, owner);
         for &card in player.deck.iter().chain(&player.sideboard) {
             let object = game.state.object_of(card);
             let Some(zone) = game.state.zones.zone_of(object) else {
                 continue;
             };
-            let can_be_visible = match zone {
-                ZoneType::Library => has_decision,
-                ZoneType::Hand => shares_hand || has_decision,
-                _ => true,
-            };
-            let visible = can_be_visible && {
-                let reference = game.visible_reference(object, viewer);
-                // A face-up copy of a nameless permanent still has its own
-                // physical printing. The copy never contributes another card.
-                reference.definition.is_some()
-                    || (reference.object.is_some() && !game.state[object].is_face_down())
+            let visible = match zone {
+                ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
+                ZoneType::Hand if !shares_hand && !has_decision => false,
+                _ => {
+                    let reference = game.visible_reference(object, viewer);
+                    // A face-up copy of a nameless permanent still has its own
+                    // physical printing. The copy never contributes another card.
+                    reference.definition.is_some()
+                        || (reference.object.is_some() && !game.state[object].is_face_down())
+                }
             };
             if !visible && !additional.contains(&object) {
                 continue;

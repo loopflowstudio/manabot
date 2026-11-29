@@ -11,7 +11,7 @@ use crate::{
     agent::action::{ActionSpace, ActionSpaceKind, AgentError},
     flow::{
         decision::{Decision, FrameCompletion, ResolutionRef, SpendCompletion},
-        game::{Game, GameState},
+        game::{Game, GameState, PendingChoice},
         selection_sampling::HiddenCommitments,
     },
     known_decklist::SamplingExhausted,
@@ -221,7 +221,7 @@ impl Game {
         let viewer = commitments.viewer;
         let slots = self.hidden_slots(owner, viewer);
         let known_hand = self.shares_information(viewer, owner)
-            || self.inspects_opponent_zone(viewer, owner, ZoneType::Hand);
+            || self.inspects_zone(viewer, owner, ZoneType::Hand);
         let library_only = known_hand && slots.len() == 0;
         if library_only
             && self.state.suspended_decision.is_none()
@@ -353,18 +353,22 @@ impl Game {
 
     pub(crate) fn require_sampleable_prompt(&self, viewer: PlayerId) -> Result<(), AgentError> {
         let opponent = PlayerId(1 - viewer.0);
+        if self.shares_information(viewer, opponent) {
+            return Ok(());
+        }
         let casting_or_activating =
             || AgentError("cannot sample while the opponent is casting or activating".into());
-        if self.pending_choice.is_some()
-            && self.action_space().and_then(|space| space.player) != Some(viewer)
-        {
+        if self.pending_choice.as_ref().map(PendingChoice::player) == Some(opponent) {
             return Err(casting_or_activating());
         }
-        let Some(suspended) = &self.state.suspended_decision else {
-            return Ok(());
-        };
         let mut pinned = None;
-        for part in suspended.continuation() {
+        for part in self
+            .state
+            .suspended_decision
+            .iter()
+            .chain(self.state.cast_caller.as_deref())
+            .flat_map(|suspended| suspended.continuation())
+        {
             match part {
                 ResolutionRef::Decision(Decision::ManaSpend {
                     player, completion, ..
@@ -377,22 +381,24 @@ impl Game {
                     }
                     _ => {}
                 },
+                ResolutionRef::Decision(Decision::SearchDistinctNames {
+                    player, selected, ..
+                }) if *player == opponent && !selected.is_empty() => {
+                    return Err(AgentError(
+                        "cannot sample after the opponent has selected distinct names in a private search"
+                            .into(),
+                    ));
+                }
                 ResolutionRef::Frame(frame) => {
                     let mut completion = &frame.completion;
                     while let FrameCompletion::StateBased { next } = completion {
                         completion = next;
                     }
-                    let in_hand = |object| self.state.zones.zone_of(object) == Some(ZoneType::Hand);
                     let retains_payment = match completion {
                         FrameCompletion::DiscardPayment(_) => frame.controller == opponent,
-                        FrameCompletion::Paid { player, payment } => {
-                            *player == opponent && payment.operation.spell().is_some_and(in_hand)
-                        }
-                        FrameCompletion::Activated {
-                            ability,
-                            source_after_cost,
-                        } => {
-                            ability.controller == opponent && source_after_cost.is_some_and(in_hand)
+                        FrameCompletion::Paid { player, .. } => *player == opponent,
+                        FrameCompletion::Activated { ability, .. } => {
+                            ability.controller == opponent
                         }
                         _ => false,
                     };
@@ -401,20 +407,18 @@ impl Game {
                     }
                     // Members before the cursor have been evaluated; the
                     // cursor itself can be paused for a replacement.
-                    if !self.shares_information(viewer, opponent)
-                        && frame.batch.as_ref().is_some_and(|batch| {
-                            batch
-                                .hand_discards()
-                                .take_while(|(index, _)| *index <= batch.cursor)
-                                .any(|(_, object)| {
-                                    self.state.zones.contains(object, ZoneType::Hand, opponent)
-                                        && pinned
-                                            .get_or_insert_with(|| self.pinned_objects(viewer))
-                                            .binary_search(&object)
-                                            .is_err()
-                                })
-                        })
-                    {
+                    if frame.batch.as_ref().is_some_and(|batch| {
+                        batch
+                            .hand_discards()
+                            .take_while(|(index, _)| *index <= batch.cursor)
+                            .any(|(_, object)| {
+                                self.state.zones.contains(object, ZoneType::Hand, opponent)
+                                    && pinned
+                                        .get_or_insert_with(|| self.pinned_objects(viewer))
+                                        .binary_search(&object)
+                                        .is_err()
+                            })
+                    }) {
                         return Err(AgentError(
                             "cannot sample while an unseen opponent hand discard is resolving replacements"
                                 .into(),
@@ -491,7 +495,7 @@ impl Game {
             .filter_map(Decision::library_inspection)
             .filter(|(owner, _)| {
                 !self.shares_information(viewer, *owner)
-                    && !self.inspects_opponent_zone(viewer, *owner, ZoneType::Library)
+                    && !self.inspects_zone(viewer, *owner, ZoneType::Library)
             })
             .map(|(owner, objects)| (owner, objects.to_vec()))
             .collect();

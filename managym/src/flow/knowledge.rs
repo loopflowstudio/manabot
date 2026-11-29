@@ -139,7 +139,7 @@ impl Game {
         pool: &mut Vec<ObjectId>,
         commitments: &HiddenCommitments,
     ) -> Option<Vec<(usize, ObjectId)>> {
-        if self.inspects_opponent_zone(viewer, owner, ZoneType::Library) {
+        if self.inspects_zone(viewer, owner, ZoneType::Library) {
             let reserved: Vec<_> = self.library_from_top(owner).enumerate().collect();
             pool.retain(|object| !self.state.zones.contains(*object, ZoneType::Library, owner));
             return Some(reserved);
@@ -147,7 +147,7 @@ impl Game {
         let mut reserved = Vec::new();
         for (position, definition) in self.library_deal_facts(owner, viewer) {
             let original = self.library_from_top(owner).nth(position)?;
-            if self.keeps_library_witness(owner, viewer, position, original, commitments) {
+            if commitments.pins(original) {
                 if let Some(index) = pool.iter().position(|object| *object == original) {
                     pool.remove(index);
                 }
@@ -200,21 +200,6 @@ impl Game {
             }
         }
         facts
-    }
-
-    /// Ordinary positional facts pin a printing; inspections can pin its object.
-    pub(super) fn keeps_library_witness(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        position: usize,
-        original: ObjectId,
-        commitments: &HiddenCommitments,
-    ) -> bool {
-        commitments.pins(original)
-            || position == 0
-                && self.shares_information(viewer, owner)
-                && self.looks_at_library_top(owner)
     }
 
     /// Mix held-out library cards back into the random remainder, then place

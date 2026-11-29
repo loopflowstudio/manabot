@@ -14,8 +14,8 @@ use rand_chacha::ChaCha8Rng;
 use crate::{
     flow::{
         decision::{
-            Decision, EffectFrame, FrameCompletion, ResolutionRef, SpendCompletion,
-            SuspendedResolution,
+            Decision, EffectFrame, FrameCompletion, ResolutionCastOffer, ResolutionRef,
+            SpendCompletion, SuspendedResolution,
         },
         game::{Game, GameState},
         proposed_event::{EventBatch, ProposedEvent},
@@ -342,14 +342,8 @@ impl GameState {
 impl Game {
     /// A whole-zone inspection pins that zone while its caller is suspended.
     /// A library-only selection grants no access to the opponent's hand.
-    pub(crate) fn inspects_opponent_zone(
-        &self,
-        viewer: PlayerId,
-        owner: PlayerId,
-        zone: ZoneType,
-    ) -> bool {
-        viewer != owner
-            && matches!(zone, ZoneType::Hand | ZoneType::Library)
+    pub(crate) fn inspects_zone(&self, viewer: PlayerId, owner: PlayerId, zone: ZoneType) -> bool {
+        matches!(zone, ZoneType::Hand | ZoneType::Library)
             && (self.searches_private_zones(viewer, owner)
                 || self
                     .state
@@ -357,10 +351,10 @@ impl Game {
                     .as_ref()
                     .is_some_and(|suspended| {
                         suspended.decisions().any(|decision| {
-                        matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
-                            if source.owner == owner && source.zone == zone
-                                && self.shares_information(viewer, *player))
-                    })
+                            matches!(decision, Decision::SelectCards { player, from: Some(source), .. }
+                                if source.owner == owner && source.zone == zone
+                                    && self.shares_information(viewer, *player))
+                        })
                     }))
     }
 
@@ -370,7 +364,7 @@ impl Game {
         let owner = PlayerId(1 - viewer.0);
         let hand = self.state.zones.zone_objects(ZoneType::Hand, owner);
         if self.shares_information(viewer, owner)
-            || self.inspects_opponent_zone(viewer, owner, ZoneType::Hand)
+            || self.inspects_zone(viewer, owner, ZoneType::Hand)
         {
             return hand.to_vec();
         }
@@ -390,6 +384,42 @@ impl Game {
             }
         }
         exposed.retain(|object| hand.contains(*object));
+        exposed.sort_unstable();
+        exposed.dedup();
+        exposed
+    }
+
+    /// Exact library objects visible now. Remembered positions provide a
+    /// definition, while a current inspection exposes the object itself.
+    pub(crate) fn exposed_library(&self, viewer: PlayerId, owner: PlayerId) -> Vec<ObjectId> {
+        let library = self.state.zones.zone_objects(ZoneType::Library, owner);
+        if self.inspects_zone(viewer, owner, ZoneType::Library) {
+            let mut exposed = library.to_vec();
+            exposed.sort_unstable();
+            return exposed;
+        }
+
+        let mut exposed = Vec::new();
+        if self.shares_information(viewer, owner) && self.looks_at_library_top(owner) {
+            exposed.extend(library.last().copied());
+        }
+        if let Some(suspended) = &self.state.suspended_decision {
+            exposed.extend(self.pending_public_entries());
+            for decision in suspended.decisions() {
+                if self.shares_information(viewer, decision.player()) {
+                    exposed.extend(decision.revealed_objects());
+                    if matches!(decision, Decision::SearchDistinctNames { .. }) {
+                        exposed.extend(self.distinct_name_search_objects(decision));
+                    }
+                }
+                if let Some((inspector, objects)) = decision.inspected_library_objects() {
+                    if self.shares_information(viewer, inspector) {
+                        exposed.extend(objects);
+                    }
+                }
+            }
+            exposed.retain(|object| library.contains(*object));
+        }
         exposed.sort_unstable();
         exposed.dedup();
         exposed
@@ -657,29 +687,11 @@ impl Game {
                 })
                 .map(|binding| binding.object),
         );
-        if let Some(suspended) = &self.state.suspended_decision {
-            let opponent = PlayerId(1 - viewer.0);
+        if self.state.suspended_decision.is_some() {
             pinned.extend(self.exposed_opponent_hand(viewer));
-            if self.inspects_opponent_zone(viewer, opponent, ZoneType::Library) {
-                pinned.extend(self.library_from_top(opponent));
-            }
-            for decision in suspended.decisions() {
-                if let Decision::ChoosePile { face_up, .. } = decision {
-                    pinned.extend(face_up);
-                }
-            }
-            for (owner, object_ids) in suspended
-                .decisions()
-                .filter_map(Decision::inspected_library_objects)
-            {
-                if self.shares_information(viewer, owner) {
-                    pinned.extend(
-                        object_ids
-                            .iter()
-                            .filter_map(|object_id| self.state.live(*object_id)),
-                    );
-                }
-            }
+        }
+        for owner in [viewer, PlayerId(1 - viewer.0)] {
+            pinned.extend(self.exposed_library(viewer, owner));
         }
         pinned.sort_unstable();
         pinned.dedup();
@@ -781,11 +793,7 @@ impl Game {
                                 source: source.clone(),
                                 min: *min,
                                 hidden: hidden_from(self, source, viewer)
-                                    && !self.inspects_opponent_zone(
-                                        viewer,
-                                        source.owner,
-                                        source.zone,
-                                    ),
+                                    && !self.inspects_zone(viewer, source.owner, source.zone),
                             });
                         }
                     }
@@ -1153,15 +1161,11 @@ impl Game {
         }
 
         let library_facts = self.library_deal_facts(owner, viewer);
-        let inspected = self.inspects_opponent_zone(viewer, owner, ZoneType::Library);
+        let inspected = self.inspects_zone(viewer, owner, ZoneType::Library);
         for (rank, &original) in library.iter().enumerate() {
             let eligible = match library_facts.get(&rank) {
                 _ if inspected => vec![original],
-                Some(_)
-                    if self.keeps_library_witness(owner, viewer, rank, original, commitments) =>
-                {
-                    vec![original]
-                }
+                Some(_) if commitments.pins(original) => vec![original],
                 Some(definition) => free
                     .iter()
                     .copied()
@@ -1458,6 +1462,10 @@ impl Game {
             Decision::ManifestDread { looked, .. } | Decision::LookAndSelect { looked, .. } => {
                 rebind(looked.iter_mut(), &rebinding.objects)
             }
+            Decision::CastDuringResolution {
+                offer: ResolutionCastOffer::LibraryTop { object },
+                ..
+            } => rebind(std::iter::once(object), &rebinding.objects),
             Decision::OrderLibrary { object_ids, .. } => {
                 rebind(object_ids.iter_mut(), &rebinding.objects)
             }

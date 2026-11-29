@@ -258,12 +258,16 @@ revision never says whether the redraw matched their real hand; commands
 issued before the redraw are stale. Hidden selection commitments come only from
 what the viewer can see and the rules' obligations, never from unseen cards.
 A private look can offer Decline if the sampled cards contain no eligible
-choice. Determinization raises `managym.AgentError` while the opponent is
-part-way through casting, activating or foretelling (including paying a
-discard cost), and while an unseen discard from the opponent's hand is still
-resolving its replacements. If 64 seeded attempts cannot satisfy retained
-hidden selection commitments, determinization leaves the state unchanged and raises
-`managym.SamplingExhausted` (a subclass of `managym.AgentError`).
+choice. When the opponent's choices are private to the viewer, determinization
+raises `managym.AgentError` while the opponent is part-way through casting,
+activating or foretelling (including paying a discard cost), after the
+opponent selects a card during a search for distinct names, or while an unseen
+discard from the opponent's hand is still resolving its replacements. If 64
+seeded attempts cannot satisfy retained hidden selection commitments,
+determinization leaves the state unchanged.
+Python determinization, flat Monte Carlo scoring and rollout-pool creation
+raise `managym.SamplingExhausted` (a subclass of `managym.AgentError`) in
+that case.
 The same position checks apply when constructing or materializing possible worlds.
 [Possible worlds](../managym/src/possible_worlds.rs) counts compatible deals as
 weights and uses the same sampling measure when materializing a particular hand.
@@ -413,12 +417,9 @@ what was seen in play, and `complete=True` tells the caller that the disclosed
 decklist on the observation is authoritative.
 
 `Env.hypothesize_decklist(known, deck, seed)` leaves `game` untouched and
-returns a new `Env` dealt for `known.viewer`. It works at any post-reset state,
-including when the opponent is choosing or the game is terminal, except while
-the opponent is part-way through casting a spell, activating an ability or
-foretelling (announcing, choosing targets or paying costs, discard costs
-included), or while an unseen discard from the opponent's hand is still
-resolving its replacements. These positions raise `managym.AgentError`.
+returns a new `Env` dealt for `known.viewer`. It accepts post-reset positions
+with either seat choosing and finished games. It applies the same retained
+private-choice checks as [determinization](#forks-replay-and-determinization).
 
 - **Sampling authority without disclosure.** At a sampleable position on
   `branch`, every hidden-world

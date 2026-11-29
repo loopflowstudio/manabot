@@ -203,6 +203,60 @@ def test_hypothesize_decklist_requires_the_disclosed_list_on_open_games() -> Non
     assert branch.observation_for_player(0).opponent.main_counts is not None
 
 
+def test_flat_mc_scores_on_a_hypothesis_keeps_revealed_library_offers() -> None:
+    env = managym.Env(seed=7)
+    observation, _ = env.reset(
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("viewer", {"Island": 40}),
+                managym.PlayerConfig(
+                    "owner",
+                    {
+                        "Forest": 16,
+                        "Plains": 10,
+                        "Mountain": 10,
+                        "Elemental Teachings": 4,
+                    },
+                ),
+            ],
+            decklists="closed",
+        )
+    )
+    keep_opening_hands(env, observation)
+    env.scenario_force_card_in_hand(1, "Elemental Teachings")
+    for _ in range(5):
+        env.scenario_force_battlefield(1, "Forest", ready=True)
+    observation = env.scenario_refresh()
+    actions = managym.ActionEnum
+    for wanted in (
+        actions.PRIORITY_PASS_PRIORITY,
+        actions.PRIORITY_CAST_SPELL,
+        actions.SELECT_CARD,
+        actions.SELECT_CARD,
+        actions.SELECT_CARD,
+    ):
+        index = next(
+            i
+            for i, offer in enumerate(observation.action_space.actions)
+            if offer.action_type == wanted
+        )
+        observation = env.step(index)[0]
+
+    assert env.current_agent_index() == 0
+    assert len(observation.action_space.actions) == 3
+    known = env.known_decklist(0)
+    main = known.known_main
+    main["Swamp"] = known.main_size - sum(main.values())
+    for seed in range(8):
+        branch = env.hypothesize_decklist(known, managym.Deck(main), seed=seed)
+        assert (
+            branch.semantic_decision_frame_json() == env.semantic_decision_frame_json()
+        )
+        scores, simulations, _ = branch.flat_mc_scores(2, 1, 5, max_steps=4)
+        assert len(scores) == 3
+        assert simulations == 6
+
+
 def test_hypothesize_decklist_raises_typed_infeasibility_for_foretold_card() -> None:
     env, observation = _game(foretell=True)
     for _ in range(30):

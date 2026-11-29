@@ -1947,6 +1947,17 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<FlatMcResult, AgentError> {
+        self.flat_mc_scores_checked(worlds, rollouts, seed, max_steps)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn flat_mc_scores_checked(
+        &self,
+        worlds: usize,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<FlatMcResult, DeterminizeError> {
         self.flat_mc_scores_prepared(
             worlds,
             rollouts,
@@ -1955,7 +1966,7 @@ impl Env {
             |game, hero, world_index| {
                 let world_seed = mix_seed(seed, world_index as u64);
                 let mut world = game.clone();
-                world.determinize(hero, world_seed)?;
+                world.determinize_checked(hero, world_seed)?;
                 Ok((world, world_seed))
             },
         )
@@ -2020,6 +2031,7 @@ impl Env {
                 Ok((world, world_seed))
             },
         )
+        .map_err(AgentError::from)
     }
 
     fn flat_mc_scores_prepared<F>(
@@ -2029,18 +2041,16 @@ impl Env {
         max_steps: usize,
         share_rollout_streams: bool,
         mut prepare: F,
-    ) -> Result<FlatMcResult, AgentError>
+    ) -> Result<FlatMcResult, DeterminizeError>
     where
-        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), AgentError>,
+        F: FnMut(&Game, PlayerId, usize) -> Result<(Game, u64), DeterminizeError>,
     {
         let game = self
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.flat_mc_scores called before reset".to_string()))?;
         if game.is_game_over() {
-            return Err(AgentError(
-                "env.flat_mc_scores called after game over".to_string(),
-            ));
+            return Err(AgentError("env.flat_mc_scores called after game over".to_string()).into());
         }
         let action_space = game
             .action_space()
@@ -2051,7 +2061,7 @@ impl Env {
         game.require_sampling_authority(hero)?;
         let num_actions = action_space.actions.len();
         if num_actions == 0 {
-            return Err(AgentError("no valid actions available".to_string()));
+            return Err(AgentError("no valid actions available".to_string()).into());
         }
 
         let mut totals = vec![0.0f64; num_actions];
@@ -2108,11 +2118,24 @@ impl Env {
         seed: u64,
         max_steps: usize,
     ) -> Result<crate::agent::rollout_pool::RolloutPool, AgentError> {
+        self.rollout_pool_checked(worlds, rollouts, seed, max_steps)
+            .map_err(AgentError::from)
+    }
+
+    pub(crate) fn rollout_pool_checked(
+        &self,
+        worlds: usize,
+        rollouts: usize,
+        seed: u64,
+        max_steps: usize,
+    ) -> Result<crate::agent::rollout_pool::RolloutPool, DeterminizeError> {
         let game = self
             .game
             .as_ref()
             .ok_or_else(|| AgentError("env.rollout_pool called before reset".to_string()))?;
-        crate::agent::rollout_pool::RolloutPool::from_game(game, worlds, rollouts, seed, max_steps)
+        crate::agent::rollout_pool::RolloutPool::from_game_checked(
+            game, worlds, rollouts, seed, max_steps,
+        )
     }
 
     pub fn random_action_index(&mut self) -> Result<usize, AgentError> {

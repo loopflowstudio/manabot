@@ -3951,8 +3951,8 @@ impl PySelectedBranchRuntime {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        env.selected_determinize(perspective, seed)
-            .map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(map_determinize_err)
     }
 
     fn reseed_rollout(&self, branch: &PyEnv, seed: u64) -> PyResult<()> {
@@ -5439,8 +5439,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let result = env
-                .flat_mc_scores(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .flat_mc_scores_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok((result.scores, result.simulations, result.cap_hits))
         })
     }
@@ -5496,8 +5496,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let pool = env
-                .rollout_pool(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .rollout_pool_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok(crate::python::vector_env_bindings::PyRolloutPool::from_inner(pool))
         })
     }
