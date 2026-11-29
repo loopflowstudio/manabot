@@ -39,3 +39,6 @@ Made without anyone to ask; each is reversible.
   alternative: typed `revision` property, addable later).
 - **Rust deck counts use `usize`**, matching `Deck` and roster lengths.
   Python still receives ordinary integers.
+- **Temporary inspections enter the ledger when the rules loop publishes the
+  decision.** Public reveals enter immediately, including reveals that resolve
+  entirely between published decisions.

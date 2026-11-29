@@ -321,13 +321,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 ## Passes
 
 1. **Native rewrite and leak test** — `3ee8061a70` implemented viewer-scoped sampling, roster replacement and scrubbing, and whole-state equivalence at viewer, opponent and terminal roots.
-2. **The monotone ledger.** `SeenLedger` (COW `Arc`), per-zone-deduplicated
-   `visible`, fold at reveal sites and Learn, digest/interchangeable
-   exclusions. Legal-play tests: seen then shuffled stays; hand reveal then
-   discard does not double count; revealed by `Effect::Reveal` then shuffled
-   in one resolution is kept; tokens, copies, foretold, face-down exile,
-   hidden manifests add nothing; melded pair counts two; Learn with X in main
-   and sideboard; stale handle after one more action.
+2. **The monotone ledger** — `626dc1002` keeps proven main-deck minima through reveals, temporary inspections and forgetting, with Learn counts tracked separately.
 3. **Sampler corrections.** Opponent library-search pin and
    `inspects_library` deletion (open-game behavior change, test both games);
    discard commitment signature; `LookAndSelect` commitments from pinned
@@ -393,12 +387,13 @@ scrub the same way).
 
 ## Findings for the remaining passes
 
-- `managym/src/known_decklist.rs` currently reads visible counts and records Learn
-  sideboard copies. Extend its existing COW ledger with the main-deck maxima and
-  wire the reveal and forgetting sites. Audit the existing sampling pins as a
-  source of name evidence before folding them: evaluated discard replacements
-  are among those pins. A sampling constraint can exist before a name becomes
-  visible to this viewer.
+- `KnownDecklist` reads viewer-visible evidence. The hypothesis rewrite still
+  uses `pinned_objects` to reserve sampling slots. Evaluated discard
+  replacements can pin a slot before its printing is visible. Pass 3 must
+  derive the requirement from the committed replacement signature.
+- Pass 2's focused debug checks covered the new ledger, existing Learn
+  behavior and native hypothesis equivalence. The off-turn hand constraints
+  test now expects revision + 1 with the same pool and viewer hash.
 - Pass 3 also needs to cover hidden exile and manifests when a named search
   exposes the whole hand and library. The current `inspects_library` shortcut
   skips dealing all of the opponent's hidden zones, including foretold slots.
