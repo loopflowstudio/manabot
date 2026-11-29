@@ -1,8 +1,8 @@
-//! Rebind retained private selections to a sampled world's zone membership.
+//! Deal hidden slots and rebind retained private selections to the new zones.
 //!
 //! The selected count and predicate are commitments, not disposable offers.
 //! `HiddenCommitments` reads every retained commitment from the root once for
-//! one viewer. Both samplers deal hidden zones their own way, then apply one
+//! one viewer. The samplers share hidden-slot assignment and apply one
 //! exact-object mapping across active decisions, saved callers and captured
 //! bindings, so the same selection cannot acquire two meanings on resume.
 
@@ -56,6 +56,118 @@ impl RetainedSlot {
         self.selections
             .iter()
             .all(|source| matches_slot(game, source, owner, zone, object))
+    }
+}
+
+/// Cards occupying each kind of hidden slot, in exile or battlefield order.
+pub(crate) struct HiddenSlots {
+    foretold: Vec<ObjectId>,
+    face_down_exile: Vec<ObjectId>,
+    manifests: Vec<ObjectId>,
+}
+
+impl HiddenSlots {
+    pub(super) fn len(&self) -> usize {
+        self.foretold.len() + self.face_down_exile.len() + self.manifests.len()
+    }
+
+    pub(super) fn cards(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.foretold
+            .iter()
+            .chain(&self.face_down_exile)
+            .chain(&self.manifests)
+            .copied()
+    }
+
+    /// Give equivalent unseen pools the same starting order. A previous deal
+    /// may have swapped printings between a manifest and other hidden slots.
+    pub(super) fn shuffle_pool(&self, game: &Game, pool: &mut [ObjectId], rng: &mut impl Rng) {
+        if !self.manifests.is_empty() {
+            pool.sort_unstable_by_key(|object| {
+                (game.state[*object].retained_base().0, object.slot())
+            });
+        } else {
+            pool.sort_unstable_by_key(|object| object.slot());
+        }
+        pool.shuffle(rng);
+    }
+
+    /// Draw an ordered fill from a shuffled pool. On success the pool
+    /// retains a uniform order for the remaining hand and library slots.
+    /// An impossible fill leaves the pool and RNG untouched.
+    pub(crate) fn draw(
+        &self,
+        game: &Game,
+        pool: &mut Vec<ObjectId>,
+        rng: &mut impl Rng,
+    ) -> Option<Self> {
+        let foretold_count = self.foretold.len();
+        let bears_foretell =
+            |object: ObjectId| game.state[object].retained_base().1.foretell().is_some();
+        if pool.len() < self.len()
+            || pool
+                .iter()
+                .filter(|&&object| bears_foretell(object))
+                .take(foretold_count)
+                .count()
+                < foretold_count
+        {
+            return None;
+        }
+        let foretold = pool
+            .extract_if(.., |object| bears_foretell(*object))
+            .take(foretold_count)
+            .collect();
+        if foretold_count > 0 {
+            // The first eligible cards are a uniform ordered draw, but
+            // removing them favors ineligible cards near the front.
+            pool.shuffle(rng);
+        }
+        Some(Self {
+            foretold,
+            face_down_exile: pool.drain(..self.face_down_exile.len()).collect(),
+            manifests: pool.drain(..self.manifests.len()).collect(),
+        })
+    }
+
+    /// Apply a complete draw. Manifest targets keep their public identities,
+    /// and each face-down exile slot keeps its play grants.
+    pub(crate) fn apply(
+        self,
+        game: &mut Game,
+        owner: PlayerId,
+        mut deal: Self,
+        pool: &mut [ObjectId],
+        hand: &mut [ObjectId],
+        reserved: &mut [(usize, ObjectId)],
+    ) {
+        if !deal.manifests.is_empty() {
+            let mapping = game.replace_manifest_backings(owner, &self.manifests, &deal.manifests);
+            rebind(
+                pool.iter_mut()
+                    .chain(hand)
+                    .chain(reserved.iter_mut().map(|(_, object)| object))
+                    .chain(&mut deal.foretold)
+                    .chain(&mut deal.face_down_exile),
+                &mapping,
+            );
+        }
+        if deal.foretold.is_empty() && deal.face_down_exile.is_empty() {
+            return;
+        }
+        let exchange: Vec<_> = self
+            .foretold
+            .into_iter()
+            .zip(deal.foretold)
+            .chain(self.face_down_exile.into_iter().zip(deal.face_down_exile))
+            .filter(|(old, new)| old != new)
+            .collect();
+        game.state.zones.exchange_face_down_exile(owner, &exchange);
+        for grant in &mut game.state.cast_permissions.grants {
+            if let Some((_, new)) = exchange.iter().find(|(old, _)| *old == grant.object) {
+                grant.object = *new;
+            }
+        }
     }
 }
 
@@ -133,7 +245,11 @@ impl HiddenCommitments {
     /// Pinned cards currently in `owner`'s library: they rejoin the sampled
     /// library after the deal instead of entering the unseen pool.
     pub(crate) fn pinned_library_objects(&self, game: &Game, owner: PlayerId) -> Vec<ObjectId> {
-        pinned_library_objects(game, owner, &self.pinned)
+        self.pinned
+            .iter()
+            .copied()
+            .filter(|object| game.state.zones.contains(*object, ZoneType::Library, owner))
+            .collect()
     }
 
     /// `owner`'s cards this viewer cannot see; see [`Game::unseen_objects`].
@@ -142,51 +258,31 @@ impl HiddenCommitments {
     }
 }
 
-fn pinned_library_objects(game: &Game, owner: PlayerId, pinned: &[ObjectId]) -> Vec<ObjectId> {
-    pinned
-        .iter()
-        .copied()
-        .filter(|object| game.state.zones.contains(*object, ZoneType::Library, owner))
-        .collect()
-}
-
 fn unseen_objects(
     game: &Game,
     owner: PlayerId,
     viewer: PlayerId,
     pinned: &[ObjectId],
 ) -> Vec<ObjectId> {
-    let pinned_library = if pinned.is_empty() {
-        Vec::new()
-    } else {
-        pinned_library_objects(game, owner, pinned)
-    };
     let zones: &[ZoneType] = if owner == viewer {
         &[ZoneType::Library]
     } else {
         &[ZoneType::Hand, ZoneType::Library]
     };
-    let cap: usize = zones
+    let size = zones
         .iter()
         .map(|&zone| game.state.zones.size(zone, owner))
         .sum();
-    let mut objects = Vec::with_capacity(cap);
+    let mut objects = Vec::with_capacity(size);
     for &zone in zones {
-        let entries = game.state.zones.zone_objects(zone, owner);
-        if pinned_library.is_empty() {
-            objects.extend(entries.iter().copied());
+        let entries = game.state.zones.zone_objects(zone, owner).iter().copied();
+        if zone == ZoneType::Library && !pinned.is_empty() {
+            objects.extend(entries.filter(|object| !pinned.contains(object)));
         } else {
-            objects.extend(
-                entries
-                    .iter()
-                    .copied()
-                    .filter(|object| !pinned_library.contains(object)),
-            );
+            objects.extend(entries);
         }
     }
-    if game.state.zones.size(ZoneType::Exile, owner) > 0 {
-        objects.extend(game.hidden_face_down_exile(owner, viewer));
-    }
+    objects.extend(game.hidden_face_down_exile(owner, viewer));
     objects.extend(game.hidden_manifests(owner, viewer));
     objects
 }
@@ -319,67 +415,35 @@ impl Game {
         })
     }
 
-    /// Draw the cards whose printings back `owner`'s hidden manifests from
-    /// the shuffled deal `pool`, removing them from it. The first foretell
-    /// cards that the exile refill will take are set aside, then the
-    /// manifests are a uniform draw from the rest: taking the rest's first
-    /// cards would favor non-foretell cards, which precede the set-aside ones.
-    /// `None` when too few cards remain.
-    pub(crate) fn draw_manifests(
-        &self,
-        owner: PlayerId,
-        viewer: PlayerId,
-        pool: &mut Vec<ObjectId>,
-        rng: &mut ChaCha8Rng,
-    ) -> Option<Vec<ObjectId>> {
-        let count = self.hidden_manifests(owner, viewer).count();
-        // Without manifests the deal consumes no rng draw here, so manifest-free
-        // worlds keep their seeded deals.
-        if count == 0 {
-            return Some(Vec::new());
+    pub(crate) fn hidden_slots(&self, owner: PlayerId, viewer: PlayerId) -> HiddenSlots {
+        let (foretold, face_down_exile) = self
+            .hidden_face_down_exile(owner, viewer)
+            .into_iter()
+            .partition(|object| self.is_foretold(*object));
+        HiddenSlots {
+            foretold,
+            face_down_exile,
+            manifests: self.hidden_manifests(owner, viewer).collect(),
         }
-        let mut foretold = self.hidden_face_down_counts(owner, viewer).0 as usize;
-        let rest: Vec<_> = pool
-            .iter()
-            .copied()
-            .filter(|object| {
-                let set_aside =
-                    foretold > 0 && self.state[*object].retained_base().1.foretell().is_some();
-                foretold -= usize::from(set_aside);
-                !set_aside
-            })
-            .collect();
-        if foretold > 0 || rest.len() < count {
-            return None;
-        }
-        let drawn: Vec<_> = rest.choose_multiple(rng, count).copied().collect();
-        pool.retain(|object| !drawn.contains(object));
-        Some(drawn)
     }
 
-    /// Back `owner`'s hidden battlefield slots with the printings of `chosen`,
-    /// one per slot in order, already removed from the deal. Only the backing
-    /// changes underneath a target.
-    pub(crate) fn fill_manifest_slots(
+    /// Back the manifests in battlefield order and return where displaced
+    /// printings went so pending zone assignments can follow them.
+    fn replace_manifest_backings(
         &mut self,
         owner: PlayerId,
-        viewer: PlayerId,
-        chosen: Vec<ObjectId>,
-        pool: &mut [ObjectId],
-        hand: &mut [ObjectId],
-        reserved: &mut [(usize, ObjectId)],
-    ) {
-        let slots: Vec<_> = self.hidden_manifests(owner, viewer).collect();
+        slots: &[ObjectId],
+        chosen: &[ObjectId],
+    ) -> BTreeMap<ObjectId, ObjectId> {
         assert_eq!(chosen.len(), slots.len(), "one printing per hidden slot");
 
-        // Complete the permutation: displaced printings go into the vacated
-        // hidden slots. Every reference in the pending deal follows its printing.
+        // Displaced printings complete the permutation by filling the vacated slots.
         let displaced = slots.iter().filter(|slot| !chosen.contains(slot)).copied();
         let vacated = chosen.iter().filter(|slot| !slots.contains(slot)).copied();
         let mapping: BTreeMap<_, _> = displaced.zip(vacated).collect();
         let assignments: Vec<_> = chosen
             .iter()
-            .zip(&slots)
+            .zip(slots)
             .chain(mapping.iter())
             .filter(|(from, to)| from != to)
             .map(|(from, to)| {
@@ -415,12 +479,7 @@ impl Game {
         for (_, to, id, row) in assignments {
             self.assign_sampled_printing(to, id, row);
         }
-        rebind(
-            pool.iter_mut()
-                .chain(hand)
-                .chain(reserved.iter_mut().map(|(_, o)| o)),
-            &mapping,
-        );
+        mapping
     }
 
     pub(crate) fn assign_sampled_printing(
@@ -628,9 +687,9 @@ impl Game {
     }
 
     /// `owner`'s cards that `viewer` cannot see: the library, face-down
-    /// exile hidden from `viewer`, and for an opponent also the hand. For an opponent
-    /// this is exactly the possible-world pool, including any publicly known
-    /// hand cards. Pinned library cards stay in place. Read retained printings for face-down objects.
+    /// exile, hidden manifests and, for an opponent, the hand including known
+    /// cards. Pinned library cards stay in place. Face-down objects contribute
+    /// their retained printings.
     pub fn unseen_objects(&self, owner: PlayerId, viewer: PlayerId) -> Vec<ObjectId> {
         unseen_objects(self, owner, viewer, &self.pinned_objects(viewer))
     }
@@ -787,33 +846,34 @@ impl Game {
         }
     }
 
-    /// Exact ordered foretold and manifest fills that leave the selected
+    /// Exact ordered face-down exile and manifest fills that leave the selected
     /// subsets realizable. Unlike a feasibility-only filter, this removes the
     /// mass of impossible hidden-slot assignments within an otherwise
     /// compatible hand-count world. With manifests the measure also counts
     /// their ordered fills, a factor shared by every world of one space.
     pub(crate) fn selection_hidden_weight(
         &self,
+        slots: &HiddenSlots,
         commitments: &HiddenCommitments,
         hand: &BTreeMap<String, u32>,
     ) -> u128 {
-        self.selection_hidden_allocations(commitments, hand)
+        self.selection_hidden_allocations(commitments, hand, slots)
             .iter()
             .map(|allocation| allocation.ways)
             .sum()
     }
 
-    /// Draw a compatible ordered fill for hidden exile slots and manifests.
-    /// The pool starts with the assigned exile cards, foretold first. The
-    /// returned manifest cards are in battlefield slot order.
-    pub(crate) fn prepare_selection_hidden_slots(
+    /// Draw an ordered fill compatible with retained selections. The
+    /// shuffled pool retains only the library cards when the draw succeeds.
+    pub(crate) fn draw_constrained_hidden_slots(
         &self,
+        slots: &HiddenSlots,
         commitments: &HiddenCommitments,
         hand: &BTreeMap<String, u32>,
         pool: &mut Vec<ObjectId>,
         rng: &mut ChaCha8Rng,
-    ) -> Option<Vec<ObjectId>> {
-        let allocations = self.selection_hidden_allocations(commitments, hand);
+    ) -> Option<HiddenSlots> {
+        let allocations = self.selection_hidden_allocations(commitments, hand, slots);
         let total: u128 = allocations.iter().map(|allocation| allocation.ways).sum();
         if total == 0 {
             return None;
@@ -832,40 +892,40 @@ impl Game {
             .expect("draw is within the compatible measure");
         // The pool is shuffled, so each name's first copies are a uniform
         // choice of its physical cards.
-        let mut take = |mut counts: BTreeMap<String, u32>, pool: &mut Vec<ObjectId>| {
-            let mut chosen = Vec::new();
-            pool.retain(|object| {
-                let Some(count) = counts.get_mut(&self.state[*object].retained_base().1.name)
-                else {
-                    return true;
-                };
-                if *count == 0 {
-                    return true;
-                }
-                *count -= 1;
-                chosen.push(*object);
-                false
-            });
+        let mut take = |mut counts: BTreeMap<String, u32>| {
+            let mut chosen: Vec<_> = pool
+                .extract_if(.., |object| {
+                    let name = &self.state[*object].retained_base().1.name;
+                    if let Some(count) = counts.get_mut(name).filter(|count| **count > 0) {
+                        *count -= 1;
+                        return true;
+                    }
+                    false
+                })
+                .collect();
             debug_assert!(counts.values().all(|count| *count == 0));
             chosen.shuffle(rng);
             chosen
         };
-        let mut foretold = take(allocation.foretold, pool);
-        let unrestricted = take(allocation.unrestricted, pool);
-        let manifest_count = self
-            .hidden_manifests(PlayerId(1 - commitments.viewer.0), commitments.viewer)
-            .count();
-        let (manifests, exiled) = unrestricted.split_at(manifest_count);
-        foretold.extend_from_slice(exiled);
-        foretold.append(pool);
-        *pool = foretold;
-        Some(manifests.to_vec())
+        let foretold = take(allocation.foretold);
+        let mut manifests = take(allocation.unrestricted);
+        if slots.len() > 0 {
+            // Name-based removal can bias the remaining library order.
+            pool.shuffle(rng);
+        }
+        let face_down_exile = manifests.split_off(slots.manifests.len());
+        Some(HiddenSlots {
+            foretold,
+            face_down_exile,
+            manifests,
+        })
     }
 
     fn selection_hidden_allocations(
         &self,
         commitments: &HiddenCommitments,
         hand: &BTreeMap<String, u32>,
+        hidden: &HiddenSlots,
     ) -> Vec<HiddenAllocation> {
         let owner = PlayerId(1 - commitments.viewer.0);
         let mut pool = BTreeMap::<String, Vec<ObjectId>>::new();
@@ -904,8 +964,8 @@ impl Game {
                 )
             })
             .collect();
-        let (foretold, exiled) = self.hidden_face_down_counts(owner, commitments.viewer);
-        let manifests = self.hidden_manifests(owner, commitments.viewer).count() as u32;
+        let foretold = hidden.foretold.len() as u32;
+        let unrestricted = (hidden.face_down_exile.len() + hidden.manifests.len()) as u32;
         let mut foretold_fills = Vec::new();
         enumerate_names(
             &bearers,
@@ -928,7 +988,7 @@ impl Game {
             let mut unrestricted_fills = Vec::new();
             enumerate_names(
                 &residual,
-                exiled + manifests,
+                unrestricted,
                 ways,
                 &mut BTreeMap::new(),
                 &mut unrestricted_fills,
@@ -942,7 +1002,7 @@ impl Game {
             }));
         }
         let factorial = |n: u32| (1..=n).map(u128::from).product::<u128>();
-        let orders = factorial(foretold) * factorial(exiled + manifests);
+        let orders = factorial(foretold) * factorial(unrestricted);
         allocations.retain_mut(|allocation| {
             let mut slots = Vec::new();
             for (name, objects) in &pool {

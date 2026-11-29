@@ -238,16 +238,18 @@ purpose.
 
 **Determinize.** A search over hidden information redraws what the acting seat
 cannot see and keeps everything it can. `Game::determinize` in
-[`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires sampling
-authority for the viewer: an open opponent decklist, or a branch created with
+[`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
+opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
 
-The unseen pool is the opponent's unknown hand cards, library and face-down
-exiled cards (including foretold cards), plus the printings under manifested
-permanents the viewer cannot inspect. The permanents keep their public
-identities across deals. Public hand minima and exact viewer-known library
-positions reserve distinct definition witnesses; the remaining cards are
-shuffled. When the viewer is inspecting only the opponent's library, the
+Public hand minima and exact viewer-known library positions reserve distinct
+definition witnesses. A library card whose identity is committed to the viewer
+by a pending effect keeps its printing and stays in the library. Foretold slots
+draw uniformly from cards with foretell. The remaining cards are dealt uniformly
+to the other hidden slots, hand and library. Manifested permanents keep their
+public identities, and each exile slot keeps its play grants.
+
+When the viewer is inspecting only the opponent's library, the
 inspected library stays pinned while the opponent's unseen hand, hidden
 face-down exile and hidden manifests still resample. A search that also
 inspects the hand keeps it fixed. When the opponent is choosing, their offers are
@@ -263,8 +265,8 @@ resolving its replacements. If 64 seeded attempts cannot satisfy retained
 hidden selection commitments, determinization leaves the state unchanged and raises
 `managym.SamplingExhausted` (a subclass of `managym.AgentError`).
 The same position checks apply when constructing or materializing possible worlds.
-[`possible_worlds.rs`](../managym/src/possible_worlds.rs) defines the same domain exactly, with compatible-deal counts as weights, for beliefs that
-want more than a uniform redraw ([beside the loop](../README.md#beside-the-loop)).
+[Possible worlds](../managym/src/possible_worlds.rs) counts compatible deals as
+weights and uses the same sampling measure when materializing a particular hand.
 
 **Snapshot and continuation.** Save a live decision boundary with
 `Env::snapshot`. The immutable `GameSnapshot` is `Send + Sync`, so several

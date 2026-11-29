@@ -5935,6 +5935,351 @@ fn foretold_and_manifest_slots_fill_without_prefix_bias() {
     assert!((share - 0.5).abs() < 0.08, "Ogre manifest share {share}");
 }
 
+/// Exhaust the labeled deals in slot order, with the foretold slots first.
+/// Labels below `bearers` can fill them. The library top is the last slot.
+fn foretold_deals(bearers: usize, cards: usize, slots: usize) -> Vec<Vec<usize>> {
+    fn enumerate(deals: &mut Vec<Vec<usize>>, deal: &mut [usize], left: usize) {
+        if left == 0 {
+            deals.push(deal.to_vec());
+            return;
+        }
+        for i in 0..left {
+            deal.swap(i, left - 1);
+            enumerate(deals, deal, left - 1);
+            deal.swap(i, left - 1);
+        }
+    }
+    let mut deals = Vec::new();
+    enumerate(&mut deals, &mut (0..cards).collect::<Vec<_>>(), cards);
+    deals.retain(|deal| deal[..slots].iter().all(|&card| card < bearers));
+    deals
+}
+
+/// Test printings with foretell are Bolts; unrestricted non-bearers are Ogres.
+fn foretold_deal_root(slots: usize, bearers: usize, others: usize, hand: bool) -> Game {
+    use crate::{
+        flow::cast_permission::PlayGrant,
+        state::{card::StaticAbility, mana::ManaCost},
+    };
+    let owner = PlayerId(0);
+    let (mut root, objects) = emptied_root(owner);
+    let bolts = named(&root, &objects, "Lightning Bolt", bearers);
+    let ogres = named(&root, &objects, "Gray Ogre", others);
+    for (i, bolt) in bolts.into_iter().enumerate() {
+        root.state[bolt]
+            .statics
+            .push(StaticAbility::Foretell(ManaCost::parse("{1}")));
+        if i < slots {
+            let exiled = root.move_object(bolt, ZoneType::Exile);
+            root.state.cast_permissions.grants.push(PlayGrant {
+                after_turn: Some(i as u32),
+                foretold: true,
+                ..PlayGrant::new(exiled, owner)
+            });
+        } else {
+            root.move_object(bolt, ZoneType::Library);
+        }
+    }
+    for (i, ogre) in ogres.into_iter().enumerate() {
+        root.move_object(
+            ogre,
+            if hand && i == 0 {
+                ZoneType::Hand
+            } else {
+                ZoneType::Library
+            },
+        );
+    }
+    root.state.players[owner.0].known_library.forget_order();
+    root.state.players[owner.0].known_hand.clear();
+    root
+}
+
+const HIDDEN_DEAL_DRAWS: u64 = 400;
+
+fn assert_deal_share(observed: usize, deals: &[Vec<usize>], includes: impl Fn(&[usize]) -> bool) {
+    let expected = deals.iter().filter(|deal| includes(deal)).count() as f64 / deals.len() as f64;
+    let actual = observed as f64 / HIDDEN_DEAL_DRAWS as f64;
+    assert!(
+        (actual - expected).abs() < 0.08,
+        "share {actual}, expected {expected}"
+    );
+}
+
+fn check_sampled_foretold_deals(slots: usize, bearers: usize, others: usize) {
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let root = foretold_deal_root(slots, bearers, others, true);
+    let deals = foretold_deals(bearers, bearers + others, slots);
+    let mut ogre_in_hand = 0;
+    let mut bolt_on_top = 0;
+    for seed in 0..HIDDEN_DEAL_DRAWS {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let hand = branch.state.zones.zone_objects(ZoneType::Hand, owner);
+        ogre_in_hand += usize::from(branch.state[hand[0]].name == "Gray Ogre");
+        let top = branch.library_from_top(owner).next().unwrap();
+        bolt_on_top += usize::from(branch.state[top].name == "Lightning Bolt");
+    }
+    assert_deal_share(ogre_in_hand, &deals, |deal| deal[slots] >= bearers);
+    assert_deal_share(bolt_on_top, &deals, |deal| *deal.last().unwrap() < bearers);
+}
+
+#[test]
+fn sampled_foretold_deal_matches_labeled_hand_and_library_frequencies() {
+    check_sampled_foretold_deals(1, 2, 1);
+}
+
+#[test]
+fn sampled_two_foretold_slots_match_labeled_hand_and_library_frequencies() {
+    check_sampled_foretold_deals(2, 3, 2);
+}
+
+fn materialized_bolt_on_top(
+    root: &Game,
+    space: &crate::possible_worlds::PossibleWorldSpace,
+    index: usize,
+) -> usize {
+    (0..HIDDEN_DEAL_DRAWS)
+        .filter(|&seed| {
+            let branch = space
+                .materialize_index(
+                    root,
+                    index,
+                    seed,
+                    crate::possible_worlds::MaterializeMode::RefreshOpponentCommitment,
+                )
+                .unwrap();
+            let top = branch.library_from_top(space.opponent()).next().unwrap();
+            branch.state[top].name == "Lightning Bolt"
+        })
+        .count()
+}
+
+#[test]
+fn materialized_foretold_deals_match_labeled_library_frequencies() {
+    use crate::possible_worlds::PossibleWorldSpace;
+    let viewer = PlayerId(1);
+    let root = foretold_deal_root(2, 3, 2, true);
+    let space = PossibleWorldSpace::for_viewer(&root, viewer);
+    let index = space
+        .worlds()
+        .iter()
+        .position(|world| world.hand.contains_key("Gray Ogre"))
+        .unwrap();
+    let mut deals = foretold_deals(3, 5, 2);
+    deals.retain(|deal| deal[2] >= 3);
+    // The world weight leaves out the two orders of the remaining library.
+    assert_eq!(space.worlds()[index].weight, deals.len() as u128 / 2);
+    let bolt_on_top = materialized_bolt_on_top(&root, &space, index);
+    assert_deal_share(bolt_on_top, &deals, |deal| deal[4] < 3);
+}
+
+#[test]
+fn constrained_foretold_deals_match_labeled_library_frequencies() {
+    use crate::{flow::decision::EffectFrame, possible_worlds::PossibleWorldSpace};
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let mut root = foretold_deal_root(1, 2, 1, false);
+    root.run_frame(EffectFrame::new(
+        owner,
+        vec![Effect::SelectCards {
+            max_mana_value: None,
+            from: ObjectSelector::Zone(ZoneType::Library),
+            predicate: CardPredicate::default(),
+            min: 1,
+            max: EffectValue::Fixed(2),
+            effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+            if_declined: vec![],
+        }],
+    ));
+    root.publish_action_space(root.suspended_decision_action_space().unwrap());
+    let ogre = root
+        .library_from_top(owner)
+        .find(|&object| root.state[object].name == "Gray Ogre")
+        .unwrap();
+    checked_command(
+        &mut root,
+        Action::SelectCard {
+            player: owner,
+            object: ogre,
+        },
+    );
+    assert!(root.hidden_commitments(viewer).constrains());
+
+    let space = PossibleWorldSpace::for_viewer(&root, viewer);
+    assert_eq!(space.worlds().len(), 1);
+    let deals = foretold_deals(2, 3, 1);
+    let bolt_on_top = materialized_bolt_on_top(&root, &space, 0);
+    assert_deal_share(bolt_on_top, &deals, |deal| deal[2] < 2);
+}
+
+#[test]
+fn sampled_foretold_cards_permute_between_distinct_grants() {
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let root = foretold_deal_root(2, 2, 0, false);
+    let slots = root.hidden_face_down_exile(owner, viewer);
+    let mut swapped = root.clone();
+    swapped
+        .state
+        .zones
+        .exchange_face_down_exile(owner, &[(slots[0], slots[1]), (slots[1], slots[0])]);
+    for grant in &mut swapped.state.cast_permissions.grants {
+        grant.object = slots[1 - grant.after_turn.unwrap() as usize];
+    }
+    let assignment = |game: &Game| {
+        game.state
+            .cast_permissions
+            .grants
+            .iter()
+            .map(|grant| (grant.after_turn, grant.object))
+            .collect::<Vec<_>>()
+    };
+    let mut first_stayed = 0;
+    for seed in 0..HIDDEN_DEAL_DRAWS {
+        let mut branch = root.clone();
+        let mut other = swapped.clone();
+        branch.determinize(viewer, seed).unwrap();
+        other.determinize(viewer, seed).unwrap();
+        let actual = assignment(&branch);
+        assert_eq!(actual[0].0, Some(0));
+        assert_eq!(branch.hidden_face_down_exile(owner, viewer)[0], actual[0].1);
+        first_stayed += usize::from(actual[0].1 == slots[0]);
+        assert_eq!(actual, assignment(&other), "seed {seed}");
+    }
+    assert_deal_share(first_stayed, &foretold_deals(2, 2, 2), |deal| deal[0] == 0);
+}
+
+#[test]
+fn sampled_known_library_redeals_a_manifest_the_owner_cannot_see() {
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    let owner = PlayerId(0);
+    let (mut root, objects) = emptied_root(owner);
+    let ogre = named(&root, &objects, "Gray Ogre", 1)[0];
+    let mountain = named(&root, &objects, "Mountain", 1)[0];
+    let ogre = root.move_object(ogre, ZoneType::Library);
+    root.move_object(mountain, ZoneType::Library);
+    let manifest = root.manifest(ogre, PlayerId(1));
+    root.state.players[owner.0].known_library.forget_order();
+    assert_eq!(
+        root.hidden_manifests(owner, owner).collect::<Vec<_>>(),
+        [manifest]
+    );
+    let commitments = root.hidden_commitments(owner);
+    let ogre_backing = (0..HIDDEN_DEAL_DRAWS)
+        .filter(|&seed| {
+            let mut branch = root.clone();
+            branch.sample_hidden_zones(owner, &commitments, &mut ChaCha8Rng::seed_from_u64(seed));
+            let top = branch.library_from_top(owner).next().unwrap();
+            let backing = &branch.state[manifest].retained_base().1.name;
+            assert_ne!(&branch.state[top].name, backing);
+            backing == "Gray Ogre"
+        })
+        .count();
+    assert_deal_share(ogre_backing, &foretold_deals(0, 2, 0), |deal| deal[0] == 0);
+}
+
+#[test]
+fn sampled_known_library_keeps_a_pinned_card_out_of_a_hidden_manifest() {
+    use crate::flow::{
+        decision::{Decision, EffectFrame},
+        proposed_event::{EventBinding, ZoneEntry},
+    };
+    use rand::SeedableRng;
+    use rand_chacha::ChaCha8Rng;
+
+    let owner = PlayerId(0);
+    let (mut root, objects) = emptied_root(owner);
+    counter_replacement_drivers(&mut root, owner);
+    let ogre = named(&root, &objects, "Gray Ogre", 1)[0];
+    let bolt = named(&root, &objects, "Lightning Bolt", 1)[0];
+    let bolt = root.move_object(bolt, ZoneType::Library);
+    let manifest = root.manifest(bolt, PlayerId(1));
+    let ogre = root.move_object(ogre, ZoneType::Library);
+    let printing = root.state[ogre].definition_id;
+    root.state.players[owner.0].known_library.forget_order();
+    let mut entry = ZoneEntry::default();
+    entry.counters.change(CounterKind::PlusOnePlusOne, 1);
+    let mut frame = EffectFrame::new(owner, vec![]);
+    frame.batch = Some(root.event_batch(
+        EventBinding::None,
+        [root.zone_move_proposal(ogre, ZoneType::Battlefield, entry)],
+    ));
+    root.run_frame(frame);
+    assert!(matches!(
+        root.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { .. }
+    ));
+    assert!(root.library_facts(owner, owner).is_empty());
+    assert_eq!(
+        root.hidden_manifests(owner, owner).collect::<Vec<_>>(),
+        [manifest]
+    );
+    let commitments = root.hidden_commitments(owner);
+    assert_eq!(commitments.pinned_library_objects(&root, owner), [ogre]);
+
+    for seed in 0..16 {
+        let mut branch = root.clone();
+        branch.sample_hidden_zones(owner, &commitments, &mut ChaCha8Rng::seed_from_u64(seed));
+        assert_eq!(
+            branch.library_from_top(owner).collect::<Vec<_>>(),
+            [ogre],
+            "seed {seed}"
+        );
+        assert_eq!(branch.state[ogre].definition_id, printing, "seed {seed}");
+        assert_eq!(
+            branch.state[manifest].retained_base().1.name,
+            "Lightning Bolt"
+        );
+    }
+}
+
+#[test]
+fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
+    use crate::flow::cast_permission::PlayGrant;
+
+    let owner = PlayerId(0);
+    let viewer = PlayerId(1);
+    let mut root = foretold_deal_root(1, 2, 3, true);
+    let [bearer, other] = ["Lightning Bolt", "Gray Ogre"].map(|name| {
+        root.library_from_top(owner)
+            .find(|&object| root.state[object].name == name)
+            .unwrap()
+    });
+    root.manifest(bearer, owner);
+    let exiled = root.move_object(other, ZoneType::Exile);
+    root.state.cast_permissions.grants.push(PlayGrant {
+        face_down: true,
+        ..PlayGrant::new(exiled, owner)
+    });
+    let mut bolt_fills = [0; 4];
+    for seed in 0..HIDDEN_DEAL_DRAWS {
+        let mut branch = root.clone();
+        branch.determinize(viewer, seed).unwrap();
+        let exile = branch.hidden_face_down_exile(owner, viewer);
+        let hand = branch.state.zones.zone_objects(ZoneType::Hand, owner);
+        let top = branch.library_from_top(owner).next().unwrap();
+        assert_eq!(branch.state[exile[0]].name, "Lightning Bolt");
+        assert!(branch.is_foretold(exile[0]));
+        assert!(!branch.is_foretold(exile[1]));
+        for (count, is_bolt) in bolt_fills.iter_mut().zip([
+            branch.state[exile[1]].name == "Lightning Bolt",
+            manifest_printing(&branch, owner) == "Lightning Bolt",
+            branch.state[hand[0]].name == "Lightning Bolt",
+            branch.state[top].name == "Lightning Bolt",
+        ]) {
+            *count += usize::from(is_bolt);
+        }
+    }
+    let deals = foretold_deals(2, 5, 1);
+    for (slot, count) in (1..).zip(bolt_fills) {
+        assert_deal_share(count, &deals, |deal| deal[slot] < 2);
+    }
+}
+
 /// A departed face-down manifest's token copy pauses on two token-creation
 /// replacements. The suspended creation frame holds the manifest's anonymous last
 /// known information and the nameless copy; every pause captures and encodes
