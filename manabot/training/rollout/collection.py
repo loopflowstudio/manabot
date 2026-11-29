@@ -733,7 +733,8 @@ class RolloutBatch:
                 or batch.dones.shape != shape
             ):
                 raise ValueError(
-                    "rollout concatenation requires packed [rows, 1] actions and dones"
+                    "rollout concatenation requires packed [rows, 1] actions and "
+                    "dones; call as_trajectories() on each batch first"
                 )
             if (
                 batch.recorded.index.shape != (shape[0],)
