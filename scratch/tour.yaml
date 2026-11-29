@@ -1,11 +1,11 @@
-at: 22d19d9616b56ef4a8e94b7336aac5fa06edbe4c
+at: 1ac1cc4b37598f99e7ca620c5b371ef4601aaac9
 first:
   - path: docs/deck-building.md
     why: Format factories, legal decks, and batch offer examples.
   - path: managym/format.pyi
     why: Public constructors, masks, pool arguments, and return shapes.
   - path: managym/src/format/mod.rs
-    why: Shared copy limits, offers, and main-plus-sideboard diagnostics.
+    why: Shared copy limits, clipped offers, and main-plus-sideboard diagnostics.
   - path: managym/src/format/limited.rs
     why: Limited card masks, admitted pools, and build selections.
   - path: managym/src/format/constructed.rs
@@ -19,9 +19,9 @@ first:
   - path: managym/src/world.rs
     why: Selects world definitions from the printing indexes.
   - path: managym/src/python/deck_bindings.rs
-    why: Converts Python decks and pairs batches with optional pools.
+    why: Converts Python decks, batch pools, and 0.2.x pool-first shim.
   - path: tests/training/test_format_legality.py
-    why: Exercises masks, factories, sideboards, and pool diagnostics.
+    why: Exercises masks, factories, sideboards, pools, and deprecations.
   - path: managym/cards/tests/cards/scryfall.rs
     why: Verifies booster membership against the retained Source Material list.
   - path: tests/semantic/test_current_content.py

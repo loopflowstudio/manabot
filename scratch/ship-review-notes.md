@@ -42,3 +42,12 @@
 - Add a booster-pool table in `managym-cards` (derived from Scryfall `booster: true` + bonus-sheet pairings such as `tla` ← the 61 TLE Source Material bonus-sheet cards) and expose `Limited.of_boosters(sets)`.
 - Drop `Limited.of_sets` so Constructed uses `of_sets` and Limited uses `of_boosters` (preventing set-code vs. Play-Booster confusion by construction).
 - Action: Paused `99b79ea0-b115-4dab-ac60-6b964b26b563`, updated `scratch/plan.md`, and restarted `build` (`lf task unpause MTG-515` + `lf task run MTG-515 --from build`).
+
+## Final ship-review response (2026-11-29)
+
+> lg2m ship it
+
+## Reading and action
+
+- Keep PR #646 as built at `1ac1cc4b3` (`1a`, `2a`, `3a`, `4a`), drop `f2` (`f1` already filed as `MTG-518`), and proceed to `deliver` (`lf task run MTG-515`).
+
