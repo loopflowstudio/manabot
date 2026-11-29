@@ -336,3 +336,110 @@ policy once. That check and the final replay and CLI subset passed (15 tests).
   separate Task, leaving `manabot.eval.local` unchanged.
 - **Wire `tla_trophies` to Etude's future `play_batch(matches, emit)`**
   reusing the worker-scoped `PolicyCache`: needs Etude's contract first.
+- **Move hot host `prepare()` to Rust + remove CUDA host syncs for GIL-free 2-cohort overlap:**
+  Filed as **MTG-526** (`infrastructure` wave).
+- **Sample-Factory-style async actor/learner separation:** Dropped (deferred behind
+  a future synchronous 1-update-lag learning ablation; no systems work planned).
+
+---
+
+## Self-play 0.3.0 preparation (2026-11-29 concept review decisions)
+
+Following `scratch/concept-review.html` (2026-11-29), Jack Heart directed that
+this Task (PR #651) also land the self-play runtime and `RolloutBatch` 0.3.0
+preparation so `0.2.7` can be cut patch-clean from `main` with deprecation
+warnings on old APIs, immediately ahead of merging PR #612 (`MTG-433`) and
+cutting `0.3.0`:
+
+- Scaling direction: **1a** — PufferLib-style in-process synchronous + 2-cohort
+  overlap (native Rust multithreading in `managym.VectorEnv`, zero policy lag,
+  no shared-memory ring).
+- Cross-process transport: **2a** — keep `ObservationBatch` pickling lightweight
+  and keep `RolloutBatch.concatenate` first-class on the unified flat
+  `TrajectorySpan` layout so external multi-process consumers (`jace`) keep
+  working cleanly.
+- Release semantics (Jack Heart): *"for 0.3.0 use deprecation warning techniques
+  to mark old apis for removal and add the new ones here, then im gonna move to
+  0.3.0 soon"*.
+
+### Pass 5: Native Rust multithreading in `managym.VectorEnv` and delete `ShardedVectorEnv`
+
+1. **`managym` (`managym/src/agent/vector_env.rs`, `managym/src/python/vector_env_bindings.rs`, `managym/__init__.pyi`, `managym/recording.py`):**
+   - Add an optional `threads: int = 1` parameter to `managym.VectorEnv(...)` and
+     `RecordedVectorEnv(...)` (validating `1 <= threads <= num_envs`, non-breaking
+     patch addition in `managym/__init__.pyi`).
+   - Run parallel stepping/reset/observation/snapshot/slot-load across disjoint
+     contiguous slot slices inside Rust (`std::thread` pool or scoped threads; no
+     new Cargo dependency) while the GIL is released (`py.allow_threads`).
+   - Emit **one** contiguous `ObservationBatch` covering all `num_envs` slots in
+     global slot order on every step, eliminating the per-step cross-shard
+     `ObservationBatch.gather` copy.
+   - Preserve exact bit-for-bit determinism across `threads=1` and `threads>1`
+     (slot seeds `seed + slot`, stride `num_envs`, native roster draws depend
+     only on slot index and game seed).
+   - Keep `RecordedVectorEnv` recording (`games_path`, `record_fraction`),
+     failure journaling, and `buffered_call_timings()` intact on one vector.
+2. **Delete `ShardedVectorEnv` and `BufferedStreams` (`manabot/training/rollout/producers.py`):**
+   - `producers.py` is internal (not in `PUBLIC_MODULES`). Wire
+     `open_collector(..., workers=W)` directly to a single
+     `RecordedVectorEnv(..., threads=W)` while preserving the `workers` parameter
+     on `SelfPlay` and `open_collector`.
+   - Migrate internal callers and tests (`collection.py`, `snapshot_vector.py`,
+     `snapshots.py`, `scripts/bench_sharded_collection.py`,
+     `tests/env/test_vector_snapshot_slots.py`,
+     `tests/verify/test_native_buffer_capacities.py`,
+     `tests/training/test_training_game_journals.py`,
+     `tests/training/test_memory_prefix_storage.py`,
+     `tests/training/test_snapshot_rollouts.py`) onto `RecordedVectorEnv(threads=...)`.
+   - Delete `ShardedVectorEnv` and `BufferedStreams` (keep only small helper
+     records like `ObservationRead` / `native_slot_load` where they belong).
+
+### Pass 6: 0.3.0-ready unified `RolloutBatch` API + flat collection internals + 0.2.7 deprecations
+
+1. **Patch-clean `0.2.7` constraint (`scripts/public_api.py check` MUST pass without `--allow-break`):**
+   - `RolloutBatch`, `RecordedObservations`, `PackedActions`, `ActionRows`,
+     `AdmittedRollout`, `open_collector`, `collect`, and `close_collector` are
+     published in `tests/public_api.json`. Existing dataclass fields MUST keep
+     their `kind` (`field`, never swapped to `property`) and backward-compatible
+     runtime behavior on `0.2.7` (`tests/infra/test_external_consumer.py` stays
+     green, including `batch.actions.shape == (8, 2)` for 1-seat exact-quota).
+   - Add the new `0.3.0` fields/methods/types as non-breaking additions, mark
+     superseded `0.2.x` surfaces with `DeprecationWarning` targeting `0.3.0`
+     (one cleanly tagged deletable compatibility graph for PR #612), and update
+     `tests/public_api.json` with plain `uv run python scripts/public_api.py record`.
+2. **Eliminate collection-side boxing and redundant owners (`manabot/training/rollout/collection.py`, `actions.py`, `admission.py`):**
+   - Stop slicing `packed.row(j)` into 1-row `PackedActions` + 1-row
+     `ObservationSelection` per `_Pending` decision; store per-step packed
+     behavior logs and coordinates in flat step buffers and assemble once at
+     batch build in trajectory order, dropping dead failed-game rows from the
+     retained `ObservationSelection`.
+   - Make a single trajectory-ordered `ObservationSelection` (carrying its single
+     `memory: PrefixObservation | None`) the canonical observation owner for v11
+     batches, exposed via the new `0.3.0` additive API on `RolloutBatch` (with
+     `trajectories` / `TrajectorySpan` cleanly available across modes, and
+     `RolloutBatch.concatenate` working cleanly on unified flat `TrajectorySpan`
+     batches and pickled `ObservationBatch`es).
+   - Keep `RolloutBatch.recorded` (`RecordedObservations`) populated as a thin
+     zero-copy compatibility view over the single canonical trajectory-ordered
+     `ObservationSelection` (`index = np.arange(N)`), and mark
+     `RecordedObservations` (along with its redundant `.index`/`.memory`
+     contract), `PackedActions.native`, and rectangular `[T, E]` batch usage
+     deprecated for removal in `0.3.0`.
+   - Update internal consumers (`AdmittedRows`, `damped_policy.py`, `ppo.py`,
+     `targets.py`, `health.py`, `combat_probe.py`) to use the new `0.3.0`
+     unified accessors without triggering deprecation warnings.
+   - Update `docs/training-loop.md` and `manabot/README.md` with the new
+     `0.3.0`-ready APIs and `0.2.7` deprecation guidance.
+
+### Additional acceptance checks (Passes 5–6)
+
+- `cargo test` in `managym/` and release/dev extension build succeed; `threads=1`
+  vs `threads=2`/`4` produce identical game seeds, observations, and rollouts.
+- `uv run python scripts/public_api.py check` passes with zero `--allow-break`
+  entries; `tests/test_public_api_contract.py`, `tests/infra/test_external_consumer.py`,
+  and `tests/test_package_boundaries.py` pass.
+- Focused rollout, transport (`test_rollout_transport.py`), batch-closure
+  (`test_batch_closure.py`), snapshot (`test_snapshot_rollouts.py`), journal,
+  and evaluation tests pass, including zero `DeprecationWarning`s from internal
+  callers and explicit `DeprecationWarning` tests for the `0.3.0`-deprecated
+  surfaces.
