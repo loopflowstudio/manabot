@@ -26,3 +26,10 @@
   If the peak is unique or Etude records only direct-inference totals, the
   window is unavailable. Managed CLI runs default to 128 deals, while local
   CLI runs keep 32.
+- Used eight slots for the smaller-vector arm so the slot ceiling bound
+  below Etude's initial grant of 11 four-leg deals per worker.
+- Used gzip levels 6 and 1 to compare a moderate reduction and the fastest
+  compression setting against the current level 9 in the same managed run.
+- Reused the L4 rental through RunPod's PTY proxy when its stock image needed
+  OpenSSH for SCP. The measured source, native build, and SDK came from the
+  archived checkout and its lockfile.

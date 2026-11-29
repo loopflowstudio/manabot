@@ -1,15 +1,17 @@
-at: ed9c9f0179e15595bef3592674598e4594766da4
+at: fdaff12c2466b90bcb0319e487a4778ccb317be4
 first:
+  - path: experiments/reports/eval_throughput.md
+    why: Managed panel, repeat timings, and all replay receipts
   - path: docs/evaluation.md
-    why: Managed throughput options and interpretation of timing receipts
+    why: Managed benchmark options and interpretation of the measurements
   - path: experiments/eval_throughput.py
-    why: Held-out workload, Etude execution, and benchmark summary
+    why: Fixed deals, Etude execution, and benchmark summaries
   - path: manabot/eval/agents.py
-    why: Streaming row ceiling for checkpoint coalescing
+    why: Checkpoint forward request merging limits
   - path: manabot/eval/vector.py
-    why: Slot allocation and replay backpressure per game worker
+    why: Worker slot allocation and replay backpressure
   - path: tests/eval/test_eval_throughput.py
-    why: Receipt accounting and precision defaults
+    why: Receipt accounting and CUDA precision defaults
   - path: tests/eval/test_vector_eval.py
-    why: Grant handling and replay backpressure regression coverage
+    why: Replay and grant handling regression coverage
 hide: []
