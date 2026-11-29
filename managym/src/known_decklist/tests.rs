@@ -1,0 +1,330 @@
+use super::*;
+use crate::{
+    agent::action::Action,
+    flow::{
+        decision::{Decision, EffectFrame, SelectionOrigin},
+        proposed_event::{EntryFace, EventBinding, ZoneEntry},
+    },
+    state::{
+        ability::{Effect, ObjectSelector},
+        binding::ZoneSelection,
+        player::{DecklistDisclosure, GameSetup, PlayerConfig},
+        predicate::CardPredicate,
+    },
+};
+
+const VIEWER: PlayerId = PlayerId(0);
+const OWNER: PlayerId = PlayerId(1);
+
+fn counts(entries: &[(&str, usize)]) -> BTreeMap<String, usize> {
+    entries
+        .iter()
+        .map(|&(name, count)| (name.into(), count))
+        .collect()
+}
+
+fn game(main: &[(&str, usize)], sideboard: &[(&str, usize)]) -> Game {
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("viewer", counts(&[("Forest", 30)])),
+        PlayerConfig::new("owner", counts(main)).with_sideboard(counts(sideboard)),
+    ]);
+    setup.decklists = DecklistDisclosure::Closed.into();
+    let mut game = Game::new(setup, 7, false);
+    game.keep_opening_hands();
+    game
+}
+
+fn choose(game: &mut Game, matches: impl Fn(&Action) -> bool) {
+    let index = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(matches)
+        .expect("the action is legal");
+    game.step(index).unwrap();
+}
+
+fn main(game: &Game) -> BTreeMap<String, usize> {
+    game.known_decklist(VIEWER).unwrap().known_main
+}
+
+#[test]
+fn known_decklist_keeps_a_land_played_then_shuffled() {
+    let mut game = game(&[("Island", 30)], &[]);
+    assert!(main(&game).is_empty());
+    let land = (0..50)
+        .find_map(|_| {
+            let play = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .find_map(|act| match act {
+                    Action::PlayLand { player, object, .. } if *player == OWNER => {
+                        game.state.card_of(*object)
+                    }
+                    _ => None,
+                });
+            if play.is_none() {
+                choose(&mut game, |act| matches!(act, Action::PassPriority { .. }));
+            }
+            play
+        })
+        .expect("the opponent gets a main phase");
+    choose(&mut game, |act| matches!(act, Action::PlayLand { .. }));
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    let object = game.state.object_of(land);
+    game.move_object(object, ZoneType::Library);
+    game.shuffle_library(OWNER);
+    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+
+    // Seeing that same card again proves no second copy.
+    let object = game.state.object_of(land);
+    game.move_object(object, ZoneType::Graveyard);
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+}
+
+#[test]
+fn known_decklist_deduplicates_a_revealed_hand_departure() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let hand = game
+        .state
+        .zones
+        .zone_objects(ZoneType::Hand, OWNER)
+        .to_vec();
+    game.reveal_hand(OWNER);
+    assert_eq!(main(&game), counts(&[("Island", hand.len())]));
+    for &object in &hand {
+        game.move_object(object, ZoneType::Graveyard);
+        assert_eq!(main(&game), counts(&[("Island", hand.len())]));
+    }
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::ShuffleGraveyardIntoLibrary],
+    ));
+    assert!(game.state.players[OWNER.0].known_hand.is_empty());
+    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert_eq!(main(&game), counts(&[("Island", hand.len())]));
+}
+
+#[test]
+fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let top = game.reveal_library_top(OWNER).unwrap();
+    assert_eq!(main(&game), counts(&[("Island", 1)]));
+    let old = game.known_decklist(VIEWER).unwrap();
+    let deck = Deck::new(counts(&[("Island", 30)]), counts(&[]));
+
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::SelectCards {
+            from: ObjectSelector::LibraryTop(Box::new(2.into())),
+            predicate: CardPredicate::default(),
+            max_mana_value: None,
+            min: 2,
+            max: 2.into(),
+            effects: vec![
+                Effect::Reveal {
+                    what: ObjectSelector::Selected,
+                },
+                Effect::ShuffleLibrary,
+            ],
+            if_declined: Vec::new(),
+        }],
+    ));
+    game.tick().unwrap();
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+    choose(&mut game, |act| matches!(act, Action::SelectCard { .. }));
+    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert!(game.state.zones.contains(top, ZoneType::Library, OWNER));
+    assert_eq!(main(&game), counts(&[("Island", 2)]));
+    assert!(matches!(
+        game.hypothesize_decklist(&old, &deck, 3),
+        Err(HypothesisError::StaleSource)
+    ));
+    let known = game.known_decklist(VIEWER).unwrap();
+    let impossible = Deck::new(counts(&[("Island", 1), ("Forest", 29)]), counts(&[]));
+    assert!(matches!(
+        game.hypothesize_decklist(&known, &impossible, 3),
+        Err(HypothesisError::InvalidDeck(_))
+    ));
+}
+
+#[test]
+fn known_decklist_keeps_reveal_until_cards_put_back_in_random_order() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let library_size = game.library_from_top(OWNER).count();
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::RevealUntil {
+            predicate: CardPredicate {
+                named: Some("Forest".into()),
+                ..Default::default()
+            },
+            to: ZoneType::Hand,
+        }],
+    ));
+    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert_eq!(main(&game), counts(&[("Island", library_size)]));
+}
+
+#[test]
+fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
+    let mut game = game(&[("Island", 30)], &[]);
+    let library: Vec<_> = game.library_from_top(OWNER).collect();
+    assert!(main(&game).is_empty());
+    game.suspend_rule_decision(Decision::SelectCards {
+        origin: SelectionOrigin::Library,
+        player: VIEWER,
+        from: Some(ZoneSelection {
+            owner: OWNER,
+            zone: ZoneType::Library,
+            predicate: CardPredicate::default(),
+        }),
+        pool: library.clone(),
+        candidates: library.clone(),
+        inspected: false,
+        selected: Vec::new(),
+        min: 0,
+        max: 1,
+        effects: Vec::new(),
+        if_declined: Vec::new(),
+    });
+    game.tick().unwrap();
+    assert_eq!(main(&game), counts(&[("Island", library.len())]));
+    choose(&mut game, |act| matches!(act, Action::Decline { .. }));
+    assert!(game.state.suspended_decision.is_none());
+    assert!(game.library_facts(OWNER, VIEWER).is_empty());
+    assert_eq!(main(&game), counts(&[("Island", library.len())]));
+}
+
+#[test]
+fn known_decklist_separates_learned_copies_from_the_same_name_in_main() {
+    const LESSON: &str = "Firebending Lesson";
+    let mut game = game(&[("Island", 29), (LESSON, 1)], &[(LESSON, 1)]);
+    let side = game.state.players[OWNER.0].sideboard[0];
+    let card = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .copied()
+        .find(|&card| game.state[game.state.object_of(card)].name == LESSON)
+        .unwrap();
+    let object = game.state.object_of(card);
+    if game.state.zones.contains(object, ZoneType::Hand, OWNER) {
+        game.move_object(object, ZoneType::Library);
+    }
+    assert!(main(&game).is_empty());
+    game.run_frame(EffectFrame::new(OWNER, vec![Effect::Learn]));
+    game.tick().unwrap();
+    choose(&mut game, |act| {
+        matches!(act, Action::LearnTakeLesson { .. })
+    });
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert!(known.known_main.is_empty());
+    assert_eq!(known.known_sideboard, counts(&[(LESSON, 1)]));
+
+    let public = game.move_object(game.state.object_of(card), ZoneType::Graveyard);
+    assert_eq!(main(&game), counts(&[(LESSON, 1)]));
+    game.move_object(public, ZoneType::Library);
+    game.move_object(game.state.object_of(side), ZoneType::Library);
+    game.shuffle_library(OWNER);
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[(LESSON, 1)]));
+    assert_eq!(known.known_sideboard, counts(&[(LESSON, 1)]));
+}
+
+#[test]
+fn known_decklist_skips_tokens_spell_copies_and_hidden_cards() {
+    let mut game = game(&[("Sozin's Comet", 30)], &[]);
+    let hand = game.state.zones.zone_objects(ZoneType::Hand, OWNER)[0];
+    let top = game.library_from_top(OWNER).next().unwrap();
+    let card = game.state.card_of(hand).unwrap();
+    game.create_token("token.spirit", OWNER).unwrap();
+    game.create_emblem("emblem.chandra_torch_of_defiance", OWNER);
+    let id = game.state.id_gen.next_id();
+    game.create_spell_copy(game.state[hand].clone(), id, OWNER);
+    let manifested = game.manifest(top, OWNER);
+    assert!(game.state[manifested].is_face_down());
+    game.complete_foretell(OWNER, card);
+    assert!(game.is_foretold(game.state.object_of(card)));
+    game.remember_decklist(OWNER, &[]);
+    assert!(main(&game).is_empty());
+}
+
+#[test]
+fn known_decklist_counts_the_printing_of_a_copy_of_a_nameless_permanent() {
+    let mut game = game(&[("Island", 29), ("Clone", 1)], &[]);
+    let top = game.library_from_top(VIEWER).next().unwrap();
+    game.manifest(top, VIEWER);
+    let card = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .copied()
+        .find(|&card| game.state[game.state.object_of(card)].name == "Clone")
+        .unwrap();
+    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    frame.batch = Some(game.event_batch(
+        EventBinding::None,
+        [game.zone_move_proposal(
+            game.state.object_of(card),
+            ZoneType::Battlefield,
+            ZoneEntry::default(),
+        )],
+    ));
+    game.run_frame(frame);
+    game.tick().unwrap();
+    choose(&mut game, |act| matches!(act, Action::ChooseTarget { .. }));
+    let object = game.state.object_of(card);
+    assert!(game.state[object].name.is_empty());
+    assert!(!game.state[object].is_face_down());
+    assert_eq!(main(&game), counts(&[("Clone", 1)]));
+}
+
+#[test]
+fn known_decklist_counts_both_physical_cards_in_a_meld() {
+    const FIRST: &str = "Vanille, Cheerful l'Cie";
+    const SECOND: &str = "Fang, Fearless l'Cie";
+    let mut game = game(&[("Island", 28), (FIRST, 1), (SECOND, 1)], &[]);
+    let mut exile = |name| {
+        let object = game.state.players[OWNER.0]
+            .deck
+            .iter()
+            .find_map(|&card| {
+                let object = game.state.object_of(card);
+                (game.state[object].name == name).then_some(object)
+            })
+            .unwrap();
+        game.move_object(object, ZoneType::Exile)
+    };
+    let first = exile(FIRST);
+    let second = exile(SECOND);
+    let partner = game.state.card_of(second).unwrap();
+    let result = default_content_pack()
+        .definition_id("Ragnarok, Divine Deliverance")
+        .unwrap();
+    let melded = game.move_object_with_entry(
+        first,
+        ZoneType::Battlefield,
+        ZoneEntry {
+            face: EntryFace::Melded { partner, result },
+            ..Default::default()
+        },
+    );
+    assert_eq!(game.state.object_of(partner), melded);
+    assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
+    let mut frame = EffectFrame::new(OWNER, Vec::new());
+    frame.batch = Some(game.event_batch(
+        EventBinding::None,
+        [game.zone_move_proposal(melded, ZoneType::Library, ZoneEntry::default())],
+    ));
+    game.run_frame(frame);
+    game.tick().unwrap();
+    choose(&mut game, |act| {
+        matches!(act, Action::ChooseMode { mode: 0, .. })
+    });
+    game.shuffle_library(OWNER);
+    assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
+}

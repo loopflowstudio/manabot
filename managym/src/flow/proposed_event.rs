@@ -1102,6 +1102,7 @@ impl Game {
                     // The graveyard card is already public. A library card
                     // must be revealed before its move into the hand.
                     if *from == ZoneType::Library {
+                        self.remember_decklist(owner, &[*object_id]);
                         self.emit(GameEvent::CardRevealed { owner, definition });
                     }
                     // A known library top can also update this count during the move.
@@ -1124,15 +1125,20 @@ impl Game {
             {
                 if let Some(reveal) = entry.shuffle_library {
                     let card = self.state.entry_object(*object_id);
+                    let (owner, definition) = (card.owner, card.definition_id);
                     let revealed_in_library =
                         reveal && *from == Some(ZoneType::Library) && *to == ZoneType::Library;
-                    shuffles.push((card.owner, revealed_in_library.then_some(*object_id)));
                     if reveal {
-                        self.emit(GameEvent::CardRevealed {
-                            owner: card.owner,
-                            definition: card.definition_id,
-                        });
+                        let revealed: Vec<_> = shuffles
+                            .iter()
+                            .filter(|(seat, _)| *seat == owner)
+                            .filter_map(|(_, object)| *object)
+                            .chain(std::iter::once(*object_id))
+                            .collect();
+                        self.remember_decklist(owner, &revealed);
+                        self.emit(GameEvent::CardRevealed { owner, definition });
                     }
+                    shuffles.push((owner, revealed_in_library.then_some(*object_id)));
                 }
             }
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);

@@ -20,7 +20,7 @@ use crate::{
     state::{
         card::CardDefId,
         deck::Deck,
-        game_object::{CardId, ObjectId, PlayerId},
+        game_object::{CardId, ObjectId, ObjectKind, PlayerId},
         zone::ZoneType,
     },
 };
@@ -29,6 +29,8 @@ type Counts = BTreeMap<CardDefId, usize>;
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct SeenLedger {
+    /// The most copies of each main-deck name the opponent ever saw together.
+    main: Counts,
     /// Each card taken from outside the game is a distinct sideboard copy.
     sideboard: Counts,
 }
@@ -90,51 +92,65 @@ impl std::error::Error for HypothesisError {}
 
 /// Exact visible objects and definition minima owned by the viewer. A public
 /// library rank or hand minimum does not identify its physical copy.
-struct VisibleDeck {
+struct DeckEvidence {
     exact: Counts,
     hand: Counts,
     library: Counts,
-    hidden: Vec<ObjectId>,
-    outside: Vec<ObjectId>,
+    exact_objects: BTreeSet<ObjectId>,
 }
 
-impl VisibleDeck {
-    fn read(game: &Game, viewer: PlayerId, owner: PlayerId) -> Self {
+impl DeckEvidence {
+    /// Additional objects are a simultaneous reveal, or exact slots the
+    /// sampler must preserve. Sampling pins alone are never ledger evidence.
+    fn read(game: &Game, owner: PlayerId, additional: &[ObjectId]) -> Self {
+        let viewer = PlayerId(1 - owner.0);
         let player = &game.state.players[owner.0];
-        let pinned: BTreeSet<_> = game.pinned_objects(viewer).into_iter().collect();
         let mut exact = Counts::new();
         let mut exact_hand = Counts::new();
         let mut exact_objects = BTreeSet::new();
-        let mut hidden = Vec::new();
-        let mut outside = Vec::new();
+        let has_decision = game.state.suspended_decision.is_some();
+        let shares_hand = game.shares_information(viewer, owner);
         for &card in player.deck.iter().chain(&player.sideboard) {
             let object = game.state.object_of(card);
-            let zone = game.state.zones.zone_of(object);
-            if zone.is_none() {
-                outside.push(object);
+            let Some(zone) = game.state.zones.zone_of(object) else {
+                continue;
+            };
+            let can_be_visible = match zone {
+                ZoneType::Library => has_decision,
+                ZoneType::Hand => shares_hand || has_decision,
+                _ => true,
+            };
+            let visible = can_be_visible && {
+                let reference = game.visible_reference(object, viewer);
+                // A face-up copy of a nameless permanent still has its own
+                // physical printing. The copy never contributes another card.
+                reference.definition.is_some()
+                    || (reference.object.is_some() && !game.state[object].is_face_down())
+            };
+            if !visible && !additional.contains(&object) {
                 continue;
             }
-            if pinned.contains(&object)
-                || game.visible_reference(object, viewer).definition.is_some()
-            {
-                let definition = if game.state.card_of(object) == Some(card) {
-                    game.state[object].retained_base().0
-                } else {
-                    // Both physical cards of a meld share its visible appearance.
-                    game.state.cards[card].definition
-                };
-                *exact.entry(definition).or_default() += 1;
-                if zone == Some(ZoneType::Hand) {
-                    *exact_hand.entry(definition).or_default() += 1;
-                }
-                exact_objects.insert(object);
+            let definition = if game.state.card_of(object) == Some(card) {
+                game.state[object].retained_base().0
             } else {
-                hidden.push(object);
+                // Both physical cards of a meld share its visible appearance.
+                game.state.cards[card].definition
+            };
+            *exact.entry(definition).or_default() += 1;
+            if zone == ZoneType::Hand {
+                *exact_hand.entry(definition).or_default() += 1;
             }
+            exact_objects.insert(object);
         }
+        let is_card = |id| {
+            default_content_pack()
+                .definition(id)
+                .is_some_and(|row| row.kind == ObjectKind::Card)
+        };
         let hand = player
             .known_hand
             .iter()
+            .filter(|(&id, _)| is_card(id))
             .filter_map(|(&id, &count)| {
                 let missing =
                     (count as usize).saturating_sub(exact_hand.get(&id).copied().unwrap_or(0));
@@ -143,30 +159,63 @@ impl VisibleDeck {
             .collect();
         let mut library = Counts::new();
         let facts = game.library_facts(owner, viewer);
-        for (rank, object) in game.library_from_top(owner).enumerate() {
-            if !exact_objects.contains(&object) {
-                if let Some(&definition) = facts.get(&rank) {
-                    *library.entry(definition).or_default() += 1;
+        if !facts.is_empty() {
+            for (rank, object) in game.library_from_top(owner).enumerate() {
+                if !exact_objects.contains(&object) {
+                    if let Some(&definition) = facts.get(&rank).filter(|&&id| is_card(id)) {
+                        *library.entry(definition).or_default() += 1;
+                    }
                 }
+            }
+        }
+        Self {
+            exact,
+            hand,
+            library,
+            exact_objects,
+        }
+    }
+
+    fn main_counts(self, sideboard: &Counts) -> Counts {
+        let mut known = self.exact;
+        for (id, count) in self.hand.into_iter().chain(self.library) {
+            *known.entry(id).or_default() += count;
+        }
+        known.retain(|id, count| {
+            *count = count.saturating_sub(sideboard.get(id).copied().unwrap_or(0));
+            *count > 0
+        });
+        known
+    }
+}
+
+struct VisibleDeck {
+    evidence: DeckEvidence,
+    hidden: Vec<ObjectId>,
+    outside: Vec<ObjectId>,
+}
+
+impl VisibleDeck {
+    fn read(game: &Game, viewer: PlayerId, owner: PlayerId) -> Self {
+        let evidence = DeckEvidence::read(game, owner, &game.pinned_objects(viewer));
+        let mut hidden = Vec::new();
+        let mut outside = Vec::new();
+        let player = &game.state.players[owner.0];
+        for &card in player.deck.iter().chain(&player.sideboard) {
+            let object = game.state.object_of(card);
+            if game.state.zones.zone_of(object).is_none() {
+                outside.push(object);
+            } else if !evidence.exact_objects.contains(&object) {
+                hidden.push(object);
             }
         }
         hidden.sort_unstable_by_key(|object| object.slot());
         outside.sort_unstable_by_key(|object| object.slot());
         Self {
-            exact,
-            hand,
-            library,
+            evidence,
             hidden,
             outside,
         }
-    }
-
-    fn counts(&self) -> Counts {
-        let mut known = self.exact.clone();
-        for (&id, &count) in self.hand.iter().chain(&self.library) {
-            *known.entry(id).or_default() += count;
-        }
-        known
     }
 
     fn rewrite(
@@ -183,10 +232,10 @@ impl VisibleDeck {
         for (&id, &count) in &sideboard_taken {
             *pool.entry(id).or_default() += count;
         }
-        subtract(&mut pool, &self.exact)?;
+        subtract(&mut pool, &self.evidence.exact)?;
         let mut free = pool.clone();
-        subtract(&mut free, &self.hand)?;
-        subtract(&mut free, &self.library)?;
+        subtract(&mut free, &self.evidence.hand)?;
+        subtract(&mut free, &self.evidence.library)?;
         let content = default_content_pack();
         let foretell = free
             .iter()
@@ -267,25 +316,21 @@ fn copies(counts: Counts) -> impl Iterator<Item = CardDefId> {
 }
 
 impl KnownDecklist {
-    fn read(game: &Game, viewer: PlayerId, visible: &VisibleDeck) -> Result<Self, AgentError> {
+    fn read(game: &Game, viewer: PlayerId) -> Result<Self, AgentError> {
         let opponent = PlayerId(1 - viewer.0);
         let player = &game.state.players[opponent.0];
         let viewer_hash = game
             .semantic_viewer_state_hash(viewer)
             .map_err(|error| AgentError(error.to_string()))?;
         let source_observation = game.observation_identity(viewer, viewer_hash);
-        let sideboard = game
+        let empty = SeenLedger::default();
+        let seen = game
             .state
             .seen
             .as_ref()
-            .map_or_else(Counts::new, |seen| seen[opponent.0].sideboard.clone());
-        let mut main = visible.counts();
-        for (id, count) in &sideboard {
-            if let Some(copies) = main.get_mut(id) {
-                *copies = copies.saturating_sub(*count);
-            }
-        }
-        main.retain(|_, count| *count > 0);
+            .map_or(&empty, |seen| &seen[opponent.0]);
+        let mut main = DeckEvidence::read(game, opponent, &[]).main_counts(&seen.sideboard);
+        merge_maximums(&mut main, seen.main.iter().map(|(&id, &count)| (id, count)));
         Ok(Self {
             viewer,
             opponent,
@@ -293,7 +338,7 @@ impl KnownDecklist {
             main_size: player.deck.len(),
             sideboard_size: player.sideboard.len(),
             known_main: named_counts(main),
-            known_sideboard: named_counts(sideboard),
+            known_sideboard: named_counts(seen.sideboard.clone()),
             complete: game.state.disclosure.is_open(),
         })
     }
@@ -334,8 +379,55 @@ impl KnownDecklist {
     }
 }
 
+fn merge_maximums(main: &mut Counts, counts: impl IntoIterator<Item = (CardDefId, usize)>) {
+    for (id, count) in counts {
+        let known = main.entry(id).or_default();
+        *known = (*known).max(count);
+    }
+}
+
 impl Game {
+    /// Save the lower bounds at a visibility boundary. Explicit reveals
+    /// join the current evidence before their objects move or are shuffled.
+    pub(crate) fn remember_decklist(&mut self, owner: PlayerId, revealed: &[ObjectId]) {
+        let empty = SeenLedger::default();
+        let seen = self
+            .state
+            .seen
+            .as_ref()
+            .map_or(&empty, |seen| &seen[owner.0]);
+        let mut counts = DeckEvidence::read(self, owner, revealed).main_counts(&seen.sideboard);
+        counts.retain(|id, count| *count > seen.main.get(id).copied().unwrap_or(0));
+        if !counts.is_empty() {
+            let seen = self.state.seen.get_or_insert_with(Default::default);
+            Arc::make_mut(seen)[owner.0].main.extend(counts);
+        }
+    }
+
+    pub(crate) fn remember_revealed_decklists(&mut self, revealed: &[ObjectId]) {
+        for owner in [PlayerId(0), PlayerId(1)] {
+            if revealed.iter().any(|object| {
+                let card = &self.state[*object];
+                card.owner == owner && card.is_card()
+            }) {
+                self.remember_decklist(owner, revealed);
+            }
+        }
+    }
+
+    pub(crate) fn remember_library_decklist(&mut self, owner: PlayerId) {
+        let knowledge = &self.state.players[owner.0].known_library;
+        let viewer = PlayerId(1 - owner.0);
+        if !knowledge.public.is_empty()
+            || self.shares_information(viewer, owner)
+                && (!knowledge.own.is_empty() || self.looks_at_library_top(owner))
+        {
+            self.remember_decklist(owner, &[]);
+        }
+    }
+
     pub(crate) fn remember_sideboard_card(&mut self, owner: PlayerId, definition: CardDefId) {
+        self.remember_decklist(owner, &[]);
         let seen = self.state.seen.get_or_insert_with(Default::default);
         *Arc::make_mut(seen)[owner.0]
             .sideboard
@@ -350,11 +442,7 @@ impl Game {
                 viewer.0
             )));
         }
-        KnownDecklist::read(
-            self,
-            viewer,
-            &VisibleDeck::read(self, viewer, PlayerId(1 - viewer.0)),
-        )
+        KnownDecklist::read(self, viewer)
     }
 
     pub fn hypothesize_decklist(
@@ -366,12 +454,12 @@ impl Game {
         if known.viewer.0 > 1 {
             return Err(HypothesisError::StaleSource);
         }
-        let visible = VisibleDeck::read(self, known.viewer, PlayerId(1 - known.viewer.0));
-        if *known != KnownDecklist::read(self, known.viewer, &visible)? {
+        if *known != KnownDecklist::read(self, known.viewer)? {
             return Err(HypothesisError::StaleSource);
         }
         self.require_sampleable_prompt(known.viewer)?;
         known.admit(self, deck)?;
+        let visible = VisibleDeck::read(self, known.viewer, known.opponent);
         self.deal_hypothesis(known, deck, seed, &visible)
     }
 
@@ -497,3 +585,6 @@ impl Game {
         self.deal_hypothesis(known, deck, seed, &visible)
     }
 }
+
+#[cfg(test)]
+mod tests;

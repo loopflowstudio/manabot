@@ -1585,6 +1585,7 @@ impl Game {
             Effect::MillUntil { player, predicate } => {
                 let mut object_ids = Vec::new();
                 for player in self.selected_players(player, frame) {
+                    let start = object_ids.len();
                     for object_id in self.library_top_objects(player, usize::MAX) {
                         let definition = self.state[object_id].definition_id;
                         self.emit(GameEvent::CardRevealed {
@@ -1596,6 +1597,7 @@ impl Game {
                             break;
                         }
                     }
+                    self.remember_decklist(player, &object_ids[start..]);
                 }
                 self.mill_objects(frame, object_ids);
                 None
@@ -2117,6 +2119,7 @@ impl Game {
             }
             Effect::Reveal { what } => {
                 let objects = self.select(what, frame);
+                self.remember_revealed_decklists(&objects);
                 for &object in &objects {
                     self.emit(GameEvent::CardRevealed {
                         owner: self.state[object].owner,

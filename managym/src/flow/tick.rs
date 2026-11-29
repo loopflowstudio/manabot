@@ -143,6 +143,11 @@ impl Game {
                         // A player chooses: the chain is no longer mandatory.
                         self.state.priority_mut().clear_loop_watch();
                     }
+                    if self.state.suspended_decision.is_some() {
+                        for owner in [PlayerId(0), PlayerId(1)] {
+                            self.remember_decklist(owner, &[]);
+                        }
+                    }
                     self.publish_folded_action_space(space, aliases);
                     return Ok(false);
                 }

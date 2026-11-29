@@ -3553,6 +3553,7 @@ impl Game {
                     let owner = *player;
                     // The choice reveals membership, never the original library order.
                     face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));
+                    self.remember_decklist(owner, face_up);
                     for object in face_up.iter() {
                         self.emit(GameEvent::CardRevealed {
                             owner,
@@ -3847,7 +3848,8 @@ impl Game {
                         "card is not an available owned sideboard Lesson".to_string(),
                     ));
                 }
-                self.remember_sideboard_card(*player, self.state[*object_id].retained_base().0);
+                let definition = self.state.entry_object(*object_id).retained_base().0;
+                self.remember_sideboard_card(*player, definition);
                 self.reveal_object_to_hand(*object_id, *player, ZoneEntry::default());
                 self.run_frame(suspended.frame);
                 Ok(())
@@ -4173,7 +4175,7 @@ impl Game {
             LibraryEnd::Top => self.put_on_top_of_library(player, &objects),
         }
         if random_order {
-            self.state.known_library_mut(player).forget_order();
+            self.forget_library_order(player);
         }
         None
     }
@@ -4218,6 +4220,7 @@ impl Game {
         // A private selection can change any position in the inspected prefix.
         // The public suffix still shifts predictably with each actual departure.
         if !graveyard.is_empty() {
+            self.remember_library_decklist(*player);
             self.state
                 .known_library_mut(*player)
                 .public
@@ -4250,6 +4253,7 @@ impl Game {
     /// Reorder inspected library cards, first to draw first. Their exact
     /// objects survive: placement within a zone emits no zone-change events.
     fn put_on_top_of_library(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        self.remember_library_decklist(player);
         let knowledge = self.state.known_library_mut(player);
         knowledge
             .public
@@ -4326,7 +4330,12 @@ impl Game {
         let hit = from_top
             .iter()
             .position(|object| self.object_matches_predicate(*object, predicate));
-        let passed = from_top[..hit.unwrap_or(from_top.len())].to_vec();
+        let passed_count = hit.unwrap_or(from_top.len());
+        self.remember_decklist(
+            player,
+            &from_top[..passed_count + usize::from(hit.is_some())],
+        );
+        let passed = from_top[..passed_count].to_vec();
         for object in &passed {
             self.emit(GameEvent::CardRevealed {
                 owner: player,
@@ -4402,8 +4411,8 @@ impl Game {
         object: ObjectId,
         index: usize,
     ) {
+        self.forget_library_order(owner);
         self.state.library_order_pins_mut(owner).insert(object);
-        self.state.known_library_mut(owner).forget_order();
         self.state
             .zones
             .reposition(ZoneType::Library, owner, object, index);
@@ -4994,13 +5003,16 @@ mod learn_tests {
     fn hidden_hand_constraints_match_exact_domain_without_truth() {
         use crate::possible_worlds::{HiddenHandConstraints, PossibleWorldSpace};
         let mut game = small_known_hand_game();
-        let before = HiddenHandConstraints::for_viewer(&game, PlayerId(1));
-        let exact = PossibleWorldSpace::for_viewer(&game, PlayerId(1)).projection();
+        let viewer = PlayerId(1);
+        assert_eq!(game.action_space().unwrap().player, Some(PlayerId(0)));
+        let mut before = HiddenHandConstraints::for_viewer(&game, viewer);
+        let exact = PossibleWorldSpace::for_viewer(&game, viewer).projection();
         assert_eq!(before.pool, exact.pool);
         assert_eq!(before.known_hand, exact.known_hand);
         assert_eq!(before.hand_size, exact.hand_size);
-        game.determinize(PlayerId(1), 781).unwrap();
-        let after = HiddenHandConstraints::for_viewer(&game, PlayerId(1));
+        game.determinize(viewer, 781).unwrap();
+        let after = HiddenHandConstraints::for_viewer(&game, viewer);
+        before.source_observation.revision += 1;
         assert_eq!(before, after);
     }
 

@@ -432,6 +432,10 @@ change already touches it; do not rewrite a module only for style. Rust in
   the `decklists` block (2 seats × max cards × 5); a closed opponent's rows are zero.
   Academy's server keeps a closed opponent's deck name, the matchup's asset pack
   and unseen definition names out of its frames and viewer trace exports.
+  The native known-decklist ledger folds explicit reveal batches and current
+  evidence before rules moves or reorders forget it. Record reveal batches at
+  their rules site so a reveal and shuffle in one resolution retains the names.
+  Sampling pins can constrain hidden slots before the viewer learns their names.
 - Naming is ordinary native decisions: `Decision::NameCard` holds a
   `NameScope`; scopes over `NAME_BRANCHING` (64) names offer balanced groups of
   sorted names, and only a name choice commits. `name_candidates[A,4]` at

@@ -17,6 +17,11 @@ use crate::{
 };
 
 impl Game {
+    pub(crate) fn forget_library_order(&mut self, owner: PlayerId) {
+        self.remember_library_decklist(owner);
+        self.state.known_library_mut(owner).forget_order();
+    }
+
     /// `owner`'s library from the top: position 0 is the next card drawn.
     pub(crate) fn library_from_top(&self, owner: PlayerId) -> impl Iterator<Item = ObjectId> + '_ {
         self.state
@@ -80,6 +85,7 @@ impl Game {
     /// them and need not reveal the order (CR 401.4), so neither position
     /// stays public while the owner remembers both.
     pub(crate) fn arrange_library_objects(&mut self, owner: PlayerId, objects: &[ObjectId]) {
+        self.remember_library_decklist(owner);
         let positions = self.library_positions_of(owner, objects);
         let knowledge = self.state.known_library_mut(owner);
         for (position, _) in positions {
@@ -92,6 +98,7 @@ impl Game {
     pub(crate) fn reveal_library_top(&mut self, owner: PlayerId) -> Option<ObjectId> {
         let object = self.state.zones.top(ZoneType::Library, owner)?;
         let definition = self.state[object].definition_id;
+        self.remember_decklist(owner, &[object]);
         let knowledge = self.state.known_library_mut(owner);
         knowledge.public.insert(0, definition);
         LibraryKnowledge::bound(&mut knowledge.public);
