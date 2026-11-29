@@ -321,12 +321,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 2. **The monotone ledger** — `626dc1002` keeps proven main-deck minima through reveals, temporary inspections and forgetting, with Learn counts tracked separately.
 3. **Sampler corrections** — `7acf11035` pins inspected zones, rebinds retained selections and discard replacements, and matches deal feasibility before sampling. All 68 focused debug checks passed across two runs.
 4. **Python surface** — `61d84c7ca` exports the viewer-bound record, branch methods and typed errors, and records the additive public API.
-5. **Visibility and sampleable-root boundary** (next) — review 3 findings
-   1–4 in one pass: shared exposed-hand helper, continuation refusal with
-   `DiscardReplacements` deleted, branch settings read from `Game`, typed
-   snapshot exhaustion. Teaches whether the refusal set disturbs any open-game
-   test or bench digest. Then rerun the acceptance check (debug nextest
-   filter, Python files, `public_api.py check`; record only if `.pyi` grows).
+5. **Visibility and sampleable-root boundary** — `fb2cd513c` shares exposed-hand visibility, refuses retained hidden payments and evaluated discards, and preserves branch settings and typed snapshot errors.
 
 ## Settled review rules (reviews 1–2, implemented)
 
@@ -337,70 +332,6 @@ Postconditions: `viewer_state_hash` equal always; full `ObservationIdentity`
 and `DecisionFrame` equal on viewer-acting roots; `ObservationIdentity` equal
 on terminal roots; on opponent-acting roots revision = source + 1 and a source
 Command is `StaleRevision`.
-
-## Concept review 3 (2026-11-28 16:43) — pass 5 work
-
-`scratch/concept-review.html` reviewed the built area against main
-`0954092a62`. Ledger, COW `Arc`, library-only pin, unified scrub: aligned.
-Four live defects, all in scope:
-
-1. **Four opponent-visibility predicates disagree.** `Observation::for_player`
-   (`agent/observation.rs:1703-1713`) shows opponent hand cards under
-   `SelectCards(Hand)` and `DiscardFromRevealedHand`, but
-   `semantic_viewer_input` (`decision.rs:394-403`) raises
-   `ViewerSafetyViolation` there, so `known_decklist` fails at Duress/
-   Thoughtseize. `visible_reference` (`agent/continuation.rs:382-394`) and
-   `pinned_objects` (`flow/selection_sampling.rs:551-618`) omit
-   `DiscardFromRevealedHand`, so resampling swaps the exposed hand id, bumps
-   `decision_epoch` on a viewer-acting root, and the true deck is rejected as
-   `InfeasibleHypothesis`. `pinned_objects` also pins
-   `FrameCompletion::DiscardPayment`'s unrevealed spell, which
-   `VisibleDeck::read` passes into `DeckEvidence::read`
-   (`known_decklist.rs:201`): a leak. Fix: one `Game` helper (exposed opponent
-   hand objects: `shares_information`, `searches_private_zones`,
-   `inspects_opponent_zone(_, Hand)`, `pending_public_entries`,
-   `DiscardFromRevealedHand` revealed objects when
-   `shares_information(viewer, decision.player())`), read by all three; drop
-   `DiscardPayment` from `pinned_objects`. Tests: `known_decklist` +
-   `hypothesize_decklist` (true deck accepted, revision stable) at
-   `SelectCards(opponent Hand)` and `DiscardFromRevealedHand`.
-2. **Sampleable-root gate misses continuations; discard replacements leak.**
-   `require_sampleable_prompt` (`flow/search.rs:350-359`) checks only
-   `pending_choice`; `DiscardPayment` (`payment.rs:1172`),
-   `SpendCompletion::Announced`, `FrameCompletion::Paid`/`Activated {
-   source_after_cost: Some(in_hand) }` (`payment.rs:1389`) and
-   `SpendCompletion::Foretell` (`cast_permission.rs:263`, also nested under
-   `ManaUpfront`/`ManaChoice`/`ManaOutput`) clear it with the secret card in
-   hand. `DiscardReplacements` (`selection_sampling.rs:753-806`,
-   `proposed_event.rs:556-607`) reads hidden `pending.applied` and
-   `OrderReplacement.candidates`; `resolution_tests.rs:2482` pins that leak
-   (rejects Hill Giant with empty `known_main`). **Decided 1a (recommended,
-   reversible until published):** walk `suspended_decision.continuation()` in
-   `require_sampleable_prompt(viewer)` and refuse every opponent mid-cast,
-   mid-activation, mid-foretell continuation and every suspended `EventBatch`
-   with an evaluated or replacement-paused unpinned opponent hand discard
-   (public-entrant `OrderReplacement` stays admitted), for both
-   `hypothesize_decklist` and `determinize`. Delete `DiscardReplacements` and
-   `rebind_source`; replace the leaky test with refusal tests per
-   continuation. Alternative 1b (refuse only in `hypothesize_decklist`, keep
-   the open-game constraint) passed over: two contracts and the open-game
-   leak stays. Open-game `determinize` at those positions now refuses; check
-   no existing test or Engine Budget bench samples there. Docs updated.
-3. **Branch settings under two owners.** `hypothesize_decklist` sets
-   `reset_setup = None` (`agent/env.rs:1295`); `Env::decklists()`,
-   `mana_payment()`, `mana_floats()` (`agent/env.rs:585-603`) read it and
-   return Open / Manual / Off on a closed branch, corrupting
-   `VectorEnv.current_decklists()`/`current_player_configs()` after loading a
-   hypothesized snapshot. Fix: read `self.game` (defaults only before reset).
-   Test: branch `decklists()` is closed and mana modes survive, also through
-   a `VectorEnv` slot load if cheap.
-4. **Snapshot restore downgrades `SamplingExhausted`.**
-   `GameSnapshot.restore(RestoreOptions.determinize(...))`
-   (`agent/env/snapshot.rs:176-182`, `python/snapshot_bindings.rs:30-35`)
-   maps `DeterminizeError::Exhausted` to `AgentError`. Fix: internal
-   `restore_checked -> Result<Env, DeterminizeError>`, public Rust signature
-   unchanged; Python maps to `SamplingExhausted` (and any VectorEnv load that
-   forwards `RestoreOptions.determinize`).
 
 ## Pass 4 verification
 
@@ -418,6 +349,18 @@ Four live defects, all in scope:
 - The control that sorts by old printing needs two proposed unseen printings.
   Its first run used only Island, so both assignments produced one deal even
   when the slot order depended on the real deck.
+
+## Pass 5 verification
+
+- All 53 focused Rust cases passed, including the acceptance filter. Three
+  additional open-game flat Monte Carlo cases passed.
+- The CPython 3.13 release wheel built. The two acceptance files passed all
+  35 cases, seven additional snapshot and vector cases passed, and the public
+  API snapshot matched.
+- The optimized Engine Budget search workload completed for all three seeds
+  and matched all three recorded digests. Paired timing remains in CI.
+- Changed files pass formatting. Workspace formatting flags two pre-existing
+  assertions in `managym/src/agent/decision_memory.rs`.
 
 ## Done when
 

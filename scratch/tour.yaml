@@ -1,4 +1,4 @@
-at: 61d84c7ca0f0591f24083ba299e1aebfe0bdf17d
+at: fb2cd513ce6eb83aab88961615a3a2e42fe488d5
 first:
   - path: docs/engine.md
     why: Search from a viewer's known opponent deck facts
@@ -6,34 +6,38 @@ first:
     why: Python record, branch methods, and typed sampling errors
   - path: managym/src/known_decklist.rs
     why: Proven deck counts and the physical roster rewrite
-  - path: managym/src/agent/env.rs
-    why: Fork the environment and clear private opponent memory
   - path: managym/src/flow/search.rs
-    why: Sampling authority and decision invalidation after a redraw
+    why: Sampling authority, refused continuations, and decision invalidation
   - path: managym/src/flow/selection_sampling.rs
-    why: Pinned zones, selection rebinding, and feasible deals
-  - path: managym/src/flow/proposed_event.rs
-    why: Applied and outstanding replacements constrain sampled discards
+    why: Exposed hand objects, pinned zones, and retained selections
+  - path: managym/src/agent/continuation.rs
+    why: Visible references use the shared hand permission
+  - path: managym/src/decision.rs
+    why: Semantic observations validate the same hand permission
   - path: managym/src/flow/knowledge.rs
     why: Retained library positions and their sampling witnesses
   - path: managym/src/possible_worlds.rs
-    why: Exact worlds use the same pinned zones
+    why: Exact worlds share sampling permissions and pins
   - path: managym/src/flow/zones.rs
     why: Preserve visible names across hand and zone departures
   - path: managym/src/flow/resolution.rs
     why: Retain reveals within one spell or ability resolution
+  - path: managym/src/agent/env.rs
+    why: Fork and scrub the environment, preserving game settings
+  - path: managym/src/agent/env/snapshot.rs
+    why: Preserve typed exhaustion when restoring a game
+  - path: managym/src/agent/vector_env/slots.rs
+    why: Preserve native restore failures during transactional slot admission
   - path: managym/src/python/deck_bindings.rs
     why: Serialize and recover a viewer's bound deck facts
-  - path: managym/src/python/bindings.rs
-    why: Expose branch creation and native error types
-  - path: tests/env/test_hypothesize_decklist.py
-    why: Exercise branch search and disclosure through Python
-  - path: managym/src/known_decklist/tests.rs
-    why: Ledger visibility and persistence through rules actions
-  - path: managym/src/flow/resolution_tests.rs
-    why: Inspections, private commitments, infeasibility, and exhausted draws
   - path: managym/tests/rules/hypothesize_decklist.rs
-    why: Two hidden truths yield the same whole branch
+    why: Hidden-truth equivalence and typed sampler exhaustion
+  - path: managym/src/known_decklist/tests.rs
+    why: Ledger visibility and exposed-hand offers
+  - path: managym/src/flow/resolution_tests.rs
+    why: Refused hidden payments and replacement pauses
+  - path: tests/env/test_hypothesize_decklist.py
+    why: Exercise branch search and retained settings through Python
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of the additions in the stub
