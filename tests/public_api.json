@@ -34,7 +34,7 @@
           },
           "check_packed": {
             "kind": "staticmethod",
-            "signature": "(packed, actions, selected_logs)"
+            "signature": "(packed, actions, selected_logs, *, action_counts=...)"
           },
           "device_name": {
             "kind": "property"
@@ -828,10 +828,12 @@
             "signature": "(self, offsets, slots, capacity, fields, log_probabilities, native=...)"
           },
           "action_columns": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, positions, columns)"
           },
           "behavior": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, indexes)"
           },
@@ -840,6 +842,7 @@
             "required": true
           },
           "check": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, actions, selected_logs, *, validator)"
           },
@@ -859,6 +862,7 @@
             "required": true
           },
           "native": {
+            "deprecated": true,
             "kind": "field",
             "required": false
           },
@@ -882,6 +886,7 @@
             "signature": "(self, indexes)"
           },
           "selected_types": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, actions, type_width)"
           },
@@ -890,6 +895,7 @@
             "required": true
           },
           "unpack": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self, indexes)"
           },
@@ -925,14 +931,17 @@
             "signature": "(self, indexes)"
           },
           "index": {
+            "deprecated": true,
             "kind": "field",
             "required": true
           },
           "memory": {
+            "deprecated": true,
             "kind": "field",
             "required": false
           },
           "memory_capacities": {
+            "deprecated": true,
             "kind": "field",
             "required": false
           },
@@ -955,7 +964,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, recorded, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., *, _trajectory_seats=...)"
+            "signature": "(self, recorded, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=...)"
           },
           "action_columns": {
             "kind": "method",
@@ -1005,10 +1014,6 @@
             "kind": "field",
             "required": false
           },
-          "export_rows": {
-            "kind": "method",
-            "signature": "(self, indexes)"
-          },
           "is_root_decision": {
             "kind": "field",
             "required": false
@@ -1046,6 +1051,7 @@
             "signature": "(self, indexes)"
           },
           "recorded": {
+            "deprecated": true,
             "kind": "field",
             "required": true
           },
@@ -1060,10 +1066,6 @@
           "segment_ends": {
             "kind": "method",
             "signature": "(self)"
-          },
-          "select_observations": {
-            "kind": "method",
-            "signature": "(self, indexes)"
           },
           "selected_action_types": {
             "kind": "method",
@@ -1082,6 +1084,7 @@
             "required": false
           },
           "trajectory_rows": {
+            "deprecated": true,
             "kind": "method",
             "signature": "(self)"
           },

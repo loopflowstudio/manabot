@@ -259,11 +259,11 @@ def capture_incident(
                 **packed.fields,
             }.items():
                 retain(f"packed_actions/{name}", value, value)
-        source = batch._record.rows
+        source = batch.recorded.rows
         if isinstance(source, ObservationSelection):
-            selected_obs = batch.select_observations(rows)
+            selected_obs = batch.recorded.gather(rows)
         else:
-            recorded_rows = batch._record._indexes[rows]
+            recorded_rows = batch.recorded.index[rows]
         for name in source:
             if isinstance(source, ObservationSelection):
                 size = (

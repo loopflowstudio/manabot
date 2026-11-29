@@ -6,12 +6,12 @@ legal action fields. Explicit exports restore the configured action axis.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
-from warnings import warn
 
 import numpy as np
 from numpy.typing import NDArray
+from typing_extensions import deprecated
 
 from manabot.policy.spans import ObservationSelection
 
@@ -33,6 +33,8 @@ class ActionValidator(Protocol):
         packed: "PackedActions",
         actions: NDArray[np.generic],
         selected_logs: NDArray[np.generic],
+        *,
+        action_counts: NDArray[np.int32] | None = None,
     ) -> None: ...
 
 
@@ -56,21 +58,9 @@ class PackedActions:
     log_probabilities: NDArray[np.generic]
 
     # 0.3.0 compatibility: use RolloutBatch.observation_selection.
-    native: ObservationSelection | None = None
-
-    def __getattribute__(self, name: str) -> object:
-        if name == "native":
-            warn(
-                "PackedActions.native is removed in 0.3.0; use "
-                "RolloutBatch.observation_selection",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-        return object.__getattribute__(self, name)
-
-    @property
-    def _native(self) -> ObservationSelection | None:
-        return object.__getattribute__(self, "native")
+    native: ObservationSelection | None = field(
+        default=None, metadata={"deprecated": True}
+    )
 
     @classmethod
     def pack(
@@ -128,7 +118,7 @@ class PackedActions:
     def row(self, index: int) -> "PackedActions":
         """One packed row as views of this block."""
         start, stop = self.offsets[index : index + 2]
-        native = self._native
+        native = self.native
         return PackedActions(
             np.array([0, stop - start], dtype=np.int64),
             self.slots[start:stop],
@@ -151,7 +141,7 @@ class PackedActions:
         if not rows:
             raise ValueError("cannot concatenate empty packed action rows")
         first = rows[0]
-        sources = [row._native for row in rows]
+        sources = [row.native for row in rows]
         if any(
             row.capacity != first.capacity or row.fields.keys() != first.fields.keys()
             for row in rows
@@ -216,7 +206,7 @@ class PackedActions:
     def select(self, indexes: NDArray[np.int64]) -> "PackedActions":
         """Copy a selection of behavior rows, preserving the original action slots."""
         indexes = np.arange(len(self.offsets) - 1)[indexes]
-        native = self._native
+        native = self.native
         return self._gather(
             [self], indexes, native.select(indexes) if native is not None else None
         )
@@ -235,11 +225,18 @@ class PackedActions:
             logs[dest, self.slots[start:stop]] = self.log_probabilities[start:stop]
         return logs
 
+    @deprecated("removed in 0.3.0; use RolloutBatch.policy_rows")
     def behavior(self, indexes: NDArray[np.int64]) -> ActionRows:
         """The original legal support and log probabilities for numerical checks."""
-        native = self._native
-        if native is not None:
-            mask = np.arange(self.capacity) < native.action_counts[indexes, None]
+        return self._behavior(indexes)
+
+    def _behavior(
+        self, indexes: NDArray[np.int64], action_counts: NDArray[np.int32] | None = None
+    ) -> ActionRows:
+        if action_counts is None and self.native is not None:
+            action_counts = self.native.action_counts
+        if action_counts is not None:
+            mask = np.arange(self.capacity) < action_counts[indexes, None]
         else:
             mask = np.zeros((len(indexes), self.capacity), dtype=bool)
             for dest, row in enumerate(indexes):
@@ -247,9 +244,13 @@ class PackedActions:
                 mask[dest, self.slots[start:stop]] = True
         return ActionRows({"actions_valid": mask}, self.unpack_logs(indexes))
 
+    @deprecated("removed in 0.3.0; use RolloutBatch.observations")
     def unpack(self, indexes: NDArray[np.int64]) -> ActionRows:
         """Restore selected rows at their original coordinates, never renumbering."""
-        native = self._native
+        return self._unpack(indexes)
+
+    def _unpack(self, indexes: NDArray[np.int64]) -> ActionRows:
+        native = self.native
         if native is not None:
             selected = native.select(indexes)
             return ActionRows(
@@ -277,6 +278,7 @@ class PackedActions:
             obs["actions_valid"][dest, slots] = 1
         return ActionRows(obs, self.unpack_logs(indexes))
 
+    @deprecated("removed in 0.3.0; use RolloutBatch.check_behavior")
     def check(
         self,
         actions: NDArray[np.generic],
@@ -287,10 +289,11 @@ class PackedActions:
         """Admit behavior evidence before learning through the chosen backend."""
         validator.check_packed(self, actions, selected_logs)
 
+    @deprecated("removed in 0.3.0; use RolloutBatch.selected_action_types")
     def selected_types(
         self, actions: NDArray[np.generic], type_width: int
     ) -> NDArray[np.generic]:
-        result = self.action_columns(
+        result = self._action_columns(
             self._selected_positions(actions), range(type_width)
         )
         return result.argmax(-1).reshape(actions.shape)
@@ -305,11 +308,17 @@ class PackedActions:
     def _decision_rows(self, positions: np.ndarray) -> np.ndarray:
         return np.searchsorted(self.offsets, positions, side="right") - 1
 
+    @deprecated("removed in 0.3.0; use RolloutBatch.action_columns")
     def action_columns(
         self, positions: np.ndarray, columns: Sequence[int]
     ) -> np.ndarray:
         """Project only requested legal offers and columns, in packed behavior order."""
-        native = self._native
+        return self._action_columns(positions, columns)
+
+    def _action_columns(
+        self, positions: np.ndarray, columns: Sequence[int]
+    ) -> np.ndarray:
+        native = self.native
         if native is None:
             return self.fields["actions"][np.ix_(positions, columns)]
         rows = self._decision_rows(positions)

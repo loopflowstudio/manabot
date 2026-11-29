@@ -168,6 +168,21 @@ impl SlotRanges {
         range * self.width + range.min(self.wider)
     }
 
+    fn slots(self, chunk: usize) -> std::ops::Range<usize> {
+        self.start(chunk)..self.start(chunk + 1)
+    }
+
+    fn any_active(self, chunk: usize, mask: &[bool]) -> bool {
+        mask[self.slots(chunk)].iter().any(|&active| active)
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn active_count(self, mask: &[bool]) -> usize {
+        (0..self.threads)
+            .filter(|&chunk| self.any_active(chunk, mask))
+            .count()
+    }
+
     #[cfg(feature = "python")]
     pub(crate) fn owner(self, slot: usize) -> usize {
         let wide_slots = self.start(self.wider);
@@ -698,9 +713,12 @@ impl VectorEnv {
     ) -> Result<Vec<ObservationRead>, ObservationWriteError> {
         let reads = self.observation_reads(players)?;
         let ranges = self.slot_ranges();
-        map_chunks(ranges.split(&mut self.envs).enumerate(), |(chunk, envs)| {
-            for (offset, env) in envs.iter().enumerate() {
-                let slot = ranges.start(chunk) + offset;
+        let chunks = ranges
+            .split(&mut self.envs)
+            .enumerate()
+            .filter(|(chunk, _)| players[ranges.slots(*chunk)].iter().any(Option::is_some));
+        map_chunks(chunks, |(chunk, envs)| {
+            for (slot, env) in ranges.slots(chunk).zip(envs) {
                 if let Some(player) = players[slot] {
                     write(slot, &env.observation_for_player(player)?)?;
                 }
@@ -840,7 +858,11 @@ impl VectorEnv {
 
     pub fn step(&mut self, actions: &[i64]) -> Result<Vec<StepResult>, AgentError> {
         self.validate_step(actions, None)?;
-        self.step_slots(|slot, env, state| Self::step_slot(env, state, actions[slot]))
+        self.step_slots(
+            None,
+            || unreachable!("unmasked step has no inactive slots"),
+            |slot, env, state| Self::step_slot(env, state, actions[slot]),
+        )
     }
 
     pub fn reset_all_into<F>(
@@ -974,20 +996,44 @@ impl VectorEnv {
 
     fn step_slots<T: Send, E: Send>(
         &mut self,
+        active: Option<&[bool]>,
+        inactive: impl Fn() -> T + Sync,
         run: impl Fn(usize, &mut Env, &mut SlotState) -> Result<T, E> + Sync,
     ) -> Result<Vec<T>, E> {
+        let count = self.envs.len();
         let ranges = self.slot_ranges();
         let chunks = ranges
             .split(&mut self.envs)
             .zip(ranges.split(&mut self.slots))
-            .enumerate();
-        join_rows(map_chunks(chunks, |(chunk, (envs, states))| {
-            envs.iter_mut()
-                .zip(states)
-                .enumerate()
-                .map(|(offset, (env, state))| run(ranges.start(chunk) + offset, env, state))
-                .collect()
-        }))
+            .enumerate()
+            .filter(|(chunk, _)| active.is_none_or(|mask| ranges.any_active(*chunk, mask)));
+        let chunks = map_chunks(chunks, |(chunk, (envs, states))| {
+            let rows = ranges
+                .slots(chunk)
+                .zip(envs.iter_mut().zip(states))
+                .map(|(slot, (env, state))| {
+                    if active.is_none_or(|mask| mask[slot]) {
+                        run(slot, env, state)
+                    } else {
+                        Ok(inactive())
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>();
+            (ranges.start(chunk), rows)
+        });
+        // Preserve one outcome per slot, including gaps between active chunks.
+        let mut rows = Vec::new();
+        for (start, chunk) in chunks {
+            let mut chunk = chunk?;
+            if start == 0 {
+                rows = chunk;
+            } else {
+                rows.resize_with(start, &inactive);
+                rows.append(&mut chunk);
+            }
+        }
+        rows.resize_with(count, inactive);
+        Ok(rows)
     }
 
     pub fn step_into<F>(
@@ -1000,29 +1046,28 @@ impl VectorEnv {
         F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.step_with_writer(actions, active, write)
+            .map(|(infos, _)| infos)
     }
 
-    pub(crate) fn step_with_writer<E: From<AgentError> + Send>(
+    pub(crate) fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
         &mut self,
         actions: &[i64],
         active: Option<&[bool]>,
-        write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<(), E> + Sync,
-    ) -> Result<Vec<InfoDict>, E> {
+        write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<T, E> + Sync,
+    ) -> Result<(Vec<InfoDict>, Vec<T>), E> {
         self.validate_step(actions, active)?;
-        self.step_slots(|slot, env, state| {
-            if active.is_some_and(|mask| !mask[slot]) {
-                return Ok(InfoDict::new());
-            }
+        let rows = self.step_slots(active, Default::default, |slot, env, state| {
             let result = Self::step_slot(env, state, actions[slot])?;
-            write(
+            let written = write(
                 slot,
                 &result.obs,
                 result.reward,
                 result.terminated,
                 result.truncated,
             )?;
-            Ok(result.info)
-        })
+            Ok::<_, E>((result.info, written))
+        })?;
+        Ok(rows.into_iter().unzip())
     }
 
     /// Settle each active gameplay call independently. Failed games are poisoned:
@@ -1054,10 +1099,7 @@ impl VectorEnv {
         F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
     {
         self.validate_step(actions, Some(active))?;
-        self.step_slots(|index, env, state| {
-            if !active[index] {
-                return Ok(InfoDict::new());
-            }
+        self.step_slots(Some(active), InfoDict::new, |index, env, state| {
             let frame = serde_json::to_string(&env.semantic_decision_frame()?)
                 .map_err(|error| AgentError(error.to_string()))?;
             // A Rust unwind is contained only around gameplay of a disposable
@@ -2407,16 +2449,27 @@ mod tests {
 
     #[test]
     fn masked_step_preserves_paused_stream_and_ignores_its_action() {
-        let mut paused = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2]);
+        let mut paused = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2])
+            .with_threads(2)
+            .unwrap();
         let mut control = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2]);
         paused.reset_all(sample_player_configs()).unwrap();
         control.reset_all(sample_player_configs()).unwrap();
-        paused
+        let infos = paused
             .step_into(&[-999, 0], Some(&[false, true]), |index, _, _, _, _| {
                 assert_eq!(index, 1);
                 Ok(())
             })
             .unwrap();
+        assert_eq!(infos.len(), 2);
+        assert!(infos[0].is_empty());
+        let infos = paused
+            .step_into(&[-999, -999], Some(&[false; 2]), |_, _, _, _, _| {
+                panic!("no rows should be written");
+            })
+            .unwrap();
+        assert_eq!(infos.len(), 2);
+        assert!(infos.iter().all(|info| info.is_empty()));
         let actual = paused.step(&[0, 0]).unwrap();
         let expected = control.step(&[0, 0]).unwrap();
         assert_eq!(

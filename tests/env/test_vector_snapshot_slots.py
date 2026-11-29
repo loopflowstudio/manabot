@@ -691,7 +691,7 @@ def test_threaded_packed_vector_preserves_slot_order_and_payload(threads: int) -
         assert vectors[0].state_digests() == vectors[1].state_digests()
 
     compare([True] * streams)
-    for mask in ([True] * streams, [False, True, False, True, False, True, False]):
+    for mask in ([True] * streams, [False, False, True, True, False, False, False]):
         before = vectors[1].observation_rows()
         for vector in vectors:
             vector.step_into_buffers([0] * streams, mask)
@@ -699,7 +699,7 @@ def test_threaded_packed_vector_preserves_slot_order_and_payload(threads: int) -
         rows = vectors[1].observation_rows()
         assert all(rows[slot] == before[slot] for slot, on in enumerate(mask) if not on)
 
-    players = [None, 1, 0, None, 1, None, 0]
+    players = [None, None, 0, None, None, None, 1]
     reads, serial = vectors[0].observations_for_players(players)
     parallel_reads, packed = vectors[1].observations_for_players(players)
     assert [(read.slot, read.player, read.seed) for read in parallel_reads] == [

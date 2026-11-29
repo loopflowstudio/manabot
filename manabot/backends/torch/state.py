@@ -171,7 +171,7 @@ def capture_incident(
                 for key, value in packed.fields.items()
             }
         )
-        observed = batch.select_observations(selected)
+        observed = batch.recorded.gather(selected)
         batch_tensors.update(
             {
                 f"observation/{key}": torch.tensor(value)

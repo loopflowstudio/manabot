@@ -395,25 +395,21 @@ impl PyVectorEnv {
     )> {
         let config = super::observation_batch::config(&layout.borrow(py), action_overflow)?;
         let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
-        let outcomes = Mutex::new(vec![(0.0, false, false); self.num_envs]);
-        let (infos, writes) = py
+        let (infos, outcomes, writes) = py
             .allow_threads(|| {
-                let infos = self.inner.step_with_writer(
+                let (infos, outcomes) = self.inner.step_with_writer(
                     &actions,
                     None,
                     |slot, obs, reward, done, cut| {
                         writer.append(slot, obs, &config)?;
-                        outcomes.lock().unwrap()[slot] = (reward, done, cut);
-                        Ok::<_, ObservationWriteError>(())
+                        Ok::<_, ObservationWriteError>((reward, done, cut))
                     },
                 )?;
-                Ok((infos, writer.finish()?))
+                Ok((infos, outcomes, writer.finish()?))
             })
             .map_err(map_write_error)?;
         self.last_info = infos;
         let (rewards, flags): (Vec<_>, Vec<_>) = outcomes
-            .into_inner()
-            .unwrap()
             .into_iter()
             .map(|(reward, done, cut)| (reward, (done, cut)))
             .unzip();
@@ -525,7 +521,7 @@ impl PyVectorEnv {
 
     /// Scenario harness only; does not change deck admission or future resets.
     fn scenario_naming_vocabulary_into_buffers(&mut self, py: Python<'_>) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.scenario_naming_vocabulary_into(|index, obs| {
                 write_buffers
                     .write_encoded_row(index, obs, 0.0, false, false, &config)
@@ -541,7 +537,7 @@ impl PyVectorEnv {
         player_configs: Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let configs = super::bindings::game_setup(&player_configs)?;
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_with_writer(
                 vec![configs; inner.len()],
                 None,
@@ -573,7 +569,7 @@ impl PyVectorEnv {
                     .collect::<PyResult<Vec<_>>>()
             })
             .transpose()?;
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_with_writer(configs, seeds, policies, isolated, |slot, obs, terminal| {
                 write_buffers.write_opening(slot, obs, terminal, &config)
             })
@@ -634,20 +630,15 @@ impl PyVectorEnv {
         actions: Vec<i64>,
         active: Option<Vec<bool>>,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
-            if let Some(mask) = &active {
-                if mask.len() != inner.len() {
-                    return Err(
-                        AgentError("active mask length must match environments".into()).into(),
-                    );
-                }
+        self.run_into_buffers(py, active.as_deref(), |inner, write_buffers, config| {
+            if let Some(mask) = active.as_deref() {
                 for (index, enabled) in mask.iter().enumerate() {
                     if !enabled {
                         write_buffers.write_step_state(index, 0.0, false, false)?;
                     }
                 }
             }
-            let infos = inner.step_with_writer(
+            let (infos, _) = inner.step_with_writer(
                 &actions,
                 active.as_deref(),
                 |env_index, obs, reward, terminated, truncated| {
@@ -801,7 +792,7 @@ impl PyVectorEnv {
         active: Vec<bool>,
         recover_capacity: bool,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, buffers, config| {
+        self.run_into_buffers(py, Some(&active), |inner, buffers, config| {
             // Never leave a preceding terminal flag on a failed/inactive row.
             for index in 0..inner.len() {
                 buffers.write_step_state(index, 0.0, false, false)?;
@@ -822,7 +813,7 @@ impl PyVectorEnv {
     }
 
     fn reset_seeds_into_buffers(&mut self, py: Python<'_>, seeds: Vec<u64>) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_seeds_with_writer(seeds, |index, obs, reward, terminated, truncated| {
                 write_buffers.write_encoded_row(index, obs, reward, terminated, truncated, &config)
             })
@@ -1106,7 +1097,7 @@ impl PyVectorEnv {
         isolated: bool,
     ) -> PyResult<Vec<SlotReplacement>> {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
-        self.with_buffers(py, false, move |inner, buffers, config| {
+        self.with_buffers(py, 1, move |inner, buffers, config| {
             let mut admission: Option<EncodedObservation> = None;
             inner
                 .prepare_slots(&requests, isolated, |slot, obs| {
@@ -1143,7 +1134,7 @@ impl PyVectorEnv {
         let mut by_slot: Vec<_> = replacements.into_iter().enumerate().collect();
         by_slot.sort_unstable_by_key(|(_, replacement)| replacement.slot());
         let (order, replacements): (Vec<_>, Vec<_>) = by_slot.into_iter().unzip();
-        let loaded = self.with_buffers(py, false, move |inner, buffers, config| {
+        let loaded = self.with_buffers(py, 1, move |inner, buffers, config| {
             inner
                 .publish_slots(replacements, |slot, obs, terminal| {
                     buffers.write_opening(slot, obs, terminal, &config)
@@ -1165,6 +1156,7 @@ impl PyVectorEnv {
     fn run_into_buffers(
         &mut self,
         py: Python<'_>,
+        active: Option<&[bool]>,
         run: impl FnOnce(
                 &mut VectorEnv,
                 SendWriteBuffers,
@@ -1172,8 +1164,15 @@ impl PyVectorEnv {
             ) -> Result<Vec<InfoDict>, ObservationWriteError>
             + Send,
     ) -> PyResult<()> {
+        if active.is_some_and(|mask| mask.len() != self.num_envs) {
+            return Err(map_agent_err(AgentError(
+                "active mask length must match environments".into(),
+            )));
+        }
         let packed = self.packed.is_some();
-        self.last_info = self.with_buffers(py, true, |inner, buffers, config| {
+        let ranges = self.inner.slot_ranges();
+        let writers = active.map_or_else(|| ranges.len(), |mask| ranges.active_count(mask));
+        self.last_info = self.with_buffers(py, writers, |inner, buffers, config| {
             run(inner, buffers, config).map_err(|error| {
                 if packed {
                     map_write_error(error)
@@ -1188,7 +1187,7 @@ impl PyVectorEnv {
     fn with_buffers<R: Send>(
         &mut self,
         py: Python<'_>,
-        parallel_writes: bool,
+        writers: usize,
         run: impl FnOnce(&mut VectorEnv, SendWriteBuffers, ObservationEncoderConfig) -> PyResult<R>
             + Send,
     ) -> PyResult<R> {
@@ -1253,8 +1252,7 @@ impl PyVectorEnv {
                 })
             })
         };
-        let writers = if parallel_writes { ranges.len() } else { 1 };
-        let encoding = encoding_nanos.into_inner() / writers as u64;
+        let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;
         self.timings.encoding_nanos += encoding;
         self.timings.stepping_nanos +=
             (started.elapsed().as_nanos() as u64).saturating_sub(encoding);

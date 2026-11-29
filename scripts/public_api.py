@@ -194,9 +194,16 @@ def python_class(cls: type) -> Symbol:
         }
     else:
         required = {}
+    deprecated_fields = (
+        {f.name for f in dataclasses.fields(cls) if f.metadata.get("deprecated")}
+        if dataclasses.is_dataclass(cls)
+        else set()
+    )
     members.update(
         {
-            name: Symbol(kind="field", required=needed)
+            name: Symbol(
+                kind="field", required=needed, deprecated=name in deprecated_fields
+            )
             for name, needed in required.items()
             if not name.startswith("_")
         }

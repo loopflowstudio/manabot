@@ -318,10 +318,11 @@ installed wheel names the same boundary as this table:
 
 `RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
 and the native `observation_selection`, including retained decision memory.
+Observations always follow `actions.ravel()`.
 Send these batches between processes with pickle and join them with
 `RolloutBatch.concatenate`. The 0.2.7 rectangular layout, `batch.recorded`
 and `PackedActions.native` are deprecated for removal in 0.3.0. Use
-`batch.export_rows(indexes)` when a consumer needs editable NumPy arrays.
+`batch.observations(indexes)` when a consumer needs editable NumPy arrays.
 [Training loops and transport](../docs/training-loop.md#play)
 
 **Stability promise.** Within a `0.Y.x` patch line, published symbols, callable

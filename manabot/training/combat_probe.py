@@ -179,7 +179,7 @@ def combat_probe(
         selected = combat_rows(batch, index, columns.declared, limit)
         width = execution_rows or limit
         chunks = (
-            batch.export_rows(selected[start : start + width]).observation
+            batch.observations(selected[start : start + width]).observation
             for start in range(0, len(selected), width)
         )
         for name, value in gap_shifts(policy, chunks, columns).items():
