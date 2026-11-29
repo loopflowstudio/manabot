@@ -322,11 +322,7 @@ existing fixtures, `tests/env/test_decklist_disclosure.py`, and
 
 1. **Native rewrite and leak test** — `3ee8061a70` implemented viewer-scoped sampling, roster replacement and scrubbing, and whole-state equivalence at viewer, opponent and terminal roots.
 2. **The monotone ledger** — `626dc1002` keeps proven main-deck minima through reveals, temporary inspections and forgetting, with Learn counts tracked separately.
-3. **Sampler corrections.** Opponent library-search pin and
-   `inspects_library` deletion (open-game behavior change, test both games);
-   discard commitment signature; `LookAndSelect` commitments from pinned
-   cards only (review2 #3); retained selections; counting + exact
-   matching for `InfeasibleHypothesis` vs `SamplingExhausted`.
+3. **Sampler corrections** — `7acf11035` pins inspected zones, rebinds retained selections and discard replacements, and matches deal feasibility before sampling. All 68 focused debug checks passed across two runs.
 4. **Surface.** PyO3 `KnownDecklist` record, methods, `AgentError`-based
    exceptions, `.pyi`, `public_api.py record`,
    `tests/env/test_hypothesize_decklist.py` (decision memory on/off, token and
@@ -387,17 +383,14 @@ scrub the same way).
 
 ## Findings for the remaining passes
 
-- `KnownDecklist` reads viewer-visible evidence. The hypothesis rewrite still
-  uses `pinned_objects` to reserve sampling slots. Evaluated discard
-  replacements can pin a slot before its printing is visible. Pass 3 must
-  derive the requirement from the committed replacement signature.
-- Pass 2's focused debug checks covered the new ledger, existing Learn
-  behavior and native hypothesis equivalence. The off-turn hand constraints
-  test now expects revision + 1 with the same pool and viewer hash.
-- Pass 3 also needs to cover hidden exile and manifests when a named search
-  exposes the whole hand and library. The current `inspects_library` shortcut
-  skips dealing all of the opponent's hidden zones, including foretold slots.
-  A library-only search must still place public hand minima as well.
+- `Env::hypothesize_decklist` already carries `HypothesisError` through the
+  native Env. `Game::determinize` and `Env::determinize` currently flatten
+  exhaustion into `AgentError` text. Preserve the type through the PyO3
+  determinize entry point so `managym.SamplingExhausted` is catchable there.
+- The native regressions cover open and closed library inspections, a named
+  search with hidden manifests, an opponent's private look, and a discard
+  batch with applied and outstanding replacements. The Python wheel,
+  public API snapshot, and Engine Budget still need verification in pass 4.
 - The control that sorts by old printing needs two proposed unseen printings.
   Its first run used only Island, so both assignments produced one deal even
   when the slot order depended on the real deck.

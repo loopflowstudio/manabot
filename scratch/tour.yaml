@@ -1,22 +1,28 @@
-at: 626dc1002dca11d3384ea9cea3d4ac0e1524f427
+at: 7acf110359059e95f395bdd8f788a5b37ecb6ad0
 first:
   - path: docs/engine.md
     why: Search from a viewer's known opponent deck facts
   - path: managym/src/known_decklist.rs
     why: Proven deck counts and the physical roster rewrite
+  - path: managym/src/agent/env.rs
+    why: Fork the environment and clear private opponent memory
+  - path: managym/src/flow/search.rs
+    why: Sampling authority and decision invalidation after a redraw
+  - path: managym/src/flow/selection_sampling.rs
+    why: Pinned zones, selection rebinding, and feasible deals
+  - path: managym/src/flow/proposed_event.rs
+    why: Applied and outstanding replacements constrain sampled discards
   - path: managym/src/flow/knowledge.rs
-    why: Save deck evidence before positional library facts expire
+    why: Retained library positions and their sampling witnesses
+  - path: managym/src/possible_worlds.rs
+    why: Exact worlds use the same pinned zones
   - path: managym/src/flow/zones.rs
     why: Preserve visible names across hand and zone departures
   - path: managym/src/flow/resolution.rs
     why: Retain reveals within one spell or ability resolution
-  - path: managym/src/flow/search.rs
-    why: Sampling authority and decision invalidation after a redraw
-  - path: managym/src/agent/env.rs
-    why: Fork the environment and clear private opponent memory
-  - path: managym/src/flow/selection_sampling.rs
-    why: Roster membership follows printings through manifest exchanges
   - path: managym/src/known_decklist/tests.rs
     why: Ledger visibility and persistence through rules actions
+  - path: managym/src/flow/resolution_tests.rs
+    why: Inspections, private commitments, infeasibility, and exhausted draws
   - path: managym/tests/rules/hypothesize_decklist.rs
     why: Two hidden truths yield the same whole branch
