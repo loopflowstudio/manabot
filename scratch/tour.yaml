@@ -1,7 +1,9 @@
-at: 4419fccd1fe0ff05816470c5e41759edc1b7f66a
+at: dc3cb88ea3071780dd3ee3ca41b0a6de62e858e5
 first:
   - path: docs/engine.md
     why: Visible card identities and replay compatibility
+  - path: docs/engine-python.md
+    why: Closed snapshot example with current output
   - path: managym/src/flow/setup.rs
     why: Seeded allocation preserves canonical roster order
   - path: managym/src/agent/env.rs
@@ -10,4 +12,10 @@ first:
     why: Revealed Forest slots, opening deals and sideboard order
   - path: managym/tests/learn_setup_tests.rs
     why: Invalid sideboards through reset and direct construction
-hide: []
+  - path: .lf/qa/engine.md
+    why: Reproduce the viewer and restart checks
+  - path: scratch/qa.page.html
+    why: Measured viewer IDs and Academy restart evidence
+hide:
+  - path: scratch/qa.html
+    why: Generated rendering of the QA source
