@@ -1,13 +1,15 @@
-at: 5809935f0bc726b39cca95a1f9de7af324823db5
+at: 1248ae6e087c21e45f4ec8b8fe5318d9053223c4
 first:
   - path: manabot/README.md
     why: Closed search examples and evidence contract.
+  - path: docs/engine.md
+    why: Native hypothesis admission and Foretell slot accounting.
   - path: manabot/belief/deck_belief.py
     why: Viewer evidence and shared format-masked deck sampling.
   - path: manabot/belief/deck_mixture.py
     why: EM fitting, key-bound artifacts, and archetype posterior.
   - path: manabot/sim/search/deck_worlds.py
-    why: Seeded branch materialization and weighted action scores.
+    why: Batch admission, seeded deals, and weighted action scores.
   - path: manabot/belief/deck_data.py
     why: Frozen draft splits and physical-copy reveals.
   - path: manabot/belief/deck_fit.py
@@ -15,7 +17,7 @@ first:
   - path: experiments/deck_belief.py
     why: Trophy baseline comparison and scored closed TLA decision.
   - path: tests/sim/test_closed_deck_search.py
-    why: Closed TLA search, Foretell, and equal viewer evidence.
+    why: Tampered batches, Foretell, and equal viewer evidence.
   - path: tests/belief/test_deck_mixture.py
     why: Posterior, masked density, artifact rebinding, and held-out metrics.
   - path: tests/belief/test_deck_belief.py

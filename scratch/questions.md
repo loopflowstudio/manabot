@@ -29,3 +29,10 @@ Choices made with nobody present; each is reversible unless marked.
   delete `DeckEvidence.off_format` (2a; the Task brief listed the field, kept
   behavior instead — changes the evidence digest, hard to undo after Slice 3),
   validation in `hypothesized_worlds` (3a), `samples=0` baselines (4a).
+- Offline likelihood raises `ValueError` when copy caps or class sightings
+  change the draw mask. Sampling supports both. The mixture posterior uses
+  all proven in-format main-deck copies. The native copy mask alone clamps
+  totals to the cap.
+- The Foretell comparison uses sampling seed 2. With the new evidence digest,
+  this seed gives four proposals per belief that miss Comet when the sighting
+  is removed.
