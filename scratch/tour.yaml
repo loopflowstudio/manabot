@@ -1,49 +1,41 @@
-at: f8b590226c18a252e5cb0d68c1f41bd0c7a177c6
+at: 2364944d9a5ea7bf93ddfbe5eeb812ccc3c7befa
 first:
   - path: docs/engine.md
-    why: Search from a viewer's known opponent deck facts
+    why: Search a closed game under a proposed opponent deck
   - path: managym/__init__.pyi
-    why: Python record, branch methods, and typed sampling errors
+    why: Python contracts for knowledge, branches, and sampling errors
   - path: managym/src/known_decklist.rs
-    why: Shared evidence for deck counts and roster rewriting
+    why: Count exact and inferred copies, then deal the hypothesis
   - path: managym/src/flow/search.rs
-    why: Sampling authority, refused continuations, and decision invalidation
+    why: Viewer authority, prompt checks, and seeded redraws
   - path: managym/src/flow/selection_sampling.rs
-    why: Bind pending top movers to their library ranks
-  - path: managym/src/flow/proposed_event.rs
-    why: Enumerate public entries and moves with evaluated replacements
-  - path: managym/src/flow/tick.rs
-    why: Fold temporary evidence before visibility expires
-  - path: managym/src/agent/continuation.rs
-    why: Pending public entries grant exact printing visibility
-  - path: managym/src/decision.rs
-    why: Semantic observations validate the same hand permission
-  - path: managym/src/flow/knowledge.rs
-    why: Retained library positions and their sampling witnesses
+    why: Preserve retained selections and roster membership across redraws
   - path: managym/src/possible_worlds.rs
-    why: Exact worlds share sampling permissions and pins
+    why: Enumerate and materialize hands from shared constraints
+  - path: managym/src/agent/continuation.rs
+    why: Identify the printings visible to the viewer
+  - path: managym/src/flow/knowledge.rs
+    why: Match library facts to distinct physical witnesses
+  - path: managym/src/flow/proposed_event.rs
+    why: Distinguish pending moves from evaluated replacements
+  - path: managym/src/flow/tick.rs
+    why: Record evidence before temporary visibility expires
   - path: managym/src/flow/zones.rs
-    why: Preserve visible names across hand and zone departures
+    why: Remember evidence before cards leave known zones
   - path: managym/src/flow/resolution.rs
-    why: Retain reveals within one spell or ability resolution
+    why: Record simultaneous reveals before resolution continues
   - path: managym/src/agent/env.rs
-    why: Fork the environment and preserve typed sampler failures
-  - path: managym/src/agent/rollout_pool.rs
-    why: Propagate exhausted worlds during batched search setup
-  - path: managym/src/agent/env/snapshot.rs
-    why: Preserve typed exhaustion when restoring a game
-  - path: managym/src/agent/vector_env/slots.rs
-    why: Preserve native restore failures during transactional slot admission
+    why: Fork the environment and clear private opponent history
   - path: managym/src/python/deck_bindings.rs
-    why: Serialize and recover a viewer's bound deck facts
+    why: Round-trip viewer-bound knowledge through Python
   - path: managym/tests/rules/hypothesize_decklist.rs
-    why: Hidden-truth equivalence and typed sampler exhaustion
+    why: Compare branches across different hidden truths
   - path: managym/src/known_decklist/tests.rs
-    why: Monotone counts after captures and exile permissions expire
+    why: Verify persistent evidence and cross-roster manifest redraws
   - path: managym/src/flow/resolution_tests.rs
-    why: Resume paused replacements after a hidden-world redraw
+    why: Resume retained decisions and pending moves
   - path: tests/env/test_hypothesize_decklist.py
-    why: Exercise branch search and revealed offers through Python
+    why: Exercise viewer-scoped search through the Python API
 hide:
   - path: tests/public_api.json
-    why: Generated snapshot of the additions in the stub
+    why: Generated snapshot of the Python stub additions
