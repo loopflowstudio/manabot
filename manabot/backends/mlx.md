@@ -12,8 +12,9 @@ those checks. The [MPS retest](../../experiments/reports/mps_retest.md) explicit
 measures approximate half-precision arms too; it reports failing tolerances
 alongside timing and does not treat execution as numerical equivalence. Local
 evaluation and baseline verification can also run through MLX in explicit CPU
-float32 without importing PyTorch; PyTorch remains the default for evaluation
-and the numerical parity reference.
+float32 without importing PyTorch. The shared evaluation loader selects MLX on
+Apple Silicon when the extra and Metal are available.
+[Etude agents](../../docs/evaluation.md#etude-agents)
 
 ```python
 from manabot.backends import resolve

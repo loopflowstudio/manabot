@@ -489,7 +489,7 @@ uv run --no-sync python -m experiments.eval_throughput \
   "slots": 64,
   "model": "w160l8",
   "games": 128,
-  "mean_rows_per_forward": 36.3,
+  "mean_rows_per_forward": 35.92,
   "largest_stage": "forward",
   "stage_seconds": { "forward": ..., "other_arena": ... },
   "background_replay_seconds": ...
@@ -564,8 +564,14 @@ MLX-free at import):
     heads); 20- and 36-wide heads fall back to math SDPA and run slower than
     float32, and the 160-wide floor keeps unmeasured `w64` in float32. See the
     [L4 evaluation precision profile](../experiments/reports/eval_precision_profile.md).
-  - `mlx`: `bf16`.
-  - `mps` and `cpu`: `float32`.
+  - `mlx`: `bf16`. The M4 Max vector-64 panel measured 46% and 37% higher
+    median throughput on the trained `w160l8` and seeded `w384l8`.
+    [Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
+  - `mps`: `float32`. The same panel measured a 2% median loss on `w160l8`
+    with bf16 and a 3% median gain on `w384l8`, with overlapping throughput
+    ranges.
+    [Full-game precision panel](../experiments/reports/eval_throughput.md#full-game-precision-defaults-mtg-513)
+  - `cpu`: `float32`.
 - `bf16_supported(device)` checks host bfloat16 support
   (`torch.cuda.is_bf16_supported()` on CUDA, macOS 14.0+ on MPS, MLX
   availability on Apple Silicon, `False` on CPU).
@@ -588,36 +594,40 @@ Managed checkpoint registrations carry the declared precision's compute class
 and `numpy-pcg64-v1`. Float32 keeps `etude-policy-f32-auto-v1` as the
 trace-parity reference. Bfloat16 uses `etude-policy-bf16-auto-v1`. Compare
 bfloat16 across devices by score and count matching traces separately. The
-paired arena uses the same player seeds
-across precision settings. Because precision enters a tournament's frozen
-environment identity and name, `held_out_jobs(runs, precision="float32")` and
-`report(precision="float32")` keep their explicit float32 default so stored
-tournaments keep `tla-trophies-held-out-32` unchanged. A new wide-model
-experiment computes its precision once at module level and passes it to both:
+paired arena uses the same player seeds across precision settings.
+Historical trophy declarations use
+`tla-trophies-held-out-32` and their original heuristic. Resume those
+tournaments from the revision that wrote their games. For a fresh tournament,
+pass the current heuristic version and the recommended precision to
+`held_out_jobs` and `report`.
 
 ```python
 from experiments.tla_frontier import model
 from experiments.tla_trophies import held_out_jobs, report as trophy_report
 from manabot.eval.agent_loader import recommended_eval_precision
+from manabot.sim.heuristic import HEURISTIC_VERSION
 
 MODEL = model("w160l8").model_copy(update={"hidden_dim": 384, "num_attention_heads": 8})
 PRECISION = recommended_eval_precision("cuda", MODEL)  # "bf16"
 
 
 def eval_jobs(state):
-    return held_out_jobs(state.runs, precision=PRECISION)
+    return held_out_jobs(
+        state.runs, precision=PRECISION, heuristic_version=HEURISTIC_VERSION
+    )
 
 
 def report():
-    return trophy_report(precision=PRECISION)
+    return trophy_report(precision=PRECISION, heuristic_version=HEURISTIC_VERSION)
 ```
 
 For `MODEL` above (48-wide heads), `PRECISION` resolves to `"bf16"`, which sets
-`AGENTS_BF16`, tournament name `tla-trophies-held-out-32-bf16`, its environment
-config, and per-deal `etude-policy-bf16-auto-v1` registrations from one
-declaration; for `w160l8` (20-wide heads) or `w64`, the same line resolves to
-`"float32"` and keeps `tla-trophies-held-out-32`. `manabot.sim.execution` reads
-the retained `shared-eval-v1` and `shared-eval-v2` records. Standalone local
+`AGENTS_BF16`, tournament name `tla-trophies-held-out-32-native-v3-bf16`, and
+per-deal `etude-policy-bf16-auto-v1` registrations. For `w160l8` (20-wide heads)
+or `w64`, it resolves to `"float32"` and `tla-trophies-held-out-32-native-v3`.
+The environment and heuristic seat both record `native-v3`.
+`manabot.sim.execution` reads the retained `shared-eval-v1` and
+`shared-eval-v2` records. Standalone local
 evaluation and training monitoring retain scalar checkpoint play through bounded
 local children.
 

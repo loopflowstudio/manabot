@@ -78,18 +78,24 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   about 10–12 s on the M4 Max, `--slots 3` exercises backfill. Compare arms
   leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
   `games[].actions`, `digests` and `end` keyed by
-  `context.evaluation.(deal_seed, leg)`; float32 arms must be identical,
-  bf16 may differ. Receipts from before an engine merge can differ in every
-  `digests` while `actions` stay identical (the state hash moved); compare
-  `actions` and the first differing digest index before calling it a regression. The CLI's Match differs from a managed one, so player
-  seeds (and games) differ between the CLI and a managed run of a deal.
+  `context.evaluation.(deal_seed, leg)`. For scalar versus vector, keep the
+  action and digest entries whose annotation has
+  `extra.evaluation.player_id == "candidate"`. Scalar records contain both
+  seats and native-heuristic vector records surface only the checkpoint.
+  Float32 arms must agree and bf16 may differ. An engine merge can change
+  every digest while actions stay identical (the state hash moved). Compare
+  `actions` and the first differing digest index before calling it a regression.
+  The CLI and managed runner use different arena identities for player seed
+  derivation. Use scalar references from the same arena.
 - Managed `play_many` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
   held_out_deal(i).model_dump(), games=4)], directory=out / "track")` then
   `run.play_many(experiments.tla_trophies.play_many, agents=agents_for(p))`
-  with `ETUDE_OUTPUT_DIR` set; the script needs an `if __name__ ==
-  "__main__"` guard because Etude spawns its game process. Two deals take
-  about 10 s on MPS. Explicit-match runs never resume: rerunning one
+  with `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
+  artifact=...)` for a local file without tracking lines and declare
+  `HEURISTIC_VERSION` on a fresh heuristic seat. Guard the entry point with
+  `if __name__ == "__main__"` because Etude spawns its game process.
+  Two deals take about 10 s on MPS. Explicit-match runs never resume: rerunning one
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
   `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
