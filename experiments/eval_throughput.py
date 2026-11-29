@@ -454,29 +454,31 @@ def main() -> None:
         "--runner", choices=("scalar", "vector", "managed"), required=True
     )
     parser.add_argument("--precision", choices=("float32", "bf16"))
-    parser.add_argument(
-        "--slots", type=int, default=VECTOR_SLOTS, help="slots per vector"
-    )
+    parser.add_argument("--slots", type=int, help="slots per vector")
     parser.add_argument(
         "--max-batch", type=int, help="row limit for merging worker requests"
     )
-    parser.add_argument("--replay-workers", type=int, default=REPLAY_WORKERS)
+    parser.add_argument("--replay-workers", type=int)
     parser.add_argument("--deals", type=int, help="disjoint held-out pool pairs")
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--checkpoint", type=Path, help="local v11 policy")
     policy.add_argument("--random-width", type=int, choices=(160, 384), default=384)
     args = parser.parse_args()
-    if args.slots < 1 or args.replay_workers < 1:
+    if args.runner == "scalar" and (
+        args.slots is not None or args.replay_workers is not None
+    ):
+        parser.error("--slots and --replay-workers require a vector or managed runner")
+    slots = VECTOR_SLOTS if args.slots is None else args.slots
+    replay_workers = (
+        REPLAY_WORKERS if args.replay_workers is None else args.replay_workers
+    )
+    if slots < 1 or replay_workers < 1:
         parser.error("--slots and --replay-workers must be positive")
     if args.max_batch is not None:
         if args.runner != "managed":
             parser.error("--max-batch requires --runner managed")
         if args.max_batch < 1:
             parser.error("--max-batch must be positive")
-    if args.runner == "scalar" and (
-        args.slots != VECTOR_SLOTS or args.replay_workers != REPLAY_WORKERS
-    ):
-        parser.error("--slots and --replay-workers require a vector or managed runner")
     deals = args.deals
     if deals is None:
         deals = MANAGED_DEALS if args.runner == "managed" else DEALS
@@ -534,8 +536,8 @@ def main() -> None:
             out,
             agents=agents,
             precision=precision,
-            slots=args.slots,
-            replay_workers=args.replay_workers,
+            slots=slots,
+            replay_workers=replay_workers,
         )
         load_after = os.getloadavg()
         replay = replay_metrics(out, matches)
@@ -549,8 +551,8 @@ def main() -> None:
             ref=ref,
             precision=precision,
             runner=args.runner,
-            slots=args.slots,
-            replay_workers=args.replay_workers,
+            slots=slots,
+            replay_workers=replay_workers,
         )
         load_after = os.getloadavg()
         replay = replay_metrics(out, matches)
@@ -568,8 +570,8 @@ def main() -> None:
         "device": args.device,
         "precision": precision,
         "runner": args.runner,
-        "slots": 1 if args.runner == "scalar" else args.slots,
-        "replay_workers": None if args.runner == "scalar" else args.replay_workers,
+        "slots": 1 if args.runner == "scalar" else slots,
+        "replay_workers": None if args.runner == "scalar" else replay_workers,
         "model": model_name,
         "parameters": parameters,
         "checkpoint_sha256": ref.artifact.sha256,

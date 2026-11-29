@@ -114,7 +114,15 @@ def test_default_bf16_requires_cuda_and_aligned_heads() -> None:
     assert default_precision("mps", 48) == "float32"
 
 
-@pytest.mark.parametrize("flag", [["--slots", "8"], ["--replay-workers", "1"]])
+@pytest.mark.parametrize(
+    "flag",
+    [
+        ["--slots", "8"],
+        ["--slots", str(eval_throughput.VECTOR_SLOTS)],
+        ["--replay-workers", "1"],
+        ["--replay-workers", str(eval_throughput.REPLAY_WORKERS)],
+    ],
+)
 def test_scalar_runner_rejects_vector_settings(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
