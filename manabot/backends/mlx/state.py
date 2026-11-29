@@ -250,9 +250,7 @@ def capture_incident(
             selected = getattr(batch, name).reshape(-1)[rows]
             retain(f"batch/{name}", selected, selected)
         if len(rows):
-            packed = type(batch.action_data).concatenate(
-                [batch.action_data.row(int(row)) for row in rows]
-            )
+            packed = batch.action_data.select(rows)
             for name, value in {
                 "offsets": packed.offsets,
                 "slots": packed.slots,
@@ -263,7 +261,9 @@ def capture_incident(
                 retain(f"packed_actions/{name}", value, value)
         source = batch.recorded.rows
         if isinstance(source, ObservationSelection):
-            selected_obs = source.select(batch.recorded.index[rows])
+            selected_obs = batch.recorded.gather(rows)
+        else:
+            recorded_rows = batch.recorded.index[rows]
         for name in source:
             if isinstance(source, ObservationSelection):
                 size = (
@@ -278,7 +278,7 @@ def capture_incident(
             sample = (
                 selected_obs[name]
                 if isinstance(source, ObservationSelection)
-                else source[name][batch.recorded.index[rows]]
+                else source[name][recorded_rows]
             )
             retain(f"observation/{name}", sample, sample)
 

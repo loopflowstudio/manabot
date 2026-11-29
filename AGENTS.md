@@ -931,9 +931,10 @@ diagnostics and must report omitted complete prefixes explicitly. Etude's game
 sampler prepares the log for a memory checkpoint and forwards each such row as
 its own batch; `blank_decision_memory` on a seat's config is the ablation.
 
-Read-only native transport metadata must also be exposed through
-`managym.recording._VECTOR_READS` and flattened in `ShardedVectorEnv`;
-collectors use these wrappers rather than raw native vectors.
+Expose read-only native transport metadata through
+`managym.recording._VECTOR_READS`. Collectors own one recorded vector.
+Native workers borrow disjoint slot ranges and publish packed rows in slot order.
+Journal context and durable writes stay on the caller thread.
 Runtime-checkable vector extension protocols list their concrete capability
 methods. Python 3.12+ protocol checks use static lookup and miss the ordinary
 native reads delegated by `RecordedVectorEnv.__getattr__`.

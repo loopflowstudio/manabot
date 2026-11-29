@@ -270,7 +270,7 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         # game-side builders must still load no array framework or Manabot trainer.
         import manabot.eval.agents
         assert "manabot.training" not in sys.modules
-        import manabot.eval.vector
+        import manabot.eval.workers
         heavy = sorted(m for m in ("torch", "mlx") if m in sys.modules)
         assert not heavy, heavy
         """

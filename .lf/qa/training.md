@@ -366,3 +366,18 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   exact-quota --transitions 16`. Note `manabot.training.state.game_errors` CLI
   expects `context["identities"]`, which `self_play`'s default ledger does not
   write; verify failure receipts directly with `replay_attempt(GameAttempt.model_validate(entry["attempt"]))`.
+- Native vector threads (`SelfPlay.workers`, `VectorEnv(threads=)`): copy
+  `manabot/recipes/local.py` into `.runs/` with `workers`, `streams` (8) and
+  a `model_copy` override dict (for `batch_closure`/`learning_seats`), train
+  `workers` 1 and 4, and compare `out/policies/*` tensor bytes: complete
+  games, one-seat exact quota and the snapshot recipe are identical across
+  worker counts and against the merge base built per "Files from before a
+  change" (the base engine builds with `CARGO_TARGET_DIR` pointing at this
+  checkout's `managym/target`, about 2 minutes). Before reading
+  `time/collection/environment_step_and_encoding`, check the installed
+  extension is a release build: a dev build (about 26 MB against about 21 MB
+  for release on macOS) makes native stepping about 25 times slower and looks
+  like a regression. For an external consumer, collect in two `spawn`
+  workers, send each batch over a queue, `RolloutBatch.concatenate`, then
+  `AdmittedRollout.admit_rows` before `with admitted.minibatches(...) as b`
+  (it is a context manager); run with `-W error::DeprecationWarning`.

@@ -414,7 +414,7 @@ def test_rollout_evaluation_propagates_without_completed_denominator(
     assert _bounded(scope.paths[0])["results"][0]["matches_error"]
 
 
-def test_sharded_failure_names_global_stream(tmp_path: Path) -> None:
+def test_threaded_failure_names_global_stream(tmp_path: Path) -> None:
     scope = CaptureScope(tmp_path)
     with capture_scope(scope):
         collector = open_collector(

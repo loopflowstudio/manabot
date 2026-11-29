@@ -12,6 +12,7 @@ from functools import cache
 import hashlib
 from itertools import chain
 import json
+import operator
 import os
 from pathlib import Path
 import platform
@@ -1411,6 +1412,7 @@ class RecordedVectorEnv(_Capture):
         decision_memory_include_own: bool = False,
         decision_memory: bool = False,
         decision_events: bool = False,
+        threads: int = 1,
         reducers: list[Reducer[Any]] | None = None,
         **recording: Unpack[RecordingOptions],
     ) -> None:
@@ -1437,6 +1439,7 @@ class RecordedVectorEnv(_Capture):
             skip_trivial=skip_trivial,
             player_policies=self.player_policies,
             seed_stride=self.stride,
+            threads=threads,
         )
         if self.statistics_path is not None:
             self.native.enable_statistics()
@@ -1761,6 +1764,10 @@ class RecordedVectorEnv(_Capture):
         player_policies: list[tuple[str, str]] | None = None,
         isolated: bool = False,
     ) -> None:
+        if seeds is not None:
+            seeds = list(map(operator.index, seeds))
+            if any(not 0 <= seed < 2**64 for seed in seeds):
+                raise ValueError("native seed must fit uint64")
         self._reset_each(
             players,
             self.next_seeds if seeds is None else seeds,
@@ -1849,7 +1856,43 @@ class RecordedVectorEnv(_Capture):
         """Publish recording roots only after native admission of the whole batch."""
         if not requests:
             return []
-        return load_recorded_slots([(self, requests)], isolated=isolated)[0]
+        self._activate_journal(self.native)
+        if self._game_journal is not None:
+            self._begin_boundary(
+                self._snapshot("reset"), "load_slots", setup_known=False
+            )
+        self._executing()
+        try:
+            results = self.native.load_slots_into_buffers(requests, isolated=isolated)
+        except (managym.AgentError, ValueError, TypeError, RuntimeError) as error:
+            # Admission left the previous games in place. Settle the durable
+            # cursor at those roots.
+            if self._game_journal is not None:
+                evidence = self._call_evidence
+                boundary = self._boundary
+                assert boundary is not None and evidence is not None
+                boundary.setup_known = all(game.players for game in evidence.games)
+                try:
+                    self._publish(evidence, "ready")
+                except OSError as journal_error:
+                    error.add_note(
+                        f"Could not settle the rejected slot load: {journal_error}"
+                    )
+            raise
+        self._returned()
+        roots = {
+            result.slot: request.branch_root
+            for result, request in zip(results, requests, strict=True)
+        }
+        for slot, root in roots.items():
+            game = self.games[slot]
+            # An untouched opening replaced with a branch returns its seed.
+            if game.actions or root is None:
+                self._write_game(
+                    game, GameEnd(status="interrupted", reason="root replaced")
+                )
+        self._record_roots(roots, isolated=isolated)
+        return results
 
     def _finish_games(
         self, finished: set[int], infos: Sequence[dict[str, Any]]
@@ -2187,63 +2230,6 @@ class RecordedVectorEnv(_Capture):
             self._finish_games(finished, infos)
         self._publish_ready()
         return result
-
-
-def load_recorded_slots(
-    batches: Sequence[tuple[RecordedVectorEnv, Sequence[managym.SlotLoad]]],
-    *,
-    isolated: bool = False,
-) -> list[list[managym.SlotLoadResult]]:
-    """Admit every vector's replacements before changing games or their replay roots."""
-    for vector, _ in batches:
-        vector._activate_journal(vector.native)
-        if vector._game_journal is not None:
-            vector._begin_boundary(
-                vector._snapshot("reset"), "load_slots", setup_known=False
-            )
-        vector._executing()
-    try:
-        if len(batches) == 1:
-            vector, requests = batches[0]
-            loaded = [
-                vector.native.load_slots_into_buffers(requests, isolated=isolated)
-            ]
-        else:
-            loaded = managym.VectorEnv._load_shard_buffers(
-                [(vector.native, requests) for vector, requests in batches],
-                isolated=isolated,
-            )
-    except (managym.AgentError, ValueError, TypeError, RuntimeError) as error:
-        # Admission rejected the batch. The durable cursor still owns the
-        # pre-call roots and can acknowledge that no mutation is pending.
-        for vector, _ in batches:
-            if vector._game_journal is not None:
-                evidence = vector._call_evidence
-                boundary = vector._boundary
-                assert boundary is not None and evidence is not None
-                boundary.setup_known = all(game.players for game in evidence.games)
-                try:
-                    vector._publish(evidence, "ready")
-                except OSError as journal_error:
-                    error.add_note(
-                        f"Could not settle the rejected slot load: {journal_error}"
-                    )
-        raise
-    for (vector, requests), results in zip(batches, loaded, strict=True):
-        vector._returned()
-        roots = {
-            result.slot: request.branch_root
-            for result, request in zip(results, requests, strict=True)
-        }
-        for slot, root in roots.items():
-            game = vector.games[slot]
-            # An untouched opening replaced with a branch returns its seed.
-            if game.actions or root is None:
-                vector._write_game(
-                    game, GameEnd(status="interrupted", reason="root replaced")
-                )
-        vector._record_roots(roots, isolated=isolated)
-    return loaded
 
 
 class CapturedSearch(_Capture):

@@ -207,7 +207,7 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
     reports = [
         json.loads(path.read_bytes()) for path in tmp_path.glob("action-cutoff-*.json")
     ]
-    assert len(reports) == workers
+    assert len(reports) == 1
     assert (
         sum(
             sum(counts["overflows"] for counts in report["counts_by_kind"].values())

@@ -20,15 +20,19 @@ from manabot.env.failures import (
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import ObservationSpace, allocate_vector_buffers
+from manabot.env.observation import (
+    ObservationSpace,
+    allocate_vector_buffers,
+    step_buffers,
+)
 from manabot.infra.run_settings import RunSettings
-from manabot.training.rollout.producers import ShardedVectorEnv
 import managym
 from managym.recording import (
     GameRecord,
     NativeBoundary,
     atomic_private_json,
     read_record,
+    read_records,
 )
 from managym.replay import replay_failure_inputs
 
@@ -424,8 +428,8 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
         np.testing.assert_array_equal(snapshots[0][0][key], snapshots[1][0][key])
 
 
-@pytest.mark.parametrize("workers", [2, 4])
-def test_shards_keep_independent_paths_and_owner_coordinates(
+@pytest.mark.parametrize("workers", [1, 2, 4])
+def test_threaded_vector_uses_one_cursor_and_live_owner_coordinates(
     tmp_path: Path, workers: int
 ) -> None:
     point = {"update": 1}
@@ -434,21 +438,29 @@ def test_shards_keep_independent_paths_and_owner_coordinates(
         lambda: dict(point),
         settings=RunSettings(diagnostics="detailed"),
     )
+    games_path = tmp_path / "games.jsonl"
     with capture_scope(scope):
-        vector = ShardedVectorEnv(4, 24, workers)
+        vector = RecordedVectorEnv(
+            num_envs=4,
+            seed=24,
+            threads=workers,
+            games_path=games_path,
+            record_fraction=0.5,
+        )
         try:
-            vector.set_buffers(_buffers(4), layout=_SPACE.layout)
+            vector.set_observation_layout(step_buffers(4), layout=_SPACE.layout)
             vector.reset_all_into_buffers(_players())
             point["update"] = 2
             vector.step_into_buffers([0] * 4, [True, False, True, False])
         finally:
             vector.close()
-    paths = list(_cursors(scope.journal_directory))
-    assert len(paths) == workers
-    receipts = [read_record(path) for path in paths]
-    assert sorted(game.stream for row in receipts for game in row.games) == [0, 1, 2, 3]
-    assert all(row.context["update"] == 2 for row in receipts)
-    assert all(row.boundary is not None and row.boundary.returned for row in receipts)
+    [path] = list(_cursors(scope.journal_directory))
+    receipt = read_record(path)
+    assert [game.stream for game in receipt.games] == [0, 1, 2, 3]
+    assert receipt.context["update"] == 2
+    assert receipt.boundary is not None and receipt.boundary.returned
+    games = [record.games[0] for record in read_records(games_path)]
+    assert [(game.stream, game.seed) for game in games] == [(0, 24), (2, 26), (3, 27)]
 
 
 def test_pending_storage_error_prevents_native_step(tmp_path: Path) -> None:

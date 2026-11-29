@@ -675,6 +675,7 @@ class VectorEnv:
         decision_memory: bool = False,
         decision_events: bool = False,
         player_policies: tuple[str, str] | None = None,
+        threads: int = 1,
     ) -> None: ...
     def reset_all(
         self, player_configs: GameSetup | list[PlayerConfig]
@@ -739,12 +740,6 @@ class VectorEnv:
     def next_fresh_seeds(self) -> list[int]: ...
     def snapshot_slots(self, mask: Sequence[bool]) -> list[GameSnapshot | None]: ...
     def slot_metadata(self, mask: Sequence[bool]) -> list[SnapshotMetadata | None]: ...
-    @staticmethod
-    def _load_shard_buffers(
-        batches: Sequence[tuple[VectorEnv, Sequence[SlotLoad]]],
-        *,
-        isolated: bool = False,
-    ) -> list[list[SlotLoadResult]]: ...
     def load_slots_into_buffers(
         self, requests: Sequence[SlotLoad], *, isolated: bool = False
     ) -> list[SlotLoadResult]: ...

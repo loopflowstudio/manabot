@@ -67,7 +67,6 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
-from manabot.training.rollout.producers import ShardedVectorEnv
 from manabot.training.rollout.snapshot_vector import (
     CapturedSnapshot,
     InMemorySnapshotVector,
@@ -481,10 +480,10 @@ def test_snapshot_bootstraps_retain_both_viewers_memory_at_the_cut() -> None:
     assert [p.identity.viewer for p in memory.prefixes] == [0, 1]
 
 
-def test_sharded_fixed_view_reads_use_global_stream_order() -> None:
+def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
     space = ObservationSpace()
     setup = Match().to_rust()
-    vector = ShardedVectorEnv(3, 42, 2)
+    vector = RecordedVectorEnv(num_envs=3, seed=42, threads=2)
     try:
         vector.set_buffers(allocate_vector_buffers(space, 3), layout=space.layout)
         seeds = [701, 49, 33]
