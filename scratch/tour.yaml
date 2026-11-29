@@ -1,13 +1,15 @@
-at: fe7e52c73e2cd54b823721312cf32f2d8431d339
+at: b16b0455afb02dd36b238bd3098d83282d433b2b
 first:
+  - path: experiments/reports/eval_throughput.md
+    why: Three host recipes and M4 Max release evidence
   - path: docs/evaluation.md
     why: Worker defaults, throughput measurements, and library usage
   - path: experiments/eval_throughput.py
     why: CLI admission and summary from completed worker reports
-  - path: manabot/eval/workers.py
-    why: Locality sharding, process lifetime, and failure recovery
   - path: manabot/eval/batch_play.py
     why: Verified checkpoint reuse and synchronous batch entry point
+  - path: manabot/eval/workers.py
+    why: Locality sharding, process lifetime, and failure recovery
   - path: manabot/eval/vector.py
     why: Shared checkpoint reader and precision-aware round grouping
   - path: tests/eval/test_eval_workers.py
