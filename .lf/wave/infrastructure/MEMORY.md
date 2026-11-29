@@ -163,3 +163,13 @@ hashed-v6 speedup.
   name and seed into one run, so one-run-per-seed checks still hold.
 - A no-supply quote refusal (A40 at USD0.59/h, none available) is a result to
   record, not a reason to queue.
+
+## Stacking performance wins (MTG-506, 2026-11-28)
+
+In MTG-506 ship-review, Jack Heart noted: "we need to make sure we are stacking
+wins, and wins need to be on by default" (after both MTG-497 and MTG-506
+benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
+`eval_throughput.py --precision` defaulting to `float32`).
+
+The rule for evaluation benchmarks and defaults lives in the
+[repository guide](../../../AGENTS.md#experiments).

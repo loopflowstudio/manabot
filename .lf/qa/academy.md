@@ -59,7 +59,7 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   chosen policy before reading the opponent's plays. When this checkout has no
   `academy/ui/node_modules`, keep the script under `.runs/` and load Playwright
   from a sibling checkout with `createRequire('<sibling>/academy/ui/')('playwright')`.
-- Snapshot replays (`GameSnapshot.to_replay_json()`): run the `docs/engine-python.md#save-and-restore-game-positions` example from an empty directory, then build a longer snapshot replay on authored decks with `player_policies=("agent", "agent")`, a `shuffle_libraries` and a `determinize` restore mid-game; Academy refuses heuristic/random seats with `replay.rejected`. Open it with `managym academy replay <snapshot.json> --no-open --port <unused> --traces-dir <dir>` (needs `ACADEMY_FRONTEND_BUILD`), press End and compare "Decisions · N" with the replay's action count; collect WebSocket and JSON bodies and check no `"seed"` or intervention names reach the browser. Tamper `state_digest`, `seed`, `actions`, `card_digest` and `schema` in copies: each must refuse. `recording-heading` ("Recorded game") is visually hidden: wait for it with `state: 'attached'`. The final frame of an interrupted snapshot replay has no decision and no perspective control; step back with the "Previous decision" button before checking "Show both hands", and compare both seats' plate Hand counts. To simulate older rules, edit a mid-game action and re-sign `replay_digest` with BLAKE3 over the sorted compact JSON (see `checksummed_replay` in `tests/env/test_game_snapshot.py`): `from_replay_json` must refuse, `walk` must stop `diverged` at that action.
+- Snapshot replays (`GameSnapshot.to_replay_json()`): run the `docs/engine-python.md#save-and-restore-game-positions` example from an empty directory, then build a longer snapshot replay on authored decks with `player_policies=("agent", "agent")`, a `shuffle_libraries` and a `determinize` restore mid-game. Open it with `managym academy replay <snapshot.json> --no-open --port <unused> --traces-dir <dir>` (needs `ACADEMY_FRONTEND_BUILD`), press End and compare "Decisions · N" with the replay's action count; collect WebSocket and JSON bodies and check no `"seed"` or intervention names reach the browser. Tamper `state_digest`, `seed`, `actions`, `card_digest` and `schema` in copies: each must refuse. `recording-heading` ("Recorded game") is visually hidden: wait for it with `state: 'attached'`. The final frame of an interrupted snapshot replay has no decision and no perspective control; step back with the "Previous decision" button before checking "Show both hands", and compare both seats' plate Hand counts. To simulate older rules, edit a mid-game action and re-sign `replay_digest` with BLAKE3 over the sorted compact JSON (see `checksummed_replay` in `tests/env/test_game_snapshot.py`): `from_replay_json` must refuse, `walk` must stop `diverged` at that action.
 - Game records in Academy (`managym.recording`, `managym academy replay
   <file|dir> --game N`): write records with the `docs/engine-python.md` Record
   games example (a complete game, and one closed after a few steps for
@@ -565,3 +565,28 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   [data-testid=board-card][data-draft=can]` and then `primary-action`, and
   restrict offer clicks to `:visible`. A passive opponent discards to hand
   size, which fills its graveyard by about turn 4.
+- `managym academy replay` from a checkout whose venv has no `managym`
+  console script: `ACADEMY_FRONTEND_BUILD=$PWD/academy/ui/build .venv/bin/python
+  -c "import sys; from managym.cli import main; sys.argv=['managym']+sys.argv[1:]; main()"
+  academy replay <file> --game 1 --no-open --port <unused> --traces-dir <dir>`.
+  A fresh checkout needs `npm --prefix academy/ui ci` before the static build.
+  Start it in the background and kill the Python PID (not a `uv` wrapper).
+  Vector evaluation records against `heuristic:64` open in Replay. Inspect
+  choices on both seats and check that revealing both hands leaves the
+  acting viewer's history identical. Replay counts every reconstructed
+  choice. The source file counts only the checkpoint's choices.
+  `--game` is a zero-based line index in a deal file (`--game 4` in a
+  four-leg file is `replay.game_unknown`). Start launchers that share a
+  `--traces-dir` one at a time: two at once fail one with `replay.rejected`
+  "database is locked; open the trace with the revision that wrote it".
+  "Show both hands" starts on for evaluation games: `uncheck()` it before
+  comparing History (the rail section under the `History` heading) and
+  counting `[data-testid=card-back]`. An edited record (changed
+  `player_policies`, or an action) still opens, stopped at the divergence:
+  `recording-status` reads "Stopped at decision N · saved recording only".
+  Drivers: `.runs/qa506/drivers/{walk,hist,status}.mjs`, copied into
+  `academy/ui` to resolve `@playwright/test`.
+- Live Play has no `heuristic` opponent; use `--opponent search-64 --sims 8`.
+  Against a debug extension each search decision takes 10–20 s, so a
+  150-second scripted game reaches about turn 9. Opponent read-outs block
+  offers: press Space when no offer is enabled (`.runs/qa506/drivers/play.mjs`).
