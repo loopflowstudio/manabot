@@ -219,7 +219,7 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
-    serial: Literal["reference", "native", "forward"] | None = None,
+    serial: Literal["reference", "native", "forward", "scoped", "pool"] | None = None,
 ) -> list[TrainingJob]:
     arms = (
         ARMS

@@ -791,9 +791,9 @@ returns the batch from the step together with per-stream rewards, terminated
 flags and truncated flags. Each stream emits its observation and step events
 as it advances. A strict stepping error can leave streams advanced.
 
-Set `VectorEnv(..., threads=4)` to run four native workers in an instance-owned
-pool (parked between calls and joined on drop; `threads=1` runs on the calling
-thread). The default is one thread, and the maximum is the number of streams.
+Set `VectorEnv(..., threads=4)` to use the calling thread and up to three
+instance-owned workers that park between calls and join when the vector is
+dropped. The default is one thread, and the maximum is the number of streams.
 All workers finish before the call returns. The same seed gives the same game
 and roster draw in each slot regardless of thread count.
 

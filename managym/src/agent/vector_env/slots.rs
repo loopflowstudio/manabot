@@ -1,5 +1,5 @@
 //! Detached slot reads and transactional loading of fresh games and branches.
-use super::{map_chunks, ObservationWriteError, RootRoster, SlotState, VectorEnv};
+use super::{ObservationWriteError, RootRoster, SlotState, VectorEnv};
 use crate::{
     agent::{
         action::AgentError,
@@ -204,7 +204,7 @@ impl VectorEnv {
                 Ok(next)
             })
         };
-        if self.threads == 1 || requests.len() == 1 {
+        if self.workers.thread_count() == 1 || requests.len() == 1 {
             return requests
                 .iter()
                 .map(|request| {
@@ -232,21 +232,23 @@ impl VectorEnv {
                     by_slot.partition_point(|(_, request)| request.slot() < start + envs.len());
                 (left < right).then_some((start, envs, &by_slot[left..right]))
             });
-        let mut prepared: Vec<_> = map_chunks(chunks, |(start, envs, requests)| {
-            requests
-                .iter()
-                .map(|&(index, request)| {
-                    let slot = request.slot();
-                    (
-                        index,
-                        context.prepare(&envs[slot - start], states[slot], request, isolated),
-                    )
-                })
-                .collect::<Vec<_>>()
-        })
-        .into_iter()
-        .flatten()
-        .collect();
+        let mut prepared: Vec<_> = self
+            .workers
+            .map_chunks(chunks, |(start, envs, requests)| {
+                requests
+                    .iter()
+                    .map(|&(index, request)| {
+                        let slot = request.slot();
+                        (
+                            index,
+                            context.prepare(&envs[slot - start], states[slot], request, isolated),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .into_iter()
+            .flatten()
+            .collect();
         prepared.sort_unstable_by_key(|(index, _)| *index);
         prepared
             .into_iter()

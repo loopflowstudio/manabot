@@ -4,11 +4,13 @@ use crate::state::player::{ManaFloats, ManaPayment};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
+mod workers;
 #[cfg(feature = "python")]
 pub(crate) use slots::SlotLoadError;
 #[cfg(feature = "python")]
 pub(crate) use slots::SlotReplacement;
 pub use slots::{SlotLoad, SlotLoadResult};
+use workers::SlotWorkers;
 
 use crate::{
     agent::{
@@ -203,30 +205,6 @@ impl SlotRanges {
     }
 }
 
-/// Run disjoint contiguous ranges and rejoin in range order. The calling
-/// thread owns the first range, including the entire serial path.
-fn map_chunks<I: Send, T: Send>(
-    chunks: impl Iterator<Item = I>,
-    run: impl Fn(I) -> T + Sync,
-) -> Vec<T> {
-    let mut chunks = chunks.peekable();
-    let Some(first) = chunks.next() else {
-        return Vec::new();
-    };
-    if chunks.peek().is_none() {
-        return vec![run(first)];
-    }
-    std::thread::scope(|scope| {
-        let run = &run;
-        let siblings: Vec<_> = chunks
-            .map(|chunk| scope.spawn(move || run(chunk)))
-            .collect();
-        std::iter::once(run(first))
-            .chain(siblings.into_iter().map(|task| task.join().unwrap()))
-            .collect()
-    })
-}
-
 fn join_rows<T, E>(chunks: Vec<Result<Vec<T>, E>>) -> Result<Vec<T>, E> {
     let mut chunks = chunks.into_iter();
     let mut rows = chunks.next().transpose()?.unwrap_or_default();
@@ -243,7 +221,7 @@ pub struct VectorEnv {
     player_policies: [PlayerPolicy; 2],
     next_seeds: Vec<u64>,
     seed_stride: u64,
-    threads: usize,
+    workers: SlotWorkers,
     uniform_roster: RootRoster,
     skip_trivial: bool,
     decision_memory_enabled: bool,
@@ -303,7 +281,7 @@ impl VectorEnv {
             player_policies,
             next_seeds,
             seed_stride: num_envs.max(1) as u64,
-            threads: 1,
+            workers: SlotWorkers::default(),
             uniform_roster: RootRoster::default(),
             skip_trivial,
             decision_memory_enabled: false,
@@ -568,15 +546,16 @@ impl VectorEnv {
         if threads == 0 || threads > self.len().max(1) {
             return Err(AgentError("threads must be between 1 and num_envs".into()));
         }
-        self.threads = threads;
+        self.workers = SlotWorkers::new(threads)?;
         Ok(self)
     }
 
     pub(crate) fn slot_ranges(&self) -> SlotRanges {
+        let threads = self.workers.thread_count();
         SlotRanges {
-            threads: self.threads,
-            width: self.len() / self.threads,
-            wider: self.len() % self.threads,
+            threads,
+            width: self.len() / threads,
+            wider: self.len() % threads,
         }
     }
 
@@ -710,16 +689,17 @@ impl VectorEnv {
             .split(&mut self.envs)
             .enumerate()
             .filter(|(chunk, _)| players[ranges.slots(*chunk)].iter().any(Option::is_some));
-        map_chunks(chunks, |(chunk, envs)| {
-            for (slot, env) in ranges.slots(chunk).zip(envs) {
-                if let Some(player) = players[slot] {
-                    write(slot, &env.observation_for_player(player)?)?;
+        self.workers
+            .map_chunks(chunks, |(chunk, envs)| {
+                for (slot, env) in ranges.slots(chunk).zip(envs) {
+                    if let Some(player) = players[slot] {
+                        write(slot, &env.observation_for_player(player)?)?;
+                    }
                 }
-            }
-            Ok::<_, ObservationWriteError>(())
-        })
-        .into_iter()
-        .collect::<Result<(), _>>()?;
+                Ok::<_, ObservationWriteError>(())
+            })
+            .into_iter()
+            .collect::<Result<(), _>>()?;
         Ok(reads)
     }
 
@@ -948,43 +928,47 @@ impl VectorEnv {
             .zip(ranges.split(&mut self.slots))
             .zip(ranges.split(&mut self.next_seeds))
             .enumerate();
-        join_rows(map_chunks(chunks, |(chunk, ((envs, states), seeds))| {
-            envs.iter_mut()
-                .zip(states)
-                .zip(seeds)
-                .enumerate()
-                .map(|(offset, ((env, state), next_seed))| {
-                    let slot = ranges.start(chunk) + offset;
-                    let policies = player_policies.map_or(default_policies, |pairs| pairs[slot]);
-                    if *state == SlotState::Poisoned {
-                        env.replace_slot(
-                            env.replacement_root(*next_seed, policies),
-                            Default::default(),
-                        );
-                    }
-                    let (obs, info) = Self::deal_fresh_game(
-                        roster,
-                        env,
-                        next_seed,
-                        seed_stride,
-                        &setups[slot],
-                        policies,
-                        isolated,
-                    )?;
-                    let terminal = env.is_game_over();
-                    *state = if obs.is_none() {
-                        SlotState::Poisoned
-                    } else if terminal {
-                        SlotState::Terminal
-                    } else {
-                        SlotState::FreshOpening {
-                            automatic_seed: true,
-                        }
-                    };
-                    write(slot, obs, *state == SlotState::Terminal, info)
-                })
-                .collect()
-        }))
+        join_rows(
+            self.workers
+                .map_chunks(chunks, |(chunk, ((envs, states), seeds))| {
+                    envs.iter_mut()
+                        .zip(states)
+                        .zip(seeds)
+                        .enumerate()
+                        .map(|(offset, ((env, state), next_seed))| {
+                            let slot = ranges.start(chunk) + offset;
+                            let policies =
+                                player_policies.map_or(default_policies, |pairs| pairs[slot]);
+                            if *state == SlotState::Poisoned {
+                                env.replace_slot(
+                                    env.replacement_root(*next_seed, policies),
+                                    Default::default(),
+                                );
+                            }
+                            let (obs, info) = Self::deal_fresh_game(
+                                roster,
+                                env,
+                                next_seed,
+                                seed_stride,
+                                &setups[slot],
+                                policies,
+                                isolated,
+                            )?;
+                            let terminal = env.is_game_over();
+                            *state = if obs.is_none() {
+                                SlotState::Poisoned
+                            } else if terminal {
+                                SlotState::Terminal
+                            } else {
+                                SlotState::FreshOpening {
+                                    automatic_seed: true,
+                                }
+                            };
+                            write(slot, obs, *state == SlotState::Terminal, info)
+                        })
+                        .collect()
+                }),
+        )
     }
 
     fn map_active_slots<T: Send, E: Send>(
@@ -1000,7 +984,7 @@ impl VectorEnv {
             .zip(ranges.split(&mut self.slots))
             .enumerate()
             .filter(|(chunk, _)| active.is_none_or(|mask| ranges.any_active(*chunk, mask)));
-        let chunks = map_chunks(chunks, |(chunk, (envs, states))| {
+        let chunks = self.workers.map_chunks(chunks, |(chunk, (envs, states))| {
             let rows = ranges
                 .slots(chunk)
                 .zip(envs.iter_mut().zip(states))
