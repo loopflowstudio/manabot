@@ -171,6 +171,7 @@ def update_damped_iteration(
         "learning_rate": rate,
         "tau": tau,
         "reference_forward_kl_coefficient": learning.reference_forward_kl,
+        "logit_z_loss_coefficient": learning.logit_z_loss,
         "schedule_clock": (
             "learner_transitions"
             if learning.decision_schedule is not None
@@ -276,6 +277,7 @@ def update_damped_iteration(
                     collection_kl=0.0,
                     reference_kl=0.0,
                     reference_forward_kl=0.0,
+                    logit_z_loss=0.0,
                     clip_fraction=0.0,
                 )
                 if teacher_policy_weight > 0.0:
@@ -352,6 +354,7 @@ def update_damped_iteration(
                                     collection_kl=learning.collection_kl,
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
+                                    logit_z_loss=learning.logit_z_loss,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,
@@ -415,6 +418,18 @@ def update_damped_iteration(
                             actor_term(
                                 rl,
                                 rl.forward_kl(logs, magnet_logs, valid),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            )
+                        )
+                        log_partition = rl.legal_log_partition(
+                            rl.constant(logits), valid
+                        )
+                        totals["logit_z_loss"] += float(
+                            actor_term(
+                                rl,
+                                log_partition * log_partition,
                                 actor_mask,
                                 policy_weight,
                                 coefficients,

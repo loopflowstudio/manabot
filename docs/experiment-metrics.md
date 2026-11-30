@@ -203,8 +203,9 @@ Empty actor/critic filters skip optimization and retain no loss or entropy.
 reverse KL, the weighted forward-KL floor when `reference_forward_kl_coefficient`
 is nonzero, the weighted policy-logit z-loss when `logit_z_loss_coefficient` is
 nonzero, and the weighted teacher forward KL when `teacher_policy_weight` is
-nonzero. `logit_z_loss` records the unweighted mean squared legal log-partition
-over actor rows even when `logit_z_loss_coefficient` is zero. Kickstarted runs also record `teacher_policy_weight`,
+nonzero. `logit_z_loss` records the mean squared legal log-partition using the
+actor loss's row weights, before applying the coefficient. Kickstarted runs
+also record `teacher_policy_weight`,
 `teacher_value_weight`, unweighted `teacher_policy_kl` (nats, on updates where
 `teacher_policy_weight > 0`), and `teacher_value_loss` (when
 `teacher_value_weight > 0`). The report uses the recorded policy loss because the surrogate

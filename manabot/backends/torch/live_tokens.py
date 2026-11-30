@@ -28,6 +28,12 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from manabot.backends.torch.object_attention import (
+    exclusive_projection,
+    project_qkv,
+    qk_rms_norm,
+)
+
 
 @dataclass(frozen=True)
 class LiveTokens:
@@ -58,18 +64,23 @@ class LiveTokens:
         )
 
     def self_attention(
-        self, attention: nn.MultiheadAttention, packed: torch.Tensor
+        self,
+        attention: nn.MultiheadAttention,
+        packed: torch.Tensor,
+        *,
+        qk_norm_scale: float | None = None,
+        exclusive: bool = False,
     ) -> torch.Tensor:
         """`attention`'s self-attention [L,D] within each observation.
 
-        Uses the module's own projections, so it is the same function as
-        `attention(x, x, x, key_padding_mask=absent)` at present slots.
+        Uses the same projections and head operations as padded object attention.
         """
         length, width = packed.shape
-        heads = attention.num_heads
-        qkv = F.linear(packed, attention.in_proj_weight, attention.in_proj_bias)
-        # [L,3,H,d] -> three [L,H,d] jagged tensors viewed as [B,H,{j},d].
-        q, k, v = (
+        q, k, v = project_qkv(attention, packed)
+        if qk_norm_scale is not None:
+            q, k = qk_rms_norm(q, k, qk_norm_scale)
+        # View each [L,H,d] projection as [B,H,{j},d].
+        jagged = (
             torch.nested.nested_tensor_from_jagged(
                 part.contiguous(),
                 self.offsets,
@@ -78,8 +89,9 @@ class LiveTokens:
                 min_seqlen=1,
                 max_seqlen=min(self.slots, length),
             ).transpose(1, 2)
-            for part in qkv.view(length, 3, heads, width // heads).unbind(1)
+            for part in (q, k, v)
         )
-        out = F.scaled_dot_product_attention(q, k, v)
-        out = out.transpose(1, 2).values().reshape(length, width)
-        return F.linear(out, attention.out_proj.weight, attention.out_proj.bias)
+        out = F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()
+        if exclusive:
+            out = exclusive_projection(out, v)
+        return attention.out_proj(out.reshape(length, width))

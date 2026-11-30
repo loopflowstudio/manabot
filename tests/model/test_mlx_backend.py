@@ -351,6 +351,11 @@ def test_a_refused_converted_checkpoint_names_the_original_revision(
     [
         pytest.param({}, False, id="masked-mean"),
         pytest.param({}, True, id="masked-mean-bucketed"),
+        pytest.param(
+            {"attention_qk_norm": True, "attention_exclusive": True},
+            True,
+            id="stabilized-attention",
+        ),
         *[
             pytest.param(
                 {
@@ -501,6 +506,17 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
     legal = torch_batch.legal
     assert float(np.abs(mlx_logits - torch_logits)[legal].max()) <= LOGIT_TOLERANCE
     assert float(np.abs(mlx_values - torch_values).max()) <= LOGIT_TOLERANCE
+    if config.attention_exclusive:
+        compact = assemble(checkpoint, live_tokens=True)
+        prepared = compact.prepare(obs)
+        assert prepared.compact_attention is not None
+        compact_logits, compact_values = compact.evaluate(prepared)
+        np.testing.assert_allclose(
+            compact_logits, torch_logits, rtol=0, atol=LOGIT_TOLERANCE
+        )
+        np.testing.assert_allclose(
+            compact_values, torch_values, rtol=0, atol=LOGIT_TOLERANCE
+        )
 
     # Collection can trim globally empty columns. The token remains neutral and
     # every focus index still addresses its original object after attention.
@@ -531,6 +547,7 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
         tau=0.1,
         max_grad_norm=0.05,
         reference_forward_kl=0.002,
+        logit_z_loss=0.002 if config.attention_exclusive else 0,
     )
     torch_learner = TorchLearner(agent, "cpu", minibatch_rows=rollout.actions.size)
     mlx_learner = MLXLearner(policy, minibatch_rows=rollout.actions.size)

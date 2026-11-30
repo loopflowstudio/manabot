@@ -41,6 +41,7 @@ from manabot.backends.mlx.arrays import (
 from manabot.backends.mlx.decision_memory import DecisionMemory
 from manabot.backends.mlx.gru import PackedGRU
 from manabot.backends.mlx.live_tokens import attend_live
+from manabot.backends.mlx.object_attention import attend_padded
 from manabot.backends.mlx.rl import (
     expected_outcome,
     outcome_probabilities,
@@ -153,9 +154,13 @@ class ObjectAttention(nn.Module):
         *,
         ownership: bool,
         pre_norm: bool = False,
+        qk_norm_scale: float | None = None,
+        exclusive: bool = False,
     ) -> None:
         super().__init__()
         self.pre_norm = pre_norm
+        self.qk_norm_scale = qk_norm_scale
+        self.exclusive = exclusive
         if ownership:
             self.perspective = mx.zeros((dims,))
         self.mha = nn.MultiHeadAttention(dims, heads, bias=True)
@@ -188,11 +193,24 @@ class ObjectAttention(nn.Module):
             )
         owned = objects + sign * self.perspective if "perspective" in self else objects
         attention_input = self.norm1(owned) if self.pre_norm else owned
-        attended = (
-            self.mha(attention_input, attention_input, attention_input, mask)
-            if live is None
-            else attend_live(self.mha, attention_input, live)
-        )
+        if live is not None:
+            attended = attend_live(
+                self.mha,
+                attention_input,
+                live,
+                qk_norm_scale=self.qk_norm_scale,
+                exclusive=self.exclusive,
+            )
+        elif self.qk_norm_scale is None and not self.exclusive:
+            attended = self.mha(attention_input, attention_input, attention_input, mask)
+        else:
+            attended = attend_padded(
+                self.mha,
+                attention_input,
+                mask,
+                qk_norm_scale=self.qk_norm_scale,
+                exclusive=self.exclusive,
+            )
         residual = owned + attended
         if self.pre_norm:
             return (residual + self.mlp(self.norm2(residual))) * keep
@@ -355,6 +373,9 @@ class MLXActorCritic(nn.Module):
         self.card_embedding = Projection(dims.card, hidden)
         self.perm_embedding = Projection(dims.permanent, hidden)
         self.action_embedding = Projection(dims.action, hidden)
+        qk_norm_scale = (
+            config.attention_qk_norm_scale if config.attention_qk_norm else None
+        )
         if config.attention_on:
             self.attention = ObjectAttention(
                 hidden,
@@ -362,6 +383,8 @@ class MLXActorCritic(nn.Module):
                 dims.feedforward,
                 ownership=True,
                 pre_norm=config.stream_norm,
+                qk_norm_scale=qk_norm_scale,
+                exclusive=config.attention_exclusive,
             )
         self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
         self.policy_head = nn.Sequential(
@@ -382,6 +405,8 @@ class MLXActorCritic(nn.Module):
                 dims.feedforward,
                 ownership=False,
                 pre_norm=config.stream_norm,
+                qk_norm_scale=qk_norm_scale,
+                exclusive=config.attention_exclusive,
             )
             for _ in range(dims.layers - 1)
         ]

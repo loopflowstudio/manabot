@@ -93,13 +93,8 @@ def legal_mask(mask: Tensor) -> Tensor:
     return mask.bool()
 
 
-def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
-    """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
-
-    log_softmax subtracts the maximum before reduction, avoiding cancellation
-    from subtracting a large absolute logsumexp. Unrepresentable log differences
-    fail explicitly even when the original logits were finite.
-    """
+def masked_policy_logits(logits: Tensor, valid: Tensor) -> Tensor:
+    """Admit the legal support and set every other logit to negative infinity."""
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
     require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -109,7 +104,17 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         logits=logits,
         valid=valid,
     )
-    logs = logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
+    return logits.masked_fill(~valid, -torch.inf)
+
+
+def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
+    """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
+
+    log_softmax subtracts the maximum before reduction, avoiding cancellation
+    from subtracting a large absolute logsumexp. Unrepresentable log differences
+    fail explicitly even when the original logits were finite.
+    """
+    logs = masked_policy_logits(logits, valid).log_softmax(-1)
     require(
         torch.isfinite(logs) | ~valid,
         "nonfinite_legal_logs",
@@ -118,6 +123,13 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         valid=valid,
     )
     return logs
+
+
+def legal_log_partition(logits: Tensor, valid: Tensor) -> Tensor:
+    """Logsumexp over the legal offers per row, with no gradient on padding."""
+    partition = masked_policy_logits(logits, valid).logsumexp(-1)
+    require_finite("nonfinite_legal_log_partition", partition=partition)
+    return partition
 
 
 def action_logs(logs: Tensor, actions: Tensor) -> Tensor:

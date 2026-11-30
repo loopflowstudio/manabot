@@ -240,7 +240,7 @@ stabilized.model_dump()["attention_qk_norm"] # True
 
 | Field | Default | What changes inside each `GameObjectAttention` layer |
 | --- | --- | --- |
-| `attention_qk_norm`, `attention_qk_norm_scale` | `False`, `1.3` | Applies parameter-free RMSNorm over each head's feature dimension to queries and keys before attention, scaling queries by `scale` while keeping `1 / sqrt(d)`: `q = rms_norm(q) * scale`, `k = rms_norm(k)` with `rms_norm(x) = x * rsqrt(mean(x², -1) + 1e-6)`. Attention logits are bounded by `scale · sqrt(d) · cos(q, k)`. `attention_qk_norm_scale` must be finite and positive; setting a non-default scale with `attention_qk_norm=False` raises `ValueError`. |
+| `attention_qk_norm`, `attention_qk_norm_scale` | `False`, `1.3` | Applies parameter-free RMSNorm over each head's feature dimension to queries and keys before attention, scaling queries by `scale` while keeping `1 / sqrt(d)`: `q = rms_norm(q) * scale`, `k = rms_norm(k)` with `rms_norm(x) = x * rsqrt(mean(x², -1) + 1e-6)`. This bounds the magnitude of attention logits by `scale · sqrt(d)`. `attention_qk_norm_scale` must be finite and positive. A non-default scale requires `attention_qk_norm=True`. |
 | `attention_exclusive` | `False` | Exclusive self-attention (XSA; [Zhai, 2026](https://arxiv.org/abs/2603.09078)): per head, before `out_proj`, projects out each token's own value direction `z = y - (y · v̂) v̂` where `v̂ = normalize(v)` (a zero value vector removes nothing). A token attending solely to itself therefore adds zero through attention (leaving only `out_proj.bias` and the residual connection). No learned per-head gate is added. |
 
 Both switches require `attention_on=True` (enabling either with
@@ -250,8 +250,8 @@ only — on both padded and live-token paths, in Torch and
 in float32 and cast back so `bf16` autocast and MLX bfloat16 agree.
 `AttentionReadout` and `DecisionMemory` attention are unaffected.
 
-With both switches off, all three fields are omitted from serialized configs
-and the layer keeps the `nn.MultiheadAttention` path, so parameters,
+With both switches off, all three fields are omitted from serialized configs.
+Padded attention keeps the original multi-head attention call, so parameters,
 initialization draws, checkpoints and numerics are unchanged. Enabling a switch
 adds no parameters and preserves tensor names and shapes, but records the
 setting in `agent_hypers` and changes `architecture_identity`: checkpoints are

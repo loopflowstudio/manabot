@@ -78,13 +78,8 @@ def legal_mask(mask: mx.array) -> mx.array:
     return mask.astype(mx.bool_)
 
 
-def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
-    """Normalize in float32 for both behavior and learning, including half forwards.
-
-    Padding is -inf and legal logs must be finite. Promote before normalization,
-    so recorded behavior logs do not retain half-rounded log-softmax values.
-    """
-    logits = logits.astype(mx.float32)
+def masked_policy_logits(logits: mx.array, valid: mx.array) -> mx.array:
+    """Admit the legal support and set every other logit to negative infinity."""
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
     require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -95,16 +90,35 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
         logits=logits,
         valid=valid,
     )
-    masked = mx.where(valid, logits, -mx.inf)
+    return mx.where(valid, logits, -mx.inf)
+
+
+def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
+    """Normalize in float32 for both behavior and learning, including half forwards.
+
+    Padding is -inf and legal logs must be finite. Promote before normalization,
+    so recorded behavior logs do not retain half-rounded log-softmax values.
+    """
+    logits = logits.astype(mx.float32)
+    masked = masked_policy_logits(logits, valid)
     logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
     require(
-        mx.isfinite(logs) | illegal,
+        mx.isfinite(logs) | mx.logical_not(valid),
         "nonfinite_legal_logs",
         logs=logs,
         logits=logits,
         valid=valid,
     )
     return logs
+
+
+def legal_log_partition(logits: mx.array, valid: mx.array) -> mx.array:
+    """Logsumexp over the legal offers per row, with no gradient on padding."""
+    partition = mx.logsumexp(
+        masked_policy_logits(logits.astype(mx.float32), valid), axis=-1
+    )
+    require_finite("nonfinite_legal_log_partition", partition=partition)
+    return partition
 
 
 def action_logs(logs: mx.array, actions: mx.array) -> mx.array:

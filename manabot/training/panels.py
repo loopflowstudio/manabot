@@ -63,6 +63,7 @@ ML: tuple[MetricPanel, ...] = (
     ),
     Series(title="Losses", keys=("loss", "policy_loss", "value_loss")),
     Series(title="Policy entropy", keys=("entropy",), unit="nats"),
+    Series(title="Policy logit z-loss", keys=("logit_z_loss",)),
     Series(
         title="KL divergence",
         keys=(

@@ -322,9 +322,8 @@ has a separate job:
   Set ε with `reference_forward_kl`. Its default is 0.
 - **Policy-logit z-loss** adds $c\,\big(\mathrm{logsumexp}(z_{\text{legal}})\big)^2$
   per retained actor row (over legal policy logits $z_{\text{legal}}$) to keep
-  the shift-invariant scale of legal policy logits near zero without changing
-  action probabilities for a given logit gap. Set $c$ with `logit_z_loss`. Its
-  default is 0.
+  the legal log-partition near zero. Set $c$ with `logit_z_loss`. Its default
+  is 0.
   [Influences](#influences) says where each term comes from.
 
 The **behavior policy** is the frozen weights that played the batch, and the
@@ -417,10 +416,10 @@ serialized learning records when `0`, so existing recipes and captures keep
 their bytes). A negative coefficient is refused by both `DampedPolicyLearning`
 and `damped_policy_loss`.
 
-Each update records `logit_z_loss_coefficient` ($c$) and `logit_z_loss`, the
-unweighted mean squared legal log-partition over actor rows in the last
-optimized minibatch, logged whether or not the penalty is active. The `ML`
-report panels plot `logit_z_loss`.
+Each update records `logit_z_loss_coefficient` ($c$) and `logit_z_loss`. The
+metric averages the squared legal log-partition using the actor loss's row
+weights in the last optimized minibatch, before applying the coefficient. The
+`ML` report panels plot it even when the coefficient is zero.
 
 ### Kickstarting with a decaying teacher loss
 
