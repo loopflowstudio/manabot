@@ -1,345 +1,329 @@
-//! Small strategic ratings compiled once from the same serialized rules definitions
-//! exposed by card_definitions_json. Modal bodies deliberately remain opaque to
-//! polarity/damage, matching the original heuristic's approximate strategy.
-//! Borrow the projection directly: no alternate effect vocabulary or copied
-//! program bodies are needed to extract these ratings.
-use crate::cards::content_pack::default_content_pack;
-use serde_json::Value;
-use std::{collections::HashMap, sync::OnceLock};
+//! Compile small, typed estimates from the public card programs once per pack.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+use std::sync::OnceLock;
+
+use crate::{
+    cards::content_pack::default_content_pack,
+    state::{
+        ability::{
+            Ability, Condition, Effect, EffectValue, ObjectSelector, TargetSpec, TriggerCondition,
+            TriggerSubject,
+        },
+        card::{
+            ActivationZone, CardDefId, CardType, InsetSpell, PrintedCharacteristics, StaticAbility,
+        },
+        effect::Modification,
+        predicate::CardPredicate,
+        zone::ZoneType,
+    },
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Polarity {
-    Harmful,
     Beneficial,
+    Harmful,
 }
 
-#[derive(Clone, Debug, Default)]
-pub(super) struct Spell {
-    pub polarity: Option<Polarity>,
-    pub selector: String,
-    pub damage: i32,
-    pub kicked_damage: i32,
-    pub lesson_damage: bool,
-    pub pump: (i32, i32),
+#[derive(Default)]
+pub(super) struct Effects {
+    signs: u8,
+    pub(super) target: Option<&'static TargetSpec>,
+    pub(super) damage: i32,
+    pub(super) kicker_damage: i32,
+    pub(super) lesson_damage: i32,
+    pub(super) pump: (i32, i32),
+    pub(super) self_pump: bool,
+    pub(super) counter: bool,
+    pub(super) fetch: bool,
+    pub(super) cards: f32,
+    pub(super) tokens: f32,
+    pub(super) life: bool,
 }
 
-#[derive(Debug, Default)]
-pub(super) struct Knowledge {
-    pub spell: Option<Spell>,
-    pub instant: bool,
-    pub fetch: bool,
-    pub spare: bool,
-    pub pump: bool,
-}
-
-pub(super) fn knowledge(name: &str) -> Option<&'static Knowledge> {
-    static CARDS: OnceLock<HashMap<String, Knowledge>> = OnceLock::new();
-    CARDS
-        .get_or_init(|| {
-            default_content_pack()
-                .definitions()
-                .map(|d| {
-                    let value = serde_json::to_value(d).expect("card definitions serialize");
-                    (d.name.clone(), derive(&value))
-                })
-                .collect()
-        })
-        .get(name)
-}
-
-fn target(body: &Value) -> Option<&Value> {
-    body.get("target").or_else(|| {
-        ["what", "on", "from", "player", "affected"]
-            .iter()
-            .find_map(|key| body.get(key)?.get("Target"))
-    })
-}
-fn spec_name(spec: &Value) -> &str {
-    spec.as_str()
-        .or_else(|| spec.as_object()?.keys().next().map(String::as_str))
-        .unwrap_or("")
-}
-fn number(value: &Value) -> i32 {
-    value.as_i64().unwrap_or(0) as i32
-}
-fn variant(effect: &Value) -> (&str, &Value) {
-    if let Some(name) = effect.as_str() {
-        return (name, &Value::Null);
-    }
-    effect
-        .as_object()
-        .and_then(|o| o.iter().next())
-        .map_or(("", &Value::Null), |(name, body)| (name.as_str(), body))
-}
-fn children<'a>(name: &str, body: &'a Value) -> impl Iterator<Item = &'a [Value]> {
-    body.as_object()
-        .filter(|_| name != "Modal")
-        .into_iter()
-        .flat_map(|o| o.values())
-        .filter_map(|v| {
-            let a = v.as_array()?;
-            a.first().filter(|v| v.is_object() || v.is_string())?;
-            Some(a.as_slice())
-        })
-}
-fn target_effects(effects: &[Value], visit: &mut impl FnMut(&str, &Value)) {
-    for effect in effects {
-        let (name, body) = variant(effect);
-        for nested in children(name, body) {
-            target_effects(nested, visit);
-        }
-        if target(body).is_some()
-            || matches!(
-                name,
-                "CounterUnlessPays" | "TargetCreaturesDealPowerDamageToLastTarget"
-            )
-        {
-            visit(name, body);
+impl Effects {
+    pub(super) fn polarity(&self) -> Option<Polarity> {
+        match self.signs {
+            1 => Some(Polarity::Beneficial),
+            2 => Some(Polarity::Harmful),
+            _ => None,
         }
     }
-}
-fn first_spec(effects: &[Value]) -> Option<&Value> {
-    for effect in effects {
-        let (name, body) = variant(effect);
-        if name == "TargetClause" {
-            return Some(&body["requirement"]["spec"]);
+
+    fn mark(&mut self, target: &ObjectSelector, sign: u8) {
+        if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
+            self.signs |= sign;
         }
-        if let Some(t) = target(body) {
-            return Some(t);
-        }
-        if let Some(o) = body.as_object() {
-            for (key, value) in o {
-                if let Some(a) = value.as_array() {
-                    let nested = if key == "modes" {
-                        a.iter().find_map(|mode| first_spec(array(mode)))
-                    } else if a.first().is_some_and(Value::is_object) {
-                        first_spec(a)
+    }
+
+    fn visit(&mut self, effects: &'static [Effect], kicked: bool, weight: f32) {
+        for effect in effects {
+            self.target = self.target.or_else(|| effect.target_spec());
+            match effect {
+                Effect::If {
+                    condition: Condition::Kicked,
+                    then,
+                    otherwise,
+                } => {
+                    if kicked {
+                        self.visit(then, true, weight);
                     } else {
-                        None
-                    };
-                    if nested.is_some() {
-                        return nested;
+                        let prior = self.damage;
+                        self.visit(otherwise, false, weight);
+                        self.kicker_damage -= self.damage - prior;
+                        self.visit(then, true, weight);
                     }
                 }
-            }
-        }
-    }
-    None
-}
-fn array(value: &Value) -> &[Value] {
-    value.as_array().map(Vec::as_slice).unwrap_or(&[])
-}
-fn damage(effects: &[Value], kicked: bool) -> i32 {
-    let mut best = 0;
-    for effect in effects {
-        let (name, body) = variant(effect);
-        if name == "If" && body["condition"] == "Kicked" {
-            best = best.max(damage(
-                array(&body[if kicked { "then" } else { "otherwise" }]),
-                kicked,
-            ));
-            continue;
-        }
-        for nested in children(name, body) {
-            best = best.max(damage(nested, kicked));
-        }
-        if name == "DealDamage" {
-            best = best.max(number(
-                body["amount"]
-                    .get("Fixed")
-                    .unwrap_or(&body["amount"]["GraveyardMatching"]["base"]),
-            ));
-        }
-    }
-    best
-}
-fn fixed_pump(body: &Value) -> Option<(i32, i32)> {
-    let change = &body["modification"]["ModifyPt"];
-    Some((
-        number(change["power"].get("Fixed")?),
-        number(change["toughness"].get("Fixed")?),
-    ))
-}
-fn polarity(name: &str, body: &Value) -> Option<Polarity> {
-    use Polarity::*;
-    match name {
-        "DealDamage"
-        | "TargetCreaturesDealPowerDamageToLastTarget"
-        | "Destroy"
-        | "CounterSpell"
-        | "CounterUnlessPays"
-        | "Discard" => Some(Harmful),
-        "Move"
-            if body["to"] != "Battlefield"
-                && target(body).is_some_and(|t| !spec_name(t).contains("Graveyard")) =>
-        {
-            Some(Harmful)
-        }
-        "Untap" | "Earthbend" => Some(Beneficial),
-        "ApplyContinuous" => match variant(&body["modification"]).0 {
-            "ModifyPt" => match fixed_pump(body) {
-                Some((power, toughness)) => match (power + toughness).cmp(&0) {
-                    std::cmp::Ordering::Greater => Some(Beneficial),
-                    std::cmp::Ordering::Less => Some(Harmful),
-                    _ => None,
+                Effect::If {
+                    then, otherwise, ..
+                }
+                | Effect::OptionalPayment {
+                    if_paid: then,
+                    if_declined: otherwise,
+                    ..
+                } => {
+                    self.visit(then, kicked, 0.5 * weight);
+                    self.visit(otherwise, kicked, 0.5 * weight);
+                }
+                Effect::TargetClause { effects, .. } | Effect::ForPlayer { effects, .. } => {
+                    self.visit(effects, kicked, weight);
+                }
+                Effect::Repeat { count, effect } => {
+                    self.visit(
+                        std::slice::from_ref(effect.as_ref()),
+                        kicked,
+                        weight * estimate(count),
+                    );
+                }
+                Effect::SelectCards {
+                    from,
+                    predicate,
+                    effects,
+                    if_declined,
+                    ..
+                } => {
+                    self.fetch |= *from == ObjectSelector::Zone(ZoneType::Library)
+                        && predicate.card_type == Some(CardType::Land)
+                        && predicate.supertype.as_deref() == Some("basic");
+                    self.visit(effects, kicked, weight);
+                    self.visit(if_declined, kicked, 0.25 * weight);
+                }
+                Effect::DealDamage { amount, what, .. } => {
+                    self.mark(what, 2);
+                    match amount {
+                        EffectValue::Fixed(amount) if kicked => self.kicker_damage += amount,
+                        EffectValue::Fixed(amount) => self.damage += amount,
+                        EffectValue::GraveyardMatching { base, predicate }
+                            if predicate.subtype.as_deref() == Some("Lesson")
+                                && *predicate
+                                    == (CardPredicate {
+                                        subtype: predicate.subtype.clone(),
+                                        ..Default::default()
+                                    }) =>
+                        {
+                            self.damage += base;
+                            self.lesson_damage += 1;
+                        }
+                        _ => (),
+                    }
+                }
+                Effect::CounterSpell { what, .. } | Effect::CounterAbility { what } => {
+                    self.mark(what, 2);
+                    self.counter = true;
+                }
+                Effect::CounterUnlessPays { .. } => {
+                    self.signs |= 2;
+                    self.counter = true;
+                }
+                Effect::Destroy { what } | Effect::Airbend { what } => self.mark(what, 2),
+                Effect::Move {
+                    what,
+                    to: ZoneType::Exile | ZoneType::Graveyard | ZoneType::Hand | ZoneType::Library,
+                    ..
+                } => self.mark(what, 2),
+                Effect::Untap { what } => self.mark(what, 1),
+                Effect::ApplyContinuous {
+                    affected,
+                    modification,
+                    ..
+                } => match modification {
+                    Modification::ModifyPt {
+                        power: EffectValue::Fixed(p),
+                        toughness: EffectValue::Fixed(t),
+                    } => {
+                        if *p >= 0 && *t >= 0 {
+                            self.mark(affected, 1);
+                            self.self_pump |= *p > 0
+                                && matches!(
+                                    affected,
+                                    ObjectSelector::This | ObjectSelector::ExactSource
+                                );
+                        } else if *p <= 0 && *t <= 0 {
+                            self.mark(affected, 2);
+                        }
+                        self.pump.0 += p;
+                        self.pump.1 += t;
+                    }
+                    Modification::AddKeywords(_) => self.mark(affected, 1),
+                    Modification::LoseAllAbilities | Modification::SetBasePt { .. } => {
+                        self.mark(affected, 2)
+                    }
+                    _ => (),
                 },
-                None => Some(Beneficial),
-            },
-            "AddKeywords" | "CantBeBlocked" | "AddSubtypes" => Some(Beneficial),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-fn derive(d: &Value) -> Knowledge {
-    let mut out = Knowledge {
-        instant: d["types"]["types"]
-            .as_array()
-            .is_some_and(|a| a.iter().any(|v| v == "Instant")),
-        ..Knowledge::default()
-    };
-    let effects = array(&d["spell_effects"]);
-    let first = array(&d["targeting"])
-        .first()
-        .map(|v| &v["spec"])
-        .or_else(|| first_spec(effects));
-    if let Some(first) = first {
-        let mut signs = vec![];
-        let mut spell = Spell {
-            selector: spec_name(first).into(),
-            damage: damage(effects, false),
-            kicked_damage: damage(effects, true),
-            ..Spell::default()
-        };
-        target_effects(effects, &mut |name, body| {
-            if let Some(p) = polarity(name, body) {
-                if !signs.contains(&p) {
-                    signs.push(p);
-                }
+                Effect::DrawCards { count } => self.cards += weight * estimate(count),
+                Effect::CreateToken { count, .. } => self.tokens += weight * estimate(count),
+                Effect::GainLife { .. } => self.life = true,
+                _ => (),
             }
-            if name == "ApplyContinuous" {
-                if let Some((power, toughness)) = fixed_pump(body) {
-                    spell.pump.0 += power;
-                    spell.pump.1 += toughness;
-                }
-            }
-            if name == "DealDamage" {
-                if let Some(predicate) =
-                    body["amount"]["GraveyardMatching"]["predicate"].as_object()
-                {
-                    spell.lesson_damage |= predicate.get("subtype").is_some_and(|v| v == "Lesson")
-                        && predicate.iter().all(|(k, v)| {
-                            k == "subtype"
-                                || v.is_null()
-                                || v == false
-                                || v == 0
-                                || v == ""
-                                || v.as_array().is_some_and(Vec::is_empty)
-                                || v.as_object().is_some_and(serde_json::Map::is_empty)
-                        });
-                }
-            }
-        });
-        if signs.len() == 1 {
-            spell.polarity = Some(signs[0]);
-        }
-        out.spell = Some(spell);
-    }
-    for ability in array(&d["activated_abilities"]) {
-        if ability.get("zone").is_some_and(|v| v != "Battlefield") {
-            continue;
-        }
-        for effect in array(&ability["effects"]) {
-            let (kind, body) = variant(effect);
-            out.fetch |= kind == "SelectCards"
-                && body["from"]["Zone"] == "Library"
-                && body["predicate"]["supertype"] == "basic"
-                && body["predicate"]["card_type"] == "Land";
-            out.spare |= matches!(kind, "DrawCards" | "GainLife");
-            out.pump |= kind == "ApplyContinuous"
-                && body["affected"] == "This"
-                && fixed_pump(body).is_some_and(|(power, _)| power > 0);
         }
     }
-    out
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-    #[test]
-    fn heuristic_knowledge_reads_rules_not_card_names() {
-        let spell =
-            |effects: Value| json!({"spell_effects":effects,"targeting":[{"spec":"Creature"}]});
-        let targeted = |effects: Value| derive(&spell(effects)).spell.unwrap();
-        assert_eq!(
-            targeted(json!([{"Tap":{"what":{"Target":"Creature"}}}])).polarity,
-            None
-        );
-        let damage = json!({"DealDamage": {
-            "what": {"Target": "Creature"}, "amount": {"Fixed": 1}
-        }});
-        assert_eq!(
-            targeted(json!([damage, {"Untap": {"what": {"Target": "Creature"}}}])).polarity,
-            None
-        );
-        assert_eq!(
-            targeted(json!([{"Move":{"what":{"Target":"Creature"},"to":"Hand"}}])).polarity,
-            Some(Polarity::Harmful)
-        );
-        assert_eq!(
-            targeted(json!([{"Move":{"what":{"Target":"Creature"},"to":"Battlefield"}}])).polarity,
-            None
-        );
-        let shrink = targeted(json!([{"ApplyContinuous": {
-            "affected": {"Target": "Creature"},
-            "modification": {"ModifyPt": {
-                "power": {"Fixed": -2}, "toughness": {"Fixed": -2}
-            }}
-        }}]));
-        assert_eq!(shrink.polarity, Some(Polarity::Harmful));
-        assert_eq!(shrink.pump, (-2, -2));
-        let modal = derive(&json!({"spell_effects": [{"Modal": {"modes": [[damage]]}}]}))
-            .spell
-            .unwrap();
-        // Targets inside modes are visible, but their polarity/damage is unrated.
-        assert_eq!(modal.selector, "Creature");
-        assert_eq!(modal.polarity, None);
-        assert_eq!(modal.damage, 0);
+fn estimate(amount: &EffectValue) -> f32 {
+    match amount {
+        EffectValue::Fixed(n) => (*n).clamp(0, 6) as f32,
+        _ => 1.0,
     }
-    #[test]
-    fn heuristic_catalog_kicker_lessons_and_abilities() {
-        let fire = knowledge("Firebending Lesson")
-            .unwrap()
-            .spell
+}
+
+#[derive(Default)]
+pub(super) struct Profile {
+    pub(super) instant: bool,
+    pub(super) color_bits: u8,
+    pub(super) spell: Effects,
+    pub(super) mana_source: bool,
+    pub(super) abilities: Vec<Effects>,
+    /// Value of repeatable and entry abilities, in creature-size units.
+    pub(super) board_bonus: f32,
+    pub(super) entry_bonus: f32,
+    pub(super) modes: Vec<Effects>,
+}
+
+impl Profile {
+    fn from_printed(p: &'static PrintedCharacteristics) -> Self {
+        let mut profile = Self {
+            instant: p.types.types.contains(&CardType::Instant),
+            color_bits: p.color_bits(),
+            mana_source: !p.mana_abilities.is_empty(),
+            ..Self::default()
+        };
+        profile.spell.visit(&p.spell_effects, false, 1.0);
+        profile.spell.target = p
+            .targeting
+            .first()
+            .map(|req| &req.spec)
+            .or(profile.spell.target);
+        profile.modes = p
+            .spell_effects
+            .iter()
+            .find_map(|effect| match effect {
+                Effect::Modal { modes } => Some(
+                    modes
+                        .iter()
+                        .map(|effects| {
+                            let mut mode = Effects::default();
+                            mode.visit(effects, false, 1.0);
+                            mode
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default();
+        for ability in &p.abilities {
+            let Ability::Triggered {
+                condition, effects, ..
+            } = ability;
+            let mut trigger = Effects::default();
+            trigger.visit(effects, false, 1.0);
+            let impact = 0.25
+                + 0.65 * trigger.cards
+                + 0.55 * trigger.tokens
+                + if trigger.polarity() == Some(Polarity::Harmful) {
+                    0.55
+                } else {
+                    0.0
+                };
+            if matches!(
+                condition,
+                TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::This
+                }
+            ) {
+                profile.entry_bonus += impact;
+            } else {
+                profile.board_bonus += impact;
+            }
+        }
+        for ability in &p.activated_abilities {
+            let mut effects = Effects::default();
+            if ability.zone == ActivationZone::Battlefield {
+                effects.visit(&ability.effects, false, 1.0);
+                if !effects.fetch {
+                    profile.board_bonus += 0.25;
+                }
+            }
+            profile.abilities.push(effects);
+        }
+        profile.board_bonus += 0.4
+            * p.statics
+                .iter()
+                .filter(|ability| matches!(ability, StaticAbility::Continuous(_)))
+                .count() as f32;
+        profile
+    }
+
+    pub(super) fn ability(&self, index: Option<usize>) -> impl Iterator<Item = &Effects> {
+        self.abilities
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, effects)| index.is_none_or(|index| i == index).then_some(effects))
+    }
+}
+
+struct CardProfiles {
+    front: Profile,
+    inset: Option<(u8, Profile)>,
+    back: Option<i32>,
+}
+
+fn profiles() -> &'static [CardProfiles] {
+    static PROFILES: OnceLock<Vec<CardProfiles>> = OnceLock::new();
+    PROFILES.get_or_init(|| {
+        let pack = default_content_pack();
+        pack.definitions()
+            .map(|definition| {
+                let printed = &definition.printed;
+                let inset = printed.inset.as_ref().and_then(|inset| {
+                    let code = match inset {
+                        InsetSpell::Adventure(_) => 1,
+                        InsetSpell::Omen(_) => 2,
+                        InsetSpell::Prepared(_) => return None,
+                    };
+                    Some((code, Profile::from_printed(inset.characteristics())))
+                });
+                CardProfiles {
+                    front: Profile::from_printed(printed),
+                    inset,
+                    back: definition
+                        .back_face
+                        .as_deref()
+                        .and_then(|name| pack.definition_id(name))
+                        .map(|CardDefId(id)| id as i32),
+                }
+            })
+            .collect()
+    })
+}
+
+pub(super) fn profile(key: i32, spell_profile: u8) -> Option<&'static Profile> {
+    let row = profiles().get(usize::try_from(key).ok()?)?;
+    match spell_profile {
+        0 => Some(&row.front),
+        3 => profile(row.back?, 0),
+        code => row
+            .inset
             .as_ref()
-            .unwrap();
-        assert_eq!((fire.damage, fire.kicked_damage), (2, 5));
-        let combustion = knowledge("Combustion Technique")
-            .unwrap()
-            .spell
-            .as_ref()
-            .unwrap();
-        assert_eq!((combustion.damage, combustion.lesson_damage), (2, true));
-        assert_eq!(
-            knowledge("Fancy Footwork")
-                .unwrap()
-                .spell
-                .as_ref()
-                .unwrap()
-                .pump,
-            (2, 2)
-        );
-        assert!(knowledge("Fabled Passage").unwrap().fetch);
-        assert_eq!(
-            knowledge("Counterspell")
-                .unwrap()
-                .spell
-                .as_ref()
-                .unwrap()
-                .selector,
-            "Spell"
-        );
+            .filter(|(id, _)| code == *id)
+            .map(|(_, p)| p),
     }
 }

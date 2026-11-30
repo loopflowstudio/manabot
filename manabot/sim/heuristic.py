@@ -14,16 +14,21 @@ from pathlib import Path
 from manabot.env.env import Env
 import managym
 
-HEURISTIC_VERSION = "native-v3"
+HEURISTIC_VERSION = "native-v4"
+HEURISTIC_COMPUTE_CLASS = "heuristic-cpu-v4"
 
 
 def heuristic_source_paths() -> list[Path]:
     """Native rules and adapter bytes identifying newly registered opponents."""
     root = Path(managym.__file__).resolve().parent
+    rules = root / "src/agent/heuristic"
     return [
         Path(__file__).resolve(),
-        root / "src/agent/heuristic/mod.rs",
-        root / "src/agent/heuristic/knowledge.rs",
+        *(
+            path
+            for path in sorted(rules.glob("*.rs"))
+            if path.name not in {"tests.rs", "v3.rs"}
+        ),
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]

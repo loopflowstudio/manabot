@@ -1,9 +1,11 @@
 use super::*;
+use crate::{agent::continuation::ContinuationFrame, cards::content_pack::default_content_pack};
 use crate::{
-    agent::{env::Env, observation::SideboardCardData},
+    agent::{env::Env, observation::KeywordData},
     state::player::PlayerConfig,
 };
 use serde_json::json;
+use std::collections::BTreeMap;
 
 fn initial_observation() -> Observation {
     let players =
@@ -20,6 +22,7 @@ fn board(kind: Space) -> Observation {
     obs.agent_cards.clear();
     obs.opponent_cards.clear();
     obs.recent_events.clear();
+    obs.continuation.clear();
     obs.action_space.action_space_type = kind;
     obs.action_space.actions.clear();
     obs
@@ -46,10 +49,13 @@ fn offer(kind: Action, focus: &[i32], declared: Option<bool>) -> ActionOption {
         play_route: None,
     }
 }
+fn definition(name: &str) -> i32 {
+    default_content_pack().definition_id(name).unwrap().0 as i32
+}
 fn card(id: i32, name: &str, mv: u8) -> CardData {
     let mut c = initial_observation().agent_cards.remove(0);
     c.id = id;
-    c.registry_key = id;
+    c.registry_key = definition(name);
     c.owner_id = 10;
     c.name = name.into();
     c.mana_cost.mana_value = mv;
@@ -59,26 +65,12 @@ fn card(id: i32, name: &str, mv: u8) -> CardData {
 }
 fn creature(id: i32, owner: i32, power: i32, toughness: i32) -> PermanentData {
     serde_json::from_value(
-        json!({"id":id,"registry_key":id,"controller_id":owner,"tapped":false,
+        json!({"id":id,"registry_key":-1,"controller_id":owner,"tapped":false,
         "damage":0,"is_summoning_sick":false,"plus1_counters":0,"cant_be_blocked_this_turn":false,
         "power":power,"toughness":toughness,"is_animated":true,"has_exile_link":false,
         "exile_if_dies_this_turn":false,"temp_subtypes":[],"keywords":KeywordData::default()}),
     )
     .unwrap()
-}
-fn lands(obs: &mut Observation, count: i32) {
-    for i in 0..count {
-        let id = 80 + i;
-        let mut c = card(id, "Forest", 0);
-        c.card_types.is_land = true;
-        c.zone = ZoneType::Battlefield;
-        let mut p = creature(id, 10, 0, 0);
-        p.is_animated = false;
-        p.object_id = Some(c.id);
-        p.owner_id = c.owner_id;
-        p.characteristics = c.characteristics;
-        obs.agent_permanents.push(p);
-    }
 }
 fn choose(obs: &Observation) -> usize {
     Heuristic::default().select_action(obs, None).unwrap()
@@ -91,369 +83,6 @@ fn attack(obs: &mut Observation, id: i32) {
 }
 
 #[test]
-fn heuristic_priority_timing_and_cast_ties() {
-    let mut o = board(Space::Priority);
-    o.agent_cards = vec![card(1, "Gray Ogre", 3), card(2, "Gray Ogre", 3)];
-    o.action_space.actions = vec![
-        offer(Action::PriorityCastSpell, &[1], None),
-        offer(Action::PriorityCastSpell, &[2], None),
-        offer(Action::PriorityPassPriority, &[], None),
-    ];
-    assert_eq!(choose(&o), 0);
-    o.action_space
-        .actions
-        .push(offer(Action::PriorityPlayLand, &[3], None));
-    assert_eq!(choose(&o), 3);
-    o.action_space.actions.pop();
-    o.agent_cards[0] = card(1, "Lightning Bolt", 1);
-    o.agent_cards.truncate(1);
-    assert_eq!(choose(&o), 2);
-    o.opponent.life = 3;
-    assert_eq!(choose(&o), 0);
-    o.turn.step = StepKind::Upkeep;
-    assert_eq!(choose(&o), 2);
-    o.agent_cards[0] = card(1, "Pop Quiz", 3);
-    o.turn.step = StepKind::End;
-    assert_eq!(choose(&o), 2);
-    o.turn.active_player_id = 20;
-    assert_eq!(choose(&o), 0);
-}
-#[test]
-fn heuristic_counters_wait_for_opposing_spells() {
-    let mut o = board(Space::Priority);
-    o.agent_cards = vec![card(1, "Counterspell", 2)];
-    o.action_space.actions = vec![
-        offer(Action::PriorityCastSpell, &[1], None),
-        offer(Action::PriorityPassPriority, &[], None),
-    ];
-    assert_eq!(choose(&o), 1);
-    o.stack_objects.push(
-        serde_json::from_value(json!({
-            "stack_object_id": 2, "kind": 0, "controller_id": 20,
-            "source_card_registry_key": 2, "targets": []
-        }))
-        .unwrap(),
-    );
-    assert_eq!(choose(&o), 0);
-    o.stack_objects[0].controller_id = 10;
-    assert_eq!(choose(&o), 1);
-}
-#[test]
-fn heuristic_target_polarity_lethal_and_decline() {
-    let mut o = board(Space::ChooseTarget);
-    o.agent_cards = vec![card(1, "Igneous Inspiration", 3)];
-    o.action_space.focus = vec![1];
-    o.agent_permanents = vec![creature(30, 10, 5, 3)];
-    o.opponent_permanents = vec![creature(31, 20, 3, 3), creature(32, 20, 6, 6)];
-    o.action_space.actions = [10, 20, 30, 31, 32]
-        .iter()
-        .map(|id| offer(Action::ChooseTarget, &[*id], None))
-        .collect();
-    assert_eq!(choose(&o), 3);
-    o.opponent.life = 3;
-    assert_eq!(choose(&o), 1);
-    o.agent_cards[0] = card(1, "Fancy Footwork", 3);
-    o.action_space.actions.drain(..2);
-    assert_eq!(choose(&o), 0);
-    o.action_space
-        .actions
-        .push(offer(Action::DeclineChoice, &[], None));
-    assert_eq!(choose(&o), 3);
-}
-#[test]
-fn heuristic_kicker_memory_and_optional_costs() {
-    let mut o = board(Space::PayOrNot);
-    let mut c = card(1, "Firebending Lesson", 1);
-    c.kicker_cost = 4;
-    o.agent_cards.push(c);
-    o.action_space.focus = vec![1];
-    o.action_space.actions = vec![
-        offer(Action::PayCost, &[], None),
-        offer(Action::DeclineChoice, &[], None),
-    ];
-    let mut h = Heuristic::default();
-    assert_eq!(h.select_action(&o, None).unwrap(), 1);
-    lands(&mut o, 5);
-    assert_eq!(h.select_action(&o, None).unwrap(), 0);
-    for p in &mut o.agent_permanents {
-        p.tapped = true;
-    }
-    o.action_space.action_space_type = Space::ChooseTarget;
-    o.opponent_permanents = vec![creature(30, 20, 2, 2), creature(31, 20, 4, 4)];
-    o.action_space.actions = vec![
-        offer(Action::ChooseTarget, &[30], None),
-        offer(Action::ChooseTarget, &[31], None),
-    ];
-    assert_eq!(h.select_action(&o, None).unwrap(), 1);
-    h.reset();
-    assert_eq!(h.select_action(&o, None).unwrap(), 0);
-    o.action_space.action_space_type = Space::PayOrNot;
-    o.action_space.focus.clear();
-    o.action_space.actions = vec![
-        offer(Action::DeclineChoice, &[], None),
-        offer(Action::PayCost, &[], None),
-    ];
-    assert_eq!(choose(&o), 1);
-}
-/// A ward paid in life is paid while it leaves the payer alive and declined
-/// when it would not.
-#[test]
-fn heuristic_pays_a_life_ward_only_when_it_survives() {
-    let mut o = board(Space::PayOrNot);
-    let mut sire = creature(30, 20, 7, 7);
-    sire.characteristics.ward_life = 7;
-    sire.object_id = Some(30);
-    o.opponent_permanents = vec![sire];
-    o.action_space.focus = vec![30];
-    o.action_space.actions = vec![
-        offer(Action::PayCost, &[], None),
-        offer(Action::DeclineChoice, &[], None),
-    ];
-    o.agent.life = 8;
-    assert_eq!(choose(&o), 0);
-    o.agent.life = 7;
-    assert_eq!(choose(&o), 1);
-}
-#[test]
-fn heuristic_learn_discard_and_selection() {
-    let mut o = board(Space::Learn);
-    o.agent_sideboard = [(1, "Igneous Inspiration"), (2, "Introduction to Prophecy")]
-        .map(|(id, name)| SideboardCardData {
-            candidate_id: id,
-            owner_id: 10,
-            registry_key: id,
-            name: name.into(),
-            text_box: String::new(),
-        })
-        .to_vec();
-    o.action_space.actions = vec![
-        offer(Action::LearnTakeLesson, &[1], None),
-        offer(Action::LearnTakeLesson, &[2], None),
-    ];
-    assert_eq!(choose(&o), 1);
-    o.opponent_permanents.push(creature(30, 20, 2, 2));
-    assert_eq!(choose(&o), 0);
-    o.action_space.action_space_type = Space::Discard;
-    o.agent_cards = vec![card(1, "Gray Ogre", 3), card(2, "Gray Ogre", 3)];
-    o.action_space.actions = vec![
-        offer(Action::SelectCard, &[1], None),
-        offer(Action::SelectCard, &[2], None),
-    ];
-    assert_eq!(choose(&o), 1);
-    o.action_space
-        .actions
-        .push(offer(Action::DeclineChoice, &[], None));
-    assert_eq!(choose(&o), 2);
-    o.agent_cards[0].card_types.is_land = true;
-    lands(&mut o, 5);
-    assert_eq!(choose(&o), 0);
-    o.action_space.action_space_type = Space::LookAndSelect;
-    assert_eq!(choose(&o), 1);
-    o.agent_permanents.clear();
-    assert_eq!(choose(&o), 0);
-}
-#[test]
-fn heuristic_attacks_reserve_defenders_and_one_trick() {
-    let mut o = board(Space::DeclareAttacker);
-    o.agent_permanents = vec![creature(30, 10, 3, 3), creature(31, 10, 3, 3)];
-    o.opponent_permanents = vec![creature(40, 20, 3, 4)];
-    attack(&mut o, 30);
-    assert_eq!(choose(&o), 1);
-    o.agent_cards.push(card(1, "Fancy Footwork", 3));
-    lands(&mut o, 3);
-    let mut h = Heuristic::default();
-    assert_eq!(h.select_action(&o, None).unwrap(), 0);
-    attack(&mut o, 31);
-    assert_eq!(h.select_action(&o, None).unwrap(), 1);
-    o.agent_permanents[0].keywords.flying = true;
-    o.opponent.life = 3;
-    assert_eq!(choose(&o), 0);
-    o.opponent.life = 20;
-    o.agent.life = 3;
-    o.agent_permanents[0].toughness = 6;
-    attack(&mut o, 30);
-    assert_eq!(choose(&o), 1);
-}
-#[test]
-fn heuristic_combat_keywords_and_trade() {
-    let mut o = board(Space::DeclareAttacker);
-    o.agent_permanents = vec![creature(30, 10, 3, 3)];
-    o.opponent_permanents = vec![creature(40, 20, 3, 4)];
-    attack(&mut o, 30);
-    assert_eq!(choose(&o), 1); // Dies without a trade.
-    o.opponent_permanents[0].toughness = 3;
-    assert_eq!(choose(&o), 0);
-    o.opponent_permanents[0].keywords.first_strike = true;
-    assert_eq!(choose(&o), 1);
-    o.agent_permanents[0].keywords.double_strike = true;
-    assert_eq!(choose(&o), 0);
-    o.opponent_permanents[0].keywords.first_strike = false;
-    o.agent_permanents[0].keywords.double_strike = false;
-    o.opponent_permanents[0].power = 1;
-    o.opponent_permanents[0].toughness = 4;
-    o.opponent_permanents[0].keywords.deathtouch = true;
-    assert_eq!(choose(&o), 1);
-    o.agent_permanents[0].keywords.flying = true;
-    assert_eq!(choose(&o), 0);
-    o.opponent_permanents[0].keywords.reach = true;
-    assert_eq!(choose(&o), 1);
-    o.opponent_permanents[0].tapped = true;
-    assert_eq!(choose(&o), 0);
-}
-#[test]
-fn heuristic_blocks_spread_and_chump_for_lethal() {
-    let mut o = board(Space::DeclareBlocker);
-    o.agent_permanents = vec![creature(30, 10, 2, 2), creature(31, 10, 2, 2)];
-    o.opponent_permanents = vec![creature(40, 20, 1, 1), creature(41, 20, 5, 5)];
-    o.action_space.actions = vec![
-        offer(Action::DeclareBlocker, &[30, 40], Some(true)),
-        offer(Action::DeclareBlocker, &[30, 41], Some(true)),
-        offer(Action::DeclareBlocker, &[30], Some(false)),
-    ];
-    // Equal blocks are assigned by descending blocker id; 31 takes the 1/1.
-    assert_eq!(choose(&o), 2);
-    o.agent.life = 5;
-    assert_eq!(choose(&o), 1);
-}
-#[test]
-fn heuristic_pumps_only_when_combat_improves() {
-    let mut o = board(Space::Priority);
-    o.turn.step = StepKind::DeclareBlockers;
-    o.agent_cards.push(card(1, "Fancy Footwork", 3));
-    o.agent_permanents.push(PermanentData {
-        attacking: true,
-        ..creature(30, 10, 2, 2)
-    });
-    o.opponent_permanents.push(creature(40, 20, 3, 3));
-    o.action_space.actions = vec![
-        offer(Action::PriorityCastSpell, &[1], None),
-        offer(Action::PriorityPassPriority, &[], None),
-    ];
-    assert_eq!(choose(&o), 1);
-    o.recent_events.push(crate::agent::observation::EventData {
-        event_type: EventType::BlockersDeclared as i32,
-        source_kind: 2,
-        source_id: 30,
-        target_kind: 2,
-        target_id: 40,
-        amount: 0,
-        controller_id: 10,
-        from_zone: -1,
-        to_zone: -1,
-        source_incarnation: -1,
-        target_incarnation: -1,
-    });
-    assert_eq!(choose(&o), 0);
-    o.opponent_permanents[0].power = 8;
-    o.opponent_permanents[0].toughness = 8;
-    assert_eq!(choose(&o), 1);
-}
-/// Attackers are read from the live board: one put onto the battlefield
-/// attacking (no declaration) or a vigilant one (untapped) is still an
-/// unblocked attacker whose pump can be lethal.
-#[test]
-fn heuristic_pumps_live_unblocked_attackers_without_a_declaration() {
-    for (attacking, tapped, expected) in [(true, false, 0), (true, true, 0), (false, false, 1)] {
-        let mut o = board(Space::Priority);
-        o.turn.step = StepKind::DeclareBlockers;
-        o.opponent.life = 3;
-        o.agent_cards.push(card(1, "Fancy Footwork", 3));
-        o.agent_permanents.push(PermanentData {
-            attacking,
-            tapped,
-            ..creature(31, 10, 2, 2)
-        });
-        o.action_space.actions = vec![
-            offer(Action::PriorityCastSpell, &[1], None),
-            offer(Action::PriorityPassPriority, &[], None),
-        ];
-        assert_eq!(
-            choose(&o),
-            expected,
-            "attacking {attacking}, tapped {tapped}"
-        );
-    }
-}
-#[test]
-fn heuristic_abilities_and_lesson_damage() {
-    let mut o = board(Space::Priority);
-    let mut c = card(30, "Fabled Passage", 0);
-    c.zone = ZoneType::Battlefield;
-    o.agent_permanents.push(PermanentData {
-        object_id: Some(c.id),
-        owner_id: c.owner_id,
-        characteristics: c.characteristics,
-        ..creature(30, 10, 0, 0)
-    });
-    o.action_space.actions = vec![
-        offer(Action::PriorityPassPriority, &[], None),
-        offer(Action::PriorityActivateAbility, &[30], None),
-    ];
-    assert_eq!(choose(&o), 1);
-    o.agent_cards.push(card(1, "Combustion Technique", 2));
-    o.opponent_permanents.push(creature(40, 20, 4, 4));
-    o.action_space.actions[1] = offer(Action::PriorityCastSpell, &[1], None);
-    assert_eq!(choose(&o), 0);
-    o.agent.graveyard_lessons = 2;
-    assert_eq!(choose(&o), 1);
-}
-#[test]
-fn heuristic_prefix_and_empty_errors() {
-    let mut o = board(Space::Modal);
-    o.action_space.actions = vec![
-        offer(Action::DeclineChoice, &[], None),
-        offer(Action::PayCost, &[], None),
-    ];
-    let mut h = Heuristic::default();
-    assert_eq!(h.select_action(&o, None).unwrap(), 1);
-    assert_eq!(h.select_action(&o, Some(1)).unwrap(), 0);
-    assert!(h.select_action(&o, Some(0)).is_err());
-    o.action_space.actions.clear();
-    assert!(h.select_action(&o, None).is_err());
-}
-
-#[test]
-fn heuristic_env_forks_copy_history_and_same_seed_reset_clears_it() {
-    use crate::agent::player_policy::PlayerPolicy;
-
-    let players = ["a", "b"]
-        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Forest".into(), 20)])))
-        .to_vec();
-    let mut env = Env::new(42, true, false);
-    env.reset(players.clone()).unwrap();
-    // Select through the batch policy boundary. Kicker history must survive
-    // a fork even after the lands used to estimate its cost become tapped.
-    let policy = PlayerPolicy::Heuristic { max_actions: None };
-    let mut obs = board(Space::PayOrNot);
-    let mut spell = card(1, "Firebending Lesson", 1);
-    spell.kicker_cost = 4;
-    obs.agent_cards.push(spell);
-    obs.action_space.focus = vec![1];
-    obs.action_space.actions = vec![
-        offer(Action::PayCost, &[], None),
-        offer(Action::DeclineChoice, &[], None),
-    ];
-    lands(&mut obs, 5);
-    assert_eq!(policy.select_action(&mut env, &obs).unwrap(), 0);
-    let mut fork = env.fork().unwrap();
-    let mut selected = env.selected_fork().unwrap();
-    for permanent in &mut obs.agent_permanents {
-        permanent.tapped = true;
-    }
-    obs.action_space.action_space_type = Space::ChooseTarget;
-    obs.opponent_permanents = vec![creature(30, 20, 2, 2), creature(31, 20, 4, 4)];
-    obs.action_space.actions = vec![
-        offer(Action::ChooseTarget, &[30], None),
-        offer(Action::ChooseTarget, &[31], None),
-    ];
-    assert_eq!(policy.select_action(&mut env, &obs).unwrap(), 1);
-    env.reset(players).unwrap();
-    assert_eq!(policy.select_action(&mut env, &obs).unwrap(), 0);
-    assert_eq!(policy.select_action(&mut fork, &obs).unwrap(), 1);
-    assert_eq!(policy.select_action(&mut selected, &obs).unwrap(), 1);
-}
-
-#[test]
 fn heuristic_per_seat_memory_is_independent_and_forked() {
     use crate::agent::player_policy::PlayerPolicy;
     let players = ["a", "b"]
@@ -462,15 +91,10 @@ fn heuristic_per_seat_memory_is_independent_and_forked() {
     let mut env = Env::new(42, true, false);
     env.reset(players.clone()).unwrap();
     let mut obs = board(Space::PayOrNot);
-    let mut spell = card(1, "Firebending Lesson", 1);
-    spell.kicker_cost = 4;
-    obs.agent_cards.push(spell);
-    obs.action_space.focus = vec![1];
     obs.action_space.actions = vec![
         offer(Action::PayCost, &[], None),
         offer(Action::DeclineChoice, &[], None),
     ];
-    lands(&mut obs, 5);
     PlayerPolicy::Heuristic { max_actions: None }
         .select_action(&mut env, &obs)
         .unwrap();
@@ -585,4 +209,196 @@ fn heuristic_builtin_steps_retain_live_event_parity() {
             break;
         }
     }
+}
+
+#[test]
+fn heuristic_opening_mulligans_starts_and_bottoms_by_hand_quality() {
+    let mut obs = board(Space::Modal);
+    let spells = [
+        card(1, "Gray Ogre", 3),
+        card(2, "Lightning Bolt", 1),
+        card(3, "Llanowar Elves", 2),
+    ];
+    obs.agent_cards.extend(spells.clone());
+    let mut keep = offer(Action::ChooseMode, &[], None);
+    keep.mode_index = Some(0);
+    let mut mulligan = keep.clone();
+    mulligan.mode_index = Some(1);
+    obs.action_space.actions = vec![keep, mulligan];
+    obs.continuation = vec![ContinuationFrame {
+        kind: 15,
+        decision: 1,
+        mode: Some(0),
+        ..Default::default()
+    }];
+    assert_eq!(choose(&obs), 1);
+    for i in 4..8 {
+        let mut forest = card(i, "Forest", 0);
+        forest.card_types.is_land = true;
+        obs.agent_cards.push(forest);
+    }
+    assert_eq!(choose(&obs), 0);
+    obs.continuation[0].decision = 4;
+    obs.continuation[0].active_clause = Some(1);
+    obs.action_space.action_space_type = Space::LookAndSelect;
+    obs.action_space.actions = [2, 1, 4]
+        .map(|id| offer(Action::SelectCard, &[id], None))
+        .to_vec();
+    assert_eq!(choose(&obs), 2);
+    obs.agent_cards.retain(|c| c.id < 6);
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_double_blocks_menace_before_declining_identical_copies() {
+    let mut obs = board(Space::DeclareBlocker);
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.turn.active_player_id = 20;
+    let mut enemy = creature(40, 20, 4, 2);
+    enemy.attacking = true;
+    enemy.keywords.menace = true;
+    obs.opponent_permanents.push(enemy);
+    // The search may use any two. Prompt the copy that it did not plan first.
+    obs.agent_permanents = [1, 2, 3].map(|id| creature(id, 10, 1, 1)).to_vec();
+    obs.agent.life = 4;
+    let mut selector = Heuristic::default();
+    for (id, expected) in [(3, 0), (1, 0), (2, 1)] {
+        obs.action_space.actions = vec![
+            offer(Action::DeclareBlocker, &[id, 40], Some(true)),
+            offer(Action::DeclareBlocker, &[id], Some(false)),
+        ];
+        assert_eq!(selector.select_action(&obs, None).unwrap(), expected);
+        obs.agent_permanents
+            .iter_mut()
+            .find(|p| p.id == id)
+            .unwrap()
+            .blocking = (expected == 0).then_some(40);
+    }
+}
+
+#[test]
+fn heuristic_attacks_for_lethal_and_respects_a_lethal_return_swing() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.turn.step = StepKind::DeclareAttackers;
+    obs.agent_permanents = vec![creature(1, 10, 4, 4), creature(2, 10, 4, 4)];
+    obs.opponent_permanents = vec![creature(3, 20, 2, 2)];
+    obs.opponent.life = 4;
+    attack(&mut obs, 1);
+    let mut selector = Heuristic::default();
+    assert_eq!(selector.select_action(&obs, None).unwrap(), 0);
+    obs.agent_permanents[0].attacking = true;
+    attack(&mut obs, 2);
+    assert_eq!(selector.select_action(&obs, None).unwrap(), 0);
+
+    obs.agent_permanents.truncate(1);
+    obs.agent_permanents[0].attacking = false;
+    obs.opponent_permanents[0].tapped = true;
+    obs.opponent.life = 20;
+    obs.agent.life = 2;
+    attack(&mut obs, 1);
+    assert_eq!(choose(&obs), 1);
+    obs.agent_permanents[0].keywords.vigilance = true;
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_takes_a_profitable_first_strike_deathtouch_block() {
+    let mut obs = board(Space::DeclareBlocker);
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.turn.active_player_id = 20;
+    let mut attacker = creature(2, 20, 4, 4);
+    attacker.attacking = true;
+    obs.opponent_permanents.push(attacker);
+    let mut blocker = creature(1, 10, 1, 1);
+    blocker.keywords.first_strike = true;
+    blocker.keywords.deathtouch = true;
+    obs.agent_permanents.push(blocker);
+    obs.action_space.actions = vec![
+        offer(Action::DeclareBlocker, &[1, 2], Some(true)),
+        offer(Action::DeclareBlocker, &[1], Some(false)),
+    ];
+    assert_eq!(choose(&obs), 0);
+    obs.agent_permanents[0].keywords.deathtouch = false;
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_typed_profiles_preserve_kicker_and_lesson_damage() {
+    let fire = &profile(definition("Firebending Lesson"), 0).unwrap().spell;
+    assert_eq!(fire.damage, 2);
+    assert_eq!(fire.damage + fire.kicker_damage, 5);
+    let combustion = &profile(definition("Combustion Technique"), 0)
+        .unwrap()
+        .spell;
+    assert_eq!((combustion.damage, combustion.lesson_damage), (2, 1));
+    assert!(
+        profile(definition("Counterspell"), 0)
+            .unwrap()
+            .spell
+            .counter
+    );
+}
+
+#[test]
+fn heuristic_prefix_and_empty_errors() {
+    let mut obs = board(Space::Modal);
+    obs.action_space.actions = vec![
+        offer(Action::DeclineChoice, &[], None),
+        offer(Action::ChooseMode, &[], None),
+    ];
+    let mut h = Heuristic::default();
+    assert_eq!(h.select_action(&obs, None).unwrap(), 1);
+    assert_eq!(h.select_action(&obs, Some(1)).unwrap(), 0);
+    assert!(h.select_action(&obs, Some(0)).is_err());
+    obs.action_space.actions.clear();
+    assert!(h.select_action(&obs, None).is_err());
+}
+
+#[test]
+#[ignore = "requires the local trophy deals emitted by experiments.native_heuristic_v4"]
+fn heuristic_v4_vs_v3() {
+    use crate::state::player::{DecklistDisclosure, GameSetup};
+    use std::time::Instant;
+
+    let path = std::env::var_os("MTG529_TROPHY_GAMES").expect("set MTG529_TROPHY_GAMES");
+    let games: Vec<(u64, [PlayerConfig; 2])> =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut outcomes = [0; 3];
+    let started = Instant::now();
+    for (i, (seed, players)) in games.into_iter().enumerate() {
+        let challenger = i % 2;
+        let mut env = Env::new(seed, true, false);
+        env.enable_decision_events();
+        let (mut obs, _) = env
+            .reset(GameSetup {
+                decklists: DecklistDisclosure::Closed.into(),
+                ..Vec::from(players).into()
+            })
+            .unwrap();
+        let mut old = v3::Heuristic::default();
+        let mut new = Heuristic::default();
+        for turn in 0..10_000 {
+            let choice = if obs.agent.player_index as usize == challenger {
+                new.select_action(&obs, Some(64))
+            } else {
+                old.select_action(&obs, Some(64))
+            }
+            .unwrap();
+            let (next, _, done, truncated, _) = env.step(choice as i64).unwrap();
+            assert!(!truncated);
+            if done {
+                match env.winner_index() {
+                    Some(winner) => outcomes[usize::from(winner != challenger)] += 1,
+                    None => outcomes[2] += 1,
+                }
+                break;
+            }
+            assert!(turn < 9_999, "trophy game {i} did not terminate");
+            obs = next;
+        }
+    }
+    println!(
+        "v4 versus v3 (wins, losses, draws): {outcomes:?} in {:?}",
+        started.elapsed()
+    );
 }

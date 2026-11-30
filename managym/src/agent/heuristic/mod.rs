@@ -1,226 +1,130 @@
-//! Deterministic, viewer-safe rule-of-thumb opponent shared by scalar and batch
-//! play. Heuristic owns only decision history; Board borrows an Observation,
-//! never a Game. Knowledge is compiled from public card definitions.
-//!
-//! Selection rules:
-//! - Mana: play a land, activate fetch lands, then cast the highest-mana-value
-//!   spell with a worthwhile use. Let our spell resolve before casting another;
-//!   legal offers determine affordability. Pay kicker when untapped lands cover
-//!   spell plus kicker.
-//! - Instant timing: delay instants in our upkeep and draw step. Untargeted
-//!   instants (draw, selection) and draw/life abilities wait for the opponent's
-//!   end step, leaving mana for permanents first. Fetch abilities are considered
-//!   before spell timing.
-//! - Targets: derive polarity from card definitions, with damage, destroy,
-//!   bounce, counter and exile harmful; pumps, untaps and keyword grants
-//!   beneficial. Aim harmful effects at the opponent's side and beneficial ones
-//!   at ours. Hold damage removal until it kills a creature or the opponent,
-//!   accounting for estimated kicker mana and graveyard Lessons; hold counters
-//!   for an opposing spell on the stack.
-//! - Card choices: Learn takes a Lesson, preferring removal while opposing
-//!   creatures remain. Discard spare lands once five are in play, otherwise the
-//!   costliest card; decline optional discards without a spare land. A
-//!   look-and-select favors a land while hand and battlefield together have
-//!   fewer than four.
-//! - Combat: hold back the toughest attackers while the estimated swing back
-//!   is lethal. Avoid an attack if an untapped blocker can kill the attacker
-//!   and survive; attack with everything when unblockable damage is lethal.
-//!   Plan blocks once per combat, one blocker per attacker: prefer kills that
-//!   survive, trades up and free absorption, then chump the largest remaining
-//!   attackers while incoming damage is lethal.
-//! - Own tricks: an affordable pump in hand can rescue one dominated attacker.
-//!   After blocks, cast pumps when they improve a one-on-one fight or make
-//!   unblocked damage lethal; activate self-pumps on unblocked attackers.
-//!   Hypothetical opposing combat tricks are ignored.
-//! - Optional costs: pay offered ward and "unless pays" costs.
-//! - Fallback for unhandled prompts: at priority prefer land, spell, then pass;
-//!   attack or block when offered; otherwise take the first non-decline offer,
-//!   or the last offer when all decline.
-//!
-//! Ties are deterministic for the same visible state and decision history.
-//! Equal-value casts, equal-ranked targets and Lessons use the first legal
-//! offer; equal-ranked discard and look-and-select choices use the last.
-//! Block pairs rank by outcome, attacker power, lower blocker mana value, then
-//! descending blocker and attacker IDs. Pump targets rank by fight improvement,
-//! power, then descending ID. Other equal combat rankings keep observation order.
-//!
-//! These are estimates, not exact combat search. Mana counts untapped lands,
-//! ignoring colors and other sources. Creature identity reads the effective
-//! permanent types. Modal bodies are opaque to spell ratings.
-//! Combat assignments read live attacking flags plus the observation's
-//! blocker events and current permanent IDs, remembered for the turn. No
-//! hidden hand or library order is consulted.
+//! Deterministic opponent shared by scalar and batch play. The selector reads
+//! only live viewer observations and typed profiles of public card definitions.
+//! Its only memory is the uncommitted part of the current combat declaration.
+
+mod combat;
 mod knowledge;
-use crate::agent::{
-    action::{ActionSpaceKind as Space, ActionType as Action, AgentError},
-    observation::{
-        ActionOption, CardData, CharacteristicsData, EventType, KeywordData, ObjectData,
-        Observation, PermanentData,
+mod prompt;
+mod value;
+
+use crate::{
+    agent::{
+        action::{ActionSpaceKind as Space, ActionType as Action, AgentError},
+        observation::{
+            ActionOption, CardData, ObjectData, Observation, PermanentData, StackObjectKindData,
+        },
     },
+    flow::turn::StepKind,
+    state::{ability::TargetSpec, zone::ZoneType},
 };
-use crate::{flow::turn::StepKind, state::zone::ZoneType};
-use knowledge::{knowledge, Knowledge, Polarity, Spell};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use knowledge::{profile, Effects, Polarity};
+use prompt::Prompt;
 
 struct Board<'a> {
     raw: &'a Observation,
     actions: &'a [ActionOption],
-    /// Every visible object by identity, borrowing its characteristics.
-    objects: HashMap<i32, ObjectData<'a>>,
-    permanents: HashMap<i32, &'a PermanentData>,
 }
+
 impl<'a> Board<'a> {
-    fn new(raw: &'a Observation, max_actions: Option<usize>) -> Self {
-        let permanents = raw.agent_permanents.iter().chain(&raw.opponent_permanents);
-        let objects = raw.object_records();
-        Self {
-            raw,
-            actions: &raw.action_space.actions[..max_actions
-                .unwrap_or(usize::MAX)
-                .min(raw.action_space.actions.len())],
-            objects: objects.map(|c| (c.id, c)).collect(),
-            permanents: permanents.map(|p| (p.id, p)).collect(),
-        }
-    }
-    /// Keep observation order; callers collect only when ranking or reusing a side.
-    fn creatures(&self, own: bool) -> impl Iterator<Item = &'a PermanentData> + '_ {
-        let side = if own {
+    fn permanents(&self, own: bool) -> &'a [PermanentData] {
+        if own {
             &self.raw.agent_permanents
         } else {
             &self.raw.opponent_permanents
-        };
-        side.iter()
-            .filter(|p| p.is_animated || p.characteristics.card_types.is_creature)
+        }
     }
+
+    fn creatures(&self, own: bool) -> impl Iterator<Item = &'a PermanentData> {
+        self.permanents(own)
+            .iter()
+            .filter(|p| value::is_creature(p))
+    }
+
+    fn permanent(&self, id: i32) -> Option<&'a PermanentData> {
+        self.permanents(true)
+            .iter()
+            .chain(self.permanents(false))
+            .find(|p| p.id == id)
+    }
+
+    fn object(&self, id: i32) -> Option<ObjectData<'a>> {
+        self.raw.object_records().find(|c| c.id == id)
+    }
+
     fn own(&self, p: &PermanentData) -> bool {
         p.controller_id == self.raw.agent.id
     }
+
     fn own_turn(&self) -> bool {
         self.raw.turn.active_player_id == self.raw.agent.id
     }
+
     fn lands(&self, untapped: bool) -> i32 {
-        self.raw
-            .agent_permanents
+        self.permanents(true)
             .iter()
-            .filter(|p| (!untapped || !p.tapped) && p.characteristics.card_types.is_land)
+            .filter(|p| (!untapped || !p.tapped) && p.card_types.is_land)
             .count() as i32
     }
-    fn can_kick(&self, c: &CharacteristicsData) -> bool {
-        c.kicker_cost > 0 && self.lands(true) >= c.mana_cost.mana_value as i32 + c.kicker_cost
-    }
+
     fn hand(&self) -> impl Iterator<Item = &'a CardData> {
         self.raw
             .agent_cards
             .iter()
             .filter(|c| c.zone == ZoneType::Hand)
     }
+
+    fn opponent_tricks(&self) -> bool {
+        self.raw.opponent.zone_counts[ZoneType::Hand as usize] > 0
+            && (self.raw.opponent.mana.iter().any(|&n| n > 0)
+                || self
+                    .permanents(false)
+                    .iter()
+                    .any(|p| !p.tapped && p.card_types.is_land))
+    }
+
     fn spell_on_stack(&self, own: bool) -> bool {
         self.raw.stack_objects.iter().any(|o| {
-            o.kind == crate::agent::observation::StackObjectKindData::Spell
-                && (o.controller_id == self.raw.agent.id) == own
+            o.kind == StackObjectKindData::Spell && (o.controller_id == self.raw.agent.id) == own
         })
     }
-    fn first(&self, kind: Action) -> Option<usize> {
-        self.actions.iter().position(|a| a.action_type == kind)
+
+    fn first(&self, action: Action) -> Option<usize> {
+        self.actions.iter().position(|a| a.action_type == action)
     }
+
     fn declared(&self, yes: bool) -> Option<usize> {
         self.actions.iter().position(|a| a.declared == Some(yes))
     }
-    /// Card choices prefer the last equal-ranked offer. Callers decide whether
-    /// lands are valuable (100) or best avoided (-1) for this decision.
-    fn best_card(&self, land_rank: i32) -> Option<(i32, usize)> {
+
+    fn card_choice(&self, rank: impl Fn(ObjectData<'a>) -> f32) -> Option<usize> {
         self.actions
             .iter()
             .enumerate()
-            .filter(|(_, a)| a.action_type != Action::DeclineChoice)
-            .filter_map(|(i, a)| {
-                let card = self.objects.get(a.focus.first()?)?;
-                let rank = if card.card_types.is_land {
-                    land_rank
-                } else {
-                    card.mana_cost.mana_value as i32
-                };
-                Some((rank, i))
-            })
-            .max()
+            .filter_map(|(i, a)| Some((rank(self.object(*a.focus.first()?)?), i)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, i)| i)
     }
-    fn damage(&self, spell: &Spell, kicked: bool) -> i32 {
-        (if kicked {
-            spell.kicked_damage
-        } else {
-            spell.damage
-        }) + if spell.lesson_damage {
-            self.raw.agent.graveyard_lessons
-        } else {
-            0
-        }
+
+    fn damage(&self, effects: &Effects, kicked: bool) -> i32 {
+        effects.damage
+            + effects.lesson_damage * self.raw.agent.graveyard_lessons
+            + if kicked { effects.kicker_damage } else { 0 }
     }
-}
-#[derive(Clone, Copy)]
-struct Body<'a> {
-    power: i32,
-    toughness: i32,
-    damage: i32,
-    keywords: &'a KeywordData,
-}
-impl<'a> Body<'a> {
-    fn of(p: &'a PermanentData, pump: (i32, i32)) -> Self {
-        Self {
-            power: p.power + pump.0,
-            toughness: p.toughness + pump.1,
-            damage: p.damage,
-            keywords: &p.keywords,
-        }
-    }
-    fn dies(self, damage: i32, deathtouch: bool) -> bool {
-        damage > 0 && (deathtouch || damage >= self.toughness - self.damage)
-    }
-    fn first_strike(self) -> bool {
-        self.keywords.first_strike || self.keywords.double_strike
-    }
-}
-fn fight(a: Body<'_>, b: Body<'_>) -> (bool, bool) {
-    let mut a_dies = a.dies(b.power, b.keywords.deathtouch);
-    let mut b_dies = b.dies(a.power, a.keywords.deathtouch);
-    if a.first_strike() && !b.first_strike() && b_dies {
-        a_dies = false;
-    }
-    if b.first_strike() && !a.first_strike() && a_dies {
-        b_dies = false;
-    }
-    (a_dies, b_dies)
-}
-/// Higher is better for us: their creature dying, ours surviving. This
-/// approximate fight is symmetric; attacker/blocker order does not affect it.
-fn fight_value(ours: &PermanentData, theirs: &PermanentData, pump: (i32, i32)) -> i32 {
-    let (ours_dies, theirs_dies) = fight(Body::of(ours, pump), Body::of(theirs, (0, 0)));
-    2 * i32::from(theirs_dies) + i32::from(!ours_dies)
-}
-fn can_block(b: &PermanentData, a: &PermanentData) -> bool {
-    !a.cant_be_blocked_this_turn
-        && !b.tapped
-        && (!a.keywords.flying || b.keywords.flying || b.keywords.reach)
 }
 
-/// One player's memory. Env clears it on batch reset; scalar games construct
-/// fresh players. Direct callers reset between games, with turn rollback as a
-/// backstop.
+/// Keep one selector per chooser. Env clones it when it forks and clears it
+/// on reset. A declaration can span several visible decisions.
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
-    turn: Option<u32>,
-    kicked: HashMap<i32, bool>,
-    attack_pool: Option<BTreeSet<i32>>,
-    held: BTreeSet<i32>,
-    blocks: BTreeMap<i32, BTreeSet<i32>>,
-    block_plan: Option<BTreeMap<i32, i32>>,
-    trick_reserved: bool,
+    declaration: Option<((u32, StepKind, Space), combat::Plan)>,
 }
+
 impl Heuristic {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
-    /// Return an original legal-offer index. A prefix is opt-in for registered
-    /// first-legal policies; it never changes the authoritative observation.
+
+    /// Return an original legal-offer index. The first-legal cap is opt-in.
     pub fn select_action(
         &mut self,
         obs: &Observation,
@@ -229,496 +133,351 @@ impl Heuristic {
         if max_actions == Some(0) {
             return Err(AgentError("heuristic max_actions must be positive".into()));
         }
-        let b = Board::new(obs, max_actions);
-        if b.actions.is_empty() {
+        let actions = &obs.action_space.actions;
+        let actions = &actions[..max_actions.unwrap_or(actions.len()).min(actions.len())];
+        if actions.is_empty() {
             return Err(AgentError("heuristic received no legal offers".into()));
         }
-        self.observe(obs);
-        let choice = match obs.action_space.action_space_type {
-            Space::Priority => self.priority(&b),
-            Space::ChooseTarget => self.target(&b),
-            Space::DeclareAttacker => self.attack(&b),
-            Space::DeclareBlocker => self.block(&b),
-            Space::PayOrNot => self.pay(&b),
-            Space::Learn => self.learn(&b),
-            Space::Discard => self.discard(&b),
-            Space::LookAndSelect => self.select(&b),
-            _ => None,
-        };
-        Ok(choice.unwrap_or_else(|| fallback(&b)))
-    }
-    fn observe(&mut self, obs: &Observation) {
-        if self.turn.is_some_and(|turn| obs.turn.turn_number < turn) {
-            self.kicked.clear();
-        }
-        if self.turn != Some(obs.turn.turn_number) {
-            self.turn = Some(obs.turn.turn_number);
-            self.attack_pool = None;
-            self.held.clear();
-            self.blocks.clear();
-            self.block_plan = None;
-            self.trick_reserved = false;
-        }
-        for e in &obs.recent_events {
-            if e.event_type == EventType::BlockersDeclared as i32 {
-                self.blocks
-                    .entry(e.source_id)
-                    .or_default()
-                    .insert(e.target_id);
-            }
-        }
-    }
-    /// No blocker was declared for this attacker this combat (CR 509.1h);
-    /// it stays blocked if its blocker later leaves.
-    fn unblocked(&self, attacker: i32) -> bool {
-        !self.blocks.contains_key(&attacker)
-    }
-    fn priority(&self, b: &Board<'_>) -> Option<usize> {
-        if let Some(land) = b.first(Action::PriorityPlayLand) {
-            return Some(land);
-        }
-        let passing = b
-            .actions
-            .iter()
-            .rposition(|a| a.action_type == Action::PriorityPassPriority);
-        let mut casts = vec![];
-        let mut activations = vec![];
-        for (i, a) in b.actions.iter().enumerate() {
-            if a.action_type == Action::PriorityCastSpell && a.focus.len() == 1 {
-                if let Some(c) = b.objects.get(&a.focus[0]) {
-                    casts.push((-(c.mana_cost.mana_value as i32), i, c.characteristics));
-                }
-            } else if a.action_type == Action::PriorityActivateAbility {
-                if let Some(id) = a.focus.first() {
-                    activations.push((i, *id));
-                }
-            }
-        }
-        if casts.is_empty() && activations.is_empty() || b.spell_on_stack(true) {
-            return passing;
-        }
-        if let Some(i) = self.ability(b, &activations, |k| k.fetch) {
-            return Some(i);
-        }
-        if b.own_turn() && b.raw.turn.step == StepKind::DeclareBlockers {
-            let unblocked: Vec<_> = activations
-                .iter()
-                .copied()
-                .filter(|(_, id)| {
-                    b.permanents.get(id).is_some_and(|p| p.attacking) && self.unblocked(*id)
-                })
-                .collect();
-            if let Some(i) = self.ability(b, &unblocked, |k| k.pump) {
-                return Some(i);
-            }
-        }
-        casts.sort_by_key(|(mv, i, _)| (*mv, *i));
-        for (_, i, c) in casts {
-            if self.timely(b, c) && self.worth_casting(b, c) {
-                return Some(i);
-            }
-        }
-        if !b.own_turn() && b.raw.turn.step == StepKind::End {
-            if let Some(i) = self.ability(b, &activations, |k| k.spare) {
-                return Some(i);
-            }
-        }
-        passing
-    }
-    fn ability(
-        &self,
-        b: &Board<'_>,
-        actions: &[(usize, i32)],
-        matches: impl Fn(&Knowledge) -> bool,
-    ) -> Option<usize> {
-        actions.iter().find_map(|(i, id)| {
-            let p = b.permanents.get(id)?;
-            let c = &p.characteristics;
-            knowledge(&c.name).filter(|k| matches(k)).map(|_| *i)
-        })
-    }
-    fn timely(&self, b: &Board<'_>, c: &CharacteristicsData) -> bool {
-        let Some(k) = knowledge(&c.name) else {
-            return true;
-        };
-        if !k.instant {
-            return true;
-        }
-        if b.own_turn() && matches!(b.raw.turn.step, StepKind::Upkeep | StepKind::Draw) {
-            return false;
-        }
-        if k.spell.as_ref().is_some_and(|s| s.polarity.is_some()) {
-            return true;
-        }
-        !b.own_turn() && b.raw.turn.step == StepKind::End
-    }
-    fn worth_casting(&self, b: &Board<'_>, c: &CharacteristicsData) -> bool {
-        let Some(s) = knowledge(&c.name)
-            .and_then(|k| k.spell.as_ref())
-            .filter(|s| s.polarity.is_some())
-        else {
-            return true;
-        };
-        if s.polarity == Some(Polarity::Beneficial) {
-            return !self.pump_targets(b, s).is_empty();
-        }
-        if matches!(s.selector.as_str(), "Spell" | "SpellOrPermanent") {
-            return b.spell_on_stack(false);
-        }
-        let damage = b.damage(s, s.kicked_damage > 0 && b.can_kick(c));
-        damage <= 0
-            || (s.selector == "AnyTarget" && damage >= b.raw.opponent.life)
-            || b.creatures(false)
-                .any(|p| Body::of(p, (0, 0)).dies(damage, false))
-    }
-    fn pay(&mut self, b: &Board<'_>) -> Option<usize> {
-        if b.raw.action_space.focus.len() == 1 {
-            if let Some(c) = b
-                .objects
-                .get(&b.raw.action_space.focus[0])
-                .filter(|c| c.kicker_cost > 0 && c.owner_id == b.raw.agent.id)
-            {
-                let kick = b.can_kick(c);
-                self.kicked.insert(c.id, kick);
-                return b.first(if kick {
-                    Action::PayCost
-                } else {
-                    Action::DeclineChoice
-                });
-            }
-            // A ward paid in life ("Ward—Pay 7 life."): never pay the life
-            // that would lose the game.
-            if b.objects
-                .get(&b.raw.action_space.focus[0])
-                .is_some_and(|c| c.ward_life > 0 && c.ward_life >= b.raw.agent.life)
-            {
-                return b.first(Action::DeclineChoice);
-            }
-        }
-        b.first(Action::PayCost)
-    }
-    fn learn(&self, b: &Board<'_>) -> Option<usize> {
-        let removal_wanted = b.creatures(false).next().is_some();
-        let mut best = None;
-        for (i, a) in b
-            .actions
-            .iter()
-            .enumerate()
-            .filter(|(_, a)| a.action_type == Action::LearnTakeLesson)
+
+        let board = Board { raw: obs, actions };
+        let space = obs.action_space.action_space_type;
+        let key = (obs.turn.turn_number, obs.turn.step, space);
+        if self
+            .declaration
+            .as_ref()
+            .is_some_and(|(step, _)| *step != key)
         {
-            let removal = a
-                .focus
-                .first()
-                .and_then(|id| b.raw.agent_sideboard.iter().find(|c| c.candidate_id == *id))
-                .and_then(|c| knowledge(&c.name))
-                .and_then(|k| k.spell.as_ref())
-                .is_some_and(|s| s.polarity == Some(Polarity::Harmful));
-            let rank = if removal == removal_wanted { 2 } else { 1 };
-            if best.is_none_or(|(r, _)| rank > r) {
-                best = Some((rank, i));
-            }
+            self.declaration = None;
         }
-        best.map(|(_, i)| i).or_else(|| self.discard(b))
-    }
-    fn discard(&self, b: &Board<'_>) -> Option<usize> {
-        let decline = b
-            .actions
-            .iter()
-            .rposition(|a| a.action_type == Action::DeclineChoice);
-        let best = b.best_card(if b.lands(false) >= 5 { 100 } else { -1 });
-        match best {
-            Some((r, i)) if decline.is_none() || r >= 100 => Some(i),
-            _ => decline,
-        }
-    }
-    fn select(&self, b: &Board<'_>) -> Option<usize> {
-        let short = b.lands(false) + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
-        b.best_card(if short { 100 } else { -1 }).map(|(_, i)| i)
-    }
-    fn pump_targets(&self, b: &Board<'_>, s: &Spell) -> Vec<i32> {
-        if b.raw.turn.step != StepKind::DeclareBlockers {
-            return vec![];
-        }
-        // Live attackers in object order, including those put onto the
-        // battlefield attacking (CR 506.3), which were never declared.
-        let mut attackers: Vec<&PermanentData> = b
-            .permanents
-            .values()
-            .copied()
-            .filter(|p| p.attacking)
-            .collect();
-        attackers.sort_by_key(|p| p.id);
-        let power: i32 = attackers
-            .iter()
-            .filter(|p| b.own(p) && self.unblocked(p.id))
-            .map(|p| p.power)
-            .sum();
-        let mut gains = vec![];
-        for a in attackers {
-            let id = &a.id;
-            match self.blocks.get(id) {
-                None => {
-                    if b.own(a) && power + s.pump.0 >= b.raw.opponent.life {
-                        gains.push((3, a.power, *id));
-                    }
-                }
-                Some(bs) if bs.len() == 1 => {
-                    let Some(blocker) = b.permanents.get(bs.first().unwrap()) else {
-                        continue;
-                    };
-                    let (ours, theirs) = if b.own(a) {
-                        (a, *blocker)
-                    } else {
-                        (*blocker, a)
-                    };
-                    if !b.own(ours) {
-                        continue;
-                    }
-                    let before = fight_value(ours, theirs, (0, 0));
-                    let after = fight_value(ours, theirs, s.pump);
-                    if after > before {
-                        gains.push((after - before, ours.power, ours.id));
-                    }
-                }
-                Some(_) => {}
-            }
-        }
-        gains.sort_by(|a, b| b.cmp(a));
-        gains.into_iter().map(|(_, _, id)| id).collect()
-    }
-    fn trick_in_hand(&self, b: &Board<'_>) -> Option<&'static Spell> {
-        let lands = b.lands(true);
-        b.hand().find_map(|c| {
-            knowledge(&c.name)?.spell.as_ref().filter(|s| {
-                s.polarity == Some(Polarity::Beneficial)
-                    && s.pump != (0, 0)
-                    && c.mana_cost.mana_value as i32 <= lands
-            })
-        })
-    }
-    fn target(&self, b: &Board<'_>) -> Option<usize> {
-        let source = b
-            .raw
-            .action_space
-            .focus
-            .iter()
-            .find_map(|id| b.objects.get(id))?;
-        let spell = knowledge(&source.name)?.spell.as_ref()?;
-        let polarity = spell.polarity?;
-        let damage = b.damage(spell, self.kicked.get(&source.id).copied().unwrap_or(false));
-        let pumps = if polarity == Polarity::Beneficial {
-            self.pump_targets(b, spell)
-        } else {
-            vec![]
-        };
-        let mut best: Option<(Vec<i32>, usize)> = None;
-        let mut decline = None;
-        for (i, a) in b.actions.iter().enumerate() {
-            if a.action_type == Action::DeclineChoice {
-                decline = Some(i);
-                continue;
-            }
-            if a.action_type != Action::ChooseTarget || a.focus.len() != 1 {
-                continue;
-            }
-            let id = a.focus[0];
-            let own = if id == b.raw.agent.id {
-                Some(true)
-            } else if id == b.raw.opponent.id {
-                Some(false)
-            } else {
-                b.permanents
-                    .get(&id)
-                    .map(|p| p.controller_id)
-                    .or_else(|| b.objects.get(&id).map(|c| c.owner_id))
-                    .map(|c| c == b.raw.agent.id)
-            };
-            if own != Some(polarity == Polarity::Beneficial) {
-                continue;
-            }
-            let key = if let Some(p) = b.permanents.get(&id) {
-                if polarity == Polarity::Beneficial {
-                    if let Some(pos) = pumps.iter().position(|p| *p == id) {
-                        vec![2, (pumps.len() - pos) as i32]
-                    } else {
-                        vec![i32::from(p.attacking), p.power]
-                    }
-                } else {
-                    vec![
-                        if damage == 0 || Body::of(p, (0, 0)).dies(damage, false) {
-                            2
-                        } else {
-                            0
+        let choice = match Prompt::read(obs, actions) {
+            Prompt::OpeningKeep { mulligans } => opening_keep(&board, mulligans),
+            Prompt::OpeningBottom { remaining } => opening_bottom(&board, remaining),
+            Prompt::OpeningEntry => board.first(Action::SelectCard),
+            Prompt::Obligation(12) => discard(&board),
+            Prompt::Obligation(9) => select_card(&board),
+            Prompt::Space(Space::DeclareAttacker | Space::DeclareBlocker) => {
+                let (_, plan) = self.declaration.get_or_insert_with(|| {
+                    (
+                        key,
+                        match space {
+                            Space::DeclareAttacker => combat::attacks(&board),
+                            _ => combat::blocks(&board),
                         },
-                        p.power,
-                        i32::from(p.mana_value()),
-                    ]
-                }
-            } else if b.objects.contains_key(&id) {
-                vec![3]
-            } else {
-                vec![if damage >= b.raw.opponent.life { 4 } else { 1 }]
-            };
-            if best.as_ref().is_none_or(|(k, _)| key > *k) {
-                best = Some((key, i));
+                    )
+                });
+                plan.consume(&board)
             }
-        }
-        best.filter(|(k, _)| k[0] > 0 || decline.is_none())
-            .map(|(_, i)| i)
-            .or(decline)
-    }
-    fn attack(&mut self, b: &Board<'_>) -> Option<usize> {
-        let a = b.permanents.get(b.actions.first()?.focus.first()?)?;
-        if self.attack_pool.is_none() {
-            self.attack_pool = Some(
-                b.creatures(true)
-                    .filter(|p| !p.tapped && !p.is_summoning_sick)
-                    .map(|p| p.id)
-                    .collect(),
-            );
-            self.held = self.defenders_to_hold(b);
-        }
-        let blockers: Vec<_> = b.creatures(false).filter(|p| !p.tapped).collect();
-        let pool = self.attack_pool.as_ref().unwrap();
-        let unblockable: i32 = b
-            .creatures(true)
-            .filter(|p| pool.contains(&p.id) && !blockers.iter().any(|bl| can_block(bl, p)))
-            .map(|p| p.power)
-            .sum();
-        if unblockable >= b.raw.opponent.life {
-            return b.declared(true);
-        }
-        if self.held.contains(&a.id) {
-            return b.declared(false);
-        }
-        let mut dominators: Vec<_> = blockers
-            .iter()
-            .filter(|bl| {
-                can_block(bl, a)
-                    && fight(Body::of(a, (0, 0)), Body::of(bl, (0, 0))) == (true, false)
-            })
-            .collect();
-        if a.keywords.menace && blockers.len() < 2 {
-            dominators.clear();
-        }
-        if !dominators.is_empty() && !self.trick_reserved {
-            if let Some(trick) = self.trick_in_hand(b) {
-                if dominators
-                    .iter()
-                    .all(|bl| fight(Body::of(a, trick.pump), Body::of(bl, (0, 0))) != (true, false))
-                {
-                    self.trick_reserved = true;
-                    dominators.clear();
-                }
-            }
-        }
-        b.declared(dominators.is_empty())
-    }
-    fn defenders_to_hold(&self, b: &Board<'_>) -> BTreeSet<i32> {
-        let mut incoming: Vec<_> = b.creatures(false).map(|p| p.power).collect();
-        incoming.sort_by(|a, b| b.cmp(a));
-        let pool = self.attack_pool.as_ref().unwrap();
-        let defenders = b.creatures(true).filter(|p| !pool.contains(&p.id)).count();
-        let mut candidates: Vec<_> = b.creatures(true).filter(|p| pool.contains(&p.id)).collect();
-        candidates.sort_by_key(|p| (-p.toughness, p.power));
-        let mut held = BTreeSet::new();
-        for (defenders, p) in (defenders..).zip(candidates) {
-            if incoming.iter().skip(defenders).sum::<i32>() < b.raw.agent.life {
-                break;
-            }
-            held.insert(p.id);
-        }
-        held
-    }
-    fn block(&mut self, b: &Board<'_>) -> Option<usize> {
-        if self.block_plan.is_none() {
-            self.block_plan = Some(self.plan_blocks(b));
-        }
-        let blocker = b.actions.iter().find_map(|a| a.focus.first());
-        let target = blocker.and_then(|id| self.block_plan.as_ref().unwrap().get(id));
-        b.actions
-            .iter()
-            .position(|a| a.focus.len() == 2 && a.focus.get(1) == target)
-            .or_else(|| b.actions.iter().position(|a| a.focus.len() == 1))
-    }
-    fn plan_blocks(&self, b: &Board<'_>) -> BTreeMap<i32, i32> {
-        let offered: BTreeSet<_> = b
-            .actions
-            .iter()
-            .filter(|a| a.focus.len() == 2)
-            .map(|a| a.focus[1])
-            .collect();
-        let mut attackers: Vec<_> = b
-            .creatures(false)
-            .filter(|p| offered.contains(&p.id) || p.attacking)
-            .collect();
-        attackers.sort_by_key(|p| -p.power);
-        let blockers: Vec<_> = b.creatures(true).filter(|p| !p.tapped).collect();
-        let mut pairs = vec![];
-        for a in &attackers {
-            for bl in &blockers {
-                if !can_block(bl, a) {
-                    continue;
-                }
-                let (ad, bd) = fight(Body::of(a, (0, 0)), Body::of(bl, (0, 0)));
-                let rank = if ad && !bd {
-                    3
-                } else if ad && a.mana_value() >= bl.mana_value() {
-                    2
-                } else if !bd {
-                    1
-                } else {
-                    continue;
-                };
-                pairs.push((rank, a.power, -i32::from(bl.mana_value()), bl.id, a.id));
-            }
-        }
-        pairs.sort_by(|a, b| b.cmp(a));
-        let mut plan = BTreeMap::new();
-        let mut blocked = BTreeSet::new();
-        for (_, _, _, bl, a) in pairs {
-            if !plan.contains_key(&bl) && !blocked.contains(&a) {
-                plan.insert(bl, a);
-                blocked.insert(a);
-            }
-        }
-        let unblocked: Vec<_> = attackers
-            .into_iter()
-            .filter(|a| !blocked.contains(&a.id))
-            .collect();
-        let mut spare: Vec<_> = blockers
-            .into_iter()
-            .filter(|bl| !plan.contains_key(&bl.id))
-            .collect();
-        spare.sort_by_key(|p| (p.mana_value(), p.power));
-        let mut incoming: i32 = unblocked.iter().map(|a| a.power).sum();
-        for a in unblocked {
-            if incoming < b.raw.agent.life {
-                break;
-            }
-            if let Some(i) = spare.iter().position(|bl| can_block(bl, a)) {
-                let bl = spare.remove(i);
-                plan.insert(bl.id, a.id);
-                incoming -= a.power;
-            }
-        }
-        plan
+            _ => match space {
+                Space::Priority => priority(&board),
+                Space::ChooseTarget => target(&board),
+                Space::PayOrNot => pay(&board),
+                Space::Learn => learn(&board),
+                Space::Discard => discard(&board),
+                Space::LookAndSelect => select_card(&board),
+                _ => None,
+            },
+        };
+        Ok(choice.unwrap_or_else(|| fallback(&board)))
     }
 }
+
+fn opening_keep(b: &Board<'_>, mulligans: usize) -> Option<usize> {
+    let lands = b.hand().filter(|c| c.card_types.is_land).count();
+    let spells = b.hand().filter(|c| !c.card_types.is_land).count();
+    let early = b
+        .hand()
+        .any(|c| !c.card_types.is_land && c.mana_cost.mana_value <= 3);
+    let keep = (mulligans >= 2 && lands >= 1 && spells >= 1)
+        || ((2..=5).contains(&lands) && (early || mulligans > 0))
+        || mulligans >= 4;
+    b.actions
+        .iter()
+        .position(|a| a.mode_index == Some(usize::from(!keep)))
+}
+
+fn opening_bottom(b: &Board<'_>, remaining: usize) -> Option<usize> {
+    let lands = b.hand().filter(|c| c.card_types.is_land).count();
+    let cards = b.hand().count();
+    let desired = ((cards.saturating_sub(remaining) + 1) / 2).clamp(2, 4);
+    b.card_choice(|c| {
+        if c.card_types.is_land {
+            if lands > desired {
+                100.0
+            } else {
+                -100.0
+            }
+        } else {
+            -value::card(c.characteristics, c.registry_key)
+                - 0.55 * f32::from(c.mana_cost.mana_value.saturating_sub(3))
+        }
+    })
+}
+
+fn priority(b: &Board<'_>) -> Option<usize> {
+    if let Some(land) = b.first(Action::PriorityPlayLand) {
+        return Some(land);
+    }
+    let passing = b.first(Action::PriorityPassPriority);
+    if b.spell_on_stack(true) {
+        return passing;
+    }
+    let activations = b.actions.iter().enumerate().filter_map(|(i, a)| {
+        if a.action_type != Action::PriorityActivateAbility || a.is_mana_ability {
+            return None;
+        }
+        let p = b.permanent(*a.focus.first()?)?;
+        let effects = profile(p.registry_key, 0)?
+            .ability(a.ability_index)
+            .next()?;
+        Some((i, p, effects))
+    });
+    if let Some((i, _, _)) = activations.clone().find(|(_, _, effects)| effects.fetch) {
+        return Some(i);
+    }
+    let combat = b.raw.turn.step == StepKind::DeclareBlockers;
+    if combat {
+        if let Some((i, _, _)) = activations.clone().find(|(_, p, effects)| {
+            effects.self_pump && combat::pump_gain(b, p.id, effects.pump) > 0.17
+        }) {
+            return Some(i);
+        }
+    }
+    let casts = b.actions.iter().enumerate().filter_map(|(i, a)| {
+        if a.action_type != Action::PriorityCastSpell {
+            return None;
+        }
+        let c = b.object(*a.focus.first()?)?;
+        let p = profile(c.registry_key, a.spell_profile);
+        let mv = a.route_mana_value.unwrap_or(c.mana_cost.mana_value);
+        if let Some(p) = p {
+            let spell = &p.spell;
+            if p.instant
+                && b.own_turn()
+                && matches!(b.raw.turn.step, StepKind::Upkeep | StepKind::Draw)
+            {
+                return None;
+            }
+            let worthwhile = match spell.polarity() {
+                _ if spell.counter => b.spell_on_stack(false),
+                Some(Polarity::Beneficial) if spell.pump != (0, 0) => {
+                    combat
+                        && b.creatures(true)
+                            .any(|p| combat::pump_gain(b, p.id, spell.pump) > 0.17)
+                }
+                Some(Polarity::Harmful) => {
+                    let damage = b.damage(
+                        spell,
+                        c.kicker_cost > 0 && b.lands(true) >= i32::from(mv) + c.kicker_cost,
+                    );
+                    (damage > 0
+                        && matches!(
+                            spell.target,
+                            Some(TargetSpec::AnyTarget | TargetSpec::Player | TargetSpec::Opponent)
+                        )
+                        && damage >= b.raw.opponent.life)
+                        || b.permanents(false).iter().any(|p| {
+                            !p.card_types.is_land
+                                && !p.keywords.hexproof
+                                && (damage == 0 || lethal_damage(p, damage))
+                        })
+                }
+                _ => !p.instant || combat || (!b.own_turn() && b.raw.turn.step == StepKind::End),
+            };
+            if !worthwhile {
+                return None;
+            }
+        }
+        Some((mv, std::cmp::Reverse(i)))
+    });
+    if let Some((_, std::cmp::Reverse(i))) = casts.max() {
+        return Some(i);
+    }
+    if !b.own_turn() && b.raw.turn.step == StepKind::End {
+        if let Some((i, _, _)) = activations
+            .into_iter()
+            .find(|(_, _, effects)| effects.cards > 0.0 || effects.life)
+        {
+            return Some(i);
+        }
+    }
+    passing
+}
+
+fn lethal_damage(p: &PermanentData, damage: i32) -> bool {
+    value::is_creature(p) && !p.keywords.indestructible && damage >= p.toughness - p.damage
+}
+
+fn target(b: &Board<'_>) -> Option<usize> {
+    let source = b.raw.action_space.focus.iter().find_map(|id| b.object(*id));
+    let frame = b.raw.continuation.iter().rev().find(|frame| {
+        matches!(frame.kind, 4 | 5 | 8) && frame.controller == b.raw.agent.player_index as usize
+    });
+    let key = frame
+        .and_then(|f| f.source.definition)
+        .map(|id| id as i32)
+        .or_else(|| source.as_ref().map(|c| c.registry_key))?;
+    let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
+    let effects = if let Some(ability) = frame.and_then(|f| f.ability) {
+        p.ability(Some(ability)).next()?
+    } else {
+        frame.and_then(|f| p.modes.get(f.mode?)).unwrap_or(&p.spell)
+    };
+    let beneficial = effects.polarity()? == Polarity::Beneficial;
+    let kicked = frame.is_some_and(|f| f.kicked)
+        || source.is_some_and(|source| {
+            b.raw.stack_objects.iter().any(|s| {
+                s.kicked
+                    && s.spell
+                        .as_ref()
+                        .is_some_and(|spell| spell.object_id == source.id)
+            })
+        });
+    let damage = b.damage(effects, kicked);
+    let decline = b.first(Action::DeclineChoice);
+    b.actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            if a.action_type != Action::ChooseTarget {
+                return None;
+            }
+            let id = *a.focus.first()?;
+            let score = if let Some(p) = b.permanent(id).filter(|p| b.own(p) == beneficial) {
+                if beneficial {
+                    let gain = if b.raw.turn.step == StepKind::DeclareBlockers {
+                        combat::pump_gain(b, id, effects.pump)
+                    } else {
+                        0.0
+                    };
+                    value::permanent(p) * 0.2 + gain
+                } else if damage > 0 && !lethal_damage(p, damage) {
+                    -1.0
+                } else {
+                    value::permanent(p)
+                }
+            } else if let Some(s) = b
+                .raw
+                .stack_objects
+                .iter()
+                .find(|s| s.stack_object_id == id && s.controller_id != b.raw.agent.id)
+            {
+                if !beneficial {
+                    4.0 + s.effective_mana_value().unwrap_or(0) as f32
+                } else {
+                    -3.0
+                }
+            } else if id == b.raw.opponent.id && !beneficial {
+                if damage >= b.raw.opponent.life {
+                    100.0
+                } else {
+                    0.1
+                }
+            } else if let Some(c) = b
+                .object(id)
+                .filter(|c| (c.owner_id == b.raw.agent.id) == beneficial)
+            {
+                value::card(c.characteristics, c.registry_key)
+            } else {
+                -10.0
+            };
+            Some((score, std::cmp::Reverse(i)))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .filter(|(value, _)| *value >= 0.0 || decline.is_none())
+        .map(|(_, std::cmp::Reverse(i))| i)
+        .or(decline)
+}
+
+fn pay(b: &Board<'_>) -> Option<usize> {
+    if let Some(c) = b
+        .raw
+        .action_space
+        .focus
+        .first()
+        .and_then(|id| b.object(*id))
+    {
+        if c.zone != ZoneType::Battlefield && c.kicker_cost > 0 && c.owner_id == b.raw.agent.id {
+            if b.lands(true) < i32::from(c.mana_cost.mana_value) + c.kicker_cost {
+                return b.first(Action::DeclineChoice);
+            }
+        } else if c.ward_life > 0 && c.ward_life >= b.raw.agent.life {
+            return b.first(Action::DeclineChoice);
+        }
+    }
+    b.first(Action::PayCost)
+}
+
+fn learn(b: &Board<'_>) -> Option<usize> {
+    let removal_wanted = b.creatures(false).next().is_some();
+    b.actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            if a.action_type != Action::LearnTakeLesson {
+                return None;
+            }
+            let c = b
+                .raw
+                .agent_sideboard
+                .iter()
+                .find(|c| Some(&c.candidate_id) == a.focus.first())?;
+            let removal = profile(c.registry_key, 0)
+                .is_some_and(|p| p.spell.polarity() == Some(Polarity::Harmful));
+            Some((removal == removal_wanted, std::cmp::Reverse(i)))
+        })
+        .max()
+        .map(|(_, std::cmp::Reverse(i))| i)
+        .or_else(|| discard(b))
+}
+
+fn discard(b: &Board<'_>) -> Option<usize> {
+    let spare_land = b.lands(false) >= 5;
+    let decline = b.first(Action::DeclineChoice);
+    b.card_choice(|c| {
+        if c.card_types.is_land {
+            if spare_land {
+                100.0
+            } else {
+                -100.0
+            }
+        } else {
+            -value::card(c.characteristics, c.registry_key)
+        }
+    })
+    .filter(|&i| {
+        decline.is_none()
+            || (spare_land
+                && b.actions[i]
+                    .focus
+                    .first()
+                    .and_then(|id| b.object(*id))
+                    .is_some_and(|c| c.card_types.is_land))
+    })
+    .or(decline)
+}
+
+fn select_card(b: &Board<'_>) -> Option<usize> {
+    let short = b.lands(false) + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
+    b.card_choice(|c| {
+        if c.card_types.is_land {
+            if short {
+                100.0
+            } else {
+                -1.0
+            }
+        } else {
+            value::card(c.characteristics, c.registry_key)
+        }
+    })
+}
+
 fn fallback(b: &Board<'_>) -> usize {
-    let desired: &[Action] = match b.raw.action_space.action_space_type {
-        Space::Priority => &[
-            Action::PriorityPlayLand,
-            Action::PriorityCastSpell,
-            Action::PriorityPassPriority,
-        ],
-        Space::DeclareAttacker => &[Action::DeclareAttacker],
-        Space::DeclareBlocker => &[Action::DeclareBlocker],
-        _ => &[],
+    let desired = match b.raw.action_space.action_space_type {
+        Space::Priority => b.first(Action::PriorityPassPriority),
+        Space::DeclareAttacker | Space::DeclareBlocker => b.declared(false),
+        _ => None,
     };
     desired
-        .iter()
-        .find_map(|a| b.first(*a))
         .or_else(|| {
             b.actions
                 .iter()
@@ -729,3 +488,5 @@ fn fallback(b: &Board<'_>) -> usize {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod v3;
