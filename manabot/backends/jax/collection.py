@@ -36,6 +36,28 @@ from manabot.training.rollout.selection_data import SelectionDraw
 
 
 @jax.jit
+def _policy_logs_and_checks_jit(
+    logits: jax.Array, valid: jax.Array, value: jax.Array
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Compute normalized float32 log-probs and finiteness flags in one XLA kernel."""
+    logits_f32 = logits.astype(jnp.float32)
+    illegal = jnp.logical_not(valid)
+    nonempty = jnp.all(jnp.any(valid, axis=-1))
+    logits_ok = jnp.all(jnp.isfinite(logits_f32) | illegal)
+    safe_logits = jnp.where(valid, logits_f32, 0.0)
+    max_logits = jnp.max(
+        jnp.where(valid, safe_logits, -jnp.inf), axis=-1, keepdims=True
+    )
+    shifted = jnp.where(valid, safe_logits - max_logits, 0.0)
+    exp_shifted = jnp.where(valid, jnp.exp(shifted), 0.0)
+    log_denom = jnp.log(jnp.sum(exp_shifted, axis=-1, keepdims=True))
+    logs = jnp.where(valid, shifted - log_denom, -jnp.inf)
+    logs_ok = jnp.all(jnp.isfinite(logs) | illegal)
+    values_ok = jnp.all(jnp.isfinite(value))
+    return logs, nonempty, logits_ok, logs_ok, values_ok
+
+
+@jax.jit
 def _sample_actions_jit(
     logs: jax.Array, key: jax.Array
 ) -> tuple[jax.Array, jax.Array]:
@@ -98,11 +120,11 @@ class CollectionScope:
             observation, Profiler(), execution_rows=execution_rows
         ).actions
 
-    def _policy_logs(
+    def _raise_policy_error(
         self, logits: jax.Array, obs: Prepared[np.ndarray]
-    ) -> jax.Array:
+    ) -> None:
         try:
-            return policy_logs(logits, from_numpy(obs.legal, self.session.device))
+            policy_logs(logits, from_numpy(obs.legal, self.session.device))
         except NumericalError as error:
             error.tensors.update(
                 {
@@ -129,18 +151,29 @@ class CollectionScope:
         ):
             with profiler.track("Policy inference and action selection"):
                 logits, value = agent.forward_distribution(obs)
-                logs_parts.append(self._policy_logs(logits, obs))
+                valid = from_numpy(obs.legal, self.session.device)
                 value = value.astype(jnp.float32)
                 if agent.config.value_kind == "categorical_wdl":
                     outcomes = outcome_probabilities(value)
                     value = expected_outcome(outcomes)
                     outcome_parts.append(to_numpy(outcomes))
-                require(
-                    jnp.isfinite(value),
-                    "nonfinite_collection_values",
-                    values=value,
-                    valid=from_numpy(obs.legal, self.session.device),
+                logs, nonempty, logits_ok, logs_ok, values_ok = (
+                    _policy_logs_and_checks_jit(logits, valid, value)
                 )
+                # Single host sync for all four invariants (avoid 4 separate syncs).
+                flags = np.asarray(
+                    jnp.stack([nonempty, logits_ok, logs_ok, values_ok])
+                )
+                if not (flags[0] and flags[1] and flags[2]):
+                    self._raise_policy_error(logits, obs)
+                if not flags[3]:
+                    require(
+                        jnp.isfinite(value),
+                        "nonfinite_collection_values",
+                        values=value,
+                        valid=valid,
+                    )
+                logs_parts.append(logs)
                 value_parts.append(value.reshape(-1))
                 if obs.bucket_needs is not None:
                     needs_parts.append(obs.bucket_needs)

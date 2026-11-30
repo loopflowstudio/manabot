@@ -5,18 +5,20 @@
 master weights in a flat `dict[str, jax.Array]` keyed by canonical parameter
 names (`manabot.policy.checkpoint`).
 
-Forward passes run through `@jax.jit`-compiled pure functions (`_forward_heads_jit`,
-`_programs_jit`). When `bucketed_shapes=True`, variable-length packed axes
-(batch size `B`, live-token count `L`, `max_live`, legal action count `K`,
-fact/effect schedules) are padded to coarse power-of-two buckets with masks so
-XLA compiles a small bounded set of executables and reuses them across an entire
-training run without changing numerical outputs.
-
-Compute precision is policy-owned: `"float32"` uses strict IEEE fp32 matmuls
-(`default_matmul_precision("highest")`), `"tf32"` uses TF32 tensor cores on
-CUDA, and `"bfloat16"` casts weights and activations to bfloat16 while keeping
-master weights, GRU recurrences (when in float32), logits, critic outputs, loss
-and Adam in float32.
+To avoid XLA recompilation over the Cartesian product of variable-length axes,
+the forward is decomposed into independent `@jax.jit`-compiled stages:
+1. `_encode_programs_jit`: semantic card catalog GRU (static shape when bucketed).
+2. `_encode_objects_jit`: players, cards, permanents, stack, known/library/deck,
+   belief, permanent links and stack sources (depends only on coarse `B_pad`).
+3. `_encode_facts_jit` / `_encode_fact_programs_jit`: packed live facts (depends
+   only on coarse `R_facts`).
+4. `_encode_effects_jit`: shared effects GRU (only runs when effects exist).
+5. `_encode_relations_jit`: continuation relations and recent events.
+6. `_attend_live_jit` / `_attend_dense_jit`: the Transformer stack (depends only
+   on `(B_pad, L_pad, longest_pad)`; dispatches to cuDNN FlashAttention-2 on CUDA
+   in bfloat16 with 8-aligned head widths).
+7. `_policy_critic_heads_jit`: critic readout and legal-action policy head
+   (depends only on `(B_pad, K_pad)`).
 """
 
 from __future__ import annotations
@@ -173,7 +175,6 @@ def _init_mha(
     key: jax.Array,
 ) -> jax.Array:
     key, k_qkv, k_out = jax.random.split(key, 3)
-    # Xavier uniform matching PyTorch MultiheadAttention in_proj_weight / out_proj.
     bound_qkv = float((6.0 / (4 * width)) ** 0.5)
     params[f"{prefix}.qkv_weight"] = jax.random.uniform(
         k_qkv, (3 * width, width), minval=-bound_qkv, maxval=bound_qkv, dtype=jnp.float32
@@ -375,7 +376,10 @@ def init_policy_params(
                 params, "decision_memory.recency", 1, 64, key, bias=False
             )
             key = _init_linear(params, "decision_memory.output", 64, hidden, key)
-        for prefix in ("attention", *(f"extra_attention.{i}" for i in range(dims.layers - 1))):
+        for prefix in (
+            "attention",
+            *(f"extra_attention.{i}" for i in range(dims.layers - 1)),
+        ):
             params[f"{prefix}.memory_gate"] = jnp.zeros((), dtype=jnp.float32)
             key = _init_linear(
                 params, f"{prefix}.memory_projection", hidden, hidden, key, bias=False
@@ -439,7 +443,70 @@ def init_policy_params(
     return params
 
 
+# -- batched host-to-device packing --------------------------------------------
+
+
+type _BufferSchema = tuple[tuple[str, int, int, int, tuple[int, ...]], ...]
+
+
+def _pack_flat(
+    host_arrays: Mapping[str, np.ndarray], device: jax.Device
+) -> tuple[jax.Array, jax.Array, jax.Array, _BufferSchema]:
+    """Pack a stage's NumPy dict into at most 3 contiguous H2D transfers (f32/i32/bool)."""
+    buckets: list[list[np.ndarray]] = [[], [], []]
+    offsets = [0, 0, 0]
+    schema: list[tuple[str, int, int, int, tuple[int, ...]]] = []
+    for key, arr in host_arrays.items():
+        if arr.dtype == np.bool_:
+            kind = 2
+            flat = np.asarray(arr, dtype=np.bool_).reshape(-1)
+        elif arr.dtype.kind in "iu":
+            kind = 1
+            flat = np.asarray(arr, dtype=np.int32).reshape(-1)
+        else:
+            kind = 0
+            flat = np.asarray(arr, dtype=np.float32).reshape(-1)
+        n = int(flat.size)
+        start = offsets[kind]
+        buckets[kind].append(flat)
+        offsets[kind] = start + n
+        schema.append((key, kind, start, start + n, tuple(arr.shape)))
+    f32 = (
+        np.concatenate(buckets[0]) if buckets[0] else np.zeros((0,), dtype=np.float32)
+    )
+    i32 = (
+        np.concatenate(buckets[1]) if buckets[1] else np.zeros((0,), dtype=np.int32)
+    )
+    b_arr = (
+        np.concatenate(buckets[2]) if buckets[2] else np.zeros((0,), dtype=np.bool_)
+    )
+    return (
+        jax.device_put(f32, device),
+        jax.device_put(i32, device),
+        jax.device_put(b_arr, device),
+        tuple(schema),
+    )
+
+
+def _unpack_flat(
+    f32: jax.Array, i32: jax.Array, b_arr: jax.Array, schema: _BufferSchema
+) -> dict[str, jax.Array]:
+    bufs = (f32, i32, b_arr)
+    return {
+        key: bufs[kind][start:end].reshape(shape)
+        for key, kind, start, end, shape in schema
+    }
+
+
 # -- pure functional building blocks -------------------------------------------
+
+
+def _cast_params(
+    params: Mapping[str, jax.Array], compute_dtype: jnp.dtype
+) -> Mapping[str, jax.Array]:
+    if compute_dtype == jnp.bfloat16:
+        return {k: v.astype(compute_dtype) for k, v in params.items()}
+    return params
 
 
 def _linear(
@@ -453,10 +520,16 @@ def _projection(
     params: Mapping[str, jax.Array], prefix: str, x: jax.Array
 ) -> jax.Array:
     h = jax.nn.relu(
-        _linear(x, params[f"{prefix}.projection.0.weight"], params[f"{prefix}.projection.0.bias"])
+        _linear(
+            x,
+            params[f"{prefix}.projection.0.weight"],
+            params[f"{prefix}.projection.0.bias"],
+        )
     )
     return _linear(
-        h, params[f"{prefix}.projection.2.weight"], params[f"{prefix}.projection.2.bias"]
+        h,
+        params[f"{prefix}.projection.2.weight"],
+        params[f"{prefix}.projection.2.bias"],
     )
 
 
@@ -464,10 +537,16 @@ def _tanh_projection(
     params: Mapping[str, jax.Array], prefix: str, x: jax.Array
 ) -> jax.Array:
     h = jnp.tanh(
-        _linear(x, params[f"{prefix}.projection.0.weight"], params[f"{prefix}.projection.0.bias"])
+        _linear(
+            x,
+            params[f"{prefix}.projection.0.weight"],
+            params[f"{prefix}.projection.0.bias"],
+        )
     )
     return _linear(
-        h, params[f"{prefix}.projection.2.weight"], params[f"{prefix}.projection.2.bias"]
+        h,
+        params[f"{prefix}.projection.2.weight"],
+        params[f"{prefix}.projection.2.bias"],
     )
 
 
@@ -486,7 +565,6 @@ def _take(table: jax.Array, rows: jax.Array) -> jax.Array:
 
 
 def _program_number(value: jax.Array) -> jax.Array:
-    """Signed log magnitude matching Torch and MLX order."""
     return jnp.sign(value) * jnp.log1p(jnp.abs(value)) / 10.0
 
 
@@ -505,11 +583,14 @@ def _attention_block(
     live_valid: jax.Array | None,
     summaries: jax.Array | None,
     memory_gate_scale: float,
+    use_cudnn: bool,
 ) -> jax.Array:
     if summaries is not None:
         gate = jnp.tanh(memory_gate_scale * params[f"{prefix}.memory_gate"])
         delta = (
-            _linear(jnp.mean(summaries, axis=1), params[f"{prefix}.memory_projection.weight"])
+            _linear(
+                jnp.mean(summaries, axis=1), params[f"{prefix}.memory_projection.weight"]
+            )
             * gate
         )
         added = delta[live.batches] if live is not None else delta[:, None]
@@ -518,7 +599,9 @@ def _attention_block(
         objects + sign * params[f"{prefix}.perspective"] if ownership else objects
     )
     attention_input = (
-        _layer_norm(owned, params[f"{prefix}.norm1.weight"], params[f"{prefix}.norm1.bias"])
+        _layer_norm(
+            owned, params[f"{prefix}.norm1.weight"], params[f"{prefix}.norm1.bias"]
+        )
         if pre_norm
         else owned
     )
@@ -533,6 +616,7 @@ def _attention_block(
             params[f"{prefix}.mha.out_proj.bias"],
             num_heads=num_heads,
             mask=mask,
+            use_cudnn=use_cudnn,
         )
     else:
         attended = attend_live(
@@ -544,6 +628,7 @@ def _attention_block(
             num_heads=num_heads,
             live=live,
             live_valid=live_valid,
+            use_cudnn=use_cudnn,
         )
     residual = owned + attended
     if pre_norm:
@@ -552,7 +637,11 @@ def _attention_block(
         )
         mlp = _linear(
             jax.nn.relu(
-                _linear(normed2, params[f"{prefix}.mlp.0.weight"], params[f"{prefix}.mlp.0.bias"])
+                _linear(
+                    normed2,
+                    params[f"{prefix}.mlp.0.weight"],
+                    params[f"{prefix}.mlp.0.bias"],
+                )
             ),
             params[f"{prefix}.mlp.2.weight"],
             params[f"{prefix}.mlp.2.bias"],
@@ -569,7 +658,9 @@ def _attention_block(
         params[f"{prefix}.mlp.2.bias"],
     )
     return (
-        _layer_norm(x + mlp, params[f"{prefix}.norm2.weight"], params[f"{prefix}.norm2.bias"])
+        _layer_norm(
+            x + mlp, params[f"{prefix}.norm2.weight"], params[f"{prefix}.norm2.bias"]
+        )
         * keep
     )
 
@@ -588,6 +679,7 @@ def _attention_stack(
     live_valid: jax.Array | None,
     summaries: jax.Array | None,
     memory_gate_scale: float,
+    use_cudnn: bool,
 ) -> jax.Array:
     objects = _attention_block(
         params,
@@ -603,6 +695,7 @@ def _attention_stack(
         live_valid=live_valid,
         summaries=summaries,
         memory_gate_scale=memory_gate_scale,
+        use_cudnn=use_cudnn,
     )
     for idx in range(layers - 1):
         objects = _attention_block(
@@ -619,6 +712,7 @@ def _attention_stack(
             live_valid=live_valid,
             summaries=summaries,
             memory_gate_scale=memory_gate_scale,
+            use_cudnn=use_cudnn,
         )
     if stream_norm:
         return (
@@ -630,45 +724,7 @@ def _attention_stack(
     return objects
 
 
-@dataclass(frozen=True)
-class _ForwardSpec:
-    """Hashable static configuration for JIT specialization."""
-
-    hidden: int
-    layers: int
-    heads: int
-    links: int
-    has_programs: bool
-    catalog_records: bool
-    definition_names: bool
-    stream_norm: bool
-    attention_on: bool
-    focus_film: bool
-    policy_film: bool
-    recent_events: bool
-    value_aggregation: str
-    value_kind: str
-    decision_memory: str
-    decision_memory_summaries: int
-    decision_memory_gate_scale: float
-    catalog_size: int
-    compute_dtype_name: str
-    matmul_mode: str
-    # Batch structural flags (vary rarely, at most a few combinations).
-    use_cached_programs: bool
-    has_program_rows: bool
-    has_fact_programs: bool
-    has_effects: bool
-    has_belief: bool
-    attention_mode: Literal["padded", "live", "columns", "packed_groups"]
-    has_legal_actions: bool
-    has_summaries: bool
-    has_named_defs: bool
-    # Static tuple lengths when applicable.
-    packed_group_count: int = 0
-    program_real_s: int = 0
-    fact_prog_real_s: int = 0
-    effect_real_s: int = 0
+# -- Stage 1: Semantic Card Catalog GRU ----------------------------------------
 
 
 def _encode_programs_impl(
@@ -680,18 +736,13 @@ def _encode_programs_impl(
     *,
     catalog_size: int,
     hidden: int,
-    real_s: int,
-    compute_dtype: jnp.dtype,
+    compute_dtype_name: str,
     matmul_mode: str,
 ) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
     with jax.default_matmul_precision(matmul_mode):
-        weights = params["semantic_cards.token_embedding.weight"].astype(compute_dtype)
+        weights = params["semantic_cards.token_embedding.weight"]
         table = jnp.zeros((catalog_size + 1, hidden), dtype=compute_dtype)
-        if real_s == 0:
-            return table
-        # Keep GRU recurrence in float32 under bfloat16 (matching Torch's packed_gru)
-        # or compute_dtype? MLX uses compute_dtype; Torch uses float32. Keeping GRU
-        # in float32 matches Torch closely and prevents bfloat16 recurrence drift!
         gru_dtype = jnp.float32
         _, final = gru_scan(
             weights.astype(gru_dtype),
@@ -702,42 +753,59 @@ def _encode_programs_impl(
             params["semantic_cards.encoder.input_bias"].astype(gru_dtype),
             params["semantic_cards.encoder.hidden_bias"].astype(gru_dtype),
         )
-        encoded = _take(final[:real_s], restore).astype(compute_dtype)
+        encoded = _take(final, restore).astype(compute_dtype)
         return table.at[rows].add(encoded)
 
 
 _encode_programs_jit = jax.jit(
     _encode_programs_impl,
-    static_argnames=("catalog_size", "hidden", "real_s", "compute_dtype", "matmul_mode"),
+    static_argnames=(
+        "catalog_size",
+        "hidden",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
 )
 
 
-def _forward_heads_impl(
-    params: Mapping[str, jax.Array],
-    arrays: Mapping[str, jax.Array],
-    spec: _ForwardSpec,
-) -> tuple[jax.Array, jax.Array]:
-    """Pure functional ActorCritic forward compiled into one XLA executable."""
-    compute_dtype = jnp.bfloat16 if spec.compute_dtype_name == "bfloat16" else jnp.float32
-    with jax.default_matmul_precision(spec.matmul_mode):
-        # Cast master weights differentiably when running in bfloat16.
-        if compute_dtype == jnp.bfloat16:
-            p = {k: v.astype(compute_dtype) for k, v in params.items()}
-        else:
-            p = params
+# -- Stage 2: Definitions + Object Table + Links + Stack Sources ---------------
 
-        hidden = spec.hidden
-        b = arrays["agent_player"].shape[0]
+
+def _encode_objects_impl(
+    params: Mapping[str, jax.Array],
+    programs: jax.Array | None,
+    named_rows: jax.Array | None,
+    named_names: jax.Array | None,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    hidden: int,
+    links: int,
+    has_programs: bool,
+    definition_names: bool,
+    stream_norm: bool,
+    has_belief: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> tuple[jax.Array, jax.Array, jax.Array | None]:
+    """Return `(objects [B,N,H], definitions [D+1,H], public_programs [D+1,H] | None)`."""
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        b = arr["agent_player"].shape[0]
 
         def stream(name: str, x: jax.Array) -> jax.Array:
-            if not spec.stream_norm:
+            if not stream_norm:
                 return x
             return _layer_norm(
                 x, p[f"stream_norms.{name}.weight"], p[f"stream_norms.{name}.bias"]
             )
 
         def def_table(table: jax.Array) -> jax.Array:
-            if not spec.stream_norm:
+            if not stream_norm:
                 return table
             normed = _layer_norm(
                 table[1:],
@@ -751,40 +819,18 @@ def _forward_heads_impl(
         def masked_norm(
             norm_prefix: str, x: jax.Array, weights: jax.Array
         ) -> jax.Array:
-            if not spec.stream_norm:
+            if not stream_norm:
                 return x
             present = jnp.any(
                 (weights > 0).reshape(weights.shape[0], weights.shape[1], -1),
                 axis=-1,
             )
             return (
-                _layer_norm(
-                    x, p[f"{norm_prefix}.weight"], p[f"{norm_prefix}.bias"]
-                )
+                _layer_norm(x, p[f"{norm_prefix}.weight"], p[f"{norm_prefix}.bias"])
                 * present.astype(compute_dtype)[..., None]
             )
 
-        # 1. Semantic card programs.
-        programs: jax.Array | None = None
-        if spec.has_programs:
-            if spec.use_cached_programs:
-                programs = arrays["cached_programs"].astype(compute_dtype)
-            elif spec.has_program_rows:
-                programs = _encode_programs_impl(
-                    params,
-                    arrays["prog_gather"],
-                    arrays["prog_valid"],
-                    arrays["prog_restore"],
-                    arrays["prog_rows"],
-                    catalog_size=spec.catalog_size,
-                    hidden=hidden,
-                    real_s=spec.program_real_s,
-                    compute_dtype=compute_dtype,
-                    matmul_mode=spec.matmul_mode,
-                )
-            else:
-                programs = jnp.zeros((spec.catalog_size + 1, hidden), dtype=compute_dtype)
-
+        public_programs: jax.Array | None = None
         if programs is None:
             raw_table = p["card_definitions.weight"]
             definitions = def_table(
@@ -793,49 +839,39 @@ def _forward_heads_impl(
                 )
             )
         else:
-            if spec.definition_names and spec.has_named_defs:
-                names_emb = _take(
-                    p["name_candidates.embedding.weight"], arrays["named_names"]
-                )
-                public_programs = programs.at[arrays["named_rows"]].add(names_emb)
+            prog_cast = programs.astype(compute_dtype)
+            if definition_names and named_rows is not None and named_names is not None:
+                names_emb = _take(p["name_candidates.embedding.weight"], named_names)
+                public_programs = prog_cast.at[named_rows].add(names_emb)
             else:
-                public_programs = programs
+                public_programs = prog_cast
             definitions = def_table(public_programs)
 
-        tokens = (
-            p["semantic_cards.token_embedding.weight"]
-            if spec.catalog_records
-            else None
-        )
-
-        # 2. Object table: players, cards, permanents, stack, optional belief.
-        card_programs = _take(definitions, arrays["card_rows"])
+        card_programs = _take(definitions, arr["card_rows"])
         agent_player = stream(
             "player",
-            _projection(
-                p, "player_embedding", arrays["agent_player"].astype(compute_dtype)
-            ),
+            _projection(p, "player_embedding", arr["agent_player"].astype(compute_dtype)),
         )
         opponent_player = stream(
             "player",
             _projection(
-                p, "player_embedding", arrays["opponent_player"].astype(compute_dtype)
+                p, "player_embedding", arr["opponent_player"].astype(compute_dtype)
             ),
         )
-        if spec.has_programs:
-            attenuation = 1.0 if spec.stream_norm else 60.0
-            known_counts = arrays["known_counts"].astype(compute_dtype)
+        if has_programs:
+            attenuation = 1.0 if stream_norm else 60.0
+            known_counts = arr["known_counts"].astype(compute_dtype)
             known = jnp.sum(
-                _take(definitions, arrays["known_rows"])
+                _take(definitions, arr["known_rows"])
                 * known_counts[..., None]
                 / attenuation,
                 axis=2,
             )
             known = masked_norm("semantic_cards.hand_norm", known, known_counts)
 
-            lib_weights = arrays["library_weights"].astype(compute_dtype)
+            lib_weights = arr["library_weights"].astype(compute_dtype)
             lib_pooled = jnp.sum(
-                _take(definitions, arrays["library_rows"])
+                _take(definitions, arr["library_rows"])
                 * lib_weights[..., None]
                 / attenuation,
                 axis=2,
@@ -845,10 +881,10 @@ def _forward_heads_impl(
                 "semantic_cards.library_norm", lib_proj, lib_weights
             )
 
-            deck_counts = arrays["deck_counts"].astype(compute_dtype)
+            deck_counts = arr["deck_counts"].astype(compute_dtype)
             deck_pooled = jnp.einsum(
                 "bsrh,bsrc->bsch",
-                _take(definitions, arrays["deck_rows"]),
+                _take(definitions, arr["deck_rows"]),
                 deck_counts,
             ).reshape(b, 2, 4 * hidden)
             deck_proj = _linear(
@@ -866,7 +902,7 @@ def _forward_heads_impl(
             stream(
                 "card",
                 _projection(
-                    p, "card_embedding", arrays["agent_cards"].astype(compute_dtype)
+                    p, "card_embedding", arr["agent_cards"].astype(compute_dtype)
                 ),
             )
             + card_programs[:, 0]
@@ -875,23 +911,19 @@ def _forward_heads_impl(
             stream(
                 "card",
                 _projection(
-                    p, "card_embedding", arrays["opponent_cards"].astype(compute_dtype)
+                    p, "card_embedding", arr["opponent_cards"].astype(compute_dtype)
                 ),
             )
             + card_programs[:, 1]
         )
         permanents = stream(
             "permanent",
-            _projection(
-                p, "perm_embedding", arrays["permanents"].astype(compute_dtype)
-            ),
-        ) + _take(definitions, arrays["permanent_rows"])
+            _projection(p, "perm_embedding", arr["permanents"].astype(compute_dtype)),
+        ) + _take(definitions, arr["permanent_rows"])
         stack = stream(
             "stack",
-            _projection(
-                p, "stack_embedding", arrays["stack"].astype(compute_dtype)
-            ),
-        ) + _take(definitions, arrays["stack_rows"])
+            _projection(p, "stack_embedding", arr["stack"].astype(compute_dtype)),
+        ) + _take(definitions, arr["stack_rows"])
 
         parts = [
             agent_player,
@@ -902,41 +934,40 @@ def _forward_heads_impl(
             permanents[:, 1],
             stack,
         ]
-        if spec.has_belief:
+        if has_belief:
             b_rows = (
-                _take(p["belief_card_embedding.weight"], arrays["belief_cards"])
-                + _take(p["belief_owner_embedding.weight"], arrays["belief_owners"])
-                + _take(p["belief_zone_embedding.weight"], arrays["belief_zones"])
+                _take(p["belief_card_embedding.weight"], arr["belief_cards"])
+                + _take(p["belief_owner_embedding.weight"], arr["belief_owners"])
+                + _take(p["belief_zone_embedding.weight"], arr["belief_zones"])
                 + _projection(
                     p,
                     "belief_count_embedding",
-                    arrays["belief_probs"].astype(compute_dtype),
+                    arr["belief_probs"].astype(compute_dtype),
                 )
             )
-            parts.append(b_rows * arrays["belief_valid"].astype(compute_dtype)[..., None])
+            parts.append(b_rows * arr["belief_valid"].astype(compute_dtype)[..., None])
             parts.append(
                 _projection(
                     p,
                     "belief_global_embedding",
-                    arrays["belief_globals"].astype(compute_dtype),
+                    arr["belief_globals"].astype(compute_dtype),
                 )[:, None]
             )
 
         objects = jnp.concatenate(parts, axis=1)
         count = objects.shape[1]
 
-        # 3. Permanent links.
-        card_count = arrays["agent_cards"].shape[1]
-        perm_per_seat = arrays["permanents"].shape[2]
+        card_count = arr["agent_cards"].shape[1]
+        perm_per_seat = arr["permanents"].shape[2]
         perm_start = 2 + 2 * card_count
         perm_count = 2 * perm_per_seat
         flat_obj = objects.reshape(b * count, hidden)
         perms_slice = objects[:, perm_start : perm_start + perm_count]
         delta = jnp.zeros_like(flat_obj)
         local = jnp.zeros_like(perms_slice)
-        for idx in range(spec.links):
-            targets = arrays[f"link_targets_{idx}"]
-            linked = arrays[f"link_masks_{idx}"].astype(compute_dtype)[..., None]
+        for idx in range(links):
+            targets = arr[f"link_targets_{idx}"]
+            linked = arr[f"link_masks_{idx}"].astype(compute_dtype)[..., None]
             to_vec = _linear(
                 perms_slice,
                 p[f"link_to_target.{idx}.weight"],
@@ -953,186 +984,323 @@ def _forward_heads_impl(
             :, perm_start : perm_start + perm_count
         ].add(local)
 
-        # 4. Stack sources.
         stack_start = perm_start + perm_count
-        stack_count = arrays["stack"].shape[1]
+        stack_count = arr["stack"].shape[1]
         sources = _take(
-            objects.reshape(b * count, hidden), arrays["stack_targets"]
+            objects.reshape(b * count, hidden), arr["stack_targets"]
         ).reshape(b, stack_count, hidden)
         stack_delta = (
             _linear(sources, p["stack_source.weight"], p["stack_source.bias"])
-            * arrays["stack_mask"].astype(compute_dtype)[..., None]
+            * arr["stack_mask"].astype(compute_dtype)[..., None]
         )
         objects = objects.at[:, stack_start : stack_start + stack_count].add(stack_delta)
+        return objects, definitions, public_programs
 
-        # 5. Facts.
-        f_kinds = arrays["fact_kinds"]
-        f_shape = f_kinds.shape
-        if tokens is None:
+
+_encode_objects_jit = jax.jit(
+    _encode_objects_impl,
+    static_argnames=(
+        "schema",
+        "hidden",
+        "links",
+        "has_programs",
+        "definition_names",
+        "stream_norm",
+        "has_belief",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+# -- Stage 3a: Facts (and optional Fact Programs GRU) --------------------------
+
+
+def _encode_facts_base_impl(
+    params: Mapping[str, jax.Array],
+    definitions: jax.Array,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    catalog_records: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> tuple[jax.Array, jax.Array, jax.Array]:
+    """Compute pre-program fact hidden rows `[*, H]` plus linked mask and targets."""
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        if not catalog_records:
             f_ids = (
-                _take(p["facts.ident.weight"], arrays["fact_id_rows"])
-                + _take(p["facts.detail.weight"], arrays["fact_detail_rows"])
-                + _take(p["facts.source.weight"], arrays["fact_source_rows"])
+                _take(p["facts.ident.weight"], arr["fact_id_rows"])
+                + _take(p["facts.detail.weight"], arr["fact_detail_rows"])
+                + _take(p["facts.source.weight"], arr["fact_source_rows"])
             )
         else:
+            tokens = p["semantic_cards.token_embedding.weight"]
             f_ids = (
-                _take(tokens, arrays["fact_id_rows"])
-                * arrays["fact_id_mask"].astype(compute_dtype)[..., None]
-                + _take(tokens, arrays["fact_detail_rows"])
-                * arrays["fact_detail_mask"].astype(compute_dtype)[..., None]
-                + _take(tokens, arrays["fact_token_rows"])
-                * arrays["fact_token_mask"].astype(compute_dtype)[..., None]
-                + _take(definitions, arrays["fact_source_rows"])
+                _take(tokens, arr["fact_id_rows"])
+                * arr["fact_id_mask"].astype(compute_dtype)[..., None]
+                + _take(tokens, arr["fact_detail_rows"])
+                * arr["fact_detail_mask"].astype(compute_dtype)[..., None]
+                + _take(tokens, arr["fact_token_rows"])
+                * arr["fact_token_mask"].astype(compute_dtype)[..., None]
+                + _take(definitions, arr["fact_source_rows"])
             )
         hidden_rows = (
-            _take(p["facts.kind.weight"], f_kinds)
+            _take(p["facts.kind.weight"], arr["fact_kinds"])
             + f_ids
             + _linear(
-                arrays["fact_columns"].astype(compute_dtype),
+                arr["fact_columns"].astype(compute_dtype),
                 p["facts.numeric.weight"],
                 p["facts.numeric.bias"],
             )
         )
-        if spec.has_fact_programs:
-            flat_f = hidden_rows.reshape(-1, hidden)
-            prog_num = _program_number(
-                arrays["fp_numbers"].astype(jnp.float32)
-            ).astype(compute_dtype)[:, None]
-            prog_vec = _take(flat_f, arrays["fp_rows"]) + _linear(
-                prog_num,
-                p["facts.program_numeric.weight"],
-                p["facts.program_numeric.bias"],
-            )
-            gru_dtype = jnp.float32
-            all_s, _ = gru_scan(
-                prog_vec.astype(gru_dtype),
-                arrays["fp_gather"],
-                arrays["fp_valid"],
-                params["facts.program_sequence.input_weight"].astype(gru_dtype),
-                params["facts.program_sequence.hidden_weight"].astype(gru_dtype),
-                params["facts.program_sequence.input_bias"].astype(gru_dtype),
-                params["facts.program_sequence.hidden_bias"].astype(gru_dtype),
-            )
-            packed_states = all_s.reshape(-1, hidden)[arrays["fp_packed_coords"]].astype(
-                compute_dtype
-            )
-            prog_vec = prog_vec + _take(packed_states, arrays["fp_unpack"])
-            flat_f = jnp.where(
-                arrays["fp_mask"][:, None],
-                _take(prog_vec, arrays["fp_positions"]),
-                flat_f,
-            )
-            hidden_rows = flat_f.reshape(*f_shape, hidden)
-        f_encoded = (
-            _linear(
-                jnp.tanh(hidden_rows), p["facts.output.weight"], p["facts.output.bias"]
-            )
-            * arrays["fact_linked"].astype(compute_dtype)[..., None]
+        return (
+            hidden_rows,
+            arr["fact_linked"].astype(compute_dtype),
+            arr["fact_targets"],
         )
-        # Allocate 1 extra discard slot at index b*count for padded targets.
+
+
+_encode_facts_base_jit = jax.jit(
+    _encode_facts_base_impl,
+    static_argnames=("schema", "catalog_records", "compute_dtype_name", "matmul_mode"),
+)
+
+
+def _encode_fact_programs_impl(
+    params: Mapping[str, jax.Array],
+    hidden_rows: jax.Array,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        f_shape = hidden_rows.shape[:-1]
+        hidden = hidden_rows.shape[-1]
+        flat_f = hidden_rows.reshape(-1, hidden)
+        prog_num = _program_number(arr["fp_numbers"].astype(jnp.float32)).astype(
+            compute_dtype
+        )[:, None]
+        prog_vec = _take(flat_f, arr["fp_rows"]) + _linear(
+            prog_num,
+            p["facts.program_numeric.weight"],
+            p["facts.program_numeric.bias"],
+        )
+        gru_dtype = jnp.float32
+        all_s, _ = gru_scan(
+            prog_vec.astype(gru_dtype),
+            arr["fp_gather"],
+            arr["fp_valid"],
+            params["facts.program_sequence.input_weight"].astype(gru_dtype),
+            params["facts.program_sequence.hidden_weight"].astype(gru_dtype),
+            params["facts.program_sequence.input_bias"].astype(gru_dtype),
+            params["facts.program_sequence.hidden_bias"].astype(gru_dtype),
+        )
+        packed_states = all_s.reshape(-1, hidden)[arr["fp_packed_coords"]].astype(
+            compute_dtype
+        )
+        prog_vec = prog_vec + _take(packed_states, arr["fp_unpack"])
+        flat_f = jnp.where(
+            arr["fp_mask"][:, None], _take(prog_vec, arr["fp_positions"]), flat_f
+        )
+        return flat_f.reshape(*f_shape, hidden)
+
+
+_encode_fact_programs_jit = jax.jit(
+    _encode_fact_programs_impl,
+    static_argnames=("schema", "compute_dtype_name", "matmul_mode"),
+)
+
+
+def _scatter_facts_impl(
+    params: Mapping[str, jax.Array],
+    objects: jax.Array,
+    hidden_rows: jax.Array,
+    linked: jax.Array,
+    targets: jax.Array,
+    *,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        w = params["facts.output.weight"].astype(compute_dtype)
+        b_vec = params["facts.output.bias"].astype(compute_dtype)
+        b, count, hidden = objects.shape
+        f_encoded = _linear(jnp.tanh(hidden_rows), w, b_vec) * linked[..., None]
         f_delta = jnp.zeros((b * count + 1, hidden), dtype=compute_dtype).at[
-            arrays["fact_targets"]
+            targets
         ].add(f_encoded.reshape(-1, hidden))
-        objects = objects + f_delta[: b * count].reshape(b, count, hidden)
+        return objects + f_delta[: b * count].reshape(b, count, hidden)
 
-        # 6. Shared effects.
-        if spec.has_effects:
-            flat_obj = objects.reshape(b * count, hidden)
-            eff_ctrl = (
-                _take(flat_obj, arrays["eff_controller"])
-                * arrays["eff_controller_mask"].astype(compute_dtype)[:, None]
-            )
-            eff_src = (
-                _take(flat_obj, arrays["eff_source_object"])
-                * arrays["eff_source_object_mask"].astype(compute_dtype)[:, None]
-            )
-            eff_header = _linear(
-                jnp.concatenate(
-                    [arrays["eff_numeric"].astype(compute_dtype), eff_ctrl, eff_src],
-                    axis=-1,
-                ),
-                p["shared_effects.header.weight"],
-                p["shared_effects.header.bias"],
-            )
-            if tokens is None:
-                eff_mod = _take(
-                    p["shared_effects.modification.weight"], arrays["eff_mod_rows"]
-                )
-                eff_sources = _take(
-                    p["shared_effects.source.weight"], arrays["eff_src_rows"]
-                )
-                eff_detail = _take(
-                    p["shared_effects.detail.weight"], arrays["eff_det_rows"]
-                )
-            else:
-                eff_mod = _take(tokens, arrays["eff_mod_rows"])
-                eff_sources = _take(definitions, arrays["eff_src_rows"])
-                eff_detail = _take(tokens, arrays["eff_det_rows"])
-            eff_det_num = _program_number(
-                arrays["eff_det_numbers"].astype(jnp.float32)
-            ).astype(compute_dtype)[:, None]
-            eff_detail = (
-                eff_detail
-                + _take(p["shared_effects.detail_kind.weight"], arrays["eff_det_kinds"])
-                + _linear(
-                    eff_det_num,
-                    p["shared_effects.detail_number.weight"],
-                    p["shared_effects.detail_number.bias"],
-                )
-                * arrays["eff_det_is_num"].astype(compute_dtype)[:, None]
-            )
-            eff_table = jnp.concatenate(
-                [
-                    jnp.stack(
-                        [eff_mod, eff_sources, jnp.tanh(eff_header)], axis=1
-                    ).reshape(-1, hidden),
-                    eff_detail,
-                ],
-                axis=0,
-            )
-            eff_seq = _take(eff_table, arrays["eff_token_indexes"])
-            gru_dtype = jnp.float32
-            _, eff_final = gru_scan(
-                eff_seq.astype(gru_dtype),
-                arrays["eff_gather"],
-                arrays["eff_valid"],
-                params["shared_effects.reducer.gru.input_weight"].astype(gru_dtype),
-                params["shared_effects.reducer.gru.hidden_weight"].astype(gru_dtype),
-                params["shared_effects.reducer.gru.input_bias"].astype(gru_dtype),
-                params["shared_effects.reducer.gru.hidden_bias"].astype(gru_dtype),
-            )
-            eff_pooled = _take(
-                eff_final[: spec.effect_real_s], arrays["eff_restore"]
-            ).astype(compute_dtype)
-            eff_encoded = _linear(
-                jnp.tanh(eff_pooled),
-                p["shared_effects.reducer.output.weight"],
-                p["shared_effects.reducer.output.bias"],
-            )
-            eff_delta = jnp.zeros((b * count + 1, hidden), dtype=compute_dtype).at[
-                arrays["eff_routes"]
-            ].add(
-                _take(eff_encoded, arrays["eff_member_records"])
-                * arrays["eff_member_valid"].astype(compute_dtype)[:, None]
-            )
-            objects = objects + eff_delta[: b * count].reshape(b, count, hidden)
 
-        # 7. Continuation relations and recent events.
+_scatter_facts_jit = jax.jit(
+    _scatter_facts_impl,
+    static_argnames=("compute_dtype_name", "matmul_mode"),
+)
+
+
+# -- Stage 3b: Shared Effects GRU ----------------------------------------------
+
+
+def _encode_effects_impl(
+    params: Mapping[str, jax.Array],
+    objects: jax.Array,
+    definitions: jax.Array,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    catalog_records: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        b, count, hidden = objects.shape
+        flat_obj = objects.reshape(b * count, hidden)
+        eff_ctrl = (
+            _take(flat_obj, arr["eff_controller"])
+            * arr["eff_controller_mask"].astype(compute_dtype)[:, None]
+        )
+        eff_src = (
+            _take(flat_obj, arr["eff_source_object"])
+            * arr["eff_source_object_mask"].astype(compute_dtype)[:, None]
+        )
+        eff_header = _linear(
+            jnp.concatenate(
+                [arr["eff_numeric"].astype(compute_dtype), eff_ctrl, eff_src], axis=-1
+            ),
+            p["shared_effects.header.weight"],
+            p["shared_effects.header.bias"],
+        )
+        if not catalog_records:
+            eff_mod = _take(
+                p["shared_effects.modification.weight"], arr["eff_mod_rows"]
+            )
+            eff_sources = _take(
+                p["shared_effects.source.weight"], arr["eff_src_rows"]
+            )
+            eff_detail = _take(
+                p["shared_effects.detail.weight"], arr["eff_det_rows"]
+            )
+        else:
+            tokens = p["semantic_cards.token_embedding.weight"]
+            eff_mod = _take(tokens, arr["eff_mod_rows"])
+            eff_sources = _take(definitions, arr["eff_src_rows"])
+            eff_detail = _take(tokens, arr["eff_det_rows"])
+        eff_det_num = _program_number(
+            arr["eff_det_numbers"].astype(jnp.float32)
+        ).astype(compute_dtype)[:, None]
+        eff_detail = (
+            eff_detail
+            + _take(p["shared_effects.detail_kind.weight"], arr["eff_det_kinds"])
+            + _linear(
+                eff_det_num,
+                p["shared_effects.detail_number.weight"],
+                p["shared_effects.detail_number.bias"],
+            )
+            * arr["eff_det_is_num"].astype(compute_dtype)[:, None]
+        )
+        eff_table = jnp.concatenate(
+            [
+                jnp.stack(
+                    [eff_mod, eff_sources, jnp.tanh(eff_header)], axis=1
+                ).reshape(-1, hidden),
+                eff_detail,
+            ],
+            axis=0,
+        )
+        eff_seq = _take(eff_table, arr["eff_token_indexes"])
+        gru_dtype = jnp.float32
+        _, eff_final = gru_scan(
+            eff_seq.astype(gru_dtype),
+            arr["eff_gather"],
+            arr["eff_valid"],
+            params["shared_effects.reducer.gru.input_weight"].astype(gru_dtype),
+            params["shared_effects.reducer.gru.hidden_weight"].astype(gru_dtype),
+            params["shared_effects.reducer.gru.input_bias"].astype(gru_dtype),
+            params["shared_effects.reducer.gru.hidden_bias"].astype(gru_dtype),
+        )
+        eff_pooled = _take(eff_final, arr["eff_restore"]).astype(compute_dtype)
+        eff_encoded = _linear(
+            jnp.tanh(eff_pooled),
+            p["shared_effects.reducer.output.weight"],
+            p["shared_effects.reducer.output.bias"],
+        )
+        eff_delta = jnp.zeros((b * count + 1, hidden), dtype=compute_dtype).at[
+            arr["eff_routes"]
+        ].add(
+            _take(eff_encoded, arr["eff_member_records"])
+            * arr["eff_member_valid"].astype(compute_dtype)[:, None]
+        )
+        return objects + eff_delta[: b * count].reshape(b, count, hidden)
+
+
+_encode_effects_jit = jax.jit(
+    _encode_effects_impl,
+    static_argnames=(
+        "schema",
+        "catalog_records",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+# -- Stage 4: Continuation Relations + Recent Events ---------------------------
+
+
+def _encode_relations_impl(
+    params: Mapping[str, jax.Array],
+    objects: jax.Array,
+    definitions: jax.Array,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    recent_events: bool,
+    stream_norm: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> tuple[jax.Array, jax.Array, jax.Array, jax.Array]:
+    """Return `(objects_with_context, shared, frame_context, validity)`."""
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        b, count, hidden = objects.shape
         flat_obj = objects.reshape(b * count, hidden)
         rel_linked = [
-            _take(flat_obj, arrays[f"rel_obj_{i}"]).reshape(b, -1, hidden)
-            * arrays[f"rel_mask_{i}"].astype(compute_dtype)[..., None]
+            _take(flat_obj, arr[f"rel_obj_{i}"]).reshape(b, -1, hidden)
+            * arr[f"rel_mask_{i}"].astype(compute_dtype)[..., None]
             for i in range(2)
         ]
-        rel_defs = _take(definitions, arrays["rel_rows"])
-        rel_valid = arrays["rel_valid"].astype(compute_dtype)
+        rel_defs = _take(definitions, arr["rel_rows"])
+        rel_valid = arr["rel_valid"].astype(compute_dtype)
         rel_encoded = (
             _tanh_projection(
                 p,
                 "continuation",
                 jnp.concatenate(
                     [
-                        arrays["rel_features"].astype(compute_dtype),
+                        arr["rel_features"].astype(compute_dtype),
                         *rel_linked,
                         rel_defs[:, :, 0],
                         rel_defs[:, :, 1],
@@ -1145,7 +1313,7 @@ def _forward_heads_impl(
         rel_rows = rel_encoded.shape[1]
         rel_count = jnp.sum(rel_valid, axis=1, keepdims=True)
         shared = jnp.sum(rel_encoded, axis=1) / jnp.maximum(rel_count, 1.0)
-        frames = arrays["frame_indexes"]
+        frames = arr["frame_indexes"]
         pooled_frames = jnp.zeros((b * rel_rows, hidden), dtype=compute_dtype).at[
             frames
         ].add(rel_encoded.reshape(b * rel_rows, hidden))
@@ -1155,174 +1323,263 @@ def _forward_heads_impl(
         frame_context = pooled_frames / jnp.maximum(frame_counts, 1.0)[:, None]
         present = rel_count > 0
 
-        if spec.recent_events:
+        if recent_events:
             ev_feats = [
-                (arrays["ev_kinds"][..., None] == jnp.arange(6)).astype(compute_dtype),
-                arrays["ev_amounts"].astype(compute_dtype),
-                jnp.log1p(arrays["ev_ages"].astype(jnp.float32)).astype(compute_dtype)[
+                (arr["ev_kinds"][..., None] == jnp.arange(6)).astype(compute_dtype),
+                arr["ev_amounts"].astype(compute_dtype),
+                jnp.log1p(arr["ev_ages"].astype(jnp.float32)).astype(compute_dtype)[
                     ..., None
                 ],
             ]
             for idx in range(2):
-                ctx = _take(flat_obj, arrays["ev_focus"][..., idx])
+                ctx = _take(flat_obj, arr["ev_focus"][..., idx])
                 ev_feats.extend(
                     (
-                        _take(definitions, arrays["ev_definitions"][..., idx]),
+                        _take(definitions, arr["ev_definitions"][..., idx]),
                         ctx
-                        * arrays["ev_focus_mask"][..., idx, None].astype(compute_dtype),
-                        (
-                            arrays["ev_owners"][..., idx, None] == jnp.arange(3)
-                        ).astype(compute_dtype),
-                        (
-                            arrays["ev_zones"][..., idx, None] == jnp.arange(8)
-                        ).astype(compute_dtype),
-                        (
-                            arrays["ev_status"][..., idx, None] == jnp.arange(3)
-                        ).astype(compute_dtype),
+                        * arr["ev_focus_mask"][..., idx, None].astype(compute_dtype),
+                        (arr["ev_owners"][..., idx, None] == jnp.arange(3)).astype(
+                            compute_dtype
+                        ),
+                        (arr["ev_zones"][..., idx, None] == jnp.arange(8)).astype(
+                            compute_dtype
+                        ),
+                        (arr["ev_status"][..., idx, None] == jnp.arange(3)).astype(
+                            compute_dtype
+                        ),
                     )
                 )
             ev_encoded = _tanh_projection(
                 p, "recent_events", jnp.concatenate(ev_feats, axis=-1)
             )
-            ev_valid = arrays["ev_validity"].astype(compute_dtype)
-            ev_counts = arrays["ev_counts"].astype(compute_dtype)
+            ev_valid = arr["ev_validity"].astype(compute_dtype)
+            ev_counts = arr["ev_counts"].astype(compute_dtype)
             ev_pooled = jnp.sum(ev_encoded * ev_valid[..., None], axis=1) / jnp.maximum(
                 ev_counts, 1.0
             )
             shared = shared + ev_pooled
-            present = present | jnp.any(arrays["ev_validity"] != 0, axis=-1, keepdims=True)
+            present = present | jnp.any(arr["ev_validity"] != 0, axis=-1, keepdims=True)
 
-        if spec.stream_norm:
-            shared = stream("context", shared) * present.astype(compute_dtype)
-
-        validity = arrays["validity"].astype(compute_dtype)
+        if stream_norm:
+            shared = (
+                _layer_norm(
+                    shared,
+                    p["stream_norms.context.weight"],
+                    p["stream_norms.context.bias"],
+                )
+                * present.astype(compute_dtype)
+            )
+        validity = arr["validity"].astype(compute_dtype)
         objects = objects + shared[:, None] * validity[..., None]
+        return objects, shared, frame_context, validity
 
-        # 8. Object attention stack.
-        summaries = arrays["summaries"].astype(compute_dtype) if spec.has_summaries else None
-        if not spec.attention_on:
-            encoded = objects
-        else:
-            sign = jnp.where(arrays["is_agent"], 1.0, -1.0).astype(compute_dtype)[
-                ..., None
-            ]
-            if spec.attention_mode == "packed_groups":
-                enc_parts = []
-                flat_o = objects.reshape(-1, hidden)
-                flat_s = sign.reshape(-1, 1)
-                for g_idx in range(spec.packed_group_count):
-                    slots = arrays[f"pg_{g_idx}"]
-                    indices = jnp.maximum(slots, 0)
-                    att = _take(flat_o, indices)
-                    own = _take(flat_s, indices)
-                    keep_b = slots >= 0
-                    mask_g = keep_b[:, None, None, :]
-                    keep_f = keep_b[..., None].astype(compute_dtype)
-                    att = _attention_stack(
-                        p,
-                        att,
-                        own,
-                        mask_g,
-                        keep_f,
-                        layers=spec.layers,
-                        num_heads=spec.heads,
-                        stream_norm=spec.stream_norm,
-                        live=None,
-                        live_valid=None,
-                        summaries=None,
-                        memory_gate_scale=spec.decision_memory_gate_scale,
-                    )
-                    enc_parts.append(att.reshape(-1, hidden))
-                enc_parts.append(jnp.zeros((1, hidden), dtype=compute_dtype))
-                encoded = _take(jnp.concatenate(enc_parts, axis=0), arrays["pg_restore"])
-            else:
-                attended, att_validity = objects, validity
-                att_count = count
-                if spec.attention_mode == "columns":
-                    cols = arrays["attention_columns"]
-                    attended = jnp.take(objects, cols, axis=1)
-                    att_validity = jnp.take(validity, cols, axis=1)
-                    sign = jnp.take(sign, cols, axis=1)
-                if spec.value_aggregation == "value_token":
-                    vtok = jnp.broadcast_to(p["value_token"], (b, 1, hidden))
-                    attended = jnp.concatenate((attended, vtok), axis=1)
-                    sign = jnp.concatenate(
-                        (sign, jnp.zeros_like(sign[:, :1])), axis=1
-                    )
-                    att_validity = jnp.concatenate(
-                        (att_validity, jnp.ones_like(att_validity[:, :1])), axis=1
-                    )
-                    if spec.attention_mode == "columns":
-                        att_count += 1
-                att_shape = attended.shape
-                if spec.attention_mode == "live":
-                    live_idx = arrays["live_index"]
-                    live_valid = arrays["live_valid"]
-                    live_att = CompactAttention(
-                        arrays["live_batches"],
-                        arrays["live_slots"],
-                        arrays["live_key_mask"].astype(compute_dtype),
-                    )
-                    flat_att = attended.reshape(-1, hidden)
-                    flat_sign = sign.reshape(-1, 1)
-                    packed_att = jnp.where(
-                        live_valid[:, None], _take(flat_att, live_idx), 0.0
-                    )
-                    packed_sign = jnp.where(
-                        live_valid[:, None], _take(flat_sign, live_idx), 0.0
-                    )
-                    keep = live_valid[:, None].astype(compute_dtype)
-                    out_packed = _attention_stack(
-                        p,
-                        packed_att,
-                        packed_sign,
-                        live_att.key_mask,
-                        keep,
-                        layers=spec.layers,
-                        num_heads=spec.heads,
-                        stream_norm=spec.stream_norm,
-                        live=live_att,
-                        live_valid=live_valid,
-                        summaries=summaries,
-                        memory_gate_scale=spec.decision_memory_gate_scale,
-                    )
-                    total_slots = att_shape[0] * att_shape[1]
-                    scatter_idx = jnp.where(live_valid, live_idx, total_slots)
-                    restored = jnp.zeros(
-                        (total_slots + 1, hidden), dtype=compute_dtype
-                    ).at[scatter_idx].set(out_packed)
-                    encoded = restored[:total_slots].reshape(att_shape)
-                else:
-                    keep = att_validity[..., None]
-                    mask = (att_validity != 0)[:, None, None, :]
-                    out_att = _attention_stack(
-                        p,
-                        attended,
-                        sign,
-                        mask,
-                        keep,
-                        layers=spec.layers,
-                        num_heads=spec.heads,
-                        stream_norm=spec.stream_norm,
-                        live=None,
-                        live_valid=None,
-                        summaries=summaries,
-                        memory_gate_scale=spec.decision_memory_gate_scale,
-                    )
-                    if spec.attention_mode == "columns":
-                        cols_out = arrays["attention_columns_out"]
-                        restored = jnp.zeros(
-                            (b, att_count, hidden), dtype=out_att.dtype
-                        )
-                        encoded = restored.at[:, cols_out].set(out_att)
-                    else:
-                        encoded = out_att
 
-        # 9. Critic head.
-        agg = spec.value_aggregation
-        if agg == "value_token":
+_encode_relations_jit = jax.jit(
+    _encode_relations_impl,
+    static_argnames=(
+        "schema",
+        "recent_events",
+        "stream_norm",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+# -- Stage 5: Object Attention Stack (8-layer Transformer) ---------------------
+
+
+def _attend_live_stage_impl(
+    params: Mapping[str, jax.Array],
+    objects: jax.Array,
+    validity: jax.Array,
+    is_agent: jax.Array,
+    live_index: jax.Array,
+    live_valid: jax.Array,
+    live_batches: jax.Array,
+    live_slots: jax.Array,
+    live_key_mask: jax.Array,
+    summaries: jax.Array | None,
+    *,
+    layers: int,
+    heads: int,
+    stream_norm: bool,
+    use_value_token: bool,
+    memory_gate_scale: float,
+    use_cudnn: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    """Gather live tokens, run the full Transformer stack, scatter back to `[B, S, H]`."""
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        b, _, hidden = objects.shape
+        sign = jnp.where(is_agent, 1.0, -1.0).astype(compute_dtype)[..., None]
+        attended = objects
+        if use_value_token:
+            vtok = jnp.broadcast_to(p["value_token"], (b, 1, hidden))
+            attended = jnp.concatenate((attended, vtok), axis=1)
+            sign = jnp.concatenate((sign, jnp.zeros_like(sign[:, :1])), axis=1)
+        att_shape = attended.shape
+        flat_att = attended.reshape(-1, hidden)
+        flat_sign = sign.reshape(-1, 1)
+        packed_att = jnp.where(live_valid[:, None], _take(flat_att, live_index), 0.0)
+        packed_sign = jnp.where(live_valid[:, None], _take(flat_sign, live_index), 0.0)
+        keep = live_valid[:, None].astype(compute_dtype)
+        live_att = CompactAttention(
+            live_batches, live_slots, live_key_mask.astype(compute_dtype)
+        )
+        sum_cast = summaries.astype(compute_dtype) if summaries is not None else None
+        out_packed = _attention_stack(
+            p,
+            packed_att,
+            packed_sign,
+            live_att.key_mask,
+            keep,
+            layers=layers,
+            num_heads=heads,
+            stream_norm=stream_norm,
+            live=live_att,
+            live_valid=live_valid,
+            summaries=sum_cast,
+            memory_gate_scale=memory_gate_scale,
+            use_cudnn=use_cudnn,
+        )
+        total_slots = att_shape[0] * att_shape[1]
+        scatter_idx = jnp.where(live_valid, live_index, total_slots)
+        restored = jnp.zeros((total_slots + 1, hidden), dtype=compute_dtype).at[
+            scatter_idx
+        ].set(out_packed)
+        return restored[:total_slots].reshape(att_shape)
+
+
+_attend_live_jit = jax.jit(
+    _attend_live_stage_impl,
+    static_argnames=(
+        "layers",
+        "heads",
+        "stream_norm",
+        "use_value_token",
+        "memory_gate_scale",
+        "use_cudnn",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+def _attend_dense_stage_impl(
+    params: Mapping[str, jax.Array],
+    objects: jax.Array,
+    validity: jax.Array,
+    is_agent: jax.Array,
+    columns: jax.Array | None,
+    columns_out: jax.Array | None,
+    summaries: jax.Array | None,
+    *,
+    layers: int,
+    heads: int,
+    stream_norm: bool,
+    use_value_token: bool,
+    memory_gate_scale: float,
+    use_cudnn: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        b, count, hidden = objects.shape
+        sign = jnp.where(is_agent, 1.0, -1.0).astype(compute_dtype)[..., None]
+        attended, att_validity = objects, validity
+        att_count = count
+        if columns is not None:
+            attended = jnp.take(objects, columns, axis=1)
+            att_validity = jnp.take(validity, columns, axis=1)
+            sign = jnp.take(sign, columns, axis=1)
+        if use_value_token:
+            vtok = jnp.broadcast_to(p["value_token"], (b, 1, hidden))
+            attended = jnp.concatenate((attended, vtok), axis=1)
+            sign = jnp.concatenate((sign, jnp.zeros_like(sign[:, :1])), axis=1)
+            att_validity = jnp.concatenate(
+                (att_validity, jnp.ones_like(att_validity[:, :1])), axis=1
+            )
+            if columns is not None:
+                att_count += 1
+        keep = att_validity[..., None]
+        mask = (att_validity != 0)[:, None, None, :]
+        sum_cast = summaries.astype(compute_dtype) if summaries is not None else None
+        out_att = _attention_stack(
+            p,
+            attended,
+            sign,
+            mask,
+            keep,
+            layers=layers,
+            num_heads=heads,
+            stream_norm=stream_norm,
+            live=None,
+            live_valid=None,
+            summaries=sum_cast,
+            memory_gate_scale=memory_gate_scale,
+            use_cudnn=use_cudnn,
+        )
+        if columns_out is not None:
+            restored = jnp.zeros((b, att_count, hidden), dtype=out_att.dtype)
+            return restored.at[:, columns_out].set(out_att)
+        return out_att
+
+
+_attend_dense_jit = jax.jit(
+    _attend_dense_stage_impl,
+    static_argnames=(
+        "layers",
+        "heads",
+        "stream_norm",
+        "use_value_token",
+        "memory_gate_scale",
+        "use_cudnn",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+# -- Stage 6: Critic & Policy Heads --------------------------------------------
+
+
+def _policy_critic_heads_impl(
+    params: Mapping[str, jax.Array],
+    encoded: jax.Array,
+    validity: jax.Array,
+    shared: jax.Array,
+    frame_context: jax.Array,
+    programs: jax.Array | None,
+    f32: jax.Array,
+    i32: jax.Array,
+    b_arr: jax.Array,
+    *,
+    schema: _BufferSchema,
+    count: int,
+    heads: int,
+    value_aggregation: str,
+    focus_film: bool,
+    policy_film: bool,
+    has_legal_actions: bool,
+    use_cudnn: bool,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> tuple[jax.Array, jax.Array]:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        p = _cast_params(params, compute_dtype)
+        arr = _unpack_flat(f32, i32, b_arr, schema)
+        b, _, hidden = encoded.shape
+
+        if value_aggregation == "value_token":
             v_in = encoded[:, -1]
-        elif agg == "attention_readout":
+        elif value_aggregation == "attention_readout":
             q = jnp.broadcast_to(p["value_readout.query"], (b, 1, hidden))
             v_mask = (validity != 0)[:, None, None, :]
             v_in = mha_forward(
@@ -1333,17 +1590,18 @@ def _forward_heads_impl(
                 p["value_readout.mha.qkv_bias"],
                 p["value_readout.mha.out_proj.weight"],
                 p["value_readout.mha.out_proj.bias"],
-                num_heads=spec.heads,
+                num_heads=heads,
                 mask=v_mask,
+                use_cudnn=use_cudnn,
             )[:, 0]
         else:
             v_in = encoded
         v_proj = jax.nn.relu(
             _linear(v_in, p["value_head.0.weight"], p["value_head.0.bias"])
         )
-        if agg == "historical_mean":
+        if value_aggregation == "historical_mean":
             v_proj = jnp.mean(v_proj, axis=1)
-        elif agg == "masked_mean":
+        elif value_aggregation == "masked_mean":
             v_proj = jnp.sum(v_proj * validity[..., None], axis=1) / jnp.maximum(
                 jnp.sum(validity, axis=1, keepdims=True), 1.0
             )
@@ -1352,63 +1610,63 @@ def _forward_heads_impl(
         )
         values = _linear(v_h, p["value_head.5.weight"], p["value_head.5.bias"])
 
-        # 10. Policy head over legal actions.
-        encoded_objects = encoded[:, :count]
-        legal = arrays["legal"]
-        if not spec.has_legal_actions:
+        legal = arr["legal"]
+        if not has_legal_actions:
             return jnp.full(legal.shape, -1e8, dtype=jnp.float32), values
 
-        legal_batches = arrays["legal_batches"]
+        encoded_objects = encoded[:, :count]
+        legal_batches = arr["legal_batches"]
         actions = _projection(
-            p, "action_embedding", arrays["action_features"].astype(compute_dtype)
+            p, "action_embedding", arr["action_features"].astype(compute_dtype)
         )
         actions = (
             actions
-            + _take(frame_context, arrays["action_frames"])
-            * arrays["action_frame_mask"].astype(compute_dtype)[:, None]
+            + _take(frame_context, arr["action_frames"])
+            * arr["action_frame_mask"].astype(compute_dtype)[:, None]
         )
         names_w = p["name_candidates.embedding.weight"]
         actions = (
             actions
-            + _take(names_w, arrays["name_rows"])
-            * arrays["name_mask"].astype(compute_dtype)[:, None]
+            + _take(names_w, arr["name_rows"])
+            * arr["name_mask"].astype(compute_dtype)[:, None]
         )
         prefix = jnp.concatenate(
-            [jnp.zeros((1, hidden), dtype=names_w.dtype), jnp.cumsum(names_w[1:], axis=0)],
+            [
+                jnp.zeros((1, hidden), dtype=names_w.dtype),
+                jnp.cumsum(names_w[1:], axis=0),
+            ],
             axis=0,
         )
-        totals = _take(prefix, arrays["group_last"]) - _take(
-            prefix, arrays["group_first"]
-        )
+        totals = _take(prefix, arr["group_last"]) - _take(prefix, arr["group_first"])
         actions = (
             actions
             + totals
-            / arrays["group_counts"].astype(compute_dtype)[:, None]
-            * arrays["group_mask"].astype(compute_dtype)[:, None]
+            / arr["group_counts"].astype(compute_dtype)[:, None]
+            * arr["group_mask"].astype(compute_dtype)[:, None]
         )
         if programs is not None:
-            actions = actions + _take(programs, arrays["candidate_rows"])
+            actions = actions + _take(
+                programs.astype(compute_dtype), arr["candidate_rows"]
+            )
         actions = actions + _take(shared, legal_batches)
 
         post = encoded_objects.reshape(b * count, hidden)
-        focus = arrays["focus"]
+        focus = arr["focus"]
         focused = _take(post, focus.reshape(-1)).reshape(*focus.shape, hidden)
         focused = (
-            focused * arrays["focus_mask"].astype(compute_dtype)[..., None]
+            focused * arr["focus_mask"].astype(compute_dtype)[..., None]
         ).reshape(focus.shape[0], -1)
-        if spec.focus_film:
+        if focus_film:
             actions = actions * (1.0 + _linear(focused, p["focus_film.weight"]))
         informed = _projection(
             p, "action_layer", jnp.concatenate([actions, focused], axis=-1)
         )
-        if spec.policy_film:
+        if policy_film:
             valid_mask = validity[..., None]
             pooled_state = jnp.sum(encoded_objects * valid_mask, axis=1) / jnp.maximum(
                 jnp.sum(valid_mask, axis=1), 1.0
             )
-            film = _linear(
-                pooled_state, p["policy_film.weight"], p["policy_film.bias"]
-            )
+            film = _linear(pooled_state, p["policy_film.weight"], p["policy_film.bias"])
             informed = informed * (1.0 + _take(film, legal_batches))
         scores_h = jax.nn.relu(
             _linear(informed, p["policy_head.0.weight"], p["policy_head.0.bias"])
@@ -1418,20 +1676,41 @@ def _forward_heads_impl(
         )[:, 0].astype(jnp.float32)
         logits = jnp.where(
             legal,
-            _take(scores, arrays["logit_positions"].reshape(-1)).reshape(legal.shape),
+            _take(scores, arr["logit_positions"].reshape(-1)).reshape(legal.shape),
             -1e8,
         )
         return logits, values
 
 
-_forward_heads_jit = jax.jit(_forward_heads_impl, static_argnames=("spec",))
+_policy_critic_heads_jit = jax.jit(
+    _policy_critic_heads_impl,
+    static_argnames=(
+        "schema",
+        "count",
+        "heads",
+        "value_aggregation",
+        "focus_film",
+        "policy_film",
+        "has_legal_actions",
+        "use_cudnn",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
 
 
 def compile_counts() -> dict[str, int]:
-    """Return XLA compilation cache sizes for profiling."""
+    """Return XLA compilation cache sizes across all forward stages for profiling."""
     return {
-        "forward_heads": int(_forward_heads_jit._cache_size()),
-        "encode_programs": int(_encode_programs_jit._cache_size()),
+        "programs": int(_encode_programs_jit._cache_size()),
+        "objects": int(_encode_objects_jit._cache_size()),
+        "facts": int(_encode_facts_base_jit._cache_size()),
+        "fact_programs": int(_encode_fact_programs_jit._cache_size()),
+        "effects": int(_encode_effects_jit._cache_size()),
+        "relations": int(_encode_relations_jit._cache_size()),
+        "attend_live": int(_attend_live_jit._cache_size()),
+        "attend_dense": int(_attend_dense_jit._cache_size()),
+        "heads": int(_policy_critic_heads_jit._cache_size()),
     }
 
 
@@ -1447,6 +1726,17 @@ def _pad_1d(arr: np.ndarray, target: int, fill: int | float | bool = 0) -> np.nd
     return np.concatenate([arr, pad], axis=0)
 
 
+def _pad_axis1(
+    arr: np.ndarray, target: int, fill: int | float | bool = 0
+) -> np.ndarray:
+    n = arr.shape[1]
+    if n >= target:
+        return arr
+    pad_shape = (arr.shape[0], target - n, *arr.shape[2:])
+    pad = np.full(pad_shape, fill, dtype=arr.dtype)
+    return np.concatenate([arr, pad], axis=1)
+
+
 def _pad_batch_axis(
     arr: np.ndarray, target_b: int, fill: int | float | bool = 0
 ) -> np.ndarray:
@@ -1458,7 +1748,8 @@ def _pad_batch_axis(
     return np.concatenate([arr, pad], axis=0)
 
 
-def _coarse_bucket(n: int, *, minimum: int, step_factor: int = 2) -> int:
+def _coarse_bucket(n: int, *, minimum: int, step_factor: int = 4) -> int:
+    """Coarse power-of-`step_factor` bucket to keep XLA compile counts tiny."""
     if n <= 0:
         return 0
     size = minimum
@@ -1494,7 +1785,7 @@ def _params_version(params: Mapping[str, jax.Array]) -> tuple[int, ...]:
 
 
 class JAXActorCritic:
-    """JAX `BackendPolicy`: canonical float32 parameters + compiled XLA forward."""
+    """JAX `BackendPolicy`: canonical float32 parameters + modular XLA stages."""
 
     def __init__(
         self,
@@ -1645,7 +1936,6 @@ class JAXActorCritic:
         return self
 
     def __deepcopy__(self, memo: dict[int, object]) -> "JAXActorCritic":
-        """Copy parameters and mutable flags for EMA while sharing immutable device tables."""
         clone = object.__new__(JAXActorCritic)
         memo[id(self)] = clone
         clone._precision = self._precision
@@ -1732,7 +2022,9 @@ class JAXActorCritic:
             values = np.asarray(logits, np.float64)
             weights = np.exp(values - values.max(axis=-1, keepdims=True))
             return weights / weights.sum(axis=-1, keepdims=True)
-        return to_numpy(jax.nn.softmax(jnp.asarray(logits, dtype=jnp.float32), axis=-1))
+        return to_numpy(
+            jax.nn.softmax(jnp.asarray(logits, dtype=jnp.float32), axis=-1)
+        )
 
     def inference_scope(self, *, cache_catalog: bool = True) -> "PolicyInference":
         return PolicyInference(self, cache_catalog=cache_catalog)
@@ -1759,6 +2051,15 @@ class JAXActorCritic:
             self.config, self.observation_space, self.readings
         )
 
+    def _fixed_tables(self) -> bool:
+        """Keep static table capacities when live_tokens + bucketed_shapes are active.
+
+        Facts and object attention still pack only live entries; keeping the O(N)
+        input tables at fixed capacity prevents XLA from compiling the Cartesian
+        product of cards/perms/stack/known/decklists/relations/actions buckets.
+        """
+        return self.bucketed_shapes and self.live_tokens
+
     def prepare(
         self,
         obs: PolicyObservation,
@@ -1780,12 +2081,13 @@ class JAXActorCritic:
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         space = self._static.space
+        use_buckets = self.bucketed_shapes and not self._fixed_tables()
         rows = observation_spans(
             obs,
             space,
-            bucketed=self.bucketed_shapes,
-            objects=self.object_trimming(),
-            minimum_needs=needs,
+            bucketed=use_buckets,
+            objects=self.object_trimming() and use_buckets,
+            minimum_needs=needs if use_buckets else None,
         )
         return self._prepare_rows(rows, inference, belief, memory_roots)
 
@@ -1806,7 +2108,6 @@ class JAXActorCritic:
             facts = "bucketed_live_rows"
         elif inference:
             facts = "used_columns"
-        # Bucketed learners keep the full catalog schedule so its GRU shape stays fixed.
         select_programs = not inference and not self.bucketed_shapes
         return prepare(
             obs,
@@ -1841,10 +2142,11 @@ class JAXActorCritic:
         spec = admission.Spec(
             self.config, self._static.space, self._static.tables, definition_count
         )
+        use_buckets = self.bucketed_shapes and not self._fixed_tables()
         return admission.admit(
             obs,
             spec,
-            bucketed=self.bucketed_shapes,
+            bucketed=use_buckets,
             belief=belief,
         )
 
@@ -1856,13 +2158,18 @@ class JAXActorCritic:
         if not self.has_programs:
             return None
         with self.forward_precision():
-            compute_dtype = self.compute_dtype
+            dtype_name = (
+                "bfloat16" if self.compute_dtype == jnp.bfloat16 else "float32"
+            )
             matmul_mode = matmul_precision_mode(self._precision)
             catalog_size = len(self._static.tables.catalog_lengths)
             if programs is None:
                 if self._static.full_prog_real_s == 0:
                     return jax.device_put(
-                        jnp.zeros((catalog_size + 1, self.dims.hidden), dtype=compute_dtype),
+                        jnp.zeros(
+                            (catalog_size + 1, self.dims.hidden),
+                            dtype=self.compute_dtype,
+                        ),
                         self._device,
                     )
                 assert self._static.full_prog_gather is not None
@@ -1877,13 +2184,14 @@ class JAXActorCritic:
                     self._static.full_prog_rows,
                     catalog_size=catalog_size,
                     hidden=self.dims.hidden,
-                    real_s=self._static.full_prog_real_s,
-                    compute_dtype=compute_dtype,
+                    compute_dtype_name=dtype_name,
                     matmul_mode=matmul_mode,
                 )
             if not len(programs.rows):
                 return jax.device_put(
-                    jnp.zeros((catalog_size + 1, self.dims.hidden), dtype=compute_dtype),
+                    jnp.zeros(
+                        (catalog_size + 1, self.dims.hidden), dtype=self.compute_dtype
+                    ),
                     self._device,
                 )
             sched = dense_schedule(
@@ -1897,8 +2205,7 @@ class JAXActorCritic:
                 jax.device_put(programs.rows.astype(np.int32), self._device),
                 catalog_size=catalog_size,
                 hidden=self.dims.hidden,
-                real_s=sched.real_sequences,
-                compute_dtype=compute_dtype,
+                compute_dtype_name=dtype_name,
                 matmul_mode=matmul_mode,
             )
 
@@ -2003,32 +2310,32 @@ class JAXActorCritic:
             logits, values = self.forward_heads(batch)
             return logits, values.astype(jnp.float32)
 
-    # Forward assembly & JIT dispatch -----------------------------------------------
+    # Modular staged forward --------------------------------------------------------
 
-    def _pack_inputs(
-        self,
-        batch: Prepared[np.ndarray],
-        *,
-        summaries: jax.Array | None,
-    ) -> tuple[dict[str, jax.Array], _ForwardSpec, int]:
-        """Convert `Prepared[np.ndarray]` into a device array dict + static spec.
+    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[jax.Array, jax.Array]:
+        """Inside forward_precision, run the staged XLA forward and return `(logits, values)`."""
+        if not isinstance(batch, Prepared):
+            raise TypeError("policy forward requires a Prepared batch")
+        if batch.guard is not None:
+            batch.guard(self)
+        if batch.binding != self._binding():
+            raise ValueError("prepared batch belongs to another policy configuration")
 
-        When `bucketed_shapes=True`, pads dynamic axes (`B`, `L`, `max_live`, `K`,
-        fact/effect schedules) to coarse buckets so XLA compiles a small fixed set
-        of executables without altering numerical values.
-        """
+        active = self._active_params()
         st = self._static
+        dtype_name = "bfloat16" if self.compute_dtype == jnp.bfloat16 else "float32"
+        matmul_mode = matmul_precision_mode(self._precision)
+        use_cudnn = self.device_type == "cuda" and dtype_name == "bfloat16"
+
         b_real = batch.batch
         pad_batch = (
             self.bucketed_shapes
             and batch.packed_attention is None
             and batch.belief is None
-            and summaries is None
+            and self.config.decision_memory == "none"
         )
-        b_pad = _coarse_bucket(b_real, minimum=8) if pad_batch else b_real
-        # Pad `B` only when it doesn't break flat object/relation indexing.
-        # Because `objects` has shape `[B, count, H]`, adding trailing rows
-        # `b_real..b_pad-1` keeps every valid flat index `b * count + s` unchanged!
+        # Coarse batch buckets: 64, 256, 512 (at most 3 shapes for objects/relations!).
+        b_pad = _coarse_bucket(b_real, minimum=64, step_factor=4) if pad_batch else b_real
         count = (
             2
             + 2 * batch.agent_cards.shape[1]
@@ -2037,211 +2344,187 @@ class JAXActorCritic:
         )
         if batch.belief is not None:
             count += batch.belief.cards.shape[1] + 1
-        rel_rows = batch.relation_features.shape[1]
 
-        def put(arr: np.ndarray, *, int32: bool = False) -> jax.Array:
-            if int32:
-                arr = np.asarray(arr, dtype=np.int32)
-            elif arr.dtype == np.float64:
-                arr = arr.astype(np.float32)
-            elif arr.dtype == np.int64:
-                arr = arr.astype(np.int32)
-            return jax.device_put(arr, self._device)
-
-        arrays: dict[str, jax.Array] = {}
-
-        # Programs.
-        cached = st.cache.get("programs")
-        use_cached = cached is not None
-        has_prog_rows = False
-        prog_real_s = 0
+        # Stage 1: Semantic card programs.
+        programs: jax.Array | None = None
         if self.has_programs:
-            if use_cached:
-                assert cached is not None
-                arrays["cached_programs"] = cached
-            elif batch.programs is None:
-                if st.full_prog_real_s > 0:
-                    has_prog_rows = True
-                    prog_real_s = st.full_prog_real_s
-                    assert st.full_prog_gather is not None
-                    assert st.full_prog_valid is not None
-                    assert st.full_prog_restore is not None
-                    assert st.full_prog_rows is not None
-                    arrays["prog_gather"] = st.full_prog_gather
-                    arrays["prog_valid"] = st.full_prog_valid
-                    arrays["prog_restore"] = st.full_prog_restore
-                    arrays["prog_rows"] = st.full_prog_rows
-            elif len(batch.programs.rows):
-                has_prog_rows = True
-                sched = dense_schedule(
-                    batch.programs.tokens,
-                    batch.programs.schedule.sizes,
-                    bucketed=self.bucketed_shapes,
-                )
-                prog_real_s = sched.real_sequences
-                arrays["prog_gather"] = put(sched.gather_grid, int32=True)
-                arrays["prog_valid"] = put(sched.valid_grid)
-                arrays["prog_restore"] = put(batch.programs.schedule.restore, int32=True)
-                arrays["prog_rows"] = put(batch.programs.rows, int32=True)
+            cached = st.cache.get("programs")
+            programs = cached if cached is not None else self.programs(batch.programs)
 
-        has_named_defs = bool(self.config.definition_names and len(st.named_rows) > 0)
-        if has_named_defs:
-            arrays["named_rows"] = st.named_rows
-            arrays["named_names"] = st.named_names
-
-        # Core object tables (padded along batch axis when b_pad > b_real).
-        arrays["agent_player"] = put(_pad_batch_axis(batch.agent_player, b_pad))
-        arrays["opponent_player"] = put(_pad_batch_axis(batch.opponent_player, b_pad))
-        arrays["agent_cards"] = put(_pad_batch_axis(batch.agent_cards, b_pad))
-        arrays["opponent_cards"] = put(_pad_batch_axis(batch.opponent_cards, b_pad))
-        arrays["card_rows"] = put(_pad_batch_axis(batch.card_rows, b_pad), int32=True)
-        arrays["permanents"] = put(_pad_batch_axis(batch.permanents, b_pad))
-        arrays["permanent_rows"] = put(
-            _pad_batch_axis(batch.permanent_rows, b_pad), int32=True
-        )
-        arrays["stack"] = put(_pad_batch_axis(batch.stack, b_pad))
-        arrays["stack_rows"] = put(_pad_batch_axis(batch.stack_rows, b_pad), int32=True)
-        arrays["validity"] = put(_pad_batch_axis(batch.validity, b_pad, fill=0))
-        arrays["is_agent"] = put(
-            _pad_batch_axis(batch.is_agent, b_pad)
-            if batch.is_agent.shape[0] == b_real
-            else batch.is_agent
-        )
-
+        # Stage 2: Object table + links + stack sources.
+        obj_host: dict[str, np.ndarray] = {
+            "agent_player": _pad_batch_axis(batch.agent_player, b_pad),
+            "opponent_player": _pad_batch_axis(batch.opponent_player, b_pad),
+            "agent_cards": _pad_batch_axis(batch.agent_cards, b_pad),
+            "opponent_cards": _pad_batch_axis(batch.opponent_cards, b_pad),
+            "card_rows": _pad_batch_axis(batch.card_rows, b_pad),
+            "permanents": _pad_batch_axis(batch.permanents, b_pad),
+            "permanent_rows": _pad_batch_axis(batch.permanent_rows, b_pad),
+            "stack": _pad_batch_axis(batch.stack, b_pad),
+            "stack_rows": _pad_batch_axis(batch.stack_rows, b_pad),
+        }
         if self.has_programs:
-            arrays["known_rows"] = put(
-                _pad_batch_axis(batch.known_rows, b_pad), int32=True
-            )
-            arrays["known_counts"] = put(_pad_batch_axis(batch.known_counts, b_pad))
-            arrays["library_rows"] = put(
-                _pad_batch_axis(batch.library_rows, b_pad), int32=True
-            )
-            arrays["library_weights"] = put(
-                _pad_batch_axis(batch.library_weights, b_pad)
-            )
-            arrays["deck_rows"] = put(
-                _pad_batch_axis(batch.deck_rows, b_pad), int32=True
-            )
-            arrays["deck_counts"] = put(_pad_batch_axis(batch.deck_counts, b_pad))
-
+            obj_host["known_rows"] = _pad_batch_axis(batch.known_rows, b_pad)
+            obj_host["known_counts"] = _pad_batch_axis(batch.known_counts, b_pad)
+            obj_host["library_rows"] = _pad_batch_axis(batch.library_rows, b_pad)
+            obj_host["library_weights"] = _pad_batch_axis(batch.library_weights, b_pad)
+            obj_host["deck_rows"] = _pad_batch_axis(batch.deck_rows, b_pad)
+            obj_host["deck_counts"] = _pad_batch_axis(batch.deck_counts, b_pad)
         if batch.belief is not None:
-            arrays["belief_cards"] = put(batch.belief.cards, int32=True)
-            arrays["belief_owners"] = put(batch.belief.owners, int32=True)
-            arrays["belief_zones"] = put(batch.belief.zones, int32=True)
-            arrays["belief_probs"] = put(batch.belief.probabilities)
-            arrays["belief_valid"] = put(batch.belief.validity)
-            arrays["belief_globals"] = put(batch.belief.globals)
-
-        # Links and stack sources.
+            obj_host["belief_cards"] = batch.belief.cards
+            obj_host["belief_owners"] = batch.belief.owners
+            obj_host["belief_zones"] = batch.belief.zones
+            obj_host["belief_probs"] = batch.belief.probabilities
+            obj_host["belief_valid"] = batch.belief.validity
+            obj_host["belief_globals"] = batch.belief.globals
         perm_count = 2 * batch.permanents.shape[2]
         for idx, (targets, mask) in enumerate(
             zip(batch.link_targets, batch.link_masks, strict=True)
         ):
-            t_2d = targets.reshape(b_real, perm_count)
-            t_pad = _pad_batch_axis(t_2d, b_pad, fill=0).reshape(-1)
-            m_pad = _pad_batch_axis(mask, b_pad, fill=0)
-            arrays[f"link_targets_{idx}"] = put(t_pad, int32=True)
-            arrays[f"link_masks_{idx}"] = put(m_pad)
+            obj_host[f"link_targets_{idx}"] = _pad_batch_axis(
+                targets.reshape(b_real, perm_count), b_pad, fill=0
+            ).reshape(-1)
+            obj_host[f"link_masks_{idx}"] = _pad_batch_axis(mask, b_pad, fill=0)
+        obj_host["stack_targets"] = _pad_batch_axis(
+            batch.stack_targets.reshape(b_real, batch.stack.shape[1]), b_pad, fill=0
+        ).reshape(-1)
+        obj_host["stack_mask"] = _pad_batch_axis(batch.stack_mask, b_pad, fill=0)
 
-        st_2d = batch.stack_targets.reshape(b_real, batch.stack.shape[1])
-        arrays["stack_targets"] = put(
-            _pad_batch_axis(st_2d, b_pad, fill=0).reshape(-1), int32=True
+        f32, i32, b_arr, obj_schema = _pack_flat(obj_host, self._device)
+        has_named = bool(self.config.definition_names and len(st.named_rows) > 0)
+        objects, definitions, public_programs = _encode_objects_jit(
+            active,
+            programs,
+            st.named_rows if has_named else None,
+            st.named_names if has_named else None,
+            f32,
+            i32,
+            b_arr,
+            schema=obj_schema,
+            hidden=self.dims.hidden,
+            links=self.dims.links,
+            has_programs=self.has_programs,
+            definition_names=has_named,
+            stream_norm=self.config.stream_norm,
+            has_belief=batch.belief is not None,
+            compute_dtype_name=dtype_name,
+            matmul_mode=matmul_mode,
         )
-        arrays["stack_mask"] = put(_pad_batch_axis(batch.stack_mask, b_pad, fill=0))
 
-        # Facts.
+        # Stage 3a: Facts (coarse-bucketed live rows).
         f_routes = batch.facts
+        fact_host: dict[str, np.ndarray] = {}
         if f_routes.compact:
-            # Already [1, R] (and power-of-two when bucketed_live_rows).
-            arrays["fact_kinds"] = put(f_routes.kinds, int32=True)
-            arrays["fact_columns"] = put(f_routes.columns)
-            arrays["fact_id_rows"] = put(f_routes.id_rows, int32=True)
-            arrays["fact_detail_rows"] = put(f_routes.detail_rows, int32=True)
-            arrays["fact_source_rows"] = put(f_routes.source_rows, int32=True)
-            arrays["fact_linked"] = put(f_routes.linked)
-            arrays["fact_targets"] = put(f_routes.targets, int32=True)
+            r_real = f_routes.kinds.shape[1]
+            r_pad = (
+                _coarse_bucket(r_real, minimum=256, step_factor=4)
+                if self.bucketed_shapes
+                else r_real
+            )
+            fact_host["fact_kinds"] = _pad_axis1(f_routes.kinds, r_pad)
+            fact_host["fact_columns"] = _pad_axis1(f_routes.columns, r_pad)
+            fact_host["fact_id_rows"] = _pad_axis1(f_routes.id_rows, r_pad)
+            fact_host["fact_detail_rows"] = _pad_axis1(f_routes.detail_rows, r_pad)
+            fact_host["fact_source_rows"] = _pad_axis1(f_routes.source_rows, r_pad)
+            fact_host["fact_linked"] = _pad_axis1(f_routes.linked, r_pad, fill=0)
+            fact_host["fact_targets"] = _pad_1d(
+                f_routes.targets, r_pad, fill=b_pad * count
+            )
             if self.config.catalog_records():
-                arrays["fact_id_mask"] = put(f_routes.id_mask)
-                arrays["fact_detail_mask"] = put(f_routes.detail_mask)
-                arrays["fact_token_rows"] = put(f_routes.token_rows, int32=True)
-                arrays["fact_token_mask"] = put(f_routes.token_mask)
+                fact_host["fact_id_mask"] = _pad_axis1(f_routes.id_mask, r_pad)
+                fact_host["fact_detail_mask"] = _pad_axis1(f_routes.detail_mask, r_pad)
+                fact_host["fact_token_rows"] = _pad_axis1(f_routes.token_rows, r_pad)
+                fact_host["fact_token_mask"] = _pad_axis1(f_routes.token_mask, r_pad)
         else:
             f_width = f_routes.kinds.shape[1]
-            arrays["fact_kinds"] = put(
-                _pad_batch_axis(f_routes.kinds, b_pad), int32=True
+            fact_host["fact_kinds"] = _pad_batch_axis(f_routes.kinds, b_pad)
+            fact_host["fact_columns"] = _pad_batch_axis(f_routes.columns, b_pad)
+            fact_host["fact_id_rows"] = _pad_batch_axis(f_routes.id_rows, b_pad)
+            fact_host["fact_detail_rows"] = _pad_batch_axis(f_routes.detail_rows, b_pad)
+            fact_host["fact_source_rows"] = _pad_batch_axis(f_routes.source_rows, b_pad)
+            fact_host["fact_linked"] = _pad_batch_axis(
+                f_routes.linked, b_pad, fill=0
             )
-            arrays["fact_columns"] = put(_pad_batch_axis(f_routes.columns, b_pad))
-            arrays["fact_id_rows"] = put(
-                _pad_batch_axis(f_routes.id_rows, b_pad), int32=True
-            )
-            arrays["fact_detail_rows"] = put(
-                _pad_batch_axis(f_routes.detail_rows, b_pad), int32=True
-            )
-            arrays["fact_source_rows"] = put(
-                _pad_batch_axis(f_routes.source_rows, b_pad), int32=True
-            )
-            arrays["fact_linked"] = put(
-                _pad_batch_axis(f_routes.linked, b_pad, fill=0)
-            )
-            ft_2d = f_routes.targets.reshape(b_real, f_width)
-            arrays["fact_targets"] = put(
-                _pad_batch_axis(ft_2d, b_pad, fill=b_pad * count).reshape(-1),
-                int32=True,
-            )
+            fact_host["fact_targets"] = _pad_batch_axis(
+                f_routes.targets.reshape(b_real, f_width), b_pad, fill=b_pad * count
+            ).reshape(-1)
             if self.config.catalog_records():
-                arrays["fact_id_mask"] = put(_pad_batch_axis(f_routes.id_mask, b_pad))
-                arrays["fact_detail_mask"] = put(
-                    _pad_batch_axis(f_routes.detail_mask, b_pad)
+                fact_host["fact_id_mask"] = _pad_batch_axis(f_routes.id_mask, b_pad)
+                fact_host["fact_detail_mask"] = _pad_batch_axis(
+                    f_routes.detail_mask, b_pad
                 )
-                arrays["fact_token_rows"] = put(
-                    _pad_batch_axis(f_routes.token_rows, b_pad), int32=True
+                fact_host["fact_token_rows"] = _pad_batch_axis(
+                    f_routes.token_rows, b_pad
                 )
-                arrays["fact_token_mask"] = put(
-                    _pad_batch_axis(f_routes.token_mask, b_pad)
+                fact_host["fact_token_mask"] = _pad_batch_axis(
+                    f_routes.token_mask, b_pad
                 )
 
-        has_fact_programs = f_routes.programs is not None
-        fact_prog_real_s = 0
+        ff32, fi32, fb, f_schema = _pack_flat(fact_host, self._device)
+        f_hidden, f_linked, f_targets = _encode_facts_base_jit(
+            active,
+            definitions,
+            ff32,
+            fi32,
+            fb,
+            schema=f_schema,
+            catalog_records=self.config.catalog_records(),
+            compute_dtype_name=dtype_name,
+            matmul_mode=matmul_mode,
+        )
         if f_routes.programs is not None:
             fp = f_routes.programs
             fp_sched = dense_from_packed(
-                fp.schedule, bucketed=self.bucketed_shapes, min_t=8, min_s=16
+                fp.schedule, bucketed=self.bucketed_shapes, min_t=16, min_s=32
             )
-            fact_prog_real_s = fp_sched.real_sequences
             t_len = len(fp.rows)
             t_pad = (
-                _coarse_bucket(t_len, minimum=64) if self.bucketed_shapes else t_len
+                _coarse_bucket(t_len, minimum=128, step_factor=4)
+                if self.bucketed_shapes
+                else t_len
             )
-            arrays["fp_rows"] = put(_pad_1d(fp.rows, t_pad, fill=0), int32=True)
-            arrays["fp_numbers"] = put(_pad_1d(fp.numbers, t_pad, fill=0))
-            arrays["fp_gather"] = put(fp_sched.gather_grid, int32=True)
-            arrays["fp_valid"] = put(fp_sched.valid_grid)
-            arrays["fp_packed_coords"] = put(
-                _pad_1d(fp_sched.packed_coords, t_pad, fill=0), int32=True
-            )
-            arrays["fp_unpack"] = put(
-                _pad_1d(fp.schedule.unpack, t_pad, fill=0), int32=True
-            )
+            fp_host: dict[str, np.ndarray] = {
+                "fp_rows": _pad_1d(fp.rows, t_pad, fill=0),
+                "fp_numbers": _pad_1d(fp.numbers, t_pad, fill=0),
+                "fp_gather": fp_sched.gather_grid,
+                "fp_valid": fp_sched.valid_grid,
+                "fp_packed_coords": _pad_1d(fp_sched.packed_coords, t_pad, fill=0),
+                "fp_unpack": _pad_1d(fp.schedule.unpack, t_pad, fill=0),
+            }
             if f_routes.compact:
-                arrays["fp_positions"] = put(fp.positions, int32=True)
-                arrays["fp_mask"] = put(fp.mask)
+                r_pad = f_hidden.shape[1]
+                fp_host["fp_positions"] = _pad_1d(fp.positions, r_pad, fill=0)
+                fp_host["fp_mask"] = _pad_1d(fp.mask, r_pad, fill=False)
             else:
                 f_width = f_routes.kinds.shape[1]
-                arrays["fp_positions"] = put(
-                    _pad_batch_axis(
-                        fp.positions.reshape(b_real, f_width), b_pad, fill=0
-                    ).reshape(-1),
-                    int32=True,
-                )
-                arrays["fp_mask"] = put(
-                    _pad_batch_axis(
-                        fp.mask.reshape(b_real, f_width), b_pad, fill=False
-                    ).reshape(-1)
-                )
+                fp_host["fp_positions"] = _pad_batch_axis(
+                    fp.positions.reshape(b_real, f_width), b_pad, fill=0
+                ).reshape(-1)
+                fp_host["fp_mask"] = _pad_batch_axis(
+                    fp.mask.reshape(b_real, f_width), b_pad, fill=False
+                ).reshape(-1)
+            fpf32, fpi32, fpb, fp_schema = _pack_flat(fp_host, self._device)
+            f_hidden = _encode_fact_programs_jit(
+                active,
+                f_hidden,
+                fpf32,
+                fpi32,
+                fpb,
+                schema=fp_schema,
+                compute_dtype_name=dtype_name,
+                matmul_mode=matmul_mode,
+            )
+        objects = _scatter_facts_jit(
+            active,
+            objects,
+            f_hidden,
+            f_linked,
+            f_targets,
+            compute_dtype_name=dtype_name,
+            matmul_mode=matmul_mode,
+        )
 
-        # Shared effects.
-        has_effects = batch.effects is not None
-        effect_real_s = 0
+        # Stage 3b: Shared effects (only when present).
         if batch.effects is not None:
             er = batch.effects
             l_eff = er.numeric.shape[0]
@@ -2249,86 +2532,74 @@ class JAXActorCritic:
             m_eff = er.routes.shape[0]
             ti_eff = er.token_indexes.shape[0]
             if self.bucketed_shapes:
-                l_pad = _coarse_bucket(l_eff, minimum=32)
-                dt_pad = _coarse_bucket(max(dt_eff, 1), minimum=64)
-                m_pad = _coarse_bucket(max(m_eff, 1), minimum=64)
-                ti_pad = _coarse_bucket(max(ti_eff, 1), minimum=64)
+                l_pad = _coarse_bucket(l_eff, minimum=64, step_factor=4)
+                dt_pad = _coarse_bucket(max(dt_eff, 1), minimum=128, step_factor=4)
+                m_pad = _coarse_bucket(max(m_eff, 1), minimum=128, step_factor=4)
+                ti_pad = _coarse_bucket(max(ti_eff, 1), minimum=256, step_factor=4)
             else:
                 l_pad, dt_pad, m_pad, ti_pad = l_eff, dt_eff, m_eff, ti_eff
-            # When l_eff is padded to l_pad, detail tokens in `eff_table` shift
-            # from offset `3 * l_eff` to `3 * l_pad`; remap `token_indexes` >= 3*l_eff.
             tok_idx = er.token_indexes.astype(np.int32)
             if l_pad > l_eff:
                 tok_idx = np.where(
                     tok_idx >= 3 * l_eff, tok_idx + 3 * (l_pad - l_eff), tok_idx
                 )
             eff_sched = dense_from_packed(
-                er.schedule, bucketed=self.bucketed_shapes, min_t=8, min_s=32
-            )
-            effect_real_s = eff_sched.real_sequences
-            arrays["eff_numeric"] = put(_pad_1d(er.numeric, l_pad))
-            arrays["eff_controller"] = put(
-                _pad_1d(er.controller, l_pad, fill=0), int32=True
-            )
-            arrays["eff_controller_mask"] = put(
-                _pad_1d(er.controller_mask, l_pad, fill=0)
-            )
-            arrays["eff_source_object"] = put(
-                _pad_1d(er.source_object, l_pad, fill=0), int32=True
-            )
-            arrays["eff_source_object_mask"] = put(
-                _pad_1d(er.source_object_mask, l_pad, fill=0)
-            )
-            arrays["eff_mod_rows"] = put(
-                _pad_1d(er.modification_rows, l_pad, fill=0), int32=True
-            )
-            arrays["eff_src_rows"] = put(
-                _pad_1d(er.source_rows, l_pad, fill=0), int32=True
-            )
-            arrays["eff_det_rows"] = put(
-                _pad_1d(er.detail_rows, dt_pad, fill=0), int32=True
-            )
-            arrays["eff_det_kinds"] = put(
-                _pad_1d(er.detail_kinds, dt_pad, fill=0), int32=True
-            )
-            arrays["eff_det_numbers"] = put(_pad_1d(er.detail_numbers, dt_pad, fill=0))
-            arrays["eff_det_is_num"] = put(
-                _pad_1d(er.detail_is_number, dt_pad, fill=0)
-            )
-            arrays["eff_token_indexes"] = put(
-                _pad_1d(tok_idx, ti_pad, fill=0), int32=True
-            )
-            arrays["eff_gather"] = put(eff_sched.gather_grid, int32=True)
-            arrays["eff_valid"] = put(eff_sched.valid_grid)
-            arrays["eff_restore"] = put(
-                _pad_1d(er.schedule.restore, l_pad, fill=0), int32=True
-            )
-            arrays["eff_routes"] = put(
-                _pad_1d(er.routes, m_pad, fill=b_pad * count), int32=True
-            )
-            arrays["eff_member_records"] = put(
-                _pad_1d(er.member_records, m_pad, fill=0), int32=True
+                er.schedule,
+                bucketed=self.bucketed_shapes,
+                min_t=16,
+                s_pad=l_pad if self.bucketed_shapes else None,
             )
             eff_m_valid = np.zeros((m_pad,), dtype=bool)
             eff_m_valid[:m_eff] = True
-            arrays["eff_member_valid"] = put(eff_m_valid)
+            eff_host: dict[str, np.ndarray] = {
+                "eff_numeric": _pad_1d(er.numeric, l_pad),
+                "eff_controller": _pad_1d(er.controller, l_pad, fill=0),
+                "eff_controller_mask": _pad_1d(er.controller_mask, l_pad, fill=0),
+                "eff_source_object": _pad_1d(er.source_object, l_pad, fill=0),
+                "eff_source_object_mask": _pad_1d(er.source_object_mask, l_pad, fill=0),
+                "eff_mod_rows": _pad_1d(er.modification_rows, l_pad, fill=0),
+                "eff_src_rows": _pad_1d(er.source_rows, l_pad, fill=0),
+                "eff_det_rows": _pad_1d(er.detail_rows, dt_pad, fill=0),
+                "eff_det_kinds": _pad_1d(er.detail_kinds, dt_pad, fill=0),
+                "eff_det_numbers": _pad_1d(er.detail_numbers, dt_pad, fill=0),
+                "eff_det_is_num": _pad_1d(er.detail_is_number, dt_pad, fill=0),
+                "eff_token_indexes": _pad_1d(tok_idx, ti_pad, fill=0),
+                "eff_gather": eff_sched.gather_grid,
+                "eff_valid": eff_sched.valid_grid,
+                "eff_restore": _pad_1d(er.schedule.restore, l_pad, fill=0),
+                "eff_routes": _pad_1d(er.routes, m_pad, fill=b_pad * count),
+                "eff_member_records": _pad_1d(er.member_records, m_pad, fill=0),
+                "eff_member_valid": eff_m_valid,
+            }
+            ef32, ei32, eb, e_schema = _pack_flat(eff_host, self._device)
+            objects = _encode_effects_jit(
+                active,
+                objects,
+                definitions,
+                ef32,
+                ei32,
+                eb,
+                schema=e_schema,
+                catalog_records=self.config.catalog_records(),
+                compute_dtype_name=dtype_name,
+                matmul_mode=matmul_mode,
+            )
 
-        # Relations.
+        # Stage 4: Continuation relations + recent events.
+        rel_rows = batch.relation_features.shape[1]
+        rel_host: dict[str, np.ndarray] = {
+            "rel_rows": _pad_batch_axis(batch.relation_rows, b_pad),
+            "rel_valid": _pad_batch_axis(batch.relation_valid, b_pad, fill=0),
+            "rel_features": _pad_batch_axis(batch.relation_features, b_pad),
+            "validity": _pad_batch_axis(batch.validity, b_pad, fill=0),
+        }
         for i in range(2):
-            ro_2d = batch.relation_objects[i].reshape(b_real, rel_rows)
-            arrays[f"rel_obj_{i}"] = put(
-                _pad_batch_axis(ro_2d, b_pad, fill=0).reshape(-1), int32=True
+            rel_host[f"rel_obj_{i}"] = _pad_batch_axis(
+                batch.relation_objects[i].reshape(b_real, rel_rows), b_pad, fill=0
+            ).reshape(-1)
+            rel_host[f"rel_mask_{i}"] = _pad_batch_axis(
+                batch.relation_object_masks[i], b_pad, fill=0
             )
-            arrays[f"rel_mask_{i}"] = put(
-                _pad_batch_axis(batch.relation_object_masks[i], b_pad, fill=0)
-            )
-        arrays["rel_rows"] = put(
-            _pad_batch_axis(batch.relation_rows, b_pad), int32=True
-        )
-        arrays["rel_valid"] = put(
-            _pad_batch_axis(batch.relation_valid, b_pad, fill=0)
-        )
-        arrays["rel_features"] = put(_pad_batch_axis(batch.relation_features, b_pad))
         fi_2d = batch.frame_indexes.reshape(b_real, rel_rows)
         if b_pad > b_real:
             extra_fi = (
@@ -2338,191 +2609,52 @@ class JAXActorCritic:
             fi_padded = np.concatenate([fi_2d.astype(np.int32), extra_fi], axis=0)
         else:
             fi_padded = fi_2d
-        arrays["frame_indexes"] = put(fi_padded.reshape(-1), int32=True)
-
-        # Recent events.
+        rel_host["frame_indexes"] = fi_padded.reshape(-1)
         if self.config.recent_events:
             assert batch.events is not None
             ev = batch.events
-            arrays["ev_kinds"] = put(_pad_batch_axis(ev.kinds, b_pad), int32=True)
-            arrays["ev_amounts"] = put(_pad_batch_axis(ev.amounts, b_pad))
-            arrays["ev_ages"] = put(_pad_batch_axis(ev.ages, b_pad))
-            arrays["ev_validity"] = put(_pad_batch_axis(ev.validity, b_pad, fill=0))
-            arrays["ev_counts"] = put(_pad_batch_axis(ev.counts, b_pad, fill=0))
-            arrays["ev_definitions"] = put(
-                _pad_batch_axis(ev.definitions, b_pad), int32=True
-            )
-            arrays["ev_owners"] = put(_pad_batch_axis(ev.owners, b_pad), int32=True)
-            arrays["ev_zones"] = put(_pad_batch_axis(ev.zones, b_pad), int32=True)
-            arrays["ev_focus"] = put(_pad_batch_axis(ev.focus, b_pad), int32=True)
-            arrays["ev_focus_mask"] = put(
-                _pad_batch_axis(ev.focus_mask, b_pad, fill=0)
-            )
-            arrays["ev_status"] = put(_pad_batch_axis(ev.status, b_pad), int32=True)
+            rel_host["ev_kinds"] = _pad_batch_axis(ev.kinds, b_pad)
+            rel_host["ev_amounts"] = _pad_batch_axis(ev.amounts, b_pad)
+            rel_host["ev_ages"] = _pad_batch_axis(ev.ages, b_pad)
+            rel_host["ev_validity"] = _pad_batch_axis(ev.validity, b_pad, fill=0)
+            rel_host["ev_counts"] = _pad_batch_axis(ev.counts, b_pad, fill=0)
+            rel_host["ev_definitions"] = _pad_batch_axis(ev.definitions, b_pad)
+            rel_host["ev_owners"] = _pad_batch_axis(ev.owners, b_pad)
+            rel_host["ev_zones"] = _pad_batch_axis(ev.zones, b_pad)
+            rel_host["ev_focus"] = _pad_batch_axis(ev.focus, b_pad)
+            rel_host["ev_focus_mask"] = _pad_batch_axis(ev.focus_mask, b_pad, fill=0)
+            rel_host["ev_status"] = _pad_batch_axis(ev.status, b_pad)
 
-        if summaries is not None:
-            arrays["summaries"] = summaries
-
-        # Attention layout.
-        attention_mode: Literal["padded", "live", "columns", "packed_groups"] = "padded"
-        packed_group_count = 0
-        if self.config.attention_on:
-            if batch.packed_attention is not None:
-                attention_mode = "packed_groups"
-                packed_group_count = len(batch.packed_attention.groups)
-                for g_idx, group in enumerate(batch.packed_attention.groups):
-                    arrays[f"pg_{g_idx}"] = put(group, int32=True)
-                arrays["pg_restore"] = put(batch.packed_attention.restore, int32=True)
-            elif batch.live_index is not None:
-                attention_mode = "live"
-                compact = batch.compact_attention
-                assert compact is not None
-                l_real = len(batch.live_index)
-                longest_real = compact.key_mask.shape[-1]
-                if self.bucketed_shapes:
-                    l_pad = _coarse_bucket(max(l_real, 1), minimum=512)
-                    longest_pad = bucket_size(longest_real, minimum=16)
-                else:
-                    l_pad, longest_pad = l_real, longest_real
-                live_valid = np.zeros((l_pad,), dtype=bool)
-                live_valid[:l_real] = True
-                arrays["live_index"] = put(
-                    _pad_1d(batch.live_index, l_pad, fill=0), int32=True
-                )
-                arrays["live_valid"] = put(live_valid)
-                arrays["live_batches"] = put(
-                    _pad_1d(compact.batches, l_pad, fill=0), int32=True
-                )
-                arrays["live_slots"] = put(
-                    _pad_1d(compact.slots, l_pad, fill=0), int32=True
-                )
-                km = compact.key_mask  # [b_real, 1, 1, longest_real]
-                if b_pad > b_real or longest_pad > longest_real:
-                    km_pad = np.full(
-                        (b_pad, 1, 1, longest_pad), -np.inf, dtype=np.float32
-                    )
-                    km_pad[:b_real, :, :, :longest_real] = km
-                    km = km_pad
-                arrays["live_key_mask"] = put(km)
-            elif batch.attention_columns is not None:
-                attention_mode = "columns"
-                cols = batch.attention_columns.astype(np.int32)
-                arrays["attention_columns"] = put(cols, int32=True)
-                cols_out = (
-                    np.append(cols, count).astype(np.int32)
-                    if self.config.value_aggregation == "value_token"
-                    else cols
-                )
-                arrays["attention_columns_out"] = put(cols_out, int32=True)
-
-        # Legal actions.
-        arrays["legal"] = put(_pad_batch_axis(batch.legal, b_pad, fill=False))
-        has_legal_actions = bool(batch.legal_batches.size > 0)
-        if has_legal_actions:
-            k_real = len(batch.legal_batches)
-            k_pad = _coarse_bucket(k_real, minimum=256) if self.bucketed_shapes else k_real
-            arrays["legal_batches"] = put(
-                _pad_1d(batch.legal_batches, k_pad, fill=0), int32=True
-            )
-            arrays["action_features"] = put(_pad_1d(batch.action_features, k_pad))
-            arrays["action_frames"] = put(
-                _pad_1d(batch.action_frames, k_pad, fill=0), int32=True
-            )
-            arrays["action_frame_mask"] = put(
-                _pad_1d(batch.action_frame_mask, k_pad, fill=0)
-            )
-            arrays["name_rows"] = put(
-                _pad_1d(batch.name_rows, k_pad, fill=0), int32=True
-            )
-            arrays["name_mask"] = put(_pad_1d(batch.name_mask, k_pad, fill=0))
-            arrays["group_first"] = put(
-                _pad_1d(batch.group_first, k_pad, fill=0), int32=True
-            )
-            arrays["group_last"] = put(
-                _pad_1d(batch.group_last, k_pad, fill=0), int32=True
-            )
-            arrays["group_counts"] = put(_pad_1d(batch.group_counts, k_pad, fill=1.0))
-            arrays["group_mask"] = put(_pad_1d(batch.group_mask, k_pad, fill=0))
-            if self.has_programs:
-                arrays["candidate_rows"] = put(
-                    _pad_1d(batch.candidate_rows, k_pad, fill=0), int32=True
-                )
-            arrays["focus"] = put(_pad_1d(batch.focus, k_pad, fill=0), int32=True)
-            arrays["focus_mask"] = put(_pad_1d(batch.focus_mask, k_pad, fill=0))
-            arrays["logit_positions"] = put(
-                _pad_batch_axis(batch.logit_positions, b_pad, fill=0), int32=True
-            )
-
-        spec = _ForwardSpec(
-            hidden=self.dims.hidden,
-            layers=self.dims.layers,
-            heads=self.dims.heads,
-            links=self.dims.links,
-            has_programs=self.has_programs,
-            catalog_records=self.config.catalog_records(),
-            definition_names=self.config.definition_names,
-            stream_norm=self.config.stream_norm,
-            attention_on=self.config.attention_on,
-            focus_film=self.config.focus_film,
-            policy_film=self.config.policy_film,
+        rf32, ri32, rb, r_schema = _pack_flat(rel_host, self._device)
+        objects, shared, frame_context, validity = _encode_relations_jit(
+            active,
+            objects,
+            definitions,
+            rf32,
+            ri32,
+            rb,
+            schema=r_schema,
             recent_events=self.config.recent_events,
-            value_aggregation=self.config.value_aggregation,
-            value_kind=self.config.value_kind,
-            decision_memory=self.config.decision_memory,
-            decision_memory_summaries=self.config.decision_memory_summaries,
-            decision_memory_gate_scale=self.config.decision_memory_gate_scale,
-            catalog_size=len(st.tables.catalog_lengths) if self.has_programs else 0,
-            compute_dtype_name="bfloat16"
-            if self.compute_dtype == jnp.bfloat16
-            else "float32",
-            matmul_mode=matmul_precision_mode(self._precision),
-            use_cached_programs=use_cached,
-            has_program_rows=has_prog_rows,
-            has_fact_programs=has_fact_programs,
-            has_effects=has_effects,
-            has_belief=batch.belief is not None,
-            attention_mode=attention_mode,
-            has_legal_actions=has_legal_actions,
-            has_summaries=summaries is not None,
-            has_named_defs=has_named_defs,
-            packed_group_count=packed_group_count,
-            program_real_s=prog_real_s,
-            fact_prog_real_s=fact_prog_real_s,
-            effect_real_s=effect_real_s,
+            stream_norm=self.config.stream_norm,
+            compute_dtype_name=dtype_name,
+            matmul_mode=matmul_mode,
         )
-        return arrays, spec, b_real
 
-    def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[jax.Array, jax.Array]:
-        """Inside forward_precision, expose the critic before its host-facing float32 cast."""
-        if not isinstance(batch, Prepared):
-            raise TypeError("policy forward requires a Prepared batch")
-        if batch.guard is not None:
-            batch.guard(self)
-        if batch.binding != self._binding():
-            raise ValueError("prepared batch belongs to another policy configuration")
-
-        active = self._active_params()
+        # Optional decision memory.
         summaries: jax.Array | None = None
         if self.config.decision_memory != "none":
-            assert batch.memory is not None and self.has_programs
+            assert batch.memory is not None and public_programs is not None
             compute_dtype = self.compute_dtype
-            programs = self._static.cache.get("programs")
-            if programs is None:
-                programs = self.programs(batch.programs)
-            assert programs is not None
-            public_programs = programs
-            if self.config.definition_names and len(self._static.named_rows):
-                names_emb = _take(
-                    active["name_candidates.embedding.weight"].astype(compute_dtype),
-                    self._static.named_names,
-                )
-                public_programs = programs.at[self._static.named_rows].add(names_emb)
             mem_params = (
-                {k: v.astype(compute_dtype) for k, v in active.items() if k.startswith("decision_memory.")}
+                {
+                    k: v.astype(compute_dtype)
+                    for k, v in active.items()
+                    if k.startswith("decision_memory.")
+                }
                 if compute_dtype == jnp.bfloat16
                 else active
             )
-            with jax.default_matmul_precision(matmul_precision_mode(self._precision)):
+            with jax.default_matmul_precision(matmul_mode):
                 summaries = decision_memory_forward(
                     mem_params,
                     self.config.decision_memory,
@@ -2533,8 +2665,140 @@ class JAXActorCritic:
                     active["name_candidates.embedding.weight"].astype(compute_dtype),
                 )
 
-        arrays, spec, b_real = self._pack_inputs(batch, summaries=summaries)
-        logits, values = _forward_heads_jit(active, arrays, spec)
+        # Stage 5: Object attention stack (8-layer Transformer).
+        if not self.config.attention_on:
+            encoded = objects
+        else:
+            is_agent_host = (
+                _pad_batch_axis(batch.is_agent, b_pad)
+                if batch.is_agent.shape[0] == b_real
+                else batch.is_agent
+            )
+            is_agent_dev = jax.device_put(np.asarray(is_agent_host, dtype=bool), self._device)
+            use_vtok = self.config.value_aggregation == "value_token"
+            if batch.live_index is not None:
+                compact = batch.compact_attention
+                assert compact is not None
+                l_real = len(batch.live_index)
+                longest_real = compact.key_mask.shape[-1]
+                if self.bucketed_shapes:
+                    l_pad = _coarse_bucket(max(l_real, 1), minimum=2048, step_factor=4)
+                    longest_pad = bucket_size(longest_real, minimum=32)
+                else:
+                    l_pad, longest_pad = l_real, longest_real
+                live_valid = np.zeros((l_pad,), dtype=bool)
+                live_valid[:l_real] = True
+                km = compact.key_mask
+                if b_pad > b_real or longest_pad > longest_real:
+                    km_pad = np.full(
+                        (b_pad, 1, 1, longest_pad), -np.inf, dtype=np.float32
+                    )
+                    km_pad[:b_real, :, :, :longest_real] = km
+                    km = km_pad
+                encoded = _attend_live_jit(
+                    active,
+                    objects,
+                    validity,
+                    is_agent_dev,
+                    jax.device_put(_pad_1d(batch.live_index, l_pad, fill=0).astype(np.int32), self._device),
+                    jax.device_put(live_valid, self._device),
+                    jax.device_put(_pad_1d(compact.batches, l_pad, fill=0).astype(np.int32), self._device),
+                    jax.device_put(_pad_1d(compact.slots, l_pad, fill=0).astype(np.int32), self._device),
+                    jax.device_put(km.astype(np.float32), self._device),
+                    summaries,
+                    layers=self.dims.layers,
+                    heads=self.dims.heads,
+                    stream_norm=self.config.stream_norm,
+                    use_value_token=use_vtok,
+                    memory_gate_scale=self.config.decision_memory_gate_scale,
+                    use_cudnn=use_cudnn,
+                    compute_dtype_name=dtype_name,
+                    matmul_mode=matmul_mode,
+                )
+            else:
+                cols_dev = None
+                cols_out_dev = None
+                if batch.attention_columns is not None:
+                    cols = batch.attention_columns.astype(np.int32)
+                    cols_dev = jax.device_put(cols, self._device)
+                    cols_out = (
+                        np.append(cols, count).astype(np.int32) if use_vtok else cols
+                    )
+                    cols_out_dev = jax.device_put(cols_out, self._device)
+                encoded = _attend_dense_jit(
+                    active,
+                    objects,
+                    validity,
+                    is_agent_dev,
+                    cols_dev,
+                    cols_out_dev,
+                    summaries,
+                    layers=self.dims.layers,
+                    heads=self.dims.heads,
+                    stream_norm=self.config.stream_norm,
+                    use_value_token=use_vtok,
+                    memory_gate_scale=self.config.decision_memory_gate_scale,
+                    use_cudnn=use_cudnn,
+                    compute_dtype_name=dtype_name,
+                    matmul_mode=matmul_mode,
+                )
+
+        # Stage 6: Critic & Policy Heads.
+        has_legal = bool(batch.legal_batches.size > 0)
+        head_host: dict[str, np.ndarray] = {
+            "legal": _pad_batch_axis(batch.legal, b_pad, fill=False),
+        }
+        if has_legal:
+            k_real = len(batch.legal_batches)
+            k_pad = (
+                _coarse_bucket(k_real, minimum=1024, step_factor=4)
+                if self.bucketed_shapes
+                else k_real
+            )
+            head_host["legal_batches"] = _pad_1d(batch.legal_batches, k_pad, fill=0)
+            head_host["action_features"] = _pad_1d(batch.action_features, k_pad)
+            head_host["action_frames"] = _pad_1d(batch.action_frames, k_pad, fill=0)
+            head_host["action_frame_mask"] = _pad_1d(
+                batch.action_frame_mask, k_pad, fill=0
+            )
+            head_host["name_rows"] = _pad_1d(batch.name_rows, k_pad, fill=0)
+            head_host["name_mask"] = _pad_1d(batch.name_mask, k_pad, fill=0)
+            head_host["group_first"] = _pad_1d(batch.group_first, k_pad, fill=0)
+            head_host["group_last"] = _pad_1d(batch.group_last, k_pad, fill=0)
+            head_host["group_counts"] = _pad_1d(batch.group_counts, k_pad, fill=1.0)
+            head_host["group_mask"] = _pad_1d(batch.group_mask, k_pad, fill=0)
+            if self.has_programs:
+                head_host["candidate_rows"] = _pad_1d(
+                    batch.candidate_rows, k_pad, fill=0
+                )
+            head_host["focus"] = _pad_1d(batch.focus, k_pad, fill=0)
+            head_host["focus_mask"] = _pad_1d(batch.focus_mask, k_pad, fill=0)
+            head_host["logit_positions"] = _pad_batch_axis(
+                batch.logit_positions, b_pad, fill=0
+            )
+
+        hf32, hi32, hb, h_schema = _pack_flat(head_host, self._device)
+        logits, values = _policy_critic_heads_jit(
+            active,
+            encoded,
+            validity,
+            shared,
+            frame_context,
+            programs,
+            hf32,
+            hi32,
+            hb,
+            schema=h_schema,
+            count=count,
+            heads=self.dims.heads,
+            value_aggregation=self.config.value_aggregation,
+            focus_film=self.config.focus_film,
+            policy_film=self.config.policy_film,
+            has_legal_actions=has_legal,
+            use_cudnn=use_cudnn,
+            compute_dtype_name=dtype_name,
+            matmul_mode=matmul_mode,
+        )
         if logits.shape[0] != b_real:
             logits = logits[:b_real]
             values = values[:b_real]

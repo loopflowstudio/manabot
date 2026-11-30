@@ -48,6 +48,7 @@ def dense_schedule(
     bucketed: bool = False,
     min_t: int = 8,
     min_s: int = 8,
+    s_pad: int | None = None,
 ) -> DenseSchedule:
     """Convert step-major packed rows and `sizes` to a dense `[T, S]` scan grid.
 
@@ -65,7 +66,10 @@ def dense_schedule(
         )
     real_s = int(sizes[0])
     t_dim = bucket_size(steps, minimum=min_t) if bucketed else steps
-    s_dim = bucket_size(real_s, minimum=min_s) if bucketed else real_s
+    if s_pad is not None:
+        s_dim = max(s_pad, real_s)
+    else:
+        s_dim = bucket_size(real_s, minimum=min_s) if bucketed else real_s
     gather_grid = np.zeros((t_dim, s_dim), dtype=np.int32)
     valid_grid = np.zeros((t_dim, s_dim), dtype=bool)
     coords: list[np.ndarray] = []
@@ -93,6 +97,7 @@ def dense_from_packed(
     bucketed: bool = False,
     min_t: int = 8,
     min_s: int = 8,
+    s_pad: int | None = None,
 ) -> DenseSchedule:
     return dense_schedule(
         schedule.gather,
@@ -100,6 +105,7 @@ def dense_from_packed(
         bucketed=bucketed,
         min_t=min_t,
         min_s=min_s,
+        s_pad=s_pad,
     )
 
 
