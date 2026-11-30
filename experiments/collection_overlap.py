@@ -10,9 +10,9 @@ Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 ~47.7k rows/update at late-training game lengths. Results:
 `experiments/reports/collection_overlap.md`.
 
-MTG-526's `--serial native` and `--serial forward` name the paired exact-quota
-arms at their respective revisions. Each counts synchronization warnings on
-the first collection call. Later updates measure throughput without the probe.
+MTG-526's `--serial` names paired exact-quota arms at their respective
+revisions. `native` and `forward` count synchronization warnings on the first
+collection call. Later updates measure throughput without the probe.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ class Config(trophies.Config):
     batch_closure: BatchClosure
     transitions: int = Field(ge=1)
     workers: Literal[1, 2, 4] = 4
-    sync_probe: bool = False
+    sync_probe: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
 
 
 def _model_config(size: BenchSize) -> ModelConfig:
@@ -177,15 +177,15 @@ def _probe_collection_sync(enabled: bool) -> Iterator[None]:
             return sample(scope, observation, profiler, execution_rows=execution_rows)
         pending = False
         previous = torch.cuda.get_sync_debug_mode()
-        with warnings.catch_warnings(record=True) as captured:
-            warnings.simplefilter("always")
-            torch.cuda.set_sync_debug_mode("warn")
-            try:
+        torch.cuda.set_sync_debug_mode("warn")
+        try:
+            with warnings.catch_warnings(record=True) as captured:
+                warnings.simplefilter("always")
                 rows = sample(
                     scope, observation, profiler, execution_rows=execution_rows
                 )
-            finally:
-                torch.cuda.set_sync_debug_mode(previous)
+        finally:
+            torch.cuda.set_sync_debug_mode(previous)
         sites = Counter(
             f"{Path(warning.filename).name}:{warning.lineno}"
             for warning in captured
@@ -219,7 +219,7 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
-    serial: Literal["native", "forward"] | None = None,
+    serial: Literal["reference", "native", "forward"] | None = None,
 ) -> list[TrainingJob]:
     arms = (
         ARMS
@@ -240,7 +240,7 @@ def training_jobs(
                 threads=threads,
                 workers=workers,
                 streams=streams,
-                sync_probe=serial is not None,
+                sync_probe=serial in ("native", "forward"),
             ),
             smoke=Config(
                 size=arm.size,
