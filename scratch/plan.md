@@ -128,6 +128,10 @@ the two payment workloads and their Waterskin control. The stacks below are
 1 ms macOS `sample` observations under `bench_states::run`, excluding process
 startup and fixture construction. Counts are inclusive and overlap.
 
+Slice 8 completed in `423cb8e0d`. At 4/8/16 Bloom Tenders the paired setup-subtracted action and cast costs fell from 5.25/11.34/34.49M to 5.09/10.52/26.05M retired instructions (−24.5% at 16). All six rows matched on every work counter and first witness, with the same combined digest `ddd20043d4d21c2858b54c6d8a32caf644cd3be0bc7d833b46770706d005637f`. The first size-4 candidate setup alone exceeded its measured layers, so the size-4 pair was repeated on the warm executable.
+
+The uninstrumented release candidate retired 37,218,513,681 instructions for `bench_steps` and 641,621,758,438 for `bench_search` (−0.36% and −0.32% versus the pre-optimization engine measured above). The 512-game step digest and the three complete search score digests matched, with zero caps. All 36 selected debug checks passed across the focused runs. Two benchmark self-tests initially expected separate choices for interchangeable objects. In `e45e637c2` the Lathril fixture distinguishes its Elves with counters, and the convoke check verifies that its one offer and aliases cover every Guardian. Both self-tests passed on rerun.
+
 **Slice 7 — Paradise Druid activation affordability.** On the size 4/8/16
 Grim Tutor casts, 35 of 36 samples reached `PaymentModel::activation_payable`
 and the coupled search. A separate size 16/24 profile found the same path in
@@ -154,28 +158,7 @@ into the arithmetic solver only.
   Use the debug Paradise Druid targeting test, a keyword-dependent payment
   counterexample and the existing coupled payment oracles to check the boundary.
 
-**Slice 8 — Bloom Tender's colors on one board.** All three in-harness samples
-at 4/8/16 reached activation affordability. In a separate 16/24/32/40
-five-color profile, 26 of 27 samples were in the cast. Nineteen of the 27
-were building pure payment models inside the coupled solver, including eight
-in `current_mana_output`. Finalizing each Tender scans the same controller's
-permanents for the same five colors. The 8-to-16 instruction increase was
-3.18× against 1.70× as many cast witness calls.
-
-- Hypothesis and deletion. Reuse the union of effective colors once per
-  controller on the same immutable layer board for the unrestricted
-  `AddManaPerColor` predicate. This removes a full battlefield traversal per
-  additional Tender. Preserve the filtered scan for other predicates and the
-  independent debug recomputation. Read the current board after a sacrifice,
-  control change, phasing or color change. A payment fork must observe its
-  own board. Keep the coupled solver and its source order.
-- Focused check. Run `bloom-tender-coupled --sizes 4,8,16 --layers actions,step:cast`
-  (digest `ddd20043d4d21c2858b54c6d8a32caf644cd3be0bc7d833b46770706d005637f`).
-  Compare the 4.84/11.15/35.40M instruction series and its growth, checking
-  the same action identities and first witnesses. Exercise the debug Eventide
-  tests for layered colors, mana triggers and sacrificing the only blue source.
-
-For each slice, use the same setup subtraction as the table above, rerun the
+For slice 7, use the same setup subtraction as the table above, rerun the
 debug layer/payment checks and benchmark example self-tests, and preserve the
 constructed and curated digests, observation capacities and native skipping.
 Recheck the uninstrumented release pair for a global cost. Keep a slice only
