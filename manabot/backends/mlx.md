@@ -324,7 +324,8 @@ terms (`categorical_lambda_returns`, `categorical_value_loss`,
 `outcome_probabilities`, `expected_outcome`) and PPO standardization
 (`standardized_advantages`). `manabot.backends.mlx.learner.Learner`
 differentiates whatever loss closure an update hands it, clips the global
-gradient norm and applies Adam (eps 1e-5, bias correction). Both maintained
+gradient norm and applies compiled Adam (eps 1e-5, bias correction;
+`Adam(compiled=True)` by default). Both maintained
 updates run on MLX. PPO prefetches one host batch ahead in `AdmittedRows`.
 
 ```python
@@ -368,13 +369,30 @@ The recorder keeps the pre-step sample if Adam produces a nonfinite parameter.
 Unsampled steps skip the measurement reductions and weight snapshots.
 Disabling sampling preserves the collected actions and learned weights.
 
-The step runs eagerly: packed GRU schedules and legal-action counts change
-with every batch, so a compiled graph would retrace per call; only the GRU cell
-and its reverse are compiled. Each `PackedGRU` gathers and projects its tokens
-once, and its recurrence is an `mx.custom_function` with a hand-written VJP:
-autograd never traces the per-step slices, whose whole-input zero cotangents
-would make the backward quadratic in the number of steps. Collection samples
-once per group across execution chunks.
+The forward, backward and gradient-clipping stages run eagerly: packed GRU
+schedules and legal-action counts change with every batch, so a compiled graph
+would retrace per call. Only the GRU cell, its reverse, and the Adam optimizer
+step are compiled (`mx.compile`). Each `PackedGRU` gathers and projects its
+tokens once, and its recurrence is an `mx.custom_function` with a hand-written
+VJP: autograd never traces the per-step slices, whose whole-input zero
+cotangents would make the backward quadratic in the number of steps.
+
+`Adam` compiles each leaf's moment update and parameter step into one fused
+kernel, tracing once per parameter-tree structure (a resumed run with lagged
+leaves adds one structure; learning-rate changes do not retrace). On CPU,
+compiled and eager steps match bit for bit; on Metal, fused rounding can differ
+by a float32 ULP while moments and step counts stay identical. For eager parity
+checks or debugging, replace the optimizer before setting the learning rate,
+loading saved state, or stepping:
+
+```python
+from manabot.backends.mlx.learner import Adam, Learner
+
+learner = Learner(policy, minibatch_rows=64)
+learner.optimizer = Adam(compiled=False)
+```
+
+Collection samples once per group across execution chunks.
 Portable exports contain the policy’s float32 parameters and lookup buffers.
 
 ### Profile captured learner minibatches
