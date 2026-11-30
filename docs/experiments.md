@@ -268,65 +268,12 @@ Updating the recipe and cohort preserves this evaluation environment identity.
 ### Running a trial
 
 Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
-to `experiments/<name>.py`, name the standing recipe version and a preset, and
-declare your single change:
+to `experiments/<name>.py`. Set `NAME`, `PRESET`, and a literal `VERSION`
+(such as `"tla-v1"`) so the trial keeps its control cohort after a promotion.
+The template sets `epochs=2` in its config and applies that change in
+`settings`. Replace those two pieces with the factor you want to test.
 
-```python
-from typing import TYPE_CHECKING
-
-from etude.jobs import EvalJob, ExperimentState, TrainingJob
-from etude.report import Report
-from pydantic import Field
-
-from manabot.eval.tla_control import control_evaluations, control_report
-from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION
-
-if TYPE_CHECKING:
-    from manabot.training.loops.self_play import SelfPlay
-
-NAME = "epochs-2"
-VERSION = RECIPE_VERSION  # a copied trial freezes this, e.g. "tla-v1"
-PRESET = MEDIUM
-
-
-class Config(tla_trophy.Config):
-    epochs: int = Field(default=2, ge=1)
-
-
-def settings(config: Config) -> "SelfPlay":
-    base = tla_trophy.settings(config)
-    return base.model_copy(
-        update={"learning": base.learning.model_copy(update={"epochs": config.epochs})}
-    )
-
-
-def train(config: Config) -> None:
-    tla_trophy.train_settings(settings(config), config)
-
-
-def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
-    return [
-        tla_trophy.training_job(
-            NAME,
-            preset=PRESET,
-            train=train,
-            config=tla_trophy.preset_config(PRESET, Config),
-            smoke=tla_trophy.smoke_config(Config),
-            revision=revision,
-        )
-    ]
-
-
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    return control_evaluations(state, name=NAME, preset=PRESET, version=VERSION)
-
-
-def report() -> Report:
-    return control_report(NAME, PRESET, version=VERSION)
-```
-
-Validate the file offline before launching:
+Check the copied file offline. The template shows two candidate runs.
 
 ```sh
 uv run etude check experiments/tla_trial_template.py
@@ -340,17 +287,9 @@ training  2 runs, up to 44 machine-hours, $6.00
 next: etude launch experiments/tla_trial_template.py --quote
 ```
 
-`epochs=2` is only the template's example factor. A copied trial replaces it
-with its own one change and freezes `VERSION` to the literal it was scored
-against, so the file still declares the same evaluation after a promotion.
-`tla_trophy.train_settings` resolves `config.backend`, admits the execution
-shape and runs self-play, so a trial's `train` is one line.
-
-Only the candidate runs appear—no control run is trained. Set the
-experiment's spending ceiling, launch, evaluate against the pinned controls,
-and draw the report. `etude eval` plays on this machine; a second
-`etude launch` of the same file plays the wanted evaluations on rented
-machines:
+Set the experiment's spending ceiling,
+launch training, play the evaluations locally, and open the report. To play
+the evaluations on rented machines, run `etude launch` again on the same file.
 
 ```sh
 uv run etude limit set <name> --max-usd 25

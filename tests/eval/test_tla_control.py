@@ -25,7 +25,7 @@ from etude.jobs import (
     TrainingRunSummary,
     evaluation_group,
 )
-from etude.page import build
+from etude.page import Page, build
 from etude.records import ArtifactRef, Continuation
 from etude.report import Include, Matches
 from etude.train.read import read_all
@@ -231,6 +231,21 @@ def family_jobs(jobs: list[EvalJob], family: str) -> list[EvalJob]:
         if isinstance(job.tournament, Benchmark)
         and job.tournament.seatings[0].tags == (tag,)
     ]
+
+
+def test_queued_seed_counts_toward_the_slot_game_quota() -> None:
+    first, second = cohort().medium
+    run = candidate(second, end=100)
+    queued = TrainingRunSummary.queued(
+        f"{NAME}@{first.seed}", EXPERIMENT, NAME, first.seed
+    )
+    state = trial_state(queued, run)
+    heuristic, *_ = tla_trial_template.eval_jobs(state)
+    assert isinstance(heuristic.tournament, Benchmark)
+    assert all(seat.games == 2 for seat in heuristic.tournament.seatings)
+    assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
+        checkpoint.key: 32 for checkpoint in run.checkpoints
+    }
 
 
 def test_promotion_preserves_the_evaluation_environment(
@@ -479,57 +494,40 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
             assert opponent.config["version"] == HEURISTIC_VERSION
             assert called.tags == (f"{PREFIX}-heuristic",)
 
-    updates = [
-        match
-        for job in families["equal-updates"]
-        for match in schedule(job, state).schedule()
-    ]
-    counts: Counter[tuple[str, int, str]] = Counter()
-    for called in updates:
-        a, b = called.match.players
-        assert isinstance(a, CheckpointPlayer) and isinstance(b, CheckpointPlayer)
-        update = int(a.checkpoint.at["updates"])
-        assert not b.checkpoint.at
-        assert called.tags == (f"{PREFIX}-equal-updates",)
-        assert called.match.index == 0
-        counts[a.checkpoint.key, update, b.checkpoint.key] += 1
-    assert counts == {
-        (checkpoint.key, update, control.player(update).checkpoint.key): 160
-        if update == 400
-        else 32
-        for run in runs
-        for checkpoint in run.checkpoints
-        if (update := int(checkpoint.at["updates"])) in (100, 200, 300, 400)
-        for control in (first, second)
-    }
-
-    matches = [
-        match
-        for job in families["equal-time"]
-        for match in schedule(job, state).schedule()
-    ]
-    timed_counts: Counter[tuple[str, str]] = Counter()
-    for called in matches:
-        a, b = called.match.players
-        assert isinstance(a, CheckpointPlayer) and isinstance(b, CheckpointPlayer)
-        assert not b.checkpoint.at
-        assert called.tags == (f"{PREFIX}-equal-time",)
-        assert called.match.index == 0
-        timed_counts[a.checkpoint.key, b.checkpoint.key] += 1
+    # The faster seed meets earlier control pins at equal time.
     fast_pins = {100: 50, 200: 100, 300: 150, 400: 250}
-    assert timed_counts == {
-        (
-            checkpoint.key,
-            control.player(
-                fast_pins[update] if run == third_seed else update
-            ).checkpoint.key,
-        ): 160 if update == 400 else 32
-        for run in runs
-        for checkpoint in run.checkpoints
-        if (update := int(checkpoint.at["updates"])) in fast_pins
-        for control in (first, second)
-    }
-    assert len({called.match.key for called in matches}) == len(matches)
+    for family in ("equal-updates", "equal-time"):
+        counts: Counter[tuple[str, int, str]] = Counter()
+        match_keys = set()
+        for job in families[family]:
+            for called in schedule(job, state).schedule():
+                a, b = called.match.players
+                assert isinstance(a, CheckpointPlayer) and isinstance(
+                    b, CheckpointPlayer
+                )
+                assert not b.checkpoint.at
+                assert called.tags == (f"{PREFIX}-{family}",)
+                assert called.match.index == 0
+                assert called.match.key not in match_keys
+                match_keys.add(called.match.key)
+                counts[
+                    a.checkpoint.key, int(a.checkpoint.at["updates"]), b.checkpoint.key
+                ] += 1
+
+        expected = {}
+        for run in runs:
+            for checkpoint in run.checkpoints.at("updates", *fast_pins):
+                update = int(checkpoint.at["updates"])
+                pin = (
+                    fast_pins[update]
+                    if family == "equal-time" and run == third_seed
+                    else update
+                )
+                for control in (first, second):
+                    expected[
+                        checkpoint.key, update, control.player(pin).checkpoint.key
+                    ] = 160 if update == 400 else 32
+        assert counts == expected
 
     anchors = [
         match
@@ -754,6 +752,26 @@ def store_results(
     return coverage
 
 
+def trial_page(directory: Path, coverage: Counter[tuple[str, int, str]]) -> Page:
+    page = build(
+        directory,
+        Experiment(
+            name=EXPERIMENT,
+            eval=tla_trial_template.eval_jobs,
+            file=Path(tla_trial_template.__file__),
+            report=tla_trial_template.report,
+        ),
+    )
+    assert not page.notes
+    assert {
+        (entry.run, entry.ordinal, entry.tournament): entry.played
+        for entry in page.coverage
+    } == coverage
+    assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
+
+    return page
+
+
 def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     trial_records: Path,
 ) -> None:
@@ -772,21 +790,7 @@ def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     assert tla_trial_template.eval_jobs(after) == jobs
     large_jobs = tla_control.control_evaluations(after, name=LARGE_NAME, preset=LARGE)
     assert {c.run for job in large_jobs for c in job.checkpoints} == {large.name}
-    page = build(
-        trial_records,
-        Experiment(
-            name=EXPERIMENT,
-            eval=tla_trial_template.eval_jobs,
-            file=Path(tla_trial_template.__file__),
-            report=tla_trial_template.report,
-        ),
-    )
-    assert not page.notes
-    assert {
-        (entry.run, entry.ordinal, entry.tournament): entry.played
-        for entry in page.coverage
-    } == coverage
-    assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
+    trial_page(trial_records, coverage)
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
@@ -816,27 +820,13 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
     expected_coverage = store_results(directory, state, jobs)
 
-    page = build(
-        directory,
-        Experiment(
-            name=EXPERIMENT,
-            eval=tla_trial_template.eval_jobs,
-            file=Path(tla_trial_template.__file__),
-            report=tla_trial_template.report,
-        ),
-    )
+    page = trial_page(directory, expected_coverage)
     # The compiler offers each tournament and its family tag, the fixed
     # deal names, and a handful of panel unions and global choices.
     assert len(page.selections) <= 2 * len(jobs) + 2 * tla_control.ENDPOINT_DEALS + 5
-    assert not page.notes
     assert {
         (player.run, player.ordinal) for player in page.players if player.placed
     } == {(checkpoint.run, checkpoint.ordinal) for checkpoint in checkpoints.values()}
-    assert {
-        (coverage.run, coverage.ordinal, coverage.tournament): coverage.played
-        for coverage in page.coverage
-    } == expected_coverage
-    assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
     for panel_index in (1, 2):
         selection = page.panel_selections[panel_index].selection
         assert selection is not None and page.drawn[selection].seated
