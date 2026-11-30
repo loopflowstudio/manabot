@@ -63,45 +63,26 @@ uv run python scripts/public_api.py check
   training caps were USD 23.55 at control speed and USD 24.20 at 1.5×. No GPU
   jobs launched.
 
-## Next: pass 9 — one learner line, sliced at the preset horizon
+- Pass 9 (`b8262db55`): bounded all families by the preset, selected whole
+  learner lines and counted deals by Etude job and role. The MEDIUM fixture
+  kept its jobs at 1.5× before resume, while running at `u450`, and after
+  `u2000`, with zero unplayed coverage. Fresh LARGE under the shared launch
+  name scheduled 96 heuristic matches, and `etude continue` retained
+  `u100..u400`. Both Etude checks and the public API check passed. Acceptance
+  had 123 passes and one MLX skip. No GPU jobs launched.
 
-Concept review 9 (on `392432eb4`, `scratch/concept-review.html`) found two
-leaks in `manabot/eval/tla_control.py` `control_evaluations`; taken headless as
-review 9 1a. Fix both in one pass:
+## Review 10: continuation before the first new checkpoint
 
-- **F1 equal-time leaks past the preset (`:347-358`).** Pass 8 bounded
-  `heuristic` at `updates <= preset.updates` but not `equal-time`. Extending a
-  faster-than-control MEDIUM seed to LARGE (even 1.05×) adds u450..u600 to
-  MEDIUM equal-time, moves its endpoint off u400 (review measured
-  `(400, control@4090x-u250-endpoint)` → `(600, …-u400-endpoint)` at 1.5×),
-  leaves unplayed coverage in the rebuilt MEDIUM page, and drops the endpoint
-  while the extension runs. Fix: slice each lineage's saved checkpoints at
-  `<= preset.updates`; a lineage with any checkpoint past `preset.updates` is
-  ended for this preset. Keep
-  `test_terminal_time_pairs_extend_the_running_tournaments` (running at u400)
-  unchanged.
-- **F2 flat runs vs learner lines (`:235-240`).** `games` counts
-  `line.launch == name`, but Etude's `Seating.resolve`
-  (`etude/eval/records.py:1107-1113`) divides over lines with the same
-  `(job, role)`. A fresh LARGE 40903 under the same NAME as MEDIUM 40901/40902
-  lands in a different disambiguated job and schedules 288 matches instead of
-  96; a second role (`ema`) unbalances seeds. `large_run` filters runs, so an
-  `etude continue` lineage loses its u0..u400 parent. Fix: group
-  `run.launch == name` runs into lineages once; apply `seeds` and `large_run`
-  per lineage; resolve the selected checkpoints' `(line.job, line.role)` from
-  `state.lines`, raise `ValueError` if they span more than one; count `games`
-  over lines with that exact scope.
-- Tests (`tests/eval/test_tla_control.py`): 1.5× continuation yielding
-  identical MEDIUM jobs before, during and after extension with zero unplayed
-  coverage in `etude.page.build`; mixed MEDIUM + fresh LARGE under one NAME
-  (96 LARGE heuristic matches); an `etude continue` lineage keeping u100..u400
-  in LARGE.
-- Then run the acceptance check.
-
-Teaches whether in-place continuation is now sound. If review 10 finds another
-continuation leak, take 1b instead: drop in-place MEDIUM → LARGE
-(`budget=`, `large_run`, docs `docs/experiments.md:452-468`) and run LARGE
-fresh for ~USD 1 more.
+An offline Etude 0.5.1 recording at 1.5× finished at `u400` with both MEDIUM
+equal-time endpoint jobs. Opening a real resumed writer with the absolute
+`updates=2000` target changed `state_of(read_all(...))` from finished to running
+while its last checkpoint was still `u400`. Both endpoint jobs disappeared.
+The pass 9 horizon rule restores them from `u450`, so the in-place continuation
+still has a gap before that save. Review the preselected 1b fallback. Remove
+`budget=` from `manabot/recipes/tla_trophy.py`, the continuation-specific
+selection in `manabot/eval/tla_control.py` and the in-place instructions in
+`docs/experiments.md`. Run LARGE fresh for about USD 1 more and retain the
+Etude job and role deal allocation.
 
 ## Choices for ship-review
 
