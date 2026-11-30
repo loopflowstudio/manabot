@@ -159,24 +159,33 @@ def transfer(
     moved, transferred, copies = _transfer_fields(extras, device)
     slabs: dict[int, tuple[int, Tensor]] = {}
 
-    def move(array: np.ndarray) -> Tensor:
+    def copy_block(array: np.ndarray) -> Tensor:
         nonlocal transferred, copies
+        host = host_tensor(array)
+        if device.type == "cuda":
+            host = host.pin_memory()
+        copied = host.to(device, non_blocking=device.type == "cuda")
+        copies += 1
+        transferred += array.nbytes
+        return copied
+
+    def move(array: np.ndarray) -> Tensor:
         owner = array.base
-        if slab_type is None or not isinstance(owner, slab_type):
-            return moved[id(array)]
+        if (
+            slab_type is None
+            or not isinstance(owner, slab_type)
+            or not array.flags.c_contiguous
+        ):
+            key = id(array)
+            # Diagnostics can edit a leaf while retaining the other slab views.
+            if key not in moved:
+                moved[key] = copy_block(array)
+            return moved[key]
         block = slabs.get(id(owner))
         if block is None:
             values = np.frombuffer(owner, array.dtype)
-            host = host_tensor(values)
-            if device.type == "cuda":
-                host = host.pin_memory()
-            block = (
-                values.ctypes.data,
-                host.to(device, non_blocking=device.type == "cuda"),
-            )
+            block = (values.ctypes.data, copy_block(values))
             slabs[id(owner)] = block
-            copies += 1
-            transferred += values.nbytes
         address, values = block
         start = (array.ctypes.data - address) // array.itemsize
         return values.narrow(0, start, array.size).view(array.shape)

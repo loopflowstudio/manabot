@@ -681,6 +681,12 @@ def test_native_transfer_moves_each_slab_once() -> None:
     for key, array in host.items():
         np.testing.assert_array_equal(device[key].cpu().numpy(), array)
 
+    edited = replace(prepared, permanents=prepared.permanents + 1)
+    moved, edited_size, edited_copies = transfer(edited, "mps")
+    assert edited_copies == copies + 1
+    assert edited_size == size + edited.permanents.nbytes
+    np.testing.assert_array_equal(moved.permanents.cpu().numpy(), edited.permanents)
+
 
 def test_native_admission_reports_unknown_full_width_effect_keys() -> None:
     space = ObservationSpace()
