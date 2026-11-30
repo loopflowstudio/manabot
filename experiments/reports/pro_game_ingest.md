@@ -2,8 +2,9 @@
 
 The prototype verified **eight positions from 921 mythic 17Lands games**
 in a cached Avatar Premier Draft sample. Three positions test spell targets
-and five test attack choices. All eight held against all legal defenses from
-the tested decision on the reconstructed deal. Written Pro Tour coverage
+and five test a trailing attacker toggle. Two of the three target tests
+offer only self-targeting traps. All eight held against all legal defenses
+from the tested decision on deal 0. Written Pro Tour coverage
 yielded six sourced fragments from 17 reported games and zero verifiable
 positions in the earlier mixed run.
 The prototype provides a repeatable way to collect and screen strong ladder
@@ -47,6 +48,7 @@ excluding Forge token keys and precast scripts.
 | Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified | Forced on ingestion deal |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 | 8 |
+| Previous search, same prefix | 921 | 109 | 34 | 12 | 8 | 8 |
 | Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 | 10 |
 | Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 | 1 |
 | Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 | 0 |
@@ -62,12 +64,15 @@ copies give a partial opponent list. Exact taps, targets, block pairs, and
 attachment hosts are absent. Reconstruction infers taps from the preceding
 attack and spent mana. Native search finds a legal ordering, payments, and
 targets using the recorded hero lands, spells, activations, and attackers.
-The search tries opposing targets, positive X, and general payment before
-manual taps. Before casting a spell with a variable creature target count, it
-tries the recorded land play and starts X near the number of untapped
-defenders absent from the recorded blocks. It prefers completions that
-reproduce the recorded blockers and final life. Damage remains source
-evidence alongside the line.
+The search tries opposing targets, descending positive X, and general
+payment before manual taps. On the Crashing Wave turn, this general order
+exhausted 50,000 search nodes before reaching a lethal line. For variable
+creature target counts, the ingester tries the recorded land play first
+and starts X near the number of untapped defenders absent from the
+recorded blocks. The search collects up to 12 distinct completions and
+spends at most 512 more nodes after the first win. Proof tries them in
+recorded blocker agreement order, with final life breaking ties. Damage
+remains source evidence alongside the line.
 
 The mixed command read 1,121 complete TLA archive rows from its 650,000-byte
 prefix and six cached coverage documents. It emitted 12 rows, including one
@@ -78,26 +83,25 @@ preceded an unspecified finish. A matching excerpt establishes attribution,
 and this case shows why it cannot establish the claimed lethal line. The
 mixed run's source turn also appears in the 6 MB result.
 
-The ingester first tries the whole turn, then checks eligible hero decisions
-in ascending order before blockers, within 50,000 proof nodes per turn. It
-records where the test starts, the traps from that point, and the full
-reconstructed winning line. The budget reserves separate room for the draw
-probe. A reachable draw or a probe timeout requires seven more deals. When
-the probe times out, the random screen checks the larger sample and the first
-deal, since the offline verifier has enough nodes to potentially rule out
-draws there.
+For each retained line, the ingester first tries the whole turn, then checks
+eligible hero decisions in ascending order before blockers. It records where
+the test starts, the traps from that point, and the full reconstructed
+winning line. Controls, the draw probe, additional deals, and the response
+check share 50,000 proof nodes per turn. A reachable draw or a probe timeout
+requires seven more deals. The random screen uses the proved deals.
 
 The all-response check follows the reference until a different opponent
 reply, then searches for a legal winning continuation. Different
 multi-blocks can open a combat damage assignment prompt. A refuting defense
-rules out that completion. The analysis applies to the reconstructed deal
-with the basic-land hidden hand. An exhausted response search stays visible as
-`incomplete`.
+rules out that completion. The analysis runs on deal 0 only, the first
+reconstructed deal. Its hidden hand contains basic lands. An exhausted
+response search stays visible as `incomplete`.
 
 All eight reference replays reproduced the recorded blocker multiset. Six
 also reproduced the final life exactly. The second Lightning Strike example
 and the Crashing Wave example both ended at −1 life in the engine. The
-archive records −2 for both.
+archive records −2 for both. The eight position files match the previous run
+after removing the source format field.
 
 - Crashing Wave now announces X=2 and taps Cruel Administrator and Azula,
   On the Hunt before the tested Uncle Iroh attack. The earlier X=0
@@ -131,10 +135,11 @@ reconstructed line. Offline random counts use the validated deal seeds.
 | `tla_e8edb245bc9b9e4f_t6` | Attack with Aang, the Last Airbender, 9 | Forced | 3/32 | 8 | Accept, `search_solvable` |
 | `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | Forced | 0/32 | 1 | Accept, `search_solvable` |
 
-The files retain `limited_set` for offline deck checks and hidden-deck
-sampling. In a synthetic Foundations smoke test, ingestion emitted a
-position with Burst Lightning and `ingest verify` accepted it. The strict
-TLA suite rejected the same deck.
+The source rows retain `turn.limited_set`. Offline verification takes
+`--set` for deck checks and hidden-deck sampling and defaults to TLA. In a
+synthetic Foundations smoke test, ingestion emitted a position with Burst
+Lightning. `ingest verify --set FDN` accepted it. The TLA suite rejected
+the same deck.
 
 ## Highest-leverage gaps
 
@@ -174,13 +179,17 @@ TLA suite rejected the same deck.
 
 ## Scaling the same TLA workload
 
-The cached 6 MB run took 368.72 seconds of wall time and 197.13 seconds of
-user CPU time on the shared host, about 46 wall seconds or 25 user CPU
-seconds per verified position. Offline verification of the eight files took
-another 214.85 wall seconds and 118.13 user CPU seconds. The earlier 6 MB
-runs took 257.32 and 485.28 wall seconds and 174.55 and 187.62 user CPU
-seconds. They emitted 11 positions before the defense and difficulty gates.
-The earlier cached mixed runs took 13.77 and 12.34 wall seconds.
+The cached 6 MB run took 97.28 seconds of wall time and 88.29 seconds of
+user CPU time on the shared host, about 12 wall seconds or 11 user CPU
+seconds per verified position. Offline verification added 69.65 wall
+seconds and 65.73 user CPU seconds. The previous eight-position run took
+368.72 wall seconds and 197.13 user CPU seconds. The second Lightning
+Strike turn previously exhausted its 50,000-node completion budget after
+verifying the first line. Bounded collection now checks a small set of
+completions before proof. The two 11-position runs before the defense and
+difficulty gates took 257.32 and 485.28 wall seconds and 174.55 and 187.62
+user CPU seconds. The earlier cached mixed runs took 13.77 and 12.34 wall
+seconds.
 
 A preliminary implementation tried the land play first on every turn. The
 Lightning Strike position `tla_a1d7587bc439f21e_t6` changed its prelude order,
@@ -204,9 +213,9 @@ measurements.
 
 | Mythic TLA games | Compressed prefix | Cached wall time | User CPU time | Candidate turns | Verified |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.65 MB | 40 s | 21 s | ~12 | ~1 |
-| 1,000 | 6.5 MB | 6.7 min | 3.6 min | ~118 | ~9 |
-| 5,000 | 32.6 MB | 33 min | 18 min | ~592 | ~43 |
+| 100 | 0.65 MB | 11 s | 10 s | ~12 | ~1 |
+| 1,000 | 6.5 MB | 1.8 min | 1.6 min | ~118 | ~9 |
+| 5,000 | 32.6 MB | 8.8 min | 8.0 min | ~592 | ~43 |
 
 For 100 games, run one bounded replay prefix and inspect the full funnel,
 including the recorded evidence for rejected turns. For 1,000, extend the
@@ -227,31 +236,36 @@ checked action order and completeness with the structured baseline.
 
 ## Reproduction
 
-The emission controls are in `07d6c783d` and `37fd87d5e`. The runs used
-Python 3.13.15 and the installed arm64 macOS managym extension (SHA-256
-`8e9e8a1e815bcec26f4461503593a51d0f1719b993570d893756cb3a7b7776a3`).
+The defense and difficulty gates were introduced in `07d6c783d` and
+`37fd87d5e`. Bounded collection and the shared proof budget are in
+`1655e6231`. Both eight-position runs used Python 3.13.15 on arm64 macOS.
+The latest managym extension SHA-256 was
+`ebe112d45c64e82bed93b3109e7dd8fb454d794485274c3b1a727d539d819faf`.
+The previous run used
+`8e9e8a1e815bcec26f4461503593a51d0f1719b993570d893756cb3a7b7776a3`.
 Use the November 30 cache with the retrieval-date sidecars, the
 `cards.csv` and `abilities.csv` lookup tables, and the coverage HTML and
 replies. The cached 6 MB archive SHA-256 is
 `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
 The source survey script and metrics are in `.runs/mtg539-survey.RkdqgI/`.
 The latest funnel, replay audit, and per-file verification logs are in
+`.runs/mtg539-ranked.GtvZ7G/`. The previous eight-position run is in
 `.runs/mtg539-faithful.AEZRGY/`.
 
 | Latest TLA output | SHA-256 |
 | --- | --- |
-| Checksum list | `49564125166e5a452428b062fe8af45397ed559ecb2c9252020dfa289e76b998` |
-| `candidates.jsonl` | `6d5536e2ca4a472255db4be2791368edbc75e2eec74167f1581cae894347f511` |
+| Checksum list | `f2a14e682555ab8d504cfd475733f47823cd75d6a2d0b517af6e49da8e761f92` |
+| `candidates.jsonl` | `a96cf3f467ffc324b0cf94c2281bd61e1d72adf75ce9b63cf253d5cc2859f11e` |
 | `gaps.json` | `8c6aed766fa477c06999444666f868b4c51c3939d0d29d39fb55a713303eb637` |
 
 ```sh
 mkdir -p .runs
-run_dir=$(mktemp -d .runs/mtg539-faithful.XXXXXX)
+run_dir=$(mktemp -d .runs/mtg539-ranked.XXXXXX)
 uv run python -m manabot.tactics.ingest run \
   --source 17lands --set TLA --rank mythic --max-bytes 6000000 \
   --out "$run_dir/tla"
 for file in "$run_dir"/tla/positions/*.json; do
-  uv run python -m manabot.tactics.ingest verify "$file"
+  uv run python -m manabot.tactics.ingest verify --set TLA "$file"
 done
 ```
 

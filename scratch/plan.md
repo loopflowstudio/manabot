@@ -9,6 +9,7 @@ reports where reconstruction or proof fails.
 uv run python -m manabot.tactics.ingest run --source 17lands --set TLA \
   --rank mythic --max-bytes 6000000 --out .runs/tactics-ingest
 uv run python -m manabot.tactics.ingest verify \
+  --set TLA \
   .runs/tactics-ingest/positions/tla_0fd353e6197f1788_t6.json
 ```
 
@@ -25,45 +26,10 @@ controls. Training, Rust rules, and suite admission are outside this change.
 4. Earlier tactics, honest boards, shared suite verdict, and adaptive
    defense check — `6f47603d3`. Nine corrected outputs passed suite validation.
 5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
-6. **Next: separate search from proof, one format owner, orthogonal draw
-   probe** (concept review of `a900750e6`, `scratch/concept-review.html`).
-   One pass, then rerun the cached 6 MB TLA funnel and `ingest verify` on
-   every output:
-   - **f1 search vs proof** (`turn_search.py`, `verification.py`,
-     `reconstruct.py`): `verify_turn()` collects distinct completions
-     (deduplicated by their choice sequence) in one bounded search, ranks
-     them by (blockers match, life match), and verifies in that order,
-     stopping at the first verified line once no better-agreeing candidate
-     remains. Count each `response_check()` against the turn's budget. Today
-     `tla_0fd353e6197f1788_t6` verifies on leaf 1 and then spends all 50,000
-     nodes on 606 skipped leaves, so the funnel takes 369 s rather than 257 s.
-     Replace the `variable_creature_targets` (`spec == "Creature" and max_x`)
-     check with general offer ordering: opponent targets first and
-     positive X descending. Keep land-first ordering off while the f4 OOM is
-     live. If general ordering loses Crashing Wave X=2 on
-     `tla_4ff5667293092119_t6`, keep the narrow rule and record that.
-   - **f2 format** (review Q1, headless pick **1a**; alternative 1b, a
-     validated format field on `Position` read by suite `validate`, was
-     passed over because the suite admits TLA Limited only and a field
-     changes `position_digest()` for authored files): remove
-     `Position.limited_set`. `ExtractedTurn`/`candidates.jsonl` keep the
-     set; `ingest verify` takes `--set` (default `tla`). An unknown set code
-     is a CLI or source error and must not become `Gap(kind="injection")`.
-     This is irreversible once files are published, so the pick needs review.
-   - **f3 proof primitives** (`proof.py`, `validation.py`): split the draw
-     probe out of `prove()` as its own primitive with its own node count;
-     restore `prove_deals()` to suite-only code (no `first`/`remaining_nodes`).
-     Ingest's budgeted multi-deal loop lives in `ingest/verification.py`,
-     counts exact spent nodes, and needs no `replace(proof, failures=())`
-     or second `score_random()`.
-   - Docs: state in `ingest verify` output, `docs/evaluation.md`, and the
-     report that the all-responses check covers deal 0 only (review Q3,
-     headless pick **3a**, alternative 3b, which checks every proved deal).
-     Describe what the outputs test: two of three spell-target outputs
-     have only self-targeting traps, and five of eight test a trailing
-     attacker toggle (Q2, pick **2a**, no trap-quality filter here).
-   - Teaches: whether bounded, deduplicated search keeps the eight
-     verified outputs at lower wall time without card-specific ordering.
+6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
+
+At ship review, confirm the position file contract before publication.
+Source rows retain the Limited set. Offline verification takes `--set`.
 
 ## Deferred findings
 
@@ -95,6 +61,17 @@ controls. Training, Rust rules, and suite admission are outside this change.
 
 ## Evidence
 
+- Pass 6 kept the same eight positions in 97.28 seconds wall and 88.29
+  seconds user CPU, down from 368.72 and 197.13 seconds in pass 5 on the
+  shared host. All eight passed offline and held against all searched
+  defenses on deal 0. The new files match the pass 5 files after removing
+  `limited_set`. General ordering exhausted the search budget on the
+  Crashing Wave turn, so variable creature target ordering still applies.
+  See `.runs/mtg539-ranked.GtvZ7G/` and the [report](../experiments/reports/pro_game_ingest.md).
+- The checked-in suite admission test reports a stale digest for
+  `blocking/block_to_preserve_life` with the installed engine. The baseline
+  schema at `0d551b9c4` and the pass 6 schema produced the same serialized
+  position and digest. The authored suite and its admissions belong to MTG-535.
 - Pass 5 reran the 6 MB cache in `.runs/mtg539-faithful.AEZRGY/`.
   It kept 109 turns from 921 games, reconstructed 34, replayed 12 and
   emitted eight. All eight passed offline verification and held against
