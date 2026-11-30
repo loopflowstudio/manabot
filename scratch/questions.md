@@ -51,3 +51,8 @@
   to R2 returned no reply. Staged the identical 67,205,120-byte tar from
   `b40d69e85` with multipart upload. Its SHA-256 is
   `da3a0ba22dabc2f6b2dda2d54c944faffee9b3009e0bc171365161eab038a722`.
+
+- Read learning at updates 10, 20 and 30 on the existing 32 held-out trophy
+  deals. Use each serial seed's three-point mean to define seed spread. Use
+  an $8 cap for the distinct learning launch label, leaving $2 for the
+  earlier throughput launches.

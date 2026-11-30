@@ -15,7 +15,9 @@ revisions. `native` and `forward` count synchronization warnings on the first
 collection call. Later updates measure throughput without the probe.
 `--compare-cohorts` runs both sizes with and without overlap at one revision.
 Use `--cohort-size` to select one size and `--first-seed` and `--seeds` to
-repeat both modes at consecutive seeds.
+repeat both modes at consecutive seeds. The learning comparison uses
+`--cohort-size w160l8 --first-seed 40903 --seeds 2 --updates 30
+--checkpoint-every 10` and scores all four runs against the trophy heuristic.
 """
 
 from __future__ import annotations
@@ -30,8 +32,8 @@ from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 import warnings
 
-from etude.jobs import TrainingJob
-from etude.report import Report
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
 from etude.train.tracking import track
 from pydantic import Field
@@ -54,6 +56,10 @@ if TYPE_CHECKING:
 SEED = 40902
 UPDATES = 5
 EXACT_TRANSITIONS = 186
+LEARNING_SEEDS = (40903, 40904)
+LEARNING_UPDATES = (10, 20, 30)
+LEARNING_MODES = ("w160l8-serial", "w160l8-pipelined")
+LEARNING_BENCHMARK = "mtg526-collection-held-out"
 
 type BenchSize = Literal["w160l8", "w384l8"]
 
@@ -103,6 +109,7 @@ def _arm_config(
     streams: int = 256,
     sync_probe: bool = False,
     collection_pipeline: bool = False,
+    checkpoint_every: int | None = None,
 ) -> Config:
     return Config(
         size=arm.size,
@@ -113,7 +120,7 @@ def _arm_config(
         workers=workers,
         streams=streams,
         rows=arm.rows,
-        checkpoint_every=updates,
+        checkpoint_every=updates if checkpoint_every is None else checkpoint_every,
         device="cuda",
         sync_probe=sync_probe,
         collection_pipeline=collection_pipeline,
@@ -233,9 +240,12 @@ def training_jobs(
     cohort_size: Literal["w160l8", "w384l8"] | None = None,
     first_seed: int = SEED,
     seeds: int = 1,
+    checkpoint_every: int | None = None,
 ) -> list[TrainingJob]:
     if seeds < 1:
         raise ValueError("seeds must be positive")
+    if checkpoint_every is not None and checkpoint_every < 1:
+        raise ValueError("checkpoint_every must be positive")
     if cohort_size is not None and not compare_cohorts:
         raise ValueError("cohort_size requires the cohort comparison")
     if compare_cohorts:
@@ -268,6 +278,7 @@ def training_jobs(
                 streams=streams,
                 sync_probe=serial in ("native", "forward"),
                 collection_pipeline=pipelined,
+                checkpoint_every=checkpoint_every,
             ),
             smoke=Config(
                 size=arm.size,
@@ -305,10 +316,51 @@ def training_jobs(
     ]
 
 
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    runs = {
+        (run.launch, run.seed): run
+        for run in state.runs
+        if run.launch in LEARNING_MODES and run.seed in LEARNING_SEEDS
+    }
+    if len(runs) != len(LEARNING_MODES) * len(LEARNING_SEEDS):
+        return []
+    if any(
+        not set(LEARNING_UPDATES).issubset(
+            checkpoint.at.get("updates") for checkpoint in run.checkpoints
+        )
+        for run in runs.values()
+    ):
+        return []
+    (job,) = trophies.held_out_jobs(tuple(runs.values()))
+    checkpoints = tuple(
+        checkpoint
+        for checkpoint in job.checkpoints
+        if checkpoint.at.get("updates") in LEARNING_UPDATES
+    )
+    return [
+        job.model_copy(
+            update={
+                "name": LEARNING_BENCHMARK,
+                "tournament": job.tournament.model_copy(
+                    update={"name": LEARNING_BENCHMARK}
+                ),
+                "checkpoints": checkpoints,
+            }
+        )
+    ]
+
+
 def report() -> Report:
     return Report(
         clock="updates",
         labels={name: name for name in ARMS},
+        score=Score(table="plays", value="score", reference=0.5),
+        evals=(
+            Curve(
+                title="Score against the held-out heuristic",
+                matches=Matches(tournament=LEARNING_BENCHMARK),
+            ),
+        ),
         perf=PERF,
         ml=ML,
     )

@@ -308,3 +308,17 @@ Native stepping stayed under 4.2 s in every repeat update. The 105 s and
 their cause remains unknown. All four repeat runs completed five updates
 and recorded the u5 CUDA combat probe. Etude reported about $0.40 for the
 repeat under the shared $10 cap.
+
+## Two-cohort learning comparison (MTG-526)
+
+Does pipelined collection change early playing strength relative to serial
+exact quota? Train both modes for 30 updates on solo L4s at `w160l8`, matching
+seeds 40903 and 40904, then score updates 10, 20 and 30 on the same 32
+held-out trophy deals against the heuristic, crossing both decks and seats.
+Predict a zero percentage-point mean difference across the three checkpoints
+and two seeds. A pipelined mean deficit larger than the difference between the
+two serial seeds' mean scores over those checkpoints refutes comparability for
+the opt-in keep decision. Two training seeds and finite held-out deals limit
+what this comparison can resolve, and matching seeds cannot match the actions
+sampled in different row groups. The learning comparison has an $8 launcher
+cap within the Task's shared $10 cap.
