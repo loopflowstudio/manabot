@@ -153,7 +153,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             "--subset",
             choices=("all", "tla"),
             default="all",
-            help="score all admitted positions or those with TLA Limited decks (default: all)",
+            help="score all admitted positions or the frozen 40-position TLA launch roster (default: all)",
         )
 
     args = parser.parse_args(argv)

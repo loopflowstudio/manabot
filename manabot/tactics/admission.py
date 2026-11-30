@@ -43,6 +43,17 @@ class Admission(StrictModel):
 class AdmissionIndex(StrictModel):
     version: Literal[2] = 2
     positions: dict[str, Admission] = Field(default_factory=dict)
+    tla_launch: tuple[str, ...] = ()
+
+    @model_validator(mode="after")
+    def check_launch(self) -> Self:
+        if len(set(self.tla_launch)) != len(self.tla_launch):
+            raise ValueError("the TLA launch roster repeats a position")
+        if missing := set(self.tla_launch).difference(self.positions):
+            raise ValueError(
+                f"TLA launch positions lack admissions: {', '.join(sorted(missing))}"
+            )
+        return self
 
 
 @dataclass(frozen=True)
@@ -106,11 +117,18 @@ def record_admissions(root: Path, accepted: Mapping[Path, Admission]) -> None:
             if position_digest(position) != admission.digest:
                 raise ValueError(f"{position.key} changed during validation")
             positions[position.key] = admission
-        atomic_json(path, AdmissionIndex(positions=positions).model_dump(mode="json"))
+        atomic_json(
+            path,
+            AdmissionIndex(positions=positions, tla_launch=index.tla_launch).model_dump(
+                mode="json"
+            ),
+        )
 
 
 def load_suite(root: Path, subset: Subset = "all") -> Suite:
-    remaining = dict(read_index(root / INDEX_NAME).positions)
+    index = read_index(root / INDEX_NAME)
+    remaining = dict(index.positions)
+    launch = set(index.tla_launch)
     entries: list[SuitePosition] = []
     for path in position_files(root):
         position = read_position(path)
@@ -120,7 +138,11 @@ def load_suite(root: Path, subset: Subset = "all") -> Suite:
             raise ValueError(f"{position.key} is missing from {INDEX_NAME}")
         if admission.digest != position_digest(position):
             raise ValueError(f"{position.key} has a stale admission digest")
-        if subset == "all" or not deck_issues(position, tla=True):
+        if position.key in launch and deck_issues(position, tla=True):
+            raise ValueError(
+                f"TLA launch position {position.key} has an ineligible deck"
+            )
+        if subset == "all" or position.key in launch:
             entries.append(SuitePosition(position, admission))
     if remaining:
         raise ValueError(

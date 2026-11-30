@@ -17,6 +17,7 @@ from manabot.tactics.play import build_position, matchup, play_line, solved
 from manabot.tactics.position import (
     CardChoice,
     Decks,
+    Position,
     Target,
     read_position,
 )
@@ -179,8 +180,6 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
                     str(out),
                     "--workers",
                     "2",
-                    "--subset",
-                    "tla",
                 ],
                 root=root,
             )
@@ -191,7 +190,7 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
             tmp_path / "score-2" / file
         ).read_bytes()
     result = json.loads((tmp_path / "score-1" / "results.json").read_bytes())
-    assert result["subset"] == "tla"
+    assert result["subset"] == "all"
     assert len(result["positions"]) == 2
     assert all(row["deal"]["line"] for row in result["positions"])
     assert result["categories"]["lethal"]["positions"] == 2
@@ -234,8 +233,8 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
 
 def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
     launch = load_suite(SUITE_ROOT, "tla")
-    assert len(launch.positions) >= 40
-    assert len({entry.position.category for entry in launch.positions}) >= 8
+    assert len(launch.positions) == 40
+    assert len({entry.position.category for entry in launch.positions}) == 10
     for entry in load_suite(SUITE_ROOT).positions:
         position = entry.position
         assert entry.admission.digest == position_digest(position)
@@ -243,8 +242,9 @@ def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
         assert solved(play_line(root, position, position.win), position)
 
 
-def test_tla_scope_filters_decks_outside_tla(tmp_path: Path) -> None:
+def test_tla_scope_keeps_the_launch_roster_as_admissions_grow(tmp_path: Path) -> None:
     position = read_position(LETHAL)
+    later = position.model_copy(update={"name": "later_tla_position"})
     villain = position.setup.villain
     broader = position.model_copy(
         update={
@@ -270,18 +270,44 @@ def test_tla_scope_filters_decks_outside_tla(tmp_path: Path) -> None:
         }
     )
     admitted = read_index(SUITE_ROOT / INDEX_NAME).positions[position.key]
-    entries = {}
-    for candidate in (position, broader):
+
+    def write_candidate(candidate: Position) -> Path:
         path = tmp_path / "positions" / f"{candidate.key}.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(candidate.model_dump_json())
-        entries[path] = admitted.model_copy(
-            update={"digest": position_digest(candidate)}
-        )
-    record_admissions(tmp_path, entries)
+        return path
+
+    record_admissions(tmp_path, {write_candidate(position): admitted})
+    index_path = tmp_path / INDEX_NAME
+    index = read_index(index_path)
+    index_path.write_text(
+        index.model_copy(update={"tla_launch": (position.key,)}).model_dump_json()
+    )
+    frozen = load_suite(tmp_path, "tla")
+    record_admissions(
+        tmp_path,
+        {
+            write_candidate(candidate): admitted.model_copy(
+                update={"digest": position_digest(candidate)}
+            )
+            for candidate in (later, broader)
+        },
+    )
 
     full = load_suite(tmp_path)
     launch = load_suite(tmp_path, "tla")
-    assert {row.position.key for row in full.positions} == {position.key, broader.key}
+    assert {row.position.key for row in full.positions} == {
+        position.key,
+        later.key,
+        broader.key,
+    }
     assert [row.position.key for row in launch.positions] == [position.key]
+    assert launch.identity == frozen.identity
     assert full.identity != launch.identity
+
+    index = read_index(index_path)
+    index_path.write_text(
+        index.model_copy(update={"tla_launch": (broader.key,)}).model_dump_json()
+    )
+    with pytest.raises(ValueError, match="TLA launch position.*ineligible deck"):
+        load_suite(tmp_path, "tla")

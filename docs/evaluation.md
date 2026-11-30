@@ -932,9 +932,9 @@ Two scopes are available through `--subset`:
 
 - **Full suite (`--subset all`, default):** all admitted positions across the
   broader `managym` card catalog.
-- **Launch subset (`--subset tla`):** admitted positions built strictly from
-  *Avatar: The Last Airbender* (TLA) cards, the scope of the retained launch
-  calibration.
+- **Launch subset (`--subset tla`):** the 40 positions from the retained
+  *Avatar: The Last Airbender* (TLA) calibration. Their keys are recorded in
+  `manabot/tactics/admitted.json` under `tla_launch`.
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
@@ -1092,8 +1092,8 @@ line, trap lines, and `win_by` goal (see
   the battlefield, via activated abilities, or in the graveyard) — or if either
   deck's cards beyond the setup cards are not copies of a single basic land
   type (`nonuniform_library`). Decks must contain at least 40 cards from the
-  engine catalog; positions whose decks are also legal TLA set Limited decks
-  belong to the `--subset tla` launch subset. Choose card interactions with
+  engine catalog. The frozen launch roster requires legal TLA set Limited
+  decks. Choose card interactions with
   deterministic outcomes through the deadline. The proof branches on player
   decisions in the admitted deal.
 - **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
