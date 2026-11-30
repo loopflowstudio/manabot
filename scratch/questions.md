@@ -63,3 +63,9 @@
   `supports_pipeline` internal and admit `collection_pipeline` in
   `admit_execution` (F4, 2a). Irreversible once 0.3.x ships: whether
   `CollectionSession.supports_pipeline` is public. Chosen: not public.
+
+- For the local MLX comparison, keep the L4 recipe's 256 streams, four native
+  workers and model-specific execution row limits. Shorten exact quota to
+  64 transitions per stream and discard update 1 as warmup. Compare `cbd5e9b40`
+  with `eb96cc30b` for native preparation on packed-only v11 and use
+  `a531894b6` as a separate historical reading across the transport cleanup.
