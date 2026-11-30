@@ -1,23 +1,25 @@
-at: 20f700c0884f3e971cac837948860f6f596b19a7
+at: e2616a4336e9323e749663b6b545e6508cda2057
 first:
   - path: docs/evaluation.md
-    why: The evaluation workflow and worker ownership
+    why: Synchronous scalar and batch callback examples
   - path: experiments/reports/eval_throughput.md
-    why: Same-seed M4 Max results and leg comparison
+    why: M4 Max throughput and replay comparison
   - path: pyproject.toml
-    why: Temporary Etude source for review
+    why: Etude branch supplying the worker API
+  - path: manabot/eval/pairing.py
+    why: One pairing spec for both runners
   - path: manabot/eval/agents.py
-    why: Verified checkpoint residency shared by scalar seating and registration
-  - path: manabot/eval/vector.py
-    why: Deal admission, vector sizing, and retry handling
+    why: Verified checkpoint residency and seat construction
   - path: manabot/eval/batch_play.py
-    why: Resolve and emit typed matches across worker assignments
+    why: Resolve deals and deliver each worker result
+  - path: manabot/eval/vector.py
+    why: Admit deals, batch forwards, and verify replays
+  - path: experiments/eval_precision_profile.py
+    why: Capture prepared inputs alongside their actual logits
   - path: experiments/eval_throughput.py
-    why: Shared probe arena, device routing, and worker receipts
-  - path: tests/eval/test_eval_throughput.py
-    why: Matched pairings, device admission, and worker receipts
+    why: Shared arena, device routing, and worker receipts
   - path: tests/eval/test_batch_play.py
-    why: Residency, forward failures, and paired replay parity
+    why: Replay parity, eviction, and isolated failures
 hide:
   - path: uv.lock
-    why: Generated from the temporary Etude branch source
+    why: Generated from the Etude branch source
