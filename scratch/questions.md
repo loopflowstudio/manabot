@@ -60,3 +60,9 @@ On the local Metal device, the Torch-written TLA pilot matched Torch CPU to
 (16 roots, two prefixes per root) took 0.26 s after replay and reported mean
 cross-entropy 2.798296. A separate Etude CPU smoke resumed the same self-play
 run on Torch, MLX, and Torch, saving one hand optimizer step per update.
+
+- **Concept review 2 choices (taken headless, recorded in the plan's For review):**
+  drop the format lock before v1 ships (1a; persisted once shipped), exclude
+  unread `name_candidates` (2a), weight the loss by hidden hand size (3a),
+  over-capacity search roots use the native deal (4a). Rerun the 1,200-game
+  held-out pilot after passes 5-6 so the report matches the shipped model.

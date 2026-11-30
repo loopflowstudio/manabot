@@ -109,9 +109,10 @@ interns it.
   Both backends gain one public method,
   `encode_objects(prepared) -> (rows [B, N, D], validity [B, N], definitions
   [K, D])`, which the policy forward then calls; `definitions` are the
-  program rows the pass encoded, so the predictor prepares with the format's
-  programs (`select_programs=False` or format union) and indexes `e_c` by
-  format key with one card-GRU pass. `tests/model/test_pinned_pilot.py` and
+  program rows the pass encoded (pass 5: the normalized/named definitions
+  board rows read), so the predictor prepares programs for each root's card
+  axis and indexes `e_c` by definition with one card-GRU pass (cached at
+  inference). `tests/model/test_pinned_pilot.py` and
   parity stay green with no re-record. The RL heads are never trained or saved.
 - **Head.** Sequential and order-agnostic. For partial hand `S`,
   `p(c) ∝ avail_c(S) · exp(g(z, e_c, features_c))`; `avail` is the constraint
@@ -156,7 +157,7 @@ stride) so only selected roots pay for encoding and hypothesizing. At each:
 3. only then read `hand_snapshot(opponent)` as the target.
 
 Roots store observation bytes, deck counts, constraint counts and target
-counts on the format card axis. `HandPredictionBuffer` is game-indexed and
+counts on the root's deck-scoped card axis (format axis until pass 5). `HandPredictionBuffer` is game-indexed and
 bounded (default 512 games × 8 roots per seat), saved as pickle-free `.npz`;
 with decision memory its rows intern prefixes like `MemoryArchive`. The
 replay walk becomes one generator in `deck_gameplay.py` shared with
@@ -187,7 +188,7 @@ unprefixed policy names (so `canonical_name`, `bind_catalog`,
 `mlx_parameters` and the canonical Adam conversion apply), an explicit
 excluded-head set checked strictly on load, head tensors under `hand.`; the
 header records the encoder `ModelConfig`, readings, column names, definition
-keys and the format's card keys, admitted through `model_interface`. Header
+keys (no format after pass 5), admitted through `model_interface`. Header
 read is framework-free. `load_hand_predictor(path, fmt)` per backend.
 Continuation adds `hand_belief*.{safetensors,json,npz}` when
 `SelfPlay.hand_belief` is set; optimizer state crosses backends through the
@@ -227,10 +228,12 @@ Drafted in place before implementation (read these when implementing):
 ## Absent and error states
 
 - No hand predictor: native deal, scored as a fixed world.
-- Predictor bound to another format or observation space, non-acting viewer,
+- Predictor bound to another observation space, non-acting viewer,
   or memory-trained predictor on a memoryless `Env`: `ValueError` before any
   game.
-- Root with hidden exile slots or a retained selection: native deal, counted.
+- Root with hidden exile slots, a retained selection or over observation
+  capacity: native deal, counted. Zero hidden hand cards: the branch's deal is
+  already exact; no encode (pass 6).
 - Hand failing the check or `materialize_sampled_hand`: world `infeasible`;
   all failing raises `EmptyDeckSupport`.
 - Open-decklist or incomplete journal games: skipped by extraction.
@@ -263,24 +266,102 @@ credentials, network or telemetry; no `lf security-review`.
 
 - **Checkpoint layout** (persisted once shipped): own `opponent-hand-predictor/v1`
   writer, unprefixed encoder names plus `hand.` head. Alternative: prefix the
-  encoder too (`encoder.*`) for a self-describing file; passed over because
-  every name-keyed helper (binding, MLX mapping, Adam conversion) would need a
-  prefix strip.
+  encoder too (`encoder.*`); passed over because every name-keyed helper
+  (binding, MLX mapping, Adam conversion) would need a prefix strip.
 - **Covered-out roots use the native deal** rather than bearer-count floors.
+- **No format in the predictor (pass 5, chosen headless).** The review asked
+  "Should OpponentHandPredictor and opponent-hand-predictor/v1 drop FormatCards
+  / format_identity ... before shipping?" Taken: 1a. Alternative 1b (keep the
+  format lock in v1, loosen in v2) passed over: no v1 file has shipped and
+  `HandHead` has no format-indexed weight (`backends/torch/hand_prediction.py:32-66`).
+- **Unused `name_candidates` leaves the hand checkpoint and optimizer** (2a).
+  Alternative 2b, freeze but keep it, passed over: it still ships ~924 KB of
+  dead tensors in every continuation.
+- **Loss weighted by hidden hand size** (3a), matching the per-card held-out
+  metric and `deck_hypothesis_fit.py`. Alternative: unweighted per-root mean.
+- **Over-capacity search roots fall back to the native deal** (4a), counted
+  with the other native roots. Alternative: raise `ObservationCapacity`.
+
+## Concept review 2 (post-implementation, `d5be280cc`)
+
+Confirmed resolved: fixed-world scoring, chooser events in search, per-game
+memory interning, native fallback for hidden exile/retained selection,
+Torch↔MLX weights and QKV Adam moments. Open, each queued below:
+
+1. **Format lock on a format-free head.** `HandPredictorMetadata(format_identity,
+   keys)` (`belief/hand_checkpoint.py:44,106`), `HandBeliefTraining.format_kind/
+   format_sets` (`belief/hand_prediction.py:28-50`), `LearnedHandBelief(model, fmt)`
+   and dense `[B, C=287]` counts. Off-format cards (a Guildgate) send the root to
+   the native deal; non-TLA closed games are dropped in self-play.
+2. **Encoder leaks.** `name_candidates.embedding.weight` (77,056 params, 10.7%)
+   is unread with `decision_memory="none"` and `definition_names=False`: Torch
+   never steps it, MLX decays it every step. `encode_objects` returns raw
+   `state.programs`, not the normalized/named `definitions` board rows read.
+   `load_hand_predictor` never caches programs: 33.1 ms vs 2.2 ms per root on
+   CPU, plus 3.1 ms re-packing the schedule; `prepare(..., inference=True)` is
+   overloaded during training; `clear_cache()` clears a cache nothing fills.
+   `policy_film` set only to satisfy memory validation, then frozen and stripped.
+3. **Search edges.** `hidden_size == 0` roots still encode and re-materialize;
+   `install_predicted_hands` calls `encode_policy_batch` unguarded
+   (`sim/search/deck_worlds.py:107`) while training skips `ObservationCapacity`;
+   `decision_memory_enabled()` ignores `include_own`.
+4. **Protocol.** `HandBelief` exposes `cards: FormatCards`, `observation_space`
+   and a pre-encoded `ObservationBatch`, with no `identity` in
+   `ClosedFlatMCScores`; `manabot/README.md:765` names `encode`, code
+   `encode_for_sampling`.
+5. **Training config.** `SelfPlay.valid_settings` does not build
+   `hand_belief.encoder_config(model)`, so misaligned heads fail after learner
+   init; `train_steps` drops `r_orig` (per-root mean).
 
 ## Passes
 
-1. **Signal and encoder, Torch.** Built in `0f2aa0b08` and `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md) scored 1.9925 nats/hidden card against 2.2233 physical and 2.0033 shuffled, with 1,478/1,478 materializations. Keep late fusion.
-2. **Search.** Built in `c02166f07`. The TLA demo materialized 3/3 predicted hands, a forced Lightning Bolt changed fixed-world playouts, and distinct hidden truth yielded identical inputs and scores. Search uses the chooser's event-bearing observation to match the training rows.
-3. **Self-play and continuation.** Built in `f4e5a01a5`. Torch co-training and resume preserve policy, EMA, Adam and RL sampling bit-for-bit. The canonical hand Adam names match the hand checkpoint, and shared `hand_training.py` owns journal replay and portable host state for MLX.
-4. **MLX.** Built in `f33d401b4`. Torch and MLX round-trip hand weights and AdamW state exactly. An Etude run resumed Torch → MLX → Torch through update 3. The Torch pilot's maximum Metal log-probability error was 4.77e-7 over 16 TLA roots.
+1. **Signal and encoder, Torch.** `0f2aa0b08`, `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md): 1.9925 nats/hidden card vs 2.2233 physical, 2.0033 shuffled; 1,478/1,478 materialized.
+2. **Search.** `c02166f07`. 3/3 predicted hands materialized; forced Bolt changed playouts; viewer-equivalent truths gave identical inputs and scores.
+3. **Self-play and continuation.** `f4e5a01a5`. Policy, EMA, Adam and RL sampling bit-identical under co-training and resume.
+4. **MLX.** `f33d401b4`. Weights and AdamW round-trip; Etude resume Torch → MLX → Torch; Metal max log-prob error 4.77e-7.
+5. **Format-free predictor and a clean encoder boundary (next).** Fixes review
+   items 1, 2 and 4 together, since all three reshape the persisted v1 file and
+   the `HandBelief` interface:
+   - Card axis per root is `deck ∪ pool ∪ known hand ∪ known library` over
+     catalog definition keys, padded to `M` (≤ ~45): `definition_ids [B, M]`,
+     counts `[B, M, 4]`. Head weights unchanged. Buffer stores per-game key
+     lists, not dense `[roots, 5, C]`. Programs prepared for those definitions.
+   - Delete `HandPredictorMetadata.format_identity/keys`,
+     `HandBeliefTraining.format_kind/format_sets/build_format`,
+     `OpponentHandPredictor(cards=)`, `LearnedHandBelief(fmt)`, the off-format
+     native fallback and `load_hand_predictor(path, fmt)` → `(path, device)`.
+     Catalog binding stays the encoder's `bind_catalog`.
+   - Exclude `name_candidates` (and `policy_film`) from module, checkpoint and
+     optimizer when unread; guard `PolicyCheckpoint.dimensions()`/`bind_catalog()`
+     for its absence. `encode_objects` returns the normalized/named
+     `definitions` in both backends (pinned pilot and parity stay green).
+     Cache programs on load for inference; pass `inference=not training`; drop
+     the dead `clear_cache()` calls.
+   - `HandBelief.sample` takes the chooser's `managym.Observation` plus per-world
+     deck and constraints and has an `identity` recorded in `ClosedFlatMCScores`;
+     `LearnedHandBelief` owns `encode_policy_batch`. Docs say the real method names.
+   - Tests that would fail if broken: a TLA-trained checkpoint scores a deck with
+     an off-format card; Torch/MLX parity of probabilities and of the
+     post-step tensor set (no `name_candidates`); cached vs uncached encode equal.
+   Teaches: whether deck-scoped scoring keeps pass-1 NLL (smoke) and the cached
+   per-root search cost.
+6. **Edges, config and the final numbers.** Review items 3 and 5:
+   `hidden_size == 0` branches keep their deal with no encode or re-materialize;
+   `ObservationCapacity` in search → native deal, counted; check
+   `include_own` (native getter if missing); `SelfPlay` builds the encoder config
+   at validation; weight prefixes by `h`. Then rerun the 1,200-game held-out
+   pilot and the demo and rewrite `experiments/reports/hand_belief.md` numbers,
+   since the shipped model changed. Then the acceptance check.
 
 ## Deferred findings
 
 - **Serve open-decklist search with the predictor and share one replay pass
-  with the deck belief in self-play.** Worth it only after pass 1 beats the
-  physical deal; keep `HandBelief` shaped around (observation, deck,
-  constraints) so it stays cheap.
+  with the deck belief in self-play.** Easy once pass 5 drops the format; the
+  shared replay halves the duplicate ~8 s/update journal walk. Separate Task.
+- **Deck-belief continuation parity.** `hand_belief` hashes its files into
+  `learner.safetensors` (`hand_belief_sha256`) and runs in `fresh_iteration`;
+  `deck_belief` does neither. Touches MTG-525's contract in `continuation.py`
+  and `self_play.py`. Separate Task.
 
 ## Demo
 
