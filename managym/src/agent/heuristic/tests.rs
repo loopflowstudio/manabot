@@ -1,4 +1,4 @@
-use super::*;
+use super::{knowledge::profile, *};
 use crate::{agent::continuation::ContinuationFrame, cards::content_pack::default_content_pack};
 use crate::{
     agent::{env::Env, observation::KeywordData},
@@ -63,7 +63,7 @@ fn card(id: i32, name: &str, mv: u8) -> CardData {
     c.zone = ZoneType::Hand;
     c
 }
-fn creature(id: i32, owner: i32, power: i32, toughness: i32) -> PermanentData {
+pub(super) fn creature(id: i32, owner: i32, power: i32, toughness: i32) -> PermanentData {
     serde_json::from_value(
         json!({"id":id,"registry_key":-1,"controller_id":owner,"tapped":false,
         "damage":0,"is_summoning_sick":false,"plus1_counters":0,"cant_be_blocked_this_turn":false,
@@ -80,6 +80,247 @@ fn attack(obs: &mut Observation, id: i32) {
         offer(Action::DeclareAttacker, &[id], Some(true)),
         offer(Action::DeclareAttacker, &[id], Some(false)),
     ];
+}
+
+#[test]
+fn heuristic_tla_removal_targets_the_opponent_even_with_a_better_friendly_creature() {
+    for name in [
+        "Lost Days",
+        "Path to Redemption",
+        "Watery Grasp",
+        "Jet's Brainwashing",
+        "Firebending Lesson",
+        "Airbending Lesson",
+    ] {
+        let mut obs = board(Space::ChooseTarget);
+        let spell = card(30, name, 2);
+        obs.continuation.push(ContinuationFrame {
+            kind: 4,
+            source: crate::agent::continuation::VisibleReference {
+                definition: Some(spell.registry_key as u32),
+                ..Default::default()
+            },
+            kicked: name == "Jet's Brainwashing",
+            ..Default::default()
+        });
+        obs.agent_permanents.push(creature(101, 10, 6, 6));
+        let mut victim = creature(102, 20, 3, 2);
+        victim.tapped = true;
+        obs.opponent_permanents.push(victim);
+        obs.action_space.actions = vec![
+            offer(Action::ChooseTarget, &[101], None),
+            offer(Action::ChooseTarget, &[102], None),
+        ];
+        assert_eq!(choose(&obs), 1, "{name}");
+    }
+}
+
+#[test]
+fn heuristic_cracks_clues_when_its_mana_would_go_unused() {
+    let mut obs = board(Space::Priority);
+    obs.turn.active_player_id = 20;
+    obs.turn.step = StepKind::End;
+    obs.agent.mana[0] = 2;
+    let clue = PermanentData {
+        id: 101,
+        owner_id: 10,
+        controller_id: 10,
+        registry_key: default_content_pack().token_id("token.clue").unwrap().0 as i32,
+        is_token: true,
+        ..Default::default()
+    };
+    obs.agent_permanents.push(clue);
+    obs.agent_permanents[0]
+        .characteristics
+        .card_types
+        .is_artifact = true;
+    let mut crack = offer(Action::PriorityActivateAbility, &[101], None);
+    crack.ability_index = Some(0);
+    obs.action_space.actions = vec![offer(Action::PriorityPassPriority, &[], None), crack];
+    assert_eq!(choose(&obs), 1);
+    obs.turn.step = StepKind::Main;
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_scries_and_surveils_for_land_drops() {
+    let mut obs = board(Space::Scry);
+    let mut land = card(30, "Forest", 0);
+    land.card_types.is_land = true;
+    land.zone = ZoneType::Library;
+    obs.agent_cards.push(land);
+    obs.action_space.actions = vec![
+        offer(Action::ScryKeep, &[30], None),
+        offer(Action::ScryBottom, &[30], None),
+    ];
+    assert_eq!(choose(&obs), 0);
+    for id in 31..37 {
+        let mut land = card(id, "Forest", 0);
+        land.card_types.is_land = true;
+        obs.agent_cards.push(land);
+    }
+    assert_eq!(choose(&obs), 1);
+    obs.action_space.action_space_type = Space::LookAndSelect;
+    obs.action_space.actions = vec![
+        offer(Action::DeclineChoice, &[], None),
+        offer(Action::SelectCard, &[30], None),
+    ];
+    obs.continuation.push(ContinuationFrame {
+        kind: 6,
+        decision: 22,
+        controller: obs.agent.player_index as usize,
+        ..Default::default()
+    });
+    assert_eq!(choose(&obs), 1);
+    obs.agent_cards.truncate(1);
+    assert_eq!(choose(&obs), 0);
+}
+
+fn modes(through: usize, focus: &[i32], announces_x: bool) -> Vec<ActionOption> {
+    (0..=through)
+        .map(|amount| {
+            let mut action = offer(Action::ChooseMode, focus, None);
+            action.mode_index = Some(amount);
+            action.announces_x = announces_x;
+            action
+        })
+        .collect()
+}
+
+#[test]
+fn heuristic_assigns_lethal_damage_to_both_blockers_and_tramples() {
+    let mut obs = board(Space::Modal);
+    obs.turn.step = StepKind::CombatDamage;
+    let mut attacker = creature(101, 10, 5, 5);
+    attacker.characteristics.keywords.trample = true;
+    obs.agent_permanents = vec![attacker];
+    for id in [102, 103] {
+        let mut blocker = creature(id, 20, 2, 2);
+        blocker.blocking = Some(101);
+        obs.opponent_permanents.push(blocker);
+    }
+    obs.continuation.push(ContinuationFrame {
+        kind: 6,
+        decision: 32,
+        controller: obs.agent.player_index as usize,
+        ..Default::default()
+    });
+    let mut heuristic = Heuristic::default();
+    obs.action_space.actions = modes(5, &[101, 102], false);
+    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 2);
+    obs.action_space.actions = modes(3, &[101, 103], false).split_off(2);
+    assert_eq!(
+        obs.action_space.actions[heuristic.select_action(&obs, None).unwrap()].mode_index,
+        Some(2)
+    );
+}
+
+#[test]
+fn heuristic_announces_x_for_tokens_and_limits_a_sweeper_to_its_victims() {
+    let mut obs = board(Space::Modal);
+    obs.action_space.actions = modes(6, &[], true);
+    let mut enemy = creature(101, 20, 3, 3);
+    enemy.characteristics.mana_cost.mana_value = 3;
+    let mut friend = creature(102, 10, 5, 5);
+    friend.characteristics.mana_cost.mana_value = 5;
+    obs.opponent_permanents.push(enemy);
+    obs.agent_permanents.push(friend);
+    for (name, expected) in [("Day of Black Sun", 3), ("United Front", 6)] {
+        obs.continuation = vec![ContinuationFrame {
+            kind: 4,
+            controller: obs.agent.player_index as usize,
+            source: crate::agent::continuation::VisibleReference {
+                definition: Some(definition(name) as u32),
+                ..Default::default()
+            },
+            ..Default::default()
+        }];
+        assert_eq!(choose(&obs), expected, "{name}");
+    }
+}
+
+#[test]
+fn heuristic_declares_identical_attackers_in_reverse_id_order() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.opponent.life = 4;
+    obs.agent_permanents = vec![creature(101, 10, 2, 2), creature(102, 10, 2, 2)];
+    let mut heuristic = Heuristic::default();
+    attack(&mut obs, 102);
+    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+    obs.agent_permanents[1].tapped = true;
+    obs.agent_permanents[1].attacking = true;
+    attack(&mut obs, 101);
+    assert_eq!(heuristic.select_action(&obs, None).unwrap(), 0);
+}
+
+#[test]
+fn heuristic_crackback_omits_stunned_and_beset_creatures() {
+    let mut obs = board(Space::DeclareAttacker);
+    obs.agent.life = 4;
+    obs.opponent.life = 9;
+    obs.agent_permanents = vec![creature(101, 10, 5, 6)];
+    let mut enemy = creature(102, 20, 4, 4);
+    enemy.tapped = true;
+    obs.opponent_permanents = vec![enemy];
+    attack(&mut obs, 101);
+    assert_eq!(choose(&obs), 1);
+    obs.opponent_permanents[0].counters.insert("stun".into(), 1);
+    assert_eq!(choose(&obs), 0);
+    obs.opponent_permanents[0].counters.clear();
+    obs.agent_permanents.push(PermanentData {
+        id: 103,
+        registry_key: definition("Watery Grasp"),
+        attached_to: Some(102),
+        ..Default::default()
+    });
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_kicks_only_when_the_extra_damage_changes_the_kill() {
+    let mut obs = board(Space::PayOrNot);
+    obs.agent_cards.push(card(30, "Firebending Lesson", 1));
+    obs.action_space.focus = vec![30];
+    obs.continuation.push(ContinuationFrame {
+        kind: 4,
+        controller: obs.agent.player_index as usize,
+        source: crate::agent::continuation::VisibleReference {
+            object: Some(30),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    obs.action_space.actions = vec![
+        offer(Action::PayCost, &[30], None),
+        offer(Action::DeclineChoice, &[30], None),
+    ];
+    obs.opponent_permanents.push(creature(101, 20, 3, 2));
+    assert_eq!(choose(&obs), 1);
+    obs.opponent_permanents[0].characteristics.toughness = 3;
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_airbends_the_opponent_with_less_value_on_reentry() {
+    let mut obs = board(Space::ChooseTarget);
+    obs.continuation.push(ContinuationFrame {
+        kind: 4,
+        controller: obs.agent.player_index as usize,
+        source: crate::agent::continuation::VisibleReference {
+            definition: Some(definition("Airbending Lesson") as u32),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let mut etb = creature(101, 20, 3, 3);
+    etb.registry_key = definition("Messenger Hawk");
+    etb.characteristics.mana_cost.mana_value = 5;
+    obs.opponent_permanents = vec![etb, creature(102, 20, 3, 3)];
+    obs.action_space.actions = vec![
+        offer(Action::ChooseTarget, &[101], None),
+        offer(Action::ChooseTarget, &[102], None),
+    ];
+    assert_eq!(choose(&obs), 1);
 }
 
 #[test]

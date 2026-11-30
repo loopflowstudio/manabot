@@ -612,11 +612,11 @@ only as counts and open mana; hidden hands and library order are never
 strategic inputs. Face-down permanents have no card profile, and permanents
 with lost abilities suppress printed-ability value.
 
-Per-seat state holds only step-local attack and block declaration plans,
-cleared whenever combat leaves the declaration step (so extra combat phases
-start fresh). Declaration plans assign creatures by equivalence class and
-intersect with offered actions, so declining an identical copy does not break a
-planned attack or multi-block.
+Per-seat state holds the current combat's declaration plan and the recipients
+already processed in a combat damage assignment. A declaration uses the
+planned creature's ID first and can use an equivalent creature's slot when
+the engine prompts a different copy. Each choice comes from the current legal
+offers. Leaving the decision clears its plan.
 
 Selection rules (`native-v4`):
 
@@ -634,29 +634,35 @@ Selection rules (`native-v4`):
   indestructible, menace, flying/reach, protection, and marked damage. Block
   search evaluates single and multi-block assignments with lethal prevention as
   a hard constraint; attack search evaluates attacker subsets (including
-  planeswalker targets) against the opponent's best block, accounting for the
-  return swing (vigilance stays back), the race clock, and opposing open mana
-  with cards in hand. Both stay within a fixed deterministic node budget,
-  narrowing to the highest-value creatures when over budget. During
+  planeswalker targets) against a projected defense, accounting for the
+  return swing, the race clock, and opposing open mana with cards in hand.
+  The return swing keeps vigilant survivors available to block and excludes
+  tapped enemies with stun counters or known untap restrictions. Block search
+  checks a cheap legal defense in each lane before spending its bounded
+  additional search budget. During
   declare-blockers priority, combat tricks, self-pumps, and instant removal use
-  the same outcome evaluator.
+  the same outcome evaluator. At damage assignment, the selector weighs lethal
+  damage to each blocker against trample damage to the defender.
 - **Priority and timing.** Rank one- and two-spell plans by board impact using
-  visible mana sources and printed costs. The engine supplies the legal
-  offers. Develop early, hold instant removal for valuable targets, and clear
+  visible mana sources and printed costs. Each flexible source contributes once
+  to the estimate. The engine supplies the legal offers. Develop early, hold
+  instant removal for valuable targets, and clear
   blockers before combat when doing so opens an attack. Sequence development
   after combat when it can wait, equip for useful attacks, and spend spare
-  mana on repeatable abilities. Use counterspells on opposing stack objects
-  and protective tricks when they can save a target.
+  mana on repeatable abilities. Crack Clues with spare mana, including on the
+  opponent's end step. Use counterspells on opposing stack objects and
+  protective tricks when they can save a target.
 - **Non-combat prompts.** Handle targets, modal choices, X values, damage
-  division, Scry/Surveil/OrderLibrary, LookAndSelect (keep versus
+  division, Scry/Surveil/OrderLibrary with next-draw and land-drop valuation,
+  LookAndSelect (keep versus
   sacrifice/exile), Learn, Discard, Waterbend/tap-for-cost, optional payments
   (`PayOrNot`), trigger ordering, and the legend rule through the shared
   valuation. A deterministic guard fallback covers any remaining unrecognized
   prompt.
 
-Choices are deterministic for the same visible state and step-local declaration
-history. Combat search is bounded rather than a game-tree search or rollout;
-decisions stay sub-millisecond and approximate.
+Choices are deterministic for the same visible state and step-local combat
+history. Combat projections are approximate and evaluate bounded sets of
+attack and blocking assignments.
 
 ### Choosing a Python API
 

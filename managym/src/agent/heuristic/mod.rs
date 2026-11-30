@@ -1,7 +1,8 @@
 //! Deterministic opponent shared by scalar and batch play. The selector reads
 //! only live viewer observations and typed profiles of public card definitions.
-//! Its only memory is the uncommitted part of the current combat declaration.
+//! Its memory stays inside the current combat decision.
 
+mod choices;
 mod combat;
 mod knowledge;
 mod priority;
@@ -16,7 +17,6 @@ use crate::{
     flow::turn::StepKind,
     state::zone::ZoneType,
 };
-use knowledge::{profile, Polarity};
 use prompt::Prompt;
 
 struct Board<'a> {
@@ -48,6 +48,15 @@ impl<'a> Board<'a> {
 
     fn object(&self, id: i32) -> Option<ObjectData<'a>> {
         self.raw.object_records().find(|c| c.id == id)
+    }
+
+    fn permanent_object(&self, id: i32) -> Option<&'a PermanentData> {
+        self.permanent(id).or_else(|| {
+            self.permanents(true)
+                .iter()
+                .chain(self.permanents(false))
+                .find(|p| p.object_id == Some(id))
+        })
     }
 
     fn own(&self, p: &PermanentData) -> bool {
@@ -104,6 +113,7 @@ impl<'a> Board<'a> {
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
     declaration: Option<((u32, StepKind, Space), combat::Plan)>,
+    damage_assignment: Option<combat::DamageAssignment>,
 }
 
 impl Heuristic {
@@ -136,12 +146,24 @@ impl Heuristic {
         {
             self.declaration = None;
         }
-        let choice = match Prompt::read(obs, actions) {
-            Prompt::OpeningKeep { mulligans } => opening_keep(&board, mulligans),
-            Prompt::OpeningBottom { remaining } => opening_bottom(&board, remaining),
+        let prompt = Prompt::read(obs, actions);
+        if !matches!(prompt, Prompt::Obligation(32)) {
+            self.damage_assignment = None;
+        }
+        let choice = match prompt {
+            Prompt::OpeningKeep { mulligans } => choices::opening_keep(&board, mulligans),
+            Prompt::OpeningBottom { remaining } => choices::opening_bottom(&board, remaining),
             Prompt::OpeningEntry => board.first(Action::SelectCard),
-            Prompt::Obligation(12) => discard(&board),
-            Prompt::Obligation(9) => select_card(&board),
+            Prompt::AnnounceX => priority::announce_x(&board),
+            Prompt::DivideDamage => choices::divide_damage(&board),
+            Prompt::Obligation(32) => combat::assign_damage(&board, &mut self.damage_assignment),
+            Prompt::Obligation(22) => choices::surveil(&board),
+            Prompt::Obligation(23 | 27) => choices::order_library(&board),
+            Prompt::Obligation(4 | 16 | 18 | 26) if space == Space::LookAndSelect => {
+                choices::select_for_loss(&board)
+            }
+            Prompt::Obligation(19) => choices::place_stun_counter(&board),
+            Prompt::PayWithObjects | Prompt::ManaAbility => choices::tap_for_cost(&board),
             Prompt::Space(Space::DeclareAttacker | Space::DeclareBlocker) => {
                 let (_, plan) = self.declaration.get_or_insert_with(|| {
                     (
@@ -158,130 +180,19 @@ impl Heuristic {
                 Space::Priority => priority::select(&board),
                 Space::ChooseTarget => priority::target(&board),
                 Space::Modal => priority::mode(&board),
-                Space::PayOrNot => pay(&board),
-                Space::Learn => learn(&board),
-                Space::Discard => discard(&board),
-                Space::LookAndSelect => select_card(&board),
+                Space::PayOrNot => priority::pay(&board),
+                Space::Learn => choices::learn(&board),
+                Space::Discard => choices::discard(&board),
+                Space::LookAndSelect => choices::select_card(&board),
+                Space::Scry => choices::scry(&board),
+                Space::Waterbend => choices::tap_for_cost(&board),
+                Space::LegendRule => choices::keep_legend(&board),
+                Space::OrderTriggers => priority::trigger_order(&board),
                 _ => None,
             },
         };
         Ok(choice.unwrap_or_else(|| fallback(&board)))
     }
-}
-
-fn opening_keep(b: &Board<'_>, mulligans: usize) -> Option<usize> {
-    let lands = b.hand().filter(|c| c.card_types.is_land).count();
-    let spells = b.hand().filter(|c| !c.card_types.is_land).count();
-    let early = b
-        .hand()
-        .any(|c| !c.card_types.is_land && c.mana_cost.mana_value <= 3);
-    let keep = (mulligans >= 2 && lands >= 1 && spells >= 1)
-        || ((2..=5).contains(&lands) && (early || mulligans > 0))
-        || mulligans >= 4;
-    b.actions
-        .iter()
-        .position(|a| a.mode_index == Some(usize::from(!keep)))
-}
-
-fn opening_bottom(b: &Board<'_>, remaining: usize) -> Option<usize> {
-    let lands = b.hand().filter(|c| c.card_types.is_land).count();
-    let cards = b.hand().count();
-    let desired = ((cards.saturating_sub(remaining) + 1) / 2).clamp(2, 4);
-    b.card_choice(|c| {
-        if c.card_types.is_land {
-            if lands > desired {
-                100.0
-            } else {
-                -100.0
-            }
-        } else {
-            -value::card(c.characteristics, c.registry_key)
-                - 0.55 * f32::from(c.mana_cost.mana_value.saturating_sub(3))
-        }
-    })
-}
-
-fn pay(b: &Board<'_>) -> Option<usize> {
-    if let Some(c) = b
-        .raw
-        .action_space
-        .focus
-        .first()
-        .and_then(|id| b.object(*id))
-    {
-        if c.zone != ZoneType::Battlefield && c.kicker_cost > 0 && c.owner_id == b.raw.agent.id {
-            if b.lands(true) < i32::from(c.mana_cost.mana_value) + c.kicker_cost {
-                return b.first(Action::DeclineChoice);
-            }
-        } else if c.ward_life > 0 && c.ward_life >= b.raw.agent.life {
-            return b.first(Action::DeclineChoice);
-        }
-    }
-    b.first(Action::PayCost)
-}
-
-fn learn(b: &Board<'_>) -> Option<usize> {
-    let removal_wanted = b.creatures(false).next().is_some();
-    b.actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            if a.action_type != Action::LearnTakeLesson {
-                return None;
-            }
-            let c = b
-                .raw
-                .agent_sideboard
-                .iter()
-                .find(|c| Some(&c.candidate_id) == a.focus.first())?;
-            let removal = profile(c.registry_key, 0)
-                .is_some_and(|p| p.spell.polarity() == Some(Polarity::Harmful));
-            Some((removal == removal_wanted, std::cmp::Reverse(i)))
-        })
-        .max()
-        .map(|(_, std::cmp::Reverse(i))| i)
-        .or_else(|| discard(b))
-}
-
-fn discard(b: &Board<'_>) -> Option<usize> {
-    let spare_land = b.lands(false) >= 5;
-    let decline = b.first(Action::DeclineChoice);
-    b.card_choice(|c| {
-        if c.card_types.is_land {
-            if spare_land {
-                100.0
-            } else {
-                -100.0
-            }
-        } else {
-            -value::card(c.characteristics, c.registry_key)
-        }
-    })
-    .filter(|&i| {
-        decline.is_none()
-            || (spare_land
-                && b.actions[i]
-                    .focus
-                    .first()
-                    .and_then(|id| b.object(*id))
-                    .is_some_and(|c| c.card_types.is_land))
-    })
-    .or(decline)
-}
-
-fn select_card(b: &Board<'_>) -> Option<usize> {
-    let short = b.lands(false) + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
-    b.card_choice(|c| {
-        if c.card_types.is_land {
-            if short {
-                100.0
-            } else {
-                -1.0
-            }
-        } else {
-            value::card(c.characteristics, c.registry_key)
-        }
-    })
 }
 
 fn fallback(b: &Board<'_>) -> usize {

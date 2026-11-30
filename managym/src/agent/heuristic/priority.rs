@@ -14,7 +14,7 @@ use crate::{
     },
     flow::turn::StepKind,
     state::{
-        ability::{Scope, TargetSpec},
+        ability::{EffectValue, Scope, TargetSpec},
         card::{CardType, Keyword, LoyaltyCost, ReplacementEffect},
         mana::{Color, ManaCost},
         predicate::CardPredicate,
@@ -26,6 +26,7 @@ use crate::{
 struct Mana {
     total: i32,
     colors: [i32; 6],
+    flexible: Vec<u8>,
 }
 
 impl Mana {
@@ -38,17 +39,20 @@ impl Mana {
         let mut available = Self {
             total: player.mana.iter().sum(),
             colors: player.mana,
+            flexible: Vec::new(),
         };
         for p in board.permanents(own).iter().filter(|p| {
-            !p.tapped && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste)
+            !p.tapped
+                && !p.abilities_lost
+                && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste)
         }) {
             let colors = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
             if colors != 0 || p.card_types.is_land {
                 available.total += 1;
-                for color in Color::MANA_TYPES {
-                    if colors & color.bit() != 0 {
-                        available.colors[color as usize] += 1;
-                    }
+                match colors.count_ones() {
+                    0 => {}
+                    1 => available.colors[colors.trailing_zeros() as usize] += 1,
+                    _ => available.flexible.push(colors),
                 }
             }
         }
@@ -59,37 +63,73 @@ impl Mana {
         if first.total + second.total > self.total {
             return false;
         }
-        let mut colors = self.colors;
-        for color in 0..colors.len() {
-            colors[color] -= i32::from(first.cost.cost[color]) + i32::from(second.cost.cost[color]);
+        let costs = [first.cost, first.kicker, second.cost, second.kicker];
+        let fixed: [i32; 6] = std::array::from_fn(|color| {
+            costs
+                .iter()
+                .flatten()
+                .map(|cost| i32::from(cost.cost[color]))
+                .sum()
+        });
+        let hybrid = || {
+            costs
+                .iter()
+                .flatten()
+                .flat_map(|cost| cost.hybrid.iter())
+                .map(|[a, b]| a.bit() | b.bit())
+        };
+        if hybrid().next().is_none() && fixed.iter().zip(self.colors).all(|(&n, have)| n <= have) {
+            return true;
         }
-        if colors.iter().any(|&n| n < 0) {
-            return false;
+        // Hall's condition for the pip-to-source matching. All pips whose
+        // payment colors lie in a subset must fit sources offering that subset.
+        // There are at most 63 subsets, regardless of the number of sources.
+        let mut colors = hybrid().fold(0, |all, pip| all | pip);
+        for (i, (&want, have)) in fixed.iter().zip(self.colors).enumerate() {
+            if want > have {
+                colors |= 1 << i;
+            }
         }
-        // Flexible sources are approximate here. Reserve fixed pips first,
-        // then spend hybrid pips from the color with the most capacity.
-        for &[a, b] in first.cost.hybrid.iter().chain(&second.cost.hybrid) {
-            let (a, b) = (a as usize, b as usize);
-            let color = if colors[a] >= colors[b] { a } else { b };
-            if colors[color] == 0 {
+        // A color with only fixed demand and enough fixed output cannot
+        // constrain any remaining matching once those fixed pips are paid.
+        let mut subset = colors;
+        while subset != 0 {
+            let mut balance = self.flexible.iter().filter(|&&m| m & subset != 0).count() as i32;
+            for (i, (&want, have)) in fixed.iter().zip(self.colors).enumerate() {
+                if subset & (1 << i) != 0 {
+                    balance += have - want;
+                }
+            }
+            if balance < hybrid().filter(|&pip| pip & subset == pip).count() as i32 {
                 return false;
             }
-            colors[color] -= 1;
+            subset = (subset - 1) & colors;
         }
         true
+    }
+
+    fn color_capacity(&self, color: Color) -> i32 {
+        self.colors[color as usize]
+            + self
+                .flexible
+                .iter()
+                .filter(|&&source| source & color.bit() != 0)
+                .count() as i32
     }
 }
 
 #[derive(Clone, Copy)]
 struct Price<'a> {
-    cost: &'a ManaCost,
+    cost: Option<&'a ManaCost>,
+    kicker: Option<&'a ManaCost>,
     total: i32,
 }
 
 impl<'a> Price<'a> {
     fn printed(cost: &'a ManaCost) -> Self {
         Self {
-            cost,
+            cost: Some(cost),
+            kicker: None,
             total: i32::from(cost.mana_value),
         }
     }
@@ -140,23 +180,64 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
                 };
                 let cost = p.cost().unwrap_or(&card.characteristics.mana_cost);
                 let total = i32::from(offer.route_mana_value.unwrap_or(cost.mana_value));
-                let mut price = Price { cost, total };
-                let kick = p
-                    .printed
-                    .optional_cost()
-                    .filter(|kick| mana.fits(price, Price::printed(kick)));
-                if let Some(kick) = kick {
-                    price.total += i32::from(kick.mana_value);
-                }
-                let x = (mana.total - price.total).max(0) / i32::from(cost.x.max(1));
-                price.total += i32::from(cost.x) * x;
+                // Only the total for an alternative cost is projected.
+                let price = Price {
+                    cost: (total == i32::from(cost.mana_value)).then_some(cost),
+                    kicker: None,
+                    total,
+                };
+                let x_pips = price.cost.map_or(0, |cost| i32::from(cost.x));
+                let waterbend_x = if x_pips == 0 {
+                    p.printed
+                        .required_waterbend()
+                        .map_or(0, |cost| i32::from(cost.x))
+                } else {
+                    0
+                };
+                let helpers = || {
+                    board
+                        .permanents(true)
+                        .iter()
+                        .filter(|p| {
+                            !p.tapped
+                                && (value::is_creature(p) || p.card_types.is_artifact)
+                                && !profile(p.registry_key, 0).is_some_and(|p| p.mana_colors != 0)
+                        })
+                        .count() as i32
+                };
+                let spare = (mana.total - total).max(0);
+                let limit = if waterbend_x > 0 {
+                    (spare + helpers()) / waterbend_x
+                } else {
+                    spare / x_pips.max(1)
+                };
                 let ctx = Context {
                     board,
                     profile: p,
                     source: None,
-                    x,
+                    x: 0,
                     clause: 0,
                 };
+                let ctx = Context {
+                    x: if x_pips > 0 || waterbend_x > 0 {
+                        ctx.choose_x(p.spell(false), 0..=limit.min(i32::from(u8::MAX)))
+                            .unwrap_or(0)
+                    } else {
+                        0
+                    },
+                    ..ctx
+                };
+                let mut price = Price {
+                    total: total + (x_pips + waterbend_x) * ctx.x,
+                    ..price
+                };
+                let kick = p.printed.optional_cost().filter(|kick| {
+                    mana.fits(price, Price::printed(kick)) && ctx.wants_kicker(kick)
+                });
+                if let Some(kick) = kick {
+                    price.total += i32::from(kick.mana_value);
+                    price.kicker = Some(kick);
+                }
                 let effects = p.spell(kick.is_some());
                 let body = development(p, board);
                 let ready = p.printed.keywords.has(Keyword::Haste)
@@ -314,7 +395,8 @@ fn land(board: &Board<'_>) -> Option<usize> {
                         .clone()
                         .map(|c| {
                             let cost = &c.mana_cost;
-                            let shortage = i32::from(cost.cost[index]) - available.colors[index];
+                            let shortage =
+                                i32::from(cost.cost[index]) - available.color_capacity(color);
                             if shortage > 0 {
                                 3.0 / f32::from(cost.mana_value.max(1))
                             } else {
@@ -427,6 +509,40 @@ struct Context<'a, 'b> {
 }
 
 impl Context<'_, '_> {
+    fn choose_x(&self, effects: &Effects, offers: impl Iterator<Item = i32>) -> Option<i32> {
+        if effects.damage.x == 0
+            && effects.burn.x == 0
+            && !effects
+                .sweep
+                .is_some_and(|s| matches!(s.max_mana_value, Some(EffectValue::X)))
+        {
+            return offers.max();
+        }
+        offers
+            .map(|x| {
+                let ctx = Context { x, ..*self };
+                let impact = if ctx.lethal(effects) {
+                    10_000.0
+                } else {
+                    ctx.impact(effects)
+                };
+                (impact - 0.17 * x as f32, std::cmp::Reverse(x))
+            })
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+            .map(|(_, std::cmp::Reverse(x))| x)
+    }
+
+    fn wants_kicker(&self, cost: &ManaCost) -> bool {
+        let Some(kicked) = &self.profile.kicked else {
+            return false;
+        };
+        let base = &self.profile.spell;
+        if self.lethal(base) {
+            return false;
+        }
+        self.impact(kicked) - self.impact(base) > 0.17 * f32::from(cost.mana_value)
+    }
+
     fn damage(&self, damage: &Damage) -> i32 {
         damage.amount(
             self.board.raw.agent.graveyard_lessons,
@@ -562,7 +678,7 @@ impl Context<'_, '_> {
                 } else {
                     1.30
                 }
-            + effects.tokens * 1.85
+            + (effects.tokens + effects.tokens_per_x * self.x as f32) * 1.85
             + (effects.life
                 * if board.raw.agent.life <= 6 {
                     0.40
@@ -587,7 +703,14 @@ impl Context<'_, '_> {
                     _ => false,
                 })
                 .flat_map(|own| board.permanents(own))
-                .filter(|p| predicate(p, sweep.predicate))
+                .filter(|p| {
+                    predicate(p, sweep.predicate)
+                        && match sweep.max_mana_value {
+                            Some(EffectValue::X) => i32::from(p.mana_value()) <= self.x,
+                            Some(EffectValue::Fixed(n)) => i32::from(p.mana_value()) <= *n,
+                            _ => true,
+                        }
+                })
                 .map(|p| {
                     if effects.polarity() == Some(Polarity::Harmful)
                         || effects.damage.present()
@@ -606,6 +729,16 @@ impl Context<'_, '_> {
         if effects.self_pump {
             return base + self.source.map_or(0.0, |p| self.benefit(effects, p));
         }
+        if effects.removes_attached {
+            return base
+                + self
+                    .source
+                    .and_then(|p| p.attached_to)
+                    .and_then(|id| board.permanent(id))
+                    .map_or(0.0, |p| {
+                        self.harm(effects, p) * if board.own(p) { -1.0 } else { 1.0 }
+                    });
+        }
         if effects.fight || effects.bite {
             return base
                 + board
@@ -622,7 +755,8 @@ impl Context<'_, '_> {
                     .fold(0.0, f32::max);
         }
         if let Some(spec) = effects.target {
-            let beneficial = effects.polarity() != Some(Polarity::Harmful);
+            let beneficial =
+                effects.polarity() != Some(Polarity::Harmful) && effects.removal.is_none();
             let target = board
                 .permanents(beneficial)
                 .iter()
@@ -650,7 +784,13 @@ impl Context<'_, '_> {
                     .agent_cards
                     .iter()
                     .filter(|c| c.zone == ZoneType::Graveyard && !c.card_types.is_land)
-                    .map(|c| 0.62 * value::card(&c.characteristics, c.registry_key))
+                    .map(|c| {
+                        if effects.recurs_to_battlefield {
+                            profile(c.registry_key, 0).map_or(0.0, |p| development(p, board))
+                        } else {
+                            0.62 * value::card(&c.characteristics, c.registry_key)
+                        }
+                    })
                     .fold(0.0, f32::max)
             } else {
                 f32::NEG_INFINITY
@@ -729,6 +869,13 @@ impl Context<'_, '_> {
         if a.saddle.is_some() || a.station {
             return 0.0;
         }
+        let draw_sink = self.source.is_some_and(|p| {
+            p.is_token
+                && p.card_types.is_artifact
+                && a.sacrifice_source
+                && effects.cards > 0.0
+                && !effects.fetch
+        });
         if let Some(p) = self.source {
             if a.sacrifice_source || a.exile_source || a.return_source {
                 impact -= if p.card_types.is_land {
@@ -739,6 +886,10 @@ impl Context<'_, '_> {
                     }
                 } else if value::is_creature(p) {
                     0.85 * value::permanent(p)
+                } else if draw_sink {
+                    // Spending the token converts stored value into a card.
+                    // Defer when a spell can still use this turn's mana.
+                    0.0
                 } else {
                     0.55
                 };
@@ -768,6 +919,11 @@ impl Context<'_, '_> {
             return 0.0;
         }
         if main
+            && !(draw_sink
+                && !board
+                    .actions
+                    .iter()
+                    .any(|a| a.action_type == Action::PriorityCastSpell))
             && !effects.attach
             && a.loyalty.is_none()
             && !effects.lasting
@@ -778,7 +934,7 @@ impl Context<'_, '_> {
             // Keep mana for visible spells and take the sink at their end step.
             impact *= 0.35;
         }
-        impact - 0.17 * f32::from(a.mana_cost.mana_value)
+        impact - if draw_sink { 0.07 } else { 0.17 } * f32::from(a.mana_cost.mana_value)
     }
 
     fn harm(&self, effects: &Effects, p: &PermanentData) -> f32 {
@@ -797,7 +953,12 @@ impl Context<'_, '_> {
                 | StepKind::DeclareBlockers
                 | StepKind::FirstStrikeCombatDamage
         );
-        let combat = if live && (kills || matches!(effects.removal, Some(Removal::Bounce))) {
+        let combat = if live
+            && (kills
+                || matches!(
+                    effects.removal,
+                    Some(Removal::Bounce | Removal::Airbend | Removal::Control)
+                )) {
             combat::live_gain(board, p, Change::Remove)
         } else if live && shrinks {
             combat::live_gain(board, p, Change::Boost(effects.pump))
@@ -816,8 +977,31 @@ impl Context<'_, '_> {
                     },
                     true,
                 ),
+                Some(Removal::Airbend) => {
+                    let entry = if p.face_down {
+                        0.0
+                    } else {
+                        profile(p.registry_key, 0).map_or(0.0, |p| p.entry_bonus)
+                    };
+                    let tempo = if p.is_token {
+                        0.90 * v
+                    } else {
+                        1.45 - 0.8 * entry
+                    };
+                    (tempo, true)
+                }
+                Some(Removal::Control) => (
+                    if effects.lasting {
+                        1.65 * v
+                    } else {
+                        0.28 * v + 0.4 * p.power.max(0) as f32
+                    },
+                    true,
+                ),
                 Some(Removal::Tap) if !p.tapped => (0.11 * v, true),
                 Some(Removal::Disable) => (0.65 * v, true),
+                Some(Removal::Freeze) => (if p.tapped { 0.57 } else { 0.22 } * v, false),
+                Some(Removal::CantBlock) => (0.0, !p.tapped),
                 _ if damage > 0 && p.card_types.is_planeswalker => {
                     (v.min(0.8 * damage as f32), false)
                 }
@@ -952,9 +1136,23 @@ impl Context<'_, '_> {
                 };
             }
         }
-        let beneficial =
-            effects.polarity() != Some(Polarity::Harmful) || self.clause > 0 && effects.attach;
+        let harmful = (effects.polarity() == Some(Polarity::Harmful) || effects.removal.is_some())
+            && !(self.clause > 0 && effects.attach && effects.pump.present());
+        let beneficial = !harmful;
         if let Some(p) = board.permanent(id) {
+            if board.own(p) && matches!(effects.removal, Some(Removal::Airbend)) {
+                // Own cards can be worth recasting to escape removal or reuse an ETB.
+                let threatened = board.raw.stack_objects.iter().any(|s| {
+                    s.controller_id != board.raw.agent.id
+                        && s.targets.iter().any(|t| t.permanent_id == Some(p.id))
+                });
+                return if p.is_token {
+                    -10.0
+                } else {
+                    let entry = profile(p.registry_key, 0).map_or(0.0, |p| p.entry_bonus);
+                    entry - 2.0 + if threatened { value::permanent(p) } else { 0.0 }
+                };
+            }
             if beneficial != board.own(p) {
                 return -10.0;
             }
@@ -1103,11 +1301,77 @@ fn prompt_context<'a, 'b>(
     let ctx = Context {
         board,
         profile: p,
-        source: source_id.and_then(|id| board.permanent(id)),
+        source: source_id.and_then(|id| board.permanent_object(id)),
         x: frame.map_or(0, |f| f.x),
         clause: frame.and_then(|f| f.active_clause).unwrap_or(0),
     };
     Some((ctx, effects, frame))
+}
+
+pub(super) fn announce_x(board: &Board<'_>) -> Option<usize> {
+    let amounts = || {
+        board.actions.iter().enumerate().filter_map(|(i, a)| {
+            a.announces_x.then_some(())?;
+            Some((i, i32::try_from(a.mode_index?).ok()?))
+        })
+    };
+    let x = if let Some((ctx, effects, _)) = prompt_context(board) {
+        ctx.choose_x(effects, amounts().map(|(_, x)| x))
+    } else {
+        amounts().map(|(_, x)| x).max()
+    }?;
+    amounts().find_map(|(i, amount)| (amount == x).then_some(i))
+}
+
+pub(super) fn pay(board: &Board<'_>) -> Option<usize> {
+    let source = board
+        .raw
+        .action_space
+        .focus
+        .first()
+        .and_then(|&id| board.object(id));
+    if let Some((ctx, _, Some(frame))) = prompt_context(board) {
+        if frame.kind == 4
+            && frame.cost.is_none()
+            && frame.ability.is_none()
+            && source.is_some_and(|c| {
+                c.zone != ZoneType::Battlefield && c.owner_id == board.raw.agent.id
+            })
+            && ctx
+                .profile
+                .printed
+                .optional_cost()
+                .is_some_and(|cost| !ctx.wants_kicker(cost))
+        {
+            return board.first(Action::DeclineChoice);
+        }
+    }
+    if source.is_some_and(|c| c.ward_life > 0 && c.ward_life >= board.raw.agent.life) {
+        return board.first(Action::DeclineChoice);
+    }
+    board.first(Action::PayCost)
+}
+
+pub(super) fn trigger_order(board: &Board<'_>) -> Option<usize> {
+    board
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| {
+            let frame = board.raw.continuation.get(a.continuation_index?)?;
+            let p = profile(frame.source.definition? as i32, 0)?;
+            let ctx = Context {
+                board,
+                profile: p,
+                source: None,
+                x: frame.x,
+                clause: 0,
+            };
+            let impact = ctx.impact(p.trigger(frame.ability)?);
+            Some((impact, i))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, i)| i)
 }
 
 pub(super) fn target(board: &Board<'_>) -> Option<usize> {
@@ -1159,4 +1423,25 @@ pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
         })
         .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
         .map(|(_, std::cmp::Reverse(i))| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heuristic_mana_cannot_spend_one_flexible_source_twice() {
+        let red = ManaCost::parse("{R}");
+        let blue = ManaCost::parse("{U}");
+        let hybrid = ManaCost::parse("{U/R}");
+        let mut mana = Mana {
+            total: 2,
+            colors: [0, 0, 0, 0, 0, 1],
+            flexible: vec![Color::Red.bit() | Color::Blue.bit()],
+        };
+        assert!(!mana.fits(Price::printed(&red), Price::printed(&blue)));
+        assert!(!mana.fits(Price::printed(&red), Price::printed(&hybrid)));
+        mana.colors[Color::Blue as usize] += 1;
+        assert!(mana.fits(Price::printed(&red), Price::printed(&hybrid)));
+    }
 }

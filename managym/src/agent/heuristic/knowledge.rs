@@ -11,7 +11,7 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
-            Keywords, LayerValue, PrintedCharacteristics, StaticAbility, StaticScope,
+            Keywords, LayerValue, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         mana::{Color, Mana, ManaCost},
@@ -32,7 +32,11 @@ pub(super) enum Removal {
     Destroy,
     Exile,
     Bounce,
+    Airbend,
     Disable,
+    Freeze,
+    CantBlock,
+    Control,
     Tap,
 }
 
@@ -40,6 +44,7 @@ pub(super) enum Removal {
 pub(super) struct Sweep {
     pub(super) scope: Scope,
     pub(super) predicate: &'static CardPredicate,
+    pub(super) max_mana_value: Option<&'static EffectValue>,
 }
 
 #[derive(Default)]
@@ -122,6 +127,7 @@ pub(super) struct Effects {
     pub(super) self_pump: bool,
     pub(super) untap: bool,
     pub(super) removal: Option<Removal>,
+    pub(super) removes_attached: bool,
     pub(super) sweep: Option<Sweep>,
     pub(super) fight: bool,
     pub(super) bite: bool,
@@ -131,6 +137,8 @@ pub(super) struct Effects {
     pub(super) fetch: bool,
     pub(super) cards: f32,
     pub(super) tokens: f32,
+    pub(super) tokens_per_x: f32,
+    pub(super) recurs_to_battlefield: bool,
     pub(super) life: f32,
     pub(super) mana: u8,
     pub(super) modes: Vec<Effects>,
@@ -155,16 +163,24 @@ impl Effects {
         if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
             self.signs |= sign;
         }
-        if let ObjectSelector::Each { of, predicate, .. } = target {
+        if let ObjectSelector::Each {
+            of,
+            predicate,
+            max_mana_value,
+            ..
+        } = target
+        {
             self.sweep = Some(Sweep {
                 scope: *of,
                 predicate,
+                max_mana_value: max_mana_value.as_deref(),
             });
         }
     }
 
     fn remove(&mut self, target: &'static ObjectSelector, removal: Removal) {
         self.mark(target, 2);
+        self.removes_attached |= *target == ObjectSelector::Attached;
         self.removal = Some(removal);
     }
 
@@ -278,7 +294,11 @@ impl Effects {
                     self.counter_tax = cost.mana().map_or(0, |cost| i32::from(cost.mana_value));
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
-                Effect::Airbend { what } => self.remove(what, Removal::Bounce),
+                Effect::Airbend { what } => self.remove(what, Removal::Airbend),
+                Effect::OwnerPutsIntoLibrary { .. } => {
+                    self.signs |= 2;
+                    self.removal = Some(Removal::Exile);
+                }
                 Effect::Tap { what } => self.remove(what, Removal::Tap),
                 Effect::Move {
                     what,
@@ -292,20 +312,19 @@ impl Effects {
                     to: ZoneType::Graveyard,
                     ..
                 } => self.remove(what, Removal::Destroy),
-                Effect::Move {
-                    what,
-                    to: ZoneType::Hand | ZoneType::Battlefield,
-                    ..
-                } if matches!(
-                    what.target_spec(),
-                    Some(
-                        TargetSpec::GraveyardCard { .. }
-                            | TargetSpec::GraveyardCardYouOwn { .. }
-                            | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
-                    )
-                ) =>
+                Effect::Move { what, to, .. }
+                    if matches!(to, ZoneType::Hand | ZoneType::Battlefield)
+                        && matches!(
+                            what.target_spec(),
+                            Some(
+                                TargetSpec::GraveyardCard { .. }
+                                    | TargetSpec::GraveyardCardYouOwn { .. }
+                                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
+                            )
+                        ) =>
                 {
                     self.mark(what, 1);
+                    self.recurs_to_battlefield |= *to == ZoneType::Battlefield;
                 }
                 Effect::Move {
                     what,
@@ -316,10 +335,11 @@ impl Effects {
                 {
                     self.remove(what, Removal::Bounce);
                 }
-                Effect::ExileLinked { .. } | Effect::GainControl { .. } => {
+                Effect::ExileLinked { .. } => {
                     self.signs |= 2;
                     self.removal = Some(Removal::Exile);
                 }
+                Effect::GainControl { what, .. } => self.remove(what, Removal::Control),
                 Effect::Untap { what } => {
                     self.mark(what, 1);
                     self.untap = true;
@@ -332,6 +352,13 @@ impl Effects {
                     let count = estimate(amount) as i32 * repeat;
                     self.boost(on, count, count);
                     self.lasting = true;
+                }
+                Effect::PutCounters {
+                    on,
+                    kind: CounterKind::Stun,
+                    ..
+                } => {
+                    self.remove(on, Removal::Freeze);
                 }
                 Effect::Earthbend { count, what } => {
                     let count = estimate(count) as i32 * repeat;
@@ -360,10 +387,14 @@ impl Effects {
                             self.pump.keywords = self.pump.keywords.union(*keywords);
                         }
                         Modification::LoseAllAbilities
+                        | Modification::LoseNonManaAbilities
                         | Modification::SetBasePt { .. }
                         | Modification::CantActivateAbilities => {
                             self.remove(affected, Removal::Disable)
                         }
+                        Modification::CantBlock => self.remove(affected, Removal::CantBlock),
+                        Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
+                        Modification::CantBeBlocked => self.mark(affected, 1),
                         _ => (),
                     }
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
@@ -386,6 +417,12 @@ impl Effects {
                     } else {
                         self.cards += weight * *max_select as f32 * 0.85;
                     }
+                }
+                Effect::CreateToken {
+                    count: EffectValue::X,
+                    ..
+                } => {
+                    self.tokens_per_x += weight * repeat as f32;
                 }
                 Effect::CreateToken { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count)
@@ -438,6 +475,8 @@ pub(super) struct Profile {
     pub(super) attachment: Boost,
     pub(super) board_bonus: f32,
     pub(super) entry_bonus: f32,
+    pub(super) attacks_trigger: bool,
+    pub(super) attached_restrictions: Vec<Restriction>,
 }
 
 impl Profile {
@@ -458,12 +497,21 @@ impl Profile {
             board_bonus: 0.0,
             entry_bonus: 0.0,
             attachment: Boost::default(),
+            attacks_trigger: false,
+            attached_restrictions: Vec::new(),
         };
         for ability in &p.abilities {
             let Ability::Triggered {
                 condition, effects, ..
             } = ability;
             let trigger = Effects::compile(effects, false);
+            profile.attacks_trigger |= matches!(
+                condition,
+                TriggerCondition::Attacks {
+                    subject: TriggerSubject::This,
+                    ..
+                }
+            );
             let impact = 0.25
                 + 0.75 * trigger.cards
                 + 0.85 * trigger.tokens
@@ -503,6 +551,19 @@ impl Profile {
         let mut attached_removal = None;
         for ability in &p.statics {
             let StaticAbility::Continuous(effect) = ability else {
+                if let StaticAbility::Restriction(rule) = ability {
+                    if rule.scope == StaticScope::Attached {
+                        if rule.unless.is_none() {
+                            profile.attached_restrictions.push(rule.kind);
+                        }
+                        attached_removal = match rule.kind {
+                            Restriction::CantAttackOrBlock
+                            | Restriction::CantActivateNonmanaAbilities => Some(Removal::Disable),
+                            Restriction::DoesntUntap => Some(Removal::Freeze),
+                            _ => attached_removal,
+                        };
+                    }
+                }
                 if let StaticAbility::KeywordGrant(grant) = ability {
                     if grant.scope == StaticScope::Attached {
                         profile.attachment.keywords =
@@ -529,11 +590,14 @@ impl Profile {
                         }
                         Modification::SetBasePt { .. }
                         | Modification::LoseAllAbilities
-                        | Modification::CantActivateAbilities
-                        | Modification::DoesntUntap
-                        | Modification::CantBlock => {
+                        | Modification::CantActivateAbilities => {
                             attached_removal = Some(Removal::Disable);
                         }
+                        Modification::DoesntUntap => {
+                            attached_removal = Some(Removal::Freeze);
+                            profile.attached_restrictions.push(Restriction::DoesntUntap);
+                        }
+                        Modification::CantBlock => attached_removal = Some(Removal::CantBlock),
                         _ => (),
                     }
                 }

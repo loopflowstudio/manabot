@@ -7,8 +7,9 @@ use super::{
 };
 use crate::{
     agent::observation::{KeywordData, PermanentData},
+    flow::turn::StepKind,
     state::{
-        card::{CardType, Keyword, SourceQuality},
+        card::{CardType, Keyword, Restriction, SourceQuality},
         mana::Color,
     },
 };
@@ -171,11 +172,7 @@ fn outcome(
                     result.defender_life += blocker.power;
                 }
             }
-            let lethal = if attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch) {
-                1
-            } else {
-                (blocker.toughness - marked[i]).max(0)
-            };
+            let lethal = lethal_damage(attacker, blocker, marked[i]);
             let more = dead[i + 1..].contains(&false);
             let assigned = if more || attacker.keyword(Keyword::Trample, |k| k.trample) {
                 remaining.min(lethal)
@@ -206,6 +203,138 @@ fn outcome(
         result.attacker_died = attacker.destroyed(attacker_damage, touch);
     }
     result
+}
+
+fn lethal_damage(attacker: Fighter<'_>, blocker: Fighter<'_>, marked: i32) -> i32 {
+    let remaining = (blocker.toughness - marked).max(0);
+    if attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch) {
+        remaining.min(1)
+    } else {
+        remaining
+    }
+}
+
+/// The native prompt names one blocker at a time. Remember earlier
+/// recipients so remaining damage is only reserved for unassigned blockers.
+#[derive(Clone, Debug)]
+pub(super) struct DamageAssignment {
+    key: (u32, StepKind, i32),
+    assigned: Vec<i32>,
+    can_trample: bool,
+}
+
+pub(super) fn assign_damage(
+    board: &Board<'_>,
+    plan: &mut Option<DamageAssignment>,
+) -> Option<usize> {
+    let [attacker_id, blocker_id, ..] = board.actions.first()?.focus.as_slice() else {
+        return None;
+    };
+    let attacker = Fighter::new(board.permanent(*attacker_id)?);
+    let blocker = Fighter::new(board.permanent(*blocker_id)?);
+    let key = (
+        board.raw.turn.turn_number,
+        board.raw.turn.step,
+        *attacker_id,
+    );
+    if plan
+        .as_ref()
+        .is_none_or(|plan| plan.key != key || plan.assigned.contains(blocker_id))
+    {
+        *plan = Some(DamageAssignment {
+            key,
+            assigned: Vec::new(),
+            can_trample: attacker.body.keywords.trample,
+        });
+    }
+    let plan = plan.as_mut()?;
+    let amounts = || {
+        board
+            .raw
+            .action_space
+            .actions
+            .iter()
+            .filter_map(|a| i32::try_from(a.mode_index?).ok())
+    };
+    let remaining = amounts().max()?;
+    let minimum = amounts().min()?;
+    let lethal = lethal_damage(attacker, blocker, blocker.damage);
+    let kill = |b: Fighter<'_>| {
+        if b.body.keywords.indestructible || b.protected_from(attacker) {
+            0.0
+        } else {
+            b.value
+        }
+    };
+    let others = board
+        .creatures(false)
+        .filter(|p| {
+            p.blocking == Some(*attacker_id)
+                && p.id != *blocker_id
+                && !plan.assigned.contains(&p.id)
+        })
+        .map(Fighter::new)
+        .filter(|b| {
+            board.raw.turn.step == StepKind::FirstStrikeCombatDamage
+                || b.damage < b.toughness
+                || b.body.keywords.indestructible
+        });
+    let mut trample_cost = lethal;
+    let mut trample_kills = kill(blocker);
+    // Damage beyond 128 is rare. Keep the size of the optimization bounded
+    // and still consider every single kill and an all-blockers trample line.
+    let capacity = remaining.min(128) as usize;
+    let mut gains = vec![0.0f32; capacity + 1];
+    let mut best_single = 0.0f32;
+    for other in others {
+        let needed = lethal_damage(attacker, other, other.damage);
+        let gain = kill(other);
+        trample_cost = trample_cost.saturating_add(needed);
+        trample_kills += gain;
+        if needed <= remaining {
+            best_single = best_single.max(gain);
+        }
+        for damage in (needed as usize..=capacity).rev() {
+            gains[damage] = gains[damage].max(gains[damage - needed as usize] + gain);
+        }
+    }
+    let mut desired = minimum;
+    let mut best = f32::NEG_INFINITY;
+    for amount in [minimum, minimum.max(lethal)] {
+        if amount > remaining {
+            continue;
+        }
+        let spare = remaining - amount;
+        let mut score = gains[(spare as usize).min(capacity)];
+        if spare > capacity as i32 {
+            score = score.max(best_single);
+        }
+        if amount >= lethal {
+            score += kill(blocker);
+            if plan.can_trample && remaining >= trample_cost {
+                let through = remaining - trample_cost;
+                let damage = if attacker.body.attacked_permanent.is_some() {
+                    0.7 * through as f32
+                } else {
+                    value::life_loss(board.raw.opponent.life, through)
+                };
+                score = score.max(trample_kills + damage);
+            }
+        }
+        if score > best || score == best && amount >= lethal && kill(blocker) > 0.0 {
+            best = score;
+            desired = amount;
+        }
+    }
+    let (index, amount) = board
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| Some((i, i32::try_from(a.mode_index?).ok()?)))
+        .min_by_key(|&(_, amount)| amount.abs_diff(desired))?;
+    plan.assigned.push(*blocker_id);
+    plan.can_trample &= amount >= lethal;
+    Some(index)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -372,12 +501,17 @@ fn best_blocks<'a>(
         },
         Vec::with_capacity(3),
     );
-    while *budget > 0 && !free.is_empty() {
+    while !free.is_empty() {
         let current = exchange(&fights, defense);
         let mut best_gain = 0.001;
         let mut best = None;
-        for i in 0..fights.len().min(BOARD_WIDTH) {
-            let fight = &fights[i];
+        let lanes = fights
+            .iter()
+            .filter(|fight| fight.blockers.len() < 3)
+            .count()
+            .max(1);
+        let upgrades_per_lane = *budget / lanes;
+        for (i, fight) in fights.iter().enumerate() {
             let capable: Vec<_> = free
                 .iter()
                 .enumerate()
@@ -407,10 +541,6 @@ fn best_blocks<'a>(
             base.permanent_damage_value -= old.permanent_damage_value;
             let multi = capable.len().min(MULTIBLOCK_WIDTH);
             let mut consider = |group: &[usize]| {
-                if *budget == 0 {
-                    return;
-                }
-                *budget -= 1;
                 candidate.blockers.clear();
                 candidate.blockers.extend_from_slice(&fight.blockers);
                 candidate
@@ -434,18 +564,35 @@ fn best_blocks<'a>(
                     best = Some((i, candidate.clone()));
                 }
             };
-            if min == 1 && max >= 1 {
-                for a in 0..capable.len() {
-                    consider(&[a]);
+            if min > max {
+                continue;
+            }
+            // Every lane gets a legal baseline, including a pair for menace.
+            // Each successful round removes at least one of BOARD_WIDTH free blockers.
+            let seed = [0, 1];
+            consider(&seed[..min]);
+            let mut upgrades = upgrades_per_lane;
+            let mut improve = |group: &[usize]| {
+                if upgrades > 0 {
+                    upgrades -= 1;
+                    *budget -= 1;
+                    consider(group);
+                }
+            };
+            if min == 1 {
+                for a in 1..capable.len() {
+                    improve(&[a]);
                 }
             }
             if max >= 2 {
                 for a in 0..multi {
                     for b in a + 1..multi {
-                        consider(&[a, b]);
+                        if min == 1 || (a, b) != (0, 1) {
+                            improve(&[a, b]);
+                        }
                         if max >= 3 && (min == 2 || capable.len() <= 4) {
                             for c in b + 1..multi {
-                                consider(&[a, b, c]);
+                                improve(&[a, b, c]);
                             }
                         }
                     }
@@ -462,25 +609,44 @@ fn best_blocks<'a>(
 }
 
 #[derive(Clone, Debug, Default)]
-pub(super) struct Plan(Vec<(i32, Lane)>);
+pub(super) struct Plan {
+    slots: Vec<(i32, Lane)>,
+    equivalents: Vec<(i32, i32)>,
+}
 
 impl Plan {
+    fn new(board: &Board<'_>, slots: Vec<(i32, Lane)>) -> Self {
+        let mut equivalents = Vec::new();
+        for p in board.creatures(true) {
+            if let Some(&(id, _)) = slots.iter().find(|&&(id, _)| {
+                board
+                    .permanent(id)
+                    .is_some_and(|other| interchangeable(p, other))
+            }) {
+                equivalents.push((p.id, id));
+            }
+        }
+        Self { slots, equivalents }
+    }
+
     pub(super) fn consume(&mut self, board: &Board<'_>) -> Option<usize> {
         let id = board
             .actions
             .iter()
             .find_map(|a| a.focus.first().copied())?;
-        let current = board.permanent(id)?;
+        let class = |id| {
+            self.equivalents
+                .iter()
+                .find(|&&(member, _)| id == member)
+                .map(|&(_, representative)| representative)
+        };
         let assigned = self
-            .0
+            .slots
             .iter()
             .enumerate()
-            .find_map(|(slot, &(planned, lane))| {
-                let same = planned == id
-                    || board
-                        .permanent(planned)
-                        .is_some_and(|p| interchangeable(current, p));
-                if !same {
+            .filter_map(|(slot, &(planned, lane))| {
+                let exact = planned == id;
+                if !exact && !class(id).is_some_and(|current| Some(current) == class(planned)) {
                     return None;
                 }
                 let offer = board.actions.iter().position(|a| {
@@ -490,10 +656,11 @@ impl Plan {
                             Lane::Permanent(target) => a.focus.get(1) == Some(&target),
                         }
                 })?;
-                Some((slot, offer))
-            });
-        if let Some((slot, offer)) = assigned {
-            self.0.remove(slot);
+                Some((exact, slot, offer))
+            })
+            .min_by_key(|&(exact, slot, _)| (!exact, slot));
+        if let Some((_, slot, offer)) = assigned {
+            self.slots.remove(slot);
             return Some(offer);
         }
         board.declared(false).or_else(|| board.declared(true))
@@ -506,14 +673,39 @@ fn interchangeable(a: &PermanentData, b: &PermanentData) -> bool {
         && a.controller_id == b.controller_id
         && a.characteristics == b.characteristics
         && a.damage == b.damage
-        && a.tapped == b.tapped
         && a.is_summoning_sick == b.is_summoning_sick
+        && a.is_animated == b.is_animated
+        && a.abilities_lost == b.abilities_lost
+        && a.cant_be_blocked_this_turn == b.cant_be_blocked_this_turn
+        && a.is_token == b.is_token
         && a.attached_to == b.attached_to
         && a.counters == b.counters
         && a.effects == b.effects
         && a.face_down == b.face_down
         && a.protection_from == b.protection_from
         && a.colors == b.colors
+}
+
+fn attached_restriction(board: &Board<'_>, victim: i32, kind: Restriction) -> bool {
+    [true, false]
+        .into_iter()
+        .flat_map(|own| board.permanents(own))
+        .filter(|p| p.attached_to == Some(victim) && !p.abilities_lost && !p.face_down)
+        .any(|p| {
+            profile(p.registry_key, 0).is_some_and(|p| p.attached_restrictions.contains(&kind))
+        })
+}
+
+fn returns_next_turn(board: &Board<'_>, p: &PermanentData) -> bool {
+    !p.keywords.defender
+        && !attached_restriction(board, p.id, Restriction::CantAttackOrBlock)
+        && (!p.tapped
+            || (p.counters.get("stun").copied().unwrap_or(0) == 0
+                && !p
+                    .effects
+                    .iter()
+                    .any(|e| e.modification == "DoesntUntap" && e.duration != "EndOfTurn")
+                && !attached_restriction(board, p.id, Restriction::DoesntUntap)))
 }
 
 fn declared_attack(p: Fighter<'_>) -> Attack<'_> {
@@ -523,6 +715,35 @@ fn declared_attack(p: Fighter<'_>) -> Attack<'_> {
             .body
             .attacked_permanent
             .map_or(Lane::Player, Lane::Permanent),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{super::tests::creature, *};
+
+    #[test]
+    fn heuristic_wide_combat_tests_the_last_lane_with_no_upgrade_budget() {
+        let mut attackers: Vec<_> = (1..=12).map(|id| creature(id, 10, 1, 2)).collect();
+        attackers[11].characteristics.power = 16;
+        attackers[11].characteristics.keywords.flying = true;
+        let mut blocker = creature(13, 20, 0, 1);
+        blocker.characteristics.keywords.reach = true;
+        let blockers = [Fighter::new(&blocker)];
+        let attacks: Vec<_> = attackers
+            .iter()
+            .map(Fighter::new)
+            .map(declared_attack)
+            .collect();
+        let defense = Defense {
+            life: 15,
+            attacker_life: 20,
+            permanents: &[],
+            tricks: false,
+        };
+        let fights = best_blocks(&attacks, &blockers, &defense, &mut 0, |_, _| true);
+        assert_eq!(fights[11].blockers[0].body.id, 13);
+        assert_eq!(exchange(&fights, &defense).player_damage, 11);
     }
 }
 
@@ -559,7 +780,8 @@ pub(super) fn blocks(board: &Board<'_>) -> Plan {
                     .any(|a| a.focus.get(1) == Some(&attack.fighter.body.id))
         },
     );
-    Plan(
+    Plan::new(
+        board,
         fights
             .into_iter()
             .flat_map(|fight| {
@@ -577,7 +799,19 @@ pub(super) fn blocks(board: &Board<'_>) -> Plan {
 pub(super) fn attacks(board: &Board<'_>) -> Plan {
     let own: Vec<_> = board.creatures(true).map(Fighter::new).collect();
     let theirs: Vec<_> = board.creatures(false).map(Fighter::new).collect();
-    let enemy_blockers: Vec<_> = theirs.iter().copied().filter(|p| !p.body.tapped).collect();
+    let enemy_blockers: Vec<_> = theirs
+        .iter()
+        .copied()
+        .filter(|p| {
+            !p.body.tapped
+                && !attached_restriction(board, p.body.id, Restriction::CantAttackOrBlock)
+        })
+        .collect();
+    let enemy_attackers: Vec<_> = theirs
+        .iter()
+        .copied()
+        .filter(|p| p.power > 0 && returns_next_turn(board, p.body))
+        .collect();
     let declared: Vec<_> = own
         .iter()
         .copied()
@@ -587,7 +821,11 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
     let mut candidates: Vec<_> = own
         .iter()
         .copied()
-        .filter(|p| p.attacks() && !p.body.attacking)
+        .filter(|p| {
+            p.attacks()
+                && !p.body.attacking
+                && !attached_restriction(board, p.body.id, Restriction::CantAttackOrBlock)
+        })
         .collect();
     candidates.sort_by(|a, b| b.value.total_cmp(&a.value));
     candidates.truncate(BOARD_WIDTH);
@@ -617,12 +855,31 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
     let masks: Vec<_> = if n <= 4 {
         std::iter::once(0).chain((1..=all).rev()).collect()
     } else {
-        [0, all]
+        let evasive = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                p.body.keywords.flying || p.body.keywords.menace || p.body.cant_be_blocked_this_turn
+            })
+            .fold(0, |mask, (i, _)| mask | (1 << i));
+        let triggers = candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| {
+                !p.body.abilities_lost
+                    && (p.body.granted_firebending > 0
+                        || profile(p.body.registry_key, 0)
+                            .is_some_and(|profile| profile.attacks_trigger))
+            })
+            .fold(0, |mask, (i, _)| mask | (1 << i));
+        let mut seen = [false; 1 << BOARD_WIDTH];
+        [0, evasive | triggers, evasive, triggers, all]
             .into_iter()
             .chain((0..n).flat_map(|i| [(1 << i), all ^ (1 << i), (1 << i) - 1]))
+            .filter(|&mask| !std::mem::replace(&mut seen[mask], true))
             .collect()
     };
-    let mut best = (f32::NEG_INFINITY, Plan::default());
+    let mut best = (f32::NEG_INFINITY, Vec::new());
     let mut budget = FIGHTS;
     let mut line = declared.clone();
     for mask in masks {
@@ -664,10 +921,10 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
                             .any(|(p, &dead)| dead && p.body.id == id)
                     })
                 };
-                let replies: Vec<_> = theirs
+                let replies: Vec<_> = enemy_attackers
                     .iter()
                     .copied()
-                    .filter(|p| !p.body.keywords.defender && p.power > 0 && !dead(p.body.id))
+                    .filter(|p| !dead(p.body.id))
                     .map(|fighter| Attack {
                         fighter: Fighter {
                             damage: 0,
@@ -717,17 +974,15 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
             if score > best.0 {
                 best = (
                     score,
-                    Plan(
-                        line[declared.len()..]
-                            .iter()
-                            .map(|a| (a.fighter.body.id, a.lane))
-                            .collect(),
-                    ),
+                    line[declared.len()..]
+                        .iter()
+                        .map(|a| (a.fighter.body.id, a.lane))
+                        .collect(),
                 );
             }
         }
     }
-    best.1
+    Plan::new(board, best.1)
 }
 
 #[derive(Clone, Copy)]
