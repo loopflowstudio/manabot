@@ -106,3 +106,11 @@ Pass 5 choices
   recorded heuristic seat. The revised wheel changed 27 of 514 target choices
   and two of 148 Waterbend choices. All 42 resolution payments and 14
   ChooseObject choices agreed. ManaUpfront did not surface in this sample.
+
+Concept review at df7fedee2 (taken as recommended)
+
+- 1a: fix F1 (drop `continuation.rs`/`effect_execution.rs` from the heuristic
+  source bundle; typed `ChosenObjectAction`) and F2 (per-clause target effects,
+  beneficial player targets) in this PR. Passed over 1b. F1 is irreversible once
+  `native-v4` games are recorded: the source bundle becomes frozen identity.
+- 2a: file F3/F4 (plan's F5/F6) as Tasks after landing.

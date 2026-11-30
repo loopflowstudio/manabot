@@ -207,6 +207,33 @@ Choices made here, open to review:
 
 5. **Repair the post-implementation findings.** Fixed prompt and payment routing, target polarity, combat state and capped damage selection, and tournament admission in `3194a6635`.
 
+6. **Unbind engine projection from the heuristic's identity; per-clause targets.**
+   Next. From the review at `df7fedee2` (`scratch/concept-review.html`), taken as 1a:
+   - **F1 (irreversible once `native-v4` records games).** Drop
+     `managym/src/agent/continuation.rs` and `effect_execution.rs` from
+     `heuristic_source_paths()` (`manabot/sim/heuristic.py:37-38`) and
+     `docs/evaluation.md:107`; they are engine observation ABI like
+     `observation.rs`, edited by most rules PRs, so hashing them causes
+     "source drift" on unchanged heuristic rules. This reverses Pass 5's
+     choice to bind them. Replace `chosen_object_effect() -> Option<i32>` with a
+     typed `ChosenObjectAction { Untap, Prepare, Other }` in `effect_execution.rs`
+     tested beside its writer, so `heuristic/choices.rs` drops its
+     `name_value("Effect::…")` probes. Update the release smoke's expected file count.
+   - **F2.** `Effects::compile` flattens every `Effect::TargetClause` into one
+     spell-wide polarity/counter flag. Compile `clauses: Vec<Effects>`; have
+     `Context::target` read the current clause and `Context::impact` sum clauses;
+     score `Polarity::Beneficial` player targets toward the agent; use
+     `target_side(spec)` to rank Unknown/Mixed. Delete the `clause > 0` special
+     case (`priority.rs:~1239`). Directed tests on the three reported TLA cards:
+     Azula Always Lies mode 2 (−1/−1 on enemy, counter on own; mode not scored 0),
+     How to Start a Riot clause 1 (targets self), Sokka's Haiku clause 1 (untaps
+     own land, not −10 for all lands). Confirm each failure at HEAD first.
+   - Then rerun the 32-deal held-out screen and, if outcomes move, the 160-deal
+     run and 128-game self-play timing; repin the report's revision and numbers.
+   Teaches: whether per-clause targeting moves the score; the identity is final.
+   Review choice: passed over 1b (F1 only, F2 as a Task) since F2 buffs the
+   opponent on real TLA cards and the fix deletes a special case.
+
 The plan calls for landing the stronger heuristic with its measured score
 when it falls short of 50%. The reviewed selector scored 32.8% against
 w160l8 (210W–430L, zero invalid). The pre-review selector won 105 of 128
@@ -294,6 +321,9 @@ state and history.
 - No Etude-launched tournament; scoring is local on the M4 Max.
 
 ## Deferred findings
+
+F5/F6 below are the review's F3/F4; the review recommends (2a) filing both as
+Tasks after landing.
 
 - **Stop cloning `Env.heuristic_events` for heuristic seats** (concept review
   F6). Once v4 reads no `recent_events`, the `|| any(is_heuristic)` branch in
