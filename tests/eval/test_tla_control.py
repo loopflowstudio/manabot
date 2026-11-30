@@ -369,7 +369,20 @@ def test_fresh_large_run_schedules_deals_on_its_own_grid(
     if run_state == "finished":
         assert heuristic_endpoint is not None
         assert tuple(heuristic_endpoint.checkpoints) == (run.checkpoints[-1],)
-        assert len(anchors) == 1
+        (anchor,) = anchors
+        anchor_matches = {
+            called.match.key for called in schedule(by_name[anchor], state).schedule()
+        }
+        control_matches = {
+            called.match.key
+            for job in jobs
+            if job.name.startswith(
+                (f"{prefix}-equal-updates-", f"{prefix}-equal-time-")
+            )
+            for called in schedule(job, state).schedule()
+        }
+        assert len(anchor_matches) == 32
+        assert anchor_matches.isdisjoint(control_matches)
         assert len(jobs) == 24
         assert sum(job.max_usd for job in jobs) + LARGE.max_usd == Decimal("28.20")
     else:
@@ -472,7 +485,9 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
             assert len({seat.players[1].key for seat in seatings}) == 1
             assert all(seat.games == 3 for seat in seatings)
             assert all(seat.seeds == "every" for seat in seatings)
-            start = 33 if job.name.endswith("-endpoint") else 1
+            start = 161 if family == "anchors" else 1
+            if job.name.endswith("-endpoint"):
+                start = 33
             assert [seat.name for seat in seatings] == [
                 f"{PREFIX}-{family}-deal-{i}"
                 for i in range(start, start + len(seatings))

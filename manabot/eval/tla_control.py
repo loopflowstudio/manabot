@@ -260,7 +260,7 @@ def control_evaluations(
         label = tag
         if isinstance(opponent, CheckpointPlayer):
             label += "-" + opponent.name.replace("/", "-")
-        if deals.start:
+        if deals.start == DEALS:
             label += "-endpoint"
         seatings = tuple(
             Seating(
@@ -335,8 +335,10 @@ def control_evaluations(
                 jobs.append(job("equal-updates", control.player(update), held, deals))
 
     if endpoints:
+        anchor_deals = range(ENDPOINT_DEALS, ENDPOINT_DEALS + DEALS)
         jobs.extend(
-            job("anchors", anchor, endpoints, base_deals) for anchor in selected.anchors
+            job("anchors", anchor, endpoints, anchor_deals)
+            for anchor in selected.anchors
         )
     return jobs
 

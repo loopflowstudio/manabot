@@ -358,7 +358,8 @@ its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    control seed (32 deals × 4 crossed deck/seat legs, or 160 deals at the
    endpoint).
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
-   (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
+   (deals 161–192). These deals keep the anchor tournament distinct when an
+   anchor also serves as a control pin. Anchors are frozen checkpoints only.
    For `tla-v1`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
