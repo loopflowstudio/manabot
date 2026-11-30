@@ -1,4 +1,4 @@
-at: 7c6d05e5dcb3d24947d44e1fd2ee842661748c58
+at: 5366d1e4c9652c6dc34105a923a8704e84d2bcca
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -16,10 +16,10 @@ first:
     why: Binds each checkpoint to its preparation plan.
   - path: manabot/policy/prepare.py
     why: Assembles typed policy inputs from native slab views.
-  - path: managym/src/policy_input/slabs.rs
-    why: Reserves padding and aligns each float view.
   - path: managym/src/policy_input/projection.rs
-    why: Sizes the float slab from shapes and live rows.
+    why: Lists the float arrays each batch can need.
+  - path: managym/src/policy_input/slabs.rs
+    why: Reserves whole aligned blocks for each array.
   - path: managym/src/python/policy_input_bindings.rs
     why: Releases the GIL and owns slab storage.
   - path: managym/src/policy_input/
@@ -39,7 +39,7 @@ first:
   - path: manabot/training/updates/health.py
     why: Reads chunk flags together and diagnoses the first failure.
   - path: manabot/backends/torch/capture.py
-    why: Records learner chunks at their deferred readback boundary.
+    why: Captures real learner chunks during one instrumented update.
   - path: manabot/training/updates/objective.py
     why: Validates the distributions used in the damped objective.
   - path: manabot/training/updates/damped_policy.py
