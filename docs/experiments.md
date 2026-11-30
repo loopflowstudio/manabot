@@ -449,12 +449,11 @@ cohort was scored against the current heuristic version: the `tla-v1` controls
 were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
 the candidate alone.
 
-Each training job declares one preset. To follow a `MEDIUM` screen through
-`u2000`, train fresh at `LARGE`, as in release-candidate verification. Copy the
-trial to a new experiment file with `PRESET = LARGE`, or give the `LARGE` job
-its own name in the same file. Pass that job's name and preset to
-`control_evaluations` and `control_report`. Budget roughly USD 1 for retraining
-the first 400 updates. Evaluation starts at the first checkpoint on the
+Each trial file declares one preset, and `control_report` draws one preset.
+To follow a `MEDIUM` screen through `u2000`, copy the trial to a new experiment
+file (for example `experiments/<name>_large.py`) with `PRESET = LARGE` and
+leave the finished `MEDIUM` file untouched. Budget roughly USD 1 for
+retraining the first 400 updates. Evaluation starts at the first checkpoint on the
 `LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
 
 Use `etude continue` to carry an interrupted run to its preset's endpoint.
@@ -493,7 +492,8 @@ from one Etude job and policy role.
     unit of evidence), and every guard holds, the change joins `tla-v(N+1)-rc`.
   - Promotion is a **finding** with its committed paragraph before scoring.
     Train `tla-v(N+1)-rc`—the stack of every joined change—fresh at `MEDIUM` on
-    3 seeds (`training_job(..., seeds=...)`) and once at `LARGE`. When the rc
+    3 seeds (`training_job(..., seeds=...)`) and once at `LARGE`, in one
+    experiment file per preset. When the rc
     clears the objective and every guard against `tla-vN`, those verification
     runs become the `tla-v(N+1)` control cohort so a bump trains no separate
     baseline; top up to 3–5 `MEDIUM` seeds in the same PR if fewer finished.

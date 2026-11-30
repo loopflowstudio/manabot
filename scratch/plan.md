@@ -81,6 +81,13 @@ uv run python scripts/public_api.py check
   offline check with one 80-hour, USD 10 training declaration. Acceptance had
   127 passes and one skip. No GPU jobs launched.
 
+- Realign 10 (concept review 10, taken headless as 1a): one experiment file
+  per preset. `docs/experiments.md` no longer offers a same-file `LARGE` job;
+  `LARGE` follow-ups and rc verification use their own files (passed over 1b:
+  multi-preset `control_report`, which squashes `u0..u400` onto a `u2000` axis,
+  edits frozen trial files and doubles the experiment cap). Review 10 found no
+  other code/concept mismatch; no implementation work remains.
+
 ## Choices for ship-review
 
 - Helper in `manabot/eval/tla_control.py` (callback path fixed once a trial runs).

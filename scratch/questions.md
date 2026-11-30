@@ -32,3 +32,6 @@
   (`budget=`, `large_line()`, `seeds=`, horizon slicing); a LARGE follow-up
   trains fresh in its own file or job (passed over 1b: patch the pre-`u450`
   gap via live `--until` or new running-endpoint semantics).
+- Review 10 F1 (reversible, doc-only), taken headless as 1a: one experiment
+  file per preset; `LARGE` follow-ups and rc verification in separate files
+  (passed over 1b: multi-preset `control_report`).
