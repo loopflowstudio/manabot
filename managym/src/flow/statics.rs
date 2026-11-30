@@ -5,9 +5,7 @@ use crate::{
     flow::{
         decision::EffectFrame,
         game::{Game, Revisions},
-        layers::{
-            evaluate_board, matches_view, PredicateSource, SourceSeed, StateReads, StaticSources,
-        },
+        layers::{evaluate_board, matches_view, PredicateSource, SourceSeed, StateReads},
         mana::BoardArithmeticProfile,
         proposed_event::{EntryFace, ZoneEntry},
         triggers::TriggerIndex,
@@ -156,27 +154,6 @@ fn default_characteristics_slot() -> &'static Arc<Characteristics> {
     DEFAULT.get_or_init(|| Arc::new(Characteristics::default()))
 }
 
-pub(super) fn has_board_statics(abilities: &[StaticAbility]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(
-            ability,
-            StaticAbility::ControllerHas(_)
-                | StaticAbility::Restriction(_)
-                | StaticAbility::AdditionalLandPlayEachPlayer
-                | StaticAbility::AdditionalLandPlay
-                | StaticAbility::PlayUnownedExiledWithCounter(_)
-                | StaticAbility::PlayGraveyardByPermanentType
-                | StaticAbility::LookAtLibraryTop
-                | StaticAbility::CastFromHandWithoutManaCost { .. }
-                | StaticAbility::OpponentsCastOnlyFromHand
-                | StaticAbility::GraveyardSpellsHaveFlashback
-                | StaticAbility::CastFromLibraryTop(_)
-                | StaticAbility::CastSpellsAsThoughFlash(_)
-                | StaticAbility::ActivatedAbilitiesCostLess { .. }
-        )
-    })
-}
-
 impl Characteristics {
     #[inline]
     pub(super) fn details_mut(&mut self) -> &mut CharacteristicDetails {
@@ -311,6 +288,58 @@ pub(super) struct StaticPlayPermissions {
     /// Land plays beyond the first this turn (CR 305.2) granted by
     /// permanents: the seat's own grants plus each "each player" grant.
     pub extra_land_plays: u32,
+}
+
+/// Sources with a static ability that functions in their current zone. Runtime
+/// conditions are evaluated by consumers and never affect membership.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct StaticSources {
+    /// Effective battlefield statics after layer evaluation, in battlefield
+    /// order by committed controller. A control change invalidates the board.
+    battlefield: [Vec<PermanentId>; 2],
+    /// Functioning command-zone objects (CR 114.4 emblems) carrying static
+    /// abilities, per seat.
+    command: [Vec<ObjectId>; 2],
+}
+
+impl StaticSources {
+    fn order_battlefield(&mut self, game: &Game) {
+        for seat in [PlayerId(0), PlayerId(1)] {
+            let list = &mut self.battlefield[seat.0];
+            if list.len() > 1 {
+                // compute_board visits permanent slots in ascending order.
+                let by_slot = std::mem::take(list);
+                *list = game
+                    .iter_battlefield_including_phased_out(seat)
+                    .filter(|id| by_slot.binary_search(id).is_ok())
+                    .collect();
+            }
+        }
+    }
+
+    pub(super) fn battlefield_ids(
+        &self,
+        controller: Option<PlayerId>,
+    ) -> impl Iterator<Item = PermanentId> + '_ {
+        super::functioning_abilities::seats(controller)
+            .iter()
+            .flat_map(|seat| self.battlefield[seat.0].iter().copied())
+    }
+
+    pub(super) fn command_objects(
+        &self,
+        controller: Option<PlayerId>,
+    ) -> impl Iterator<Item = (PlayerId, ObjectId)> + '_ {
+        super::functioning_abilities::seats(controller)
+            .iter()
+            .copied()
+            .flat_map(|seat| {
+                self.command[seat.0]
+                    .iter()
+                    .copied()
+                    .map(move |object| (seat, object))
+            })
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -501,6 +530,7 @@ impl Game {
                     }
                     _ => {}
                 };
+            let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -511,10 +541,9 @@ impl Game {
                 if entry.controller != permanent.controller && !self.is_phased_out(id) {
                     control_changes.push((id, entry.controller));
                 }
-                let scan_statics = if use_seed_summaries && entry.shares_seed_details {
+                if use_seed_summaries && entry.shares_seed_details {
                     dynamic_activations |= entry.seed.has_dynamic_activations;
                     arithmetic.merge(entry.seed.arithmetic);
-                    entry.seed.has_board_statics
                 } else {
                     dynamic_activations =
                         dynamic_activations || entry.view.has_dynamic_activations();
@@ -522,17 +551,18 @@ impl Game {
                         &entry.view,
                         &self.state[permanent.object].replacement_effects,
                     ));
-                    !entry.view.static_abilities.is_empty()
-                };
-                if scan_statics && !self.is_phased_out(id) {
+                }
+                if !entry.view.static_abilities.is_empty() {
                     let controller = entry.controller;
                     let permissions = &mut play_permissions[controller.0];
                     let player_mods = &mut player_modifications[controller.0];
                     let has_cost_reduction = &mut has_activated_cost_reduction[controller.0];
-                    for ability in &entry.view.static_abilities {
-                        if !self.static_ability_functions(permanent.object, ability) {
-                            continue;
-                        }
+                    let mut has_static = false;
+                    for (_, ability) in self.functioning_battlefield_statics(
+                        permanent.object,
+                        &entry.view.static_abilities,
+                    ) {
+                        has_static = true;
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -547,10 +577,16 @@ impl Game {
                             );
                         }
                     }
+                    if has_static {
+                        battlefield[permanent.controller.0].push(id);
+                    }
                 }
                 objects.push(Some(entry.view));
             }
-            let mut static_sources = evaluated.static_sources;
+            let mut static_sources = StaticSources {
+                battlefield,
+                command: evaluated.command_static_sources,
+            };
             for (controller, object) in static_sources.command_objects(None) {
                 let permissions = &mut play_permissions[controller.0];
                 let player_mods = &mut player_modifications[controller.0];
@@ -574,21 +610,23 @@ impl Game {
                     arithmetic.add_replacement(replacement);
                 }
             }
-            static_sources.finalize_for_board(self, &objects);
+            static_sources.order_battlefield(self);
             #[cfg(debug_assertions)]
             {
-                for (slot, view) in objects.iter().enumerate() {
-                    let Some(view) = view else {
-                        continue;
-                    };
-                    let id = PermanentId(slot);
-                    if !view.static_abilities.is_empty() && self.permanent_abilities_function(id) {
-                        let seat = self.state.permanents[id].as_ref().unwrap().controller.0;
-                        debug_assert!(
-                            static_sources.battlefield[seat].contains(&id),
-                            "StaticSources missed functioning battlefield static {id:?}"
-                        );
-                    }
+                for seat in [PlayerId(0), PlayerId(1)] {
+                    let expected = self.iter_battlefield_permanents(seat).filter(|id| {
+                        let object = self.live_permanent(*id).object;
+                        objects[id.0]
+                            .as_ref()
+                            .unwrap()
+                            .static_abilities
+                            .iter()
+                            .any(|ability| self.static_ability_functions(object, ability))
+                    });
+                    debug_assert!(
+                        static_sources.battlefield_ids(Some(seat)).eq(expected),
+                        "StaticSources differs from functioning battlefield statics for {seat:?}"
+                    );
                 }
                 for (seat, object) in self.functioning_command_objects(None) {
                     if self.functioning_object_statics(object).next().is_some() {
@@ -2590,7 +2628,10 @@ mod cache_tests {
 
         let mut game = Game::new(
             vec![
-                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "a",
+                    [("Gray Ogre".into(), 39), ("Hare Apparent".into(), 1)].into(),
+                ),
                 PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
             ],
             431,
@@ -2603,6 +2644,9 @@ mod cache_tests {
         for _ in 0..64 {
             tokens.push(game.create_token("token.ally", PlayerId(0)).unwrap());
         }
+        let hare = game
+            .scenario_force_battlefield(PlayerId(0), "Hare Apparent", true)
+            .unwrap();
         let anthem = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .unwrap();
@@ -2629,8 +2673,12 @@ mod cache_tests {
             }],
         )];
 
-        // Even while the anthem's Artifact condition is false, StaticSources
-        // still retains ONLY the 1 anthem and 1 emblem (never the 64 tokens).
+        // The deck-construction ability survives on the Hare. Only the
+        // conditional anthem and the emblem function in their current zones.
+        assert_eq!(
+            game.characteristics(hare).static_abilities,
+            [StaticAbility::AnyNumberInDeck]
+        );
         let board = game.layer_board();
         assert_eq!(board.static_sources.battlefield[0], vec![anthem]);
         assert!(board.static_sources.battlefield[1].is_empty());
@@ -2652,23 +2700,27 @@ mod cache_tests {
         assert_eq!(game.characteristics(tokens[0]).pt(), (2, 3));
         assert_eq!(game.characteristics(tokens[63]).pt(), (2, 3));
 
-        // Granting a static in Layer 6 to a vanilla token (not initially indexed)
-        // dynamically registers it for discovery and final board indexing.
+        // A layer-6 grant makes the Hare a source alongside the anthem.
         grant_pt_static(
             &mut game,
-            tokens[1],
+            hare,
             StaticScope::YouControl(CardPredicate::creature()),
             None,
             1,
         );
         let board = game.layer_board();
-        assert_eq!(board.static_sources.battlefield[0].len(), 2);
-        assert!(board.static_sources.battlefield[0].contains(&anthem));
-        assert!(board.static_sources.battlefield[0].contains(&tokens[1]));
+        assert_eq!(board.static_sources.battlefield[0], [hare, anthem]);
+        let mut functioning_slots = Vec::new();
+        game.for_each_functioning_static(Some(PlayerId(0)), |source, _| {
+            if source.permanent == Some(hare) {
+                functioning_slots.push(source.index);
+            }
+        });
+        assert_eq!(functioning_slots, [1]);
         assert_eq!(game.characteristics(tokens[63]).pt(), (3, 4));
 
-        // Losing all abilities removes the token from the finalized static index.
-        let affected_granted = game.affected_permanent(tokens[1]).unwrap();
+        // Losing all abilities removes the Hare from the finalized static index.
+        let affected_granted = game.affected_permanent(hare).unwrap();
         game.apply_continuous(
             None,
             PlayerId(0),

@@ -2002,6 +2002,7 @@ fn hare_apparent() -> CardDefinition {
         scryfall_id: "9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12",
         printed: PrintedCharacteristics {
             name: "Hare Apparent".into(),
+            statics: vec![StaticAbility::AnyNumberInDeck],
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Creature]),
             subtypes: vec!["Rabbit".into(), "Noble".into()],
