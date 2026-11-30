@@ -1,21 +1,21 @@
-at: d3294cc4d71c13c390f867b727932ff72a03ce13
+at: e628044e7e6afe6c2c6d703bb39df6357c780f60
 first:
+  - path: experiments/reports/hand_belief.md
+    why: Held-out likelihoods and fixed-world demo results
   - path: manabot/README.md
     why: Loading, closed search, and co-training usage
-  - path: experiments/README.md
-    why: Commands for measuring held-out conditional hand likelihood
   - path: manabot/belief/hand_prediction.py
     why: Proposed deck axes, sampling protocol, and multiset likelihood
   - path: manabot/belief/hand_checkpoint.py
     why: Portable encoder, hand weights, and checkpoint identity
   - path: manabot/sim/search/deck_worlds.py
-    why: Sample decks, install hands, and pool fixed worlds
+    why: Preserve native deals or roll out sampled hands
   - path: managym/src/agent/env.rs
-    why: Native rollouts with the selected deal intact
+    why: Fixed-world rollouts and decision-memory capture mode
   - path: manabot/belief/hand_trajectories.py
     why: Viewer observations paired with labels from closed journals
   - path: manabot/belief/hand_training.py
-    why: Ragged replay archives and portable optimizer state
+    why: Replay archives, prefix batches, and portable optimizer state
   - path: manabot/backends/torch/policy.py
     why: Object encoding shared with the playing policy
   - path: manabot/backends/mlx/policy.py
@@ -24,14 +24,20 @@ first:
     why: Conditional logits on each proposed deck's card axis
   - path: manabot/backends/mlx/hand_prediction.py
     why: MLX scoring and portable checkpoint admission
+  - path: manabot/backends/torch/hand_prediction_fit.py
+    why: Per-card loss and independent Torch optimizer
+  - path: manabot/backends/mlx/hand_prediction_fit.py
+    why: Matching MLX objective and portable Adam state
   - path: manabot/training/loops/self_play.py
-    why: Recorded-game co-training and hand checkpoints
+    why: Early validation, recorded-game co-training, and hand checkpoints
   - path: manabot/training/state/continuation.py
     why: Bind hand state into the Etude save
   - path: experiments/hand_belief.py
-    why: Held-out scoring and a fixed-world comparison
+    why: Exact likelihood, shuffled control, and fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
-    why: Off-format probabilities, ragged axes, and portable continuation
+    why: Cross-backend likelihood, weighted fitting, and portable continuation
   - path: tests/sim/test_closed_deck_search.py
-    why: Viewer safety and sampled hands reaching actual playouts
-hide: []
+    why: Viewer safety, capture modes, and native-deal fallbacks
+hide:
+  - path: scratch/concept-review.html
+    why: Compiled concept review with embedded diff
