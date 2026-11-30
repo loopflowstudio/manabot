@@ -10,9 +10,10 @@ runs locally with a USD 0 rental cap.
 
 ## Setup
 
-The selector was frozen at `aaf9c251b` before opening the held-out split.
-The 2026-11-29 review fixes at `3194a6635` were driven by code review and
-directed tests. The checkpoint is `tla_trophies_colab_500k_v2/w160l8@40902`,
+The initial selector was frozen at `aaf9c251b` before opening the held-out
+split. Code review and directed tests led to the prompt and payment fixes at
+`3194a6635` and the per-clause targeting and source identity fixes at
+`adabd641c`. The checkpoint is `tla_trophies_colab_500k_v2/w160l8@40902`,
 `policies/00002000-raw.safetensors` with SHA-256
 `26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`. It plays its
 sampled float32 policy on MLX. Each deal crosses the two decks and both seats.
@@ -24,30 +25,33 @@ behaviour counts. The 95% intervals resample whole four-game deals.
 
 | Held-out deals | Games | Wins | Losses | Draws | Invalid | v4 score (95% interval) |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 32 | 128 | 47 | 81 | 0 | 0 | 36.7% (28.9–45.3%) |
-| 160 | 640 | 210 | 430 | 0 | 0 | 32.8% (29.7–36.1%) |
+| 32 | 128 | 48 | 80 | 0 | 0 | 37.5% (28.9–46.1%) |
+| 160 | 640 | 217 | 423 | 0 | 0 | 33.9% (30.5–37.3%) |
 
 The 160-deal run reproduced all 128 outcomes from the initial batch and passed
-replay checks for 147,705 decisions. The full result missed the strength target
-by 17.2 percentage points.
+replay checks for 143,994 decisions. The full result missed the strength target
+by 16.1 percentage points.
 
 | Behaviour over 640 games | native-v4 | w160l8 |
 | --- | ---: | ---: |
 | Played a land on an eligible turn | 100.0% | 98.7% |
-| Cast a spell on an eligible turn | 91.2% | 94.6% |
-| Declared an offered attacker | 44.0% | 59.5% |
-| Declared an offered blocker | 61.1% | 62.0% |
-| Lost a committed attacker without a trade | 2.4% | 3.5% |
+| Cast a spell on an eligible turn | 91.3% | 94.8% |
+| Declared an offered attacker | 44.1% | 59.4% |
+| Declared an offered blocker | 60.4% | 60.0% |
+| Lost a committed attacker without a trade | 2.1% | 3.3% |
 
-Before review, the screen was 48W–80L and the full run was 211W–429L
-(33.0%). The revised screen changed 25 individual outcomes. Its source digest
-also changed the checkpoint sampling seed in all 128 games, so these scores
-cannot isolate the effect of the repairs on win rate.
+Before review, the screen was 48W–80L and the full run was 211W–429L (33.0%).
+The prompt and payment revision went 47W–81L in the screen and 210W–430L
+(32.8%) in the full run. The per-clause revision changed 25 of the 128 game
+outcomes from that screen. Its source digest changed the checkpoint sampling
+seed for every game in the screen, so the change in score includes sampling
+variation.
 
-Replaying the original screen's commands let both versions choose on the same
-positions. The revised selector changed 27 of 514 target choices and two of
-148 Waterbend choices. It agreed on all 42 resolution payments and 14
-ChooseObject decisions. Mana-upfront tap prompts were absent in this sample.
+Replaying the original screen's commands compared the prompt and payment
+revision with its predecessor at identical positions. They differed on 27
+of 514 target choices and two of 148 Waterbend choices. They agreed on all
+42 resolution payments and 14 ChooseObject decisions. Mana-upfront tap
+prompts were absent in this sample.
 
 On 64 matched training deals, the audit fixes and priority tuning lifted the
 score from 17.2% to 29.7%, a paired gain of 12.5 points (95% interval 6.6–18.8).
@@ -67,10 +71,11 @@ receipts were unavailable for a paired analysis.
 
 ## Selector latency
 
-The revised selector finished 128 self-play games on the first 32 held-out
-deals in 0.77 s on the M4 Max. Across 33,734 calls through the Python binding,
-the mean was 4.61 µs, p99 was 41.07 µs, and the maximum was 496 µs. All three
-speed targets held in this sample.
+The per-clause selector finished 128 self-play games on the first 32 held-out
+deals in 0.74 s on the M4 Max. Across 34,792 calls through the Python binding,
+the mean was 4.37 µs, p99 was 41.77 µs, and the maximum was 515 µs. All three
+speed targets held in this sample. The prompt and payment revision completed
+the same 128 setups in 0.77 s with a 4.61 µs mean and a 496 µs maximum.
 
 Before the review fixes, the same 128 self-play setups finished in 0.79 s.
 The first priority call took 502 µs, and a repeat at the same position took
@@ -88,9 +93,10 @@ runs.
 
 ## Evidence and reproduction
 
-The revised scoring revision is `3194a6635`. The corpus SHA-256 is
+The per-clause scoring revision is `adabd641c`. The corpus SHA-256 is
 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
-Use `83cf2c76e` to reproduce the pre-review scores and v3 comparison.
+Use `3194a6635` to reproduce the prompt and payment scores and `83cf2c76e`
+for the pre-review scores and v3 comparison.
 Build the native extension from the scoring revision before running the
 benchmark.
 
@@ -98,10 +104,15 @@ benchmark.
 uv run python -m experiments.native_heuristic_v4 --split held_out --deals 160 \
   --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
   --device mlx --timing-deals 0 --output-dir .runs/mtg529/reproduce-held-out-160
+
+uv run python -m experiments.native_heuristic_v4 --split held_out --deals 32 \
+  --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
+  --device mlx --timing-deals 32 --output-dir .runs/mtg529/reproduce-held-out-32
 ```
 
-Revised receipts are in `.runs/mtg529/held-out-160-pass5/` and
-`.runs/mtg529/held-out-32-pass5/`. Each contains `summary.json`, the four-leg
+The per-clause receipts are in `.runs/mtg529/held-out-160-pass6/` and
+`.runs/mtg529/held-out-32-pass6/`. Each contains `summary.json`, the four-leg
 arena records, and 16 retained losses. The 32-deal summary includes timing.
-The earlier runs are in `.runs/mtg529/held-out-160/` and
-`.runs/mtg529/held-out-32/`. The latter holds `v4-v3.log` and `self-play.json`.
+The corresponding prompt and payment runs use the `-pass5` suffix. The
+original `.runs/mtg529/held-out-32/` also holds `v4-v3.log` and
+`self-play.json`.

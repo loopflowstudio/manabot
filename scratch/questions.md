@@ -114,3 +114,10 @@ Concept review at df7fedee2 (taken as recommended)
   beneficial player targets) in this PR. Passed over 1b. F1 is irreversible once
   `native-v4` games are recorded: the source bundle becomes frozen identity.
 - 2a: file F3/F4 (plan's F5/F6) as Tasks after landing.
+
+Pass 6 choices
+
+- Treat untapping a tapped land as a 0.6-point mana benefit. Keep the
+  current combat valuation for untapping creatures.
+- Keep shared scoring for programs that use the same target across effects
+  or declare their target list outside the effect program.
