@@ -220,44 +220,34 @@ supports both `stream_norm` and `focus_film` with matching weights and outputs.
 
 ### Attention stabilization
 
-Two default-off, parameter-free switches on `ModelConfig` modify
-`GameObjectAttention` (`attention` and every `extra_attention` layer):
+Two parameter-free switches apply to every object-attention layer. Both
+require `attention_on=True` and default to false.
 
 ```python
 from manabot.infra.config import ModelConfig
 
-default = ModelConfig(attention_on=True)
-"attention_qk_norm" in default.model_dump()  # False
-
-stabilized = ModelConfig(
-    attention_on=True,
-    attention_qk_norm=True,       # default attention_qk_norm_scale=1.3
-    attention_exclusive=True,
-)
-stabilized.attention_qk_norm_scale           # 1.3 (omitted from model_dump unless changed)
-stabilized.model_dump()["attention_qk_norm"] # True
+model = ModelConfig(attention_qk_norm=True, attention_exclusive=True)
 ```
 
-| Field | Default | What changes inside each `GameObjectAttention` layer |
-| --- | --- | --- |
-| `attention_qk_norm`, `attention_qk_norm_scale` | `False`, `1.3` | Applies parameter-free RMSNorm over each head's feature dimension to queries and keys before attention, scaling queries by `scale` while keeping `1 / sqrt(d)`: `q = rms_norm(q) * scale`, `k = rms_norm(k)` with `rms_norm(x) = x * rsqrt(mean(x², -1) + 1e-6)`. This bounds the magnitude of attention logits by `scale · sqrt(d)`. `attention_qk_norm_scale` must be finite and positive. A non-default scale requires `attention_qk_norm=True`. |
-| `attention_exclusive` | `False` | Exclusive self-attention (XSA; [Zhai, 2026](https://arxiv.org/abs/2603.09078)): per head, before `out_proj`, projects out each token's own value direction `z = y - (y · v̂) v̂` where `v̂ = normalize(v)` (a zero value vector removes nothing). A token attending solely to itself therefore adds zero through attention (leaving only `out_proj.bias` and the residual connection). No learned per-head gate is added. |
+- **`attention_qk_norm`** bounds each attention logit's magnitude by
+  `attention_qk_norm_scale · sqrt(d)` for head width `d`. Before the usual
+  scaled dot product, each head applies `rms(x) = x / sqrt(mean(x²) + 1e-6)`
+  to its queries and keys, then multiplies queries by `attention_qk_norm_scale`.
+  The scale defaults to 1.3 and must be finite and positive. A custom scale
+  requires the switch.
+- **`attention_exclusive`** removes the component of a head's attended output
+  along the token's own value direction before the output projection. For
+  output `y` and value `v`, the head returns `y − (y · u) u`, where
+  `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the output intact. This
+  implementation uses the ungated projection. [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
 
-Both switches require `attention_on=True` (enabling either with
-`attention_on=False` raises `ValueError`). They apply to `GameObjectAttention`
-only — on both padded and live-token paths, in Torch and
-[MLX](../manabot/backends/mlx.md#what-the-backend-covers), with reductions run
-in float32 and cast back so `bf16` autocast and MLX bfloat16 agree.
-`AttentionReadout` and `DecisionMemory` attention are unaffected.
-
-With both switches off, all three fields are omitted from serialized configs.
-Padded attention keeps the original multi-head attention call, so parameters,
-initialization draws, checkpoints and numerics are unchanged. Enabling a switch
-adds no parameters and preserves tensor names and shapes, but records the
-setting in `agent_hypers` and changes `architecture_identity`: checkpoints are
-not compatible across a toggled switch, and older readers refuse the unknown
-field. Neither switch has been screened for playing strength on GPU; they are
-opt-in controls, not defaults.
+Torch and MLX apply these operations in float32 and cast back on both padded
+and packed inputs. The switches affect only `GameObjectAttention`. Their
+defaults are omitted from serialized configurations. Enabling either switch
+preserves the parameter shapes and initialization draws, records the setting
+in `agent_hypers`, and changes the checkpoint's `architecture_identity`.
+Readers that predate the switch reject the unknown field. GPU playing strength
+with either switch remains unmeasured.
 
 ### Bucketed padding
 

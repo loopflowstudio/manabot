@@ -40,8 +40,7 @@ from manabot.backends.mlx.arrays import (
 )
 from manabot.backends.mlx.decision_memory import DecisionMemory
 from manabot.backends.mlx.gru import PackedGRU
-from manabot.backends.mlx.live_tokens import attend_live
-from manabot.backends.mlx.object_attention import attend_padded
+from manabot.backends.mlx.object_attention import attend_objects
 from manabot.backends.mlx.rl import (
     expected_outcome,
     outcome_probabilities,
@@ -174,9 +173,8 @@ class ObjectAttention(nn.Module):
         self,
         objects: mx.array,
         sign: mx.array,
-        mask: mx.array,
+        layout: mx.array | CompactAttention[mx.array],
         keep: mx.array,
-        live: CompactAttention[mx.array] | None = None,
         summaries: mx.array | None = None,
     ) -> mx.array:
         """Attend over padded [B,N,D] or packed [L,D] objects. The sign is
@@ -187,30 +185,23 @@ class ObjectAttention(nn.Module):
             )
             objects = (
                 objects
-                + (delta[live.batches] if live is not None else delta[:, None])
+                + (
+                    delta[layout.batches]
+                    if isinstance(layout, CompactAttention)
+                    else delta[:, None]
+                )
                 * (sign != 0)
                 * keep
             )
         owned = objects + sign * self.perspective if "perspective" in self else objects
         attention_input = self.norm1(owned) if self.pre_norm else owned
-        if live is not None:
-            attended = attend_live(
-                self.mha,
-                attention_input,
-                live,
-                qk_norm_scale=self.qk_norm_scale,
-                exclusive=self.exclusive,
-            )
-        elif self.qk_norm_scale is None and not self.exclusive:
-            attended = self.mha(attention_input, attention_input, attention_input, mask)
-        else:
-            attended = attend_padded(
-                self.mha,
-                attention_input,
-                mask,
-                qk_norm_scale=self.qk_norm_scale,
-                exclusive=self.exclusive,
-            )
+        attended = attend_objects(
+            self.mha,
+            attention_input,
+            layout,
+            qk_norm_scale=self.qk_norm_scale,
+            exclusive=self.exclusive,
+        )
         residual = owned + attended
         if self.pre_norm:
             return (residual + self.mlp(self.norm2(residual))) * keep
@@ -373,19 +364,22 @@ class MLXActorCritic(nn.Module):
         self.card_embedding = Projection(dims.card, hidden)
         self.perm_embedding = Projection(dims.permanent, hidden)
         self.action_embedding = Projection(dims.action, hidden)
-        qk_norm_scale = (
-            config.attention_qk_norm_scale if config.attention_qk_norm else None
-        )
-        if config.attention_on:
-            self.attention = ObjectAttention(
+
+        def attention_layer(*, ownership: bool) -> ObjectAttention:
+            return ObjectAttention(
                 hidden,
                 dims.heads,
                 dims.feedforward,
-                ownership=True,
+                ownership=ownership,
                 pre_norm=config.stream_norm,
-                qk_norm_scale=qk_norm_scale,
+                qk_norm_scale=(
+                    config.attention_qk_norm_scale if config.attention_qk_norm else None
+                ),
                 exclusive=config.attention_exclusive,
             )
+
+        if config.attention_on:
+            self.attention = attention_layer(ownership=True)
         self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
         self.policy_head = nn.Sequential(
             nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, 1)
@@ -399,16 +393,7 @@ class MLXActorCritic(nn.Module):
             nn.Linear(hidden, 3 if config.value_kind == "categorical_wdl" else 1),
         )
         self.extra_attention = [
-            ObjectAttention(
-                hidden,
-                dims.heads,
-                dims.feedforward,
-                ownership=False,
-                pre_norm=config.stream_norm,
-                qk_norm_scale=qk_norm_scale,
-                exclusive=config.attention_exclusive,
-            )
-            for _ in range(dims.layers - 1)
+            attention_layer(ownership=False) for _ in range(dims.layers - 1)
         ]
         if config.value_aggregation == "value_token":
             self.value_token = mx.random.normal((1, 1, hidden)) * hidden**-0.5
@@ -1142,13 +1127,12 @@ class MLXActorCritic(nn.Module):
         self,
         objects: mx.array,
         sign: mx.array,
-        mask: mx.array,
+        layout: mx.array | CompactAttention[mx.array],
         keep: mx.array,
-        live: CompactAttention[mx.array] | None = None,
         summaries: mx.array | None = None,
     ) -> mx.array:
         for layer in (self.attention, *self.extra_attention):
-            objects = layer(objects, sign, mask, keep, live, summaries)
+            objects = layer(objects, sign, layout, keep, summaries)
         return self.final_norm(objects) * keep if "final_norm" in self else objects
 
     def _attend_objects(
@@ -1185,27 +1169,26 @@ class MLXActorCritic(nn.Module):
                 columns = np.append(columns, count)
                 count += 1
         shape = attended.shape
-        live = None
+        layout: mx.array | CompactAttention[mx.array]
         index = None
         if batch.live_index is not None:
             compact = batch.compact_attention
             assert compact is not None
             index = mx.array(batch.live_index)
-            mask = mx.array(compact.key_mask, dtype=objects.dtype)
-            live = CompactAttention(
-                mx.array(compact.batches), mx.array(compact.slots), mask
+            layout = CompactAttention(
+                mx.array(compact.batches),
+                mx.array(compact.slots),
+                mx.array(compact.key_mask, dtype=objects.dtype),
             )
             attended = attended.reshape(-1, shape[-1])[index]
             sign = sign.reshape(-1, 1)[index]
             keep = mx.array(1, dtype=objects.dtype)
         else:
             keep = attended_validity[..., None].astype(objects.dtype)
-            mask = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(objects.dtype)[
-                :, None, None, :
-            ]
-        encoded_objects = self.attention_stack(
-            attended, sign, mask, keep, live, summaries
-        )
+            layout = mx.where(attended_validity != 0, 0.0, -mx.inf).astype(
+                objects.dtype
+            )[:, None, None, :]
+        encoded_objects = self.attention_stack(attended, sign, layout, keep, summaries)
         if index is not None:
             restored = mx.zeros((shape[0] * shape[1], shape[-1]), objects.dtype)
             restored[index] = encoded_objects

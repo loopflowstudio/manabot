@@ -395,31 +395,25 @@ points for one decision with a fixed advantage, not predictions for a run.
 
 ### Bounding the policy logit scale (z-loss)
 
-Softmax is shift-invariant: adding any constant to every legal logit in a row
-leaves probabilities, ratios and KL divergences unchanged, so the raw logit
-level can drift without moving the policy. An optional z-loss (Chowdhery et
-al., PaLM, 2022) pins that additive gauge near zero by adding
-$c\,(\operatorname{logsumexp}(\text{logits}_{\text{legal}}))^2$ per retained
-actor row, computed over legal offers only (`policy_logs_and_partition`):
+Adding the same constant to every legal logit leaves a row's action
+probabilities unchanged. The PaLM z-loss (Chowdhery et al., 2022) penalizes
+that drift by pulling the legal log-partition toward zero. It adds
+$c\,(\operatorname{logsumexp}(z_{\text{legal}}))^2$ to each retained actor
+row in the damped policy objective. This is an extension to Ataraxos and
+applies only to the policy head.
 
 ```python
 from manabot.training.learning import DampedPolicyLearning
 
 learning = DampedPolicyLearning(gradient="damped_policy", logit_z_loss=1e-4)
-learning.model_dump()["logit_z_loss"]  # 0.0001 (omitted when 0)
 ```
 
-This term applies to **policy logits only**: `categorical_wdl` value logits are
-excluded, and the PPO `Learning` rule is unchanged. It is an explicit
-departure from the Ataraxos objective, defaulting to `0` (omitted from
-serialized learning records when `0`, so existing recipes and captures keep
-their bytes). A negative coefficient is refused by both `DampedPolicyLearning`
-and `damped_policy_loss`.
-
-Each update records `logit_z_loss_coefficient` ($c$) and `logit_z_loss`. The
-metric averages the squared legal log-partition using the actor loss's row
-weights in the last optimized minibatch, before applying the coefficient. The
-`ML` report plots it on a log scale even when the coefficient is zero.
+The coefficient must be finite and nonnegative. Its default of zero is omitted
+from serialized learning records and captures. Each update logs the coefficient
+as `logit_z_loss_coefficient`. The `logit_z_loss` metric is the mean squared
+legal log-partition using the actor weights from the last optimized minibatch,
+before applying the coefficient. The `ML` report plots it on a log scale even
+when the coefficient is zero.
 
 ### Kickstarting with a decaying teacher loss
 

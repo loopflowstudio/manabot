@@ -43,8 +43,7 @@ from manabot.backends.mlx.checkpoint import (
 from manabot.backends.mlx.collection import CollectionSession as MLXCollectionSession
 from manabot.backends.mlx.gru import PackedGRU
 from manabot.backends.mlx.learner import Learner as MLXLearner
-from manabot.backends.mlx.live_tokens import attend_live
-from manabot.backends.mlx.object_attention import attend_padded, exclusive_projection
+from manabot.backends.mlx.object_attention import attend_objects, exclusive_projection
 from manabot.backends.mlx.policy import MLXActorCritic, ObjectAttention
 from manabot.backends.mlx.rl import (
     NumericalError,
@@ -250,12 +249,12 @@ def test_mlx_switched_live_attention_matches_padded_backward() -> None:
     objects = mx.array(np.random.default_rng(29).normal(size=(2, 3, 16)), mx.float32)
 
     def padded(inputs: mx.array) -> mx.array:
-        return attend_padded(
+        return attend_objects(
             layer.mha, inputs, live.key_mask, qk_norm_scale=1.3, exclusive=True
         )[live.batches, live.slots]
 
     def compact(inputs: mx.array) -> mx.array:
-        return attend_live(
+        return attend_objects(
             layer.mha,
             inputs[live.batches, live.slots],
             live,

@@ -25,14 +25,7 @@ sequence bounds so kernel selection reads no device scalars.
 from dataclasses import dataclass
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
-
-from manabot.backends.torch.object_attention import (
-    exclusive_projection,
-    project_qkv,
-    qk_rms_norm,
-)
 
 
 @dataclass(frozen=True)
@@ -63,22 +56,10 @@ class LiveTokens:
             self.batch, self.slots, *rest
         )
 
-    def self_attention(
-        self,
-        attention: nn.MultiheadAttention,
-        packed: torch.Tensor,
-        *,
-        qk_norm_scale: float | None = None,
-        exclusive: bool = False,
+    def attend_heads(
+        self, q: torch.Tensor, k: torch.Tensor, v: torch.Tensor
     ) -> torch.Tensor:
-        """`attention`'s self-attention [L,D] within each observation.
-
-        Uses the same projections and head operations as padded object attention.
-        """
-        length, width = packed.shape
-        q, k, v = project_qkv(attention, packed)
-        if qk_norm_scale is not None:
-            q, k = qk_rms_norm(q, k, qk_norm_scale)
+        """Attend within each observation, preserving packed [L,H,d] coordinates."""
         # View each [L,H,d] projection as [B,H,{j},d].
         jagged = (
             torch.nested.nested_tensor_from_jagged(
@@ -87,11 +68,8 @@ class LiveTokens:
                 # Player rows keep sequences nonempty. CUDA backward also
                 # requires the upper bound to fit in the entire packed batch.
                 min_seqlen=1,
-                max_seqlen=min(self.slots, length),
+                max_seqlen=min(self.slots, q.shape[0]),
             ).transpose(1, 2)
             for part in (q, k, v)
         )
-        out = F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()
-        if exclusive:
-            out = exclusive_projection(out, v)
-        return attention.out_proj(out.reshape(length, width))
+        return F.scaled_dot_product_attention(*jagged).transpose(1, 2).values()

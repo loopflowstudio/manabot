@@ -67,35 +67,33 @@ def gradient_step(
     recorder = recorder if recorder is not None else UNRECORDED_STEP
     with recorder.rejecting():
         check_objective(loss)
-        parameters = list(model.parameters())
+        named = dict(model.named_parameters())
+        parameters = named.values()
         if not accumulated:
             optimizer.zero_grad(set_to_none=True)
         sample: StepSample | None = None
         with recorder.track("Backward and gradient clipping"):
             if not accumulated:
                 loss.backward()
-            grads = [p.grad for p in parameters if p.grad is not None]
+            grads = {name: p.grad for name, p in named.items() if p.grad is not None}
             if not grads:
                 raise NumericalError("missing_all_gradients", {"loss": loss})
-            sampling = recorder.sampling()
             try:
                 # error_if_nonfinite reads the norm on the host: the device wait
                 # that ends the backward timer. Keep PyTorch's clipping
                 # arithmetic while sampling between its check and in-place clip.
-                norm = torch.nn.utils.get_total_norm(grads, error_if_nonfinite=True)
+                norm = torch.nn.utils.get_total_norm(
+                    grads.values(), error_if_nonfinite=True
+                )
             except RuntimeError as error:
                 raise NumericalError(
                     "nonfinite_gradients",
-                    {
-                        f"gradient/{name}": p.grad
-                        for name, p in model.named_parameters()
-                        if p.grad is not None
-                    },
+                    {f"gradient/{name}": grad for name, grad in grads.items()},
                 ) from error
-            pre = squared_sums(grads) if sampling else None
+            pre = squared_sums(grads.values()) if recorder.sampling() else None
             torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
             if pre is not None:
-                sample = step_health(dict(model.named_parameters()), norm, pre)
+                sample = step_health(named, grads, norm, pre)
                 recorder.record_sample(sample)
         with recorder.track("Optimizer step"):
             before = (
@@ -108,7 +106,7 @@ def gradient_step(
             ).all():
                 raise NumericalError(
                     "nonfinite_parameters_after_step",
-                    {f"parameter/{name}": p for name, p in model.named_parameters()},
+                    {f"parameter/{name}": p for name, p in named.items()},
                 )
             if sample is not None:
                 delta = parameter_delta(parameters, before)
@@ -305,10 +303,12 @@ def squared_sums(tensors: Iterable[Tensor]) -> Tensor:
 
 
 def step_health(
-    parameters: dict[str, nn.Parameter], norm_before: Tensor, pre: Tensor
+    parameters: dict[str, nn.Parameter],
+    grads: dict[str, Tensor],
+    norm_before: Tensor,
+    pre: Tensor,
 ) -> "StepSample":
     """Record pre-step weights and both sides of clipping on the sampled step."""
-    grads = {name: p.grad for name, p in parameters.items() if p.grad is not None}
     weights = squared_sums(parameters.values())
     active = int(torch.stack([grad.any() for grad in grads.values()]).sum())
     return {
@@ -329,7 +329,7 @@ def step_health(
     }
 
 
-def parameter_delta(parameters: list[nn.Parameter], before: list[Tensor]) -> float:
+def parameter_delta(parameters: Iterable[nn.Parameter], before: list[Tensor]) -> float:
     """Parameter displacement of a sampled step, with established float64 arithmetic."""
     return float(
         torch.stack(

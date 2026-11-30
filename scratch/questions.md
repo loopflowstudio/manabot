@@ -24,3 +24,7 @@ Still open:
 - XSA without Marin's learned per-head gate. Wanted otherwise?
 - z-loss coefficient 1e-4 (PaLM; Chameleon uses 1e-5) for the deferred screen.
 - MLX implements the switches too — extra work the brief did not name.
+
+Compress assumed padded and packed inputs could share head operations within
+each backend while keeping the default padded kernel and layer initialization
+order. The pinned pilot and focused attention and memory checks passed.

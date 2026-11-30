@@ -55,7 +55,7 @@ under the same names:
 | `arrays.py` | conversion to and from NumPy, the float dtype, the device |
 | `runtime.py` | device setup, execution admission and fresh policy construction |
 | `policy.py` | the policy: `prepare`, and the forward over a `Prepared` batch (logits and values) |
-| `live_tokens.py` | object attention over the valid objects of a packed batch |
+| `object_attention.py` | per-head object attention over padded or packed objects |
 | `decision_memory.py` | the decision-memory encoder over prepared records |
 | `collection.py` | frozen collection forwards and the collector's private RNG |
 | `rl.py` | the policy terms, losses, returns and selection the updates call, over the framework's arrays |

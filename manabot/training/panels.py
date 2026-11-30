@@ -47,6 +47,42 @@ PERF: tuple[MetricPanel, ...] = (
     Series(title="Host load", keys=("coordinates/host_load_1m",), unit="1-min load"),
 )
 
+MODULE_GROUPS = (
+    (
+        "Head and readout",
+        (
+            "policy_head",
+            "value_head",
+            "value_readout",
+            "action_layer",
+            "action_embedding",
+            "policy_film",
+            "focus_film",
+        ),
+    ),
+    (
+        "Object and record encoder",
+        (
+            "card_embedding",
+            "perm_embedding",
+            "player_embedding",
+            "stack_embedding",
+            "stack_source",
+            "name_candidates",
+            "link_from_target",
+            "link_to_target",
+            "card_definitions",
+            "semantic_cards",
+            "facts",
+            "shared_effects",
+            "continuation",
+            "stream_norms",
+            "final_norm",
+        ),
+    ),
+    ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
+)
+
 ML: tuple[MetricPanel, ...] = (
     Series(title="Learning rate", keys=("learning_rate",)),
     Series(title="Policy damping", keys=("tau",)),
@@ -94,41 +130,7 @@ ML: tuple[MetricPanel, ...] = (
             unit="L2",
             scale="log",
         )
-        for group, names in (
-            (
-                "Head and readout",
-                (
-                    "policy_head",
-                    "value_head",
-                    "value_readout",
-                    "action_layer",
-                    "action_embedding",
-                    "policy_film",
-                    "focus_film",
-                ),
-            ),
-            (
-                "Object and record encoder",
-                (
-                    "card_embedding",
-                    "perm_embedding",
-                    "player_embedding",
-                    "stack_embedding",
-                    "stack_source",
-                    "name_candidates",
-                    "link_from_target",
-                    "link_to_target",
-                    "card_definitions",
-                    "semantic_cards",
-                    "facts",
-                    "shared_effects",
-                    "continuation",
-                    "stream_norms",
-                    "final_norm",
-                ),
-            ),
-            ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
-        )
+        for group, names in MODULE_GROUPS
         for measure in ("parameter", "gradient")
     ),
     Series(

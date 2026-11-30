@@ -1117,12 +1117,10 @@ samples are absent, not interpolated. Forced choices and filtering can explain
 zeros; missing gradients or zero parameter movement need investigation. None of
 these measure playing strength.
 
-Per-module keys group parameters by top-level policy module (`policy_head`,
-`value_head`, `action_layer`, `semantic_cards`, `facts`, `shared_effects`,
-`continuation`, and so on), except object-attention layers are broken out
-individually as `attention_0` (the first layer) and `attention_1` …
-`attention_<n-1>` (`extra_attention`). A collapse in one head or one layer of a
-deep stack therefore appears directly even when the global norm barely moves:
+Module names follow top-level policy modules such as `policy_head` and
+`semantic_cards`. Object-attention layers are numbered from `attention_0` in
+forward order, so a drop in one layer is visible even when the global norm
+barely moves. To read a sampled update:
 
 ```python
 from etude.train.read import read
@@ -1239,12 +1237,11 @@ update and update health in its error, and writes a private
 `numerical-incident/<failure>/` directory under `run.out`: `incident.json` (identities, shapes,
 extrema, counts), `tensors.pt` (up to 16 offending rows and 32 MiB, plus the
 triggering minibatch for optimizer failures) and `state.pt` (learner, Adam,
-EMA, gradients and RNGs, up to 512 MiB). Both Torch and MLX record pre-step
-per-module parameter and gradient norms after the gradient finiteness check and
-before the optimizer step, so a `nonfinite_parameters_after_step` incident
-carries the same pre-step module norms on either backend, while nonfinite
-gradients raise before the sample is recorded so no NaN reaches
-`incident.json`. These may contain invalid state; they
+EMA, gradients and RNGs, up to 512 MiB). On a sampled step, Torch and MLX record module norms
+after the gradient finiteness check and before the optimizer runs. A
+`nonfinite_parameters_after_step` incident therefore retains that sample.
+A `nonfinite_gradients` incident skips the failing step's sample.
+Incident files may contain invalid state. They
 never become admitted policies or recovery snapshots and cannot replay the
 whole iteration. The last valid checkpoint is unchanged. Collection and
 learning timers settle in `finally`. MLX writes `tensors.safetensors` and

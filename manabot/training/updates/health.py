@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from manabot.training.updates.backend import UpdateBackend
 
 HEALTH_INTERVAL = 25
-# Only these policy parameters are exclusive to the critic in every aggregation.
-CRITIC_READOUT_PREFIXES = ("value_head.", "value_readout.")
 
 
 class StepSample(TypedDict, total=False):
@@ -102,30 +100,29 @@ def health_module_of(name: str) -> str:
     return parts[0]
 
 
-def module_norms(squares_by_name: Mapping[str, float]) -> dict[str, float]:
-    squares: dict[str, float] = {}
-    for name, value in squares_by_name.items():
-        module = health_module_of(name)
-        squares[module] = squares.get(module, 0.0) + value
-    return {name: math.sqrt(value) for name, value in squares.items()}
-
-
 def pre_step_norms(
     gradient_squares: Mapping[str, float], parameter_squares: Mapping[str, float]
 ) -> StepSample:
     """Group pre-clip gradients and pre-step weights from per-tensor sums of squares."""
+    weights: dict[str, float] = {}
+    gradients: dict[str, float] = {}
+    critic_square = 0.0
+    for name, weight_square in parameter_squares.items():
+        module = health_module_of(name)
+        # Include every module even when the loss reaches none of its parameters.
+        grad_square = gradient_squares.get(name, 0.0)
+        weights[module] = weights.get(module, 0.0) + weight_square
+        gradients[module] = gradients.get(module, 0.0) + grad_square
+        if name.startswith(("value_head.", "value_readout.")):
+            critic_square += grad_square
     sample = StepSample(
-        module_gradient_norm=module_norms(
-            {name: gradient_squares.get(name, 0.0) for name in parameter_squares}
-        ),
-        module_parameter_norm=module_norms(parameter_squares),
-        gradient_norm_critic_readout=math.sqrt(
-            sum(
-                value
-                for name, value in gradient_squares.items()
-                if name.startswith(CRITIC_READOUT_PREFIXES)
-            )
-        ),
+        module_parameter_norm={
+            module: math.sqrt(total) for module, total in weights.items()
+        },
+        module_gradient_norm={
+            module: math.sqrt(total) for module, total in gradients.items()
+        },
+        gradient_norm_critic_readout=math.sqrt(critic_square),
     )
     if "value_token" in parameter_squares:
         sample["gradient_norm_value_token"] = math.sqrt(

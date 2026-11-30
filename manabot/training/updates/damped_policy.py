@@ -418,33 +418,23 @@ def update_damped_iteration(
                         ):
                             divergence = rl.reverse_kl(logs, target_logs, valid)
                             totals[name] += float(divergence.mean()) * value_weight
-                        totals["reference_forward_kl"] += float(
-                            actor_term(
-                                rl,
-                                rl.forward_kl(logs, magnet_logs, valid),
-                                actor_mask,
-                                policy_weight,
-                                coefficients,
+
+                        def actor_metric(per_row: Array) -> float:
+                            return float(
+                                actor_term(
+                                    rl, per_row, actor_mask, policy_weight, coefficients
+                                )
                             )
+
+                        totals["reference_forward_kl"] += actor_metric(
+                            rl.forward_kl(logs, magnet_logs, valid)
                         )
-                        totals["logit_z_loss"] += float(
-                            actor_term(
-                                rl,
-                                log_partition * log_partition,
-                                actor_mask,
-                                policy_weight,
-                                coefficients,
-                            )
+                        totals["logit_z_loss"] += actor_metric(
+                            log_partition * log_partition
                         )
                         if teacher_logs is not None:
-                            totals["teacher_policy_kl"] += float(
-                                actor_term(
-                                    rl,
-                                    rl.forward_kl(logs, teacher_logs, valid),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
+                            totals["teacher_policy_kl"] += actor_metric(
+                                rl.forward_kl(logs, teacher_logs, valid)
                             )
                         if teacher_value_targets is not None:
                             teacher_value_rows = (

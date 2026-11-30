@@ -78,21 +78,6 @@ def legal_mask(mask: mx.array) -> mx.array:
     return mask.astype(mx.bool_)
 
 
-def masked_policy_logits(logits: mx.array, valid: mx.array) -> mx.array:
-    """Admit the legal support and set every other logit to negative infinity."""
-    if logits.shape != valid.shape or logits.ndim < 2:
-        raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
-    illegal = mx.logical_not(valid)
-    require(
-        mx.isfinite(logits) | illegal,
-        "nonfinite_legal_logits",
-        logits=logits,
-        valid=valid,
-    )
-    return mx.where(valid, logits, -mx.inf)
-
-
 def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
     """Normalize in float32 for both behavior and learning, including half forwards.
 
@@ -107,12 +92,22 @@ def policy_logs_and_partition(
 ) -> tuple[mx.array, mx.array]:
     """Return float32 legal logs [*,A] and their legal log-partition [*]."""
     logits = logits.astype(mx.float32)
-    masked = masked_policy_logits(logits, valid)
+    if logits.shape != valid.shape or logits.ndim < 2:
+        raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
+    require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
+    illegal = mx.logical_not(valid)
+    require(
+        mx.isfinite(logits) | illegal,
+        "nonfinite_legal_logits",
+        logits=logits,
+        valid=valid,
+    )
+    masked = mx.where(valid, logits, -mx.inf)
     partition = mx.logsumexp(masked, axis=-1, keepdims=True)
     logs = masked - partition
     # With nonempty legal support, finite logs also certify a finite partition.
     require(
-        mx.isfinite(logs) | mx.logical_not(valid),
+        mx.isfinite(logs) | illegal,
         "nonfinite_legal_logs",
         logs=logs,
         logits=logits,

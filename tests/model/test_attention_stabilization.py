@@ -5,7 +5,7 @@ import torch
 
 from manabot.backends.torch.live_tokens import LiveTokens
 from manabot.backends.torch.object_attention import (
-    attend_padded,
+    attend_objects,
     exclusive_projection,
     qk_rms_norm,
 )
@@ -119,7 +119,7 @@ def test_exclusive_single_object_leaves_only_output_bias() -> None:
         attention.out_proj.bias.fill_(0.2)
     objects = torch.randn(2, 1, 16)
     absent = torch.zeros((2, 1), dtype=torch.bool)
-    attended = attend_padded(
+    attended = attend_objects(
         attention, objects, absent, qk_norm_scale=None, exclusive=True
     )
     torch.testing.assert_close(
