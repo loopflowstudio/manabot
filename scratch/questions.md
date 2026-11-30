@@ -42,3 +42,16 @@ Assumptions taken with nobody present; each is reversible.
   cohort writes failure details and exits non-zero.
 - The compression pass uses the retained four-worker `w160l8` update-2000
   JSON and Markdown as the byte-for-byte check on scoring.
+
+## Replan (2026-11-30, win-or-lose direction)
+
+- Category slugs and their literature mapping are the plan's; pass 2 may
+  rename once sources are read. "MTG: The Puzzling" is unverified.
+- Launch subset target (≥40 TLA positions over ≥8 categories) and full-suite
+  score budget (≤300 s) are the plan's numbers.
+- Villain hand empty and uniform basic libraries are construction rules taken
+  so a forced win never depends on hidden information. Reversible: chance
+  nodes could be added to the proof later.
+- Scoring plays against the proof's refuting villain, not the heuristic.
+- `family` renames to `category`; the old calibration report stays frozen and
+  the new one gets its own file.
