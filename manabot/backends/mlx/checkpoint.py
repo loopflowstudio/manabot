@@ -154,7 +154,6 @@ def assemble(
     precision: Precision | None = None,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
-    excluded_modules: frozenset[str] = frozenset(),
     object_encoder: bool = False,
 ) -> MLXActorCritic:
     """An MLX policy holding the checkpoint's weights; names and shapes must
@@ -171,14 +170,14 @@ def assemble(
         bucketed_shapes=bucketed_shapes,
         live_tokens=live_tokens,
     )
-    expected = {
-        name: value
-        for name, value in tree_flatten(policy.parameters())
-        if name.partition(".")[0] not in excluded_modules
-    }
+    expected = dict(tree_flatten(policy.parameters()))
     unmapped = sorted(set(parameters) ^ set(expected))
     if unmapped:
         raise KeyError(f"canonical and MLX parameters differ: {unmapped}")
+    if object_encoder:
+        unmapped = sorted(checkpoint.buffers.keys() ^ policy.buffers().keys())
+        if unmapped:
+            raise KeyError(f"canonical and MLX encoder buffers differ: {unmapped}")
     for key, value in parameters.items():
         if tuple(expected[key].shape) != value.shape:
             raise ValueError(

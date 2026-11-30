@@ -376,7 +376,8 @@ class MLXActorCritic(nn.Module):
         self.player_embedding = Projection(dims.player, hidden)
         self.card_embedding = Projection(dims.card, hidden)
         self.perm_embedding = Projection(dims.permanent, hidden)
-        self.action_embedding = Projection(dims.action, hidden)
+        if not self._object_encoder:
+            self.action_embedding = Projection(dims.action, hidden)
 
         def attention_layer(*, ownership: bool) -> ObjectAttention:
             return ObjectAttention(
@@ -393,22 +394,23 @@ class MLXActorCritic(nn.Module):
 
         if config.attention_on:
             self.attention = attention_layer(ownership=True)
-        self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
-        self.policy_head = nn.Sequential(
-            nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, 1)
-        )
-        self.value_head = nn.Sequential(
-            nn.Linear(hidden, hidden),
-            nn.ReLU(),
-            nn.Identity(),  # MeanPoolingLayer's slot; pooling follows the saved mode
-            nn.Linear(hidden, hidden),
-            nn.ReLU(),
-            nn.Linear(hidden, 3 if config.value_kind == "categorical_wdl" else 1),
-        )
+        if not self._object_encoder:
+            self.action_layer = Projection((dims.focus + 1) * hidden, hidden)
+            self.policy_head = nn.Sequential(
+                nn.Linear(hidden, hidden), nn.ReLU(), nn.Linear(hidden, 1)
+            )
+            self.value_head = nn.Sequential(
+                nn.Linear(hidden, hidden),
+                nn.ReLU(),
+                nn.Identity(),  # MeanPoolingLayer's slot; pooling follows the saved mode
+                nn.Linear(hidden, hidden),
+                nn.ReLU(),
+                nn.Linear(hidden, 3 if config.value_kind == "categorical_wdl" else 1),
+            )
         self.extra_attention = [
             attention_layer(ownership=False) for _ in range(dims.layers - 1)
         ]
-        if config.value_aggregation == "value_token":
+        if config.value_aggregation == "value_token" and not self._object_encoder:
             self.value_token = mx.random.normal((1, 1, hidden)) * hidden**-0.5
         if config.policy_film and not self._object_encoder:
             self.policy_film = zero_projection(hidden)
@@ -462,11 +464,11 @@ class MLXActorCritic(nn.Module):
                 config.belief_count_buckets, hidden
             )
             self.belief_global_embedding = Projection(2, hidden)
-        if config.focus_film:
+        if config.focus_film and not self._object_encoder:
             self.focus_film = nn.Linear(dims.focus * hidden, hidden, bias=False)
         # Draw the critic query last so the actor starts from the same weights
         # as a masked-mean policy constructed with the same seed.
-        if config.value_aggregation == "attention_readout":
+        if config.value_aggregation == "attention_readout" and not self._object_encoder:
             self.value_readout = AttentionReadout(hidden, dims.heads)
         named = (
             np.flatnonzero(tables.name_definitions)
@@ -757,7 +759,7 @@ class MLXActorCritic(nn.Module):
             facts = "used_columns"
         elif compact_learner:
             facts = "live_rows"
-        if inference and "programs" in self._static.cache:
+        if inference and not self.training and "programs" in self._static.cache:
             program_definitions = None
         return prepare(
             obs,
@@ -773,7 +775,7 @@ class MLXActorCritic(nn.Module):
             else 0,
             memory_fold=self.config.decision_memory == "gru",
             memory_roots=memory_roots,
-            value_token=self.config.value_aggregation == "value_token",
+            value_token="value_token" in self,
         )
 
     def check_observation(
@@ -939,7 +941,7 @@ class MLXActorCritic(nn.Module):
             raise ValueError("prepared batch belongs to another policy configuration")
         hidden = self.dims.hidden
         b = batch.batch
-        programs = static.cache.get("programs")
+        programs = None if self.training else static.cache.get("programs")
         if programs is None:
             programs = self.programs(batch.programs)
         # Every object reader sees the normalized table; raw `programs` keep
@@ -1484,6 +1486,9 @@ class ObjectEncoder(MLXActorCritic):
 
     _object_encoder = True
 
+    def __call__(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
+        raise TypeError("ObjectEncoder requires encode_objects")
+
 
 class PolicyInference:
     """An unchanged inference policy and its optional weight-only program cache."""
@@ -1529,6 +1534,8 @@ class PolicyInference:
 
     def __enter__(self) -> "PolicyInference":
         self._check()
+        self._was_training = self.agent.training
+        self.agent.eval()
         return self
 
     def __exit__(
@@ -1540,6 +1547,7 @@ class PolicyInference:
         self._closed = True
         self.memory.clear()
         self.agent.clear_cache()
+        self.agent.train(self._was_training)
 
     def prepare(self, obs: PolicyObservation) -> Prepared[np.ndarray]:
         self._check()

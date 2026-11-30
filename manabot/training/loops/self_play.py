@@ -331,15 +331,21 @@ class SelfPlay(BaseModel):
             raise ValueError(
                 "kickstarting with positive teacher weight requires a teacher checkpoint"
             )
-        if self.deck_belief is not None and not self.run_settings.record_games:
-            raise ValueError(
-                "deck_belief co-training requires run_settings.record_games > 0"
-            )
-        if self.hand_belief is not None:
+        source = self.deck_source or self.match
+        assert source is not None
+        for name, belief in (
+            ("deck_belief", self.deck_belief),
+            ("hand_belief", self.hand_belief),
+        ):
+            if belief is None:
+                continue
+            if source.decklists == "open":
+                raise ValueError(f"{name} co-training requires closed-decklist games")
             if not self.run_settings.record_games:
                 raise ValueError(
-                    "hand_belief co-training requires run_settings.record_games > 0"
+                    f"{name} co-training requires run_settings.record_games > 0"
                 )
+        if self.hand_belief is not None:
             self.hand_belief.encoder_config(self.model)
         self.observation = self.observation.model_copy(
             update={"policy_history_version": 1 if self.model.recent_events else 0}

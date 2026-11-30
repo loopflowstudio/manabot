@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -9,11 +10,9 @@ import numpy as np
 
 from manabot.backends.mlx.arrays import flat_numpy, mlx_device, to_numpy
 from manabot.backends.mlx.checkpoint import assemble, policy_arrays, policy_buffers
-from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.policy import ObjectEncoder
 from manabot.belief.hand_checkpoint import (
-    EXCLUDED_MODULES,
     HandCheckpoint,
-    hand_encoder_exclusions,
     read_hand_checkpoint,
     write_hand_checkpoint,
 )
@@ -74,16 +73,15 @@ class HandHead(nn.Module):
 class OpponentHandPredictor(nn.Module):
     """Learns with its own encoder, card-scoring head and optimizer."""
 
-    def __init__(self, encoder: MLXActorCritic, *, identity: str | None = None) -> None:
+    def __init__(self, encoder: ObjectEncoder, *, identity: str | None = None) -> None:
         super().__init__()
+        if not isinstance(encoder, ObjectEncoder):
+            raise TypeError("hand prediction requires an ObjectEncoder")
         if not encoder.has_programs:
             raise ValueError("hand prediction requires semantic card programs")
         self.encoder = encoder
         self.identity = identity
         self.hand = HandHead(encoder.config.hidden_dim)
-        for name, module in encoder.children().items():
-            if name in EXCLUDED_MODULES:
-                module.freeze()
         definition_rows = encoder.buffers()[Tables.BUFFERS["definition_rows"]]
         self._definition_rows = mx.array(definition_rows)
 
@@ -190,12 +188,11 @@ def assemble_hand_predictor(
     checkpoint: HandCheckpoint, *, device: str
 ) -> OpponentHandPredictor:
     with mx.stream(mlx_device(device)):
-        encoder = assemble(
-            checkpoint.encoder,
-            precision="float32",
-            excluded_modules=hand_encoder_exclusions(checkpoint.encoder.model),
-            object_encoder=True,
-        ).to(device)
+        encoder = cast(
+            ObjectEncoder,
+            assemble(checkpoint.encoder, precision="float32", object_encoder=True),
+        )
+        encoder.to(device)
         model = OpponentHandPredictor(encoder, identity=checkpoint.identity)
         model.hand.load_weights(
             [(name, mx.array(value)) for name, value in checkpoint.head.items()]

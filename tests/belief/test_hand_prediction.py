@@ -17,6 +17,7 @@ from manabot.backends.torch.hand_prediction_fit import train_steps
 from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import JournalCursor
+from manabot.belief.deck_hypothesis import DeckBeliefTraining
 from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import (
     MAX_EXACT_STATES,
@@ -44,7 +45,7 @@ from manabot.env.memory_store import gather_memory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
-from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.policy.spans import ObservationSelection
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
@@ -272,10 +273,22 @@ def test_train_and_load_predictor_through_native_rows(
     assert metadata.observation == observation
     tensors, _ = read_safetensors(path)
     assert "hand.score.weight" in tensors
+    policy_modules = {
+        "action_embedding",
+        "action_layer",
+        "focus_film",
+        "policy_film",
+        "policy_head",
+        "value_head",
+        "value_readout",
+        "value_token",
+    }
     assert not any(
-        name.startswith(("policy_head.", "value_head.", "policy_film."))
+        name.removeprefix("buffer/").partition(".")[0] in policy_modules
         for name in tensors
     )
+    assert policy_modules.isdisjoint(dict(model.encoder.named_children()))
+    assert all(parameter.requires_grad for parameter in model.parameters())
     assert any("name_candidates." in name for name in tensors) is memory
     assert (model.encoder.name_candidates is not None) is memory
 
@@ -292,6 +305,12 @@ def test_train_and_load_predictor_through_native_rows(
     candidate_partial = np.zeros_like(candidate_inputs.definition_ids)
     indices = np.zeros(2, dtype=np.int64)
     loaded = backend.hand_prediction.load_hand_predictor(path)
+    with torch.no_grad():
+        prepared_for_sampling = loaded.prepare(rows, candidate_inputs.definition_ids)
+    with pytest.raises(TypeError, match="ObjectEncoder requires encode_objects"):
+        loaded.encoder(prepared_for_sampling)
+    if reader == "torch":
+        assert prepared_for_sampling.programs is None
     encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
     cached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
     np.testing.assert_allclose(
@@ -307,14 +326,134 @@ def test_train_and_load_predictor_through_native_rows(
     uncached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
     np.testing.assert_allclose(cached, uncached, rtol=0, atol=3e-5)
 
+    tensors, header = read_safetensors(path)
+    tensors["policy_head.0.bias"] = np.zeros(config.hidden_dim, dtype=np.float32)
+    write_safetensors(path, tensors, header)
+    with pytest.raises((KeyError, ValueError), match="policy_head"):
+        backend.hand_prediction.load_hand_predictor(path)
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_fine_tuning_loaded_hand_predictor_refreshes_programs(
+    tmp_path: Path, backend_name: str
+) -> None:
+    backend = installed_backend(backend_name)
+    fit = backend.hand_prediction_fit
+    space = ObservationSpace()
+    config = ModelConfig(world=managym.WORLD_SETUP)
+    settings = HandBeliefTraining(
+        hidden_dim=16, num_attention_heads=2, attention_layers=1, weight_decay=0
+    )
+    trainer = fit.create_hand_prediction_trainer(
+        settings, space, config, device="cpu", seed=7
+    )
+    with pytest.raises(TypeError, match="hand prediction requires an ObjectEncoder"):
+        backend.hand_prediction.OpponentHandPredictor(
+            backend.runtime.create_policy(space, settings.encoder_config(config))
+        )
+    rng = np.random.default_rng(7)
+    trajectory = extract_hand_trajectory(
+        closed_game(),
+        space,
+        game_key="test",
+        rng=rng,
+        skip_trivial=True,
+        roots_per_seat=2,
+    )
+    assert trajectory is not None
+    roots = trajectory.roots
+    root = roots[0]
+    inputs = HandInputs.batch([root.conditions])
+    partial = np.zeros_like(inputs.definition_ids)
+    index = np.zeros(1, dtype=np.int64)
+
+    # The initial zero score weight blocks encoder gradients on the first step.
+    fit.train_steps(trainer.model, trainer.optimizer, roots, rng, steps=1, batch_size=2)
+    path = tmp_path / "hands.safetensors"
+    backend.hand_prediction.save_hand_predictor(trainer.model, path)
+    loaded = backend.hand_prediction.load_hand_predictor(path)
+    cached = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
+    before = loaded.next_card(cached, index, inputs, partial)
+
+    if backend_name == "mlx":
+        # Even while the serving cache is present, training only encodes the
+        # programs selected by this batch.
+        loaded.train()
+        training = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
+        cached_rows = np.any(np.asarray(cached.definitions) != 0, axis=-1)
+        training_rows = np.any(np.asarray(training.definitions) != 0, axis=-1)
+        assert np.any(cached_rows & ~training_rows)
+        loaded.eval()
+
+    optimizer = (
+        torch.optim.AdamW(
+            loaded.parameters(), lr=settings.learning_rate, weight_decay=0
+        )
+        if backend_name == "torch"
+        else fit.Adam(settings.learning_rate, eps=1e-8, weight_decay=0)
+    )
+    assert np.isfinite(
+        fit.train_steps(loaded, optimizer, roots, rng, steps=1, batch_size=2)
+    )
+    loaded.eval()
+    updated = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
+    after = loaded.next_card(updated, index, inputs, partial)
+    live = np.isfinite(before)
+    assert np.max(np.abs(after[live] - before[live])) > 1e-6
+
+    loaded.encoder.cache_programs()
+    recached = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
+    np.testing.assert_allclose(
+        loaded.next_card(recached, index, inputs, partial), after, atol=3e-5
+    )
+
+    updated_path = tmp_path / "updated.safetensors"
+    backend.hand_prediction.save_hand_predictor(loaded, updated_path)
+    original, _ = read_safetensors(path)
+    updated_tensors, _ = read_safetensors(updated_path)
+    token_weights = "semantic_cards.token_embedding.weight"
+    assert np.any(updated_tensors[token_weights] != original[token_weights])
+
 
 def test_self_play_validates_hand_attention_alignment() -> None:
     with pytest.raises(ValueError, match="training attention head width"):
         SelfPlay(
-            match=MatchConfig(),
+            match=MatchConfig(decklists="closed"),
             learning=Learning(horizon=2),
             run_settings=RunSettings(record_games=1.0),
             hand_belief=HandBeliefTraining(hidden_dim=24, num_attention_heads=4),
+        )
+
+
+@pytest.mark.parametrize("belief", ["hand_belief", "deck_belief"])
+@pytest.mark.parametrize("source", ["match", "decks"])
+def test_self_play_beliefs_require_closed_decklist_games(
+    belief: str, source: str
+) -> None:
+    decks = (managym.Deck({"Forest": 40}), managym.Deck({"Mountain": 40}))
+    options = {
+        "model": ModelConfig(world=managym.WORLD_SETUP),
+        "learning": Learning(horizon=2),
+        "run_settings": RunSettings(record_games=1.0),
+        belief: HandBeliefTraining()
+        if belief == "hand_belief"
+        else DeckBeliefTraining(),
+    }
+    key, match_or_decks = (
+        ("match", MatchConfig())
+        if source == "match"
+        else ("deck_source", UniformDecks(decks=decks))
+    )
+    with pytest.raises(
+        ValueError, match=f"{belief} co-training requires closed-decklist games"
+    ):
+        SelfPlay.model_validate({**options, key: match_or_decks})
+    SelfPlay.model_validate(
+        {**options, key: match_or_decks.model_copy(update={"decklists": "closed"})}
+    )
+    if source == "decks":
+        SelfPlay.model_validate(
+            {**options, key: match_or_decks.model_copy(update={"decklists": "mixed"})}
         )
 
 

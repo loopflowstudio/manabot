@@ -21,6 +21,7 @@ from manabot.backends import resolve
 
 backend = resolve("mlx")
 policy, obs_space = backend.load_policy(".runs/example/self-play-raw.safetensors")
+policy.eval()
 policy.cache_programs()  # inference with fixed weights: encode the catalog once
 logits, values = policy.evaluate(policy.prepare(observation, inference=True))
 ```

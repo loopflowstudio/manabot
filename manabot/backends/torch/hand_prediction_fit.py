@@ -49,6 +49,7 @@ def train_steps(
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     device = device_of(model)
+    model.encoder.clear_cache()
     model.train()
     losses = torch.zeros((), device=device)
     for _ in range(steps):
@@ -112,7 +113,7 @@ def create_hand_prediction_trainer(
             ObjectEncoder(space, config.encoder_config(model))
         ).to(device)
     optimizer = torch.optim.AdamW(
-        (p for p in predictor.parameters() if p.requires_grad),
+        predictor.parameters(),
         lr=config.learning_rate,
         weight_decay=config.weight_decay,
     )

@@ -1,7 +1,8 @@
 """Torch object encoder and conditional, without-replacement hand scorer."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import torch
@@ -9,11 +10,9 @@ from torch import Tensor, nn
 
 from manabot.backends.torch.arrays import device_of, on_device, to_numpy
 from manabot.backends.torch.checkpoint import assemble, policy_arrays, policy_buffers
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.hand_checkpoint import (
-    EXCLUDED_MODULES,
     HandCheckpoint,
-    hand_encoder_exclusions,
     read_hand_checkpoint,
     write_hand_checkpoint,
 )
@@ -72,16 +71,15 @@ class HandHead(nn.Module):
 class OpponentHandPredictor(nn.Module):
     """Learns with its own encoder, card-scoring head and optimizer."""
 
-    def __init__(self, encoder: ActorCritic, *, identity: str | None = None) -> None:
+    def __init__(self, encoder: ObjectEncoder, *, identity: str | None = None) -> None:
         super().__init__()
+        if not isinstance(encoder, ObjectEncoder):
+            raise TypeError("hand prediction requires an ObjectEncoder")
         if encoder.semantic_cards is None:
             raise ValueError("hand prediction requires semantic card programs")
         self.encoder = encoder
         self.identity = identity
         self.hand = HandHead(encoder.config.hidden_dim)
-        for name, module in encoder.named_children():
-            if name in EXCLUDED_MODULES:
-                module.requires_grad_(False)
 
     @property
     def observation_space(self) -> ObservationSpace:
@@ -94,6 +92,12 @@ class OpponentHandPredictor(nn.Module):
         prepared = self.encoder.prepare(
             rows, inference=not self.training, program_definitions=definition_ids
         )
+        if (
+            not self.training
+            and not torch.is_grad_enabled()
+            and self.encoder._program_cache is not None
+        ):
+            prepared = replace(prepared, programs=None)
         return on_device(prepared, device_of(self))
 
     def encode(self, prepared: Prepared[Tensor]) -> HandEncoding:
@@ -184,11 +188,7 @@ def load_hand_predictor(path: Path, *, device: str = "cpu") -> OpponentHandPredi
 
 
 def assemble_hand_predictor(checkpoint: HandCheckpoint) -> OpponentHandPredictor:
-    encoder = assemble(
-        checkpoint.encoder,
-        excluded_modules=hand_encoder_exclusions(checkpoint.encoder.model),
-        object_encoder=True,
-    )
+    encoder = cast(ObjectEncoder, assemble(checkpoint.encoder, object_encoder=True))
     model = OpponentHandPredictor(encoder, identity=checkpoint.identity)
     model.hand.load_state_dict(
         {

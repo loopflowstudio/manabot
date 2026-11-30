@@ -729,10 +729,12 @@ cards, the root exceeds the checkpoint's observation capacity, or the branch
 has foretold cards, face-down exile, or a retained selection. Training
 extraction skips those roots.
 
-Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`,
-requiring `run_settings.record_games > 0`) co-trains `OpponentHandPredictor`
-from recorded closed-decklist games (`games/*.jsonl`) in a decoupled step after
-each policy update. It uses its own optimizer, private NumPy RNG, and forked
+Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`)
+co-trains `OpponentHandPredictor` from recorded closed-decklist games
+(`games/*.jsonl`) in a decoupled step after each policy update. Both hand
+and deck belief co-training require `run_settings.record_games > 0` and a
+closed match or a deck source with `decklists="closed"` or `"mixed"`.
+The hand predictor uses its own optimizer, private NumPy RNG, and forked
 framework RNG, leaving policy weights, EMA, and RL RNG bit-identical, logs
 metrics under `hand_belief/` and `time/hand_belief`, writes sibling checkpoints
 under `hands/<update>.safetensors`, and saves portable continuation state that

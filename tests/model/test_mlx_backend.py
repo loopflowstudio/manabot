@@ -1335,7 +1335,9 @@ def test_mlx_scope_rejects_a_changed_observation_binding(tmp_path: Path) -> None
 def test_mlx_inference_checks_master_and_cast_weights(tmp_path: Path) -> None:
     _, target, _ = _converted(tmp_path)
     policy, _ = resolve("mlx", precision="bfloat16").load_policy(target)
+    assert policy.training
     with policy.inference_scope() as scope:
+        assert not policy.training
         with policy.forward_precision():
             with pytest.raises(RuntimeError, match="master weights"):
                 policy.inference_scope()
@@ -1349,6 +1351,7 @@ def test_mlx_inference_checks_master_and_cast_weights(tmp_path: Path) -> None:
         policy.set_precision("float32")
         with pytest.raises(RuntimeError, match="changed"):
             scope.cache_programs()
+    assert policy.training
 
     policy.set_precision("bfloat16")
     with policy.inference_scope() as scope:

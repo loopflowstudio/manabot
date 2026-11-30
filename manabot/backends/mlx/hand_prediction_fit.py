@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
+from typing import cast
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -18,6 +19,7 @@ from manabot.backends.mlx.hand_prediction import (
     save_hand_predictor,
 )
 from manabot.backends.mlx.optimizer import Adam
+from manabot.backends.mlx.policy import ObjectEncoder
 from manabot.backends.mlx.runtime import Runtime, preserve_rng
 from manabot.backends.mlx.state import capture_adam, restore_adam
 from manabot.belief.hand_checkpoint import read_hand_checkpoint
@@ -67,6 +69,7 @@ def train_steps(
     """Update predictor and optimizer in place. Return mean cross-entropy per draw."""
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
+    model.encoder.clear_cache()
     model.train()
     loss_and_grad = nn.value_and_grad(model, hand_loss)
     losses = []
@@ -110,10 +113,14 @@ def create_hand_prediction_trainer(
     data = open_hand_training(config, space, seed=seed)
     with preserve_rng(), mx.stream(mx.cpu):
         mx.random.seed(seed + config.seed_offset)
-        encoder = Runtime("float32").create_policy(
-            space, config.encoder_config(model), object_encoder=True
+        encoder = cast(
+            ObjectEncoder,
+            Runtime("float32").create_policy(
+                space, config.encoder_config(model), object_encoder=True
+            ),
         )
-        predictor = OpponentHandPredictor(encoder.to(device))
+        encoder.to(device)
+        predictor = OpponentHandPredictor(encoder)
         mx.eval(predictor.parameters())
     optimizer = Adam(config.learning_rate, eps=1e-8, weight_decay=config.weight_decay)
     return HandPredictionTrainer(data, predictor, optimizer)

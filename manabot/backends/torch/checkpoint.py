@@ -215,7 +215,6 @@ def assemble(
     *,
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
-    excluded_modules: frozenset[str] = frozenset(),
     object_encoder: bool = False,
 ) -> ActorCritic:
     """An `ActorCritic` holding a container's parameters and buffers; binds
@@ -239,20 +238,15 @@ def assemble(
         program_shape = checkpoint.buffers["semantic_cards.tokens"].shape
         if cards.tokens.shape != program_shape:
             cards.tokens = torch.empty(program_shape, dtype=torch.long)
-    state = agent.state_dict()
-    excluded = {name for name in state if name.partition(".")[0] in excluded_modules}
-    torch_names = {canonical_name(name): name for name in state if name not in excluded}
+    torch_names = {canonical_name(name): name for name in agent.state_dict()}
     arrays = {**checkpoint.parameters, **checkpoint.buffers}
     unknown = sorted(set(arrays) - set(torch_names))
     if unknown:
         raise ValueError(f"container tensors with no policy parameter: {unknown}")
     agent.load_state_dict(
         {
-            **{name: state[name] for name in excluded},
-            **{
-                torch_names[name]: torch.from_numpy(np.array(value))
-                for name, value in arrays.items()
-            },
+            torch_names[name]: torch.from_numpy(np.array(value))
+            for name, value in arrays.items()
         }
     )
     return agent

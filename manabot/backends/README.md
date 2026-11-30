@@ -258,9 +258,8 @@ the framework-free `opponent-deck-hypothesizer/v1` safetensors container and
 `deck_belief.safetensors`, `deck_belief_meta.json`,
 `deck_belief_optimizer.safetensors`, and `deck_belief_buffer.npz`).
 For conditional opponent hand prediction, both backends similarly expose
-`backend.hand_prediction` (`OpponentHandPredictor`, backed by the policy
-network's `encode_objects` trunk and a sequential `hand.` head over each
-proposed deck's card axis, persisted in the
+`backend.hand_prediction` (`OpponentHandPredictor`, backed by `ObjectEncoder`
+and a sequential `hand.` head over each proposed deck's card axis, persisted in the
 `opponent-hand-predictor/v1` safetensors container with unprefixed encoder
 names and wrapped by `LearnedHandBelief` in `manabot.belief.hand_prediction`)
 and `backend.hand_prediction_fit` (`HandPredictionTrainer`, wired into

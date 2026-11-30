@@ -24,20 +24,6 @@ from manabot.policy.checkpoint import (
 from manabot.policy.readings import Readings
 
 FORMAT = "opponent-hand-predictor/v1"
-# These modules read actions or produce the policy and value. The encoder
-# still admits the policy's observation schema, including decision memory.
-EXCLUDED_MODULES = frozenset(
-    {
-        "action_embedding",
-        "action_layer",
-        "focus_film",
-        "policy_film",
-        "policy_head",
-        "value_head",
-        "value_readout",
-        "value_token",
-    }
-)
 
 
 @dataclass(frozen=True)
@@ -54,8 +40,8 @@ class HandCheckpoint:
 
 
 def parse_hand_predictor_metadata(metadata: Mapping[str, str]) -> HandPredictorMetadata:
-    if metadata.get("format") != FORMAT or "hand_predictor" in metadata:
-        raise ValueError(f"expected a format-free {FORMAT} checkpoint")
+    if metadata.get("format") != FORMAT:
+        raise ValueError(f"expected an {FORMAT} checkpoint")
     hypers = json.loads(metadata["hypers"])
     return HandPredictorMetadata(
         ModelConfig.from_checkpoint(hypers["agent_hypers"]),
@@ -67,12 +53,6 @@ def read_hand_predictor_metadata(path: Path) -> HandPredictorMetadata:
     return parse_hand_predictor_metadata(read_safetensor_metadata(path))
 
 
-def hand_encoder_exclusions(model: ModelConfig) -> frozenset[str]:
-    if model.definition_names or model.decision_memory != "none":
-        return EXCLUDED_MODULES
-    return EXCLUDED_MODULES | {"name_candidates"}
-
-
 def write_hand_checkpoint(
     path: Path,
     model: ModelConfig,
@@ -82,7 +62,6 @@ def write_hand_checkpoint(
     buffers: Mapping[str, np.ndarray],
     head: Mapping[str, np.ndarray],
 ) -> None:
-    excluded = hand_encoder_exclusions(model)
     header = checkpoint_metadata(
         {
             **world_fields(space, readings),
@@ -95,16 +74,8 @@ def write_hand_checkpoint(
     )
     header["format"] = FORMAT
     tensors = {
-        **{
-            name: value
-            for name, value in parameters.items()
-            if name.partition(".")[0] not in excluded
-        },
-        **{
-            f"buffer/{name}": value
-            for name, value in buffers.items()
-            if name.partition(".")[0] not in excluded
-        },
+        **parameters,
+        **{f"buffer/{name}": value for name, value in buffers.items()},
         **{f"hand.{name}": value for name, value in head.items()},
     }
     with atomic_output(path) as output:
@@ -128,11 +99,6 @@ def read_hand_checkpoint(path: Path) -> HandCheckpoint:
     }
     space = ObservationSpace(metadata.observation)
     model = metadata.model
-    excluded = hand_encoder_exclusions(model)
-    if any(
-        name.removeprefix("buffer/").partition(".")[0] in excluded for name in arrays
-    ):
-        raise ValueError("hand predictor checkpoint contains unused encoder tensors")
     params = {
         key: value
         for key, value in arrays.items()
