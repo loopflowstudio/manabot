@@ -7,7 +7,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from manabot.pools import PoolCorpus, PoolSplit
+from manabot.pools import PoolCorpus, PoolSplit, salted_pool_ids
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,6 +28,15 @@ def corpus_decks(corpus: PoolCorpus, split: PoolSplit) -> tuple[DeckExample, ...
         DeckExample(pool.id, MappingProxyType(dict(pool.human_build)))
         for pool in corpus.pools
         if pool.split == split
+    )
+
+
+def validation_ids(pool_ids: Sequence[str], fraction: float = 0.1) -> frozenset[str]:
+    """Reserve validation separately within the original train split."""
+    return salted_pool_ids(
+        pool_ids,
+        round(fraction * len(pool_ids)),
+        salt="mtg-525-deck-completer-validation-v1",
     )
 
 

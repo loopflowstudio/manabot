@@ -81,36 +81,30 @@ def named_rows(
     )
 
 
-def bind_catalog(
-    checkpoint: PolicyCheckpoint, writer: WriterCatalog, current: WriterCatalog
-) -> tuple[PolicyCheckpoint, BindingReport]:
-    """Return the policy with current public joins and unchanged trained programs.
+@dataclass(frozen=True)
+class TokenBinding:
+    changed_programs: int
+    new_tokens: int
+    retired_keys: int
+    renamed_keys: int
 
-    `model_interface` has admitted the checkpoint’s catalog records."""
-    catalog = catalog_tables(
-        managym.WORLD_SETUP,
-        records=True,
-        decision_memory=bool(checkpoint.space.config.max_decision_records),
-    )
-    buffers = catalog.buffers.copy()
-    prefix = "semantic_cards."
-    old = {
-        k.removeprefix(prefix): v
-        for k, v in checkpoint.buffers.items()
-        if k.startswith(prefix)
-    }
-    params = dict(checkpoint.parameters)
-    token_param = prefix + "token_embedding.weight"
-    weights = params[token_param]
-    definitions = writer["definition_keys"]
-    now = {key: i for i, key in enumerate(current["definition_keys"])}
+
+def bind_program_tokens(
+    weights: np.ndarray,
+    old: dict[str, np.ndarray],
+    buffers: dict[str, np.ndarray],
+    definitions: Sequence[str],
+    now: dict[str, int],
+    embedding_rows: int,
+) -> tuple[np.ndarray, TokenBinding]:
+    """Mutate runtime program buffers to preserve stored programs and their weights."""
     if len(definitions) != len(old["tokens"]) or len(set(definitions)) != len(
         definitions
     ):
         raise ValueError("writer catalog does not identify each stored program")
     # Index by runtime embedding row. Distinct token and record keys can
     # deliberately address the same embedding; both joins must agree.
-    move = np.full(catalog.embedding_rows, -1, dtype=np.int64)
+    move = np.full(embedding_rows, -1, dtype=np.int64)
     move[0] = 0
 
     def assign(target: int, source: int) -> None:
@@ -124,6 +118,8 @@ def bind_catalog(
     renames = successors()
     for family, changes in renames.items():
         keys, rows = family + "_keys", family + "_rows"
+        if keys not in buffers:
+            continue
         runtime = dict(zip(buffers[keys].tolist(), buffers[rows].tolist(), strict=True))
         for key, row in zip(old[keys].tolist(), old[rows].tolist(), strict=True):
             kind, value = divmod(key, 1 << 32)
@@ -150,7 +146,9 @@ def bind_catalog(
                     raise ValueError(f"missing successor {family} key {key}")
             assign(runtime[key], row)
     for source, target in zip(
-        old["record_number_rows"], buffers["record_number_rows"], strict=True
+        old.get("record_number_rows", ()),
+        buffers.get("record_number_rows", ()),
+        strict=True,
     ):
         if target:
             assign(target, source)
@@ -167,7 +165,6 @@ def bind_catalog(
     table[retained] = weights[move[retained]]
     table[np.flatnonzero(unseen)] = weights[1:].mean(axis=0)
     table[len(move) :] = weights[retired_rows]
-    params[token_param] = table
     lengths = buffers["lengths"].copy()
     programs = buffers["tokens"]
     width = max(programs.shape[1], old["tokens"].shape[1])
@@ -190,6 +187,35 @@ def bind_catalog(
         programs[row, :length] = stored
         lengths[row] = length
     buffers.update(tokens=programs, lengths=lengths)
+    return table, TokenBinding(changed, count, retired, renamed)
+
+
+def bind_catalog(
+    checkpoint: PolicyCheckpoint, writer: WriterCatalog, current: WriterCatalog
+) -> tuple[PolicyCheckpoint, BindingReport]:
+    """Return the policy with current public joins and unchanged trained programs.
+
+    `model_interface` has admitted the checkpoint’s catalog records."""
+    catalog = catalog_tables(
+        managym.WORLD_SETUP,
+        records=True,
+        decision_memory=bool(checkpoint.space.config.max_decision_records),
+    )
+    buffers = catalog.buffers.copy()
+    prefix = "semantic_cards."
+    old = {
+        k.removeprefix(prefix): v
+        for k, v in checkpoint.buffers.items()
+        if k.startswith(prefix)
+    }
+    params = dict(checkpoint.parameters)
+    token_param = prefix + "token_embedding.weight"
+    weights = params[token_param]
+    definitions = writer["definition_keys"]
+    now = {key: i for i, key in enumerate(current["definition_keys"])}
+    params[token_param], binding = bind_program_tokens(
+        weights, old, buffers, definitions, now, catalog.embedding_rows
+    )
     stored_names = [item["name"] for item in writer["naming_catalog"]]
     names = [item["name"] for item in current["naming_catalog"]]
     name_param = "name_candidates.embedding.weight"
@@ -208,9 +234,9 @@ def bind_catalog(
     result["name_candidates.program_rows"] = buffers["definition_rows"][name_defs]
     return replace(checkpoint, parameters=params, buffers=result), BindingReport(
         stored_programs=len(now.keys() & definitions),
-        changed_programs=changed,
-        new_tokens=count,
+        changed_programs=binding.changed_programs,
+        new_tokens=binding.new_tokens,
         new_names=len(set(names) - set(stored_names)),
-        retired_keys=retired,
-        renamed_keys=renamed,
+        retired_keys=binding.retired_keys,
+        renamed_keys=binding.renamed_keys,
     )

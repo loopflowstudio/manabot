@@ -480,6 +480,19 @@ def write_container(path: Path, checkpoint: PolicyCheckpoint) -> None:
     write_safetensors(path, arrays, metadata)
 
 
+def read_safetensor_metadata(path: Path) -> dict[str, str]:
+    """Read the string metadata without allocating tensor payloads."""
+    with path.open("rb") as file:
+        (length,) = struct.unpack("<Q", file.read(8))
+        if length > path.stat().st_size - 8:
+            raise ValueError("truncated header")
+        header = json.loads(file.read(length))
+        metadata = header.get("__metadata__", {}) if isinstance(header, dict) else None
+        if not isinstance(metadata, dict):
+            raise ValueError("invalid safetensors metadata")
+        return metadata
+
+
 def read_metadata(path: str | Path) -> dict[str, Any]:
     """Decode a container's JSON metadata without reading its tensor payload.
 
@@ -488,12 +501,7 @@ def read_metadata(path: str | Path) -> dict[str, Any]:
     """
     path = Path(path)
     try:
-        with path.open("rb") as file:
-            (length,) = struct.unpack("<Q", file.read(8))
-            if length > path.stat().st_size - 8:
-                raise ValueError("truncated header")
-            header = json.loads(file.read(length))
-        metadata = header.get("__metadata__", {})
+        metadata = read_safetensor_metadata(path)
         missing = [key for key in _METADATA_KEYS if key not in metadata]
         if missing:
             raise NotAContainer(f"{path} has no {', '.join(missing)} metadata")

@@ -13,6 +13,8 @@ _FILES = frozenset(
         "runtime",
         "state",
         "belief_fit",
+        "deck_completion",
+        "deck_completion_fit",
         "belief",
         "collection",
         "arrays",

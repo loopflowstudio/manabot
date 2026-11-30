@@ -2,7 +2,6 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-import math
 from typing import Protocol
 
 import numpy as np
@@ -16,6 +15,7 @@ from manabot.belief.deck_belief import (
     DeckBelief,
     DeckEvidence,
     deck_axis,
+    log_residual_orders,
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckReveal
@@ -78,9 +78,7 @@ def score_deck_arm(
             {},
         )
         ordered_loss = -belief.log_probability(evidence, row.residual)
-        log_orders = math.lgamma(unknown + 1) - math.fsum(
-            math.lgamma(count + 1) for count in row.residual.values()
-        )
+        log_orders = log_residual_orders(tuple(row.residual.values()))
         nll += ordered_loss
         multiset_nll += ordered_loss - log_orders
         residual_cards += unknown

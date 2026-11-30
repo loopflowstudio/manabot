@@ -1,0 +1,166 @@
+"""Enumerate the distribution, exercise fitting and bind a stored encoder by key."""
+
+from collections.abc import Iterator
+from itertools import combinations_with_replacement
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from manabot.backends.torch.deck_completion import (
+    DeckCompleter,
+    deck_completer_metadata,
+    load_deck_completer,
+    save_deck_completer,
+)
+from manabot.backends.torch.deck_completion_fit import (
+    completion_batch,
+    fit_deck_completer,
+    uniform_deck_examples,
+    validation_nats,
+)
+from manabot.belief.deck_belief import DeckEvidence, deck_axis, deck_counts
+from manabot.belief.deck_completion import (
+    LearnedDeckBelief,
+    read_deck_completer_metadata,
+)
+from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.semantic.learning import TOKEN_KINDS
+import managym
+
+SPELLS = [
+    "Airbender Ascension",
+    "Sozin's Comet",
+    "Elemental Teachings",
+    "Boomerang Basics",
+]
+
+
+@pytest.fixture(autouse=True)
+def single_torch_thread() -> Iterator[None]:
+    threads = torch.get_num_threads()
+    with torch.random.fork_rng(devices=[]):
+        torch.set_num_threads(1)
+        torch.manual_seed(7)
+        try:
+            yield
+        finally:
+            torch.set_num_threads(threads)
+
+
+@pytest.mark.parametrize("include_basics", [False, True])
+@pytest.mark.parametrize("cap", [1, 3])
+def test_residual_probabilities_sum_to_one_and_sampling_uses_same_conditionals(
+    include_basics: bool, cap: int
+) -> None:
+    fmt = managym.format.Constructed(
+        SPELLS,
+        include_basics=include_basics,
+        max_copies=cap,
+        min_cards=3,
+    )
+    axis = deck_axis(fmt)
+    model = DeckCompleter(fmt, hidden_dim=8, max_basics=3).eval()
+    width = len(axis.keys)
+    counts = np.stack(
+        [
+            np.bincount(order, minlength=width)
+            for order in combinations_with_replacement(range(width), 3)
+        ]
+    )
+    known = np.zeros_like(counts)
+    capacities = np.broadcast_to(np.where(model.basics, 3, cap), counts.shape)
+    logs = model.log_probability(known, counts, capacities)
+    assert np.exp(logs).sum() == pytest.approx(1, abs=1e-6)
+    assert np.isneginf(logs).tolist() == (counts > capacities).any(1).tolist()
+    sample_known = np.zeros((40, width), dtype=np.int64)
+    sample_cap = np.broadcast_to(capacities[0], sample_known.shape)
+    residual, mass = model.sample(sample_known, np.full(40, 3), sample_cap, seed=20)
+    assert (residual <= sample_cap).all()
+    assert residual.sum(1).tolist() == [3] * 40
+    np.testing.assert_allclose(
+        mass, model.log_probability(sample_known, residual, sample_cap), atol=1e-6
+    )
+
+
+def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
+    fmt = managym.format.Constructed(SPELLS[:2], include_basics=False, min_cards=2)
+    original = DeckCompleter(fmt, hidden_dim=8, max_basics=4).eval()
+    original.metadata = deck_completer_metadata(
+        original,
+        corpus_digest="a" * 64,
+        encoder_arm="scratch",
+        data_path="uniform",
+        seed=7,
+        fit_metrics={},
+    )
+    path = tmp_path / "completion.safetensors"
+    save_deck_completer(original, path)
+    assert read_deck_completer_metadata(path) == original.metadata
+    restored = load_deck_completer(path, fmt)
+    assert restored.identity == original.identity
+    np.testing.assert_array_equal(
+        restored.embeddings().detach(), original.embeddings().detach()
+    )
+    parameters, header = read_safetensors(path)
+    # Simulate a writer that numbers every definition in reverse. Its
+    # stored program rows and definition-reference token keys move together.
+    saved = read_deck_completer_metadata(path)
+    reversed_defs = saved.model_copy(
+        update={"definition_keys": saved.definition_keys[::-1]}
+    )
+    header["completion"] = reversed_defs.model_dump_json()
+    for key in ("tokens", "lengths"):
+        parameters[key] = parameters[key][::-1]
+    keys = parameters["record_token_keys"]
+    kinds, definitions = np.divmod(keys, 1 << 32)
+    references = kinds == TOKEN_KINDS["definition_ref"]
+    assert references.any()
+    keys[references] = (
+        kinds[references] * (1 << 32)
+        + len(saved.definition_keys)
+        - 1
+        - definitions[references]
+    )
+    write_safetensors(path, parameters, header)
+    expanded = managym.format.Constructed(
+        [SPELLS[2], *reversed(SPELLS[:2])], include_basics=False, min_cards=2
+    )
+    loaded = load_deck_completer(path, expanded)
+    assert loaded.metadata == reversed_defs
+    assert len(loaded.keys) == 3
+    left = original.embeddings().detach()
+    right = loaded.embeddings().detach()
+    for card in original.keys:
+        source = original.inverse_order[original.keys.index(card)]
+        target = loaded.inverse_order[loaded.keys.index(card)]
+        np.testing.assert_allclose(left[source], right[target], atol=1e-6)
+    belief = LearnedDeckBelief(loaded, expanded)
+    evidence = DeckEvidence(belief.axis.format_identity, 2, 0, {}, {})
+    for sample in belief.sample(evidence, count=12, seed=3).samples:
+        assert sample.log_probability == pytest.approx(
+            belief.log_probability(evidence, sample.deck.main), abs=1e-6
+        )
+
+
+def test_fit_learns_a_planted_archetype_from_one_known_card() -> None:
+    fmt = managym.format.Constructed(
+        SPELLS[:2],
+        include_basics=False,
+        min_cards=4,
+        max_copies=4,
+    )
+    axis = deck_axis(fmt)
+    model = DeckCompleter(fmt, hidden_dim=8, max_basics=4)
+    decks, _ = deck_counts([{card: 4} for card in SPELLS[:2]], fmt)
+    validation = [completion_batch(axis, decks, decks // 4)]
+    fit_deck_completer(
+        model,
+        uniform_deck_examples(decks, axis),
+        validation,
+        steps=45,
+        batch_size=16,
+        learning_rate=0.012,
+    )
+    assert validation_nats(model, validation) < 0.25

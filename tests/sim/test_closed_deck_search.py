@@ -125,6 +125,42 @@ def test_closed_tla_search_repeats_without_mutating_root(
     assert result.simulations == engine.action_count() * 4 * 2
 
 
+def test_learned_proposals_open_closed_search_worlds() -> None:
+    from manabot.backends.torch.deck_completion import (
+        DeckCompleter,
+        deck_completer_metadata,
+    )
+    from manabot.belief.deck_completion import LearnedDeckBelief
+
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    model = DeckCompleter(fmt, hidden_dim=8).eval()
+    model.metadata = deck_completer_metadata(
+        model,
+        corpus_digest="a" * 64,
+        encoder_arm="scratch",
+        data_path="uniform",
+        seed=7,
+        fit_metrics={},
+    )
+    belief = LearnedDeckBelief(model, fmt)
+    engine = _tla_root()
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    digest = engine.state_digest()
+    result = closed_flat_mc_scores(
+        engine,
+        belief,
+        _history(engine, viewer),
+        decks=3,
+        rollouts=1,
+        seed=7,
+        max_steps=15,
+    )
+    assert engine.state_digest() == digest
+    assert result.infeasible == result.exhausted == 0
+    assert result.simulations == len(result.scores) * 3
+
+
 def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
     deck_belief: DeckBelief,
 ) -> None:

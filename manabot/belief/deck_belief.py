@@ -406,7 +406,7 @@ def known_format_counts(axis: DeckAxis, evidence: DeckEvidence) -> np.ndarray:
     return taken
 
 
-def residual_counts(
+def project_residual(
     axis: DeckAxis, evidence: DeckEvidence, residual: Mapping[str, int]
 ) -> np.ndarray | None:
     """Project a valid main-deck residual, or return None for zero format support."""
@@ -417,10 +417,61 @@ def residual_counts(
     remaining = evidence.remaining_main
     if sum(residual.values()) != remaining:
         raise ValueError("residual size does not match remaining main-deck slots")
-    if remaining and (evidence.class_sightings or not axis.unlimited.all()):
-        raise ValueError("deck likelihood requires uncapped draws without sightings")
     counts = np.array([residual.get(name, 0) for name in axis.names])
     return counts if counts.sum() == remaining else None
+
+
+def residual_counts(
+    axis: DeckAxis, evidence: DeckEvidence, residual: Mapping[str, int]
+) -> np.ndarray | None:
+    counts = project_residual(axis, evidence, residual)
+    if evidence.remaining_main and (
+        evidence.class_sightings or not axis.unlimited.all()
+    ):
+        raise ValueError("deck likelihood requires uncapped draws without sightings")
+    return counts
+
+
+def log_residual_orders(counts: Sequence[int] | np.ndarray) -> float:
+    """Log of the number of distinct physical draw orders of a multiset."""
+    values = np.asarray(counts)
+    return math.lgamma(int(values.sum()) + 1) - math.fsum(
+        math.lgamma(int(count) + 1) for count in values[values > 1]
+    )
+
+
+def draw_sightings(
+    axis: DeckAxis,
+    evidence: DeckEvidence,
+    taken: np.ndarray,
+    slots: np.ndarray,
+    logs: np.ndarray,
+    cap: int,
+    rng: np.random.Generator,
+    predictive: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    check: Callable[[], None] | None,
+    observe: Callable[[np.ndarray, np.ndarray], None] | None = None,
+) -> None:
+    """Draw the required classes first, updating the proposal prefix in place."""
+    for sighting in evidence.class_sightings:
+        bearers = np.isin(axis.names, sighting.cards)
+        for _ in range(sighting.count):
+            if check is not None:
+                check()
+            capacities, _ = axis.format.available(taken, cap)
+            capacities = capacities[:, axis.columns]
+            mask = (capacities > 0) & bearers
+            rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
+            if not len(rows):
+                break
+            cards, logp = draw_cards(
+                predictive(rows, capacities[rows]) * mask[rows], rng
+            )
+            if observe is not None:
+                observe(rows, cards)
+            taken[rows, axis.columns[cards]] += 1
+            logs[rows] += logp
+            slots[rows] -= 1
 
 
 def finish_deck_batch(
@@ -493,23 +544,18 @@ def sample_decks(
     slots = np.full(count, remaining)
     log_cards = np.log(probabilities.T)
     log_components = np.broadcast_to(log_posterior, (count, len(probabilities))).copy()
-    for sighting in evidence.class_sightings:
-        bearers = np.isin(axis.names, sighting.cards)
-        for _ in range(sighting.count):
-            if check is not None:
-                check()
-            mask = available_cards(axis, taken, cap) & bearers
-            rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
-            if not len(rows):
-                break
-            predictive = np.exp(log_components[rows]) @ probabilities
-            cards, logp = draw_cards(predictive * mask[rows], rng)
-            log_components[rows] = normalise_log_weights(
-                log_components[rows] + log_cards[cards]
-            )
-            taken[rows, axis.columns[cards]] += 1
-            logs[rows] += logp
-            slots[rows] -= 1
+
+    def predictive(rows: np.ndarray, capacities: np.ndarray) -> np.ndarray:
+        return np.exp(log_components[rows]) @ probabilities
+
+    def observe(rows: np.ndarray, cards: np.ndarray) -> None:
+        log_components[rows] = normalise_log_weights(
+            log_components[rows] + log_cards[cards]
+        )
+
+    draw_sightings(
+        axis, evidence, taken, slots, logs, cap, rng, predictive, check, observe
+    )
 
     # A class draw may consume the final slot of some rows but not others.
     residual_rows = active = np.flatnonzero(slots > 0)

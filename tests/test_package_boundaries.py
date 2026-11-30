@@ -713,9 +713,11 @@ _TORCH_FREE_IMPORTS = (
     *_ROLLOUT_IMPORTS,
     *_UPDATE_IMPORTS,
     "manabot.belief.deck_belief",
+    "manabot.belief.deck_completion",
     "manabot.belief.deck_mixture",
     "manabot.belief.deck_data",
     "manabot.belief.deck_fit",
+    "manabot.belief.protocol",
     "manabot.sim.search.deck_worlds",
 )
 
