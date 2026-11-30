@@ -19,19 +19,18 @@ from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Play
 from etude.jobs import Agents
 import numpy as np
 
-from manabot.env.decision_memory import blank_memory
 from manabot.env.env import Env
 from manabot.env.match import Match
-from manabot.env.observation import ObservationBuffers, ObservationSpace
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval.agent_loader import load, load_bf16, load_tf32
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.admission import Spec, admit_native, check, legal_mask
+from manabot.policy.admission import Spec, admit
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
-from manabot.policy.spans import ObservationSelection
+from manabot.policy.spans import PolicyObservation
 from manabot.sim.agent import GameChoice, GamePlayer
 from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
 from manabot.sim.players import CodePlayer, build_code_player
@@ -41,6 +40,7 @@ from manabot.sim.registration import (
     PlayerRegistration,
     etude_compute_class,
 )
+import managym
 
 
 @dataclass(frozen=True)
@@ -65,7 +65,6 @@ class CheckpointInputs:
             Match(match).to_rust(),
             allow_deck_repetition=allow_deck_repetition,
         )
-
 
 def read_checkpoint_inputs(
     path: Path, sha256: str | None, size_bytes: int | None
@@ -111,15 +110,9 @@ def checkpoint_reader(capacity: int) -> CheckpointReader:
     return inputs
 
 
-def prepare_batch(
-    batch: ObservationBuffers | ObservationSelection, spec: Spec
-) -> Prepared[np.ndarray]:
+def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
-    if isinstance(batch, ObservationSelection):
-        admitted = admit_native(batch, spec, bucketed=False)
-    else:
-        check(batch, spec, legal_mask(batch["actions_valid"]))
-        admitted = batch
+    admitted = admit(batch, spec, bucketed=False)
     model = spec.model
     return replace(
         prepare(
@@ -129,6 +122,7 @@ def prepare_batch(
             memory_summaries=model.decision_memory_summaries
             if model.decision_memory != "none"
             else 0,
+            memory_fold=model.decision_memory == "gru",
         ),
         programs=None,
     )
@@ -189,12 +183,13 @@ class ScalarSampler:
             match, allow_deck_repetition=self.sampler.allow_deck_repetition
         )
 
-    def choose(self, env: Env, obs: ObservationBuffers, seed: int) -> int:
-        if self.sampler.blank_decision_memory:
-            obs = blank_memory(obs)
-        batch = prepare_batch(
-            {key: value[None] for key, value in obs.items()}, self.inputs.spec
+    def choose(self, env: Env, obs: managym.Observation, seed: int) -> int:
+        encoded = encode_policy_batch(
+            self.space,
+            [obs],
+            blank_decision_memory=self.sampler.blank_decision_memory,
         )
+        batch = prepare_batch(encoded, self.inputs.spec)
         return self.sampler.sample(self.logits(batch)[0], batch.legal[0], seed)
 
     def open_game(self, seed: int) -> GameChoice:
@@ -202,7 +197,7 @@ class ScalarSampler:
 
 
 def code_choice(player: CodePlayer) -> GameChoice:
-    def choose(env: Env, obs: ObservationBuffers, seed: int) -> int:
+    def choose(env: Env, obs: managym.Observation, seed: int) -> int:
         return player.act(env, obs)
 
     return choose

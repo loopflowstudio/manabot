@@ -289,7 +289,7 @@ impl VectorEnv {
     ) -> Self {
         let envs = (0..num_envs)
             .map(|idx| {
-                Env::new(seed.saturating_add(idx as u64), skip_trivial, false, false)
+                Env::new(seed.saturating_add(idx as u64), skip_trivial, false)
                     .with_player_policies(player_policies)
             })
             .collect();
@@ -310,13 +310,6 @@ impl VectorEnv {
             decision_memory_include_own: false,
             slots: vec![SlotState::Unset; num_envs],
         }
-    }
-
-    #[cfg(feature = "python")]
-    pub(crate) fn parked_slots(&self) -> impl Iterator<Item = usize> + '_ {
-        self.slots.iter().enumerate().filter_map(|(slot, state)| {
-            matches!(state, SlotState::Terminal | SlotState::Poisoned).then_some(slot)
-        })
     }
 
     pub fn next_fresh_seeds(&self) -> &[u64] {
@@ -1509,7 +1502,7 @@ mod tests {
         let players = sample_player_configs();
         let mut vector = VectorEnv::new(2, 42, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(players.clone()).unwrap();
-        let mut scalar = Env::new(42, true, false, false);
+        let mut scalar = Env::new(42, true, false);
         scalar.reset(players).unwrap();
         let before = scalar.state_digest().unwrap();
         assert_eq!(
@@ -1704,7 +1697,10 @@ mod tests {
 
     #[test]
     fn first_legal_policy_prefix_keeps_vector_execution_identity() {
-        use crate::agent::observation_encoder::{encode, ActionOverflow, ObservationEncoderConfig};
+        use crate::agent::{
+            observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+            observation_rows::InputRows,
+        };
         let land_names: Vec<String> = crate::cards::content_pack::default_content_pack()
             .definitions()
             .filter(|def| {
@@ -1742,8 +1738,8 @@ mod tests {
             action_overflow: ActionOverflow::FirstLegal,
             ..ObservationEncoderConfig::default()
         };
-        let encoded = encode(&observation, &config).unwrap();
-        assert_eq!(encoded.actions_valid, vec![1.0; 64]);
+        let encoded = InputRows::read(&observation, &config).unwrap();
+        assert_eq!(encoded.count("actions"), 64);
         assert_eq!(
             vector.current_action_summaries(),
             vec![(71, "Priority".into())]
@@ -1754,8 +1750,8 @@ mod tests {
             .step_into(&[63], None, |_, obs, _, _, _| {
                 assert_eq!(obs.to_json(), expected.to_json());
                 assert_eq!(
-                    encode(obs, &config).unwrap().actions,
-                    encode(&expected, &config).unwrap().actions
+                    InputRows::read(obs, &config).unwrap().rows("actions"),
+                    InputRows::read(&expected, &config).unwrap().rows("actions")
                 );
                 Ok(())
             })
@@ -1785,7 +1781,7 @@ mod tests {
         let actual = vector.current_player_configs();
         for (index, players) in actual.iter().enumerate() {
             assert_ne!(players[0].deck.main, players[1].deck.main);
-            let mut scalar = Env::new(seeds[index], true, false, false);
+            let mut scalar = Env::new(seeds[index], true, false);
             scalar.reset(players.clone()).unwrap();
             assert_eq!(
                 scalar.state_digest().unwrap(),
@@ -1916,7 +1912,7 @@ mod tests {
             for (seat, pair) in vector.current_matchup_indices().into_iter().enumerate() {
                 reached[seat].insert(pair);
                 if seed < 100 {
-                    let mut scalar = Env::new(seeds[seat], true, false, false);
+                    let mut scalar = Env::new(seeds[seat], true, false);
                     let obs = scalar
                         .reset(vec![roster[pair.0].clone(), roster[pair.1].clone()])
                         .unwrap()
@@ -1934,7 +1930,7 @@ mod tests {
             .iter()
             .zip(vector.current_matchup_indices())
             .map(|(seed, (a, b))| {
-                let mut env = Env::new(*seed, true, false, false);
+                let mut env = Env::new(*seed, true, false);
                 env.reset(vec![roster[a].clone(), roster[b].clone()])
                     .unwrap();
                 env
@@ -2062,7 +2058,7 @@ mod tests {
         assert_eq!(loaded[0].0.seed, explicit_seed);
         assert_eq!(vector.current_game_seeds(), [10, explicit_seed]);
         assert_eq!(vector.next_fresh_seeds(), [12, 13]);
-        let mut scalar = Env::new(explicit_seed, true, false, false);
+        let mut scalar = Env::new(explicit_seed, true, false);
         scalar.reset(swapped).unwrap();
         assert_eq!(
             vector.state_digests(Some(&[false, true])).unwrap()[1],
@@ -2280,7 +2276,7 @@ mod tests {
             ),
             PlayerConfig::new("opponent", BTreeMap::from([("Forest".into(), 40)])),
         ];
-        let mut payer = Env::new(seed, true, false, false);
+        let mut payer = Env::new(seed, true, false);
         payer.reset(configs.clone()).unwrap();
         let game = payer.fixture_game_mut();
         game.keep_opening_hands();
@@ -2309,7 +2305,7 @@ mod tests {
 
         let mut vector = VectorEnv::new(2, seed, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(configs.clone()).unwrap();
-        let mut sibling = Env::new(seed + 1, true, false, false);
+        let mut sibling = Env::new(seed + 1, true, false);
         sibling.reset(configs).unwrap();
         vector
             .load_slots_into(
@@ -2528,7 +2524,7 @@ mod tests {
         vector
             .reset_seeds_into(seeds.to_vec(), |_, _, _, _, _| Ok(()))
             .unwrap();
-        let mut scalar = seeds.map(|seed| Env::new(seed, true, false, false));
+        let mut scalar = seeds.map(|seed| Env::new(seed, true, false));
         for env in &mut scalar {
             env.reset(sample_player_configs()).unwrap();
         }
@@ -2568,7 +2564,7 @@ mod tests {
             serde_json::to_value(&configs).unwrap()
         );
         assert_eq!(context["failed_action_index"], 999_999);
-        let mut scalar = Env::new(context["seed"].as_u64().unwrap(), true, false, false);
+        let mut scalar = Env::new(context["seed"].as_u64().unwrap(), true, false);
         scalar.reset(configs).unwrap();
         for action in context["trace"]["actions"].as_array().unwrap() {
             scalar.step(action.as_i64().unwrap()).unwrap();
@@ -2611,7 +2607,7 @@ mod tests {
             })
             .collect();
         let mut seeds = [33_u64, 34, 35];
-        let mut scalar = seeds.map(|seed| Env::new(seed, true, false, false));
+        let mut scalar = seeds.map(|seed| Env::new(seed, true, false));
         for (env, setup) in scalar.iter_mut().zip(&configs) {
             env.reset(setup.clone()).unwrap();
         }

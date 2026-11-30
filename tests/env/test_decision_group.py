@@ -7,7 +7,6 @@ import warnings
 import pytest
 
 import managym
-from managym.combat import CombatPlan, preview_combat
 from managym.decision_group import (
     Decision,
     DecisionAddress,
@@ -246,66 +245,18 @@ def test_surveil_to_order_library_round_trip() -> None:
     assert env.state_digest() == manual.state_digest()
 
 
-def test_deprecated_structured_and_combat_preview_apis_warn_for_0_3_0() -> None:
-    env = _setup_env(
-        {"Mountain": 20, "Gray Ogre": 20},
-        {"Forest": 40},
-        seed=19,
-    )
-    # Advance to priority so structured_offers / compound_offers / step_structured work.
-    _keep_opening_hands(env)
-
-    for label, fn in (
-        ("structured_offers", lambda: env.structured_offers()),
-        ("compound_offers", lambda: env.compound_offers()),
+def test_removed_0_3_0_decision_and_combat_apis_are_absent() -> None:
+    for name in (
+        "structured_offers",
+        "compound_offers",
+        "compound_commands_json",
+        "structured_search_offers",
+        "step_structured",
+        "step_legacy_submission",
+        "combat_preview_json",
     ):
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            offers = fn()
-        assert any(
-            issubclass(w.category, DeprecationWarning) and "0.3.0" in str(w.message)
-            for w in caught
-        ), f"{label} did not emit 0.3.0 DeprecationWarning"
-        projection = json.loads(offers.projection_json())
-        pass_offer = next(
-            o for o in projection["offers"] if o["verb"] == "pass_priority"
-        )
-        submission = json.dumps({"offer_id": pass_offer["id"], "answers": []})
-        if label == "compound_offers":
-            with warnings.catch_warnings(record=True) as caught_cmd:
-                warnings.simplefilter("always")
-                env.compound_commands_json(offers, submission)
-            assert any(
-                issubclass(w.category, DeprecationWarning) and "0.3.0" in str(w.message)
-                for w in caught_cmd
-            )
-        else:
-            clone = env.clone_env()
-            with warnings.catch_warnings(record=True) as caught_step:
-                warnings.simplefilter("always")
-                clone.step_structured(offers, submission)
-            assert any(
-                issubclass(w.category, DeprecationWarning) and "0.3.0" in str(w.message)
-                for w in caught_step
-            )
-
-    # Deprecated preview_combat emits DeprecationWarning targeting 0.3.0.
-    active = _advance_to_decision(env, "declare_attackers")
-    assert isinstance(active, DeclareAttackersDecision)
-    with warnings.catch_warnings(record=True) as caught_combat:
-        warnings.simplefilter("always")
-        legacy = preview_combat(
-            env,
-            viewer=active.address.viewer,
-            revision=active.address.revision,
-            fingerprint=active.address.fingerprint,
-            plan=CombatPlan(attackers=[active.declarable[0].item]),
-        )
-    assert any(
-        issubclass(w.category, DeprecationWarning) and "0.3.0" in str(w.message)
-        for w in caught_combat
-    )
-    assert legacy.refused is None
+        assert not hasattr(managym.Env, name)
+    assert not hasattr(managym, "StructuredOfferSet")
 
 
 def test_single_decision_offers_have_readable_labels_sources_and_stable_fingerprint() -> (
@@ -402,20 +353,15 @@ def test_partition_piles_round_trip_and_choose_pile_transition() -> None:
     assert any("face-up pile" in o.label for o in next_decision.offers)
 
 
-def test_decision_surface_and_deprecated_structured_search_offers_alias() -> None:
+def test_decision_surface_returns_decision_surface_without_deprecation() -> None:
     env = _setup_env({"Mountain": 40}, {"Forest": 40}, seed=5)
     _keep_opening_hands(env)
 
-    assert managym.StructuredOfferSet is managym.DecisionSurface
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         surface = env.decision_surface()
     assert isinstance(surface, managym.DecisionSurface)
     assert not [w for w in caught if issubclass(w.category, DeprecationWarning)]
-
-    with pytest.warns(DeprecationWarning, match="0.3.0"):
-        legacy = env.structured_search_offers()
-    assert legacy.projection_json() == surface.projection_json()
 
 
 def test_decision_offers_expose_folded_aliases() -> None:

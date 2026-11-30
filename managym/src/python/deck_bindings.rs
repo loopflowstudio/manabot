@@ -10,7 +10,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 use managym_cards::{cards_in_booster, cards_printed_in};
 use pyo3::{
     buffer::{Element, PyBuffer},
-    exceptions::{PyDeprecationWarning, PyTypeError, PyValueError},
+    exceptions::{PyTypeError, PyValueError},
     prelude::*,
     types::{PyBool, PyDict, PyModule, PyString, PyTuple, PyType},
 };
@@ -196,7 +196,6 @@ json_record!(Deck {
             name: self.identity(),
             deck: self.clone(),
             submitted: true,
-            legacy_disclosure: None,
         }
     }
 });
@@ -498,38 +497,6 @@ fn count_rows(value: &Bound<'_, PyAny>, what: &str, matrix: bool) -> PyResult<Co
 
 type CountRows = Vec<Vec<u32>>;
 
-/// Compatibility for the 0.2.x Limited calls that take a positional pool first.
-/// Delete this dispatch in 0.3.0, when the methods can take the deck directly.
-fn limited_arguments<'py>(
-    first: Option<&'py Bound<'py, PyAny>>,
-    deck: Option<&'py Bound<'py, PyAny>>,
-    pool: Option<&'py Bound<'py, PyAny>>,
-    deck_name: &str,
-    pool_name: &str,
-) -> PyResult<(&'py Bound<'py, PyAny>, Option<&'py Bound<'py, PyAny>>)> {
-    match (first, deck, pool) {
-        (Some(first), Some(deck), None) => {
-            let py = first.py();
-            PyErr::warn_bound(
-                py,
-                &py.get_type_bound::<PyDeprecationWarning>(),
-                &format!(
-                    "Passing {pool_name} first is deprecated. Pass {deck_name} first and {pool_name}= instead. Removed in 0.3.0."
-                ),
-                1,
-            )?;
-            Ok((deck, Some(first)))
-        }
-        (Some(_), Some(_), Some(_)) => Err(PyTypeError::new_err(format!(
-            "multiple values for {deck_name} or {pool_name}"
-        ))),
-        (Some(deck), None, pool) | (None, Some(deck), pool) => Ok((deck, pool)),
-        (None, None, _) => Err(PyTypeError::new_err(format!(
-            "missing required argument: {deck_name}"
-        ))),
-    }
-}
-
 /// Pair each deck with its optional pool, checking batch shape even for zero rows.
 fn limited_rows<T>(
     format: &Limited,
@@ -693,45 +660,27 @@ impl Limited {
         self.build(pool.clone(), cap).map_err(value_error)
     }
 
-    #[pyo3(name = "issues", signature = (entry=None, /, deck=None, *, pool=None))]
+    #[pyo3(name = "issues", signature = (deck, *, pool=None))]
     fn py_issues(
         &self,
-        entry: Option<&Bound<'_, PyAny>>,
-        deck: Option<&Bound<'_, PyAny>>,
-        pool: Option<&Bound<'_, PyAny>>,
+        deck: &Bound<'_, PyAny>,
+        pool: Option<&CardPool>,
     ) -> PyResult<Vec<DeckIssue>> {
-        let (deck, pool) = limited_arguments(entry, deck, pool, "deck", "pool")?;
-        let pool = pool
-            .map(Bound::extract::<PyRef<'_, CardPool>>)
-            .transpose()?;
         format_issues(deck, |deck| {
-            self.deck_issues(deck, pool.as_deref()).map_err(value_error)
+            self.deck_issues(deck, pool).map_err(value_error)
         })
     }
 
     /// Copies that can still be added (int32 `[n, cards]`) and whether each
     /// deck can stop (bool `[n]`); an unreachable deck raises naming its row.
-    #[pyo3(name = "available", signature = (rows=None, /, decks=None, max_cards=None, *, pools=None))]
+    #[pyo3(name = "available", signature = (decks, max_cards=None, *, pools=None))]
     fn py_available<'py>(
         &self,
         py: Python<'py>,
-        rows: Option<&Bound<'py, PyAny>>,
-        decks: Option<&Bound<'py, PyAny>>,
+        decks: &Bound<'py, PyAny>,
         max_cards: Option<i64>,
         pools: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyTuple>> {
-        // Decks-first calls can pass the cap in the old deck position.
-        let (decks, max_cards) = match decks
-            .filter(|_| rows.is_some())
-            .and_then(|value| value.extract::<i64>().ok())
-        {
-            Some(_) if max_cards.is_some() => {
-                return Err(PyTypeError::new_err("multiple values for max_cards"));
-            }
-            Some(cap) => (None, Some(cap)),
-            None => (decks, max_cards),
-        };
-        let (decks, pools) = limited_arguments(rows, decks, pools, "decks", "pools")?;
         let cap = self
             .build_cap(max_cards.map(|cap| usize::try_from(cap).unwrap_or(0)))
             .map_err(value_error)?;
@@ -742,15 +691,13 @@ impl Limited {
     }
 
     /// Whether each main deck passes the Limited rules, with no cap (bool `[n]`).
-    #[pyo3(name = "legal", signature = (rows=None, /, decks=None, *, pools=None))]
+    #[pyo3(name = "legal", signature = (decks, *, pools=None))]
     fn py_legal(
         &self,
         py: Python<'_>,
-        rows: Option<&Bound<'_, PyAny>>,
-        decks: Option<&Bound<'_, PyAny>>,
+        decks: &Bound<'_, PyAny>,
         pools: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<PyObject> {
-        let (decks, pools) = limited_arguments(rows, decks, pools, "decks", "pools")?;
         let legal = limited_rows(self, decks, pools, |deck, pool| self.legal(deck, pool))?;
         numpy_legality(py, legal)
     }

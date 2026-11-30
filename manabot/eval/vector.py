@@ -222,8 +222,6 @@ def admit_active_match(
         space
     ):
         raise ValueError("players have different vector observation layouts")
-    if not space.one_token:
-        raise ValueError("vector evaluation requires policy input v11")
 
     plan = build_cell_plan(
         key=admitted.request.key,
@@ -295,11 +293,7 @@ def choose_code_action(
     space: ObservationSpace,
 ) -> tuple[int, float]:
     started = time.perf_counter()
-    count = len(env.last_raw_obs.action_space.actions)
-    if space.config.action_overflow == "first-legal":
-        count = min(count, space.config.max_actions)
-    obs = {"actions_valid": np.ones(count, dtype=np.float32)}
-    action = int(choose(env, obs, seed))  # type: ignore[arg-type]
+    action = int(choose(env, env.last_raw_obs, seed))  # type: ignore[arg-type]
     return action, time.perf_counter() - started
 
 

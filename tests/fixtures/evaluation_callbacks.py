@@ -21,9 +21,9 @@ from etude.jobs import Agents
 import pytest
 
 from manabot.env.env import Env
-from manabot.env.observation import ObservationBuffers
 from manabot.infra.config import MatchConfig
 from manabot.sim.agent import GameChoice, GamePlayer
+import managym
 
 
 async def play_callback(match: Match, agents: Sequence[object]) -> Tables | Result:
@@ -130,7 +130,7 @@ def play_native_case_scalar(match: Match, agents: Sequence[GamePlayer]) -> Resul
         def open_game(self, seed: int) -> GameChoice:
             choose = first.open_game(seed)
 
-            def inject(env: Env, obs: ObservationBuffers, decision_seed: int) -> int:
+            def inject(env: Env, obs: managym.Observation, decision_seed: int) -> int:
                 if not self.called:
                     self.called = True
                     if case == "agent":

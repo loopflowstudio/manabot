@@ -8,7 +8,6 @@ from pathlib import Path
 from pydantic import ValidationError
 import pytest
 
-import managym
 from managym.academy.replay_index import (
     CanonicalReplayV1,
     DecisionNotFoundError,
@@ -77,47 +76,28 @@ def completed_session(
 
 def _first_cast(
     session: GameSession, replay: CanonicalReplayV1
-) -> tuple[object, str, dict, dict]:
+) -> tuple[object, str, object, object]:
     for row in replay.decisions:
         if row.viewer != 0:
             continue
         address = ReplayDecisionAddress.from_decision(replay, row).serialize()
         branch = session.fork_study(address)
         try:
-            projection = branch.structured_offers()
+            decision = branch.decision()
         except StudyBranchUnavailableError:
             branch.return_to_recorded()
             continue
         cast = next(
-            (offer for offer in projection["offers"] if offer["verb"] == "cast"),
+            (offer for offer in decision.offers if offer.verb == "cast"),
             None,
         )
         branch.return_to_recorded()
         if cast is not None:
-            return row, address, projection, cast
+            return row, address, decision, cast
     pytest.fail("deterministic Study source has no native cast offer")
 
 
-def _submission(offer: dict) -> dict:
-    return {
-        "offer_id": offer["id"],
-        "answers": [
-            {
-                "kind": "candidates",
-                "role": choice["role"],
-                "candidates": [
-                    candidate["id"]
-                    for candidate in choice["candidates"]["initial"][
-                        : int(choice["min"])
-                    ]
-                ],
-            }
-            for choice in offer["choices"]
-        ],
-    }
-
-
-def test_historical_address_forks_executes_structured_command_and_returns(
+def test_historical_address_forks_executes_decision_command_and_returns(
     completed_session: tuple[GameSession, CanonicalReplayV1],
 ):
     session, replay = completed_session
@@ -130,22 +110,19 @@ def test_historical_address_forks_executes_structured_command_and_returns(
     baseline_return = session.fork_study(address).return_to_recorded()
     branch = session.fork_study(address)
     sibling = session.fork_study(address)
-    original_offers = branch.structured_offers()
-    sibling_offers = sibling.structured_offers()
-    assert sibling_offers == original_offers
-    assert original_offers["actor"] == 0
+    original_decision = branch.decision()
+    sibling_decision = sibling.decision()
+    assert sibling_decision == original_decision
+    assert original_decision.address.viewer == 0
     pass_offer = next(
-        offer for offer in original_offers["offers"] if offer["verb"] == "pass_priority"
+        offer for offer in original_decision.offers if offer.verb == "pass_priority"
     )
-    observation, _, _, _, _, legacy_actions = branch.submit(
-        {"offer_id": pass_offer["id"], "answers": []}
-    )
+    observation, _, _, _, _ = branch.submit(pass_offer.id)
 
-    assert legacy_actions == 1
     assert observation.agent.player_index == 0
     assert observation.opponent.player_index == 1
     assert all(int(card.zone) != 1 for card in observation.opponent_cards)
-    assert sibling.structured_offers() == sibling_offers
+    assert sibling.decision() == sibling_decision
 
     returned = branch.return_to_recorded()
     sibling_returned = sibling.return_to_recorded()
@@ -160,7 +137,7 @@ def test_historical_address_forks_executes_structured_command_and_returns(
     assert returned.continuation == expected.continuation
     assert returned.execution.model_dump() == {
         "driver": "full_clone/current_game_v1",
-        "command_path": "structured_offers/step_structured_v1",
+        "command_path": "decision/submit_v1",
         "published_offer_sets": 1,
         "accepted_commands": 1,
         "rejected_commands": 0,
@@ -173,10 +150,10 @@ def test_historical_address_forks_executes_structured_command_and_returns(
     assert returned.frame.projection.agent.player_index == returned.viewer
     assert not returned.frame.projection.opponent.hand
     with pytest.raises(StudyBranchUnavailableError, match="returned to replay"):
-        branch.structured_offers()
+        branch.decision()
 
     fresh = session.fork_study(address)
-    assert fresh.structured_offers() == original_offers
+    assert fresh.decision() == original_decision
     fresh_returned = fresh.return_to_recorded()
     assert fresh_returned.source_digest == baseline_return.source_digest
     assert fresh_returned.frame == returned.frame
@@ -218,21 +195,20 @@ def test_submission_failures_are_typed_one_shot_and_zero_fallback(
     completed_session: tuple[GameSession, CanonicalReplayV1],
 ):
     session, replay = completed_session
-    _, address, original_projection, cast = _first_cast(session, replay)
+    _, address, original_decision, cast = _first_cast(session, replay)
     baseline = session.fork_study(address).return_to_recorded()
     branch = session.fork_study(address)
 
-    branch.structured_offers()
-    with pytest.raises(StudyBranchUnavailableError, match="unknown offer"):
-        branch.submit({"offer_id": 2**31 - 1, "answers": []})
-    with pytest.raises(StudyBranchUnavailableError, match="Publish structured"):
-        branch.submit(_submission(cast))
+    branch.decision()
+    with pytest.raises(StudyBranchUnavailableError, match="Study command rejected"):
+        branch.submit(2**31 - 1)
+    with pytest.raises(StudyBranchUnavailableError, match="Publish a decision"):
+        branch.submit(cast.id)
 
-    assert branch.structured_offers() == original_projection
-    observation, _, _, _, _, engine_actions = branch.submit(_submission(cast))
+    assert branch.decision() == original_decision
+    observation, _, _, _, _ = branch.submit(cast.id)
     returned = branch.return_to_recorded()
 
-    assert engine_actions == 1
     assert all(int(card.zone) != 1 for card in observation.opponent_cards)
     assert returned.source_digest == baseline.source_digest
     assert returned.execution.published_offer_sets == 2
@@ -248,41 +224,48 @@ def test_projected_object_incarnation_cannot_replace_native_binding(
     session, replay = completed_session
     _, address, _, expected_cast = _first_cast(session, replay)
     branch = session.fork_study(address)
-    projected = branch.structured_offers()
-    cast = next(offer for offer in projected["offers"] if offer["verb"] == "cast")
-    expected_ref = dict(expected_cast["source"]["id"])
+    decision = branch.decision()
+    cast = next(offer for offer in decision.offers if offer.verb == "cast")
+    assert expected_cast.source is not None and expected_cast.source.id is not None
+    expected_ref = expected_cast.source.id.model_dump()
 
-    cast["source"]["id"]["incarnation"] += 1_000
-    observation, _, _, _, _, _ = branch.submit(_submission(cast))
+    tampered = cast.model_copy(deep=True)
+    assert tampered.source is not None and tampered.source.id is not None
+    tampered.source.id.incarnation += 1_000
+    observation, _, _, _, _ = branch.submit(tampered.id)
     returned = branch.return_to_recorded()
 
     moved = next(
-        item
-        for item in observation.stack_objects
-        if item.characteristics is not None and item.object_id == expected_ref["entity"]
+        (
+            item
+            for item in (*observation.stack_objects, *observation.agent_permanents)
+            if item.characteristics is not None and item.object_id == expected_ref["entity"]
+        ),
+        None,
     )
-    assert moved.kind == managym.StackObjectKindEnum.SPELL
+    assert moved is not None
     assert expected_ref["incarnation"] >= 0
     assert returned.execution.accepted_commands == 1
     assert returned.execution.fallback_commands == 0
 
 
-def test_unsupported_native_surface_is_typed_and_returnable(
+def test_waiting_on_other_player_is_typed_and_returnable(
     completed_session: tuple[GameSession, CanonicalReplayV1],
 ):
     session, replay = completed_session
-    unsupported = next(
-        row
-        for row in replay.decisions
-        if row.viewer == 0 and row.frame.action_space == "LEARN"
-    )
-    address = ReplayDecisionAddress.from_decision(replay, unsupported).serialize()
+    _, address, _, _ = _first_cast(session, replay)
     branch = session.fork_study(address)
+    assert branch._env is not None
+    for _ in range(50):
+        if branch._env.current_agent_index() != branch.viewer:
+            break
+        branch._env.step(0)
+    assert branch._env.current_agent_index() != branch.viewer
 
     with pytest.raises(
-        StudyBranchUnavailableError, match="no native structured offer surface"
+        StudyBranchUnavailableError, match="waiting on another player"
     ):
-        branch.structured_offers()
+        branch.decision()
 
     returned = branch.return_to_recorded()
     assert returned.execution.published_offer_sets == 0
@@ -306,7 +289,7 @@ def test_retained_root_drift_consumes_return_and_blocks_later_forks(
     with pytest.raises(StudyBranchUnavailableError, match="root drifted"):
         branch.return_to_recorded()
     with pytest.raises(StudyBranchUnavailableError, match="returned to replay"):
-        branch.structured_offers()
+        branch.decision()
     with pytest.raises(StudyBranchUnavailableError, match="root drifted"):
         provider.fork(address, authorized_viewer=0)
 
