@@ -15,7 +15,7 @@ for the operations they support; the gradient step and EMA live in
 
 from collections.abc import Mapping
 import math
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import torch
@@ -23,6 +23,9 @@ from torch import Tensor
 
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 import manabot.policy.returns as returns
+
+if TYPE_CHECKING:
+    from manabot.training.updates.health import NumericalHealth
 
 # -- Numerical refusals --------------------------------------------------------
 # Named numerical refusals, and the host boundary for float64 arithmetic.
@@ -38,7 +41,7 @@ class NumericalError(ValueError):
     def __init__(self, invariant: str, tensors: Mapping[str, Tensor]) -> None:
         super().__init__(invariant)
         self.invariant = invariant
-        self.health: dict[str, int | float] = {}
+        self.health: "NumericalHealth" = {}
         self.tensors = {key: value.detach() for key, value in tensors.items()}
 
 

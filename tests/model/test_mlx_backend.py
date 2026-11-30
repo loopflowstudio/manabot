@@ -833,6 +833,11 @@ def test_gray_ogre_ppo_matches_torch_on_one_clipped_step() -> None:
 
     assert actual.keys() == expected.keys()
     assert actual["numerical"].keys() == expected["numerical"].keys()
+    for key in ("module_parameter_norm", "module_gradient_norm"):
+        assert actual["numerical"][key].keys() == expected["numerical"][key].keys()
+    assert actual["numerical"]["module_parameter_norm"] == pytest.approx(
+        expected["numerical"]["module_parameter_norm"]
+    )
     assert (
         actual["numerical"]["optimizer_steps"]
         == expected["numerical"]["optimizer_steps"]

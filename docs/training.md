@@ -1150,14 +1150,15 @@ split between heads/encoders and attention layers `attention_0`…`attention_7`
 panels (such as `decision_memory`, `value_readout`, and belief encoders) are
 still logged under `numerical/module_*` and can be read directly from the run.
 
-Overhead probe (optimizer only, 188,418 parameters, 100 steps):
+Optimizer-only overhead probe (188,418 parameters, 100 steps):
 
 ```bash
 uv run python scripts/benchmark_numerical_health.py --device cpu
 ```
 
-Measured 1.74× (about 0.27 ms per step) on CPU on 2026-10-07 and 1.33× on an
-NVIDIA L4 on 2026-10-08; neither is full training throughput.
+Before per-module sampling, this probe measured 1.74× (about 0.27 ms per step)
+on CPU on 2026-10-07 and 1.33× on an NVIDIA L4 on 2026-10-08. Both figures
+measure optimizer steps in isolation.
 
 ### Reduced precision
 

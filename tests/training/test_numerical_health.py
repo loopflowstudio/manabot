@@ -6,6 +6,7 @@ explicit unavailable CUDA request fails; CPU results never count as CUDA proof.
 
 from collections.abc import Iterator
 import json
+import math
 import os
 from pathlib import Path
 from typing import Literal
@@ -334,6 +335,7 @@ def test_missing_and_frozen_components_and_unsampled_cadence() -> None:
     assert health["gradient_missing_tensors"] == 1
     assert health["frozen_parameter_tensors"] == 1
     assert health["gradient_norm_after"] <= 0.010001
+    assert health["module_gradient_norm"]["1"] == 0.0
     health = _health()
     gradient_step(
         model(torch.ones((1, 1), device=DEVICE)).square().mean(),
@@ -343,6 +345,55 @@ def test_missing_and_frozen_components_and_unsampled_cadence() -> None:
         recorder=OptimizerHealth(health, 2, backend=torch_backend),
     )
     assert health["sampled_steps"] == 0 and "parameter_delta_l2" not in health
+    assert (
+        "module_gradient_norm" not in health and "module_parameter_norm" not in health
+    )
+
+
+def test_module_norms_show_a_single_attention_layer_collapse() -> None:
+    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+    model = torch.nn.ModuleDict(
+        {
+            "attention": torch.nn.Linear(1, 1, bias=False),
+            "extra_attention": torch.nn.ModuleList(extra_attention),
+            "policy_head": torch.nn.Linear(1, 64, bias=False),
+        }
+    ).to(DEVICE)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.fill_(1)
+    optimizer = torch.optim.SGD(model.parameters(), lr=0.0)
+
+    def measure(iteration: int) -> NumericalHealth:
+        health = _health()
+        loss = torch.stack([p.square().sum() for p in model.parameters()]).sum()
+        gradient_step(
+            loss,
+            model,
+            optimizer,
+            0.5,
+            recorder=OptimizerHealth(health, iteration, backend=torch_backend),
+        )
+        return health
+
+    first = measure(1)
+    with torch.no_grad():
+        extra_attention[3].weight.div_(7)
+    later = measure(25)
+    modules = {*(f"attention_{i}" for i in range(8)), "policy_head"}
+    for key, total in (
+        ("module_parameter_norm", math.sqrt(72)),
+        ("module_gradient_norm", first["gradient_norm_before"]),
+    ):
+        assert first[key].keys() == later[key].keys() == modules
+        assert math.hypot(*first[key].values()) == pytest.approx(total)
+        assert later[key]["attention_4"] == pytest.approx(first[key]["attention_4"] / 7)
+        for name in modules - {"attention_4"}:
+            assert later[key][name] == first[key][name]
+        assert math.hypot(*later[key].values()) / total == pytest.approx(1, rel=0.01)
+    assert math.hypot(*later["module_gradient_norm"].values()) == pytest.approx(
+        later["gradient_norm_before"]
+    )
 
 
 @pytest.mark.parametrize("aggregation", ["value_token", "masked_mean"])
@@ -505,12 +556,15 @@ def test_nonfinite_gradient_rejects_before_adam() -> None:
             recorder=OptimizerHealth(health, 1, backend=torch_backend),
         )
     assert caught.value.health["rejected_steps"] == 1
+    assert "module_gradient_norm" not in caught.value.health
     assert not optimizer.state
     assert torch.isfinite(model.weight).all()
 
 
 def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     model = torch.nn.Linear(1, 1, bias=False, device=DEVICE)
+    with torch.no_grad():
+        model.weight.fill_(2.0)
     optimizer = torch.optim.SGD(model.parameters(), lr=float("inf"))
     health = _health()
     with pytest.raises(
@@ -527,6 +581,8 @@ def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     assert health["optimizer_steps"] == 0 and health["rejected_steps"] == 1
     assert health["sampled_steps"] == 1
     assert health["gradient_norm_after"] == pytest.approx(0.5, abs=1e-6)
+    assert health["module_gradient_norm"] == {"weight": 1.0}
+    assert health["module_parameter_norm"] == {"weight": 2.0}
     assert "parameter_delta_l2" not in health
 
 
@@ -539,13 +595,17 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
     cpu_rng = torch.get_rng_state().clone()
     cuda_rng = torch.cuda.get_rng_state().clone() if DEVICE == "cuda" else None
     for iteration in (1, 2, 25):
+        before = torch.cat(
+            [p.detach().flatten() for p in control.parameters()]
+        ).double()
+        health = _health()
         loss = model(torch.ones((4, 2), device=DEVICE)).square().mean()
         gradient_step(
             loss,
             model,
             optimizer,
             0.5,
-            recorder=OptimizerHealth(_health(), iteration, backend=torch_backend),
+            recorder=OptimizerHealth(health, iteration, backend=torch_backend),
         )
         baseline.zero_grad(set_to_none=True)
         control(torch.ones((4, 2), device=DEVICE)).square().mean().backward()
@@ -553,6 +613,13 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
             control.parameters(), 0.5, error_if_nonfinite=True
         )
         baseline.step()
+        if iteration in (1, 25):
+            after = torch.cat(
+                [p.detach().flatten() for p in control.parameters()]
+            ).double()
+            assert health["parameter_relative_delta"] == pytest.approx(
+                float((after - before).norm() / before.norm()), rel=1e-12
+            )
     for actual, expected in zip(model.parameters(), control.parameters(), strict=True):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     torch.testing.assert_close(torch.get_rng_state(), cpu_rng, rtol=0, atol=0)
@@ -560,8 +627,13 @@ def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:
         torch.testing.assert_close(torch.cuda.get_rng_state(), cuda_rng, rtol=0, atol=0)
 
 
-def run_mlx_updates(
-    root: Path, *, updates: int, resume: bool = False, streams: int = 2
+def run_health_updates(
+    root: Path,
+    *,
+    updates: int,
+    backend_name: Literal["torch", "mlx"] = "mlx",
+    resume: bool = False,
+    streams: int = 2,
 ) -> None:
     from manabot.backends import resolve
     from manabot.training.loops.self_play import CLOCKS, self_play
@@ -582,23 +654,65 @@ def run_mlx_updates(
         patch.dict(os.environ, ETUDE_OUT=str(root / "out")),
         recording(
             experiment="health",
-            run="mlx",
+            run=backend_name,
             seed=19,
             clocks=CLOCKS,
             directory=root / "track",
             resume=resume,
         ) as run,
     ):
-        self_play(settings, run, updates=updates, backend=resolve("mlx"))
+        self_play(settings, run, updates=updates, backend=resolve(backend_name))
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_module_norms_persist_in_sampled_update_metrics(
+    tmp_path: Path, backend_name: Literal["torch", "mlx"]
+) -> None:
+    if backend_name == "mlx":
+        pytest.importorskip("mlx.core")
+    from etude.train.read import read
+
+    from manabot.reports.update_metrics import updates_from_run
+    from manabot.training.panels import ML
+
+    run_health_updates(tmp_path, updates=2, backend_name=backend_name)
+    rows = updates_from_run(read(tmp_path / "track", "health", backend_name))
+    plotted = {key for panel in ML for key in panel.keys}
+    modules: dict[str, set[str]] = {}
+    for measure in ("gradient", "parameter"):
+        prefix = f"numerical/module_{measure}_norm/"
+        norms = {
+            key.removeprefix(prefix): float(value)
+            for key, value in rows[1].items()
+            if key.startswith(prefix)
+        }
+        modules[measure] = set(norms)
+        assert {
+            "policy_head",
+            "value_head",
+            "action_layer",
+            "attention_0",
+            "attention_1",
+        } <= norms.keys()
+        assert all(math.isfinite(value) for value in norms.values())
+        assert not any(key.startswith(prefix) for key in rows[2])
+        assert f"{prefix}policy_head" in plotted and f"{prefix}attention_1" in plotted
+        if measure == "gradient":
+            assert math.hypot(*norms.values()) == pytest.approx(
+                rows[1]["numerical/gradient_norm_before"]
+            )
+        else:
+            assert norms["policy_head"] > 0 and norms["attention_1"] > 0
+    assert modules["gradient"] == modules["parameter"]
 
 
 def test_mlx_health_preserves_draws_and_weights(tmp_path: Path) -> None:
     mx = pytest.importorskip("mlx.core")
     from etude.train.state import read_state
 
-    run_mlx_updates(tmp_path / "sampled", updates=2)
+    run_health_updates(tmp_path / "sampled", updates=2)
     with patch.object(OptimizerHealth, "sampling", return_value=False):
-        run_mlx_updates(tmp_path / "unsampled", updates=2)
+        run_health_updates(tmp_path / "unsampled", updates=2)
     sampled, unsampled = [
         read_state(tmp_path / arm / "out/state") for arm in ("sampled", "unsampled")
     ]
@@ -636,7 +750,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     stop.touch()
     monkeypatch.setenv("ETUDE_STOP_FILE", str(stop))
     with pytest.raises(Stopped):
-        run_mlx_updates(tmp_path, updates=1, streams=17)
+        run_health_updates(tmp_path, updates=1, streams=17)
     stop.unlink()
 
     out = tmp_path / "out"
@@ -663,7 +777,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
             lambda self, rate: set_rate(self, float("inf")),
         )
     with pytest.raises(MLXError, match=invariant) as caught:
-        run_mlx_updates(tmp_path, updates=1, resume=True, streams=17)
+        run_health_updates(tmp_path, updates=1, resume=True, streams=17)
     assert not getattr(caught.value, "__notes__", [])
     (receipt,) = (out / "numerical-incident").glob("*/incident.json")
     info = json.loads(receipt.read_text())
@@ -675,6 +789,19 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     assert "parameter_delta_l2" not in health
     if adam_steps:
         assert 0 < health["gradient_norm_after"] <= health["gradient_norm_before"]
+        assert (
+            health["module_gradient_norm"].keys()
+            == health["module_parameter_norm"].keys()
+        )
+        assert health["module_parameter_norm"]["attention_0"] > 0
+        assert math.hypot(*health["module_gradient_norm"].values()) == pytest.approx(
+            health["gradient_norm_before"]
+        )
+    else:
+        assert (
+            "module_gradient_norm" not in health
+            and "module_parameter_norm" not in health
+        )
     assert {Path(p) for p in info["last_valid_exports"]} == exports.keys()
     assert {p: p.read_bytes() for p in policies.iterdir()} == exports
     assert pointer.read_bytes() == committed
@@ -707,10 +834,11 @@ def test_mlx_gradient_sample_counts_leaves_and_separates_value_token() -> None:
     import mlx.nn as nn
     from mlx.utils import tree_flatten, tree_map
 
-    from manabot.backends.mlx.learner import gradient_health
+    from manabot.backends.mlx.learner import step_health
 
     model = nn.Module()
     model.value_readout = nn.Linear(1, 1, bias=False)
+    model.value_readout.weight = mx.array([[2.0]])
     for key in ("value_token", "unused", "zero", "tiny", "frozen"):
         setattr(model, key, mx.zeros(1))
     model.freeze(keys="frozen")
@@ -721,18 +849,33 @@ def test_mlx_gradient_sample_counts_leaves_and_separates_value_token() -> None:
         "tiny": mx.array([1e-30]),  # Its float32 square underflows to zero.
     }
     clipped = tree_map(lambda g: 0.5 * g, gradients)
-    sample = gradient_health(
+    sample = step_health(
         gradients,
         clipped,
         model,
         dict(tree_flatten(model.parameters())),
-        mx.array(True),
     )
     assert sample == {
         "gradient_norm_before": 5.0,
         "gradient_norm_after": 2.5,
         "gradient_norm_critic_readout": 3.0,
         "gradient_norm_value_token": 4.0,
+        "module_gradient_norm": {
+            "value_readout": 3.0,
+            "value_token": 4.0,
+            "unused": 0.0,
+            "zero": 0.0,
+            "tiny": 0.0,
+            "frozen": 0.0,
+        },
+        "module_parameter_norm": {
+            "value_readout": 2.0,
+            "value_token": 0.0,
+            "unused": 0.0,
+            "zero": 0.0,
+            "tiny": 0.0,
+            "frozen": 0.0,
+        },
         "gradient_missing_tensors": 1,
         "gradient_zero_tensors": 1,
         "gradient_nonzero_tensors": 3,

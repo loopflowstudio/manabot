@@ -86,6 +86,30 @@ ML: tuple[MetricPanel, ...] = (
         keys=("numerical/gradient_norm_before", "numerical/gradient_norm_after"),
         unit="L2",
     ),
+    *(
+        Series(
+            title=f"{group} {measure} norms",
+            keys=tuple(f"numerical/module_{measure}_norm/{name}" for name in names),
+            unit="L2",
+            scale="log",
+        )
+        for group, names in (
+            (
+                "Head and encoder",
+                (
+                    "policy_head",
+                    "value_head",
+                    "action_layer",
+                    "semantic_cards",
+                    "facts",
+                    "shared_effects",
+                    "continuation",
+                ),
+            ),
+            ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
+        )
+        for measure in ("parameter", "gradient")
+    ),
     Series(
         title="Relative parameter change",
         keys=("numerical/parameter_relative_delta",),

@@ -356,13 +356,15 @@ once in `manabot.policy.returns` in NumPy, and the surrogate ratio is float32
 protocol (`manabot.training.updates.health.StepRecorder`). On sampled steps (the
 first step of iteration 1 and every 25th iteration under `OptimizerHealth`),
 MLX retains zero-copy pre-step parameter references, computes per-leaf squared
-sums on device in float32 alongside the finite check, and reduces them in host
-float64 to record pre/post-clip gradient norms, critic readout (`value_head.`,
-`value_readout.`) and optional `value_token` norms, missing/zero/nonzero/frozen
-tensor counts, and absolute and relative L2 parameter displacement. MLX returns
+sums on device in float32 after the gradient finiteness check, and reduces them
+in host float64. The sample includes global pre/post-clip gradient norms,
+pre-clip gradient and pre-step parameter norms by module, critic readout
+(`value_head.`, `value_readout.`) and optional `value_token` gradient norms,
+and missing/zero/nonzero/frozen tensor counts. After a finite optimizer step,
+the sample includes absolute and relative L2 parameter displacement. MLX returns
 zero gradients for unused trainable leaves, which count as zero tensors. A
 missing tensor means the gradient tree has no entry for a trainable parameter.
-The recorder keeps the gradient sample if Adam produces a nonfinite parameter.
+The recorder keeps the pre-step sample if Adam produces a nonfinite parameter.
 Unsampled steps skip the measurement reductions and weight snapshots.
 Disabling sampling preserves the collected actions and learned weights.
 
