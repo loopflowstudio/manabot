@@ -210,8 +210,17 @@ forked framework RNG, own optimizer, metrics under `hand_belief/` and
 | `sim/search/deck_worlds.py` | `hands=`, `HandDraw`, fixed-world scoring |
 | `training/loops/self_play.py`, `training/state/continuation.py` | setting, step, publish, save/restore |
 | `experiments/hand_belief.py`, `experiments/reports/hand_belief.md` | new |
-| Docs | `manabot/README.md` closed-decklist section, `backends/README.md`, `experiments/README.md` |
+| Docs | `manabot/README.md` closed-decklist section, `manabot/backends/README.md`, `experiments/README.md`, `docs/engine.md` |
 | Boundaries | `tests/test_package_boundaries.py`; no `__all__`, `PUBLIC_MODULES` unchanged |
+
+### Docs written
+
+Drafted in place before implementation (read these when implementing):
+
+- `manabot/README.md` (`## Closed-decklist beliefs and search`, `### Learned opponent hand predictor`, `### Evidence, protocols, and limits`, `### Training and simulation ownership`)
+- `manabot/backends/README.md` (`## Layout`, `### Inspection and belief`, `## The torch backend`)
+- `experiments/README.md` (`### Conditional opponent hand belief experiment`)
+- `docs/engine.md` (`### Closed-decklist hypotheses`: `Env.flat_mc_scores_fixed_world`)
 
 ## Absent and error states
 

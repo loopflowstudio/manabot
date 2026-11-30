@@ -89,6 +89,33 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
 - `demo --seed 7` replays one authored TLA decision, comparing Uniform,
   `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
 
+### Conditional opponent hand belief experiment
+
+`experiments/hand_belief.py` trains `OpponentHandPredictor` offline on closed
+TLA games and measures whether conditioning on the viewer's full policy
+observation beats the physical deal given the opponent's deck (exploratory,
+local, no playing-strength claim):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps
+uv run python -m experiments.hand_belief demo --seed 7
+```
+
+- `live` plays closed-decklist TLA games on the training split, extracts
+  viewer-safe roots (skipping roots with `foretold`, `face_down_exile`, or
+  `retained_selection`), fits `OpponentHandPredictor` with Rao-Blackwellized
+  random-prefix cross-entropy, and scores held-out closed TLA games with exact
+  sub-multiset dynamic programming (falling back to the multi-order bound above
+  512 states). It prints held-out exact nats per hidden hand card for the
+  physical deal, the predictor, and a shuffled-observation control by turn
+  bucket with paired bootstrap deltas plus the share of sampled worlds that
+  materialized, writing `hand_scores.json` under `--out`. For a quick CPU smoke
+  run, pass `--games 64 --steps 50 --device cpu --out /tmp/hand-smoke`.
+- `demo --seed 7` replays one closed TLA root, printing three sampled worlds
+  (each with its deck summary, uniform hand, and predictor hand) followed by
+  per-action `closed_flat_mc_scores` for both arms.
+
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck
 benchmark (`manabot.eval.benchmark`) is still bound to the retired executor's

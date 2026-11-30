@@ -420,6 +420,9 @@ known = game.known_decklist(viewer)
 deck = managym.Deck({"Plains": known.main_size}, {"Forest": known.sideboard_size})
 branch = game.hypothesize_decklist(known, deck, seed=7)
 scores, simulations, cap_hits = branch.flat_mc_scores(worlds=8, rollouts=4, seed=1)
+fixed_scores, fixed_sims, fixed_caps = branch.flat_mc_scores_fixed_world(
+    rollouts=4, seed=1
+)
 assert branch.observation_for_player(viewer).opponent.main_counts is None
 ```
 
@@ -447,7 +450,11 @@ after a shuffle still proves only one copy.
 On a closed game, the branch admits determinization, hand constraints,
 possible worlds and their materializers, flat Monte Carlo scoring, rollout
 pools, and in-memory determinized snapshot restores for the viewer who
-supplied the deck. The live game and the branch's other seat retain their
+supplied the deck. `flat_mc_scores` re-deals hidden cards for each world before
+running playouts; `flat_mc_scores_fixed_world(rollouts, seed, max_steps=2000)`
+clones and scores the branch's current world as is (such as after
+`hypothesize_decklist` or `materialize_sampled_hand`) without re-dealing, while
+still checking sampling authority for the acting seat. The live game and the branch's other seat retain their
 sampling restrictions, and calling `hypothesize_decklist` on an
 already-hypothesized branch is refused for either seat. Rollout policies still see a closed opponent decklist
 and zero opponent `decklists` rows. On an open game the proposed deck must

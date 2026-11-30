@@ -54,7 +54,7 @@ under the same names:
 | `__init__.py` | the import guard naming the optional extra, and the files below as attributes loaded on first use (`backend.rl`) |
 | `arrays.py` | conversion to and from NumPy, the float dtype, the device |
 | `runtime.py` | device setup, execution admission and fresh policy construction |
-| `policy.py` | the policy: `prepare`, and the forward over a `Prepared` batch (logits and values) |
+| `policy.py` | the policy: `prepare`, `encode_objects` (object rows, validity, and encoded program definitions), and the forward over a `Prepared` batch (logits and values) |
 | `live_tokens.py` | object attention over the valid objects of a packed batch |
 | `decision_memory.py` | the decision-memory encoder over prepared records |
 | `collection.py` | frozen collection forwards and the collector's private RNG |
@@ -65,6 +65,7 @@ under the same names:
 | `checkpoint.py` | the map from canonical names to the backend's layout, portable loading and export, and `BACKEND` |
 | `belief.py`, `belief_fit.py` | lazy belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) exposed as `backend.belief` and `backend.belief_fit` |
 | `deck_hypothesis.py`, `deck_hypothesis_fit.py` | lazy closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and decoupled `DeckHypothesisTrainer` co-training exposed as `backend.deck_hypothesis` and `backend.deck_hypothesis_fit` |
+| `hand_prediction.py`, `hand_prediction_fit.py` | lazy closed-decklist `OpponentHandPredictor` inference/checkpointing and decoupled `HandPredictionTrainer` co-training exposed as `backend.hand_prediction` and `backend.hand_prediction_fit` |
 
 A backend adds modules only for what it alone needs. Torch's policy encoders
 are one module each (`semantic_cards.py`, `facts.py`, `shared_effects.py`,
@@ -255,6 +256,16 @@ the framework-free `opponent-deck-hypothesizer/v1` safetensors container and
 `self_play.step` with portable cross-backend continuation files
 `deck_belief.safetensors`, `deck_belief_meta.json`,
 `deck_belief_optimizer.safetensors`, and `deck_belief_buffer.npz`).
+For conditional opponent hand prediction, both backends similarly expose
+`backend.hand_prediction` (`OpponentHandPredictor`, backed by the policy
+network's `encode_objects` trunk and a sequential `hand.` head persisted in the
+`opponent-hand-predictor/v1` safetensors container with unprefixed encoder
+names and wrapped by `LearnedHandBelief` in `manabot.belief.hand_prediction`)
+and `backend.hand_prediction_fit` (`HandPredictionTrainer`, wired into
+`self_play.step` with portable cross-backend continuation files
+`hand_belief.safetensors`, `hand_belief_meta.json`,
+`hand_belief_optimizer.safetensors`, and `hand_belief_buffer.npz`, converting
+encoder AdamW state across Torch and MLX through the canonical parameter map).
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both
@@ -396,6 +407,8 @@ and replay historical dense captures at the revision that recorded them.
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
 | `manabot.backends.torch.deck_hypothesis` | `OpponentDeckHypothesizer`, `load_deck_hypothesizer`, `save_deck_hypothesizer` |
 | `manabot.backends.torch.deck_hypothesis_fit` | `DeckHypothesisTrainer`, `create_deck_hypothesis_trainer`, `step_from_games`, `train_steps` |
+| `manabot.backends.torch.hand_prediction` | `OpponentHandPredictor`, `load_hand_predictor`, `save_hand_predictor` |
+| `manabot.backends.torch.hand_prediction_fit` | `HandPredictionTrainer`, `create_hand_prediction_trainer`, `step_from_games`, `train_steps` |
 
 `ActorCritic` is the torch `BackendPolicy`: `load_checkpoint` returns it, and
 `prepare` and `evaluate` are its methods. `evaluate` takes the NumPy batch,
