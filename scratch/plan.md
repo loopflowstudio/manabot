@@ -369,6 +369,15 @@ B=256 TLA stays under capacity only through fact slack. Passed over: 1b
 
 **15. Float slab reservation** completed in `3fb7b75ea`. The Rust capacity regression, 40 exact layout comparisons, 109 focused macOS tests and the public API check passed. The aligned release extension was faster in all four alternating pairs, with median one-worker time 7.65 vs 10.60 ms and median two-worker wall ratio 1.02× vs 1.17×. The absolute 5 ms gate remains unverified on a quiet host at this revision. Exact capture replay on Linux AVX-512 goes to CI. [M4 Max comparison](../experiments/reports/collection_overlap.md#2026-11-30-aligned-float-slab-reservation-mtg-526)
 
+**Concept review of `990dfb095`** (`scratch/concept-review.page.html`): Pass 15
+reservation verified (every `out.float` call counted in elements and
+`float_arrays`, including `belief_width` and all fact layouts); no findings or
+questions. No implementation work remains. Deferred to CI or ship review:
+exact capture replay on Linux AVX-512, CUDA sync-debug checks, the full Rust
+suite, and the absolute ≤5 ms preparation gate on a quiet M4 Max (load
+average was ~49 at this realign; Pass 6 met it at 2.15 ms, and Pass 15 was
+faster than its matched pre-alignment arm).
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
