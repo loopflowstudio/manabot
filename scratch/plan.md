@@ -339,13 +339,7 @@ All four CUDA combat probes completed.
 
 **5. Concept-review fixes F1–F4** completed in `3148dc2e0`, `58d7123a6` and `3682a1178`. Scoped workers, Rust vocabulary admission tests, uncached GRU diagnostics and early backend admission passed focused local checks. CUDA-only tests and pipelined L4 throughput with scoped workers remain deferred.
 
-**6. Concept-review fixes F5–F7** (review of `75e9066f0`, `scratch/concept-review.page.html`; taken headless as recommended, 1a and 2a). Next pass; one commit each, 30–50 minutes:
-
-- **F5. One bound plan, lazy `ObservationSpans.tables`.** `bind_packed_input` returns one object holding `(tables, native)` and `prepare(obs, plan, ...)` takes it, so tables and native plan cannot mismatch (passed over: keeping two arguments and fixing callers, 1b). `ObservationSpans.tables` becomes a `@cached_property` derived from `batch`, so nothing allocates ~18 `RowSpans` on the hot path and `replace(spans, tables=...)` is impossible rather than silently ignored. Move the synthetic-row helpers in `tests/model/test_inference.py` (`_plant_unseen_definitions`, line ~236) and `tests/verify/test_continuation_input.py` (~305) onto a shared `ObservationBatch` builder (as `tests/model/prepared_routes.py:_packed_fixture`); fix the five `prepare` calls in `tests/eval/test_etude_agents.py` and the signature in `manabot/policy/README.md`. Currently 12 tests fail: 8, 2 and 2.
-- **F6. `MemoryRows.lengths` is an array everywhere.** `manabot/policy/batching.py:213` passes `lengths_tuple`; pass `lengths_array`, drop the tuple, and make `tests/training/test_memory_chunk_cache.py:155` compare arrays explicitly. Repro: batched Torch inference of a transformer decision-memory checkpoint through `agent_loader` → `concatenate` raises `AttributeError: 'tuple' object has no attribute 'to'` at `torch/decision_memory.py:173` (`tests/eval/test_etude_agents.py:563` once F5 lets it run). Passed over: coercing in `forward` (reintroduces the sync pass 2 removed).
-- **F7. Slabs hold only device-bound leaves.** `projection.rs:285-290` puts host-only `definitions` in the int64 slab; return it out of band in `PreparedBuffers` beside `fact_lengths`/`effect_lengths`. Transfer contract (2a): one copy per occupied slab dtype, plus at most one grouped copy per occupied Python-extra dtype (programs, memory, belief); update the `torch/arrays.py` docstring and `tests/eval/test_evaluation_policy_inputs.py::test_packed_transfer_makes_one_copy_per_dtype` (fails now: `152292 != 152060`, and 4 copies for 3 dtypes). Passed over: one combined pinned buffer per dtype (2b; extra host copy on the learner path). Rebuild the extension after the Rust change.
-
-Checks: the three failing files above, `tests/training/test_memory_chunk_cache.py`, `tests/model/test_prepare_rows.py`, pinned pilot, `scripts/public_api.py check`, package boundaries, `scripts/bench_policy_input.py` once (gate ≤5 ms, ≤1.2× at two workers). Rust suite to CI.
+**6. Concept-review fixes F5–F7** completed in `8f8c2dfd7`, `306d550a0` and `9d4ec38de`. The bound plan, native fixtures, batched transformer memory, transfer byte counts, MLX parity, pinned pilot, public API and package boundaries passed. The release benchmark measured 2.15 / 2.50 / 3.24 ms per 256-row round at 1 / 2 / 4 workers (1.16× at two). Rust and CUDA suites go to CI.
 
 ## Done when
 
@@ -358,7 +352,7 @@ Checks: the three failing files above, `tests/training/test_memory_chunk_cache.p
 - The report has MLX numbers beside CUDA for native preparation, the
   worker pool and end-to-end collection/training, and says with numbers
   whether cohorts are excluded on MLX.
-- Concept-review findings F1–F7 are fixed, and the 12 failing tests above pass.
+- Concept-review findings F1–F7 are fixed, and their focused regressions pass.
 - Two cohorts either clear +15% at both sizes with the zero-lag test and a
   learning curve inside seed spread, and ship opt-in; or they are deleted and
   the report says by how much they missed and why.

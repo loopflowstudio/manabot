@@ -84,3 +84,8 @@
   grouped extras copies in `transfer` (2a, over one combined buffer). Both
   are internal; `prepare`'s signature is not in `PUBLIC_MODULES`' snapshot
   unless `public_api.py check` says otherwise.
+
+- Applied the transfer slab rule to MLX's compact-attention metadata as
+  well as catalog definition selection. The live-token layout put this
+  metadata in Torch's float32 and int64 copies even though Torch uses only
+  the flat indexes and offsets.

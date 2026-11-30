@@ -1,4 +1,4 @@
-at: 3682a11781ef227fa583692dce00fc5b90e4d244
+at: 9d4ec38de61d878d67469c58c79044d550a07f68
 first:
   - path: experiments/reports/collection_overlap.md
     why: Measures CUDA and MLX throughput and held-out learning.
@@ -19,13 +19,21 @@ first:
   - path: manabot/backends/torch/policy.py
     why: Caches input plans and guards frozen policy identity.
   - path: manabot/policy/prepare.py
-    why: Binds checkpoint readings and assembles Prepared views.
+    why: Binds checkpoint tables to Rust and assembles Prepared views.
+  - path: manabot/policy/spans.py
+    why: Reads bucket extents and defers Python row views.
+  - path: manabot/policy/batching.py
+    why: Keeps decision-memory lengths as arrays when joining batches.
   - path: managym/src/policy_input/
     why: Admits live rows and writes projection slabs.
   - path: managym/src/python/policy_input_bindings.rs
     why: Owns the slabs and releases the GIL.
   - path: manabot/backends/torch/arrays.py
-    why: Transfers slabs, edited leaves and CUDA results.
+    why: Copies device slabs and groups Python arrays by dtype.
+  - path: tests/eval/test_evaluation_policy_inputs.py
+    why: Counts transferred bytes and allocations across layouts.
+  - path: tests/eval/test_etude_agents.py
+    why: Exercises checkpoint inputs through batched transformer-memory inference.
   - path: tests/model/test_prepare_rows.py
     why: Checks packed layouts, numeric projections and transfers.
   - path: tests/model/test_effect_vocabulary.py
