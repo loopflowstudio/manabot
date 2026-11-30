@@ -17,6 +17,8 @@ from manabot.backends.torch.deck_completion import (
 from manabot.backends.torch.deck_completion_fit import (
     completion_batch,
     fit_deck_completer,
+    mixed_deck_examples,
+    snapshot_deck_examples,
     uniform_deck_examples,
     validation_nats,
 )
@@ -25,6 +27,7 @@ from manabot.belief.deck_completion import (
     LearnedDeckBelief,
     read_deck_completer_metadata,
 )
+from manabot.belief.deck_data import DeckSnapshot
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
@@ -142,6 +145,37 @@ def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
         assert sample.log_probability == pytest.approx(
             belief.log_probability(evidence, sample.deck.main), abs=1e-6
         )
+
+
+def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> None:
+    first, second, side = SPELLS[:3]
+    fmt = managym.format.Constructed(
+        SPELLS, include_basics=False, max_copies=1, min_cards=2
+    )
+    axis = deck_axis(fmt)
+    decks, _ = deck_counts([{first: 1, second: 1}], fmt)
+    snapshot = DeckSnapshot(
+        target_pool_id="opponent",
+        viewer_pool_id="viewer",
+        seed=1,
+        viewer_seat=0,
+        turn=4,
+        known_main={first: 1},
+        known_sideboard={side: 1},
+        hidden_exile=0,
+    )
+    trajectory = snapshot_deck_examples(
+        [snapshot, snapshot.model_copy(update={"hidden_exile": 1, "known_main": {}})],
+        {"opponent": decks[0]},
+        axis,
+    )
+    rng = np.random.default_rng(0)
+    rows = trajectory(rng, 4)
+    assert rows.known[:, axis.names.index(first)].tolist() == [1] * 4
+    assert rows.residual[:, axis.names.index(second)].tolist() == [1] * 4
+    assert rows.capacities[:, axis.names.index(side)].tolist() == [0] * 4
+    mixed = mixed_deck_examples(uniform_deck_examples(decks, axis), trajectory)(rng, 8)
+    assert mixed.capacities[:, axis.names.index(side)].tolist() == [1] * 4 + [0] * 4
 
 
 def test_fit_learns_a_planted_archetype_from_one_known_card() -> None:

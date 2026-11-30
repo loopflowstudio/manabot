@@ -262,6 +262,14 @@ def deck_counts(
     return counts, axis.keys
 
 
+def hidden_opponent_exile(obs: managym.Observation) -> int:
+    """Count opponent exile slots with no card visible to the viewer."""
+    exile = managym.ZoneEnum.EXILE
+    return obs.opponent.zone_counts[int(exile)] - sum(
+        card.zone == exile for card in obs.opponent_cards
+    )
+
+
 def deck_evidence(
     engine: managym.Env, history: ViewerHistory, fmt: DeckFormat
 ) -> DeckEvidence:
@@ -278,11 +286,7 @@ def deck_evidence(
         raise ValueError("open decklists use open search")
 
     axis = deck_axis(fmt)
-    obs = engine.observation_for_player(history.viewer)
-    exile = managym.ZoneEnum.EXILE
-    hidden_exile = obs.opponent.zone_counts[int(exile)] - sum(
-        card.zone == exile for card in obs.opponent_cards
-    )
+    hidden_exile = hidden_opponent_exile(engine.observation_for_player(history.viewer))
     sightings = ()
     if hidden_exile > 0:
         # In TLA every hidden exile slot is foretold. Other sets can also exile
