@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-548 Post-Implementation Concept Review: Observation Limits and Layout Contracts</title>
+<title>MTG-548 Concept Review: Observation Limits and Producer Layout Contracts</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,101 +848,87 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-548 Post-Implementation Concept Review: Observation Limits and Layout Contracts</h1>
+<h1>MTG-548 Concept Review: Observation Limits and Producer Layout Contracts</h1>
 
 <section>
   <h2>Area reviewed</h2>
   <p>
-    <strong>Area:</strong> Policy-input capacity bounds and layout contracts across
-    <code>managym</code> and <code>manabot</code> as built at <code>b73887e1d</code> against
+    <strong>Area:</strong> Policy-input row capacities, layout contracts, and runtime producer
+    layouts across <code>managym</code> and <code>manabot</code> at <code>93b5a78b9</code> against
     <code>origin/main</code> (<code>ac2b7d6bb</code>) — covering
     <code>managym.ObservationLimits</code>, <code>managym.ObservationLayout</code>,
     <code>ObservationBatch</code> archives and gathers, <code>ObservationConfig</code>, checkpoint
-    and scenario replay validation, and runtime serving/selection paths
-    (<code>evaluate_observation</code>, <code>ObservationSelection</code>,
-    <code>PackedActions</code>, <code>mlx/state.py</code>).
+    and scenario replay validation, <code>ObservationSelection</code>, and
+    <code>MemoryStore</code>.
   </p>
   <p>
-    <strong>Why this boundary:</strong> MTG-548 established one clear rule —
-    <em>columns, <code>focus_objects</code>, and object strides are the model contract; the
-    remaining eleven row limits belong to the run</em> — and landed it in
-    <code>observation_limits.rs</code>, <code>layout_bindings.rs</code>,
-    <code>validate_saved_columns</code>, <code>observation_spans</code>,
-    <code>unpack_observation</code>, and <code>target_practice</code>. Reviewing the whole area
-    after implementation checks whether every downstream surface actually obeys that rule and
-    whether the new <code>0.3.x</code> native types carry complete value semantics.
+    <strong>Why this boundary:</strong> Pass 4 (<code>73558e521</code>) added
+    <code>ObservationLayoutConfig</code>, completed <code>ObservationLayout</code>'s value API
+    (<code>focus_objects</code>, <code>policy_history</code>, <code>__eq__</code>,
+    <code>__hash__</code>, <code>__repr__</code>), moved <code>action_overflow</code> onto
+    <code>ObservationBatch</code> with mixed-gather provenance, exposed
+    <code>ObservationSelection.layout</code>, and routed scenario replay through
+    <code>validate_checkpoint_world</code>. Re-reviewing the whole area against
+    <code>origin/main</code> verifies the new types and checks whether any remaining surface still
+    bypasses producer layout ownership.
   </p>
 </section>
 
 <section>
   <h2>One concrete interaction: normal path, failure, and recovery</h2>
   <p>
-    Take a checkpoint trained before MTG-548 (saved with <code>max_permanents_per_player=40</code>,
-    <code>max_actions=64</code>, <code>relations: [64, 52]</code>, and omitted
-    <code>max_relations</code>) and run four routine operations on <code>b73887e1d</code>:
+    Take a loaded checkpoint with narrower row limits (for example <code>max_actions=1</code>,
+    <code>max_relations=64</code>, or <code>max_decision_records=32</code>) paired with a producer
+    batch encoded at wider run-owned limits (admitted by
+    <code>space.layout.accepts_layout(batch.layout)</code>):
   </p>
   <ol>
     <li>
-      <strong>Load checkpoint &amp; score a 66-relation, 70-action board (normal path):</strong>
-      <code>ObservationConfig.from_checkpoint</code> fills <code>max_relations=256</code>;
-      <code>validate_saved_columns</code> calls <code>space.layout.accepts_shape</code> and admits
-      <code>relations: [64, 52]</code>; <code>evaluate_observation</code> widens
-      <code>max_actions</code> to 70 and <code>observation_spans</code> admits the batch via
-      <code>space.layout.accepts_layout</code>.
+      <strong>Load, replay, widen, and pack (normal path — works at <code>93b5a78b9</code>):</strong>
+      <code>validate_checkpoint_world</code> admits both checkpoints and pre-MTG-548 scenario traces
+      with <code>relations: [64, 52]</code> while rejecting changed object strides;
+      <code>evaluate_observation</code> builds a lightweight <code>ObservationLayout</code> directly
+      (hitting <code>spans.batch_layout</code>'s LRU cache via value hashing);
+      <code>ObservationBatch.to_bytes()</code> and <code>gather()</code> preserve
+      <code>action_overflow</code> provenance; and <code>PackedActions.pack</code>,
+      <code>prepare.reference_distribution</code>, and <code>mlx/state.capture_incident</code> all
+      read capacities from <code>selection.layout</code>.
     </li>
     <li>
-      <strong>Replay a pre-MTG-548 scenario trace (failure #1 — rule unapplied on replay):</strong>
-      <code>manabot/sim/replay.py:194-205</code> rebuilds <code>space</code> with
-      <code>ObservationConfig.from_checkpoint</code> (getting <code>max_relations=256</code>), then
-      checks <code>expected_world(binding, space, env.match.to_rust()) != current_binding_form(binding)</code>
-      with raw dictionary equality instead of <code>validate_checkpoint_world</code>. Because
-      <code>expected_world</code> has <code>relations: [256, 52]</code> and the recorded trace has
-      <code>[64, 52]</code>, every pre-MTG-548 scenario trace fails replay with
-      <code>ValueError("scenario world/setup/input mismatch")</code>.
+      <strong>Capture decision memory from a widened selection (failure #1 — wrong owner in
+      <code>MemoryStore.capture</code>):</strong>
+      <code>unpack_observation</code> (<code>manabot/policy/captured_observations.py:72-78</code>)
+      and <code>check_memory_contract</code> (<code>manabot/policy/admission.py:220-227</code>) both
+      size retained decision memory from the producer <code>batch.layout</code>. Yet
+      <code>MemoryStore.capture</code> (<code>manabot/env/memory_store.py:478-482</code>) still
+      validates <code>buffers.space.shapes[key][0]</code> against <code>self.capacities</code>.
+      For a selection wrapping a batch whose decision-memory row limits were widened beyond
+      <code>space</code>, a store sized to the batch is rejected with
+      <code>ValueError("decision-memory capacity mismatch")</code>, while a store sized to
+      <code>space</code> is admitted and then fails <code>check_memory_contract</code> downstream.
     </li>
     <li>
-      <strong>Pack, concatenate, or capture a widened <code>ObservationSelection</code> (failure #2
-      — <code>space.config</code> vs. <code>batch.layout</code> split):</strong>
-      <code>unpack_observation</code> admits a batch with widened row limits (e.g.,
-      <code>actions=70</code>) and returns <code>ObservationSelection(space, ..., memory)</code>.
-      <code>prepare.py::reference_distribution</code> and <code>project("actions_valid")</code> now
-      read <code>obs.action_capacity</code> (70), yet <code>PackedActions.pack</code>
-      (<code>manabot/training/rollout/actions.py:67</code>) still builds its legal mask from
-      <code>observation.space.config.max_actions</code> (64), crashing on shape mismatch;
-      <code>ObservationSelection.concatenate</code> checks <code>part.space.config</code> instead of
-      underlying batch layouts (failing lazily inside <code>source.gather()</code>); and
-      <code>manabot/backends/mlx/state.py:254</code> budgets bytes from
-      <code>source.space.shapes</code> while <code>selected_obs.project()</code> materializes at
-      <code>batch.layout</code>'s capacities.
-    </li>
-    <li>
-      <strong>Score repeated wide decisions or reload archived batches (failure #3 — incomplete
-      value type &amp; phantom <code>action_overflow</code>):</strong>
-      <code>ObservationLayout</code> is <code>frozen</code> and exposes <code>.limits</code>, but
-      implements no <code>__eq__</code>, <code>__hash__</code>, <code>__repr__</code>,
-      <code>.focus_objects</code>, or <code>.policy_history</code>. Because it hashes by pointer
-      identity, <code>batch_layout</code> (<code>@lru_cache(maxsize=32)</code> in
-      <code>manabot/policy/spans.py:42</code>) misses on every <code>evaluate_observation</code>
-      widening call and every <code>ObservationBatch.from_bytes()</code>, rebuilding all NumPy
-      <code>RecordLayout</code> schemas each time; and unpickled layouts do not compare equal to the
-      original. Meanwhile <code>ObservationLayout.config</code> embeds
-      <code>ObservationEncoderConfig</code> carrying a permanently unused
-      <code>action_overflow: ActionOverflow::Error</code>, so <code>batch.to_bytes()</code> writes
-      <code>"action_overflow": "Error"</code> even for batches encoded with
-      <code>action_overflow="first-legal"</code>.
+      <strong>Split a widened <code>ObservationSelection</code> at index 0 and re-concatenate
+      (failure #2 — empty slice drops producer layout):</strong>
+      Given <code>narrow = ObservationSelection(space, ((wide_batch, 0),))</code> where
+      <code>space</code> has <code>max_actions=1</code> and <code>wide_batch</code> has
+      <code>actions=70</code>, <code>narrow.layout</code> is <code>wide_batch.layout</code>.
+      Slicing zero rows with <code>empty = narrow.select(slice(0, 0))</code> creates
+      <code>ObservationSelection(space, (), memory)</code> whose <code>.layout</code> silently
+      reverts to <code>space.layout</code> (<code>actions=1</code>). As a result,
+      <code>empty.project("actions").shape</code> shrinks to <code>(0, 1, 31)</code> and
+      <code>ObservationSelection.concatenate([empty, narrow])</code> fails with
+      <code>ValueError("native observation layouts differ")</code> even though both halves came from
+      the same selection.
     </li>
   </ol>
   <p>
-    <strong>The simpler interaction:</strong> Every validation boundary uses
-    <code>validate_checkpoint_world</code> / <code>accepts_shape</code> /
-    <code>accepts_layout</code> with zero raw <code>expected_world != binding</code> bypasses;
-    <code>ObservationSelection</code> owns its effective <code>layout</code> so every reader
-    (<code>PackedActions.pack</code>, <code>project</code>, <code>concatenate</code>,
-    <code>mlx/state.py</code>) reads capacities from one place; and <code>ObservationLayout</code>
-    is a complete value type like <code>ObservationLimits</code> (exposing
-    <code>policy_history</code>, <code>focus_objects</code>, <code>limits</code>,
-    <code>__eq__</code>, <code>__hash__</code>, <code>__repr__</code>) with
-    <code>action_overflow</code> kept strictly out of layout geometry.
+    <strong>The simpler interaction:</strong> Producer layout ownership holds without exception
+    across every <code>ObservationSelection</code> consumer and operation:
+    <code>MemoryStore.capture</code> checks <code>buffers.layout.shapes</code>, and
+    <code>ObservationSelection.select</code> carries the selection's producer layout onto empty
+    slices so <code>s.layout</code> is invariant under slicing and
+    <code>concatenate([s[:k], s[k:]])</code> succeeds for every <code>0 &lt;= k &lt;= len(s)</code>.
   </p>
 </section>
 
@@ -952,7 +938,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
     <thead>
       <tr>
         <th>Domain concept (what people know &amp; do)</th>
-        <th>Code concept (built at <code>b73887e1d</code>)</th>
+        <th>Code concept (built at <code>93b5a78b9</code>)</th>
         <th>Aligned?</th>
         <th>Mismatch</th>
       </tr>
@@ -971,7 +957,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
         <td><strong>Yes</strong></td>
         <td>
           One macro drives defaults, roles, axis resolution, and PyO3 bindings;
-          <code>focus_objects</code> is kept out of <code>ObservationLimits</code>.
+          <code>focus_objects</code> stays outside <code>ObservationLimits</code>.
         </td>
       </tr>
       <tr>
@@ -985,92 +971,68 @@ button.lf-btn-quiet[aria-pressed="true"] {
       </tr>
       <tr>
         <td>
-          <strong>Format-1 <code>ObservationBatch</code> archive</strong> — self-contained binary
-          snapshot readable across revisions
-        </td>
-        <td>
-          <code>archive.rs::SavedConfig</code> flat keys with 64/128/4096/2048 decode defaults +
-          <code>layout.config.action_overflow</code>
-        </td>
-        <td><strong>No</strong></td>
-        <td>
-          Format-1 backward compatibility works, but <code>SavedConfig::from_encoder</code> reads
-          <code>layout.config.action_overflow</code>, which is always <code>Error</code> on
-          <code>ObservationLayout</code> even for <code>"first-legal"</code> batches.
-        </td>
-      </tr>
-      <tr>
-        <td>
           <strong>Resolved observation layout as a value</strong> — immutable geometry
           <code>(policy_history, focus_objects, limits)</code> used as a cache key and pickled
         </td>
         <td>
-          <code>managym.ObservationLayout</code> (<code>frozen</code>, has <code>.limits</code> and
-          <code>__reduce__</code>, no <code>__eq__</code>/<code>__hash__</code>/<code>__repr__</code>
-          or <code>focus_objects</code>/<code>policy_history</code> getters)
+          <code>managym.ObservationLayout</code> backed by <code>ObservationLayoutConfig</code>
+          with <code>policy_history</code>, <code>focus_objects</code>, <code>limits</code>,
+          <code>__eq__</code>, <code>__hash__</code>, <code>__repr__</code>,
+          <code>__reduce__</code>
         </td>
-        <td><strong>No</strong></td>
+        <td><strong>Yes</strong></td>
         <td>
-          <em>Half-built value type + code-only field:</em> Unlike <code>ObservationLimits</code>,
-          <code>ObservationLayout</code> compares/hashes by pointer identity (busting
-          <code>spans.batch_layout</code>'s LRU cache on widening and archive loads), hides two of
-          its three constructor fields, and embeds unused <code>action_overflow</code> in
-          <code>config</code>.
+          Value equality/hashing keeps <code>spans.batch_layout</code> cached across widening,
+          pickles, and archives; encode-time <code>action_overflow</code> is out of layout geometry.
         </td>
       </tr>
       <tr>
         <td>
-          <strong>Saved world-binding validation</strong> — checkpoints and recorded scenario traces
-          admit older/differing row limits while preserving columns, focus width, and object strides
+          <strong>Format-1 <code>ObservationBatch</code> archive &amp; overflow provenance</strong>
+          — self-contained snapshot recording the actual overflow mode used
         </td>
         <td>
-          <code>validate_checkpoint_world</code> (<code>world.py</code>) vs. raw
-          <code>expected_world != current_binding_form</code> in
-          <code>manabot/sim/replay.py:201</code>
+          <code>ObservationBatch.action_overflow</code> + <code>archive.rs::SavedConfig</code> flat
+          keys with 64/128/4096/2048 decode defaults; mixed <code>gather()</code> promotes to
+          <code>FirstLegal</code>
         </td>
-        <td><strong>No</strong></td>
+        <td><strong>Yes</strong></td>
         <td>
-          <em>Rule unapplied on a replay surface:</em> Checkpoint load uses
-          <code>accepts_shape</code>, but scenario replay bypasses it with exact dict equality,
-          rejecting every pre-MTG-548 scenario trace (<code>relations: [64, 52]</code>).
-        </td>
-      </tr>
-      <tr>
-        <td>
-          <strong>Effective capacities of a selected observation batch</strong> — capacities come
-          from the batch's <code>ObservationLayout</code>, not the policy's saved
-          <code>ObservationConfig</code>
-        </td>
-        <td>
-          <code>ObservationSelection.action_capacity</code> (<code>spans.py</code>) vs.
-          <code>space.config.max_actions</code> (<code>actions.py:67</code>),
-          <code>space.config</code> check in <code>concatenate</code>, and
-          <code>space.shapes</code> in <code>mlx/state.py:254</code>
-        </td>
-        <td><strong>No</strong></td>
-        <td>
-          <em>No single owner on <code>ObservationSelection</code>:</em> Callers still split between
-          <code>obs.action_capacity</code>, <code>obs.space.config.max_actions</code>, and
-          <code>obs.space.shapes</code>; concatenating widened selections passes
-          <code>concatenate()</code> and crashes lazily in <code>gather()</code>.
+          Roundtrips cleanly through <code>to_bytes</code>/<code>from_bytes</code>, pickle (with
+          backward-compatible 3-arg restore), <code>blank_decision_memory</code>, and
+          <code>gather</code>.
         </td>
       </tr>
       <tr>
         <td>
-          <strong>Single-observation serving through a loaded checkpoint</strong> — widen runtime
-          row limits without rebuilding the policy
+          <strong>Saved world-binding validation</strong> — checkpoints and scenario traces admit
+          differing row limits while preserving columns, focus width, and object strides
         </td>
         <td>
-          <code>evaluate_observation</code> (<code>backends/torch/bot.py:23-26</code>) vs.
-          <code>test_observation_limits.py:104</code>
+          <code>validate_checkpoint_world</code> / <code>validate_saved_columns</code> /
+          <code>accepts_shape</code> used by both checkpoint admission and
+          <code>manabot/sim/replay.py</code>
+        </td>
+        <td><strong>Yes</strong></td>
+        <td>Single rule across checkpoint loading and scenario replay.</td>
+      </tr>
+      <tr>
+        <td>
+          <strong>Producer capacities on <code>ObservationSelection</code></strong> — one layout
+          owner for packing, projection, capture, slicing, and concatenation
+        </td>
+        <td>
+          <code>ObservationSelection.layout</code> (<code>spans.py:244</code>) vs.
+          <code>buffers.space.shapes</code> in <code>MemoryStore.capture</code>
+          (<code>memory_store.py:479</code>) and empty-slice fallback in
+          <code>ObservationSelection.select</code> (<code>spans.py:301</code>)
         </td>
         <td><strong>No</strong></td>
         <td>
-          <em>Expensive per-call widening + test workaround:</em> Rebuilds a full Pydantic
-          <code>ObservationSpace</code> per wide decision (and misses <code>batch_layout</code>
-          cache); only widens <code>max_actions</code>, so <code>test_observation_limits.py</code>
-          had to pass a separate <code>runtime</code> space instead of the checkpoint's
-          <code>space</code>.
+          <em>Two remaining leaks back to <code>space</code>:</em>
+          <code>MemoryStore.capture</code> checks <code>buffers.space.shapes</code> instead of
+          <code>buffers.layout.shapes</code>, and slicing a widened selection to zero rows drops
+          its producer layout back to <code>space.layout</code>.
         </td>
       </tr>
       <tr>
@@ -1084,9 +1046,9 @@ button.lf-btn-quiet[aria-pressed="true"] {
         </td>
         <td><strong>No</strong></td>
         <td>
-          <em>Intentional 0.3.x compromise:</em> Keeping <code>layout_version: 2</code> receipts
-          byte-identical requires leaving older <code>max_actions</code>/<code>max_facts</code>/
-          <code>max_events</code> hashed until <code>layout_version: 3</code>.
+          <em>Intentional <code>0.3.x</code> compromise:</em> Keeping <code>layout_version: 2</code>
+          receipts byte-identical leaves the older 7 row limits hashed until
+          <code>layout_version: 3</code>.
         </td>
       </tr>
       <tr>
@@ -1106,239 +1068,122 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Biggest mismatch: MTG-548's compatibility rule stopped short of replay and selection readers, while <code>ObservationLayout</code> shipped half-value</h2>
+  <h2>Biggest mismatch: two <code>ObservationSelection</code> edges still fall back to <code>space</code> instead of the producer layout</h2>
   <p>
-    The native core (<code>observation_limits.rs</code>, <code>accepts_shape</code>,
-    <code>accepts_layout</code>) cleanly separates object strides from row limits, and
-    <code>observation_spans</code> / <code>validate_saved_columns</code> both use it. Three
-    downstream surfaces still bypass that contract or pay for an incomplete
-    <code>ObservationLayout</code> value type.
+    Pass 4 (<code>73558e521</code>) resolved the major conceptual gaps from the earlier review at
+    <code>b73887e1d</code>. Only two narrow edges of <code>ObservationSelection</code> still break
+    producer-layout ownership when a selection wraps a batch whose row limits differ from
+    <code>space</code>:
   </p>
 
   <h3>Evidence in the codebase</h3>
   <p>
-    <strong>1. Scenario replay bypasses <code>validate_checkpoint_world</code> /
-    <code>accepts_shape</code>:</strong> <code>replay_environment</code> checks raw dictionary
-    inequality on <code>expected_world(...)</code>, which includes <code>input_schema</code>, so
-    a pre-MTG-548 scenario trace with <code>relations: [64, 52]</code> is rejected as soon as
-    <code>ObservationConfig.from_checkpoint</code> fills the default <code>max_relations=256</code>:
+    <strong>1. <code>MemoryStore.capture</code> still checks <code>buffers.space.shapes</code>
+    while <code>unpack_observation</code> reads <code>batch.layout.limits</code>:</strong>
   </p>
-  <div class="lf-codeblock" data-path="manabot/sim/replay.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/sim/replay.py:194-206</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="194"><td class="lf-ln lf-ln-single">194</td><td>        space = observation_space or ObservationSpace(</td></tr>
-<tr class="lf-code-row" data-line="195"><td class="lf-ln lf-ln-single">195</td><td>            ObservationConfig.from_checkpoint(game[&quot;observation_hypers&quot;])</td></tr>
-<tr class="lf-code-row" data-line="196"><td class="lf-ln lf-ln-single">196</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>        env, observation = build_scenario_env(</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>            SCENARIOS[name], space, int(game[&quot;deal_seed&quot;])</td></tr>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>        )</td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>        binding = game[&quot;world_binding&quot;]</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>        if expected_world(binding, space, env.match.to_rust()) != current_binding_form(</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>            binding</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>        ):</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>            env.close()</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>            raise ValueError(&quot;scenario world/setup/input mismatch&quot;)</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>        return env, observation</td></tr>
+  <div class="lf-codeblock" data-path="manabot/env/memory_store.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/env/memory_store.py:472-490</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="472"><td class="lf-ln lf-ln-single">472</td><td>    def capture(</td></tr>
+<tr class="lf-code-row" data-line="473"><td class="lf-ln lf-ln-single">473</td><td>        self,</td></tr>
+<tr class="lf-code-row" data-line="474"><td class="lf-ln lf-ln-single">474</td><td>        buffers: &quot;ObservationSelection&quot;,</td></tr>
+<tr class="lf-code-row" data-line="475"><td class="lf-ln lf-ln-single">475</td><td>        row: int,</td></tr>
+<tr class="lf-code-row" data-line="476"><td class="lf-ln lf-ln-single">476</td><td>        identity: PrefixIdentity,</td></tr>
+<tr class="lf-code-row" data-line="477"><td class="lf-ln lf-ln-single">477</td><td>    ) -&gt; Prefix:</td></tr>
+<tr class="lf-code-row" data-line="478"><td class="lf-ln lf-ln-single">478</td><td>        if (</td></tr>
+<tr class="lf-code-row" data-line="479"><td class="lf-ln lf-ln-single">479</td><td>            tuple(buffers.space.shapes[key][0] for key in MEMORY_FIELDS)</td></tr>
+<tr class="lf-code-row" data-line="480"><td class="lf-ln lf-ln-single">480</td><td>            != self.capacities</td></tr>
+<tr class="lf-code-row" data-line="481"><td class="lf-ln lf-ln-single">481</td><td>        ):</td></tr>
+<tr class="lf-code-row" data-line="482"><td class="lf-ln lf-ln-single">482</td><td>            raise ValueError(&quot;decision-memory capacity mismatch&quot;)</td></tr>
+<tr class="lf-code-row" data-line="483"><td class="lf-ln lf-ln-single">483</td><td>        if buffers.memory is not None:</td></tr>
+<tr class="lf-code-row" data-line="484"><td class="lf-ln lf-ln-single">484</td><td>            return Prefix(identity, buffers.memory.prefixes[row].tail)</td></tr>
+<tr class="lf-code-row" data-line="485"><td class="lf-ln lf-ln-single">485</td><td>        tail = None</td></tr>
+<tr class="lf-code-row" data-line="486"><td class="lf-ln lf-ln-single">486</td><td>        for blocks in record_chunks(</td></tr>
+<tr class="lf-code-row" data-line="487"><td class="lf-ln lf-ln-single">487</td><td>            buffers.live_memory(row, (0, 0, 0, 0)), _CHUNK_ROWS</td></tr>
+<tr class="lf-code-row" data-line="488"><td class="lf-ln lf-ln-single">488</td><td>        ):</td></tr>
+<tr class="lf-code-row" data-line="489"><td class="lf-ln lf-ln-single">489</td><td>            tail = self._append(tail, self._intern(blocks))</td></tr>
+<tr class="lf-code-row" data-line="490"><td class="lf-ln lf-ln-single">490</td><td>        return Prefix(identity, tail)</td></tr>
+</tbody></table></div></div>
+  <div class="lf-codeblock" data-path="manabot/policy/captured_observations.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/policy/captured_observations.py:60-80</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -58,7 +58,7 @@ def unpack_observation(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="60" data-line="60"><td class="lf-ln lf-ln-old">60</td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign"> </td><td>    batch = managym.ObservationBatch.from_bytes(data.tobytes())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="61"><td class="lf-ln lf-ln-old">61</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    if batch.layout.shapes != space.shapes:</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>    if not space.layout.accepts_layout(batch.layout):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="62" data-line="62"><td class="lf-ln lf-ln-old">62</td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign"> </td><td>        raise ValueError(&quot;captured batch layout differs from policy&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="63" data-line="63"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign"> </td><td>    memory = None</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="64" data-line="64"><td class="lf-ln lf-ln-old">64</td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign"> </td><td>    if &quot;memory&quot; in arrays:</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -69,11 +69,12 @@ def unpack_observation(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="69" data-line="69"><td class="lf-ln lf-ln-old">69</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>        ):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="70" data-line="70"><td class="lf-ln lf-ln-old">70</td><td class="lf-ln lf-ln-new">70</td><td class="lf-sign"> </td><td>            raise ValueError(&quot;captured decision memory differs from batch&quot;)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="71" data-line="71"><td class="lf-ln lf-ln-old">71</td><td class="lf-ln lf-ln-new">71</td><td class="lf-sign"> </td><td>        keys = tuple(metadata[&quot;keys&quot;])</td></tr>
+<tr class="lf-add lf-code-row" data-line="72"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">72</td><td class="lf-sign">+</td><td>        limits = batch.layout.limits</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>unpack_observation</code> and <code>admission.check_memory_contract</code> already
+      read decision-memory capacities from the producer <code>batch.layout</code>, while
+      <code>MemoryStore.capture</code> still checks <code>buffers.space.shapes</code>.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="72" data-line="73"><td class="lf-ln lf-ln-old">72</td><td class="lf-ln lf-ln-new">73</td><td class="lf-sign"> </td><td>        capacities = (</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="73"><td class="lf-ln lf-ln-old">73</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            space.config.max_decision_records,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="74"><td class="lf-ln lf-ln-old">74</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            space.config.max_decision_reference_details,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="75"><td class="lf-ln lf-ln-old">75</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            space.config.max_decision_references,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="76"><td class="lf-ln lf-ln-old">76</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            space.config.max_decision_members,</td></tr>
+<tr class="lf-add lf-code-row" data-line="74"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">74</td><td class="lf-sign">+</td><td>            limits.decision_records,</td></tr>
+<tr class="lf-add lf-code-row" data-line="75"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">75</td><td class="lf-sign">+</td><td>            limits.decision_reference_details,</td></tr>
+<tr class="lf-add lf-code-row" data-line="76"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">76</td><td class="lf-sign">+</td><td>            limits.decision_references,</td></tr>
+<tr class="lf-add lf-code-row" data-line="77"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">77</td><td class="lf-sign">+</td><td>            limits.decision_members,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="77" data-line="78"><td class="lf-ln lf-ln-old">77</td><td class="lf-ln lf-ln-new">78</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="78" data-line="79"><td class="lf-ln lf-ln-old">78</td><td class="lf-ln lf-ln-new">79</td><td class="lf-sign"> </td><td>        archive = MemoryArchive(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="79" data-line="80"><td class="lf-ln lf-ln-old">79</td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign"> </td><td>            capacities,</td></tr>
 </tbody></table></div></div>
 
   <p>
-    <strong>2. <code>ObservationSelection</code> consumers still mix <code>batch.layout</code> and
-    <code>space.config</code>:</strong> MTG-548 added <code>ObservationSelection.action_capacity</code>
-    in <code>spans.py</code>, yet <code>PackedActions.pack</code> still reads
-    <code>observation.space.config.max_actions</code>, <code>ObservationSelection.concatenate</code>
-    checks only <code>part.space.config</code> (failing lazily in <code>gather</code>), and
-    <code>mlx/state.py</code> budgets bytes from <code>source.space.shapes</code>:
+    <strong>2. Empty <code>ObservationSelection.select</code> drops the producer layout back to
+    <code>self.space.layout</code>:</strong>
   </p>
-  <div class="lf-codeblock" data-path="manabot/policy/spans.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/policy/spans.py:263-292</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -263,6 +263,13 @@ class ObservationSelection:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="263" data-line="263"><td class="lf-ln lf-ln-old">263</td><td class="lf-ln lf-ln-new">263</td><td class="lf-sign"> </td><td>    def spans(self) -&gt; &quot;ObservationSpans&quot;:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="264" data-line="264"><td class="lf-ln lf-ln-old">264</td><td class="lf-ln lf-ln-new">264</td><td class="lf-sign"> </td><td>        return observation_spans(self.batch, self.space, bucketed=False, objects=False)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="265" data-line="265"><td class="lf-ln lf-ln-old">265</td><td class="lf-ln lf-ln-new">265</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="266"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">266</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="267"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">267</td><td class="lf-sign">+</td><td>    def action_capacity(self) -&gt; int:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Added in MTG-548 so readers get the batch's actual action capacity — but
-      <code>PackedActions.pack</code> was not updated to call it, and empty
-      <code>project()</code> still falls back to <code>self.space.shapes</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="268"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">268</td><td class="lf-sign">+</td><td>        layout = (</td></tr>
-<tr class="lf-add lf-code-row" data-line="269"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">269</td><td class="lf-sign">+</td><td>            self.coordinates[0][0].layout if self.coordinates else self.space.layout</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>        return layout.limits.actions</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="266" data-line="273"><td class="lf-ln lf-ln-old">266</td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign"> </td><td>    @cached_property</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="267" data-line="274"><td class="lf-ln lf-ln-old">267</td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign"> </td><td>    def fields(self) -&gt; tuple[str, ...]:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="268" data-line="275"><td class="lf-ln lf-ln-old">268</td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;Projectable fields. Interned decision memory lives on the selection.&quot;&quot;&quot;</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -278,7 +285,7 @@ class ObservationSelection:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="278" data-line="285"><td class="lf-ln lf-ln-old">278</td><td class="lf-ln lf-ln-new">285</td><td class="lf-sign"> </td><td>            raise KeyError(key)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="279" data-line="286"><td class="lf-ln lf-ln-old">279</td><td class="lf-ln lf-ln-new">286</td><td class="lf-sign"> </td><td>        if key == &quot;actions_valid&quot;:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="280" data-line="287"><td class="lf-ln lf-ln-old">280</td><td class="lf-ln lf-ln-new">287</td><td class="lf-sign"> </td><td>            return (</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="281"><td class="lf-ln lf-ln-old">281</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                np.arange(self.space.config.max_actions) &lt; self.action_counts[:, None]</td></tr>
-<tr class="lf-add lf-code-row" data-line="288"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">288</td><td class="lf-sign">+</td><td>                np.arange(self.action_capacity) &lt; self.action_counts[:, None]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="282" data-line="289"><td class="lf-ln lf-ln-old">282</td><td class="lf-ln lf-ln-new">289</td><td class="lf-sign"> </td><td>            ).astype(np.float32)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="283" data-line="290"><td class="lf-ln lf-ln-old">283</td><td class="lf-ln lf-ln-new">290</td><td class="lf-sign"> </td><td>        if not self.coordinates:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="284" data-line="291"><td class="lf-ln lf-ln-old">284</td><td class="lf-ln lf-ln-new">291</td><td class="lf-sign"> </td><td>            return np.empty((0, *self.space.shapes[key]), self.space.dtypes[key])</td></tr>
+  <div class="lf-codeblock" data-path="manabot/policy/spans.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/policy/spans.py:240-260</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -235,10 +240,15 @@ class ObservationSelection:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="235" data-line="240"><td class="lf-ln lf-ln-old">235</td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign"> </td><td>            else None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="236" data-line="241"><td class="lf-ln lf-ln-old">236</td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="237" data-line="242"><td class="lf-ln lf-ln-old">237</td><td class="lf-ln lf-ln-new">242</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="243"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">243</td><td class="lf-sign">+</td><td>    @cached_property</td></tr>
+<tr class="lf-add lf-code-row" data-line="244"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">244</td><td class="lf-sign">+</td><td>    def layout(self) -&gt; managym.ObservationLayout:</td></tr>
+<tr class="lf-add lf-code-row" data-line="245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">245</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;The producer layout shared by the selected native rows.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">246</td><td class="lf-sign">+</td><td>        return self.coordinates[0][0].layout if self.coordinates else self.space.layout</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">When <code>select()</code> produces zero coordinates from a widened selection,
+      <code>layout</code> silently reverts to <code>self.space.layout</code>, shrinking
+      <code>project()</code> and rejecting <code>concatenate([empty, widened])</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">247</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="238" data-line="248"><td class="lf-ln lf-ln-old">238</td><td class="lf-ln lf-ln-new">248</td><td class="lf-sign"> </td><td>    @cached_property</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="239" data-line="249"><td class="lf-ln lf-ln-old">239</td><td class="lf-ln lf-ln-new">249</td><td class="lf-sign"> </td><td>    def batch(self) -&gt; managym.ObservationBatch:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="240" data-line="250"><td class="lf-ln lf-ln-old">240</td><td class="lf-ln lf-ln-new">250</td><td class="lf-sign"> </td><td>        if not self.coordinates:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="241"><td class="lf-ln lf-ln-old">241</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return managym.encode_observation_batch([], self.space.layout)</td></tr>
+<tr class="lf-add lf-code-row" data-line="251"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">251</td><td class="lf-sign">+</td><td>            return managym.encode_observation_batch([], self.layout)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="242" data-line="252"><td class="lf-ln lf-ln-old">242</td><td class="lf-ln lf-ln-new">252</td><td class="lf-sign"> </td><td>        source = self.coordinates[0][0]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="243" data-line="253"><td class="lf-ln lf-ln-old">243</td><td class="lf-ln lf-ln-new">253</td><td class="lf-sign"> </td><td>        if source.batch_size == len(self.coordinates) and all(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="244" data-line="254"><td class="lf-ln lf-ln-old">244</td><td class="lf-ln lf-ln-new">254</td><td class="lf-sign"> </td><td>            batch is source and index == i</td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/training/rollout/actions.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/actions.py:60-74</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>    ) -&gt; &quot;PackedActions&quot;:</td></tr>
-<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>        &quot;&quot;&quot;Keep legal log probabilities; reject malformed masks or padding mass.</td></tr>
-<tr class="lf-code-row" data-line="62"><td class="lf-ln lf-ln-single">62</td><td></td></tr>
-<tr class="lf-code-row" data-line="63"><td class="lf-ln lf-ln-single">63</td><td>        Distribution/selected-action checks run before learning on every row.</td></tr>
-<tr class="lf-code-row" data-line="64"><td class="lf-ln lf-ln-single">64</td><td>        Padding must be checked here because it is deliberately not retained.</td></tr>
-<tr class="lf-code-row" data-line="65"><td class="lf-ln lf-ln-single">65</td><td>        &quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="66"><td class="lf-ln lf-ln-single">66</td><td>        counts = observation.action_counts.astype(np.int64, copy=False)</td></tr>
-<tr class="lf-code-row" data-line="67"><td class="lf-ln lf-ln-single">67</td><td>        mask = np.arange(observation.space.config.max_actions) &lt; counts[:, None]</td></tr>
-<tr class="lf-code-row" data-line="68"><td class="lf-ln lf-ln-single">68</td><td>        valid = validator.packing_mask(mask, log_probabilities)</td></tr>
-<tr class="lf-code-row" data-line="69"><td class="lf-ln lf-ln-single">69</td><td>        return cls(</td></tr>
-<tr class="lf-code-row" data-line="70"><td class="lf-ln lf-ln-single">70</td><td>            np.concatenate(([0], counts.cumsum())).astype(np.int64),</td></tr>
-<tr class="lf-code-row" data-line="71"><td class="lf-ln lf-ln-single">71</td><td>            np.nonzero(valid)[1].astype(np.int32),</td></tr>
-<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>            valid.shape[1],</td></tr>
-<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>            log_probabilities[valid],</td></tr>
-<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>        )</td></tr>
+  <div class="lf-codeblock" data-path="manabot/policy/spans.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/policy/spans.py:301-309</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="301"><td class="lf-ln lf-ln-single">301</td><td>    def select(self, indexes: np.ndarray | slice) -&gt; &quot;ObservationSelection&quot;:</td></tr>
+<tr class="lf-code-row" data-line="302"><td class="lf-ln lf-ln-single">302</td><td>        coords = (</td></tr>
+<tr class="lf-code-row" data-line="303"><td class="lf-ln lf-ln-single">303</td><td>            self.coordinates[indexes]</td></tr>
+<tr class="lf-code-row" data-line="304"><td class="lf-ln lf-ln-single">304</td><td>            if isinstance(indexes, slice)</td></tr>
+<tr class="lf-code-row" data-line="305"><td class="lf-ln lf-ln-single">305</td><td>            else tuple(self.coordinates[i] for i in indexes)</td></tr>
+<tr class="lf-code-row" data-line="306"><td class="lf-ln lf-ln-single">306</td><td>        )</td></tr>
+<tr class="lf-code-row" data-line="307"><td class="lf-ln lf-ln-single">307</td><td>        memory = self.memory.select(indexes) if self.memory is not None else None</td></tr>
+<tr class="lf-code-row" data-line="308"><td class="lf-ln lf-ln-single">308</td><td>        return ObservationSelection(self.space, coords, memory)</td></tr>
+<tr class="lf-code-row" data-line="309"><td class="lf-ln lf-ln-single">309</td><td></td></tr>
 </tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/policy/spans.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/policy/spans.py:202-222</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>    @classmethod</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>    def concatenate(</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>        cls, parts: Sequence[&quot;ObservationSelection&quot;]</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>    ) -&gt; &quot;ObservationSelection&quot;:</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>        &quot;&quot;&quot;Append native coordinates and retained prefixes without projecting a table.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>        if not parts:</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>            raise ValueError(&quot;cannot concatenate empty observation selections&quot;)</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        first = parts[0]</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>        capacities = first.memory.capacities if first.memory is not None else None</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>        for part in parts:</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>            if (</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>                part.space is not first.space</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>                and part.space.config != first.space.config</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>            ):</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>                raise ValueError(&quot;native observation configs differ&quot;)</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>            memory = part.memory</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>            if (memory.capacities if memory is not None else None) != capacities:</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>                raise ValueError(&quot;native observation memory capacities differ&quot;)</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>        if len(parts) == 1:</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>            return first</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td>        return cls(</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="manabot/backends/mlx/state.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/mlx/state.py:250-262</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="250"><td class="lf-ln lf-ln-single">250</td><td>        source = batch.observation_selection</td></tr>
-<tr class="lf-code-row" data-line="251"><td class="lf-ln lf-ln-single">251</td><td>        selected_obs = source.select(rows)</td></tr>
-<tr class="lf-code-row" data-line="252"><td class="lf-ln lf-ln-single">252</td><td>        for name in source.fields:</td></tr>
-<tr class="lf-code-row" data-line="253"><td class="lf-ln lf-ln-single">253</td><td>            size = (</td></tr>
-<tr class="lf-code-row" data-line="254"><td class="lf-ln lf-ln-single">254</td><td>                np.prod(source.space.shapes[name])</td></tr>
-<tr class="lf-code-row" data-line="255"><td class="lf-ln lf-ln-single">255</td><td>                * np.dtype(source.space.dtypes[name]).itemsize</td></tr>
-<tr class="lf-code-row" data-line="256"><td class="lf-ln lf-ln-single">256</td><td>            )</td></tr>
-<tr class="lf-code-row" data-line="257"><td class="lf-ln lf-ln-single">257</td><td>            if len(rows) * size &gt; remaining:</td></tr>
-<tr class="lf-code-row" data-line="258"><td class="lf-ln lf-ln-single">258</td><td>                shapes[f&quot;observation/{name}&quot;] = {&quot;omitted&quot;: &quot;evidence byte budget&quot;}</td></tr>
-<tr class="lf-code-row" data-line="259"><td class="lf-ln lf-ln-single">259</td><td>                continue</td></tr>
-<tr class="lf-code-row" data-line="260"><td class="lf-ln lf-ln-single">260</td><td>            sample = selected_obs.project(name)</td></tr>
-<tr class="lf-code-row" data-line="261"><td class="lf-ln lf-ln-single">261</td><td>            retain(f&quot;observation/{name}&quot;, sample, sample)</td></tr>
-<tr class="lf-code-row" data-line="262"><td class="lf-ln lf-ln-single">262</td><td></td></tr>
-</tbody></table></div></div>
-
-  <p>
-    <strong>3. <code>evaluate_observation</code> rebuilds <code>ObservationSpace</code> per wide
-    call, while <code>ObservationLayout</code> lacks value equality/hashing (busting
-    <code>batch_layout</code>'s cache) and carries unused <code>action_overflow</code>:</strong>
-  </p>
-  <div class="lf-codeblock" data-path="manabot/backends/torch/bot.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/bot.py:14-30</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td>def evaluate_observation(</td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>    scope: PolicyInference, space: ObservationSpace, observation: managym.Observation</td></tr>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>) -&gt; tuple[tuple[float, ...], float]:</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>    &quot;&quot;&quot;Return legal-action probabilities and the acting viewer&#39;s value.</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td></td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    The open scope caches the full card-program table once for its unchanged</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    policy, so repeated evaluations (Search calls this per rollout ply)</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    run only the observation forward instead of re-encoding the catalog.</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>    count = len(observation.action_space.actions)</td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>    if count &gt; space.config.max_actions:</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>        space = ObservationSpace(space.config.model_copy(update={&quot;max_actions&quot;: count}))</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>    obs_input = encode_policy_batch(space, [observation])</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>    with torch.no_grad():</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>        logits, value = scope.agent(scope.prepare(obs_input))</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>        probabilities = tuple(torch.softmax(logits, dim=-1)[0, :count].tolist())</td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>    return probabilities, float(value.item())</td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="tests/env/test_observation_limits.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/env/test_observation_limits.py:103-114</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="103"><td class="lf-ln lf-ln-single">103</td><td>    space = ObservationSpace(ObservationConfig(max_actions=1, max_relations=64))</td></tr>
-<tr class="lf-code-row" data-line="104"><td class="lf-ln lf-ln-single">104</td><td>    runtime = ObservationSpace(ObservationConfig(max_actions=1))</td></tr>
-<tr class="lf-code-row" data-line="105"><td class="lf-ln lf-ln-single">105</td><td>    policy = ActorCritic(</td></tr>
-<tr class="lf-code-row" data-line="106"><td class="lf-ln lf-ln-single">106</td><td>        space, ModelConfig(hidden_dim=16, num_attention_heads=2), bucketed_shapes=True</td></tr>
-<tr class="lf-code-row" data-line="107"><td class="lf-ln lf-ln-single">107</td><td>    ).eval()</td></tr>
-<tr class="lf-code-row" data-line="108"><td class="lf-ln lf-ln-single">108</td><td>    with policy.inference_scope() as inference:</td></tr>
-<tr class="lf-code-row" data-line="109"><td class="lf-ln lf-ln-single">109</td><td>        # The baseline&#39;s serving path widens actions from one to the legal count.</td></tr>
-<tr class="lf-code-row" data-line="110"><td class="lf-ln lf-ln-single">110</td><td>        probabilities, value = evaluate_observation(inference, runtime, crowded_board)</td></tr>
-<tr class="lf-code-row" data-line="111"><td class="lf-ln lf-ln-single">111</td><td>    assert len(probabilities) == len(crowded_board.action_space.actions) &gt; 1</td></tr>
-<tr class="lf-code-row" data-line="112"><td class="lf-ln lf-ln-single">112</td><td>    assert sum(probabilities) == pytest.approx(1.0)</td></tr>
-<tr class="lf-code-row" data-line="113"><td class="lf-ln lf-ln-single">113</td><td>    assert np.isfinite(value)</td></tr>
-<tr class="lf-code-row" data-line="114"><td class="lf-ln lf-ln-single">114</td><td></td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/python/layout_bindings.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/layout_bindings.rs:298-337</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -178,24 +302,39 @@ impl ObservationLayout {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="178" data-line="302"><td class="lf-ln lf-ln-old">178</td><td class="lf-ln lf-ln-new">302</td><td class="lf-sign"> </td><td>        let kwargs = PyDict::new_bound(py);</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="179" data-line="303"><td class="lf-ln lf-ln-old">179</td><td class="lf-ln lf-ln-new">303</td><td class="lf-sign"> </td><td>        kwargs.set_item(&quot;policy_input_version&quot;, 11)?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="180" data-line="304"><td class="lf-ln lf-ln-old">180</td><td class="lf-ln lf-ln-new">304</td><td class="lf-sign"> </td><td>        kwargs.set_item(&quot;policy_history&quot;, c.policy_history)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="305"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">305</td><td class="lf-sign">+</td><td>        kwargs.set_item(&quot;focus_objects&quot;, c.focus_objects)?;</td></tr>
-<tr class="lf-add lf-code-row" data-line="306"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">306</td><td class="lf-sign">+</td><td>        kwargs.set_item(&quot;limits&quot;, Py::new(py, ObservationLimits(c.limits))?)?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="195" data-line="307"><td class="lf-ln lf-ln-old">195</td><td class="lf-ln lf-ln-new">307</td><td class="lf-sign"> </td><td>        let new = py.import_bound(&quot;copyreg&quot;)?.getattr(&quot;__newobj_ex__&quot;)?;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="196" data-line="308"><td class="lf-ln lf-ln-old">196</td><td class="lf-ln lf-ln-new">308</td><td class="lf-sign"> </td><td>        Ok((new, (slf.get_type(), PyTuple::empty_bound(py), kwargs)).into_py(py))</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="197" data-line="309"><td class="lf-ln lf-ln-old">197</td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign"> </td><td>    }</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="198" data-line="310"><td class="lf-ln lf-ln-old">198</td><td class="lf-ln lf-ln-new">310</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="311"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">311</td><td class="lf-sign">+</td><td>    #[getter]</td></tr>
-<tr class="lf-add lf-code-row" data-line="312"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">312</td><td class="lf-sign">+</td><td>    fn limits(&amp;self) -&gt; ObservationLimits {</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Exposes <code>.limits</code>, but omits <code>.focus_objects</code>,
-      <code>.policy_history</code>, <code>__eq__</code>, <code>__hash__</code>, and
-      <code>__repr__</code>. Identity hashing misses <code>spans.batch_layout</code>'s LRU cache
-      on every widened call and archive load.</td></tr>
-<tr class="lf-add lf-code-row" data-line="313"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">313</td><td class="lf-sign">+</td><td>        ObservationLimits(self.config.limits)</td></tr>
-<tr class="lf-add lf-code-row" data-line="314"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">314</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="315"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">315</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="316"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">316</td><td class="lf-sign">+</td><td>    /// Whether a saved shape agrees with the model&#39;s fixed axes.</td></tr>
-<tr class="lf-add lf-code-row" data-line="317"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">317</td><td class="lf-sign">+</td><td>    #[pyo3(signature = (key, shape, *, column_prefix=false))]</td></tr>
-<tr class="lf-add lf-code-row" data-line="318"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">318</td><td class="lf-sign">+</td><td>    fn accepts_shape(&amp;self, key: &amp;str, shape: Vec&lt;usize&gt;, column_prefix: bool) -&gt; bool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="319"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">319</td><td class="lf-sign">+</td><td>        self.arrays.get(key).is_some_and(|array| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="320"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">320</td><td class="lf-sign">+</td><td>            self.accepts_extents(array, shape.into_iter().map(Some), column_prefix)</td></tr>
-<tr class="lf-add lf-code-row" data-line="321"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">321</td><td class="lf-sign">+</td><td>        })</td></tr>
-<tr class="lf-add lf-code-row" data-line="322"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">322</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="323"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">323</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="324"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">324</td><td class="lf-sign">+</td><td>    /// Whether a live layout supplies the same model input and object coordinates.</td></tr>
-<tr class="lf-add lf-code-row" data-line="325"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">325</td><td class="lf-sign">+</td><td>    fn accepts_layout(&amp;self, other: &amp;Self) -&gt; bool {</td></tr>
-<tr class="lf-add lf-code-row" data-line="326"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">326</td><td class="lf-sign">+</td><td>        self.config == other.config</td></tr>
-<tr class="lf-add lf-code-row" data-line="327"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">327</td><td class="lf-sign">+</td><td>            || (self.config.policy_history == other.config.policy_history</td></tr>
-<tr class="lf-add lf-code-row" data-line="328"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">328</td><td class="lf-sign">+</td><td>                &amp;&amp; self.arrays.len() == other.arrays.len()</td></tr>
-<tr class="lf-add lf-code-row" data-line="329"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">329</td><td class="lf-sign">+</td><td>                &amp;&amp; self.arrays.iter().all(|(key, array)| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="330"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">330</td><td class="lf-sign">+</td><td>                    other.arrays.get(key).is_some_and(|source| {</td></tr>
-<tr class="lf-add lf-code-row" data-line="331"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">331</td><td class="lf-sign">+</td><td>                        array.axes == source.axes</td></tr>
-<tr class="lf-add lf-code-row" data-line="332"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">332</td><td class="lf-sign">+</td><td>                            &amp;&amp; array.dtype == source.dtype</td></tr>
-<tr class="lf-add lf-code-row" data-line="333"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">333</td><td class="lf-sign">+</td><td>                            &amp;&amp; self.accepts_extents(array, source.shape.iter().copied(), false)</td></tr>
-<tr class="lf-add lf-code-row" data-line="334"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">334</td><td class="lf-sign">+</td><td>                    })</td></tr>
-<tr class="lf-add lf-code-row" data-line="335"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">335</td><td class="lf-sign">+</td><td>                }))</td></tr>
-<tr class="lf-add lf-code-row" data-line="336"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">336</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="337"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">337</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-  <div class="lf-codeblock" data-path="managym/src/python/observation_batch.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/python/observation_batch.rs:197-222</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="197"><td class="lf-ln lf-ln-single">197</td><td>pub(super) fn config(</td></tr>
-<tr class="lf-code-row" data-line="198"><td class="lf-ln lf-ln-single">198</td><td>    layout: &amp;ObservationLayout,</td></tr>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td>    overflow: &amp;str,</td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>) -&gt; PyResult&lt;ObservationEncoderConfig&gt; {</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    Ok(ObservationEncoderConfig {</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>        action_overflow: overflow.parse().map_err(PyValueError::new_err)?,</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>        ..layout.config</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>    })</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td></td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>pub(super) fn batch(</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>    py: Python&lt;&#39;_&gt;,</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>    layout: Py&lt;ObservationLayout&gt;,</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>    config: ObservationEncoderConfig,</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>    observations: impl Iterator&lt;Item = PyResult&lt;Observation&gt;&gt;,</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>) -&gt; PyResult&lt;ObservationBatch&gt; {</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>    let mut rows = PackedRows::new(&amp;layout.borrow(py).arrays);</td></tr>
-<tr class="lf-code-row" data-line="214"><td class="lf-ln lf-ln-single">214</td><td>    let mut batch_size = 0;</td></tr>
-<tr class="lf-code-row" data-line="215"><td class="lf-ln lf-ln-single">215</td><td>    for observation in observations {</td></tr>
-<tr class="lf-code-row" data-line="216"><td class="lf-ln lf-ln-single">216</td><td>        rows.append(&amp;observation?, &amp;config)</td></tr>
-<tr class="lf-code-row" data-line="217"><td class="lf-ln lf-ln-single">217</td><td>            .map_err(map_encode_err)?;</td></tr>
-<tr class="lf-code-row" data-line="218"><td class="lf-ln lf-ln-single">218</td><td>        batch_size += 1;</td></tr>
-<tr class="lf-code-row" data-line="219"><td class="lf-ln lf-ln-single">219</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="220"><td class="lf-ln lf-ln-single">220</td><td>    Ok(freeze(py, layout, rows, batch_size))</td></tr>
-<tr class="lf-code-row" data-line="221"><td class="lf-ln lf-ln-single">221</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="222"><td class="lf-ln lf-ln-single">222</td><td></td></tr>
+  <div class="lf-codeblock" data-path="tests/env/test_observation_limits.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/env/test_observation_limits.py:175-185</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,185 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    truncated = managym.encode_observation_batch(</td></tr>
+<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>        [crowded_board], space.layout, &quot;first-legal&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>    with pytest.raises(ValueError, match=&quot;native observation layouts differ&quot;):</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>        ObservationSelection.concatenate(</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>            [narrow, ObservationSelection(space, ((truncated, 0),))]</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>    empty = narrow.select(slice(0, 0))</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">The test currently asserts the reversion (<code>empty.layout == space.layout</code>) rather
+      than preserving <code>narrow.layout</code> across slicing.</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>    assert empty.layout == space.layout</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>    assert empty.project(&quot;actions&quot;).shape == (0, *empty.layout.shapes[&quot;actions&quot;])</td></tr>
 </tbody></table></div></div>
 
   <h3>Recommended structure</h3>
@@ -1346,29 +1191,19 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-      <h4>Built at <code>b73887e1d</code></h4>
+      <h4>At <code>93b5a78b9</code></h4>
       <ul>
         <li>
-          <code>manabot/sim/replay.py:201</code> compares
-          <code>expected_world(...) != current_binding_form(binding)</code> directly, rejecting
-          pre-MTG-548 scenario traces with <code>relations: [64, 52]</code>.
+          <code>MemoryStore.capture</code> checks
+          <code>tuple(buffers.space.shapes[key][0] for key in MEMORY_FIELDS)</code> against
+          <code>self.capacities</code>, disagreeing with <code>buffers.layout</code> and
+          <code>check_memory_contract</code> on widened decision-memory batches.
         </li>
         <li>
-          <code>PackedActions.pack</code> reads <code>observation.space.config.max_actions</code>;
-          <code>ObservationSelection.concatenate</code> ignores differing batch layouts until
-          <code>.batch</code> fails in <code>gather()</code>; <code>mlx/state.py</code> reads
-          <code>source.space.shapes</code>.
-        </li>
-        <li>
-          <code>ObservationLayout</code> hashes/compares by pointer identity and hides
-          <code>focus_objects</code> and <code>policy_history</code>, busting
-          <code>spans.batch_layout</code>'s LRU cache on widening and archive reloads;
-          <code>layout.config</code> embeds phantom <code>action_overflow: Error</code>.
-        </li>
-        <li>
-          <code>evaluate_observation</code> rebuilds a full Pydantic <code>ObservationSpace</code>
-          on every wide call, and <code>test_observation_limits.py</code> swaps in a separate
-          <code>runtime</code> space to bypass <code>max_relations=64</code>.
+          <code>ObservationSelection</code> has no stored producer layout when
+          <code>coordinates</code> is empty, so <code>narrow.select(slice(0, 0)).layout</code>
+          reverts from <code>narrow.layout</code> to <code>space.layout</code> and
+          <code>ObservationSelection.concatenate([empty, narrow])</code> fails.
         </li>
       </ul>
     
@@ -1376,30 +1211,20 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-      <h4>Completed contract (recommended)</h4>
+      <h4>Closed producer-layout ownership (recommended)</h4>
       <ul>
         <li>
-          <code>manabot/sim/replay.py</code> validates scenario bindings through
-          <code>validate_checkpoint_world(game, space, env.match.to_rust())</code>, with a
-          regression test replaying a trace saved with <code>relations: [64, 52]</code>.
+          <code>MemoryStore.capture</code> checks
+          <code>tuple(buffers.layout.shapes[key][0] for key in MEMORY_FIELDS)</code> against
+          <code>self.capacities</code>.
         </li>
         <li>
-          <code>ObservationSelection</code> exposes one <code>layout</code> property (validating
-          batch-layout agreement in <code>concatenate</code>); <code>PackedActions.pack</code> uses
-          <code>observation.action_capacity</code>; <code>mlx/state.py</code> reads
-          <code>source.layout.shapes</code>.
-        </li>
-        <li>
-          <code>ObservationLayout</code> implements value <code>__eq__</code>,
-          <code>__hash__</code>, <code>__repr__</code>, <code>.focus_objects</code>, and
-          <code>.policy_history</code> (fixing <code>spans.batch_layout</code> cache hits and
-          pickle roundtrip equality), and stops carrying encode-time <code>action_overflow</code>
-          in layout state.
-        </li>
-        <li>
-          <code>evaluate_observation</code> builds only a lightweight <code>ObservationLayout</code>
-          when widening (hitting <code>batch_layout</code>'s cache) and widens row limits to at
-          least runtime defaults if desired.
+          <code>ObservationSelection</code> carries an optional
+          <code>producer_layout: managym.ObservationLayout | None = None</code> (defaulting to
+          <code>None</code> so all existing callers and pickles are unchanged);
+          <code>select()</code> passes <code>self.layout</code> when slicing to zero rows so
+          <code>empty.layout == narrow.layout</code> and
+          <code>concatenate([empty, narrow])</code> succeeds.
         </li>
       </ul>
     
@@ -1413,30 +1238,27 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1 (This work): Validate scenario replay bindings through validate_checkpoint_world</span>
+    <span class="lf-decision-title">F1 (This work): Check buffers.layout.shapes in MemoryStore.capture</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <code>manabot/sim/replay.py:201</code> still checks
-      <code>expected_world(binding, space, env.match.to_rust()) != current_binding_form(binding)</code>
-      directly. Because <code>ObservationConfig.from_checkpoint</code> fills omitted
-      <code>max_relations</code> with <code>256</code>, any scenario trace written before MTG-548
-      (recording <code>relations: [64, 52]</code>) fails replay with
-      <code>ValueError("scenario world/setup/input mismatch")</code>.
-      <code>tests/verify/test_checkpoint_scenarios.py</code> only replays traces just written on
-      <code>HEAD</code>, so it missed the regression.
+      <code>manabot/env/memory_store.py:478-482</code> still validates
+      <code>buffers.space.shapes[key][0]</code> instead of
+      <code>buffers.layout.shapes[key][0]</code>. Because <code>accepts_layout</code> allows
+      decision-memory row limits to vary on the producer batch and both
+      <code>captured_observations.unpack_observation</code> and
+      <code>admission.check_memory_contract</code> read capacities from <code>batch.layout</code>,
+      <code>MemoryStore.capture</code> checks the wrong owner whenever a batch widens
+      <code>decision_*</code> limits beyond <code>space</code>.
     </p>
     <p>
-      <strong>Recommendation:</strong> Route <code>replay_environment</code> through
-      <code>validate_checkpoint_world(game, space, env.match.to_rust())</code> (closing
-      <code>env</code> on failure) so scenario replay applies the exact same
-      <code>accepts_shape</code> rule as checkpoint admission, and add a pre-MTG-548
-      <code>relations: [64, 52]</code> replay test in
-      <code>tests/verify/test_checkpoint_scenarios.py</code>.
+      <strong>Recommendation:</strong> Switch line 479 to
+      <code>buffers.layout.shapes[key][0]</code> and cover a widened decision-memory capture in
+      <code>tests/env/test_observation_limits.py</code>.
     </p>
   </div>
-  <div data-choice="f1" data-label="F1 (This work): Validate scenario replay bindings through validate_checkpoint_world">
+  <div data-choice="f1" data-label="F1 (This work): Check buffers.layout.shapes in MemoryStore.capture">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1446,48 +1268,32 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2 (This work): Finish batch.layout ownership across PackedActions, ObservationSelection, mlx/state, and evaluate_observation</span>
+    <span class="lf-decision-title">F2 (This work): Preserve producer layout across empty ObservationSelection.select() slices</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      Four runtime paths still leak <code>space.config</code> / <code>space.shapes</code> where the
-      batch's own <code>ObservationLayout</code> owns row limits:
+      <code>ObservationSelection.layout</code> (<code>manabot/policy/spans.py:244-246</code>)
+      derives the producer layout solely from <code>self.coordinates[0][0].layout</code> and falls
+      back to <code>self.space.layout</code> when <code>coordinates</code> is empty. Slicing a
+      widened selection to zero rows (<code>empty = narrow.select(slice(0, 0))</code>) therefore
+      silently reverts <code>empty.layout</code> to <code>space.layout</code>, breaking both shape
+      invariance on <code>empty.project(...)</code> and closure of
+      <code>ObservationSelection.concatenate([empty, narrow])</code>.
     </p>
-    <ul>
-      <li>
-        <code>manabot/training/rollout/actions.py:67</code> (<code>PackedActions.pack</code>) reads
-        <code>observation.space.config.max_actions</code> instead of
-        <code>observation.action_capacity</code>.
-      </li>
-      <li>
-        <code>manabot/policy/spans.py:211-216</code> (<code>ObservationSelection.concatenate</code>)
-        checks <code>part.space.config</code> instead of batch layout equality, letting incompatible
-        widened selections concatenate and crash lazily inside <code>source.gather()</code>.
-      </li>
-      <li>
-        <code>manabot/backends/mlx/state.py:254</code> estimates evidence bytes from
-        <code>source.space.shapes[name]</code> while <code>selected_obs.project(name)</code>
-        materializes at <code>batch.layout</code>'s capacities.
-      </li>
-      <li>
-        <code>manabot/backends/torch/bot.py:23-26</code> (<code>evaluate_observation</code>)
-        reconstructs a whole Pydantic <code>ObservationSpace</code> per wide decision instead of a
-        lightweight <code>ObservationLayout</code>, and
-        <code>tests/env/test_observation_limits.py:103-110</code> avoids testing
-        <code>evaluate_observation</code> with the checkpoint's own <code>max_relations=64</code>
-        space by passing a separate <code>runtime</code> space.
-      </li>
-    </ul>
     <p>
-      <strong>Recommendation:</strong> Expose <code>ObservationSelection.layout</code>, check it in
-      <code>concatenate</code>, switch <code>PackedActions.pack</code> to
-      <code>observation.action_capacity</code> and <code>mlx/state.py</code> to
-      <code>source.layout.shapes</code>, and construct an <code>ObservationLayout</code> directly in
-      <code>evaluate_observation</code> (no Pydantic copy).
+      <strong>Recommendation:</strong> Add an optional trailing field
+      <code>producer_layout: managym.ObservationLayout | None = None</code> on
+      <code>ObservationSelection</code> (internal class, not in <code>tests/public_api.json</code>),
+      preserve it in <code>select()</code> and <code>__reduce__()</code>, and resolve
+      <code>layout</code> as
+      <code>self.producer_layout or (self.coordinates[0][0].layout if self.coordinates else self.space.layout)</code>.
+      Update <code>test_observation_limits.py:182-184</code> to assert
+      <code>empty.layout == narrow.layout</code> and that
+      <code>ObservationSelection.concatenate([empty, narrow])</code> succeeds.
     </p>
   </div>
-  <div data-choice="f2" data-label="F2 (This work): Finish batch.layout ownership across PackedActions, ObservationSelection, mlx/state, and evaluate_observation">
+  <div data-choice="f2" data-label="F2 (This work): Preserve producer layout across empty ObservationSelection.select() slices">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1497,53 +1303,12 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
   <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F3 (This work — 0.3.x API &amp; hot-path cache): Complete ObservationLayout value semantics and remove phantom action_overflow</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <code>ObservationLimits</code> is a complete frozen value type (<code>__eq__</code>,
-      <code>__hash__</code>, <code>__repr__</code>, <code>__reduce__</code>, all getters), whereas
-      <code>ObservationLayout</code> in the same file (<code>managym/src/python/layout_bindings.rs</code>)
-      exposes <code>.limits</code> and <code>__reduce__</code> but omits <code>__eq__</code>,
-      <code>__hash__</code>, <code>__repr__</code>, <code>.focus_objects</code>, and
-      <code>.policy_history</code>. Identity hashing causes <code>spans.batch_layout</code>
-      (<code>@lru_cache(maxsize=32)</code>) to miss on every widened
-      <code>evaluate_observation</code> call and every <code>ObservationBatch.from_bytes()</code>,
-      and breaks <code>pickle.loads(pickle.dumps(layout)) == layout</code>. Separately,
-      <code>ObservationLayout.config</code> stores an <code>ObservationEncoderConfig</code> whose
-      <code>action_overflow</code> field is never configurable on layouts, causing
-      <code>archive::encode</code> (<code>managym/src/python/observation_batch/archive.rs:158</code>)
-      to write <code>"action_overflow": "Error"</code> even for batches encoded with
-      <code>"first-legal"</code>. Also remove the stale <code>/// Up to 64 relation rows</code>
-      comment in <code>managym/src/agent/continuation.rs:32</code>.
-    </p>
-    <p>
-      <strong>Recommendation:</strong> Add <code>focus_objects</code>, <code>policy_history</code>,
-      <code>__eq__</code>, <code>__hash__</code>, and <code>__repr__</code> to
-      <code>ObservationLayout</code> (purely additive on <code>0.3.x</code>, record in
-      <code>tests/public_api.json</code>). Split layout fields from encode-time
-      <code>action_overflow</code> so <code>ObservationLayout</code> carries no phantom field and
-      <code>ObservationBatch</code> records the actual <code>action_overflow</code> used to encode
-      it (or documents the fixed format-1 field explicitly).
-    </p>
-  </div>
-  <div data-choice="f3" data-label="F3 (This work — 0.3.x API &amp; hot-path cache): Complete ObservationLayout value semantics and remove phantom action_overflow">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F4 (Separate outcome): Cross-limit matchmaking, layout_version 3 architecture identity, and 0.4.0 cleanups</span>
+    <span class="lf-decision-title">F3 (Separate outcome): Cross-limit matchmaking, layout_version 3 architecture identity, 0.4.0 cleanups, and object-stride resume checks</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <strong>What stays separate:</strong>
+      <strong>What stays separate (already tracked in <code>scratch/plan.md</code>):</strong>
     </p>
     <ul>
       <li>
@@ -1555,19 +1320,23 @@ button.lf-btn-quiet[aria-pressed="true"] {
       </li>
       <li>
         <strong>Full row-limit exclusion in <code>architecture_identity</code></strong>
-        (<code>manabot/model/architecture.py:69-78</code>): currently strips the 4 newly added row
-        limits while still hashing the older 7 (<code>max_actions</code>, <code>max_facts</code>,
-        <code>max_events</code>, <code>max_decision_*</code>) to keep <code>layout_version: 2</code>
-        receipts byte-identical. Unifying all 11 requires a <code>layout_version: 3</code> bump.
+        (<code>manabot/model/architecture.py:69-78</code>): strips the 4 newly added row limits
+        while hashing the older 7 to keep <code>layout_version: 2</code> receipts byte-identical.
+        Unifying all 11 requires a <code>layout_version: 3</code> bump.
       </li>
       <li>
         <strong><code>0.4.0</code> removals:</strong> unused <code>_is_agent_template</code> buffer
-        (<code>manabot/backends/torch/policy.py:278</code>) and the deprecated
-        <code>ObservationLayout</code> flat <code>max_*</code> compatibility graph.
+        (<code>manabot/backends/torch/policy.py:278</code>) and the deprecated flat
+        <code>max_*</code> compatibility graph on <code>ObservationLayout</code>.
+      </li>
+      <li>
+        <strong>Resuming under larger object strides:</strong> sound for <code>masked_mean</code>
+        without belief rows, not for <code>historical_mean</code> or belief models; nothing enforces
+        that distinction on resume today.
       </li>
     </ul>
   </div>
-  <div data-choice="f4" data-label="F4 (Separate outcome): Cross-limit matchmaking, layout_version 3 architecture identity, and 0.4.0 cleanups">
+  <div data-choice="f3" data-label="F3 (Separate outcome): Cross-limit matchmaking, layout_version 3 architecture identity, 0.4.0 cleanups, and object-stride resume checks">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1579,73 +1348,33 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <section>
   <h2>Questions</h2>
 
-  <div data-choice="q1" data-label="1. Scope of evaluate_observation widening">
+  <div data-choice="q1" data-label="1. Empty ObservationSelection slice layout">
     <h4>
-      1. When <code>evaluate_observation(scope, space, obs)</code> scores a checkpoint with an
-      explicit smaller row limit (e.g. <code>max_relations=64</code>), what should it widen?
+      1. Should <code>narrow.select(slice(0, 0))</code> preserve <code>narrow.layout</code> instead
+      of reverting to <code>space.layout</code>?
     </h4>
     <p>
-      Today <code>bot.py</code> widens only <code>max_actions</code>; <code>test_observation_limits.py:104</code>
-      had to pass a separate <code>runtime</code> space to score a 66-relation board on a
-      <code>max_relations=64</code> policy.
+      Preserving the producer layout via an optional <code>producer_layout</code> field keeps
+      <code>project()</code> shapes and <code>concatenate([s[:k], s[k:]])</code> invariant at
+      <code>k = 0</code>.
     </p>
     <button data-value="a">
-      1a. (Recommended) Keep widening only <code>actions</code> automatically, and build a
-      lightweight <code>ObservationLayout</code> directly; update
-      <code>test_observation_limits.py</code> to note why a caller supplies <code>runtime</code> for
-      wider relations
+      1a. (Recommended) Yes — preserve producer layout across <code>select()</code> so empty slices
+      stay compatible with <code>concatenate()</code>
     </button>
     <button data-value="b">
-      1b. Also clamp every pure row limit in <code>evaluate_observation</code> to at least
-      <code>ObservationLimits()</code> defaults (e.g. 256 relations) while preserving object strides
+      1b. Keep the current fallback to <code>space.layout</code> and fix only F1
+      (<code>MemoryStore.capture</code>)
     </button>
   </div>
 
-  <div data-choice="q2" data-label="2. action_overflow in ObservationBatch archives">
-    <h4>
-      2. How should <code>ObservationBatch.to_bytes()</code> handle format-1's
-      <code>action_overflow</code> header field?
-    </h4>
-    <p>
-      <code>ObservationLayout</code> never configures <code>action_overflow</code>, so
-      <code>archive::encode</code> currently writes <code>"Error"</code> even for batches encoded
-      with <code>action_overflow="first-legal"</code>.
-    </p>
-    <button data-value="a">
-      2a. (Recommended) Store the encode-time <code>ActionOverflow</code> on
-      <code>ObservationBatch</code> (removing it from <code>ObservationLayout.config</code>) so
-      archives record the actual overflow mode used
-    </button>
-    <button data-value="b">
-      2b. Remove <code>action_overflow</code> from <code>ObservationLayout</code> and always write
-      <code>"Error"</code> as a documented legacy format-1 constant (preserving exact bytes for
-      existing <code>"first-legal"</code> test captures)
-    </button>
-  </div>
-
-  <div data-choice="q3" data-label="3. ObservationLayout value API on 0.3.x">
-    <h4>
-      3. Add <code>focus_objects</code>, <code>policy_history</code>, <code>__eq__</code>,
-      <code>__hash__</code>, and <code>__repr__</code> to <code>managym.ObservationLayout</code> in
-      MTG-548?
-    </h4>
-    <button data-value="a">
-      3a. (Recommended) Yes — additive on <code>0.3.x</code>, fixes <code>spans.batch_layout</code>
-      cache misses on widened serving and archive reloads, and aligns <code>ObservationLayout</code>
-      with <code>ObservationLimits</code>
-    </button>
-    <button data-value="b">
-      3b. Defer to a follow-up PR; keep MTG-548 to F1 and F2
-    </button>
-  </div>
-
-  <div data-question="q4" data-label="4. Other notes">
-    <h4>4. Any other direction before addressing F1–F3?</h4>
+  <div data-question="q2" data-label="2. Other notes">
+    <h4>2. Any other direction before wrapping up MTG-548?</h4>
     <textarea placeholder="Optional notes..."></textarea>
   </div>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-548"},"directory":"/Users/jack/src/manabot.mtg-548-raise-relation-and","base":"origin/main","head":"b73887e1d","path":"scratch/concept-review.html","build_id":"024c097c938a0d93","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-548"},"directory":"/Users/jack/src/manabot.mtg-548-raise-relation-and","base":"ac2b7d6bbe05ab0787bc0e4f57d9223234415038","head":"93b5a78b9","path":"scratch/concept-review.html","build_id":"ea7d2ea88e0f0457","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
