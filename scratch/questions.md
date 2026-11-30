@@ -10,3 +10,8 @@ Slice 3 uses the first matching `AnyOf` alternative for context when several
 alternatives match one event. Store the existing supertype restriction as a
 boxed string to fit the signed toughness bound within the game's existing
 inline size ceiling. The serialized supertype remains a string.
+
+Slice 4 keeps the actual entry turn in last-known information so a snapshot
+from one turn cannot qualify in another. This advances the match-state hash
+to v37. Mabel's entry trigger uses the printed self-or-other subject, which
+also matches her own entry if a continuous effect makes her a noncreature.

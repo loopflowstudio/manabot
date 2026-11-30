@@ -171,6 +171,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "face-down pile size",
     "graveyard choices remaining",
     "if declined",
+    "discard cost",
     "if none selected",
     "if paid",
     "inherited definition",
@@ -185,6 +186,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "last known in combat",
     "last known land",
     "last known tapped",
+    "last known entered this turn",
     "last known attachment",
     "last known definition",
     "last known spell",
@@ -878,6 +880,10 @@ impl<'a> Projection<'a> {
         if battlefield.tapped {
             self.field("last known tapped", &true);
         }
+        let turn = game.state.turn.turn_number;
+        if turn != 0 && battlefield.entry_turn == turn {
+            self.field("last known entered this turn", &true);
+        }
         if let Some(attached) = attached_to {
             self.reference(
                 "last known attachment",
@@ -1335,8 +1341,8 @@ pub(crate) fn receipt_matters(
 }
 
 /// Project the payment in progress onto its announcement frame: how many
-/// counters a removal cost still owes (Quilled Greatwurm), then what the
-/// payment has already committed. Writes nothing when neither applies.
+/// counters a removal cost still owes (Quilled Greatwurm), a restriction
+/// on a discard cost, and what the payment has already committed.
 pub(crate) fn project_pending_payment(
     game: &Game,
     payment: &Payment,
@@ -1344,11 +1350,13 @@ pub(crate) fn project_pending_payment(
     frame: &mut ContinuationFrame,
     text: bool,
 ) {
-    let remaining = match payment.owed.first() {
+    let required = payment.owed.first();
+    let remaining = match required {
         Some(CostComponent::RemoveCounters { remaining, .. }) => Some(*remaining),
         _ => None,
     };
-    if remaining.is_none() && payment.receipt.is_empty() {
+    let discard = required.filter(|cost| matches!(cost, CostComponent::DiscardMatching(_)));
+    if remaining.is_none() && discard.is_none() && payment.receipt.is_empty() {
         return;
     }
     let mut out = Projection::new(game, viewer, text);
@@ -1357,6 +1365,15 @@ pub(crate) fn project_pending_payment(
         out.summary(|| match remaining {
             1 => "1 counter left to remove.".into(),
             n => format!("{n} counters left to remove."),
+        });
+    }
+    if let Some(cost @ CostComponent::DiscardMatching(predicate)) = discard {
+        out.field("discard cost", cost);
+        out.summary(|| {
+            format!(
+                "Discard a {} to pay.",
+                super::ability_description::predicate_description(predicate, "card")
+            )
         });
     }
     out.receipt(&payment.receipt, None);

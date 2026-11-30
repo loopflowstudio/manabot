@@ -14990,5 +14990,45 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Zombie Warlock"
+  },
+  "Gallia, the Merrymaker": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Gallia, the Merrymaker",
+    "oracle_text": "Haste\nEach other creature you control with a +1/+1 counter on it has haste.\n{1}{R}, {T}: Put a +1/+1 counter on target creature that entered this turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Satyr"
+  },
+  "Mabel, Valley Hero": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{W}",
+    "name": "Mabel, Valley Hero",
+    "oracle_text": "Whenever Mabel or another creature you control enters, put a +1/+1 counter on target creature that entered this turn.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Mouse Soldier"
+  },
+  "Solitary Cell": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}{W}",
+    "name": "Solitary Cell",
+    "oracle_text": "When this artifact enters, exile target nonland permanent an opponent controls with mana value 3 or less until this artifact leaves the battlefield.\n{1}, {T}, Discard a legendary card: Draw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
   }
 }

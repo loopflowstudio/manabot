@@ -300,6 +300,10 @@ effective power or its last battlefield power after departure. “Another”
 excludes both graveyard arrivals of a departed melded source until each
 changes zones again. Illegal slots remain positional, and zero optional
 targets still resolve.
+A predicate for a creature that entered this turn reads that exact
+battlefield appearance. A creature that leaves and returns can qualify as
+the new appearance. Gallia and Mabel can target a qualifying creature
+controlled by either player.
 `ObjectSelector::Targets` applies one verb to all eligible slots of that clause
 in one event batch. `ForEachTarget` instead runs a separate child program per
 slot, retaining its position across choices. Leaves from the Vine's simultaneous
@@ -328,6 +332,11 @@ A trigger that asks about a spell after it leaves the stack reads the spell
 as cast. After Charring Bite is countered, the waiting trigger still sees a
 red sorcery with mana value two. Its pending description names Charring Bite
 even though Twinmaw Stormbrood is a creature card again.
+
+An activation with a filtered discard cost is offered only when a card in
+hand satisfies the filter. Solitary Cell offers only legendary cards for
+payment. The chosen card moves through the ordinary discard event, so
+Tinybones and a discarded Titanbones trigger from that payment.
 
 Death triggers check whether each permanent was a creature as it left the
 battlefield. High-Society Hunter draws for each other nontoken creature that

@@ -4,9 +4,9 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        Except, HistoryTurn, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
-        TriggerCondition, TriggerSubject, TurnStep,
+        Except, HistoryTurn, KeywordAction, LibraryEnd, LinkedExile, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter,
+        TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
@@ -164,6 +164,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         tetsuko_umezawa_pursuer(),
         roiling_canopy(),
         ingris_stingerquill(),
+        gallia_the_merrymaker(),
+        mabel_valley_hero(),
+        solitary_cell(),
     ]
 }
 
@@ -3899,6 +3902,126 @@ fn ingris_stingerquill() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gallia_the_merrymaker() -> CardDefinition {
+    let text_box = "Haste\nEach other creature you control with a +1/+1 counter on it has haste.\n{1}{R}, {T}: Put a +1/+1 counter on target creature that entered this turn.";
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            entered_this_turn: true,
+            ..CardPredicate::creature()
+        },
+    };
+    CardDefinition {
+        key: "fra.gallia_the_merrymaker",
+        scryfall_id: "f27d50f0-d76e-4ce1-a8d9-d997af6a5b41",
+        printed: PrintedCharacteristics {
+            name: "Gallia, the Merrymaker".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Satyr".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::OtherYouControl(CardPredicate {
+                    with_counter: true,
+                    ..CardPredicate::creature()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::Haste]),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}{R}"),
+                tap_source: true,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(target),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn mabel_valley_hero() -> CardDefinition {
+    let text_box = "Whenever Mabel or another creature you control enters, put a +1/+1 counter on target creature that entered this turn.";
+    let target = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            entered_this_turn: true,
+            ..CardPredicate::creature()
+        },
+    };
+    CardDefinition {
+        key: "fra.mabel_valley_hero",
+        scryfall_id: "47abea4b-9848-48aa-bc1b-f04f4799e920",
+        printed: PrintedCharacteristics {
+            name: "Mabel, Valley Hero".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Mouse".into(), "Soldier".into()],
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(
+                        CardPredicate::creature(),
+                    ))),
+                },
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(target),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn solitary_cell() -> CardDefinition {
+    let text_box = "When this artifact enters, exile target nonland permanent an opponent controls with mana value 3 or less until this artifact leaves the battlefield.\n{1}, {T}, Discard a legendary card: Draw a card.";
+    let target = TargetSpec::PermanentOpponentControls {
+        predicate: CardPredicate {
+            max_mana_value: Some(3),
+            ..CardPredicate::nonland()
+        },
+    };
+    CardDefinition {
+        key: "fra.solitary_cell",
+        scryfall_id: "5142bbb6-194c-4b12-b11a-1a21c9fe81a6",
+        printed: PrintedCharacteristics {
+            name: "Solitary Cell".into(),
+            mana_cost: Some(ManaCost::parse("{R}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            abilities: vec![Ability::enters(vec![Effect::exile_linked(
+                ObjectSelector::Target(target),
+                LinkedExile::UntilSourceLeaves,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                tap_source: true,
+                discard_filter: Some(Box::new(CardPredicate {
+                    supertype: Some("legendary".into()),
+                    ..Default::default()
+                })),
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
             ..Default::default()
         },
         ..Default::default()

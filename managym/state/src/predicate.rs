@@ -63,6 +63,9 @@ pub struct CardPredicate {
     /// "tapped": only permanents are tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tapped: bool,
+    /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub entered_this_turn: bool,
     /// "card in a graveyard that was put there from the battlefield this
     /// turn" (Brought Back): game history, so card-only matching refuses it
     /// and `Game::card_matches_predicate` answers it.
@@ -278,6 +281,7 @@ impl CardPredicate {
             || self.with_counter
             || self.attacking
             || self.tapped
+            || self.entered_this_turn
             || self.from_battlefield_this_turn
             || self.put_into_graveyard_this_turn
             || self.keyword.is_some_and(|k| !object.keywords.has(k))

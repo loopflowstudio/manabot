@@ -851,7 +851,7 @@ impl ActivatedAbilityDefinition {
             || self.exile_source
             || self.return_source
             || self.discard_source
-            || self.discard_card
+            || self.discards_chosen_card()
             || self.has_grantor_cost()
             || self.tap_power().is_some()
             || self.station
@@ -953,6 +953,11 @@ impl ActivatedAbilityDefinition {
         self.exile_grantor || self.tap_grantor
     }
 
+    /// Whether the activation pays by choosing a card to discard.
+    pub fn discards_chosen_card(&self) -> bool {
+        self.discard_card || self.discard_filter.is_some()
+    }
+
     /// Whether paying the cost removes the source permanent from the
     /// battlefield (sacrificed, exiled, or returned to hand).
     pub fn source_leaves(&self) -> bool {
@@ -968,7 +973,7 @@ impl ActivatedAbilityDefinition {
             || self.source_leaves()
             || self.sacrifice.is_some()
             || self.discard_source
-            || self.discard_card
+            || self.discards_chosen_card()
             || self.tap_cost.is_some()
             || self.tap_power().is_some()
             || self.station
@@ -1092,6 +1097,9 @@ pub struct ActivatedAbilityDefinition {
     /// Discard a chosen card from hand as an activation cost.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub discard_card: bool,
+    /// Discard a chosen card matching this predicate as an activation cost.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub discard_filter: Option<Box<CardPredicate>>,
     /// "Tap an untapped [predicate] you control" as an activation cost; the
     /// source itself qualifies, and summoning sickness doesn't matter (not a
     /// {T} cost, CR 302.6).

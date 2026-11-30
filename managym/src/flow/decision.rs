@@ -2027,7 +2027,6 @@ impl Game {
                     Some(CostComponent::Discard) => {
                         let mut actions: Vec<_> = if tail_payable {
                             self.discard_candidates(player, None)
-                                .into_iter()
                                 .map(|object| Action::SelectCard { player, object })
                                 .collect()
                         } else {
@@ -2849,7 +2848,10 @@ impl Game {
                 }
                 let player = payment.player;
                 let object = *object;
-                if !self.discard_candidates(player, None).contains(&object) {
+                if !self
+                    .discard_candidates(player, None)
+                    .any(|card| card == object)
+                {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard cost must be a card in hand".into()));
                 }

@@ -1700,7 +1700,7 @@ impl Game {
             if let crate::state::card::StaticAbility::TriggersAdditionalTime(predicate) = ability {
                 let matches = source.lki.as_ref().map_or_else(
                     || self.object_matches_predicate(source.object, predicate),
-                    |lki| super::layers::matches_departure(lki, predicate),
+                    |lki| self.lki_matches_predicate(lki, predicate),
                 );
                 if matches {
                     extra += 1;
@@ -2878,7 +2878,7 @@ impl Game {
                     && !(*another && is_source)
                     && lki.map_or_else(
                         || self.object_matches_predicate(moved_object, predicate),
-                        |lki| super::layers::matches_departure(lki, predicate),
+                        |lki| self.lki_matches_predicate(lki, predicate),
                     )
             }
             // The Aura is still attached to the departed object as the

@@ -857,6 +857,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         with_counter,
         attacking,
         tapped,
+        entered_this_turn,
         from_battlefield_this_turn,
         put_into_graveyard_this_turn,
         subtypes_any,
@@ -984,6 +985,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *with_counter {
         terms.push("with a +1/+1 counter on it".into());
+    }
+    if *entered_this_turn {
+        terms.push("that entered this turn".into());
     }
     if *from_battlefield_this_turn {
         terms.push("put into a graveyard from the battlefield this turn".into());

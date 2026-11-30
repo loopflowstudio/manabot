@@ -1098,6 +1098,7 @@ impl<'a> ReferenceCensus<'a> {
             CostComponent::TapPower { .. }
             | CostComponent::Tap(..)
             | CostComponent::Discard
+            | CostComponent::DiscardMatching(_)
             | CostComponent::ExileFromHand
             | CostComponent::Sacrifice(..)
             | CostComponent::Forage { .. }

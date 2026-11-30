@@ -505,6 +505,7 @@ impl ReadSet {
         }
         self.state.tapped |= p.tapped;
         self.state.counters |= p.no_counters || p.with_counter;
+        self.state.history |= p.entered_this_turn;
         for alternative in &p.any_of {
             self.predicate(alternative);
         }
@@ -3268,7 +3269,7 @@ struct CharacteristicView<'a> {
     counters: &'a Counters,
 }
 
-/// Mana value and combat status, which few predicates read: a live
+/// Mana value, combat and arrival status, which few predicates read: a live
 /// permanent computes them only when asked, a departure recorded them.
 enum DerivedStatus<'a> {
     Live {
@@ -3276,21 +3277,33 @@ enum DerivedStatus<'a> {
         id: PermanentId,
         object: ObjectId,
     },
-    Departed(&'a BattlefieldFacts),
+    Departed {
+        facts: &'a BattlefieldFacts,
+        turn: u32,
+    },
 }
 
 impl DerivedStatus<'_> {
     fn mana_value(&self) -> u8 {
         match self {
             Self::Live { game, object, .. } => game.object_mana_value(*object),
-            Self::Departed(facts) => facts.mana_value,
+            Self::Departed { facts, .. } => facts.mana_value,
         }
     }
 
     fn in_combat(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_in_combat(*id),
-            Self::Departed(facts) => facts.in_combat,
+            Self::Departed { facts, .. } => facts.in_combat,
+        }
+    }
+
+    fn entered_this_turn(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game
+                .live_permanent(*id)
+                .entered_this_turn(game.state.turn.turn_number),
+            Self::Departed { facts, turn } => *turn != 0 && facts.entry_turn == *turn,
         }
     }
 }
@@ -3298,7 +3311,7 @@ impl DerivedStatus<'_> {
 /// A departed object's predicate match against its last battlefield
 /// characteristics (CR 603.10a), never the card it became. Namesake
 /// predicates name a live source, so a departure has none.
-pub(super) fn matches_departure(lki: &ObjectLki, p: &CardPredicate) -> bool {
+pub(super) fn matches_departure(lki: &ObjectLki, p: &CardPredicate, turn: u32) -> bool {
     let facts = &lki.battlefield;
     CharacteristicView {
         types: &facts.types,
@@ -3314,7 +3327,7 @@ pub(super) fn matches_departure(lki: &ObjectLki, p: &CardPredicate) -> bool {
         token: facts.token,
         attacking: facts.attacking,
         tapped: facts.tapped,
-        derived: DerivedStatus::Departed(facts),
+        derived: DerivedStatus::Departed { facts, turn },
         counters: &lki.counters,
     }
     .matches(p, None)
@@ -3345,6 +3358,7 @@ impl CharacteristicView<'_> {
             && (!p.with_counter || self.counters.get(CounterKind::PlusOnePlusOne) > 0)
             && (!p.attacking || self.attacking)
             && (!p.tapped || self.tapped)
+            && (!p.entered_this_turn || self.derived.entered_this_turn())
             && p.token.is_none_or(|token| token == self.token)
             && (p.any_of.is_empty()
                 || p.any_of

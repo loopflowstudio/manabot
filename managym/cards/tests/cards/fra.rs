@@ -4536,3 +4536,205 @@ fn ingris_stingerquill_uses_each_attackers_lifelink_and_gives_the_new_cadet_hast
         assert!(sources.contains(&ogre_object) && sources.contains(&cadet_object));
     }
 }
+
+#[test]
+fn gallia_the_merrymaker_and_mabel_valley_hero_use_current_entrants() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_unfunded_setup, set_counters},
+        inspect::{card_of, counters_of, offered_targets, permanent_of},
+        play::{activate, enter_until_target, offers_ability, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind, target::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Gallia, the Merrymaker",
+        "Mabel, Valley Hero",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Hill Giant",
+    ]);
+    let older = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let gallia = enters_battlefield_with_triggers(&mut s, 0, "Gallia, the Merrymaker");
+    let elves = enters_battlefield_with_triggers(&mut s, 1, "Llanowar Elves");
+    let mabel = enter_until_target(&mut s, "Mabel, Valley Hero");
+    let mabel = permanent_of(&s, mabel).unwrap();
+    let targets = offered_targets(&s);
+    for eligible in [mabel, gallia, elves] {
+        assert!(targets.contains(&Target::Permanent(eligible)));
+    }
+    assert!(!targets.contains(&Target::Permanent(older)));
+    assert!(!s.game().characteristics(mabel).keywords.has(Keyword::Haste));
+    assert!(s.choose_target(Target::Permanent(mabel)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, mabel, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().characteristics(mabel).keywords.has(Keyword::Haste));
+
+    let mut same_turn = s.clone();
+    same_turn.set_player_mana_pool(0, "CR");
+    activate(&mut same_turn, gallia, 0);
+    assert!(same_turn.choose_target(Target::Permanent(elves)));
+    settle(&mut same_turn);
+    assert_eq!(
+        counters_of(&same_turn, elves, CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert!(!same_turn
+        .game()
+        .characteristics(elves)
+        .keywords
+        .has(Keyword::Haste));
+    assert_eq!(counters_of(&s, elves, CounterKind::PlusOnePlusOne), 0);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "CR");
+    assert!(
+        !offers_ability(&mut s, gallia, 0),
+        "all the creatures are older"
+    );
+    let original = card_of(&s, elves);
+    let exiled = s.game_mut().move_object(original, ZoneType::Exile);
+    let returned = s.game_mut().move_object(exiled, ZoneType::Battlefield);
+    assert_ne!(returned, original);
+    let returned = s.game().state.permanent_of(returned).unwrap();
+    assert!(offers_ability(&mut s, gallia, 0));
+
+    let giant = enters_battlefield_with_triggers(&mut s, 0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::Stun, 1);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    let targets = offered_targets(&s);
+    assert_eq!(targets.len(), 2);
+    assert!(targets.contains(&Target::Permanent(returned)));
+    assert!(targets.contains(&Target::Permanent(giant)));
+    assert!(s.choose_target(Target::Permanent(returned)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, returned, CounterKind::PlusOnePlusOne), 1);
+    assert!(!s.game().characteristics(giant).keywords.has(Keyword::Haste));
+
+    s.pass_priority();
+    activate(&mut s, gallia, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().characteristics(giant).keywords.has(Keyword::Haste));
+}
+
+#[test]
+fn solitary_cell_exiles_eligible_permanents_only_while_its_source_survives() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{now, offered_targets, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{target::Target, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Solitary Cell", "Gray Ogre", "Hill Giant"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Plains");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let target_card = s.game().permanent_object(target).unwrap();
+    let cell = enter_until_target(&mut s, "Solitary Cell");
+    let cell = now(&s, cell);
+    assert_eq!(offered_targets(&s), [Target::Permanent(target)]);
+    assert!(s.choose_target(Target::Permanent(target)));
+
+    let mut removed_in_response = s.clone();
+    removed_in_response
+        .game_mut()
+        .move_object(cell, ZoneType::Graveyard);
+    removed_in_response
+        .game_mut()
+        .scenario_refresh_priority()
+        .unwrap();
+    settle(&mut removed_in_response);
+    assert_eq!(
+        zone_of(&removed_in_response, target_card),
+        Some(ZoneType::Battlefield)
+    );
+
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target_card), Some(ZoneType::Exile));
+    s.game_mut().move_object(cell, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, target_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn solitary_cell_pays_only_with_legends_and_fires_committed_discard_triggers() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{activate, offers_ability, select_card, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_rows::InputRows,
+        },
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Solitary Cell",
+        "Tinybones, Pocket Nuisance",
+        "Titanbones, Towering Heart",
+        "Mabel, Valley Hero",
+    ]);
+    let cell = s.force_permanent_on_battlefield(0, "Solitary Cell");
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    s.set_player_mana_pool(0, "C");
+    let plains = force_new_card_in_hand(&mut s, 0, "Plains");
+    assert!(!offers_ability(&mut s, cell, 0));
+
+    let titanbones = force_new_card_in_hand(&mut s, 0, "Titanbones, Towering Heart");
+    let mut forced = s.clone();
+    forced.game_mut().skip_trivial = true;
+    activate(&mut forced, cell, 0);
+    assert_eq!(zone_of(&forced, titanbones), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&forced, plains), Some(ZoneType::Hand));
+
+    let mabel = force_new_card_in_hand(&mut s, 0, "Mabel, Valley Hero");
+    assert!(offers_ability(&mut s, cell, 0));
+    activate(&mut s, cell, 0);
+    let discard = s.action_space();
+    assert_eq!(discard.kind, ActionSpaceKind::Discard);
+    assert_eq!(
+        discard.actions,
+        [titanbones, mabel].map(|object| Action::SelectCard {
+            player: PlayerId(0),
+            object
+        })
+    );
+    let owner = s.game().decision_context(PlayerId(0)).unwrap();
+    assert!(owner.instruction.contains("legendary card"));
+    for (viewer, count) in [(PlayerId(0), 2), (PlayerId(1), 0)] {
+        let obs = Observation::for_player(s.game(), viewer);
+        assert_eq!(obs.action_space.actions.len(), count);
+        InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+    }
+
+    let mut alternate = s.clone();
+    select_card(&mut alternate, mabel);
+    settle(&mut alternate);
+    assert_eq!(alternate.game().state.players[0].life, 20);
+    assert_eq!(alternate.game().state.players[1].life, 19);
+    assert_eq!(zone_of(&s, mabel), Some(ZoneType::Hand));
+
+    select_card(&mut s, titanbones);
+    settle(&mut s);
+    assert!(s.game().state.permanents[cell].as_ref().unwrap().tapped);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    assert_eq!(s.game().state.players[0].life, 23);
+    assert_eq!(s.game().state.players[1].life, 19);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, 1);
+    assert_eq!(zone_of(&s, titanbones), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Hand));
+}

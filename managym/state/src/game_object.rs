@@ -319,6 +319,9 @@ pub struct BattlefieldFacts {
     pub attacking: bool,
     pub in_combat: bool,
     pub tapped: bool,
+    /// The exact object's battlefield entry turn, zero for a preexisting object.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub entry_turn: u32,
     /// It entered as a manifest (CR 701.40), so references to it keep the
     /// permanent alias after it was turned face up and left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

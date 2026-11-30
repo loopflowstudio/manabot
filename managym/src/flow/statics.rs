@@ -1150,7 +1150,7 @@ impl Game {
         lki: &crate::state::game_object::ObjectLki,
         predicate: &CardPredicate,
     ) -> bool {
-        super::layers::matches_departure(lki, predicate)
+        super::layers::matches_departure(lki, predicate, self.state.turn.turn_number)
     }
 
     /// A recorded event can still ask what its departed card was. Read the
@@ -1164,7 +1164,7 @@ impl Game {
             return self.object_matches_predicate(object, predicate);
         }
         if let Some(lki) = self.object_lki(object) {
-            return super::layers::matches_departure(lki, predicate);
+            return self.lki_matches_predicate(lki, predicate);
         }
         self.printing_matches_predicate(object, predicate)
     }
@@ -1846,7 +1846,7 @@ impl Game {
                     Ok(id) => self.permanent_matches_predicate(id, predicate),
                     Err(_) => self
                         .object_lki(object)
-                        .is_some_and(|lki| super::layers::matches_departure(lki, predicate)),
+                        .is_some_and(|lki| self.lki_matches_predicate(lki, predicate)),
                 })
             }
             Condition::SourceUnprepared => {
