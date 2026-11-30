@@ -198,8 +198,12 @@ Then the existing consumers, unchanged in expectation:
 ```
 uv run python -m pytest tests/model/test_pinned_pilot.py \
   tests/verify/test_effect_execution_input.py tests/sim/test_heuristic.py -q
-uv run --extra dev python scripts/refresh_academy_fixtures.py   # expect no diff
+uv run --extra dev python scripts/refresh_academy_fixtures.py
 ```
+
+Expect the same commands, state digests, and frame contents. The navigation
+refresh generates fresh `match_id` values and their corresponding
+`frame_hash` values.
 
 If the pinned pilot's game does contain a departed copy or a cross-frame
 repeat, the test fails and the break is declared with
@@ -253,8 +257,10 @@ repeat, the test fails and the break is declared with
 
 1. **One walk, shared snapshots** — implemented in `2bfc66fbe`. Both constructed card positions encode within 512 facts before copy compaction.
 2. **One copiable encoding** — implemented in `998c5e2e8`. Six focused engine tests and eight card tests passed.
-3. **Consumers:** rebuild the extension, pinned pilot, effect-execution
-   input and heuristic tests, and Academy fixture refresh (declare any break).
+3. **Consumers verified.** The rebuilt CPython 3.13 debug extension passed all 19 pinned-pilot, effect-execution, and heuristic tests. Academy replayed four demos and five navigation positions. The demos were byte-identical and all navigation data matched after excluding generated match IDs and their frame hashes. The tracked fixtures were restored to their committed bytes.
+
+The two overflow regressions use constructed positions. The original MTG-540
+R2 receipts have not been replayed. Engine Budget remains for CI.
 
 No security or privacy surface changes: the same viewer-safe references are
 written, fewer times.
