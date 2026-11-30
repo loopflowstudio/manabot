@@ -32,7 +32,7 @@ import platform
 from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRecord, CheckpointRef
-from etude.eval.records import Aligned, CheckpointPlayer, Code, Fraction
+from etude.eval.records import Aligned, CheckpointPlayer, Fraction
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.records import ArtifactRef
 from etude.report import Curve, Matches, Report, Score
@@ -42,12 +42,11 @@ import psutil
 from pydantic import Field
 
 from experiments import tla_trophies as trophies
-from experiments.tla_frontier import HEURISTIC, learning, model
-from experiments.tla_trophies_floor import final_environment
+from experiments.tla_frontier import learning, model
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import IterationSchedule, Precision
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves, head_to_head
@@ -104,13 +103,13 @@ SIZES: tuple[SizeLabel, ...] = tuple(SIZE_SPECS)
 
 SEED = 40902
 TARGET_UPDATES = 2_000
-HELD_OUT = "l4-ceiling-held-out-v3-32"
-HALF_TRAINING = "l4-ceiling-half-training-32"
+HELD_OUT = "l4-ceiling-held-out-v4-bf16-32"
+HALF_TRAINING = "l4-ceiling-half-training-bf16-32"
 HALF_TRAINING_SEATINGS = tuple(
     f"L4 ceiling half-training deal {i + 1}" for i in range(32)
 )
-VS_ANCHOR_PREFIX = "l4-ceiling-vs-w384l8-32"
-VS_W160L8_U2000 = "l4-ceiling-vs-w160l8-u2000-32"
+VS_ANCHOR_PREFIX = "l4-ceiling-vs-w384l8-bf16-32"
+VS_W160L8_U2000 = "l4-ceiling-vs-w160l8-u2000-bf16-32"
 VS_W160L8_U2000_SEATINGS = tuple(
     f"L4 ceiling vs w160l8@u2000 deal {i + 1}" for i in range(32)
 )
@@ -305,18 +304,22 @@ def training_jobs(
 def size_evaluations(
     runs: Sequence[TrainingRunSummary], size: SizeLabel
 ) -> list[EvalJob]:
-    held_out = trophies.held_out_jobs(runs)
+    held_out = trophies.held_out_jobs(
+        runs, precision="bf16", heuristic_version=HEURISTIC_VERSION
+    )
     if not held_out:
         return []
     (shared,) = held_out
     benchmark = shared.tournament
-    env = final_environment()
+    env = benchmark.environment.model_copy(
+        update={"config": {**benchmark.environment.config, "cards": True}}
+    )
 
     def against(
         name: str,
         checkpoints: Sequence[CheckpointRecord],
         seating_names: tuple[str, ...] | None = None,
-        opponent: Code | Fraction | Aligned | CheckpointPlayer | None = None,
+        opponent: Fraction | Aligned | CheckpointPlayer | None = None,
     ) -> EvalJob:
         names = seating_names or tuple(s.name for s in benchmark.seatings)
         seatings = tuple(
@@ -350,19 +353,17 @@ def size_evaluations(
             }
         )
 
-    heuristic = Code(
-        name="heuristic",
-        source=heuristic_source_paths(),
-        config={**HEURISTIC, "version": HEURISTIC_VERSION},
-    )
+    trained = [c for c in shared.checkpoints if c.at.get("updates", 0) > 0]
+    if not trained:
+        return []
     half = Fraction(clock="updates", value=0.5, trained=True)
     jobs = [
-        against(f"{HELD_OUT}-{size}", shared.checkpoints, opponent=heuristic),
+        against(f"{HELD_OUT}-{size}", trained),
         against(
-            f"{HALF_TRAINING}-{size}", shared.checkpoints, HALF_TRAINING_SEATINGS, half
+            f"{HALF_TRAINING}-{size}", trained, HALF_TRAINING_SEATINGS, half
         ),
     ]
-    post_baseline = [c for c in shared.checkpoints if c.at.get("updates", 0) >= 400]
+    post_baseline = [c for c in trained if c.at.get("updates", 0) >= 400]
     if post_baseline:
         jobs.append(
             against(
@@ -373,26 +374,24 @@ def size_evaluations(
             )
         )
     if size != "w384l8":
-        trained = [c for c in shared.checkpoints if c.at.get("updates", 0) > 0]
-        if trained:
-            jobs.append(
-                against(
-                    f"{VS_ANCHOR_PREFIX}-{size}",
-                    trained,
-                    vs_seatings(size, "w384l8"),
-                    Aligned(clock="updates", job="w384l8"),
-                )
+        jobs.append(
+            against(
+                f"{VS_ANCHOR_PREFIX}-{size}",
+                trained,
+                vs_seatings(size, "w384l8"),
+                Aligned(clock="updates", job="w384l8"),
             )
-            for first, second in DEPTH_VS_WIDTH_PAIRS:
-                if size == first:
-                    jobs.append(
-                        against(
-                            f"l4-ceiling-{first}-vs-{second}-32",
-                            trained,
-                            vs_seatings(first, second),
-                            Aligned(clock="updates", job=second),
-                        )
+        )
+        for first, second in DEPTH_VS_WIDTH_PAIRS:
+            if size == first:
+                jobs.append(
+                    against(
+                        f"l4-ceiling-{first}-vs-{second}-bf16-32",
+                        trained,
+                        vs_seatings(first, second),
+                        Aligned(clock="updates", job=second),
                     )
+                )
     return jobs
 
 
