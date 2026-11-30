@@ -1,4 +1,4 @@
-at: 088c87a0afdb37659f5ed208cbdedb6769d3cb32
+at: c273d15a1eefffd2ef9cbf9265e29c872dcc8452
 first:
   - path: docs/experiments.md
     why: Trial workflow, evaluation budgets and promotion rules
@@ -13,9 +13,9 @@ first:
   - path: manabot/recipes/tla_trophy_cohort.py
     why: Frozen controls, training clocks and verified checkpoint addresses
   - path: manabot/eval/tla_control.py
-    why: Checkpoint pairing, tournament caps and report curves
+    why: Cohort pairing, shared tournaments and endpoint deals
   - path: tests/training/test_tla_trophy_recipe.py
     why: Field for field parity with both incumbents
   - path: tests/eval/test_tla_control.py
-    why: Stable pairings, verified worker inputs and offline reports
+    why: Stable endpoints, slot resolution, budgets and offline reports
 hide: []

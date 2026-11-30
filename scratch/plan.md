@@ -32,43 +32,17 @@ uv run python scripts/public_api.py check
 - Realign 5: `docs/experiments.md` launch block uses `etude limit set` +
   `etude launch` (`--max-usd` is not a launch option; `etude eval` is local),
   and notes the pooled interval is read from records until Etude draws it.
+- Pass 5 (`c273d15a1`): shared slot tournaments per control pin, one cohort endpoint per seed, and updated trial docs.
 
-## Pass 5 (next) — equal time on the shared slot model
-
-From concept review 5 (`scratch/concept-review.html`), recommended options
-taken headless (1a, 2a, 3a):
-
-1. **F1 — equal time uses `CheckpointSlot()`.** The fixed-pair branch rests on
-   a false premise: `CheckpointSlot()` resolves each checkpoint in
-   `EvalJob.checkpoints` independently (review verified seeds at u350/u400
-   in one slot against `etude.eval.records.assemble` + `etude.page.build`,
-   zero notes). Group equal time per (control, pin): base deals 1–32
-   (USD 0.65 job) and endpoint deals 33–160 (USD 1.30 job), like
-   `heuristic` / `heuristic-endpoint`. Stride intermediate milestones at
-   `2 * preset.checkpoint_every` like equal updates, plus the endpoint.
-   Delete `comparison()`'s `candidate is not None` / `checkpoint_player()`
-   path in `manabot/eval/tla_control.py`. Target: 2-seed MEDIUM ≈19–21
-   jobs, USD 15.60–16.90 eval (≤ USD 25 with training); job count
-   independent of seed count.
-2. **F2 — candidate-anchored cohort pairing** in `time_comparisons()`: each
-   candidate checkpoint maps to its nearest pin in every control; keep it only
-   if all are within `TIME_TOLERANCE`. When ended, one endpoint `c*` closest
-   to `T_overlap = min(cand_max_time, mean(ctrl_max_time))` gets 160 deals
-   against every control. Must give 0 split endpoints over 0.40×–2.50× on
-   MEDIUM and LARGE (tests at 0.95× and 1.50× — the review's counterexamples)
-   and stay prefix-monotone while running.
-3. **F3 docs follow-up:** rewrite the equal-time paragraph and the "43 jobs /
-   USD 32.50" cap paragraph in `docs/experiments.md` (~lines 415–440) for the
-   new shape and fixture numbers; note that MEDIUM and LARGE rc jobs (or a
-   MEDIUM→LARGE continuation) need separate files or job names, since
-   `family_tag` omits the preset and `control_report` draws one preset.
-4. Update `tests/eval/test_tla_control.py` (fan-out count, cap sum under
-   USD 25 for 2-seed MEDIUM at 1.0× and 1.5×, no split endpoints), and rerun
-   the acceptance check plus the synthetic MEDIUM/LARGE page fixtures.
-
-Teaches: whether one seating model covers all four families with full report
-coverage; the residual 3-seed RC / LARGE cap (expected ~USD 25–27.5, driven
-by F6).
+Pass 5 acceptance passed (109 pass, 1 MLX skip), including both synthetic
+pages. Across 0.40×–2.50× every tested lineage has one endpoint and keeps
+its running comparisons as more checkpoints arrive. The two-seed MEDIUM
+fixtures declare 21 jobs at 1.0× and 1.5×. Total caps with training are USD
+22.90 and USD 23.55. At 1.5× the seeds use different last pins on one control,
+so the eval cap is USD 17.55, USD 0.65 above the review estimate. Adding a
+seed with the same pins leaves the schedule's job count unchanged. Distinct
+paces can add pins. The control-speed 3-seed MEDIUM and one-seed LARGE fixtures
+total USD 25.90 and USD 27.55 respectively. No GPU jobs launched.
 
 ## Choices for ship-review
 

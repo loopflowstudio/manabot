@@ -5,7 +5,8 @@
   endpoint 33–160, at the 2× checkpoint stride; candidate-anchored cohort
   pairing with one overlap endpoint. Confirm before MTG-509's first trial
   evaluates.
-- Time ties choose the earlier checkpoint. The heuristic's 128 extra endpoint
-  deals use the same cap as a 160-deal job.
-- Should routine 3-seed RC / LARGE evaluations (~USD 25–27.5 with training
-  until Etude F6) get standing cap approval?
+- Time ties choose the earlier checkpoint. A 128-deal endpoint job keeps
+  the USD 1.30 cap used for 160 deals.
+- Should routine 3-seed RC / LARGE evaluations get standing cap approval?
+  The control-speed fixtures total USD 25.90 and USD 27.55 with training
+  under the current Etude caps. Different paces can use more distinct pins.
