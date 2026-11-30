@@ -1,33 +1,33 @@
-at: 271bd604b757947cc79f1e6331d35255bc8044e3
+at: a0db75ed2f4040c095b2ad513a765adbfe7c642b
 first:
   - path: experiments/reports/pro_game_ingest.md
-    why: Measured yields, suite verdicts, and reproducibility.
+    why: Corrected yield, suite verdicts, and reproducibility.
   - path: docs/evaluation.md
-    why: Run the ingester and read its evidence.
+    why: Run ingestion and read the proof evidence.
   - path: manabot/tactics/ingest/turn.py
-    why: Shared turn observations and verification records.
+    why: Source turns, tested moves, and defense outcomes.
   - path: manabot/tactics/position.py
     why: Shared position schema for permanents and tokens.
+  - path: manabot/tactics/ingest/reconstruct.py
+    why: Catalog binding, unsupported state, and activation matching.
+  - path: manabot/tactics/ingest/verification.py
+    why: Prove the earliest eligible move within one budget.
+  - path: manabot/tactics/ingest/turn_search.py
+    why: Native replay completion and adaptive defense search.
   - path: manabot/tactics/play.py
     why: Native injection and replay of the tested decision.
+  - path: manabot/tactics/ingest/__main__.py
+    why: Persist the funnel and use the suite verdict.
+  - path: manabot/tactics/ingest/replay_archive.py
+    why: Bounded public archive and turn snapshot extraction.
   - path: manabot/tactics/ingest/coverage.py
     why: Archived reports, cached extraction, and incomplete evidence.
   - path: manabot/tactics/ingest/coverage_html.py
     why: Source paragraphs and registered decks.
-  - path: manabot/tactics/ingest/replay_archive.py
-    why: Bounded public archive and turn snapshot extraction.
-  - path: manabot/tactics/ingest/__main__.py
-    why: Combined output funnel and offline verification.
-  - path: manabot/tactics/ingest/reconstruct.py
-    why: Catalog binding and explicit snapshot gaps.
-  - path: manabot/tactics/ingest/turn_search.py
-    why: Complete the source turn through native choices.
-  - path: manabot/tactics/ingest/verification.py
-    why: Prove controls at the tested decision.
+  - path: tests/tactics/test_tactics_ingest.py
+    why: Native controls, early cuts, and divergent defense tests.
   - path: tests/tactics/test_tactics_coverage.py
     why: Cached CLI outputs, invalid evidence, and Wayback pacing.
-  - path: tests/tactics/test_tactics_ingest.py
-    why: Real replay and deterministic output tests.
   - path: tests/test_package_boundaries.py
     why: Ingestion imports with Torch blocked.
 hide: []
