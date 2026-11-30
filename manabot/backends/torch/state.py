@@ -68,12 +68,24 @@ def adam_state(learner: Learner, *, step: int) -> AdamState:
 def load_adam(learner: Learner, adam: AdamState) -> int:
     """Replace live Adam history while preserving optimizer groups and rate."""
     admit_adam(adam, parameter_shapes(learner.agent), step=adam.step)
+    device_step_params = {
+        parameter
+        for group in learner.optimizer.param_groups
+        if group.get("fused") or group.get("capturable")
+        for parameter in group["params"]
+    }
     entries = {}
     for name, parameter in learner.agent.named_parameters():
         key = canonical_name(name)
         if count := adam.param_steps.get(key, 0):
             entries[parameter] = {
-                "step": torch.tensor(float(count), dtype=torch.float32, device="cpu"),
+                "step": torch.tensor(
+                    float(count),
+                    dtype=torch.float32,
+                    device=parameter.device
+                    if parameter in device_step_params
+                    else "cpu",
+                ),
                 "exp_avg": torch.tensor(adam.exp_avg[key], device=parameter.device),
                 "exp_avg_sq": torch.tensor(
                     adam.exp_avg_sq[key], device=parameter.device

@@ -734,6 +734,13 @@ class ActorCritic(nn.Module):
                     "cached inference policy changed; clear_cache before reuse"
                 )
             programs = self._program_cache
+        return self._forward_distribution_body(obs, programs)
+
+    def _forward_distribution_body(
+        self,
+        obs: Prepared[torch.Tensor],
+        programs: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         capacity = obs.legal.shape
         state = self._gather_object_embeddings(obs, programs)
         batches, slots = obs.legal_batches, obs.legal_slots
