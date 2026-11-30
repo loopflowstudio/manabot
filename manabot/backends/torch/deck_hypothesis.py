@@ -40,33 +40,22 @@ from manabot.belief.deck_gameplay import (
 )
 from manabot.belief.deck_hypothesis import (
     FORMAT,
+    KEYED_TENSORS,
     OpponentDeckHypothesizerMetadata,
+    hypothesis_catalog,
     parse_deck_hypothesizer_metadata,
+    rebind_keyed_array,
+    token_joins,
 )
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
-from manabot.policy.binding import packed, rebind_program_tokens
-from manabot.policy.catalog import CatalogTables, catalog_tables
+from manabot.policy.binding import rebind_program_tokens
+from manabot.policy.catalog import CatalogTables
 from manabot.policy.checkpoint import (
     decode_safetensors,
     encode_safetensors,
 )
 from manabot.policy.prepare import catalog_programs
-import managym
-
-
-def hypothesis_catalog() -> CatalogTables:
-    return catalog_tables(managym.WORLD_SETUP, records=False, decision_memory=False)
-
-
-def token_joins(catalog: CatalogTables) -> dict[str, np.ndarray]:
-    return {
-        "record_token_keys": np.asarray(
-            [packed(kind, value) for kind, value in catalog.vocabulary],
-            dtype=np.int64,
-        ),
-        "record_token_rows": np.arange(1, len(catalog.vocabulary) + 1),
-    }
 
 
 class _ResBlock(nn.Module):
@@ -728,22 +717,22 @@ class OpponentDeckHypothesizer(nn.Module):
 # ---------------------------------------------------------------------------
 # Checkpoint serialization with definition-key and token rebinding
 
-_KEYED_TENSORS = (
-    "id_in",
-    "id_out",
-    "id_bias",
-    "copy_id",
-    "seen_copies",
-    "seen_decks_with_card",
+
+_DERIVED_BUFFERS = frozenset(
+    {
+        "semantic_cache",
+        "is_basic",
+        "card_encoder.tokens",
+        "card_encoder.lengths",
+        "card_encoder.definition_rows",
+    }
 )
 
 
 def hypothesizer_parameters(model: OpponentDeckHypothesizer) -> dict[str, np.ndarray]:
     saved: dict[str, np.ndarray] = {}
     for name, value in model.state_dict().items():
-        if name in ("semantic_cache", "is_basic") or name.startswith(
-            "card_encoder.definition_"
-        ):
+        if name in _DERIVED_BUFFERS:
             continue
         saved[name] = arrays.to_numpy(value)
     return saved
@@ -798,21 +787,6 @@ def save_deck_hypothesizer(
     with atomic_output(path) as output:
         output.write(payload)
     return metadata
-
-
-def _rebind_keyed_array(
-    saved: np.ndarray,
-    saved_keys: Sequence[str],
-    target_keys: Sequence[str],
-) -> np.ndarray:
-    """Project a saved `[C_saved, ...]` tensor into `target_keys` order; new keys zero."""
-    out = np.zeros((len(target_keys), *saved.shape[1:]), dtype=saved.dtype)
-    index = {key: i for i, key in enumerate(saved_keys)}
-    for dest, key in enumerate(target_keys):
-        src = index.get(key)
-        if src is not None:
-            out[dest] = saved[src]
-    return out
 
 
 def load_deck_hypothesizer(
@@ -878,9 +852,7 @@ def load_deck_hypothesizer(
     state = model.state_dict()
     rebound: dict[str, Tensor] = {}
     for name, current in state.items():
-        if name in ("semantic_cache", "is_basic") or name.startswith(
-            "card_encoder.definition_"
-        ):
+        if name in _DERIVED_BUFFERS:
             rebound[name] = current
             continue
         if name not in loaded_arrays:
@@ -888,8 +860,8 @@ def load_deck_hypothesizer(
                 f"missing parameter {name!r} in deck hypothesizer checkpoint"
             )
         arr = loaded_arrays[name]
-        if name in _KEYED_TENSORS:
-            arr = _rebind_keyed_array(arr, metadata.keys, model.keys)
+        if name in KEYED_TENSORS:
+            arr = rebind_keyed_array(arr, metadata.keys, model.keys)
         rebound[name] = torch.as_tensor(arr, dtype=current.dtype)
 
     model.load_state_dict(rebound, strict=True)

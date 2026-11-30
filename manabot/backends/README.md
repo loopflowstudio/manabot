@@ -64,15 +64,14 @@ under the same names:
 | `state.py` | the backend tensors of saved training state and numerical incidents |
 | `checkpoint.py` | the map from canonical names to the backend's layout, portable loading and export, and `BACKEND` |
 | `belief.py`, `belief_fit.py` | lazy belief sampling (`SamplerCodec` / `BeliefSampling`) and fitting (`BeliefTrainer`) exposed as `backend.belief` and `backend.belief_fit` |
+| `deck_hypothesis.py`, `deck_hypothesis_fit.py` | lazy closed-decklist `OpponentDeckHypothesizer` inference/checkpointing and decoupled `DeckHypothesisTrainer` co-training exposed as `backend.deck_hypothesis` and `backend.deck_hypothesis_fit` |
 
 A backend adds modules only for what it alone needs. Torch's policy encoders
 are one module each (`semantic_cards.py`, `facts.py`, `shared_effects.py`,
 `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`),
 with `numerics.py` for device arithmetic boundaries; it also holds the
 reference tools `bot.py`, `capture.py`, `decision_memory_probe.py` and
-`verify_decision_memory.py`, and the lazy closed-decklist hypothesizer modules
-`deck_hypothesis.py` and `deck_hypothesis_fit.py` (exposed as
-`backend.deck_hypothesis` and `backend.deck_hypothesis_fit`). MLX's forward runs
+`verify_decision_memory.py`. MLX's forward runs
 these encoders over packed
 rows inside `policy.py`, whose parameter containers mirror the torch modules'
 names; `gru.py` holds the packed GRU with its hand-written gradient.
@@ -248,12 +247,14 @@ legacy `.pt` archives) are refused on both backends with
 a `ValueError` naming "unknown sampler checkpoint format" and the recovery.
 `manabot.reports.belief` reads sampler metadata without raw `torch.load`, while
 the host pools calibration, Brier scores and support violations per decision.
-Closed-decklist deck hypothesis is Torch-only today: `backend.deck_hypothesis`
-holds `OpponentDeckHypothesizer` and key-bound checkpoint loading/saving against
-the Torch-free `opponent-deck-hypothesizer/v1` safetensors container and
-`LearnedDeckBelief` wrapper in `manabot.belief.deck_hypothesis`, and
-`backend.deck_hypothesis_fit` holds the decoupled `DeckHypothesisTrainer` stream
-trainer wired into `self_play.step`.
+Both Torch and MLX also expose `backend.deck_hypothesis`
+(`OpponentDeckHypothesizer` with key-bound checkpoint loading/saving against
+the framework-free `opponent-deck-hypothesizer/v1` safetensors container and
+`LearnedDeckBelief` wrapper in `manabot.belief.deck_hypothesis`) and
+`backend.deck_hypothesis_fit` (`DeckHypothesisTrainer`, wired into
+`self_play.step` with portable cross-backend continuation files
+`deck_belief.safetensors`, `deck_belief_meta.json`,
+`deck_belief_optimizer.safetensors`, and `deck_belief_buffer.npz`).
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both

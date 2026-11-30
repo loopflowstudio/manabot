@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import numpy as np
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from manabot.belief.deck_hypothesis import BELIEF_CONTINUATION_FILES
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
 from manabot.training.rollout.collection import (
@@ -231,11 +232,7 @@ def restore_continuation(
         raise ValueError("state.json: counts_sha256 differs from the decoded counts")
     expected_files = {name: name for name in (LEARNER_FILE, SAMPLING_FILE, HOST_FILE)}
     if settings.deck_belief is not None:
-        for name in (
-            "deck_belief.safetensors",
-            "deck_belief_meta.json",
-            "deck_belief_state.pt",
-        ):
+        for name in BELIEF_CONTINUATION_FILES:
             expected_files[name] = name
     if files != expected_files:
         raise ValueError(f"state.json: expected files {expected_files}, got {files}")

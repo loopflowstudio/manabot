@@ -9,7 +9,10 @@ upper bounds (`order_bound_nll`) plus sample-based calibration.
 
 from __future__ import annotations
 
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+import json
 from pathlib import Path
 from typing import Literal, Protocol, Self
 
@@ -29,13 +32,39 @@ from manabot.belief.deck_belief import (
     known_format_counts,
     project_residual,
 )
-from manabot.belief.deck_gameplay import DeckGameplayContext
+from manabot.belief.deck_gameplay import (
+    BOARD_SCALAR_DIM,
+    DeckGameplayContext,
+    DeckTrajectoryRoot,
+    GameTrajectory,
+)
 from manabot.belief.sampling_types import sampling_digest
+from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel
+from manabot.policy.binding import packed
+from manabot.policy.catalog import CatalogTables, catalog_tables
 from manabot.policy.checkpoint import read_safetensor_metadata
 import managym
 
 FORMAT = "opponent-deck-hypothesizer/v1"
+BELIEF_WEIGHTS_FILE = "deck_belief.safetensors"
+BELIEF_META_FILE = "deck_belief_meta.json"
+BELIEF_OPTIMIZER_FILE = "deck_belief_optimizer.safetensors"
+BELIEF_BUFFER_FILE = "deck_belief_buffer.npz"
+BELIEF_CONTINUATION_FILES: tuple[str, ...] = (
+    BELIEF_WEIGHTS_FILE,
+    BELIEF_META_FILE,
+    BELIEF_OPTIMIZER_FILE,
+    BELIEF_BUFFER_FILE,
+)
+KEYED_TENSORS: tuple[str, ...] = (
+    "id_in",
+    "id_out",
+    "id_bias",
+    "copy_id",
+    "seen_copies",
+    "seen_decks_with_card",
+)
 
 
 class DeckHypothesisModel(Protocol):
@@ -296,3 +325,317 @@ class LearnedDeckBelief:
                     iwae_scores[target] = float(iw_v)
 
         return rb_scores, iwae_scores
+
+
+# ---------------------------------------------------------------------------
+# Framework-neutral helpers shared by Torch and MLX backends
+
+
+def hypothesis_catalog() -> CatalogTables:
+    return catalog_tables(managym.WORLD_SETUP, records=False, decision_memory=False)
+
+
+def token_joins(catalog: CatalogTables) -> dict[str, np.ndarray]:
+    return {
+        "record_token_keys": np.asarray(
+            [packed(kind, value) for kind, value in catalog.vocabulary],
+            dtype=np.int64,
+        ),
+        "record_token_rows": np.arange(1, len(catalog.vocabulary) + 1),
+    }
+
+
+def rebind_keyed_array(
+    saved: np.ndarray,
+    saved_keys: Sequence[str],
+    target_keys: Sequence[str],
+) -> np.ndarray:
+    """Project a saved `[C_saved, ...]` tensor into `target_keys` order; new keys zero."""
+    out = np.zeros((len(target_keys), *saved.shape[1:]), dtype=saved.dtype)
+    index = {key: i for i, key in enumerate(saved_keys)}
+    for dest, key in enumerate(target_keys):
+        src = index.get(key)
+        if src is not None:
+            out[dest] = saved[src]
+    return out
+
+
+def sample_random_prefixes(
+    residuals: np.ndarray,
+    rng: np.random.Generator,
+    *,
+    prefixes_per_row: int = 2,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Draw `prefixes_per_row` uniform random partial draws `S subset r` per row.
+
+    Returns `(row_idx, sampled S, unseen U, original R)` with `S + U = r` and `|U| >= 1`.
+    """
+    n, num_cards = residuals.shape
+    total_out = n * prefixes_per_row
+    row_idx = np.repeat(np.arange(n, dtype=np.int64), prefixes_per_row)
+    sampled = np.zeros((total_out, num_cards), dtype=np.int32)
+    unseen = np.zeros((total_out, num_cards), dtype=np.int32)
+    r_orig = np.zeros(total_out, dtype=np.float32)
+
+    out_i = 0
+    for i in range(n):
+        row = residuals[i]
+        nz = np.flatnonzero(row)
+        expanded = np.repeat(nz, row[nz])
+        r = len(expanded)
+        for _ in range(prefixes_per_row):
+            t = int(rng.integers(r))
+            if t > 0:
+                perm = rng.permutation(r)
+                s_counts = np.bincount(expanded[perm[:t]], minlength=num_cards)
+                sampled[out_i] = s_counts
+                unseen[out_i] = row - s_counts
+            else:
+                unseen[out_i] = row
+            r_orig[out_i] = float(r)
+            out_i += 1
+    return row_idx, sampled, unseen, r_orig
+
+
+@dataclass
+class DeckHypothesisBuffer:
+    """Bounded game-indexed replay buffer over completed closed-decklist games."""
+
+    max_games: int
+    games: deque[GameTrajectory] = field(default_factory=deque)
+
+    def append(self, trajectory: GameTrajectory) -> None:
+        self.games.append(trajectory)
+        while len(self.games) > self.max_games:
+            self.games.popleft()
+
+    @property
+    def num_games(self) -> int:
+        return len(self.games)
+
+    @property
+    def num_roots(self) -> int:
+        return sum(len(g.roots) for g in self.games)
+
+    def sample_batch(
+        self,
+        cards: FormatCards,
+        rng: np.random.Generator,
+        *,
+        batch_size: int,
+        trajectory_fraction: float,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, list[DeckGameplayContext | None]]:
+        """Sample a mixed batch of live trajectory roots and uniform deck reveals.
+
+        Games are sampled uniformly first so long games do not outweigh short ones.
+        """
+        if not self.games:
+            raise ValueError("cannot sample from an empty deck hypothesis buffer")
+        game_list = list(self.games)
+        num_games = len(game_list)
+        games_with_roots = [g for g in game_list if g.roots]
+
+        n_traj = (
+            min(batch_size, round(batch_size * trajectory_fraction))
+            if games_with_roots
+            else 0
+        )
+        n_unif = batch_size - n_traj
+        num_cards = len(cards.keys)
+
+        known_rows: list[np.ndarray] = []
+        res_rows: list[np.ndarray] = []
+        taken_rows: list[np.ndarray] = []
+        ctx_rows: list[DeckGameplayContext | None] = []
+
+        if n_traj > 0:
+            pick_games = rng.integers(len(games_with_roots), size=n_traj)
+            for g_idx in pick_games:
+                game = games_with_roots[int(g_idx)]
+                root = game.roots[int(rng.integers(len(game.roots)))]
+                known_rows.append(root.known_main)
+                res_rows.append(root.residual_main)
+                taken_rows.append(root.known_main + root.known_sideboard)
+                ctx_rows.append(root.gameplay)
+
+        if n_unif > 0:
+            pick_games = rng.integers(num_games, size=n_unif)
+            pick_seats = rng.integers(2, size=n_unif)
+            for g_idx, seat in zip(pick_games, pick_seats, strict=True):
+                deck_vec = game_list[int(g_idx)].seat_decks[int(seat)]
+                nz = np.flatnonzero(deck_vec)
+                expanded = np.repeat(nz, deck_vec[nz])
+                total = len(expanded)
+                k = int(rng.integers(total)) if total > 1 else 0
+                if k > 0:
+                    chosen = rng.choice(expanded, size=k, replace=False)
+                    k_vec = np.bincount(chosen, minlength=num_cards).astype(np.int32)
+                else:
+                    k_vec = np.zeros(num_cards, dtype=np.int32)
+                known_rows.append(k_vec)
+                res_rows.append(deck_vec - k_vec)
+                taken_rows.append(k_vec)
+                ctx_rows.append(None)
+
+        known_np = np.stack(known_rows)
+        res_np = np.stack(res_rows)
+        taken_np = np.stack(taken_rows)
+        cap_np = completion_capacities(cards, taken_np, res_np.sum(axis=1))
+        return known_np, res_np, cap_np, ctx_rows
+
+
+def save_buffer_npz(buffer: DeckHypothesisBuffer, num_cards: int, path: Path) -> None:
+    """Serialize `DeckHypothesisBuffer` portably as uncompressed NumPy arrays (no pickle)."""
+    games = list(buffer.games)
+    game_keys_json = json.dumps([g.game_key for g in games]).encode("utf-8")
+    root_offsets = [0]
+    seat_decks = (
+        np.stack([np.stack(g.seat_decks) for g in games]).astype(np.int32)
+        if games
+        else np.zeros((0, 2, num_cards), dtype=np.int32)
+    )
+
+    roots: list[DeckTrajectoryRoot] = []
+    for g in games:
+        roots.extend(g.roots)
+        root_offsets.append(len(roots))
+
+    n_roots = len(roots)
+    if n_roots:
+        viewer_seats = np.asarray([r.viewer_seat for r in roots], dtype=np.int8)
+        turns = np.asarray([r.turn for r in roots], dtype=np.int32)
+        decision_indices = np.asarray([r.decision_index for r in roots], dtype=np.int32)
+        known_main = np.stack([r.known_main for r in roots]).astype(np.int32)
+        known_sideboard = np.stack([r.known_sideboard for r in roots]).astype(np.int32)
+        residual_main = np.stack([r.residual_main for r in roots]).astype(np.int32)
+        board_scalars = np.stack([r.gameplay.board_scalars for r in roots]).astype(
+            np.float32
+        )
+        opp_bf = np.stack([r.gameplay.opp_battlefield_counts for r in roots]).astype(
+            np.float32
+        )
+        opp_gy = np.stack([r.gameplay.opp_graveyard_counts for r in roots]).astype(
+            np.float32
+        )
+        ev_offsets = [0]
+        for r in roots:
+            ev_offsets.append(ev_offsets[-1] + len(r.gameplay.event_kinds))
+        if ev_offsets[-1] > 0:
+            ev_kinds = np.concatenate([r.gameplay.event_kinds for r in roots]).astype(
+                np.int16
+            )
+            ev_actors = np.concatenate([r.gameplay.event_actors for r in roots]).astype(
+                np.int8
+            )
+            ev_cards = np.concatenate([r.gameplay.event_cards for r in roots]).astype(
+                np.int16
+            )
+            ev_scalars = np.concatenate(
+                [r.gameplay.event_scalars for r in roots]
+            ).astype(np.float32)
+        else:
+            ev_kinds = np.zeros(0, dtype=np.int16)
+            ev_actors = np.zeros(0, dtype=np.int8)
+            ev_cards = np.zeros(0, dtype=np.int16)
+            ev_scalars = np.zeros((0, 3), dtype=np.float32)
+    else:
+        viewer_seats = np.zeros(0, dtype=np.int8)
+        turns = np.zeros(0, dtype=np.int32)
+        decision_indices = np.zeros(0, dtype=np.int32)
+        known_main = np.zeros((0, num_cards), dtype=np.int32)
+        known_sideboard = np.zeros((0, num_cards), dtype=np.int32)
+        residual_main = np.zeros((0, num_cards), dtype=np.int32)
+        board_scalars = np.zeros((0, BOARD_SCALAR_DIM), dtype=np.float32)
+        opp_bf = np.zeros((0, num_cards), dtype=np.float32)
+        opp_gy = np.zeros((0, num_cards), dtype=np.float32)
+        ev_offsets = [0]
+        ev_kinds = np.zeros(0, dtype=np.int16)
+        ev_actors = np.zeros(0, dtype=np.int8)
+        ev_cards = np.zeros(0, dtype=np.int16)
+        ev_scalars = np.zeros((0, 3), dtype=np.float32)
+
+    with atomic_output(path) as handle:
+        np.savez(
+            handle,
+            game_keys_utf8=np.frombuffer(game_keys_json, dtype=np.uint8),
+            root_offsets=np.asarray(root_offsets, dtype=np.int64),
+            seat_decks=seat_decks,
+            viewer_seats=viewer_seats,
+            turns=turns,
+            decision_indices=decision_indices,
+            known_main=known_main,
+            known_sideboard=known_sideboard,
+            residual_main=residual_main,
+            board_scalars=board_scalars,
+            opp_bf=opp_bf,
+            opp_gy=opp_gy,
+            ev_offsets=np.asarray(ev_offsets, dtype=np.int64),
+            ev_kinds=ev_kinds,
+            ev_actors=ev_actors,
+            ev_cards=ev_cards,
+            ev_scalars=ev_scalars,
+        )
+
+
+def load_buffer_npz(path: Path, *, max_games: int) -> DeckHypothesisBuffer:
+    """Restore `DeckHypothesisBuffer` from a portable `.npz` archive (no pickle)."""
+    with np.load(path, allow_pickle=False) as data:
+        game_keys: list[str] = json.loads(
+            data["game_keys_utf8"].tobytes().decode("utf-8")
+        )
+        root_offsets = data["root_offsets"]
+        seat_decks = data["seat_decks"]
+        viewer_seats = data["viewer_seats"]
+        turns = data["turns"]
+        decision_indices = data["decision_indices"]
+        known_main = data["known_main"]
+        known_sideboard = data["known_sideboard"]
+        residual_main = data["residual_main"]
+        board_scalars = data["board_scalars"]
+        opp_bf = data["opp_bf"]
+        opp_gy = data["opp_gy"]
+        ev_offsets = data["ev_offsets"]
+        ev_kinds = data["ev_kinds"]
+        ev_actors = data["ev_actors"]
+        ev_cards = data["ev_cards"]
+        ev_scalars = data["ev_scalars"]
+
+    trajectories: list[GameTrajectory] = []
+    for g_idx, game_key in enumerate(game_keys):
+        r_start, r_stop = int(root_offsets[g_idx]), int(root_offsets[g_idx + 1])
+        roots: list[DeckTrajectoryRoot] = []
+        for r_idx in range(r_start, r_stop):
+            e_start, e_stop = int(ev_offsets[r_idx]), int(ev_offsets[r_idx + 1])
+            ctx = DeckGameplayContext(
+                board_scalars=board_scalars[r_idx].copy(),
+                opp_battlefield_counts=opp_bf[r_idx].copy(),
+                opp_graveyard_counts=opp_gy[r_idx].copy(),
+                event_kinds=ev_kinds[e_start:e_stop].copy(),
+                event_actors=ev_actors[e_start:e_stop].copy(),
+                event_cards=ev_cards[e_start:e_stop].copy(),
+                event_scalars=ev_scalars[e_start:e_stop].copy(),
+            )
+            seat: Literal[0, 1] = 0 if int(viewer_seats[r_idx]) == 0 else 1
+            roots.append(
+                DeckTrajectoryRoot(
+                    game_key=game_key,
+                    viewer_seat=seat,
+                    turn=int(turns[r_idx]),
+                    decision_index=int(decision_indices[r_idx]),
+                    known_main=known_main[r_idx].copy(),
+                    known_sideboard=known_sideboard[r_idx].copy(),
+                    residual_main=residual_main[r_idx].copy(),
+                    gameplay=ctx,
+                )
+            )
+        trajectories.append(
+            GameTrajectory(
+                game_key=game_key,
+                seat_decks=(seat_decks[g_idx, 0].copy(), seat_decks[g_idx, 1].copy()),
+                roots=tuple(roots),
+            )
+        )
+    return DeckHypothesisBuffer(
+        max_games=max_games,
+        games=deque(trajectories[-max_games:], maxlen=max_games),
+    )
