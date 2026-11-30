@@ -400,6 +400,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             };
             let to = match to {
                 DamageRecipientFilter::Player(who) => actor_noun(*who),
+                DamageRecipientFilter::This => "this permanent",
                 DamageRecipientFilter::Any => "a player or permanent",
             };
             format!(
@@ -532,6 +533,7 @@ fn keyword_action_text(who: Actor, action: KeywordAction) -> String {
             );
         }
         KeywordAction::Scry => ("scry", "scries"),
+        KeywordAction::Proliferate => ("proliferate", "proliferates"),
         KeywordAction::Surveil => ("surveil", "surveils"),
         KeywordAction::Waterbend => ("waterbend", "waterbends"),
         KeywordAction::Earthbend => ("earthbend", "earthbends"),
@@ -1023,6 +1025,8 @@ fn player_description(player: &PlayerSelector) -> String {
         PlayerSelector::EachPlayer => "each player".into(),
         PlayerSelector::TriggeringPlayer => "that player".into(),
         PlayerSelector::TriggeringPlayersOpponents => "each of that player's opponents".into(),
+        PlayerSelector::Accepting => "each player who accepts".into(),
+        PlayerSelector::TargetOwner => "its owner".into(),
         PlayerSelector::TargetController => "its controller".into(),
         PlayerSelector::TargetClause(_) => "target player".into(),
         PlayerSelector::Target(target) => target_description(target),
@@ -1059,6 +1063,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
         ObjectSelector::Paid(how) => {
             format!("the permanent {} to pay", format!("{how:?}").to_lowercase())
         }
+        ObjectSelector::OutsideGame => "cards you own outside the game".into(),
         ObjectSelector::Matching { of, predicate } => format!(
             "all {} among {}",
             predicate_description(predicate, "card"),
@@ -1242,6 +1247,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::Colors => "number of colors".into(),
+                ObjectProperty::Subtypes(category) => format!("{category:?} types"),
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
                 }
@@ -1346,6 +1352,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             predicate_description(predicate, "creatures")
         ),
         EffectValue::CardsInHand => "the number of cards in your hand".into(),
+        EffectValue::CardsDrawnThisWay => "the number of cards drawn this way".into(),
         EffectValue::CardsDrawnMinus { subtract } => {
             format!("the number of cards you have drawn this turn minus {subtract} (minimum zero)")
         }
@@ -1652,7 +1659,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         MillCards { count, target: None, .. } => format!("Mill {} cards", value_description(triggering, count)),
         MillCards { count, target: Some(target), .. } => format!("{} mills {} cards", target_description(target), value_description(triggering, count)),
         MillUntil { player, predicate } => format!("{} reveals cards from the top of their library until they reveal {}, then puts those cards into their graveyard", player_description(player), predicate_description(predicate, "card")),
-        SelectCards { from, predicate, max_mana_value, min, max, effects, if_declined } => {
+        SelectCards { from, predicate, max_mana_value, min, max, effects, if_declined, .. } => {
             let mv = max_mana_value.as_ref().map(|v| format!(" with mana value {} or less", value_description(triggering, v))).unwrap_or_default();
             format!("Choose {min}–{} {}{mv} from {}: {}. If none chosen: {}", value_description(triggering, max), predicate_description(predicate, "cards"), selector_description(triggering, from), effects_description_in(triggering, effects), effects_description_in(triggering, if_declined))
         }
@@ -1678,6 +1685,19 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 .unwrap_or_default(),
             effects_description_in(triggering, effects)
         ),
+        ChooseValue { kind, effects } => format!("Choose a {kind:?}. {}", effects_description_in(triggering, effects)),
+        OpponentChoosesRevealed { .. } => "Reveal the chosen cards. An opponent chooses one for your hand.".into(),
+        EachPlayerMay { effects } => format!("Each player may: {}", effects_description_in(triggering, effects)),
+        May { effects, otherwise } => {
+            let accepted = effects_description_in(triggering, effects);
+            if otherwise.is_empty() {
+                format!("You may: {accepted}")
+            } else {
+                format!("You may: {accepted}. Otherwise: {}", effects_description_in(triggering, otherwise))
+            }
+        }
+        DrawCardsFor { player, count } => format!("{} draws {} cards", player_description(player), value_description(triggering, count)),
+        DiscardAtRandom => "Discard a card at random".into(),
         DiscardHand { who } => format!("Discard the entire hand of {}", player_description(who)),
         Discard { what: ObjectSelector::You, count: 1 } => "Discard a card".into(),
         Discard { what, count } => format!("{} discards {count} card{}", selector_subject(triggering, what), if *count == 1 { "" } else { "s" }),
@@ -1752,7 +1772,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         CastFromGraveyard { predicate, exile_instants_and_sorceries } => format!("You may cast a {} from your graveyard.{}", predicate_description(predicate, "spell"), if *exile_instants_and_sorceries { " Exile an instant or sorcery cast this way if it would go to your graveyard." } else { "" }),
         CastExiledWithSource { predicate } => format!("You may cast a {} from among cards you own exiled with this", predicate_description(predicate, "spell")),
         ChangeTarget { target } => format!("Change the target of {}", target_description(target)),
-        WhenYouDo { effects } => format!("When you do: {}", effects_description_in(triggering, effects)),
+        WhenYouDo { effects, .. } => format!("When you do: {}", effects_description_in(triggering, effects)),
         CreateDelayedTrigger { event, frequency, expiry, remember, effects } => format!(
             "{}{}{}{} ({}), {}",
             remember.as_ref().map_or_else(String::new, |what| format!("Remember {}. ", selector_description(triggering, what))),
@@ -1803,8 +1823,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DistinctSearchEnd::Hand => format!("{search}, put them into your hand, then shuffle"),
             }
         }
-        OwnerPutsIntoLibrary { target, top: true } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
-        OwnerPutsIntoLibrary { target, top: false } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
+        OwnerPutsIntoLibrary { target, top: true, .. } => format!("The owner of {} puts it on their choice of the top or bottom of their library", target_description(target)),
+        OwnerPutsIntoLibrary { target, top: false, .. } => format!("The owner of {} puts it into their library second from the top or on the bottom", target_description(target)),
         PlaceTargetInLibrary { second_from_top: true } => "Put it into its owner's library second from the top".into(),
         PlaceTargetInLibrary { second_from_top: false } => "Put it on the bottom of its owner's library".into(),
         MayOnceEachTurn { effects } => format!(
@@ -1836,6 +1856,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Scry { count } => format!("Scry {count}"),
         ManifestDread => "Manifest dread".into(),
         SeparatePiles { look } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
+        Proliferate => "Proliferate".into(),
         Surveil { count } => format!("Surveil {count}"),
         LookAndSelect { random_order, reveal, to_battlefield, look, min_select, max_select, predicate, max_mana_value } => format!("{} the top {} cards of your library. Put {min_select}–{max_select} {}{} from among them {} and the rest on the bottom in {} order",if *reveal { "Reveal" } else { "Look at" },value_description(triggering, look),predicate_description(predicate,"cards"), max_mana_value.as_ref().map(|value| format!(" with mana value at most {}", value_description(triggering, value))).unwrap_or_default(), if *to_battlefield { "onto the battlefield" } else { "into your hand" }, if *random_order { "a random" } else { "your chosen" }),
         RevealLibraryTop => "Reveal the top card of your library".into(),

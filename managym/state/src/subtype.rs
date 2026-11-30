@@ -13,7 +13,7 @@
 //! follow CR 205.3m (2026-11-06), with Oracle's ASCII apostrophes.
 
 /// The card type whose subtype list contains a name (CR 205.3g–m).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum SubtypeCategory {
     Artifact,
     Creature,

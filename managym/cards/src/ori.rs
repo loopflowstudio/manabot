@@ -214,6 +214,8 @@ fn harbinger_of_the_tides() -> CardDefinition {
                 effects: vec![Effect::TargetClause {
                     requirement: managym_state::ability::TargetRequirement::one(target.clone()),
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Target(target),
                         predicate: CardPredicate::default(),
                         max_mana_value: None,

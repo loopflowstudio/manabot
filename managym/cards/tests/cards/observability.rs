@@ -539,6 +539,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
         ObjectSelector::Paid(_) => "ObjectSelector::Paid",
         ObjectSelector::Matching { .. } => "ObjectSelector::Matching",
         ObjectSelector::Zone(_) => "ObjectSelector::Zone",
+        ObjectSelector::OutsideGame => "ObjectSelector::OutsideGame",
         ObjectSelector::TargetPlayersZone { .. } => "ObjectSelector::TargetPlayersZone",
         ObjectSelector::You => "ObjectSelector::You",
         ObjectSelector::NextSpellYouCast => "ObjectSelector::NextSpellYouCast",
@@ -548,7 +549,7 @@ fn selector_token(selector: &ObjectSelector) -> &'static str {
     }
 }
 
-fn selector_witnesses() -> [ObjectSelector; 27] {
+fn selector_witnesses() -> [ObjectSelector; 28] {
     [
         ObjectSelector::ExactSource,
         ObjectSelector::This,
@@ -574,6 +575,7 @@ fn selector_witnesses() -> [ObjectSelector; 27] {
             predicate: CardPredicate::creature(),
         },
         ObjectSelector::Zone(ZoneType::Hand),
+        ObjectSelector::OutsideGame,
         ObjectSelector::TargetPlayersZone {
             spec: Box::new(TargetSpec::Opponent),
             zone: ZoneType::Library,
@@ -631,11 +633,13 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::TargetClause(_) => "PlayerSelector::TargetClause",
         PlayerSelector::Target(_) => "PlayerSelector::Target",
         PlayerSelector::TargetController => "PlayerSelector::TargetController",
+        PlayerSelector::TargetOwner => "PlayerSelector::TargetOwner",
+        PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Owner => "PlayerSelector::Owner",
     }
 }
 
-fn player_selector_witnesses() -> [PlayerSelector; 9] {
+fn player_selector_witnesses() -> [PlayerSelector; 11] {
     [
         PlayerSelector::You,
         PlayerSelector::EachOpponent,
@@ -645,6 +649,8 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
         PlayerSelector::Target(Box::new(TargetSpec::Player)),
         PlayerSelector::TargetClause(0),
         PlayerSelector::TargetController,
+        PlayerSelector::TargetOwner,
+        PlayerSelector::Accepting,
         PlayerSelector::Owner,
     ]
 }
@@ -844,6 +850,11 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::DealDamage { .. } => "Effect::DealDamage",
         Effect::CounterSpell { .. } => "Effect::CounterSpell",
         Effect::DrawCards { .. } => "Effect::DrawCards",
+        Effect::DrawCardsFor { .. } => "Effect::DrawCardsFor",
+        Effect::May { .. } => "Effect::May",
+        Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
+        Effect::ChooseValue { .. } => "Effect::ChooseValue",
+        Effect::OpponentChoosesRevealed { .. } => "Effect::OpponentChoosesRevealed",
         Effect::LoseLife { .. } => "Effect::LoseLife",
         Effect::CreateEmblem { .. } => "Effect::CreateEmblem",
         Effect::MayCastExiled { .. } => "Effect::MayCastExiled",
@@ -863,6 +874,8 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Scry { .. } => "Effect::Scry",
         Effect::ManifestDread => "Effect::ManifestDread",
         Effect::SeparatePiles { .. } => "Effect::SeparatePiles",
+        Effect::Proliferate => "Effect::Proliferate",
+        Effect::DiscardAtRandom => "Effect::DiscardAtRandom",
         Effect::Surveil { .. } => "Effect::Surveil",
         Effect::LookAndSelect { .. } => "Effect::LookAndSelect",
         Effect::RevealLibraryTop => "Effect::RevealLibraryTop",
@@ -921,7 +934,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 112;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -993,6 +1006,8 @@ fn effect_witnesses() -> Vec<Effect> {
             },
         },
         Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::CardsThisWay,
             predicate: creature(),
             max_mana_value: None,
@@ -1033,6 +1048,22 @@ fn effect_witnesses() -> Vec<Effect> {
             exile: true,
         },
         Effect::DrawCards { count: value() },
+        Effect::DrawCardsFor {
+            player: PlayerSelector::Accepting,
+            count: value(),
+        },
+        Effect::May {
+            effects: draw(),
+            otherwise: draw(),
+        },
+        Effect::EachPlayerMay { effects: draw() },
+        Effect::ChooseValue {
+            kind: managym::state::card::EntryChoiceKind::CreatureType,
+            effects: draw(),
+        },
+        Effect::OpponentChoosesRevealed {
+            from: ObjectSelector::Selected,
+        },
         Effect::LoseLife {
             player: PlayerSelector::TriggeringPlayer,
             amount: EffectValue::Fixed(2),
@@ -1060,6 +1091,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ManifestDread,
         Effect::SeparatePiles { look: 5 },
         Effect::Surveil { count: 1 },
+        Effect::Proliferate,
+        Effect::DiscardAtRandom,
         Effect::LookAndSelect {
             max_mana_value: None,
             to_battlefield: true,
@@ -1157,6 +1190,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ShuffleLibrary,
         Effect::ShuffleGraveyardIntoLibrary,
         Effect::OwnerPutsIntoLibrary {
+            if_top: Vec::new(),
             top: false,
             target: TargetSpec::Permanent {
                 predicate: CardPredicate {
@@ -1182,7 +1216,10 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::MayOnceEachTurn { effects: draw() },
         Effect::CastLibraryTopFree,
-        Effect::WhenYouDo { effects: draw() },
+        Effect::WhenYouDo {
+            x: None,
+            effects: draw(),
+        },
         Effect::TriggerModes {
             min: 0,
             up_to: None,
@@ -2471,6 +2508,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         KeywordAction::Search,
         KeywordAction::Scry,
         KeywordAction::Surveil,
+        KeywordAction::Proliferate,
     ];
     actions.extend(KeywordAction::BENDING);
     let mut conditions = Vec::new();

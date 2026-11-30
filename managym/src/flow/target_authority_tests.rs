@@ -1134,6 +1134,7 @@ fn retained_departure_spell_delayed_and_child_reflexive_keep_one_source() {
     let mut frame = EffectFrame::new(
         PlayerId(1),
         vec![Effect::WhenYouDo {
+            x: None,
             effects: vec![Effect::GainLife {
                 amount: EffectValue::Fixed(1),
             }],

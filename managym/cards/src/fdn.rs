@@ -605,6 +605,8 @@ fn chandra_flameshaper() -> CardDefinition {
                         Effect::add_mana(Mana::parse("RRR")),
                         Effect::exile(ObjectSelector::LibraryTop(Box::new(3.into()))),
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Moved,
                             predicate: CardPredicate::default(),
                             max_mana_value: None,
@@ -2869,6 +2871,7 @@ fn faebloom_trick() -> CardDefinition {
             spell_effects: vec![
                 Effect::create_tokens("token.faerie_1_1_u_flying", 2),
                 Effect::WhenYouDo {
+                    x: None,
                     effects: vec![Effect::tap(ObjectSelector::Target(
                         TargetSpec::CreatureOpponentControls,
                     ))],
@@ -2967,6 +2970,7 @@ fn uncharted_voyage() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::OwnerPutsIntoLibrary {
+                    if_top: Vec::new(),
                     target: TargetSpec::Creature,
                     top: true,
                 },
@@ -4405,6 +4409,8 @@ fn gutless_plunderer() -> CardDefinition {
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(3))),
                     predicate: CardPredicate::default(),
                     max_mana_value: None,
@@ -4447,6 +4453,8 @@ fn strongbox_raider() -> CardDefinition {
                 effects: vec![
                     Effect::exile(ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(2)))),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Moved,
                         predicate: CardPredicate::default(),
                         max_mana_value: None,
@@ -4649,6 +4657,8 @@ fn inspiration_from_beyond() -> CardDefinition {
                     player: None,
                 },
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::instant_or_sorcery(),
                     max_mana_value: None,

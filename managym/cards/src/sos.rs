@@ -724,6 +724,8 @@ fn vastlands_scavenger() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -1189,6 +1191,8 @@ fn joined_researchers() -> CardDefinition {
 fn harmonized_trio() -> CardDefinition {
     let text = "{T}, Tap two untapped creatures you control: This creature becomes prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)";
     let put_on_top = Effect::SelectCards {
+        may: false,
+        distinct_names: false,
         from: ObjectSelector::Zone(ZoneType::Hand),
         predicate: CardPredicate::default(),
         max_mana_value: None,

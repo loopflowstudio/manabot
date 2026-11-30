@@ -390,8 +390,8 @@ pub struct CardData {
     pub counters: BTreeMap<String, i32>,
 }
 
-/// An owned outside-game copy. The candidate is private to this viewer and
-/// binds action focus; it is not an in-game object reference or a zone.
+/// A visible outside-game copy, owned by the viewer or revealed for a choice.
+/// The candidate binds action focus without assigning a game zone.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SideboardCardData {
@@ -1591,23 +1591,32 @@ impl Observation {
     }
 
     fn populate_cards(&mut self, game: &Game, agent_player: PlayerId) {
-        for card in &game.state.players[agent_player.0].sideboard {
+        let revealed = game
+            .revealed_outside_game()
+            .iter()
+            .filter_map(|&object| game.outside_game_card(game.next_player(agent_player), object));
+        for card in game.state.players[agent_player.0]
+            .sideboard
+            .iter()
+            .copied()
+            .chain(revealed)
+        {
             if game
                 .state
                 .zones
-                .zone_of(game.state.object_of(*card))
+                .zone_of(game.state.object_of(card))
                 .is_none()
             {
                 let record = game
                     .state
                     .objects
-                    .retained_base(game.state.object_of(*card))
+                    .retained_base(game.state.object_of(card))
                     .expect("roster printing")
                     .1;
                 self.agent_sideboard.push(SideboardCardData {
-                    candidate_id: game.state.cards[*card].public_id.0 as i32,
-                    owner_id: self.agent.id,
-                    registry_key: game.state.cards[*card].definition.0 as i32,
+                    candidate_id: game.state.cards[card].public_id.0 as i32,
+                    owner_id: game.state.players[game.state.cards[card].owner.0].id.0 as i32,
+                    registry_key: game.state.cards[card].definition.0 as i32,
                     name: record.name.clone(),
                     text_box: record.text_box.clone(),
                 });
@@ -1727,6 +1736,9 @@ impl Observation {
                     decision => decision.revealed_objects().to_vec(),
                 };
                 for object_id in objects {
+                    if game.state.zones.zone_of(object_id).is_none() {
+                        continue; // Revealed outside-game choices are projected with their owner.
+                    }
                     let zone = game
                         .state
                         .zones
@@ -2548,6 +2560,7 @@ impl Observation {
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CountersPut { .. }
             | GameEvent::Scried { .. }
+            | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
@@ -2751,7 +2764,12 @@ impl Observation {
                                 ..
                             },
                         ),
-                    ) => return vec![game.state.entry_object(question.object).id],
+                    ) => {
+                        return question
+                            .object
+                            .map(|object| vec![game.state.entry_object(object).id])
+                            .unwrap_or_default()
+                    }
                     (
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderEntryChoices { questions, .. }),
@@ -2939,7 +2957,7 @@ impl Observation {
             return false;
         }
         for object in &self.agent_sideboard {
-            if object.owner_id != self.agent.id {
+            if object.owner_id != self.agent.id && object.owner_id != self.opponent.id {
                 return false;
             }
         }

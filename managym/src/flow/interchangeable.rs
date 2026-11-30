@@ -821,6 +821,7 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CardDrawn { .. }
             | GameEvent::Bent { .. }
             | GameEvent::Scried { .. }
+            | GameEvent::Proliferated { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
@@ -1189,7 +1190,10 @@ impl<'a> ReferenceCensus<'a> {
             x: _,
             spent,
             excess_damage: _,
+            chosen_value: _,
+            accepting: _,
             life_lost: _,
+            cards_drawn: _,
             this_way,
             selected,
             unselected,
@@ -1325,6 +1329,7 @@ impl<'a> ReferenceCensus<'a> {
                 copy_chosen: _,
                 second_card_first: _,
                 entry_payment: _,
+                prevented: _,
             } = pending;
             match event {
                 ProposedEvent::Damage {
@@ -1339,7 +1344,7 @@ impl<'a> ReferenceCensus<'a> {
                         ProposedDamageTarget::Object(object) => self.mark_object(*object),
                     }
                 }
-                ProposedEvent::LifeChange { .. } => {}
+                ProposedEvent::LifeChange { .. } | ProposedEvent::PlayerCounterChange { .. } => {}
                 ProposedEvent::Destroy { target }
                 | ProposedEvent::Sacrifice { target }
                 | ProposedEvent::CounterChange { target, .. } => self.mark_object(*target),
@@ -1374,6 +1379,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         match binding {
             EventBinding::None
+            | EventBinding::Surveil
             | EventBinding::ThisWay
             | EventBinding::Discard { .. }
             | EventBinding::Destroyed
@@ -1519,11 +1525,31 @@ impl<'a> ReferenceCensus<'a> {
                     self.walk_decision(&question.decision, false);
                 }
             }
+            Decision::Proliferate {
+                candidates, chosen, ..
+            } => {
+                for &target in candidates.iter().chain(chosen) {
+                    self.mark_target(target);
+                }
+            }
+            Decision::AttachOnEntry {
+                aura, candidates, ..
+            } => {
+                self.mark_object(*aura);
+                for &id in candidates {
+                    self.mark_permanent(id);
+                }
+            }
+            Decision::EachPlayerMay { .. } => {}
             Decision::ChooseEntryValue {
                 player: _,
                 question: EntryQuestion { object, kind: _ },
                 scope: _,
-            } => self.mark_object(*object),
+            } => {
+                if let Some(object) = object {
+                    self.mark_object(*object);
+                }
+            }
             Decision::NameCard {
                 player: _,
                 after,
@@ -1533,7 +1559,11 @@ impl<'a> ReferenceCensus<'a> {
                 AfterNaming::Exile { count: _ } => {}
                 AfterNaming::Entry {
                     question: EntryQuestion { object, kind: _ },
-                } => self.mark_object(*object),
+                } => {
+                    if let Some(object) = object {
+                        self.mark_object(*object);
+                    }
+                }
             },
             Decision::ChoosePaymentX { .. }
             | Decision::SearchNamed { .. }
@@ -1610,6 +1640,8 @@ impl<'a> ReferenceCensus<'a> {
                 from: _,
                 pool,
                 inspected: _,
+                may: _,
+                distinct_names: _,
                 candidates,
                 selected,
                 min: _,
@@ -1697,6 +1729,7 @@ impl<'a> ReferenceCensus<'a> {
                 }
             }
             Decision::OpponentSplitsRevealed {
+                to_hand: _,
                 player: _,
                 owner: _,
                 revealed,
@@ -2567,6 +2600,9 @@ impl Game {
             Decision::OrderEntryChoices { .. }
             | Decision::EnterAttacking { .. }
             | Decision::ChooseEntryValue { .. }
+            | Decision::Proliferate { .. }
+            | Decision::EachPlayerMay { .. }
+            | Decision::AttachOnEntry { .. }
             | Decision::OrderMeldedCards { .. }
             | Decision::AssignCombatDamage { .. }
             | Decision::OrderReplacement { .. }

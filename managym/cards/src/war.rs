@@ -102,6 +102,8 @@ fn finale_of_revelation() -> CardDefinition {
                             count: EffectValue::X,
                         },
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::each(Scope::Battlefield, land),
                             predicate: CardPredicate::default(),
                             max_mana_value: None,

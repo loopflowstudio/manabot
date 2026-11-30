@@ -514,6 +514,8 @@ fn mill_then_recover(count: i32, predicate: CardPredicate, min: usize, max: i32)
             player: None,
         },
         Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::CardsThisWay,
             max_mana_value: None,
             min,

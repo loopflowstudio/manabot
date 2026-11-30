@@ -93,6 +93,17 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "X",
     "ability",
     "activation source",
+    "accepted instructions",
+    "can proliferate",
+    "cards drawn this way",
+    "chosen resolution value",
+    "chosen to proliferate",
+    "entering Aura",
+    "hand choices remaining",
+    "legal attachment",
+    "player counter placement",
+    "players accepting",
+    "revealed cards",
     "after selection",
     "applied replacements",
     "attach to",
@@ -586,6 +597,7 @@ impl<'a> Projection<'a> {
                 // complete_with_event, not arbitrary serialized game events.
                 match event {
                     GameEvent::Scried { player }
+                    | GameEvent::Proliferated { player }
                     | GameEvent::Surveilled { player }
                     | GameEvent::LibrarySearched { player } => {
                         self.field("event", event);
@@ -1033,6 +1045,14 @@ impl<'a> Projection<'a> {
                             if *combat { "combat " } else { "" }
                         )
                     });
+                }
+                ProposedEvent::PlayerCounterChange {
+                    player,
+                    kind,
+                    delta,
+                } => {
+                    self.field("player counter placement", &(player, kind, delta));
+                    self.note(|| format!("Player {} receives {delta} {kind:?} counters", player.0));
                 }
                 ProposedEvent::LifeChange { player, delta } => {
                     self.field("life change", &(player, delta));
@@ -1559,6 +1579,15 @@ pub(crate) fn project_frame(
     if effect.excess_damage != 0 {
         out.field("excess damage", &effect.excess_damage);
     }
+    if let Some(choice) = &effect.chosen_value {
+        out.field("chosen resolution value", choice.as_ref());
+    }
+    if effect.accepting.iter().any(|&accepted| accepted) {
+        out.field("players accepting", &effect.accepting);
+    }
+    if effect.cards_drawn != 0 {
+        out.field("cards drawn this way", &effect.cards_drawn);
+    }
     if effect.life_lost != 0 {
         out.field("life lost this way", &effect.life_lost);
     }
@@ -1738,12 +1767,16 @@ pub(crate) fn project_decision(
             after: crate::flow::decision::AfterNaming::Entry { question },
             ..
         } => {
-            out.object_id("entering card", question.object);
+            if let Some(object) = question.object {
+                out.object_id("entering card", object);
+            }
         }
         Decision::ChooseEntryValue {
             question, scope, ..
         } => {
-            out.object_id("entering card", question.object);
+            if let Some(object) = question.object {
+                out.object_id("entering card", object);
+            }
             out.field("entry choice", &(question.kind, scope.start, scope.end));
         }
         Decision::OrderReplacement { candidates, .. } => {
@@ -1888,14 +1921,53 @@ pub(crate) fn project_decision(
             owner,
             revealed,
             remaining,
+            to_hand,
             ..
         } => {
-            out.object_ids("revealed lands", revealed);
-            out.field("graveyard choices remaining", &(owner, remaining));
+            out.object_ids(
+                if *to_hand {
+                    "revealed cards"
+                } else {
+                    "revealed lands"
+                },
+                revealed,
+            );
+            out.field(
+                if *to_hand {
+                    "hand choices remaining"
+                } else {
+                    "graveyard choices remaining"
+                },
+                &(owner, remaining),
+            );
         }
         Decision::DiscardFromRevealedHand {
             owner, predicate, ..
         } => out.field("discard from hand", &(owner, predicate)),
+        Decision::AttachOnEntry {
+            aura, candidates, ..
+        } => {
+            out.object_id("entering Aura", *aura);
+            for &id in candidates {
+                out.target("legal attachment", Target::Permanent(id));
+            }
+        }
+        Decision::EachPlayerMay {
+            accepting, effects, ..
+        } => {
+            out.field("players accepting", accepting);
+            out.effects("accepted instructions", effects);
+        }
+        Decision::Proliferate {
+            candidates, chosen, ..
+        } => {
+            for &target in candidates {
+                out.target("can proliferate", target);
+            }
+            for &target in chosen {
+                out.target("chosen to proliferate", target);
+            }
+        }
         Decision::Modal { modes, .. } => {
             for (index, mode) in modes.iter().enumerate() {
                 out.field("mode", &index);

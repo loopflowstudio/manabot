@@ -217,6 +217,7 @@ fn keyword_action_event(action: KeywordAction) -> EventKind {
         KeywordAction::Search => EventKind::LibrarySearched,
         KeywordAction::Scry => EventKind::Scried,
         KeywordAction::Surveil => EventKind::Surveilled,
+        KeywordAction::Proliferate => EventKind::Proliferated,
         KeywordAction::Waterbend
         | KeywordAction::Earthbend
         | KeywordAction::Firebend
@@ -231,6 +232,7 @@ fn performed_action(event: &GameEvent) -> Option<(PlayerId, KeywordAction)> {
         GameEvent::LibrarySearched { player } => Some((*player, KeywordAction::Search)),
         GameEvent::Scried { player } => Some((*player, KeywordAction::Scry)),
         GameEvent::Surveilled { player } => Some((*player, KeywordAction::Surveil)),
+        GameEvent::Proliferated { player } => Some((*player, KeywordAction::Proliferate)),
         GameEvent::Bent { player, kind } => Some((
             *player,
             match kind {
@@ -354,9 +356,14 @@ impl Game {
     }
 
     fn trigger_requirements(&self, trigger: &PendingTrigger) -> Option<Vec<TargetRequirement>> {
-        Some(crate::state::ability::effect_target_requirements(
+        let mut requirements = crate::state::ability::effect_target_requirements(
             &self.pending_trigger_effects(trigger)?,
-        ))
+        );
+        for requirement in &mut requirements {
+            requirement.min = requirement.min_for(trigger.x, trigger.kicked);
+            requirement.max = requirement.max_for(trigger.x, trigger.kicked);
+        }
+        Some(requirements)
     }
 
     /// Distinctness, the announced X budget and "that share a creature
@@ -2584,7 +2591,12 @@ impl Game {
                         (DamageRecipientFilter::Player(actor), DamageTarget::Player(player)) => {
                             actor.includes(source_controller, *player)
                         }
-                        (DamageRecipientFilter::Player(_), _) => false,
+                        (DamageRecipientFilter::This, DamageTarget::Permanent(id)) => {
+                            self.permanent_object(*id)
+                                .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))
+                                == Some(source_object)
+                        }
+                        _ => false,
                     }
                     && self.subject_matches_damage_source(
                         source,

@@ -491,7 +491,8 @@ pub fn encode_rows(
             for (i, card) in obs.agent_sideboard.iter().enumerate() {
                 let slot = cards.len() + i;
                 let mut row = [Cell::ZERO; CARD_DIM];
-                for column in [card::IS_MINE, card::OUTSIDE, card::VALID] {
+                row[card::IS_MINE] = flag(card.owner_id == obs.agent.id);
+                for column in [card::OUTSIDE, card::VALID] {
                     row[column] = Integer(1);
                 }
                 out.write(card_table, 0, slot, &row)?;

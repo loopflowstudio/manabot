@@ -41,6 +41,8 @@ fn caradora_heart_of_alacria() -> CardDefinition {
                     modes: vec![
                         vec![
                             Effect::SelectCards {
+                                may: false,
+                                distinct_names: false,
                                 from: ObjectSelector::Zone(ZoneType::Library),
                                 predicate: CardPredicate {
                                     subtypes_any: vec!["Mount".into(), "Vehicle".into()],

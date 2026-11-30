@@ -318,6 +318,8 @@ fn campus_guide() -> CardDefinition {
                 effects: vec![Effect::Modal {
                     modes: vec![
                         vec![Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Zone(ZoneType::Library),
                             predicate: CardPredicate::basic_land(),
                             max_mana_value: None,
@@ -375,6 +377,8 @@ fn deadly_brew() -> CardDefinition {
                     count: 1,
                 },
                 Effect::if_you_do(vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::ZoneMatching {
                         zone: ZoneType::Graveyard,
                         owner: managym_state::ability::Actor::You,

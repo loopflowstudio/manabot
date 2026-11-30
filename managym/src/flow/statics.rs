@@ -1812,10 +1812,16 @@ impl Game {
                 |frame| frame.kicked,
             ),
             Condition::TargetMatches(predicate) => frame
-                .and_then(|frame| self.present_primary_target(frame))
-                .is_some_and(|target| {
-                    matches!(target, Target::Permanent(id)
-                        if self.permanent_matches_predicate(id, predicate))
+                .and_then(EffectFrame::primary_target)
+                .is_some_and(|target| match target {
+                    Target::Permanent(id) => self
+                        .with_permanent_or_lki(
+                            id,
+                            |_| self.permanent_matches_predicate(id, predicate),
+                            |lki| super::layers::matches_departure(lki, predicate),
+                        )
+                        .unwrap_or(false),
+                    _ => false,
                 }),
             // A departed source answers from its last known information
             // (CR 603.10a; Nine-Lives Familiar's intervening-if).

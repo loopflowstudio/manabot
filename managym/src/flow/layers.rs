@@ -548,6 +548,7 @@ impl ReadSet {
                 match property {
                     ObjectProperty::Power | ObjectProperty::Toughness => self.fields |= POWER,
                     ObjectProperty::Colors => self.fields |= COLORS,
+                    ObjectProperty::Subtypes(_) => self.fields |= SUBTYPES,
                     ObjectProperty::Counters(_) => self.state.counters = true,
                     ObjectProperty::ManaValue => {}
                 }
@@ -2229,6 +2230,7 @@ impl Eval<'_, '_, '_> {
             ObjectProperty::Toughness => self.view(id).toughness,
             ObjectProperty::ManaValue => self.game.permanent_mana_value(id),
             ObjectProperty::Colors => aggregate.color_value(&self.view(id).colors),
+            ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
             ObjectProperty::Counters(kind) => self.game.state.permanents[id]
                 .as_ref()
                 .map_or(0, |permanent| permanent.counter_count(kind)),
@@ -2306,6 +2308,16 @@ impl Eval<'_, '_, '_> {
                 property,
                 aggregate,
             } => match aggregate {
+                _ if matches!(property, ObjectProperty::Subtypes(_)) => {
+                    let ObjectProperty::Subtypes(category) = property else {
+                        unreachable!()
+                    };
+                    let mut sets = Vec::new();
+                    self.for_each_selected_permanent(of, source, |id| {
+                        sets.push(self.view(id).subtypes.clone());
+                    });
+                    aggregate.subtypes(*category, sets.into_iter())
+                }
                 Aggregate::Sum => {
                     let mut sum = 0;
                     self.for_each_selected_permanent(of, source, |id| {

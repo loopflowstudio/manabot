@@ -90,6 +90,8 @@ fn claim_territory() -> PrintedCharacteristics {
             EffectValue::Fixed(2),
             vec![
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Selected,
                     predicate: CardPredicate::default(),
                     max_mana_value: None,

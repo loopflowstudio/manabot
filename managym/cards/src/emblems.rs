@@ -14,6 +14,13 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
     static EMBLEMS: OnceLock<Vec<EmblemDefinition>> = OnceLock::new();
     EMBLEMS.get_or_init(|| {
         vec![
+            cast_trigger(
+                "emblem.chandra_chill_of_compliance",
+                "Emblem — Chandra, Chill of Compliance",
+                "Whenever you cast a spell, draw a card.",
+                Actor::You,
+                Effect::DrawCards { count: 1.into() },
+            ),
             anthem(
                 "emblem.ajani_resolute",
                 "Emblem — Ajani Resolute",

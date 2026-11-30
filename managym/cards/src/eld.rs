@@ -74,6 +74,8 @@ fn fabled_passage() -> CardDefinition {
                 tap_source: true,
                 sacrifice_source: true,
                 effects: vec![Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Library),
                     predicate: CardPredicate::basic_land(),
                     max_mana_value: None,
@@ -211,6 +213,7 @@ fn wildborn_preserver() -> CardDefinition {
                 },
                 effects: vec![Effect::OptionalManaPaymentX {
                     if_paid: vec![Effect::WhenYouDo {
+                        x: None,
                         effects: vec![Effect::put_counters(
                             ObjectSelector::This,
                             CounterKind::PlusOnePlusOne,

@@ -1248,6 +1248,8 @@ fn avatar_destiny() -> CardDefinition {
                     },
                     Effect::move_to(ObjectSelector::This, ZoneType::Hand),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -3174,6 +3176,7 @@ fn earth_rumble() -> CardDefinition {
                     what: ObjectSelector::Target(TargetSpec::LandYouControl),
                 },
                 Effect::WhenYouDo {
+                    x: None,
                     effects: vec![
                         Effect::TargetClause {
                             requirement: TargetRequirement::up_to(
@@ -3323,6 +3326,7 @@ fn earthbender_ascension() -> CardDefinition {
                                 count: 4,
                             },
                             then: vec![Effect::WhenYouDo {
+                                x: None,
                                 effects: vec![
                                     Effect::put_counters(
                                         ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -5415,6 +5419,7 @@ fn iroh_tea_master() -> CardDefinition {
                                         duration: EffectDuration::Indefinite,
                                     },
                                     Effect::WhenYouDo {
+                                        x: None,
                                         effects: vec![
                                             Effect::create_tokens("token.ally", 1),
                                             Effect::put_counters(
@@ -5967,6 +5972,8 @@ fn kyoshi_battle_fan() -> CardDefinition {
                 effects: vec![
                     Effect::create_tokens("token.ally", 1),
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CreatedThisWay,
                         predicate: CardPredicate::creature(),
                         max_mana_value: None,
@@ -6278,6 +6285,7 @@ fn lost_days() -> CardDefinition {
             subtypes: vec!["Lesson".into()],
             spell_effects: vec![
                 Effect::OwnerPutsIntoLibrary {
+                    if_top: Vec::new(),
                     top: false,
                     target: TargetSpec::Permanent {
                         predicate: CardPredicate {
@@ -7059,6 +7067,8 @@ fn ostrich_horse() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         max_mana_value: None,
                         min: 0,
@@ -8124,6 +8134,7 @@ fn sandbender_scavengers() -> CardDefinition {
                         if_paid: vec![
                             Effect::move_to(ObjectSelector::This, ZoneType::Exile),
                             Effect::if_you_do(vec![Effect::WhenYouDo {
+                                x: None,
                                 effects: vec![Effect::return_to_battlefield(
                                     ObjectSelector::Target(within_power()),
                                     false,
@@ -8748,6 +8759,8 @@ fn sparring_dummy() -> CardDefinition {
                         player: None,
                     },
                     Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::CardsThisWay,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Land),
@@ -9086,6 +9099,7 @@ fn teo_spirited_glider() -> CardDefinition {
                             ..Default::default()
                         }),
                         then: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::put_counters(
                                 ObjectSelector::Target(TargetSpec::CreatureYouControl),
                                 CounterKind::PlusOnePlusOne,
@@ -9257,6 +9271,7 @@ fn the_fire_nation_drill() -> CardDefinition {
                     if_paid: vec![
                         Effect::tap(ObjectSelector::This),
                         Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::destroy(ObjectSelector::Target(
                                 TargetSpec::Permanent {
                                     predicate: CardPredicate {
@@ -9784,6 +9799,7 @@ fn the_rise_of_sozin() -> CardDefinition {
                     },
                     effects: vec![Effect::OptionalManaPaymentX {
                         if_paid: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::TargetClause {
                                 requirement: TargetRequirement {
                                     min: 0,
@@ -10416,6 +10432,7 @@ fn ty_lee_artful_acrobat() -> CardDefinition {
                     effects: vec![Effect::OptionalPayment {
                         cost: PaymentCost::Mana(ManaCost::parse("{1}")),
                         if_paid: vec![Effect::WhenYouDo {
+                            x: None,
                             effects: vec![Effect::until_end_of_turn(
                                 ObjectSelector::Target(TargetSpec::Creature),
                                 Modification::CantBlock,
@@ -10573,6 +10590,8 @@ fn unlucky_cabbage_merchant() -> CardDefinition {
                     effects: vec![Effect::Modal {
                         modes: vec![
                             vec![Effect::SelectCards {
+                                may: false,
+                                distinct_names: false,
                                 from: ObjectSelector::Zone(ZoneType::Library),
                                 predicate: CardPredicate::basic_land(),
                                 max_mana_value: None,

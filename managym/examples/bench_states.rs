@@ -61,6 +61,9 @@ const STATES: &[(&str, &str)] = &[
     ("molten-mountains", "A prepared Pyre Rhymer and N Mountains; Molten Tide's bonus applies throughout the next payment"),
     ("uldaros-graveyard", "Cast Uldaros and weigh up to one target per card type amid N graveyard cards"),
     ("thalia-omnipresence", "N cards in hand, Omnipresence and an opposing Thalia; free routes still owe a spell tax"),
+    ("tam-proliferate", "Tam, two planeswalker types and N creatures with two counter kinds"),
+    ("extrapolate-sideboard", "Extrapolate choosing two distinct names from the sideboard and handing the reveal to the opponent"),
+    ("return-auras", "Return to the Light Realms bringing back N Auras with legal attachments on the existing battlefield"),
     ("behold-hand-board", "Theorist's Sanctum entering with one Jace in hand, one already on the board and N creatures in hand and on the board"),
     ("warrior-equip-counters", "Warrior's Blades targeting N creatures with mixed +1/+1 counts and one available mana"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
@@ -173,6 +176,8 @@ struct Seat {
     battlefield: Vec<String>,
     hand: Vec<String>,
     graveyard: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sideboard: Vec<String>,
     tokens: Vec<String>,
     /// Library cards manifested face down after the named permanents enter.
     manifests: usize,
@@ -456,6 +461,34 @@ fn recipe(name: &str, size: usize) -> Recipe {
                     .map(|name| name.to_string()),
             );
             seats[1].add("Thalia, the Survivor", 1);
+        }
+        "tam-proliferate" => {
+            seats[0].add("Tam, the Possibility", 1);
+            seats[0].add("Ajani Resolute", 1);
+            seats[0].add("Chandra, Chill of Compliance", 1);
+            for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+                seats[0].add(land, 1);
+            }
+            seats[1].add("Gray Ogre", size);
+        }
+        "extrapolate-sideboard" => {
+            seats[0].add("Swamp", 2);
+            seats[0].hand.push("Extrapolate the Impossible".into());
+            seats[0].sideboard.extend(
+                CREATURES
+                    .iter()
+                    .cycle()
+                    .take(size.max(2))
+                    .map(|&name| name.into()),
+            );
+        }
+        "return-auras" => {
+            seats[0].add("Plains", 9);
+            seats[0].hand.push("Return to the Light Realms".into());
+            seats[0]
+                .graveyard
+                .extend(std::iter::repeat_n("Pacifism".into(), size));
+            seats[1].cycle(&["Gray Ogre", "Bear Cub"], size.max(2));
         }
         "behold-hand-board" => {
             seats[0].add("The Theorist, Jace Beleren", 1);
@@ -820,6 +853,9 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "militant-mill"
             | "molten-mountains"
             | "uldaros-graveyard"
+            | "tam-proliferate"
+            | "extrapolate-sideboard"
+            | "return-auras"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -846,7 +882,11 @@ fn build(recipe: &Recipe) -> Env {
             {
                 *deck.entry(name.clone()).or_default() += 1;
             }
-            PlayerConfig::new(format!("seat {i}"), deck)
+            let mut sideboard = BTreeMap::new();
+            for name in &seat.sideboard {
+                *sideboard.entry(name.clone()).or_default() += 1;
+            }
+            PlayerConfig::new(format!("seat {i}"), deck).with_sideboard(sideboard)
         })
         .collect();
     let mut setup = GameSetup::from(players);
@@ -1016,6 +1056,22 @@ fn build(recipe: &Recipe) -> Env {
                 _ => {}
             }
         }
+    }
+    if recipe.state == "tam-proliferate" {
+        let state = &mut *env.fixture_game_mut().state;
+        for permanent in state.permanents.iter_mut().flatten() {
+            match state.objects[permanent.object.slot()].name.as_str() {
+                "Ajani Resolute" | "Chandra, Chill of Compliance" => {
+                    permanent.change_counters(CounterKind::Loyalty, 3);
+                }
+                "Gray Ogre" => {
+                    permanent.change_counters(CounterKind::PlusOnePlusOne, 1);
+                    permanent.change_counters(CounterKind::Stun, 1);
+                }
+                _ => {}
+            }
+        }
+        state.players[1].counters.change(CounterKind::Poison, 1);
     }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
@@ -1399,6 +1455,27 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 Some(ActionSpaceKind::ChooseTarget)
             );
             result.push(("graveyard-targets".into(), targets));
+            return result;
+        }
+        "tam-proliferate" | "extrapolate-sideboard" | "return-auras" => {
+            let (action, label, expected) = match recipe.state.as_str() {
+                "tam-proliferate" => ("activate", "proliferate", ActionSpaceKind::ChooseTarget),
+                "extrapolate-sideboard" => ("cast", "outside-game", ActionSpaceKind::LookAndSelect),
+                _ => ("cast", "attach-aura", ActionSpaceKind::ChooseTarget),
+            };
+            let started = follow(root, &[(action, 0)]);
+            let pending = before_resolution(started, false);
+            let choice = follow(&pending, &[("resolve", 0)]);
+            assert_eq!(choice.action_space_kind(), Some(expected));
+            if recipe.state == "extrapolate-sideboard" {
+                let opponent = follow(&choice, &[("choice", 0), ("choice", 0)]);
+                assert_eq!(
+                    opponent.action_space_kind(),
+                    Some(ActionSpaceKind::LookAndSelect)
+                );
+                result.push(("revealed".into(), opponent));
+            }
+            result.push((label.into(), choice));
             return result;
         }
         "loot-variable-mana" | "thalia-omnipresence" => return result,

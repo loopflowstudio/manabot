@@ -10,20 +10,37 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
-        PrintedCharacteristics, ProhibitedAction, ReplacementEffect, Restriction, SacrificeCost,
-        SpellCostReduction, StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant,
-        StaticRestriction, StaticScope, TargetCostReduction,
+        CardTypes, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
+        LayerCount, LayerValue, LoyaltyCost, PrintedCharacteristics, ProhibitedAction,
+        ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StateBasedAction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     predicate::CardPredicate,
+    subtype::SubtypeCategory,
     zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        tam_the_possibility(),
+        chandra_chill_of_compliance(),
+        enlightened_confidant(),
+        seasoned_cryomancer(),
+        rise_of_the_deathbringer(),
+        prophesied_end(),
+        budding_insurgent(),
+        clash_of_elements(),
+        hexhaven_invigorator(),
+        extrapolate_the_impossible(),
+        kindred_judgment(),
+        curse_marred_demon(),
+        return_to_the_light_realms(),
+        variable_chaser(),
+        hapatra_the_desert_fang(),
         ajani_resolute(),
         countersculpt(),
         theorists_sanctum(),
@@ -1323,6 +1340,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
                         ..TargetRequirement::up_to(1, spec.clone())
                     },
                     effects: vec![Effect::OwnerPutsIntoLibrary {
+                        if_top: Vec::new(),
                         target: spec,
                         top: true,
                     }],
@@ -2656,6 +2674,8 @@ fn break_under_pressure() -> CardDefinition {
                 Effect::ForPlayer {
                     player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
                     effects: vec![Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
                         from: ObjectSelector::Each {
                             of: Scope::YouControl,
                             predicate: CardPredicate::creature_or_planeswalker(),
@@ -3012,6 +3032,7 @@ fn winter_tormented_loner() -> CardDefinition {
             abilities: vec![Ability::enters(vec![
                 Effect::may_sacrifice(CardPredicate::creature_or_planeswalker(), false),
                 Effect::if_you_do(vec![Effect::WhenYouDo {
+                    x: None,
                     effects: vec![Effect::ForPlayer {
                         player: PlayerSelector::EachOpponent,
                         effects: vec![Effect::sacrifice(CardPredicate::creature())],
@@ -3208,6 +3229,8 @@ fn loyal_tutor() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{W}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::SelectCards {
+                may: false,
+                distinct_names: false,
                 from: ObjectSelector::Zone(ZoneType::Library),
                 predicate: CardPredicate::card_type(CardType::Planeswalker),
                 max_mana_value: None,
@@ -3285,6 +3308,7 @@ fn lichs_relic() -> CardDefinition {
             abilities: vec![Ability::enters(vec![Effect::OptionalPayment {
                 cost: PaymentCost::Mana(ManaCost::parse("{2}")),
                 if_paid: vec![Effect::WhenYouDo {
+                    x: None,
                     effects: vec![Effect::TargetClause {
                         requirement: TargetRequirement::up_to(1, opp_target.clone()),
                         effects: vec![Effect::destroy(ObjectSelector::Target(opp_target))],
@@ -3984,6 +4008,536 @@ fn uldaros_theorix() -> CardDefinition {
                 }],
             }],
             text_box: "Flying\nWhen Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tam_the_possibility() -> CardDefinition {
+    CardDefinition {
+        key: "fra.tam_the_possibility",
+        scryfall_id: "6529d399-677e-45a6-ac3e-12a0b10f6c37",
+        printed: PrintedCharacteristics {
+            name: "Tam, the Possibility".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Gorgon".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(4),
+            text_box: "Planeswalker spells you cast cost {1} less to cast.\n{W}{U}{B}{R}{G}, {T}: Proliferate X times, where X is the number of planeswalker types among planeswalkers you control. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there.)".into(),
+            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
+                first_on_own_turn: false,
+                predicate: CardPredicate::card_type(CardType::Planeswalker),
+                condition: Condition::Always,
+                generic: 1.into(),
+            })],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{W}{U}{B}{R}{G}"),
+                tap_source: true,
+                effects: vec![Effect::Repeat {
+                    count: ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Planeswalker))
+                        .property(ObjectProperty::Subtypes(SubtypeCategory::Planeswalker), Aggregate::Distinct),
+                    effect: Box::new(Effect::Proliferate),
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn chandra_chill_of_compliance() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::Permanent {
+        predicate: CardPredicate {
+            card_types_any: vec![CardType::Artifact, CardType::Creature],
+            ..Default::default()
+        },
+    });
+    let mut blue = [0; 6];
+    blue[Color::Blue as usize] = 1;
+    CardDefinition {
+        key: "fra.chandra_chill_of_compliance",
+        scryfall_id: "240f58ab-944c-4f4c-9df9-5f40b132bf3e",
+        printed: PrintedCharacteristics {
+            name: "Chandra, Chill of Compliance".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Planeswalker]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Chandra".into()],
+            loyalty: Some(3),
+            text_box: "+1: Surveil 1. If you put a noncreature, nonland card into your graveyard this way, put that card into your hand.\n+1: Add {U}. Spend this mana only to cast a noncreature spell.\n−X: Tap target artifact or creature. Put X stun counters on it.\n−6: You get an emblem with \"Whenever you cast a spell, draw a card.\"".into(),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition::loyalty(1, vec![
+                    Effect::Surveil { count: 1 },
+                    Effect::return_to_hand(ObjectSelector::Matching {
+                        of: Box::new(ObjectSelector::CardsThisWay),
+                        predicate: CardPredicate {
+                            not_card_types: vec![CardType::Creature, CardType::Land],
+                            ..Default::default()
+                        },
+                    }),
+                ]),
+                ActivatedAbilityDefinition::loyalty(1, vec![Effect::add_mana(Mana::restricted_to(
+                    ManaRestriction::only_predicates([SpendPredicate::CastSpell(CardPredicate::noncreature())].into()),
+                    blue,
+                ))]),
+                ActivatedAbilityDefinition {
+                    loyalty: Some(LoyaltyCost::MinusX),
+                    effects: vec![
+                        Effect::Tap { what: target.clone() },
+                        Effect::put_counters(target, CounterKind::Stun, EffectValue::X),
+                    ],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition::loyalty(-6, vec![Effect::CreateEmblem {
+                    key: "emblem.chandra_chill_of_compliance".into(),
+                }]),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn enlightened_confidant() -> CardDefinition {
+    let gained = EffectValue::LifeGainedThisTurn(PlayerSelector::You);
+    CardDefinition {
+        key: "fra.enlightened_confidant",
+        scryfall_id: "483fcc58-cc6e-4452-a696-7b38e117c837",
+        printed: PrintedCharacteristics {
+            name: "Enlightened Confidant".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kor".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: "Lifelink\nAt the beginning of your end step, if you gained life this turn, surveil 1. If you put a card with mana value less than or equal to the amount of life you gained this turn into your graveyard this way, put that card into your hand.".into(),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::BeginningOf { step: TurnStep::End, whose: Actor::You },
+                intervening_if: Some(Condition::Compare {
+                    left: Box::new(gained.clone()),
+                    op: CompareOp::Gt,
+                    right: Box::new(0.into()),
+                }),
+                effects: vec![
+                    Effect::Surveil { count: 1 },
+                    Effect::SelectCards {
+                        may: false,
+                        distinct_names: false,
+                        from: ObjectSelector::CardsThisWay,
+                        predicate: CardPredicate::default(),
+                        max_mana_value: Some(Box::new(gained)),
+                        min: 1,
+                        max: 1.into(),
+                        effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                        if_declined: Vec::new(),
+                    },
+                ],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn seasoned_cryomancer() -> CardDefinition {
+    let discarded = EffectValue::Objects {
+        of: Box::new(ObjectSelector::CardsThisWay),
+        predicate: Some(CardPredicate::nonland()),
+        in_zone: None,
+    };
+    let targets = ObjectSelector::Targets(TargetSpec::Creature);
+    CardDefinition {
+        key: "fra.seasoned_cryomancer",
+        scryfall_id: "51d86875-420d-4e82-b69c-4feeb99c9428",
+        printed: PrintedCharacteristics {
+            name: "Seasoned Cryomancer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.".into(),
+            abilities: vec![Ability::enters(vec![
+                Effect::DrawCards { count: 2.into() },
+                Effect::SelectCards {
+                    from: ObjectSelector::Zone(ZoneType::Hand),
+                    predicate: CardPredicate::default(),
+                    max_mana_value: None,
+                    min: 2,
+                    max: 2.into(),
+                    may: false,
+                    distinct_names: false,
+                    effects: vec![
+                        Effect::move_to(ObjectSelector::Selected, ZoneType::Graveyard),
+                        Effect::If {
+                            condition: Condition::Compare {
+                                left: Box::new(discarded.clone()),
+                                op: CompareOp::Gt,
+                                right: Box::new(0.into()),
+                            },
+                            then: vec![Effect::WhenYouDo {
+                                x: Some(Box::new(discarded)),
+                                effects: vec![Effect::TargetClause {
+                                    requirement: TargetRequirement {
+                                        max_x: true,
+                                        ..TargetRequirement::up_to(0, TargetSpec::Creature)
+                                    },
+                                    effects: vec![
+                                        Effect::Tap { what: targets.clone() },
+                                        Effect::put_counters(targets, CounterKind::Stun, 1),
+                                    ],
+                                }],
+                            }],
+                            otherwise: Vec::new(),
+                        },
+                    ],
+                    if_declined: Vec::new(),
+                },
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                exile_source: true,
+                mana_cost: ManaCost::parse("{3}{U}{U}"),
+                effects: vec![Effect::DrawCards { count: 2.into() }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rise_of_the_deathbringer() -> CardDefinition {
+    let greatest = ObjectSelector::each_you_control(CardPredicate::creature())
+        .property(ObjectProperty::Power, Aggregate::Max);
+    CardDefinition {
+        key: "fra.rise_of_the_deathbringer",
+        scryfall_id: "811719ad-b5a3-4d31-8c6f-5dbdfccf7c1f",
+        printed: PrintedCharacteristics {
+            name: "Rise of the Deathbringer".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.".into(),
+            spell_effects: vec![Effect::Modal { modes: vec![
+                vec![Effect::DrawCards { count: greatest }, Effect::LoseLife {
+                    player: PlayerSelector::You,
+                    amount: EffectValue::CardsDrawnThisWay,
+                }],
+                vec![Effect::until_end_of_turn(
+                    ObjectSelector::each(Scope::Battlefield, CardPredicate::creature()),
+                    Modification::pump(-3, -3),
+                )],
+            ] }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn prophesied_end() -> CardDefinition {
+    CardDefinition {
+        key: "fra.prophesied_end",
+        scryfall_id: "1f95399a-9766-4f3d-aa6a-ece55e0530d9",
+        printed: PrintedCharacteristics {
+            name: "Prophesied End".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box:
+                "Destroy target creature. If it wasn't attacking, its controller draws a card."
+                    .into(),
+            spell_effects: vec![
+                Effect::Destroy {
+                    what: ObjectSelector::Target(TargetSpec::Creature),
+                },
+                Effect::If {
+                    condition: Condition::not(Condition::TargetMatches(CardPredicate {
+                        attacking: true,
+                        ..Default::default()
+                    })),
+                    then: vec![Effect::ForPlayer {
+                        player: PlayerSelector::TargetController,
+                        effects: vec![Effect::DrawCards { count: 1.into() }],
+                    }],
+                    otherwise: Vec::new(),
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn budding_insurgent() -> CardDefinition {
+    CardDefinition {
+        key: "fra.budding_insurgent",
+        scryfall_id: "18c59d60-2640-4576-9375-3ba38aa3ecb7",
+        printed: PrintedCharacteristics {
+            name: "Budding Insurgent".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dryad".into(), "Scout".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: "Vigilance\nSacrifice this creature: Destroy target artifact or enchantment. If that permanent was a legendary enchantment, draw a card. Activate only as a sorcery.".into(),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                sacrifice_source: true,
+                sorcery_timing: true,
+                effects: vec![
+                    Effect::Destroy { what: ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            card_types_any: vec![CardType::Artifact, CardType::Enchantment],
+                            ..Default::default()
+                        },
+                    }) },
+                    Effect::If {
+                        condition: Condition::TargetMatches(CardPredicate {
+                            supertype: Some("legendary".into()),
+                            ..CardPredicate::card_type(CardType::Enchantment)
+                        }),
+                        then: vec![Effect::DrawCards { count: 1.into() }],
+                        otherwise: Vec::new(),
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn clash_of_elements() -> CardDefinition {
+    CardDefinition {
+        key: "fra.clash_of_elements",
+        scryfall_id: "b61bcef7-5832-45e6-a2bc-26d4f23707fc",
+        printed: PrintedCharacteristics {
+            name: "Clash of Elements".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: "Choose target nonland permanent. Its owner may put it on top of their library. If they do, Clash of Elements deals 2 damage to them. If they didn't put the card on top of their library, they put it on the bottom.".into(),
+            spell_effects: vec![Effect::OwnerPutsIntoLibrary {
+                target: TargetSpec::Permanent { predicate: CardPredicate::nonland() },
+                top: true,
+                if_top: vec![Effect::DealDamageToPlayer { player: PlayerSelector::TargetOwner, amount: 2.into() }],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hexhaven_invigorator() -> CardDefinition {
+    CardDefinition {
+        key: "fra.hexhaven_invigorator",
+        scryfall_id: "9a446cae-e93c-4574-8ffd-7688f9729a8a",
+        printed: PrintedCharacteristics {
+            name: "Hexhaven Invigorator".into(),
+            mana_cost: Some(ManaCost::parse("{G}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Chimera".into(), "Horror".into()],
+            power: Some(6),
+            toughness: Some(6),
+            text_box: "Vigilance\nWhenever this creature is dealt damage, you may search your library for up to that many land cards, put them onto the battlefield tapped, then shuffle.".into(),
+            keywords: Keywords::of(&[Keyword::Vigilance]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Any,
+                    source: TriggerSubject::any(CardPredicate::default()),
+                    to: DamageRecipientFilter::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::May {
+                    effects: vec![Effect::search_library(
+                        CardPredicate::card_type(CardType::Land),
+                        EffectValue::TriggerDamage,
+                        vec![Effect::return_to_battlefield(ObjectSelector::Selected, true)],
+                    )],
+                    otherwise: Vec::new(),
+                }],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn extrapolate_the_impossible() -> CardDefinition {
+    CardDefinition {
+        key: "fra.extrapolate_the_impossible",
+        scryfall_id: "17fb6538-493c-41aa-ad13-3e63d3ad3317",
+        printed: PrintedCharacteristics {
+            name: "Extrapolate the Impossible".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "You may reveal exactly two cards you own with different names from outside the game. An opponent chooses one of them. You put that card into your hand.".into(),
+            spell_effects: vec![Effect::SelectCards {
+                from: ObjectSelector::OutsideGame,
+                predicate: CardPredicate::default(),
+                max_mana_value: None,
+                min: 2,
+                max: 2.into(),
+                may: true,
+                distinct_names: true,
+                effects: vec![Effect::OpponentChoosesRevealed { from: ObjectSelector::Selected }],
+                if_declined: Vec::new(),
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kindred_judgment() -> CardDefinition {
+    CardDefinition {
+        key: "fra.kindred_judgment",
+        scryfall_id: "6f9f814b-8249-4e48-a05e-4c84060fe6fb",
+        printed: PrintedCharacteristics {
+            name: "Kindred Judgment".into(),
+            mana_cost: Some(ManaCost::parse("{5}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box:
+                "Choose a creature type. Destroy all creatures that aren't of the chosen type."
+                    .into(),
+            spell_effects: vec![Effect::ChooseValue {
+                kind: EntryChoiceKind::CreatureType,
+                effects: vec![Effect::Destroy {
+                    what: ObjectSelector::Each {
+                        of: Scope::Battlefield,
+                        predicate: CardPredicate::creature(),
+                        except: Some(Except::Matching {
+                            controlled_by: Actor::AnyPlayer,
+                            predicate: Box::new(CardPredicate {
+                                chosen_subtype: true,
+                                ..Default::default()
+                            }),
+                        }),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                }],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn curse_marred_demon() -> CardDefinition {
+    CardDefinition {
+        key: "fra.curse_marred_demon",
+        scryfall_id: "8f827e50-0a08-4bc8-98b1-b26c9af15ef2",
+        printed: PrintedCharacteristics {
+            name: "Curse-Marred Demon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Demon".into()],
+            power: Some(4),
+            toughness: Some(4),
+            text_box: "Flying, trample\nWhen this creature enters, search your library for a card, put it into your hand, shuffle, then discard a card at random.".into(),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![
+                Effect::search_for_card(ZoneType::Hand),
+                Effect::DiscardAtRandom,
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn return_to_the_light_realms() -> CardDefinition {
+    CardDefinition {
+        key: "fra.return_to_the_light_realms",
+        scryfall_id: "9e72f397-2384-40f1-882b-f627664d97df",
+        printed: PrintedCharacteristics {
+            name: "Return to the Light Realms".into(),
+            mana_cost: Some(ManaCost::parse("{7}{W}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            text_box: "Return all nonland permanent cards from your graveyard to the battlefield."
+                .into(),
+            spell_effects: vec![Effect::return_to_battlefield(
+                ObjectSelector::ZoneMatching {
+                    zone: ZoneType::Graveyard,
+                    owner: Actor::You,
+                    except: None,
+                    predicate: CardPredicate {
+                        not_card_types: vec![CardType::Land],
+                        ..CardPredicate::permanent()
+                    },
+                },
+                false,
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn variable_chaser() -> CardDefinition {
+    let arc = PrintedCharacteristics {
+        name: "Arc of Fortune".into(),
+        mana_cost: Some(ManaCost::parse("{2}{U}")),
+        types: CardTypes::new([CardType::Sorcery]),
+        text_box: "Each player may discard their hand and draw seven cards.".into(),
+        spell_effects: vec![Effect::EachPlayerMay {
+            effects: vec![
+                Effect::DiscardHand {
+                    who: PlayerSelector::Accepting,
+                },
+                Effect::DrawCardsFor {
+                    player: PlayerSelector::Accepting,
+                    count: 7.into(),
+                },
+            ],
+        }],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fra.variable_chaser",
+        scryfall_id: "e3afedb1-bf9d-4e31-9700-433514cc29b1",
+        printed: PrintedCharacteristics {
+            name: "Variable Chaser".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(3),
+            text_box: "Flying, prowess\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)".into(),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::prowess()],
+            ..enters_prepared(arc)
+        },
+        ..Default::default()
+    }
+}
+
+fn hapatra_the_desert_fang() -> CardDefinition {
+    CardDefinition {
+        key: "fra.hapatra_the_desert_fang",
+        scryfall_id: "cf7c1534-af41-4991-b3c3-f0a34ae330b5",
+        printed: PrintedCharacteristics {
+            name: "Hapatra, the Desert Fang".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: "When Hapatra enters, for each opponent, put X -1/-1 counters on up to one target creature that player controls, where X is the greatest mana value among cards in your graveyard.".into(),
+            abilities: vec![Ability::enters(vec![Effect::TargetClause {
+                requirement: TargetRequirement::up_to(1, TargetSpec::CreatureOpponentControls),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Targets(TargetSpec::CreatureOpponentControls),
+                    CounterKind::MinusOneMinusOne,
+                    ObjectSelector::Zone(ZoneType::Graveyard).property(ObjectProperty::ManaValue, Aggregate::Max),
+                )],
+            }])],
             ..Default::default()
         },
         ..Default::default()

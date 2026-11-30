@@ -923,6 +923,8 @@ fn uncle_s_musings() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![
                 Effect::SelectCards {
+                    may: false,
+                    distinct_names: false,
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate::permanent(),
                     max_mana_value: None,

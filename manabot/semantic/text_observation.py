@@ -1405,7 +1405,7 @@ class _Renderer:
             "Visible cards outside the battlefield and stack (separate aliases for separate copies):",
         ]
         lines.extend(self._cards_lines())
-        lines += ["", "Owned outside-game candidates:"]
+        lines += ["", "Visible outside-game candidates:"]
         for card in state.agent_sideboard:
             lines.append(
                 f"{self.name(card.candidate_id)} [{self.definition(card.registry_key)}]: owner {self.name(card.owner_id)}. Rules: {card.text_box or '(empty)'}"

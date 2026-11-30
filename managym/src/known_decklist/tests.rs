@@ -126,6 +126,8 @@ fn known_decklist_keeps_selected_cards_revealed_then_shuffled_in_one_resolution(
     game.run_frame(EffectFrame::new(
         OWNER,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::LibraryTop(Box::new(2.into())),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -183,12 +185,14 @@ fn known_decklist_keeps_a_viewers_temporary_opponent_library_inspection() {
     assert!(main(&game).is_empty());
     game.suspend_rule_decision(Decision::SelectCards {
         origin: SelectionOrigin::Library,
+        may: false,
+        distinct_names: false,
         player: VIEWER,
-        from: Some(ZoneSelection {
+        from: Some(std::sync::Arc::new(ZoneSelection {
             owner: OWNER,
             zone: ZoneType::Library,
             predicate: CardPredicate::default(),
-        }),
+        })),
         pool: library.clone(),
         candidates: library.clone(),
         inspected: false,
@@ -455,6 +459,8 @@ fn hypothesize_decklist_keeps_known_captures_without_revealing_unknown_backings(
     game.run_frame(EffectFrame::new(
         OWNER,
         vec![Effect::SelectCards {
+            may: false,
+            distinct_names: false,
             from: ObjectSelector::Zone(ZoneType::Library),
             predicate: CardPredicate::default(),
             max_mana_value: None,
@@ -532,12 +538,14 @@ fn hypothesize_decklist_keeps_the_exact_offers_over_an_exposed_opponent_hand() {
         } else {
             Decision::SelectCards {
                 origin: SelectionOrigin::Hand,
+                may: false,
+                distinct_names: false,
                 player: VIEWER,
-                from: Some(ZoneSelection {
+                from: Some(std::sync::Arc::new(ZoneSelection {
                     owner: OWNER,
                     zone: ZoneType::Hand,
                     predicate: CardPredicate::default(),
-                }),
+                })),
                 pool: hand.clone(),
                 candidates: hand.clone(),
                 inspected: false,

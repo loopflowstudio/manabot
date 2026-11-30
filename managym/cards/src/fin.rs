@@ -152,6 +152,8 @@ fn vanille() -> CardDefinition {
                             target: None,
                         },
                         Effect::SelectCards {
+                            may: false,
+                            distinct_names: false,
                             from: ObjectSelector::Zone(ZoneType::Graveyard),
                             predicate: CardPredicate::permanent(),
                             max_mana_value: None,

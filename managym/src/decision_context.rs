@@ -543,7 +543,11 @@ impl Game {
                 Decision::EnterAttacking { .. } => ("resolution_choice", "Choose who or what the entering creature attacks."),
                 Decision::OrderEntryChoices { .. } => ("order_entry_choices", "Choose the entering permanent whose choice you want to make next."),
                 Decision::Behold(_) => ("behold", "Choose a permanent you control or reveal an eligible card from your hand. Decline when offered."),
+                Decision::Proliferate { .. } => ("proliferate", "Choose permanents or players with counters, then finish to add one of each kind they already have."),
+                Decision::ChooseEntryValue { question, .. } if question.object.is_none() => ("resolution_choice", "Choose a value for this effect."),
                 Decision::ChooseEntryValue { .. } => ("entry_choice", "Choose for the entering permanent."),
+                Decision::AttachOnEntry { .. } => ("attach_on_entry", "Choose what the Aura enters attached to."),
+                Decision::EachPlayerMay { .. } => ("each_player_may", "Choose whether to take the optional effect."),
                 Decision::EnterAsCopy { .. } => ("resolution_choice", "Choose a creature for the entering permanent to enter as a copy of, or decline so it enters as itself."),
                 Decision::ManaUpfront { tap_remaining, .. } if *tap_remaining > 0 => ("tap_payment", "Choose an untapped permanent to pay the ability's tap cost. Each selection commits a tap; the continuation records the unpaid count."),
                 Decision::ManaUpfront { .. } => ("mana_payment", "Pay the mana ability activation cost before choosing its output."),
@@ -585,6 +589,7 @@ impl Game {
                 Decision::ExileLinked { .. } => ("linked_exile", "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows."),
                 Decision::PartitionPiles { .. } => ("partition_piles", "Put the indicated card into the face-up or face-down pile. Your opponent sees the face-up cards once the piles are complete."),
                 Decision::ChoosePile { .. } => ("choose_pile", "Choose which pile its owner puts into their hand. The other pile goes to their graveyard."),
+                Decision::OpponentSplitsRevealed { to_hand: true, .. } => ("choose_revealed", "Choose a revealed card for its owner's hand."),
                 Decision::OpponentSplitsRevealed { .. } => ("split_revealed", "Choose revealed cards for their owner's graveyard; the rest enter the battlefield tapped."),
             };
             view.stage = stage.into();

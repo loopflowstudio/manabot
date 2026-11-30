@@ -70,6 +70,9 @@ pub(crate) mod obligation {
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub const BEHOLD: u8 = 40;
     pub(crate) const ANNOUNCE_HYBRID: u8 = 41;
+    pub(crate) const PROLIFERATE: u8 = 42;
+    pub(crate) const EACH_PLAYER_MAY: u8 = 43;
+    pub(crate) const ATTACH_ON_ENTRY: u8 = 44;
 }
 
 pub(crate) mod opening {
@@ -379,6 +382,18 @@ impl Game {
     }
     pub(crate) fn visible_reference(&self, object: ObjectId, viewer: PlayerId) -> VisibleReference {
         if self.state.live(object).is_none() {
+            if let Some(card) = self.state.card_id(object).filter(|card| {
+                let owner = self.state.cards[*card].owner;
+                self.outside_game_card(owner, object).is_some()
+                    && (owner == viewer || self.revealed_outside_game().contains(&object))
+            }) {
+                let card = &self.state.cards[card];
+                return VisibleReference {
+                    object: Some(card.public_id.0 as i32),
+                    definition: Some(card.definition.0),
+                    player: None,
+                };
+            }
             return VisibleReference {
                 definition: self
                     .object_lki(object)
@@ -1237,10 +1252,17 @@ impl Game {
                 frame.mode = Some(*next);
             }
             Decision::SelectCards {
-                selected, min, max, ..
+                selected,
+                min,
+                max,
+                may,
+                ..
             } => {
-                frame.can_decline = selected.len() >= *min;
+                frame.can_decline = selected.len() >= *min || (*may && selected.is_empty());
                 frame.mode = Some(max.saturating_sub(selected.len()));
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                frame.can_decline = true
             }
             Decision::ChooseObject { optional, .. } => {
                 frame.can_decline = *optional;
@@ -1296,7 +1318,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::ANNOUNCE_HYBRID;
+pub const MAX_DECISION_CODE: u8 = obligation::ATTACH_ON_ENTRY;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1312,6 +1334,9 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::OrderReplacement { .. } => 29,
         Decision::EnterAttacking { .. } => 39,
         Decision::Behold(_) => obligation::BEHOLD,
+        Decision::Proliferate { .. } => obligation::PROLIFERATE,
+        Decision::EachPlayerMay { .. } => obligation::EACH_PLAYER_MAY,
+        Decision::AttachOnEntry { .. } => obligation::ATTACH_ON_ENTRY,
         Decision::EnterAsCopy { .. } => 30,
         Decision::ChoosePaymentX { .. } => 24,
         Decision::SearchNamed { .. } => 25,
@@ -1629,11 +1654,26 @@ mod tests {
         // One value per variant. `decision_code`'s exhaustive match makes a
         // new variant fail to compile until it has a code; add it here too.
         let question = crate::flow::proposed_event::EntryQuestion {
-            object: game.state.zones.latest().next().unwrap(),
+            object: game.state.zones.latest().next(),
             kind: crate::state::card::EntryChoiceKind::Color,
         };
         let decisions = [
             Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
+            Decision::Proliferate {
+                player,
+                candidates: vec![],
+                chosen: vec![],
+            },
+            Decision::EachPlayerMay {
+                player,
+                accepting: vec![],
+                effects: vec![],
+            },
+            Decision::AttachOnEntry {
+                player,
+                aura: question.object.unwrap(),
+                candidates: vec![],
+            },
             Decision::OrderEntryChoices {
                 player,
                 questions: Vec::new(),
@@ -1727,6 +1767,8 @@ mod tests {
             },
             Decision::SelectCards {
                 origin: crate::flow::decision::SelectionOrigin::Other,
+                may: false,
+                distinct_names: false,
                 player,
                 from: None,
                 pool: vec![],
@@ -1802,6 +1844,7 @@ mod tests {
                 face_up: vec![],
             },
             Decision::OpponentSplitsRevealed {
+                to_hand: false,
                 player,
                 owner: player,
                 revealed: vec![],
@@ -1871,7 +1914,7 @@ mod tests {
         assert!(codes
             .iter()
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
-        assert_eq!(codes.iter().max(), Some(&obligation::BEHOLD));
+        assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
     }
 
     #[test]

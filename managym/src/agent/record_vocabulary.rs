@@ -238,6 +238,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     // creature type, which no printed definition serializes.
     add(TokenKind::Text, "all");
     add(TokenKind::Variant, "DamageRecipientFilter::Any");
+    add(TokenKind::Variant, "KeywordAction::Proliferate");
     for name in [
         "PlayGrantExtension",
         "PlayerId",
@@ -256,7 +257,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     for (owner, variants) in [
         (
             "GameEvent",
-            &["Scried", "Surveilled", "LibrarySearched"][..],
+            &["Scried", "Surveilled", "LibrarySearched", "Proliferated"][..],
         ),
         ("SpellProfile", &["Omen", "BackFace"][..]),
         ("LibraryEnd", &["Top", "Bottom"][..]),
@@ -278,6 +279,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             &[
                 "None",
                 "ThisWay",
+                "Surveil",
                 "Discard",
                 "Countered",
                 "Destroyed",
@@ -521,6 +523,9 @@ mod tests {
             GameEvent::Scried {
                 player: PlayerId(0),
             },
+            GameEvent::Proliferated {
+                player: PlayerId(0),
+            },
             GameEvent::Surveilled {
                 player: PlayerId(0),
             },
@@ -531,6 +536,7 @@ mod tests {
         check(&[
             EventBinding::None,
             EventBinding::ThisWay,
+            EventBinding::Surveil,
             EventBinding::Destroyed,
             EventBinding::OwnSacrifices,
             EventBinding::LifeLost,

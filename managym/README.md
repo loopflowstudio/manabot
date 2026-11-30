@@ -1462,6 +1462,21 @@ Supported `Decision` kinds and grouped activation thresholds:
   transitions to `ChoosePile` — complete cleanly. Surveil finishes when its
   graveyard picks commit; any following `order_library` is its own decision.
 
+### Resolution choices
+
+Proliferate offers each permanent and player with counters and a finish action.
+Finishing puts one counter of each existing kind on every chosen recipient as
+one batch. Repeated proliferations open separate choices. When an Aura would
+enter without an attachment, its controller chooses a legal permanent already
+on the battlefield. With no legal attachment, an Aura stays in its original
+zone or goes to its owner’s graveyard from the stack.
+
+Owned outside-game copies appear as candidates for Learn and Extrapolate the
+Impossible. Extrapolate keeps the selection private until two differently
+named copies are chosen, then shows both to the opponent for their choice.
+Arc of Fortune collects both players' answers in active-player order before
+any discards or draws.
+
 ### Combat declaration and damage rules
 
 Each offered block or decline can still complete a legal declaration satisfying

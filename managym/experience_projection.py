@@ -519,6 +519,7 @@ def serialize_observation(
     ]
     if inspected:
         data["agent"].setdefault("inspected", []).extend(inspected)
+    # Native projection supplies the viewer’s own copies and any public choices.
     data["agent"]["sideboard"] = [
         {
             "candidate_id": int(card.candidate_id),
