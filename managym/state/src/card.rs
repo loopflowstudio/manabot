@@ -1366,6 +1366,9 @@ impl SourceQuality {
 pub enum StaticAbility {
     HasChosenCreatureType,
     BeginOnBattlefield,
+    /// "A deck can have any number of cards named [this card]." Functions
+    /// only during deck construction and does not affect format legality (CR 113.6n).
+    AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
     ControllerHas(Box<crate::effect::Modification>),

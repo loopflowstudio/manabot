@@ -59,6 +59,8 @@ pub(crate) enum FunctionZones {
     /// CR 614.1c, CR 614.12: self-replacement effects that apply as the object
     /// enters the battlefield, never as ambient battlefield replacements.
     EnteringBattlefield,
+    /// CR 113.6n: functions only during deck construction before the game.
+    DeckConstruction,
 }
 
 /// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
@@ -96,7 +98,7 @@ fn ability_functions_in(
                     | ZoneType::Command
             )
         ),
-        FunctionZones::EnteringBattlefield => false,
+        FunctionZones::EnteringBattlefield | FunctionZones::DeckConstruction => false,
     }
 }
 
@@ -107,6 +109,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::AllZones
         }
         StaticAbility::CantBeCountered => FunctionZones::Stack,
+        StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
         StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
             FunctionZones::Graveyard
@@ -249,6 +252,18 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     }
 }
 
+/// Keep the ability's slot in the printed or layered list when filtering by zone.
+fn functioning_statics(
+    context: Option<(ObjectKind, Option<ZoneType>, bool)>,
+    abilities: &[StaticAbility],
+) -> impl Iterator<Item = (usize, &StaticAbility)> {
+    abilities.iter().enumerate().filter(move |(_, ability)| {
+        context.is_some_and(|(kind, zone, phased_out)| {
+            ability_functions_in(kind, zone, phased_out, static_ability_zones(ability))
+        })
+    })
+}
+
 impl Game {
     fn object_function_context(
         &self,
@@ -292,12 +307,24 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    pub(crate) fn static_ability_functions(
+    #[cfg(any(debug_assertions, test))]
+    pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,
         ability: &StaticAbility,
     ) -> bool {
         self.object_ability_functions(object, static_ability_zones(ability))
+    }
+
+    pub(super) fn functioning_battlefield_statics<'a>(
+        &self,
+        object: ObjectId,
+        abilities: &'a [StaticAbility],
+    ) -> impl Iterator<Item = (usize, &'a StaticAbility)> {
+        let context = self
+            .object_function_context(object)
+            .filter(|(_, zone, _)| *zone == Some(ZoneType::Battlefield));
+        functioning_statics(context, abilities)
     }
 
     /// Functioning printed static abilities on `object` (CR 113.6 / 114.4 / 702.26b).
@@ -314,16 +341,10 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> impl Iterator<Item = (usize, &StaticAbility)> + '_ {
-        let ctx = self.object_function_context(object);
-        self.state[object]
-            .statics
-            .iter()
-            .enumerate()
-            .filter(move |(_, ability)| {
-                ctx.is_some_and(|(kind, zone, phased_out)| {
-                    ability_functions_in(kind, zone, phased_out, static_ability_zones(ability))
-                })
-            })
+        functioning_statics(
+            self.object_function_context(object),
+            &self.state[object].statics,
+        )
     }
 
     pub(crate) fn trigger_condition_functions(
@@ -363,20 +384,16 @@ impl Game {
             let Some(view) = board.get(id) else {
                 continue;
             };
-            let Some((kind, zone, phased_out)) = self.object_function_context(permanent.object)
-            else {
-                continue;
-            };
-            for (index, ability) in view.static_abilities.iter().enumerate() {
-                if ability_functions_in(kind, zone, phased_out, static_ability_zones(ability)) {
-                    let source = StaticSource {
-                        object: permanent.object,
-                        permanent: Some(id),
-                        controller: permanent.controller,
-                        index,
-                    };
-                    visit(source, ability)?;
-                }
+            for (index, ability) in
+                self.functioning_battlefield_statics(permanent.object, &view.static_abilities)
+            {
+                let source = StaticSource {
+                    object: permanent.object,
+                    permanent: Some(id),
+                    controller: permanent.controller,
+                    index,
+                };
+                visit(source, ability)?;
             }
         }
         for (seat, object) in board.static_sources.command_objects(controller) {
@@ -686,6 +703,29 @@ mod tests {
             game.state.players[1].life, 14,
             "emblem damage replacement must apply from the command zone"
         );
+    }
+
+    #[test]
+    fn deck_construction_ability_never_functions_during_play() {
+        let zones = static_ability_zones(&StaticAbility::AnyNumberInDeck);
+        for zone in [
+            None,
+            Some(ZoneType::Library),
+            Some(ZoneType::Hand),
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Stack),
+            Some(ZoneType::Exile),
+            Some(ZoneType::Command),
+        ] {
+            assert!(!ability_functions_in(ObjectKind::Card, zone, false, zones));
+        }
+        assert!(!ability_functions_in(
+            ObjectKind::Emblem,
+            Some(ZoneType::Command),
+            false,
+            zones
+        ));
     }
 
     #[test]
