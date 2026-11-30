@@ -1,12 +1,32 @@
 # MTG-491 Make replacement-effect order the affected player's choice
 
-Slice 1 was implemented in `08b5b0307`. Native source traversal, active-player-first simultaneous choices, and resumable Manifest Dread passed 18 focused debug tests covering Commands on forks, lifelink, emblems, payment and hidden-move sampling.
+Slice 1 (`08b5b0307`): native source traversal, active-player-first simultaneous choices, resumable Manifest Dread; 18 focused debug tests.
 
-Slice 2 was implemented in `d8a54ae5c`. Replacement offers use the same public object references as continuation records, and Academy Review preserves source-name casing. The permanent/emblem witness verifies v11 decision 29, both execution records and their source rows. The live Lightning Bolt game verifies both options under native skipping, LLM instructions and focus, the Academy modal and narration, and agreement after Command replay.
+Slice 2 (`d8a54ae5c`): replacement offers share public object references with continuation records; live permanent/emblem and Lightning Bolt witnesses pass across native skipping, LLM text, Academy modal/narration and Command replay. Pinned pilot, public API, frozen semantic receipts and frontend prompt test passed on the rebuilt cp313 extension.
 
-The rebuilt CPython 3.13 extension passed the live witness, named layout, pinned pilot, public API, and focused narration checks. The 16 native replacement tests, six `cr_614_replacement` tests, 14 frozen semantic receipts and their inventory, and the frontend replacement-prompt test passed. Academy fixture regeneration changed only fresh match IDs and their frame hashes, so those rewrites were discarded.
+## Slice 3 — one member-question queue (next pass)
 
-Engine Budget digests and release benchmarks are deferred to `card-perf` and CI. Canonical damage order can change offer indices when seat 1 owns the lower permanent slot. Trace a changed digest to the first affected decision before recording an intended change with its reason. Broad Academy suites remain for CI.
+From the concept review (`08685b711`, `scratch/concept-review.page.html`). `prepare_event_members` in `managym/src/flow/proposed_event.rs` schedules a batch's choices through three channels: early returns for meld order (`flow/zones.rs` `meld_order_choice`) and enter-attacking, a `Vec<EntryDecision>`, and a single `replacement: Option<(usize, Decision)>` slot merged by two branches. Only the latter two follow CR 101.4, so a non-active owner's meld order (CR 712.4) on a lower member is asked before a later member's active-player replacement choice (plausible, untested).
+
+Do:
+
+1. Generalize `EntryDecision` to one member question with `object: Option<ObjectId>` (review recommendation: one type, not a sibling). Push meld order and enter-attacking onto the queue instead of returning early.
+2. One `next_question(questions, active)`: keep the active player's questions if any (CR 101.4); a single question needing an entrant pick begins directly; several entry questions become `OrderEntryChoices`; otherwise begin the lowest-member question. Keep the preference that a local replacement order skips the entrant pick. Delete the `replacement` slot, both merge branches and the same-player tie rule (drop it from `scratch/questions.md`).
+3. Name the sampling guard predicate in `flow/search.rs` (`EventBatch::evaluated_movers`), e.g. `PendingEvent::retains_choice_state` = `applied`, `copy_chosen` or `entry.chosen`; keep the cursor term only for the paused member. No behavior change.
+4. Directed test beside `entry_and_other_replacement_choices_share_apnap_order`: a board wipe with a non-active-owned melded permanent as the lower member and an active-player creature with two competing die replacements; the active player is asked first. Keep the existing test as the control.
+
+Validate: the 16 focused lib tests (`cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'`, debug, `CARGO_BUILD_JOBS=2 --test-threads 2`) plus the new test; rebuild the extension and rerun the live witness and pinned pilot only if offer order changed for existing fixtures.
+
+Teaches: whether meld/attacking choices interleave cleanly with replacement choices under one rule, closing the scheduler.
+
+Review choice (reversible): non-entry replacements stay out of `OrderEntryChoices`. The alternative adds a "which event first" offer that reveals nothing and changes Academy-pinned offer counts.
+
+Not changing: `Decision::OrderReplacement` keeps its name (picks one, then re-checks per CR 616.1e); renaming touches hashed tokens, frozen stage strings and narration keys.
+
+## Deferred findings
+
+- Engine Budget digests and release benchmarks go to `card-perf` and CI. Removing `SlotOrder` changes damage-offer order when seat 1 owns the lower permanent slot; trace a changed digest to its first affected decision before recording it with a reason.
+- `conformance_tests`, `rules_tests`, `scenario_tests` and broad Academy suites run in CI.
 
 ## Stress States for `card-perf`
 
