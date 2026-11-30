@@ -39,6 +39,7 @@ fn cecil() -> CardDefinition {
     };
     CardDefinition {
         key: "fin.cecil_dark_knight",
+        deck_copy_limit: None,
         scryfall_id: "026e7167-d665-43d0-a51e-8df2d68cdb5e",
         printed: PrintedCharacteristics {
             name: "Cecil, Dark Knight".into(),
@@ -252,6 +253,7 @@ fn esper_origins() -> CardDefinition {
     let other_creatures = ObjectSelector::each_other_you_control(CardPredicate::creature());
     CardDefinition {
         key: "fin.esper_origins",
+        deck_copy_limit: None,
         scryfall_id: "0f503360-216a-4629-89b2-d32072850aef",
         printed: PrintedCharacteristics {
             name: "Esper Origins".into(),

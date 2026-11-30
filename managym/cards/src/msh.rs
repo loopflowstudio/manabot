@@ -150,6 +150,7 @@ fn monica_rambeau() -> CardDefinition {
     ));
     CardDefinition {
         key: "msh.monica_rambeau",
+        deck_copy_limit: None,
         scryfall_id: "3f995518-b12a-4623-9ab3-b79a5cef3cba",
         printed: PrintedCharacteristics {
             name: "Monica Rambeau".into(),

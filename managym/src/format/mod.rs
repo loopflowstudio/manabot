@@ -11,7 +11,10 @@ use crate::{
         deck_admission::{deck_definition, DeckIssue, DeckSection, MAX_SETUP_CARDS},
         world_pool, ContentError, Eligibility,
     },
-    state::{card::CardDefId, deck::Deck},
+    state::{
+        card::{CardDefId, DeckCopyLimit},
+        deck::Deck,
+    },
 };
 
 pub mod constructed;
@@ -30,6 +33,7 @@ struct Axis {
     eligible: Vec<bool>,
     /// Eligible basic lands from printed characteristics, never a name allowlist.
     basics: Vec<bool>,
+    deck_copy_limits: Vec<Option<DeckCopyLimit>>,
 }
 
 fn axis() -> &'static Axis {
@@ -40,15 +44,21 @@ fn axis() -> &'static Axis {
         for row in &world_pool().definitions {
             eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;
         }
-        let basics = catalog
+        let (basics, deck_copy_limits) = catalog
             .definition_entries()
             .map(|(id, card)| {
-                eligible[id.0 as usize]
-                    && card.supertypes.iter().any(|s| s == "basic")
-                    && card.types.is_land()
+                if !eligible[id.0 as usize] {
+                    return (false, None);
+                }
+                let basic = card.supertypes.iter().any(|s| s == "basic") && card.types.is_land();
+                (basic, card.deck_copy_limit)
             })
-            .collect();
-        Axis { eligible, basics }
+            .unzip();
+        Axis {
+            eligible,
+            basics,
+            deck_copy_limits,
+        }
     })
 }
 

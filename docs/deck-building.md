@@ -198,8 +198,13 @@ and a 15-card sideboard. Set `min_cards` between 1 and 1,000 and
 `None` removes the format cap.
 Basic lands are automatically legal and unlimited. Set `include_basics=False`
 to forbid them. Listing a basic in `cards` with that option raises
-`ValueError`. Pass other legal names in `unlimited` to exempt them from
-the copy limit.
+`ValueError`. A legal card's printed copy limit overrides `max_copies`,
+including in Singleton. For example, `Constructed.of_sets(["fdn"])` allows
+any number of *Hare Apparent* across the main deck and sideboard, subject to
+the usual deck and sideboard size rules. The card still needs to be in the
+format's legal list. Pass additional legal names in `unlimited` to exempt
+them from the copy limit. In pool-based Limited, *Hare Apparent* uses copies
+from the pool like any other non-basic.
 
 `Limited(cards)` requires at least 40 main-deck cards, includes all supported
 basics, and has no copy limit or sideboard cap. Omitting `pools` / `pool` uses
@@ -250,7 +255,7 @@ including the original key and Scryfall ID for each definition.
 | `fmt.unlimited` | bool `[cards]` | Legal cards with no format copy limit (equal to `cards` on `Limited`) |
 | `fmt.basics` | bool `[cards]` | Basic lands supported by the world, including basics excluded by the format |
 | `fmt.min_cards` | int | Minimum main-deck size |
-| `fmt.max_copies` | int \| None | Per-card copy limit, or `None` for unlimited |
+| `fmt.max_copies` | int \| None | Default copy limit before card-specific exceptions, or `None` for Limited |
 | `fmt.max_sideboard` | int \| None | Sideboard size cap, or `None` for uncapped |
 | `fmt.available(decks, max_cards=None)` | int32 `[n, cards]`, bool `[n]` | Copies that can still be added to each main deck, and whether it can stop |
 | `fmt.legal(decks)` | bool `[n]` | Whether each main deck passes the format rules, with no build cap |
@@ -264,8 +269,9 @@ including the original key and Scryfall ID for each definition.
 It must be in `fmt.min_cards..=1000`, including for an empty batch.
 
 For a reachable deck, `available` clips each offer to the remaining slots.
-The example below uses the format's `unlimited` mask for Constructed and
-pool-free Limited. When building from a pool, use `fmt.basics` for the
+The example below uses `fmt.unlimited` and assumes every finite copy limit
+equals `fmt.max_copies`. For formats with card-specific finite limits, use the
+native `available` result. When building from a pool, use `fmt.basics` for the
 exemption mask and the pool remainder for other cards. The singleton
 dimension in `slots_left` broadcasts the remaining slots across each row.
 
@@ -294,7 +300,7 @@ sections (CR 100.4a).
 | Code | Meaning |
 | --- | --- |
 | `format_card` | Card is supported by the world but not legal in this format |
-| `copy_limit` | Total copies exceed `max_copies`. If both sections contain the card, `section` is `None`. Otherwise it names the section holding the card. |
+| `copy_limit` | Total copies exceed the applicable limit for the card. If both sections contain the card, `section` is `None`. Otherwise it names the section holding the card. |
 | `format` | Main deck below `min_cards`, sideboard above `max_sideboard`, or total cards over the 1,000-card setup limit |
 | `unknown`, `ambiguous`, `unsupported`, `count` | World admission errors (reported once, without also emitting `format_card`) |
 
