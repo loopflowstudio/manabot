@@ -22,6 +22,7 @@ use crate::{
         },
         effect::Modification,
         game_object::{ObjectId, ObjectKind, PermanentId, PlayerId, Target},
+        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         subtype::{is_creature_type, CreatureTypes},
@@ -1866,6 +1867,19 @@ impl Game {
                     .this_way
                     .iter()
                     .any(|object| self.recorded_object_matches_predicate(*object, predicate))
+            }),
+            Condition::ObjectsShareColor { of } => frame.is_some_and(|frame| {
+                // Multiple target clauses can name the same object.
+                let mut first = [None; Color::COLORS.len()];
+                self.select(of, frame).into_iter().any(|object| {
+                    let colors = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].color_bits(),
+                        |permanent| Color::bits(&self.layer_view(permanent).colors),
+                    );
+                    first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {
+                        colors & color.bit() != 0 && *seen.get_or_insert(object) != object
+                    })
+                })
             }),
             Condition::TriggeringSpellMatches(predicate) => matches!(
                 triggering,

@@ -940,7 +940,10 @@ known attachment identifies the exact permanent it last enchanted or equipped.
 `SelectCards` snapshots eligible exact objects from its selector, retains min/max
 cardinality across choices, and runs the chosen effects in a child scope with
 `ObjectSelector::Selected`. `CardsThisWay` names the scope's latest mill/discard
-result independently of a later `Move`; the caller keeps those results while
+result independently of a later `Move`. A mill instruction tracks only the
+cards that arrive in public zones (CR 701.17c). Sphinx's Tutelage repeats with
+the same opponent target when two nonland arrivals share a color, including
+cards redirected to exile. The caller keeps its instruction results while
 selection effects run. Mill, optional discard/draw and basic/tutor searches use
 ordinary `MillCards`, `If`, `SelectCards`, `Move` and `ShuffleLibrary` composition.
 An unrestricted `Effect::search_for_card` requires a choice while the library

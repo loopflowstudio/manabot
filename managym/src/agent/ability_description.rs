@@ -723,6 +723,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "the cards found this way include a {}",
             predicate_description(predicate, "card")
         ),
+        Condition::ObjectsShareColor { of } => format!(
+            "at least two of {} share a color",
+            selector_description(triggering, of)
+        ),
         Condition::TriggeringSpellMatches(predicate) => format!(
             "that spell is a {}",
             predicate_description(predicate, "spell")
@@ -1783,6 +1787,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         If { condition: Condition::Always, then, .. } => effects_description_in(triggering, then),
         If { condition, then, otherwise } if otherwise.is_empty() => format!("If {}: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then)),
         If { condition, then, otherwise } => format!("If {}: {}. Otherwise: {}",condition_text_in(triggering, condition),effects_description_in(triggering, then),effects_description_in(triggering, otherwise)),
+        RepeatWhile { effects, condition } => format!("{}. If {}, repeat this process", effects_description_in(triggering, effects), condition_text_in(triggering, condition)),
         DealDamage { amount: EffectValue::TargetDivision, what, by: Some(by) } => format!("{} deals divided damage to {}",selector_description(triggering, by),selector_description(triggering, what)),
         DealDamage { amount, what, by: Some(by) } => format!("{} deals X damage to {}, where X is {}",selector_description(triggering, by),selector_description(triggering, what),value_description(triggering, amount)),
         DealDamage { amount: EffectValue::TargetDivision, what, by: None } => format!("Deal divided damage to {}",selector_description(triggering, what)),

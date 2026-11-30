@@ -274,6 +274,7 @@ impl Effects {
                 }
                 Effect::ForPlayer { effects, .. }
                 | Effect::ForEachTarget { effects }
+                | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
                 | Effect::MayOnceEachTurn { effects } => {
                     self.visit(effects, kicked, weight, repeat);

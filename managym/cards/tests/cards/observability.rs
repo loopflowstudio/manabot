@@ -840,6 +840,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::Reveal { .. } => "Effect::Reveal",
         Effect::RevealUntil { .. } => "Effect::RevealUntil",
         Effect::If { .. } => "Effect::If",
+        Effect::RepeatWhile { .. } => "Effect::RepeatWhile",
         Effect::DealDamage { .. } => "Effect::DealDamage",
         Effect::CounterSpell { .. } => "Effect::CounterSpell",
         Effect::DrawCards { .. } => "Effect::DrawCards",
@@ -920,7 +921,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 105;
+const EFFECT_VARIANTS: usize = 106;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1048,6 +1049,10 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Repeat {
             count: value(),
             effect: Box::new(Effect::CopyTriggeringObject),
+        },
+        Effect::RepeatWhile {
+            effects: draw(),
+            condition: Condition::Moved,
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
@@ -1518,6 +1523,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::TriggeringHadCounters => "Condition::TriggeringHadCounters",
         Condition::TriggeringMatches(_) => "Condition::TriggeringMatches",
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
+        Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
         Condition::Moved => "Condition::Moved",
         Condition::TargetControlledByYou => "Condition::TargetControlledByYou",
@@ -1602,6 +1608,9 @@ fn condition_witnesses() -> Vec<Condition> {
             ..CardPredicate::default()
         }),
         Condition::CardsThisWayMatch(CardPredicate::creature()),
+        Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
         Condition::TriggeringSpellMatches(CardPredicate::subtype("Lesson")),
         Condition::Moved,
         Condition::TargetControlledByYou,
