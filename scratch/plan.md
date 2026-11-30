@@ -223,7 +223,21 @@ User-facing docs written before implementation (2026-11-30):
 1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed (stored Etude metrics, incident samples, backend parity, Torch relative movement within 1e-12 of float64).
 2. **Switches, both backends** — `85744d053`. Thirty-one focused checks passed, public API check and unchanged pinned pilot. Three CUDA cases skipped.
 3. **Post-implementation review fixes** — `0ea9e7ca9`. Report coverage and rendering, paired policy validation, independent incident snapshots, zero-value projection gradients, MLX live-attention backward, and CPU-bfloat16 parity passed. Actor-filtered penalties, stored metrics, the pinned pilot, and the public API check passed.
-4. **Ship.** Acceptance check, `rm -r scratch/`, PR.
+4. **Ship.** Acceptance check, `rm -r scratch/`, PR. No implementation work
+   remains: the post-Pass-3 concept review (`341e39caf`, at `0ad27985b`)
+   found every domain concept aligned and no fix-here findings; its two
+   separate outcomes are the Deferred findings below.
+
+## Review notes (post-Pass-3, 341e39caf)
+
+- All four findings of `fffd756c0` closed by `0ea9e7ca9` (paired partition,
+  full panel coverage, `NumericalHealth` typing with deep-copied incidents,
+  zero-value XSA / MLX `attend_live` backward / bf16 parity tests).
+- For ship-review: Q1 confirm irreversible field spelling (1a: as built,
+  no XSA gate); Q2 deferred screen z-loss coefficient (2a: 1e-4); Q3 the
+  unfound "0.24%"/Mochi citation and MLX switch coverage
+  (`scratch/questions.md`). CUDA jagged/bf16 kernels remain unverified until
+  the deferred screen.
 
 Pass 3 timed the paired diagnostic primitive on synthetic 256 × 64 logits
 with roughly 25% legal entries. Median of three 100-call measurements went
