@@ -27,7 +27,6 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import PolicyObservation
 from manabot.training.rollout.actions import ActionRows, ActionValidator
-from manabot.training.updates.health import Require
 from manabot.training.updates.objective import Array, LossTerms
 
 if TYPE_CHECKING:
@@ -70,10 +69,6 @@ class RL(LossTerms, Protocol):
     ) -> tuple[Array, Array]: ...
 
     def entropy(self, logs: Array, valid: Array) -> Array: ...
-
-    def check_policy(
-        self, logits: Array, valid: Array, logs: Array, *, check: Require[Array]
-    ) -> None: ...
 
     def clip_fraction(self, log_ratio: Array, clip: float) -> Array: ...
 

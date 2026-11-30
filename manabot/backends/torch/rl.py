@@ -465,4 +465,5 @@ def weighted_sum(values: Tensor, weights: Tensor) -> Tensor:
 def selected_mean(values: Tensor, selected: Tensor) -> Tensor:
     """Selected mean, on the host for MPS; empty support has zero gradient."""
     values, selected = float64_operand(values), float64_operand(selected)
-    return values[selected].sum() / selected.sum().clamp_min(1)
+    # A fixed-size reduction avoids reading a CUDA mask's population on the host.
+    return values.masked_fill(~selected, 0).sum() / selected.sum().clamp_min(1)

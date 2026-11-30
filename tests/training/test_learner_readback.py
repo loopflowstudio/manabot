@@ -13,7 +13,7 @@ import torch
 from manabot.backends import resolve
 from manabot.backends.parity import ParityLearner
 from manabot.policy.checkpoint import PolicyCheckpoint
-from manabot.training.learning import DampedPolicyLearning, Learning
+from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.state.optimizer import AdamState
 from manabot.training.updates.backend import Array, Observations, UpdateBackend
@@ -223,6 +223,41 @@ def test_rejected_middle_chunk_preserves_parameters_and_adam(
         np.testing.assert_allclose(retried[key], value, rtol=0, atol=1e-7, err_msg=key)
 
 
+def test_rejected_teacher_keeps_its_logits_in_the_incident(
+    captured: tuple[PolicyCheckpoint, RolloutBatch],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    backend = resolve("torch")
+    weights, batch = captured
+    _, learner = backend.load(
+        weights, minibatch_rows=batch.actions.size, execution_rows=2
+    )
+    teacher, _ = backend.load(weights)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        filter_scope="actor",
+        kickstart=Kickstart(policy_weight=0.2, fade_updates=10),
+    )
+    forward = teacher.forward_distribution
+
+    def corrupt(obs: Observations) -> tuple[Array, Array]:
+        logits, values = forward(obs)
+        return logits * float("nan"), values
+
+    monkeypatch.setattr(teacher, "forward_distribution", corrupt)
+    with pytest.raises(
+        backend.rl.NumericalError, match="nonfinite_legal_logits"
+    ) as caught:
+        update_damped_iteration(backend, learner, batch, learning, 2, teacher=teacher)
+
+    tensors = caught.value.tensors
+    assert tensors["logits"][tensors["valid"]].isnan().all()
+    torch.testing.assert_close(tensors["failed"], tensors["valid"])
+    torch.testing.assert_close(tensors["minibatch_indexes"], torch.arange(2))
+    assert any(name.startswith("minibatch_observation/") for name in tensors)
+    assert caught.value.health["optimizer_steps"] == 0
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
 def test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together(
     monkeypatch: pytest.MonkeyPatch,
@@ -235,19 +270,28 @@ def test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together(
         weights, device="cuda", minibatch_rows=batch.actions.size, execution_rows=2
     )
     counts: list[int] = []
+    previous = torch.cuda.get_sync_debug_mode()
+    init = MinibatchReadback.__init__
     finish = MinibatchReadback.finish
 
+    def guard_chunks(self: MinibatchReadback, backend: UpdateBackend) -> None:
+        init(self, backend)
+        torch.cuda.set_sync_debug_mode("error")
+
     def count_syncs(self: MinibatchReadback) -> None:
-        prior = torch.cuda.get_sync_debug_mode()
+        assert torch.cuda.get_sync_debug_mode() == 2
         with warnings.catch_warnings(record=True) as recorded:
             warnings.simplefilter("always")
-            try:
-                torch.cuda.set_sync_debug_mode("warn")
-                finish(self)
-            finally:
-                torch.cuda.set_sync_debug_mode(prior)
+            torch.cuda.set_sync_debug_mode("warn")
+            finish(self)
+        # Gradient and parameter finite checks follow the chunk readback.
+        torch.cuda.set_sync_debug_mode(previous)
         counts.append(sum("called a synchronizing" in str(w.message) for w in recorded))
 
+    monkeypatch.setattr(MinibatchReadback, "__init__", guard_chunks)
     monkeypatch.setattr(MinibatchReadback, "finish", count_syncs)
-    update(backend, learner, batch, learning)
+    try:
+        update(backend, learner, batch, learning)
+    finally:
+        torch.cuda.set_sync_debug_mode(previous)
     assert counts == [1]

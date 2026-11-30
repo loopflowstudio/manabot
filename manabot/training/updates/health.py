@@ -285,13 +285,16 @@ def failure_tensors(
     """Attach `tensors()` to a `refusal` (the backend's `rl.NumericalError`)
     raised inside, then re-raise it.
 
-    The callable runs only on failure, so a healthy step builds no evidence.
+    The callable runs only on failure. Tensors from the failing check take
+    precedence over minibatch context.
     """
     try:
         yield
     except refusal as error:
-        if "minibatch_indexes" not in error.tensors:  # type: ignore[attr-defined]
-            error.tensors.update(tensors())  # type: ignore[attr-defined]
+        evidence = error.tensors  # type: ignore[attr-defined]
+        if "minibatch_indexes" not in evidence:
+            for name, tensor in tensors().items():
+                evidence.setdefault(name, tensor)
         raise
 
 

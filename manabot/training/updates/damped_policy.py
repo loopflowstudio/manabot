@@ -372,6 +372,7 @@ def update_damped_iteration(
                                     value_weight=value_weight,
                                     weights=coefficients,
                                     logs=logs,
+                                    check_numerics=False,
                                 ),
                                 logits,
                                 value_logits,

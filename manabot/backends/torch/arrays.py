@@ -1,7 +1,8 @@
 """NumPy at the torch backend's boundary: conversion, dtype and device.
 
 `from_numpy` shares memory with its input on CPU and copies to another
-device; `to_numpy` detaches and copies to the host (a CPU tensor is viewed).
+device. CUDA copies queue from pinned memory. `to_numpy` detaches and
+copies to the host (a CPU tensor is viewed).
 Conversions preserve dtype except for bfloat16, which `to_numpy` widens to float32.
 """
 
@@ -25,6 +26,9 @@ if TYPE_CHECKING:
 
 
 def from_numpy(array: np.ndarray, device: torch.device | str = "cpu") -> Tensor:
+    device = torch.device(device)
+    if device.type == "cuda":
+        return host_tensor(array).pin_memory().to(device, non_blocking=True)
     return torch.as_tensor(array, device=device)
 
 

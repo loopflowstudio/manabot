@@ -28,6 +28,10 @@ class LossTerms(Protocol):
         self, logits: Array, valid: Array, *, check_numerics: bool = True
     ) -> Array: ...
 
+    def check_policy(
+        self, logits: Array, valid: Array, logs: Array, *, check: Require[Array]
+    ) -> None: ...
+
     def action_logs(self, logs: Array, actions: Array) -> Array: ...
 
     def reference_logs(self, reference: Array, valid: Array) -> Array: ...
@@ -99,6 +103,7 @@ def damped_policy_loss(
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     logs: Array | None = None,
+    check_numerics: bool = True,
 ) -> Array:
     """The damped policy objective, equation (6), per row [B] over offers [B,A].
 
@@ -112,12 +117,15 @@ def damped_policy_loss(
     minibatches change the learner. The reverse KLs sum all legal actions.
     This is per-action reuse correction, not trajectory importance weighting.
     MPS combines these terms on the host to retain float64 surrogate range.
-    The training loop supplies `logs` for admitted actions and defers the
-    distribution checks to its logical optimizer step.
+    Callers can reuse precomputed `logs`. The training loop admits sampled
+    actions up front and sets `check_numerics=False` to check distributions at
+    the logical optimizer step.
     """
     valid = rl.legal_mask(valid)
     if logits.ndim != 2 or logits.shape != valid.shape:
         raise ValueError("policy logits require [B,A] legal support")
+    if logs is not None and logs.shape != valid.shape:
+        raise ValueError("policy logs require [B,A] legal support")
     if actions.shape != logits.shape[:1] or advantages.shape != actions.shape:
         raise ValueError("actions and advantages require [B]")
     if (
@@ -128,8 +136,7 @@ def damped_policy_loss(
         or teacher_policy_weight < 0
     ):
         raise ValueError("invalid damping coefficients")
-    strict = logs is None
-    if strict:
+    if check_numerics:
         check_damped_inputs(
             rl, behavior_logs, reference, valid, advantages, check=rl.require
         )
@@ -138,10 +145,12 @@ def damped_policy_loss(
     # Admitted behavior logs are finite on legal offers and -inf on padding.
     # Gather before subtracting so padding never contributes -inf - -inf.
     chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
-    if strict:
-        if not (chosen_behavior > -float("inf")).all():
-            raise ValueError("sampled action is not legal")
-        logs = rl.policy_logs(logits, valid)
+    if check_numerics and not (chosen_behavior > -float("inf")).all():
+        raise ValueError("sampled action is not legal")
+    if logs is None:
+        logs = rl.policy_logs(logits, valid, check_numerics=check_numerics)
+    elif check_numerics:
+        rl.check_policy(logits, valid, logs, check=rl.require)
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
     magnet_logs = rl.reference_logs(reference, valid)
@@ -157,7 +166,7 @@ def damped_policy_loss(
     if teacher_policy_weight:
         if teacher_logs is None:
             raise ValueError("teacher policy weight requires teacher_logs")
-        if strict:
+        if check_numerics:
             rl.check_logs(teacher_logs, valid)
         loss = loss + teacher_policy_weight * rl.float64_operand(
             rl.forward_kl(logs, teacher_logs, valid)
@@ -190,6 +199,7 @@ def minibatch_objective(
     value_weight: float = 1.0,
     weights: Array | None = None,
     logs: Array | None = None,
+    check_numerics: bool = True,
 ) -> tuple[Array, Array, Array]:
     """The damped rule's loss on one minibatch: (loss, policy loss, value loss).
 
@@ -221,6 +231,7 @@ def minibatch_objective(
             teacher_logs=teacher_logs,
             teacher_policy_weight=teacher_policy_weight,
             logs=logs,
+            check_numerics=check_numerics,
         ),
         actor_mask,
         policy_weight,
