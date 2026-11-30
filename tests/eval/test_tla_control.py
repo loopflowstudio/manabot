@@ -33,14 +33,21 @@ import pytest
 
 from experiments import tla_trial_template
 from manabot.eval import tla_control
-from manabot.recipes.tla_trophy_cohort import ControlRun, cohort
-from manabot.recipes.tla_trophy_spec import LARGE, MEDIUM, SMALL, Preset
+from manabot.recipes import tla_trophy_cohort, tla_trophy_pools
+from manabot.recipes.tla_trophy_cohort import (
+    LARGE,
+    MEDIUM,
+    SMALL,
+    ControlRun,
+    Preset,
+    cohort,
+)
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from tests.fixtures.training_records import recording
 
 EXPERIMENT = "tla_trial_template"
 NAME = "epochs-2"
-PREFIX = "tla-v1-epochs-2"
+PREFIX = "tla-v1-medium-epochs-2"
 
 
 def candidate(
@@ -86,7 +93,7 @@ def candidate(
 
 @pytest.mark.parametrize(
     ("speed", "endpoint_update", "control_updates"),
-    [(0.95, 350, (350, 400)), (1.5, 400, (250, 300))],
+    [(0.95, 350, (350, 400)), (0.98, 400, (400, 400)), (1.5, 400, (250, 300))],
 )
 def test_equal_time_has_one_endpoint_for_the_cohort(
     speed: float, endpoint_update: int, control_updates: tuple[int, ...]
@@ -95,6 +102,7 @@ def test_equal_time_has_one_endpoint_for_the_cohort(
     run = candidate(controls[0], speed=speed)
     comparisons = tla_control.time_comparisons(run.checkpoints, controls, ended=True)
     (endpoint,) = (pair for pair in comparisons if pair.endpoint)
+    assert comparisons[-1] == endpoint
     assert endpoint.candidate.at["updates"] == endpoint_update
     assert tuple(pin.updates for pin in endpoint.pins) == control_updates
 
@@ -129,6 +137,7 @@ def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> 
             ).checkpoints
             ended = tla_control.time_comparisons(records, controls, ended=True)
             (endpoint,) = (pair for pair in ended if pair.endpoint)
+            assert ended[-1] == endpoint
             overlap = min(records[-1].at["training_seconds"], overlap_end)
             assert endpoint == min(
                 ended,
@@ -191,6 +200,79 @@ def family_jobs(jobs: list[EvalJob], family: str) -> list[EvalJob]:
         if isinstance(job.tournament, Benchmark)
         and job.tournament.seatings[0].tags == (tag,)
     ]
+
+
+def test_promotion_preserves_the_evaluation_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run = candidate(cohort().medium[0])
+
+    def environment_files() -> str:
+        first = tla_control.control_evaluations([run], name=NAME, preset=MEDIUM)[0]
+        assert isinstance(first.tournament, Benchmark)
+        return first.tournament.environment.files
+
+    original = environment_files()
+    read_bytes = Path.read_bytes
+    cohort_source = Path(tla_trophy_cohort.__file__)
+    pools_source = Path(tla_trophy_pools.__file__)
+    changed_source = {cohort_source}
+
+    def changed_bytes(path: Path) -> bytes:
+        original = read_bytes(path)
+        return original + b"\n# Edited source\n" if path in changed_source else original
+
+    monkeypatch.setattr(Path, "read_bytes", changed_bytes)
+    assert environment_files() == original
+    changed_source.add(pools_source)
+    assert environment_files() != original
+
+
+def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
+    runs = tuple(candidate(control) for control in cohort().medium)
+    state = ExperimentState(experiment=EXPERIMENT, runs=runs)
+    jobs = tla_control.control_evaluations(state.runs, name=NAME, preset=MEDIUM)
+    time_jobs = family_jobs(jobs, "equal-time")
+    update_jobs = family_jobs(jobs, "equal-updates")
+    assert jobs.index(time_jobs[-1]) < jobs.index(update_jobs[0])
+    time_matches, update_matches = (
+        {
+            called.match.key
+            for job in family
+            for called in schedule(job, state).schedule()
+        }
+        for family in (time_jobs, update_jobs)
+    )
+    assert time_matches == update_matches
+
+
+def test_continued_trial_tournament_names_and_tags_are_disjoint() -> None:
+    source = cohort().large[0]
+    medium = tla_control.control_evaluations(
+        [candidate(source)], name=NAME, preset=MEDIUM
+    )
+    large = tla_control.control_evaluations(
+        [candidate(source, end=LARGE.updates)], name=NAME, preset=LARGE
+    )
+    assert {job.name for job in medium}.isdisjoint(job.name for job in large)
+    for preset, jobs in ((MEDIUM, medium), (LARGE, large)):
+        prefix = f"tla-v1-{preset.name}-{NAME}"
+        assert {
+            tag
+            for job in jobs
+            if isinstance(job.tournament, Benchmark)
+            for tag in job.tournament.seatings[0].tags
+        } == {
+            f"{prefix}-{family}"
+            for family in ("heuristic", "equal-updates", "equal-time", "anchors")
+        }
+        report = tla_control.control_report(NAME, preset)
+        for curve, family in zip(
+            report.evals[1:3], ("equal-updates", "equal-time"), strict=True
+        ):
+            assert curve.matches == tuple(
+                Matches(seating=f"{prefix}-{family}-deal-{i}") for i in range(1, 161)
+            )
 
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
@@ -375,6 +457,9 @@ def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
     second_endpoint = finished[1].checkpoints[-1].key
     assert first_endpoint not in {
         c.key for job in running.values() for c in job.checkpoints
+    }
+    assert finished[0].checkpoints[-1].key not in {
+        c.key for job in final.values() for c in job.checkpoints
     }
     expected_extra = {
         first.player(350).key: {first_endpoint: 128},

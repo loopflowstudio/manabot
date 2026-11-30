@@ -256,15 +256,14 @@ transitions, exposures or dollars.
 
 TLA trophy trials test one change at a time against one versioned incumbent
 ([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting
-at `tla-v1`) without re-training a baseline. Its version, presets and trophy
-pools live in the training-free
-[`manabot/recipes/tla_trophy_spec.py`](../manabot/recipes/tla_trophy_spec.py),
-which evaluation workers import without the training stack. The frozen control
+at `tla-v1`) without re-training a baseline. Versions, presets, frozen control
 checkpoints and anchors live in
 [`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
-the head-to-head evaluator in
-[`manabot/eval/tla_control.py`](../manabot/eval/tla_control.py), and the version
-history in the [promotion ledger](../manabot/recipes/tla_trophy.md).
+with the version history in the [promotion ledger](../manabot/recipes/tla_trophy.md).
+The [head-to-head evaluator](../manabot/eval/tla_control.py) hashes its playing
+code and the shared pool and deck helpers in
+[`manabot/recipes/tla_trophy_pools.py`](../manabot/recipes/tla_trophy_pools.py).
+Updating the recipe and cohort preserves this evaluation environment identity.
 
 ### Running a trial
 
@@ -281,7 +280,7 @@ from pydantic import Field
 
 from manabot.eval.tla_control import control_evaluations, control_report
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_spec import MEDIUM, RECIPE_VERSION
+from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
@@ -375,8 +374,7 @@ variables, corpus input, machine setup, and extras, and raises `ValueError` if
 | `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (caveated at equal time while 1 solo seed meets a packed control) |
 
 All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
-so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`, and a
-`MEDIUM` winner can continue directly to `u2000` with `--until updates=2000`.
+so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`.
 
 `SMALL` has no control cohort and supports no learning claim: calling
 `control_evaluations` or `control_report` with `SMALL` (or with an unknown
@@ -387,26 +385,28 @@ recipe version) raises `ValueError` at declaration time. A `SMALL` bench omits
 
 For a candidate job `name`, `control_evaluations(runs, name=name, preset=preset,
 version=version)` schedules four tournament families (names prefixed
-`{version}-{name}-`), loading every control and anchor checkpoint from its
-pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
+`{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
+its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 
 1. **Heuristic.** 32 held-out deals per checkpoint and 160 deals at the preset
    endpoint against the versioned v4 heuristic (`cef3a3206`).
-2. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
-   every 200 for `LARGE`), every candidate checkpoint against every pinned
-   control seed (32 deals × 4 crossed deck/seat legs; 160 deals at the
-   endpoint).
-3. **Equal active time (the objective).** A candidate checkpoint pairs with
+2. **Equal active time (the objective).** A candidate checkpoint pairs with
    the nearest pin by `training_seconds` in each control run. The comparison
    is eligible only if every pair is within 15% of the longer time. While the
    candidate runs, eligible checkpoints every `2 * preset.checkpoint_every`
    updates play deals 1–32. The frozen pins keep those pairings stable as more
-   checkpoints appear. When a candidate seed ends, its eligible checkpoint
-   nearest the overlap time also plays, even off that stride. The overlap is
-   the smaller of that seed's final active time and the mean final active time
-   of the controls. This one checkpoint plays deals 1–160 against every
+   checkpoints appear. Past the controls' mean final time, the schedule stops
+   once an earlier eligible checkpoint is at least as close to that time.
+   When a candidate seed ends, its eligible checkpoint nearest the overlap
+   time also plays, even off that stride. The overlap is the smaller of that
+   seed's final active time and the mean final active time of the controls.
+   This one checkpoint plays deals 1–160 against every
    control, with deals 33–160 added in endpoint tournaments. Time ties use
    the earlier checkpoint.
+3. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
+   every 200 for `LARGE`), every candidate checkpoint against every pinned
+   control seed (32 deals × 4 crossed deck/seat legs, or 160 deals at the
+   endpoint).
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
    For `tla-v1`, the one anchor is the champion
@@ -418,15 +418,17 @@ through a `CheckpointSlot()`. Equal time groups candidates by control pin in
 one tournament for deals 1–32 and, where an endpoint uses that pin, a second
 for deals 33–160. A tournament can hold candidates at different updates.
 Equal updates and equal time use `head_to_head` over fixed per-deal seating names
-(`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each candidate
-checkpoint's score is pooled across its paired controls. Etude's report
+(`{version}-{preset}-{name}-equal-time-deal-1` through `-deal-160`), so each
+candidate checkpoint's score is pooled across its paired controls. Etude's report
 draws that pooled score without an interval when a checkpoint meets more than
 one control, so read the promotion interval from the stored evaluation records
 (paired plays pooled across the controls) until Etude draws it. Each family
-carries one fixed tag (`{version}-{name}-equal-time` and so on). The equal-time
-tournament name identifies the control pin. The checkpoint records and cohort
-pins give the updates and training times. Etude notes endpoint deals until a
-comparison holds them.
+carries one fixed tag (`{version}-{preset}-{name}-equal-time` and so on). The
+equal-time tournament name identifies the control pin. The checkpoint records
+and cohort pins give the updates and training times. Etude notes endpoint deals until a
+comparison holds them. The evaluator declares equal-time first so Etude records
+shared matches there. If every equal-update match was shared, its separate
+tournament is absent from the archive.
 
 Each evaluation job gets its own cap with a startup allowance. A 32-deal job
 gets 0.5 h and USD 0.65. Jobs of 128 or 160 deals get 1.0 h and USD 1.30.
@@ -447,10 +449,12 @@ cohort was scored against the current heuristic version: the `tla-v1` controls
 were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
 the candidate alone.
 
-Use separate experiment files or distinct job names for `MEDIUM` and `LARGE`
-verification, including a continuation from `MEDIUM` to `LARGE`. Evaluation
-tags key on the job name and recipe version, and each `control_report` draws
-one preset's cohort.
+To extend a `MEDIUM` trial through `u2000`, resume the existing experiment and
+job with `--resume --until updates=2000` and keep its training configuration
+and checkpoint grid. Pass `LARGE` to `control_evaluations` and `control_report`
+for the extended comparison. Preset-scoped tags keep those tournaments distinct
+from the `MEDIUM` tournaments, and each `control_report` draws one preset's
+cohort. Release-candidate verification trains fresh.
 
 ### Objective and guards
 
@@ -497,20 +501,19 @@ one preset's cohort.
     r2://manabot/jobs EXPERIMENT RUN
   ```
 
-- **A promotion PR** updates only `manabot/recipes/tla_trophy.py` (new
-  settings), `manabot/recipes/tla_trophy_spec.py` (bumped `RECIPE_VERSION`),
-  `manabot/recipes/tla_trophy_cohort.py` (new
-  cohort, superseded champion appended to `anchors` and set as `teacher`), and
+- **A promotion PR** is scoped to `manabot/recipes/tla_trophy.py` (new settings),
+  `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION`, new cohort,
+  superseded champion appended to `anchors` and set as `teacher`), and
   [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
-  ledger row). Nothing else.
+  ledger row).
 - **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
   heads so its settings equal the pinned controls'. A trial or promotion that
   chooses a new architecture passes its model through
   `validate_training_model` ([training](training.md)).
-- **Never:** edit a preset, guard, tolerance, deal set, or
-  `manabot/eval/tla_control.py` while a trial against it is running or to make
-  one pass; claim learning from `SMALL`; change `manabot/recipes/tla_trophy.py`
-  or `manabot/recipes/tla_trophy_spec.py` outside a promotion PR; or drop a seed or checkpoint after seeing scores.
+- **Freeze the trial.** Fix the preset, guards, tolerance, deal set, and
+  `manabot/eval/tla_control.py` before a trial runs. Keep every seed and
+  checkpoint after scoring. `SMALL` supports throughput and numerics checks.
+  Change the standing recipe and cohort only in a promotion PR.
 - **Pruning.** Every 3–5 versions, run a `MEDIUM` leave-one-out pass removing
   each accumulated change in turn from the current recipe. Any change whose
   removal does not lose is dropped in its own promotion PR.

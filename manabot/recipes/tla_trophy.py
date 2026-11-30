@@ -15,14 +15,8 @@ from pydantic import Field
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.recipes.builders import REFERENCE_UPDATES, SelfPlayRecipe, move_learning
-from manabot.recipes.tla_trophy_spec import (
-    MEDIUM,
-    ROOT,
-    Preset,
-    corpus_input,
-    deck,
-    playable,
-)
+from manabot.recipes.tla_trophy_cohort import MEDIUM, Preset
+from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import IterationSchedule
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play

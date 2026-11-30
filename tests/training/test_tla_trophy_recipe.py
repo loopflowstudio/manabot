@@ -6,7 +6,8 @@ from experiments import tla_learning_utilization, tla_trophies, tla_trophies_col
 from manabot.env.observation import ObservationSpace
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
-from manabot.recipes import tla_trophy, tla_trophy_spec
+from manabot.recipes import tla_trophy
+from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM
 import managym
 
 
@@ -39,14 +40,14 @@ def test_standing_settings_match_both_incumbents(
         if job.name == "control"
     )
     default = tla_trophy.Config()
-    assert default == tla_trophy.preset_config(tla_trophy_spec.MEDIUM)
+    assert default == tla_trophy.preset_config(MEDIUM)
     medium = tla_trophy.settings(default)
     assert medium == tla_learning_utilization.settings(medium_config)
 
     large_config = next(
         job.config for job in tla_trophies_colab.training_jobs() if job.name == "w160l8"
     )
-    large = tla_trophy.settings(tla_trophy.preset_config(tla_trophy_spec.LARGE))
+    large = tla_trophy.settings(tla_trophy.preset_config(LARGE))
     assert large == tla_trophies_colab.settings(large_config)
 
     assert medium.model.world == managym.WORLD_SETUP
@@ -64,8 +65,8 @@ def test_job_rejects_configs_off_the_preset(override: dict[str, int]) -> None:
     ):
         tla_trophy.training_job(
             "example",
-            preset=tla_trophy_spec.MEDIUM,
+            preset=MEDIUM,
             train=tla_trophy.train,
-            config=tla_trophy.preset_config(tla_trophy_spec.MEDIUM, **override),
+            config=tla_trophy.preset_config(MEDIUM, **override),
             smoke=tla_trophy.smoke_config(),
         )

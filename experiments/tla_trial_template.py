@@ -8,7 +8,7 @@ from pydantic import Field
 
 from manabot.eval.tla_control import control_evaluations, control_report
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_spec import MEDIUM, RECIPE_VERSION
+from manabot.recipes.tla_trophy_cohort import MEDIUM, RECIPE_VERSION
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay

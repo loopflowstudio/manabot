@@ -1,4 +1,4 @@
-"""Frozen control checkpoints for each standing TLA trophy recipe version.
+"""Launch presets and frozen controls for standing TLA trophy recipes.
 
 Pins carry the training clock and content identity, so trial declarations can
 pair checkpoints without opening the control runs or fetching policy weights.
@@ -6,13 +6,33 @@ pair checkpoints without opening the control runs or fetching policy weights.
 
 from argparse import ArgumentParser
 from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 from etude.report import Include
 
-from manabot.recipes.tla_trophy_spec import RECIPE_VERSION, Preset
+RECIPE_VERSION = "tla-v1"
+
+
+@dataclass(frozen=True)
+class Preset:
+    """A trial budget and checkpoint grid over the shared learning schedule."""
+
+    name: Literal["small", "medium", "large"]
+    updates: int
+    checkpoint_every: int
+    seeds: tuple[int, ...]
+    max_hours: float
+    max_usd: Decimal
+    max_attempts: int
+
+
+SMALL = Preset("small", 10, 10, (40902,), 1, Decimal("0.50"), 1)
+MEDIUM = Preset("medium", 400, 50, (40901, 40902), 22, Decimal("3.00"), 4)
+LARGE = Preset("large", 2000, 100, (40902,), 80, Decimal("10.00"), 12)
 
 
 @dataclass(frozen=True)

@@ -37,15 +37,14 @@ from manabot.eval.pairing import PairingSpec
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
-from manabot.recipes.tla_trophy_cohort import ControlCheckpoint, ControlRun, cohort
-from manabot.recipes.tla_trophy_spec import (
+from manabot.recipes.tla_trophy_cohort import (
     RECIPE_VERSION,
-    ROOT,
+    ControlCheckpoint,
+    ControlRun,
     Preset,
-    corpus_input,
-    deck,
-    playable,
+    cohort,
 )
+from manabot.recipes.tla_trophy_pools import ROOT, corpus_input, deck, playable
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
@@ -150,7 +149,7 @@ def time_comparisons(
     *,
     ended: bool,
 ) -> list[TimeComparison]:
-    """Keep checkpoints with a time match in every control, in control order.
+    """Keep comparable checkpoints through the one nearest the mean control end.
 
     Frozen pins make each match stable as the candidate saves more checkpoints.
     The endpoint uses the full eligible grid, including checkpoints off the
@@ -174,9 +173,14 @@ def time_comparisons(
     control_times = [
         [pin.training_seconds for pin in control.checkpoints] for control in controls
     ]
+    control_end = fmean(times[-1] for times in control_times)
     comparisons: list[TimeComparison] = []
     for record in timed:
         seconds = record.at["training_seconds"]
+        if seconds > control_end and comparisons:
+            previous = comparisons[-1].candidate.at["training_seconds"]
+            if abs(previous - control_end) <= seconds - control_end:
+                break
         pins = tuple(
             control.checkpoints[nearest_index(times, seconds)]
             for control, times in zip(controls, control_times, strict=True)
@@ -184,10 +188,7 @@ def time_comparisons(
         if all(comparable_time(seconds, pin.training_seconds) for pin in pins):
             comparisons.append(TimeComparison(record, pins))
     if ended and comparisons:
-        overlap = min(
-            timed[-1].at["training_seconds"],
-            fmean(times[-1] for times in control_times),
-        )
+        overlap = min(timed[-1].at["training_seconds"], control_end)
         endpoint = nearest_index(
             [pair.candidate.at["training_seconds"] for pair in comparisons], overlap
         )
@@ -195,8 +196,8 @@ def time_comparisons(
     return comparisons
 
 
-def family_tag(version: str, name: str, family: Family) -> str:
-    return f"{version}-{name}-{family}"
+def family_tag(version: str, preset: Preset, name: str, family: Family) -> str:
+    return f"{version}-{preset.name}-{name}-{family}"
 
 
 def deal_names(tag: str, count: int) -> tuple[str, ...]:
@@ -226,7 +227,7 @@ def control_evaluations(
                 Path(__file__),
                 ROOT / "manabot/eval/pairing.py",
                 ROOT / "manabot/eval/batch_play.py",
-                ROOT / "manabot/recipes/tla_trophy_spec.py",
+                ROOT / "manabot/recipes/tla_trophy_pools.py",
             )
         ),
         config={"pools": pools.sha256, "heuristic_version": HEURISTIC_VERSION},
@@ -285,7 +286,7 @@ def control_evaluations(
             held,
         )
 
-    heuristic_tag = family_tag(version, name, "heuristic")
+    heuristic_tag = family_tag(version, preset, name, "heuristic")
     heuristic = trophy_heuristic(HEURISTIC_VERSION)
     heuristic_seatings = tuple(
         Seating(
@@ -309,26 +310,8 @@ def control_evaluations(
             )
         )
 
-    update_tag = family_tag(version, name, "equal-updates")
-    time_tag = family_tag(version, name, "equal-time")
-    anchor_tag = family_tag(version, name, "anchors")
+    time_tag = family_tag(version, preset, name, "equal-time")
     stride = 2 * preset.checkpoint_every
-    for control in controls:
-        for pin in control.checkpoints:
-            update = pin.updates
-            if update % stride and update != preset.updates:
-                continue
-            held = tuple(c for c in checkpoints if c.at.get("updates") == update)
-            if held:
-                jobs.append(
-                    comparison(
-                        control.player(update),
-                        update_tag,
-                        ENDPOINT_DEALS if update == preset.updates else DEALS,
-                        held=held,
-                    )
-                )
-
     by_line: dict[str, list[TrainingRunSummary]] = defaultdict(list)
     for run in runs:
         by_line[run.line].append(run)
@@ -363,7 +346,26 @@ def control_evaluations(
                         start=DEALS,
                     )
                 )
+    # Etude assigns shared matches to the first tournament that requests them.
+    update_tag = family_tag(version, preset, name, "equal-updates")
+    for control in controls:
+        for pin in control.checkpoints:
+            update = pin.updates
+            if update % stride and update != preset.updates:
+                continue
+            held = tuple(c for c in checkpoints if c.at.get("updates") == update)
+            if held:
+                jobs.append(
+                    comparison(
+                        control.player(update),
+                        update_tag,
+                        ENDPOINT_DEALS if update == preset.updates else DEALS,
+                        held=held,
+                    )
+                )
+
     if endpoints:
+        anchor_tag = family_tag(version, preset, name, "anchors")
         jobs.extend(
             comparison(anchor, anchor_tag, DEALS, held=endpoints)
             for anchor in selected.anchors
@@ -394,7 +396,7 @@ def control_report(
     )
     tournaments = {item.experiment: item.tournaments for item in included}
     heuristic = (
-        Matches(tag=family_tag(version, name, "heuristic")),
+        Matches(tag=family_tag(version, preset, name, "heuristic")),
         *(
             Matches(tournament=tournament)
             for item in included
@@ -408,15 +410,19 @@ def control_report(
             Curve(title="Score against the heuristic", matches=heuristic),
             head_to_head(
                 "Score at equal updates",
-                deal_names(family_tag(version, name, "equal-updates"), ENDPOINT_DEALS),
+                deal_names(
+                    family_tag(version, preset, name, "equal-updates"), ENDPOINT_DEALS
+                ),
             ),
             head_to_head(
                 "Score at equal active training time",
-                deal_names(family_tag(version, name, "equal-time"), ENDPOINT_DEALS),
+                deal_names(
+                    family_tag(version, preset, name, "equal-time"), ENDPOINT_DEALS
+                ),
             ),
             Curve(
                 title="Score against the anchors",
-                matches=Matches(tag=family_tag(version, name, "anchors")),
+                matches=Matches(tag=family_tag(version, preset, name, "anchors")),
             ),
         ),
         include=tuple(
