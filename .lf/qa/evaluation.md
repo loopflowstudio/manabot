@@ -57,7 +57,8 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
   (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
   `.runs/` directory on `PYTHONPATH`. In the callback module, follow
-  `experiments/mana_taps.py` for the async `play_scalar` wrapper. Call
+  `experiments/mana_taps.py` for a synchronous `play(match)` callback calling
+  `play_pairing(match, scalar_players(match), ...)`. Call
   `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
   role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
   In `NAME.py`, import the callback and seat each run's last checkpoint against
@@ -86,20 +87,20 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `actions` and the first differing digest index before calling it a regression.
   The CLI and managed runner use different arena identities for player seed
   derivation. Use scalar references from the same arena.
-- Managed `play_many` locally: `etude.eval.tournament.evaluating(
+- Managed `play_batch` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
-  held_out_deal(i).model_dump(), games=4)], directory=out / "track")` then
-  `run.play_many(experiments.tla_trophies.play_many, agents=agents_for(p))`
-  with `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
+  held_out_deal(i, precision).model_dump(), games=4)], directory=out / "track")`
+  then `run.play_batch(experiments.tla_trophies.play_batch)` with
+  `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
   artifact=...)` for a local file without tracking lines and declare
   `HEURISTIC_VERSION` on a fresh heuristic seat. Guard the entry point with
-  `if __name__ == "__main__"` because Etude spawns its game process.
+  `if __name__ == "__main__"` because Etude spawns its worker processes.
   Two deals take about 10 s on MPS. To go through the declaration a fresh
   experiment uses, build a `TrainingRunSummary` around one `CheckpointRecord`,
   take `held_out_jobs([run], precision=..., heuristic_version=HEURISTIC_VERSION)`,
   keep its first seating with `job.tournament.model_copy(update={"seatings": ...[:1]})`
   and call `evaluating(tournament, checkpoints=job.recorded().checkpoints, ...)`
-  then `active.play_many(job.play_many, agents=job.agents)`; one deal took 5 s
+  then `active.play_batch(job.play_batch)`; one deal took 5 s
   on MLX bf16 (`.runs/eval-throughput/mtg513/qa-1d10762c1/fresh_tournament.py`). Explicit-match runs never resume: rerunning one
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
@@ -165,7 +166,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   evaluation --extra artifacts --extra dev --no-install-package managym` and a
   `managym.pth` holding the checkout path in `.venv/lib/python3.13/site-packages`
   (the in-tree `.so` serves when the Rust is unchanged since it was built).
-  Use the locked Etude SDK 0.5.0 for current QA. To reproduce the historical
+  Use the locked Etude SDK for current QA. To reproduce the historical
   L4 run's exact SDK revision, create `.runs/etude-d876a7b1`, extract into it with
   `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
   `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
@@ -176,12 +177,13 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   must reproduce that directory's `l4-tables.md` byte for byte. A refused
   replay (bf16 on CPU, another checkpoint's arena batches, or an empty grid)
   must leave no `--output-dir`.
-- Throughput CLI smoke on the M4 Max (MTG-514 QA): `--runner managed
-  --deals 2 --device mps` takes about 8 s end to end; `--device cpu`
-  managed takes direct inference (no `batches.json`, null percentiles) and
-  4 deals take about 21 s. Two managed arms of the same deals at different
-  `--slots`/`--replay-workers`/`--max-batch` must match leg for leg in
-  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py
+- Throughput CLI smoke on the M4 Max: `--runner managed --deals 2` omits
+  `--device` so workers pick MLX from `ETUDE_EVAL_DEVICE=metal`; pass
+  `--device mps` or `--device cpu` to export `MANABOT_EVAL_DEVICE`. Both
+  `--runner vector` and `--runner managed` aggregate per-worker `BatchReport`s
+  into `summary.json` (no `batches.json`). Two managed arms of the same deals
+  at different `--slots`/`--replay-workers` must match leg for leg in
+  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py`
   A B` does the comparison. To test Ctrl-C, run the module through
   `.venv/bin/python -c "import signal,runpy,sys; signal.signal(signal.SIGINT,
   signal.default_int_handler); sys.argv=[...]; runpy.run_module(

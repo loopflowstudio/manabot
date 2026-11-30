@@ -976,30 +976,32 @@ their offline report renderer.
 
 Etude discovers experiment files with `runpy`; pass evaluation callbacks from
 their canonical importable module, not the discovery file's `<run_path>`
-namespace or a `python -m` invocation's `__main__`; the same holds for agent
-loaders. Exercise discovery with `etude.controller.declarations.read_experiment` in runner tests,
-or `etude.controller.declarations.read_training_jobs` for a file's `training_jobs()`. Local
-evaluation must supply `ETUDE_OUTPUT_DIR` when its callback writes replay evidence;
-create the directory before starting local evaluation because Etude writes progress
-there before calling the experiment. Launched jobs receive it automatically.
-Local evaluation and reporting also read the default tracking directory alongside
-`--source`. Set `ETUDE_TRACK_DIR` to a study-specific directory for both commands
-when smoke and full tournaments share a name.
+namespace or a `python -m` invocation's `__main__`. Exercise discovery with
+`etude.controller.declarations.read_experiment` in runner tests, or
+`etude.controller.declarations.read_training_jobs` for a file's `training_jobs()`.
+Local evaluation must supply `ETUDE_OUTPUT_DIR` when its callback writes replay
+evidence; create the directory before starting local evaluation because Etude
+writes progress there before calling the experiment. Launched jobs receive it
+automatically. Local evaluation and reporting also read the default tracking
+directory alongside `--source`. Set `ETUDE_TRACK_DIR` to a study-specific
+directory for both commands when smoke and full tournaments share a name.
 Etude imports evaluation callbacks by module and qualified name, including local
-runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
-When seating explicit matches with `evaluating(Environment, matches=...)`,
-give each checkpoint an outside address or a fully specified policy reference.
-For an unseeded policy, pass `seed=None` explicitly along with its role.
-Managed jobs select their precision with `manabot.eval.agents.agents_for`.
-`eval.agent_loader` chooses the framework and device. Checkpoint seats carry
-an async forward keyed by checkpoint. Etude shares accelerator inference
-over a Unix socket or loads checkpoints directly in game processes.
-Keep the NumPy arrays inside `Prepared` C-contiguous at host preparation.
-Use `play_scalar` to supply synchronous players to the scalar arena. Seating
-configs containing records with omitted fields must pass their JSON model dump
-so a retained tournament compares alike on resume. Persistence fixtures that inject local
-outcomes use `tests/fixtures/evaluation_callbacks.py` across the real game
-process boundary.
+runs. Use an importable top-level synchronous `def play(match)` or
+`def play_batch(matches, emit)`. When seating explicit matches with
+`evaluating(Environment, matches=...)`, give each checkpoint an outside address
+or a fully specified policy reference. For an unseeded policy, pass `seed=None`
+explicitly along with its role. Each worker owns checkpoint loading and
+residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
+for scalar deals). `eval.agent_loader.select_device()` chooses the framework
+and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
+available); `load_with_precision` returns a synchronous `Logits` forward
+(`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`
+C-contiguous at host preparation. Seating configs containing records with
+omitted fields must pass their JSON model dump so a retained tournament compares
+alike on resume. Persistence fixtures that inject local outcomes use
+`tests/fixtures/evaluation_callbacks.py` across the real worker process
+boundary.
 
 Etude hashes tracked source paths (`git add -N` admits new files for local
 implementation checks). Eval runs are sealed blocks: each game's card evidence
@@ -1036,8 +1038,9 @@ continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
 A backend or device config override must be runnable in that pool.
 
-The repository requires `etude-sdk>=0.5.0` from PyPI for training
-continuation callbacks and versioned storage listing. Etude's shared records,
+The repository requires `etude-sdk>=0.5.1` from PyPI for the synchronous
+`play` / `play_batch` evaluation pool, training continuation callbacks and
+versioned storage listing. Etude's shared records,
 storage and errors live in `etude.records`, `etude.storage` and `etude.errors`, and training
 uses `etude.train.tracking`. Experiment entry points are `training_jobs()` and
 `eval_jobs(state)`; discovery is in `etude.controller.declarations`, state in `etude.jobs`.
