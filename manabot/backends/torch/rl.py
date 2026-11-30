@@ -106,7 +106,7 @@ def policy_logs(
     """
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    logs = normalize_policy_logs(logits, valid)
+    logs = logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
     if check_numerics:
         check_policy(logits, valid, logs, check=require)
     return logs
@@ -129,11 +129,6 @@ def check_policy(
         logits=logits,
         valid=valid,
     )
-
-
-def normalize_policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
-    """Normalize on the device. The caller owns numerical admission."""
-    return logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
 
 
 def action_logs(logs: Tensor, actions: Tensor) -> Tensor:

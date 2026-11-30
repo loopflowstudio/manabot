@@ -136,3 +136,6 @@
   copy and boolean indexing both call `memcpy_and_sync`.
   [Copy kernel](https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/aten/src/ATen/native/cuda/Copy.cu)
   [Nonzero kernel](https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/aten/src/ATen/native/cuda/Nonzero.cu)
+
+- Count a simulated game as complete for progress and ETA when its worker
+  appends the game record. Workers can claim their next game before it finishes.

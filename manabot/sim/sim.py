@@ -10,7 +10,8 @@ a model.
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from contextlib import ExitStack
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 from enum import Enum
 import logging
@@ -235,7 +236,6 @@ def simulate_models(
     """
     logger = getLogger("manabot.sim.sim").getChild("simulate_parallel")
 
-    # Set up hyperparameters
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
     agents = {
@@ -247,7 +247,6 @@ def simulate_models(
         validate_agent_setup(agent, player_configs)
     observation_config = _shared_observation_config(hero_player, villain_player)
 
-    # Determine number of threads (capped by games and CPU cores)
     num_threads = min(sim_config.num_threads, sim_config.num_games)
     logger.info(f"Starting simulation: {hero_player.name} vs {villain_player.name}")
     logger.info(
@@ -256,49 +255,24 @@ def simulate_models(
     logger.info(f"Using {num_threads} parallel threads")
 
     games: list[GameRecord] = []
-    games_lock = threading.Lock()
-    completed_games = 0
-    completed_lock = threading.Lock()
-
-    # Start timing
-    start_time = time.time()
-
-    failures: list[BaseException] = []
+    lock = threading.Lock()
+    unclaimed = iter(range(sim_config.num_games))
     stopped = threading.Event()
-
-    # Worker function that runs games until target count is reached
-    def worker_thread(thread_id: int) -> None:
-        try:
-            run_worker(thread_id)
-        except BaseException as error:
-            with completed_lock:
-                failures.append(error)
-            stopped.set()
+    start_time = time.monotonic()
 
     def run_worker(thread_id: int) -> None:
-        # Create environment for this thread
-        match = Match(sim_config.match)
-        observation_space = ObservationSpace(observation_config)
-        reward = Reward(sim_config.reward)
         env = Env(
-            match,
-            observation_space,
-            reward,
+            Match(sim_config.match),
+            ObservationSpace(observation_config),
+            Reward(sim_config.reward),
             enable_profiler=True,
         )
-
-        nonlocal completed_games
         thread_games = 0
-
-        try:
+        with closing(env):
             while not stopped.is_set():
-                # Check if we've completed enough games
-                with completed_lock:
-                    if completed_games >= sim_config.num_games:
+                with lock:
+                    if next(unclaimed, None) is None:
                         break
-                    completed_games += 1
-
-                # Simulate a single game
                 record = _simulate_game(
                     env,
                     hero_player,
@@ -306,62 +280,37 @@ def simulate_models(
                     sim_config.max_steps,
                     thread_id=thread_id,
                 )
-
-                with games_lock:
+                with lock:
                     games.append(record)
-
-                # Update thread counter
                 thread_games += 1
-
-                # Log progress occasionally
                 if thread_games % 5 == 0:
                     logger.info(f"Thread {thread_id}: Completed {thread_games} games")
-
-        finally:
-            env.close()
-
         logger.info(f"Thread {thread_id} completed {thread_games} games")
 
     with ExitStack() as scopes:
-        # Warm the shared catalog before workers call the backend's sampler.
+        # Workers must finish using their catalogs before inference scopes close.
         for agent in agents.values():
             scopes.enter_context(agent.inference_scope()).cache_programs()
+        pool = scopes.enter_context(ThreadPoolExecutor(max_workers=num_threads))
+        scopes.callback(stopped.set)
+        pending = {pool.submit(run_worker, i) for i in range(num_threads)}
+        while pending:
+            done, pending = wait(pending, timeout=5, return_when=FIRST_EXCEPTION)
+            for worker in done:
+                worker.result()
+            if pending:
+                with lock:
+                    current = len(games)
+                rate = current / (time.monotonic() - start_time)
+                remaining = sim_config.num_games - current
+                eta = f"{remaining / rate:.1f} seconds" if rate else "unknown"
+                logger.info(
+                    f"Progress: {current}/{sim_config.num_games} games completed "
+                    f"({current / sim_config.num_games:.1%}) | "
+                    f"Rate: {rate:.2f} games/sec | ETA: {eta}"
+                )
 
-        threads: list[threading.Thread] = []
-        try:
-            for thread_id in range(num_threads):
-                thread = threading.Thread(target=worker_thread, args=(thread_id,))
-                thread.start()
-                threads.append(thread)
-
-            while any(thread.is_alive() for thread in threads):
-                with completed_lock:
-                    current = completed_games
-
-                if current < sim_config.num_games:
-                    elapsed = time.time() - start_time
-                    rate = current / elapsed if elapsed > 0 else 0
-                    remaining = sim_config.num_games - current
-                    eta = f"{remaining / rate:.1f} seconds" if rate > 0 else "unknown"
-                    logger.info(
-                        f"Progress: {current}/{sim_config.num_games} games completed "
-                        f"({current / sim_config.num_games:.1%}) | "
-                        f"Rate: {rate:.2f} games/sec | ETA: {eta}"
-                    )
-
-                for thread in threads:
-                    if thread.is_alive():
-                        thread.join(timeout=5)
-                        break
-        finally:
-            stopped.set()
-            for thread in threads:
-                thread.join()
-
-    if failures:
-        raise failures[0]
-
-    total_time = time.time() - start_time
+    total_time = time.monotonic() - start_time
 
     # Log results
     summary = simulation_summary(games)

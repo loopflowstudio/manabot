@@ -41,7 +41,7 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
-    MinibatchChecks,
+    CheckSet,
     MinibatchReadback,
     OptimizerHealth,
     Require,
@@ -66,7 +66,7 @@ def _teacher_targets(
     teacher_admitted: AdmittedRollout,
     rows_host: np.ndarray,
     valid: Array,
-    checks: MinibatchChecks,
+    checks: list[CheckSet],
     *,
     categorical: bool,
     policy_weight: float,
@@ -86,7 +86,7 @@ def _teacher_targets(
                 valid=valid,
             )
 
-        checks.add(check_mask)
+        checks.append(check_mask)
         with learner.forward_precision():
             raw_logits, raw_values = teacher.forward_distribution(teacher_obs)
         raw_logits, raw_values = float32(raw_logits), float32(raw_values)
@@ -96,7 +96,7 @@ def _teacher_targets(
             else None
         )
         if teacher_logs is not None:
-            checks.add(partial(rl.check_policy, raw_logits, valid, teacher_logs))
+            checks.append(partial(rl.check_policy, raw_logits, valid, teacher_logs))
         teacher_value_targets = None
         if value_weight > 0.0:
 
@@ -107,7 +107,7 @@ def _teacher_targets(
                     values=raw_values,
                 )
 
-            checks.add(check_values)
+            checks.append(check_values)
             if categorical:
                 if teacher.config.value_kind != "categorical_wdl":
                     raise ValueError(
@@ -317,7 +317,7 @@ def update_damped_iteration(
                         value_weight = len(rows_host) / len(logical_rows)
                         teacher_logs: Array | None = None
                         teacher_value_targets: Array | None = None
-                        checks = MinibatchChecks()
+                        checks: list[CheckSet] = []
                         if teacher_admitted is not None:
                             assert teacher is not None
                             teacher_logs, teacher_value_targets = _teacher_targets(
@@ -403,7 +403,7 @@ def update_damped_iteration(
                             actor_selected=actor_mask,
                             indexes=indexes,
                         )
-                        checks.add(
+                        checks.append(
                             partial(
                                 check_damped_inputs,
                                 rl,
@@ -413,10 +413,12 @@ def update_damped_iteration(
                                 minibatch_advantages,
                             )
                         )
-                        checks.add(partial(rl.check_policy, logits, valid, logs))
+                        checks.append(partial(rl.check_policy, logits, valid, logs))
                         if teacher_logs is not None:
-                            checks.add(partial(rl.check_logs, teacher_logs, valid))
-                        checks.add(partial(check_finite_objective, rl.constant(loss)))
+                            checks.append(partial(rl.check_logs, teacher_logs, valid))
+                        checks.append(
+                            partial(check_finite_objective, rl.constant(loss))
+                        )
                         magnet_logs = rl.reference_logs(reference, valid)
                         metrics = dict(
                             loss=loss,

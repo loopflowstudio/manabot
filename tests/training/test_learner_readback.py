@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import TYPE_CHECKING
 import warnings
 
@@ -16,9 +16,10 @@ from manabot.policy.checkpoint import PolicyCheckpoint
 from manabot.training.learning import DampedPolicyLearning, Kickstart, Learning
 from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.state.optimizer import AdamState
-from manabot.training.updates.backend import Array, Observations, UpdateBackend
+from manabot.training.updates import health
+from manabot.training.updates.backend import Array, Arrays, Observations, UpdateBackend
 from manabot.training.updates.damped_policy import update_damped_iteration
-from manabot.training.updates.health import CheckSet, MinibatchChecks, MinibatchReadback
+from manabot.training.updates.health import CheckSet, MinibatchReadback
 from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import UpdateDiagnostics
 from manabot.training.updates.targets import BatchTargets, compute_batch_targets
@@ -107,14 +108,15 @@ def test_one_readback_keeps_exact_eager_update(
     _, folded = backend.load(
         weights, device="cpu", minibatch_rows=batch.actions.size, execution_rows=2
     )
-    add = MinibatchChecks.add
+    chunk_health = health.chunk_health
 
-    def eager_check(self: MinibatchChecks, checks: CheckSet) -> None:
-        checks(check=backend.rl.require)
-        add(self, checks)
+    def eager_check(arrays: Arrays, checks: Sequence[CheckSet]) -> Array:
+        for run in checks:
+            run(check=backend.rl.require)
+        return chunk_health(arrays, checks)
 
     with monkeypatch.context() as patch:
-        patch.setattr(MinibatchChecks, "add", eager_check)
+        patch.setattr(health, "chunk_health", eager_check)
         expected = update(backend, eager, batch, learning)
 
     reads: list[int] = []

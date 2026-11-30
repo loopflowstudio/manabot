@@ -47,16 +47,17 @@ def all_flags(flags: list[Tensor]) -> Tensor:
 
 def read_scalars(scalars: list[Tensor]) -> np.ndarray:
     """Read packed diagnostics once per device, preserving float64 loss metrics."""
-    device = scalars[0].device
-    host_indexes = [i for i, value in enumerate(scalars) if value.device != device]
-    if not host_indexes:
+    groups: dict[torch.device, list[int]] = {}
+    for index, scalar in enumerate(scalars):
+        groups.setdefault(scalar.device, []).append(index)
+    if len(groups) == 1:
         return to_numpy(torch.stack(scalars))
-    host = set(host_indexes)
+
+    # MPS computes float64 loss terms on CPU. Stack on each original device
+    # so those metrics keep their precision.
     values = np.empty(len(scalars), np.float64)
-    values[host_indexes] = to_numpy(torch.stack([scalars[i] for i in host_indexes]))
-    values[[i for i in range(len(scalars)) if i not in host]] = to_numpy(
-        torch.stack([value for i, value in enumerate(scalars) if i not in host])
-    )
+    for indexes in groups.values():
+        values[indexes] = to_numpy(torch.stack([scalars[i] for i in indexes]))
     return values
 
 

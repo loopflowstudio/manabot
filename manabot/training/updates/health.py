@@ -8,7 +8,7 @@ norms and parameter displacement on the first step of iteration 1 and every
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
@@ -19,7 +19,12 @@ from manabot.infra.profiler import Profiler
 
 if TYPE_CHECKING:
     from manabot.training.rollout.actions import PackedActions
-    from manabot.training.updates.backend import AdmittedRollout, Device, UpdateBackend
+    from manabot.training.updates.backend import (
+        AdmittedRollout,
+        Arrays,
+        Device,
+        UpdateBackend,
+    )
     from manabot.training.updates.objective import Array
 
 HEALTH_INTERVAL = 25
@@ -206,23 +211,16 @@ class CheckSet(Protocol):
     def __call__(self, *, check: Require[Array]) -> None: ...
 
 
-class MinibatchChecks:
-    """Reduce each check on device and retain its recipe for strict diagnosis."""
+def chunk_health(arrays: Arrays, checks: Sequence[CheckSet]) -> Array:
+    """Keep one device flag per chunk until the optimizer reads it."""
+    flags: list[Array] = []
 
-    def __init__(self) -> None:
-        self.flags: list[Array] = []
-        self.checks: list[CheckSet] = []
+    def defer(condition: Array, invariant: str, **tensors: Array) -> None:
+        flags.append(condition.all())
 
-    def add(self, checks: CheckSet) -> None:
-        def defer(condition: Array, invariant: str, **tensors: Array) -> None:
-            self.flags.append(condition.all())
-
-        checks(check=defer)
-        self.checks.append(checks)
-
-    def diagnose(self, require: Require[Array]) -> None:
-        for checks in self.checks:
-            checks(check=require)
+    for run in checks:
+        run(check=defer)
+    return arrays.all_flags(flags)
 
 
 def check_finite_objective(loss: Array, *, check: Require[Array]) -> None:
@@ -238,43 +236,40 @@ class MinibatchReadback:
 
     def __init__(self, backend: "UpdateBackend") -> None:
         self.backend = backend
-        self._scalars: list[Array] = []
-        self._checks: list[
-            tuple[int, MinibatchChecks, Callable[[], Mapping[str, Array]]]
+        self._chunks: list[
+            tuple[Array, Sequence[CheckSet], Callable[[], Mapping[str, Array]]]
         ] = []
-        self._metrics: list[tuple[int, str, float]] = []
+        self._metrics: list[tuple[Array, str, float]] = []
         self.totals: dict[str, float] = {}
 
     def add(
         self,
-        checks: MinibatchChecks,
+        checks: Sequence[CheckSet],
         evidence: Callable[[], Mapping[str, Array]],
         metrics: dict[str, Array],
         *,
         row_metrics: dict[str, Array],
         row_weight: float,
     ) -> None:
-        self._checks.append((len(self._scalars), checks, evidence))
-        self._scalars.append(self.backend.arrays.all_flags(checks.flags))
-        for name, value in metrics.items():
-            self._metrics.append((len(self._scalars), name, 1.0))
-            self._scalars.append(self.backend.rl.constant(value))
-        for name, value in row_metrics.items():
-            self._metrics.append((len(self._scalars), name, row_weight))
-            self._scalars.append(self.backend.rl.constant(value))
+        flag = chunk_health(self.backend.arrays, checks)
+        self._chunks.append((flag, checks, evidence))
+        for group, weight in ((metrics, 1.0), (row_metrics, row_weight)):
+            for name, value in group.items():
+                self._metrics.append((self.backend.rl.constant(value), name, weight))
 
     def finish(self) -> None:
-        values = self.backend.arrays.read_scalars(self._scalars)
+        scalars = [flag for flag, _, _ in self._chunks]
+        scalars.extend(value for value, _, _ in self._metrics)
+        values = iter(self.backend.arrays.read_scalars(scalars))
         rl = self.backend.rl
-        for index, checks, evidence in self._checks:
-            if not values[index]:
+        for _, checks, evidence in self._chunks:
+            if not next(values):
                 with failure_tensors(evidence, rl.NumericalError):
-                    checks.diagnose(rl.require)
+                    for run in checks:
+                        run(check=rl.require)
                     raise RuntimeError("failed minibatch check passed on replay")
-        for index, name, weight in self._metrics:
-            self.totals[name] = (
-                self.totals.get(name, 0.0) + float(values[index]) * weight
-            )
+        for value, (_, name, weight) in zip(values, self._metrics, strict=True):
+            self.totals[name] = self.totals.get(name, 0.0) + float(value) * weight
 
 
 @contextmanager

@@ -1716,41 +1716,38 @@ def _collect(
                 if _start_episodes(collector, snapshots, games, completed, num_steps):
                     continue
             acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
-            if two_seat_exact:
-                # Pick active streams before finalizing so paused streams keep
-                # their pending decisions for `_freeze_cut_bootstraps`.
-                active = _pool_quota_active(collector, num_steps)
-                if not active.any():
-                    break
-                _finalize_active(collector, active, acting)
-            else:
-                for row in range(num_envs):
-                    if completed[row] or acting[row] < 0:
-                        continue
-                    slot = 2 * row + int(acting[row]) if both else row
-                    if (both or acting[row] == collector.learner_seat[row]) and (
-                        collector._pending[slot] is not None
-                    ):
-                        _finalize(collector, slot, reward=0.0, done=False)
-                active = (
-                    ~completed
-                    if complete_games
-                    else np.array(
-                        [len(stream) < num_steps for stream in collector._streams]
-                    )
+            # Finalize only streams that may step. At a two-seat quota cut,
+            # paused decisions still supply the bootstrap for their seat.
+            active = (
+                _pool_quota_active(collector, num_steps)
+                if two_seat_exact
+                else ~completed
+            )
+            learning = active & (acting >= 0)
+            if not both:
+                learning &= acting == collector.learner_seat
+            for row in np.flatnonzero(learning):
+                slot = 2 * int(row) + int(acting[row]) if both else int(row)
+                if collector._pending[slot] is not None:
+                    _finalize(collector, slot, reward=0.0, done=False)
+            if not both and not complete_games:
+                # One-seat quotas count finalized learner decisions per stream.
+                active = np.array(
+                    [len(stream) < num_steps for stream in collector._streams]
                 )
-                if not active.any():
-                    break
+            if not active.any():
+                break
             acting = _refill_active(collector, active, acting)
         collector.stats.idle_stream_steps += num_envs - int(active.sum())
         collector._record_annotations = [None] * num_envs
         actions = np.zeros(num_envs, dtype=np.int64)
-        learner_rows = np.flatnonzero(active & (acting == collector.learner_seat))
-        opp_rows = np.flatnonzero(active & (acting != collector.learner_seat))
-
         if both and collector.opponent_mode == "self":
             learner_rows = np.flatnonzero(active)
             opp_rows = np.array([], dtype=np.int64)
+        else:
+            learner_turn = acting == collector.learner_seat
+            learner_rows = np.flatnonzero(active & learner_turn)
+            opp_rows = np.flatnonzero(active & ~learner_turn)
         if len(learner_rows):
             actions[learner_rows] = _sample_learning_rows(
                 collector, learner_rows, acting, inference
@@ -2285,15 +2282,6 @@ def _start_episodes(
         if not completed[slot]:
             snapshots.ready.append(slot)
     return plan is None and bool(snapshots.ready)
-
-
-def _finalize_active(
-    collector: Collector, active: np.ndarray, acting: np.ndarray
-) -> None:
-    for row in np.flatnonzero(active & (acting >= 0)):
-        slot = 2 * int(row) + int(acting[row])
-        if collector._pending[slot] is not None:
-            _finalize(collector, slot, reward=0.0, done=False)
 
 
 def _refill_active(

@@ -31,7 +31,6 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
-    MinibatchChecks,
     MinibatchReadback,
     OptimizerHealth,
     batch_health,
@@ -289,13 +288,11 @@ def update_iteration(
                                 actor_selected=actor_mask,
                                 indexes=indices,
                             )
-                            checks = MinibatchChecks()
-                            checks.add(partial(rl.check_policy, logits, valid, logs))
-                            checks.add(
-                                partial(check_finite_objective, rl.constant(loss))
-                            )
                             readback.add(
-                                checks,
+                                (
+                                    partial(rl.check_policy, logits, valid, logs),
+                                    partial(check_finite_objective, rl.constant(loss)),
+                                ),
                                 evidence,
                                 dict(
                                     loss=loss,
@@ -343,7 +340,6 @@ def update_iteration(
                             log_ratio,
                             _objective,
                             evidence,
-                            checks,
                         )
                 health["clip_fraction"] = readback.totals.pop("clip_fraction")
                 diagnostics.update(readback.totals, gradient_norm=float(norm))

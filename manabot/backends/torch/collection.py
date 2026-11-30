@@ -30,7 +30,6 @@ from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,
     expected_outcome,
-    normalize_policy_logs,
     outcome_probabilities,
     policy_logs,
     require,
@@ -120,9 +119,11 @@ class CollectionScope:
         ).actions
 
     @staticmethod
-    def _policy_logs(logits: torch.Tensor, obs: Prepared[torch.Tensor]) -> torch.Tensor:
+    def _policy_logs(
+        logits: torch.Tensor, obs: Prepared[torch.Tensor], *, check_numerics: bool
+    ) -> torch.Tensor:
         try:
-            return policy_logs(logits, obs.legal)
+            return policy_logs(logits, obs.legal, check_numerics=check_numerics)
         except NumericalError as error:
             error.tensors.update(
                 {
@@ -163,9 +164,7 @@ class CollectionScope:
 
     def _forward_rows(self, obs: Prepared[torch.Tensor]) -> ForwardRows:
         logits, values, outcomes = self._forward(obs)
-        if logits.shape != obs.legal.shape or logits.ndim < 2:
-            self._policy_logs(logits, obs)
-        logs = normalize_policy_logs(logits, obs.legal)
+        logs = self._policy_logs(logits, obs, check_numerics=False)
         # A nonfinite legal logit cannot produce all finite legal logs.
         health = (
             (torch.isfinite(logs) | ~obs.legal).all() & torch.isfinite(values).all()
@@ -213,7 +212,7 @@ class CollectionScope:
             # The rejected forward can have retained invalid GRU states.
             obs = prepare_inference(self.inference, rows, collection_memory())
             logits, value, _ = self._forward(obs)
-            self._policy_logs(logits, obs)
+            self._policy_logs(logits, obs, check_numerics=True)
             require(
                 torch.isfinite(value),
                 "nonfinite_collection_values",
