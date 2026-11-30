@@ -1,35 +1,37 @@
-at: 4f3f60352ea4aa91182e5da96fc6e4108a0dc48a
+at: 47174cd602edb2175cf5dd018aef1282e0f5b91d
 first:
   - path: experiments/reports/native_heuristic_v4.md
     why: Held-out scores, latency, and scoring revisions
   - path: docs/engine.md
     why: How callers use the selector
   - path: docs/evaluation.md
-    why: Heuristic identity and tournament admission
+    why: Heuristic source identity and tournament admission
   - path: manabot/sim/heuristic.py
-    why: Source identity and the shared version check
+    why: Source bundle and the shared version check
   - path: managym/src/agent/continuation.rs
-    why: Stable codes for decisions and continuation frames
+    why: Decision codes and viewer-safe continuation frames
   - path: managym/src/agent/effect_execution.rs
-    why: Viewer-safe readers for scry and object choices
-  - path: managym/src/agent/heuristic/prompt.rs
-    why: Classifies legal choices before selector dispatch
+    why: Typed readers for scry and chosen-object effects
   - path: managym/src/agent/heuristic/mod.rs
     why: Selector boundary and combat plan lifetime
+  - path: managym/src/agent/heuristic/prompt.rs
+    why: Classifies legal choices before selector dispatch
   - path: managym/src/agent/heuristic/knowledge.rs
-    why: Roles and polarity compiled from public definitions
+    why: Compiles public definitions into per-clause effect profiles
   - path: managym/src/agent/heuristic/value.rs
     why: Shared card, permanent, and position valuation
   - path: managym/src/agent/heuristic/priority.rs
-    why: Costs, timing, and clause-aware target ranking
+    why: Costs, timing, and target rankings by clause
   - path: managym/src/agent/heuristic/combat.rs
     why: Attack, block, and damage assignment decisions
   - path: managym/src/agent/heuristic/choices.rs
     why: Payment objects, scry, and other selections
-  - path: managym/src/agent/heuristic/tests.rs
-    why: Directed regressions for reported decision failures
-  - path: tests/sim/test_heuristic.py
-    why: Scalar and vector parity and registration checks
   - path: experiments/native_heuristic_v4.py
     why: Four-leg scoring, replay summaries, and timing
+  - path: managym/src/agent/heuristic/tests.rs
+    why: Directed regressions for the reported decision failures
+  - path: tests/sim/test_heuristic.py
+    why: Scalar and vector parity and registration checks
+  - path: scripts/release/smoke.py
+    why: Verifies the source bundle in installed artifacts
 hide: []
