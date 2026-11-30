@@ -26,7 +26,7 @@ use managym::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, hint::black_box, time::Instant};
+use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
     ("duplicate-lands", "Forest + Airship Engine Room; interchangeable sources, unpayable Sokka"),
@@ -1744,7 +1744,7 @@ fn run(
         for sample in 0..samples {
             let mut env = root.fork().unwrap();
             let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
-            let buffer = std::cell::RefCell::new(PackedRows::new(&arrays));
+            let mut buffer = Mutex::new(PackedRows::new(&arrays));
             if layer == "vector" {
                 vector.reset_all(root.player_configs().to_vec()).unwrap();
                 vector.benchmark_load_root(root).unwrap();
@@ -1813,7 +1813,11 @@ fn run(
                 }
                 "observe" => {
                     let observation = env.observation_for_player(actor).unwrap();
-                    buffer.borrow_mut().append(&observation, &config).unwrap();
+                    buffer
+                        .get_mut()
+                        .unwrap()
+                        .append(&observation, &config)
+                        .unwrap();
                     black_box(&buffer);
                     Output::Observation {
                         cards: observation.agent_cards.len() + observation.opponent_cards.len(),
@@ -1829,7 +1833,7 @@ fn run(
                 "vector" => {
                     let result = vector
                         .step_isolated_into(&[0], &[true], false, |_, obs, _, _, _| {
-                            buffer.borrow_mut().append(obs, &config)?;
+                            buffer.lock().unwrap().append(obs, &config)?;
                             Ok(())
                         })
                         .unwrap();

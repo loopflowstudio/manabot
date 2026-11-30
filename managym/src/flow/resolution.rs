@@ -2795,7 +2795,7 @@ impl Game {
                 match looked.as_slice() {
                     [] => None,
                     [only] => {
-                        self.manifest(*only, player);
+                        frame.batch = Some(self.manifest_batch(*only, player));
                         None
                     }
                     _ => Some(Decision::ManifestDread { player, looked }),

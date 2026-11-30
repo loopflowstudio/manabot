@@ -5,7 +5,7 @@
 //! abilities, or replacement effects routes through this module instead of
 //! re-checking phasing, command-zone emblem status, or zone-of-function rules.
 
-use std::ops::ControlFlow;
+use std::{cell::LazyCell, ops::ControlFlow};
 
 use crate::{
     flow::game::Game,
@@ -59,17 +59,6 @@ pub(crate) enum FunctionZones {
     /// CR 614.1c, CR 614.12: self-replacement effects that apply as the object
     /// enters the battlefield, never as ambient battlefield replacements.
     EnteringBattlefield,
-}
-
-/// Traversal order for functioning replacement-effect sources.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReplacementSourceOrder {
-    /// Battlefield permanents of seat 0 then seat 1, then command-zone emblems.
-    BySeat,
-    /// Battlefield permanents in permanent-slot order, then command-zone emblems.
-    SlotOrder,
-    /// Battlefield permanents controlled by `player`, then `player`'s command-zone emblems.
-    ControlledBy(PlayerId),
 }
 
 /// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
@@ -341,13 +330,6 @@ impl Game {
         self.object_ability_functions(object, trigger_condition_zones(condition))
     }
 
-    /// Every live battlefield permanent whose abilities currently function, in slot order.
-    pub(crate) fn functioning_permanents(&self) -> impl Iterator<Item = PermanentId> + '_ {
-        (0..self.state.permanents.len())
-            .map(PermanentId)
-            .filter(|&id| self.permanent_abilities_function(id))
-    }
-
     /// Functioning command-zone objects (CR 114.4), scoped to `controller` or across both seats.
     pub(super) fn functioning_command_objects(
         &self,
@@ -439,56 +421,45 @@ impl Game {
         .is_break()
     }
 
-    /// Visit every functioning ambient replacement effect on the battlefield
-    /// and command zone, respecting phasing (CR 702.26b), ability loss,
-    /// command-zone emblem admission (CR 114.4), and zone-of-function (CR 113.6).
-    pub(crate) fn for_each_functioning_replacement(
+    /// Functioning battlefield replacements in seat and zone order, followed
+    /// by command-zone replacements (CR 113.6, 114.4, 702.26b).
+    pub(super) fn functioning_replacements(
         &self,
-        order: ReplacementSourceOrder,
-        mut visit: impl FnMut(ObjectId, PlayerId, usize, &ReplacementEffect),
-    ) {
-        let mut visit_object = |source: ObjectId, controller: PlayerId| {
-            let Some((kind, zone, phased_out)) = self.object_function_context(source) else {
-                return;
-            };
-            for (index, effect) in self.state[source].replacement_effects.iter().enumerate() {
-                if ability_functions_in(kind, zone, phased_out, replacement_effect_zones(effect)) {
-                    visit(source, controller, index, effect);
+        controller: Option<PlayerId>,
+    ) -> impl Iterator<Item = (ObjectId, PlayerId, usize, &ReplacementEffect)> {
+        // A battlefield with no replacement sources needs no layer-board read.
+        let board = LazyCell::new(|| self.layer_board());
+        let battlefield = seats(controller)
+            .iter()
+            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
+            .filter_map(move |id| {
+                let permanent = self.state.permanents[id].as_ref()?;
+                if self.state[permanent.object].replacement_effects.is_empty()
+                    || board.get(id)?.abilities_lost
+                {
+                    return None;
                 }
-            }
-        };
-        let mut visit_battlefield = |ids: &mut dyn Iterator<Item = PermanentId>| {
-            for (id, view) in self.layer_views(ids) {
-                if view.abilities_lost {
-                    continue;
-                }
-                let permanent = self.state.permanents[id].as_ref().expect("battlefield");
-                visit_object(permanent.object, permanent.controller);
-            }
-        };
-        let command_controller = match order {
-            ReplacementSourceOrder::BySeat => {
-                let mut ids = seats(None)
+                Some((permanent.controller, permanent.object))
+            });
+        battlefield
+            .chain(self.functioning_command_objects(controller))
+            .flat_map(|(seat, object)| {
+                let context = self.object_function_context(object);
+                self.state[object]
+                    .replacement_effects
                     .iter()
-                    .copied()
-                    .flat_map(|seat| self.iter_battlefield_permanents(seat));
-                visit_battlefield(&mut ids);
-                None
-            }
-            ReplacementSourceOrder::SlotOrder => {
-                let mut ids = self.functioning_permanents();
-                visit_battlefield(&mut ids);
-                None
-            }
-            ReplacementSourceOrder::ControlledBy(seat) => {
-                let mut ids = self.iter_battlefield_permanents(seat);
-                visit_battlefield(&mut ids);
-                Some(seat)
-            }
-        };
-        for (controller, object) in self.functioning_command_objects(command_controller) {
-            visit_object(object, controller);
-        }
+                    .enumerate()
+                    .filter_map(move |(index, effect)| {
+                        let (kind, zone, phased_out) = context?;
+                        ability_functions_in(
+                            kind,
+                            zone,
+                            phased_out,
+                            replacement_effect_zones(effect),
+                        )
+                        .then_some((object, seat, index, effect))
+                    })
+            })
     }
 }
 
