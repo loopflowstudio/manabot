@@ -350,6 +350,7 @@ def size_evaluations(
                 ),
                 "checkpoints": checkpoints,
                 "max_hours": 3,
+                "max_usd": Decimal("0.40"),
             }
         )
 
