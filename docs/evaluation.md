@@ -1078,29 +1078,32 @@ uv run python -m manabot.tactics.ingest run \
 ```
 
 ```text
-Source: 17lands (TLA PremierDraft, rank=mythic, max_bytes=6000000)
-Funnel:
-  games read          867
-  turning points      101  (skipped: conceded=176)
-  reconstructed        42  (rejected: missing_card=12, token_variant=19, animated_permanent=28)
-  replay-consistent    18  (replay_inconsistent=21, search_incomplete=3)
-  verified              9  (no_trap=6, cooked=3)
+Funnel
+  games read              921
+  turning points          109
+  reconstructed            38
+  replay consistent        14
+  verified                 10
 Wrote .runs/tactics-ingest/{candidates.jsonl,positions/,gaps.json}
 ```
 
 `--source 17lands` streams public 17Lands replay archives
 (`replay_data_public.<SET>.<EVENT>.csv.gz`, `--event` defaulting to
-`PremierDraft`, plus `cards.csv` for id-to-name lookup) by HTTP byte range up
-to `--max-bytes`. It runs deterministically with no language-model calls. Only
+`PremierDraft`) by HTTP byte range up to `--max-bytes`. The source maps the
+Arena IDs through `cards.csv` and `abilities.csv`. It runs deterministically
+with no language-model calls. Only
 games the recorded player won on their own attack with `eot_oppo_life <= 0`
 become turning points; concessions (`eot_oppo_life > 0`) are counted under
 `source: conceded`. Turn-entry state comes from the preceding opponent turn's
 end-of-turn snapshot plus the turn's first draw (`cards_drawn[0]`), with
 opponent lands tapped to cover the previous turn's spent mana and the
-opponent's hidden hand filled with basic lands. Public 17Lands data is
-attributed under CC BY 4.0.
+opponent's hidden hand filled with basic lands. Reruns can use the cached
+archive and lookup tables with a fresh `--out`. The 17Lands data is licensed
+under CC BY 4.0. [17Lands public datasets](https://www.17lands.com/public_datasets)
 
 ### Ingest from written Pro Tour coverage
+
+The written coverage source is planned.
 
 ```sh
 uv run python -m manabot.tactics.ingest run \
@@ -1126,16 +1129,15 @@ verified positions.
 
 ```sh
 uv run python -m manabot.tactics.ingest verify \
-  .runs/tactics-ingest/positions/tla_a1b2c3_t8.json
+  .runs/tactics-ingest/positions/tla_fe825bf413d3f152_t9.json
 ```
 
 ```text
-Position: lethal/tla_a1b2c3_t8 (seed 0)
-  prove: PASS (win_control=PASS, traps=2/2 refuted, cook_check=PASS, nodes=1842)
-  diagnostics (recorded, not gating):
-    forced_all_responses: true (6/6 villain responses)
-    random_rate: 0.09 (3/32 seeds)
-    heuristic_solved: false
+Position lethal/tla_fe825bf413d3f152_t9 (seed 0)
+  prove PASS (1 traps refuted, 27 nodes)
+  forced_all_responses = True (4 terminal branches)
+  random_rate = 0.125 (4/32)
+  heuristic_solved = True
 ```
 
 `verify` requires no network. Every file under `positions/` is a standard
@@ -1163,22 +1165,26 @@ Token permanents use `PermanentSetup.token` — a catalog key from
   `mid_turn_draw`, `opponent_mana`, `attachment`, `counters`, `tapped`,
   `face_down`, `hidden_hand`), and `source` (`conceded`, `prose_only`,
   `inconsistent`).
-- **Verification steps.** After building the position in `managym`, replay
-  consistency searches the hero's turn (50,000-node budget; overflow marks
-  `search_incomplete`) for a legal line using the recorded lands, casts,
-  abilities, and attackers that wins that turn. Ablations of that line plus the
-  native heuristic's line supply trap candidates; when a legal block refutes a
-  trap the heuristic villain misses, that block is placed in `villain.script`.
-  `prove` then checks win control, exhaustive hero continuation search after
-  each trap, and the root cook check; traps the hero can recover from are
-  dropped (`no_trap` if none remain, `cooked` on an unintended winning line).
-  `forced_all_responses` (win holds against every legal villain block and board
-  ability under a blank hand), `random_rate` (32 seeds), and `heuristic_solved`
-  are recorded without gating.
+- **Verification steps.** Replay consistency searches up to 50,000 nodes for
+  a legal win using the recorded lands, casts, activated abilities, and
+  attackers. Synthesized choices include mana payments and targets. Ingestion
+  tries the full turn first. When full-turn proof fails, it can replay the
+  opening choices in a `prelude` and prove a later decision before blockers
+  are declared. The ingester gives each proof 2,500 nodes. `prove` checks
+  the win, searches for ways to recover from each trap, and checks for
+  unintended wins that bypass the tested choice. The prototype uses the
+  native heuristic for the opponent. Searching for a scripted refuting block
+  is deferred.
+- **Diagnostics.** `forced_all_responses` checks the fixed reference from
+  the tested decision under every legal villain response with a basic-land
+  hand. An exhausted search reports an unknown result. The proof can pass
+  with a false or unknown diagnostic. `random_rate` (32 solver seeds) and
+  `heuristic_solved` measure how often those solvers find the win.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
-  card names without proxy substitution. Verified means a forced win in
-  `managym` against a blank villain hand, not that the real opponent held no
-  answer. Network failure during `run` on an uncached source fails naming the
+  card names without proxy substitution. The engine proves the reconstructed
+  position and the reported traps under its configured opponent. The source
+  leaves the actual opponent hand, exact taps, and many mid-turn choices
+  unknown. Network failure during `run` on an uncached source fails naming the
   URL; Wayback offline pages, truncated gzip tails, and short CSV rows are
   skipped and counted while the run continues, and invalid extractor JSON marks
   that turn `rejected` (`extractor_invalid`) while keeping the raw reply in

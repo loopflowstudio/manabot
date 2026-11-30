@@ -80,6 +80,8 @@ def build_position(
             f"{position.key}: deal {seed} skipped hero turn-one main priority"
         )
 
+    edit = managym.GameStateEdit
+    tokens: list[managym.GameStateEdit] = []
     for seat, authored in (
         (HERO, position.setup.hero),
         (VILLAIN, position.setup.villain),
@@ -88,18 +90,28 @@ def build_position(
         for name in authored.hand:
             env.scenario_force_card_in_hand(seat, name)
         for perm in authored.battlefield:
-            env.scenario_force_battlefield(seat, perm.name, True)
+            if perm.token is not None:
+                tokens.append(edit.create_token(perm.token, seat, tapped=perm.tapped))
+            else:
+                assert perm.name is not None
+                env.scenario_force_battlefield(seat, perm.name, True)
         env.scenario_set_life(seat, authored.life)
 
     obs = env.scenario_refresh()
-    edit = managym.GameStateEdit
+    if tokens:
+        obs = env.edit_game_state(tokens)
     edits: list[managym.GameStateEdit] = []
     for authored, permanents in (
         (position.setup.hero, obs.agent_permanents),
         (position.setup.villain, obs.opponent_permanents),
     ):
-        for spec, perm in zip(authored.battlefield, permanents, strict=True):
-            if spec.name != perm.characteristics.name:
+        # Token edits run after placing the deck cards, preserving relative
+        # order within each group.
+        specs = sorted(authored.battlefield, key=lambda spec: spec.token is not None)
+        for spec, perm in zip(specs, permanents, strict=True):
+            if (spec.token is not None) != perm.is_token or (
+                spec.name is not None and spec.name != perm.characteristics.name
+            ):
                 raise PositionError(
                     f"{position.key}: injected battlefield order or name changed"
                 )

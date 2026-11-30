@@ -712,6 +712,7 @@ _TORCH_FREE_IMPORTS = (
     "manabot.belief.deck_data",
     "manabot.belief.deck_eval",
     "manabot.sim.search.deck_worlds",
+    "manabot.tactics.ingest.__main__",
 )
 
 

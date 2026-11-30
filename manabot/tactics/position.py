@@ -104,10 +104,18 @@ And.model_rebuild()
 
 
 class PermanentSetup(StrictModel):
-    name: str
+    name: str | None = Field(default=None, exclude_if=lambda value: value is None)
+    # Existing positions retain their serialized shape and admission digest.
+    token: str | None = Field(default=None, exclude_if=lambda value: value is None)
     tapped: bool = False
     counters: dict[str, PositiveInt] = Field(default_factory=dict)
     damage: NonNegativeInt = 0
+
+    @model_validator(mode="after")
+    def check_definition(self) -> Self:
+        if (self.name is None) == (self.token is None):
+            raise ValueError("a permanent names either a card or a token key")
+        return self
 
 
 class SeatSetup(StrictModel):

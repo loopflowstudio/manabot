@@ -1,0 +1,91 @@
+"""Source evidence for one turn, retained even when a position cannot be built."""
+
+from typing import Literal
+
+from pydantic import NonNegativeInt
+
+from manabot.infra.identity import StrictModel
+from manabot.tactics.position import Line, Position
+
+GapKind = Literal[
+    "missing_card", "missing_mechanic", "injection", "ambiguous", "source"
+]
+
+
+class Gap(StrictModel):
+    kind: GapKind
+    detail: str
+    blocking: bool = False
+
+
+class Provenance(StrictModel):
+    source: Literal["17lands", "coverage"]
+    locator: str
+    retrieved: str
+    extractor: str
+    source_sha256: str
+    model_id: str | None = None
+    input_tokens: NonNegativeInt | None = None
+    output_tokens: NonNegativeInt | None = None
+
+
+class Board(StrictModel):
+    life: int | None = None
+    hand: tuple[str, ...] = ()
+    hand_count: NonNegativeInt | None = None
+    lands: tuple[str, ...] = ()
+    creatures: tuple[str, ...] = ()
+    noncreatures: tuple[str, ...] = ()
+
+
+class Ability(StrictModel):
+    arena_id: str
+    text: str | None = None
+
+
+class Recorded(StrictModel):
+    lands: tuple[str, ...] = ()
+    casts: tuple[str, ...] = ()
+    abilities: tuple[Ability, ...] = ()
+    attackers: tuple[str, ...] = ()
+    blockers: tuple[str, ...] = ()
+    opponent_casts: tuple[str, ...] = ()
+    opponent_abilities: tuple[Ability, ...] = ()
+    damage: int | None = None
+    eot_life: int | None = None
+
+
+class ExtractedTurn(StrictModel):
+    key: str
+    provenance: Provenance
+    turn: int | None = None
+    hero: Board
+    villain: Board
+    hero_deck: dict[str, int]
+    villain_deck: dict[str, int]
+    recorded: Recorded
+    previous_attacks: tuple[str, ...] = ()
+    previous_mana_spent: NonNegativeInt | None = None
+    gaps: tuple[Gap, ...] = ()
+
+
+class Diagnostics(StrictModel):
+    forced_all_responses: bool | None = None
+    villain_responses: int | None = None
+    random_wins: int | None = None
+    random_trials: int | None = None
+    random_rate: float | None = None
+    heuristic_solved: bool | None = None
+
+
+class Verification(StrictModel):
+    key: str
+    status: Literal["rejected", "replay_inconsistent", "replay_consistent", "verified"]
+    reason: str | None = None
+    message: str | None = None
+    gaps: tuple[Gap, ...] = ()
+    seed: int | None = None
+    pro_line: Line | None = None
+    trap_lines: tuple[Line, ...] = ()
+    position: Position | None = None
+    diagnostics: Diagnostics = Diagnostics()
