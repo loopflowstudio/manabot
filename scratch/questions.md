@@ -26,3 +26,8 @@ Assumptions taken with nobody present; each is reversible.
   identical engine and card sources. The checkpoint came from the local
   MTG-529 cache with its recorded SHA-256. The fixture smoke uses the scoring
   function while the CLI requires the admission work in pass 2.
+- Pass 2 promoted the existing lethal fixture as the first suite position.
+  Validation considers seeds 0–255 in order and skips deals where native
+  forced pass skipping crossed the injection point. A bounded draw search on
+  the first eligible deal selects one or eight proved deals. Flat MC budgets
+  eight sampled decks with 32 rollouts each per decision.

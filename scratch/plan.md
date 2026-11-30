@@ -372,17 +372,13 @@ nothing is written outward except the calibration result bytes through
 ## Passes
 
 1. **Constructed-position proof and scoring** (`b123ea7d0`). The three TLA fixtures proved in 3–30 nodes per deal. Two CPU probes of retained `w160l8` update 2000 wrote byte-identical `.runs/tactics-pass1/run-{1,2}/results.json` in 0.592 and 0.596 s for ten deals. It solved lethal and combat and missed the held instant on all eight deals.
-2. **Admission pipeline.** Ladder (random gate, heuristic and closed flat-MC
-   recorded, derived band), `review` with every reason code, `admitted.json`,
-   the `validate` and `score` commands, `ChildProcess` workers, and verdict
-   tests on constructed positions. Start from `manabot/tactics/{position,play,proof,score}.py` and
-   `tests/tactics/positions/`. The random probe solved 2/32 lethal, 11/32 combat
-   and 11/32 held-instant games. The last two should exercise `too_easy` before
-   authoring harder suite entries. Ensure deal selection catches a seed that
-   skips the hero's entire first main if no land can be played.
+2. **Admission, CLI, and CPU workers** (`f9a303e63`). The lethal position is admitted at 2/32 random solves. Combat and held-instant were rejected at 11/32. The held-instant ladder took 37.1 s for eight deals. The retained checkpoint solved the admitted position and wrote byte-identical JSON and Markdown on two runs, with the timed CLI run taking 1.79 s.
 3. **The suite and the removal.** Author to ≥36 admitted positions across the
-   six families; delete S1–S5, their modules and the `scenario_root`
-   branches; move consumers; rewrite the docs section.
+   six families in `manabot/tactics/positions/` and update `admitted.json` with
+   `validate --admit`. The combat and held-instant test fixtures need harder
+   variants before admission. Time the full scored suite with four workers,
+   delete S1–S5, their modules and the `scenario_root` branches, move consumers,
+   and update the docs section.
 4. **Calibration.** Freeze `admitted.json`, commit the report's opening
    paragraph, fetch and score the 16 checkpoints, write the report and publish
    its data.
