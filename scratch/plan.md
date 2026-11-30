@@ -222,9 +222,47 @@ User-facing docs written before implementation (2026-11-30):
 
 ## Passes
 
-1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed, including stored Etude metrics, incident samples, backend parity, and Torch relative parameter movement within 1e-12 of the independent float64 calculation.
-2. **Switches, both backends** — `85744d053`. Thirty-one focused checks passed, including actor-filtered loss and metrics across execution chunks, capture replay, an MPS objective check, Etude storage and switched checkpoint reloads. The public API check and unchanged pinned pilot passed. Three CUDA cases were skipped. Switched CUDA jagged kernels, bfloat16 and throughput remain open for the deferred screen's `small` gate.
-3. **Ship.** Acceptance check, `rm -r scratch/`, PR.
+1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed (stored Etude metrics, incident samples, backend parity, Torch relative movement within 1e-12 of float64).
+2. **Switches, both backends** — `85744d053`. Thirty-one focused checks passed, public API check and unchanged pinned pilot. Three CUDA cases skipped.
+3. **Post-implementation review fixes** (next; review `fffd756c0`, answers taken headless as 1a, 2a, 3a — open for ship-review). Claims checked against the code 2026-11-30.
+   - **Panels cover every standing module (1a).** `manabot/training/panels.py`
+     lists only 7 non-attention modules; under `Report(other_metrics=False)`
+     ten always-present encoders/links (`action_embedding`, `card_embedding`,
+     `perm_embedding`, `player_embedding`, `stack_embedding`, `stack_source`,
+     `name_candidates`, `link_from_target`, `link_to_target`,
+     `card_definitions`) and w160l8's `policy_film`, `focus_film`,
+     `value_readout`, `stream_norms`, `final_norm` never reach `ML`. Split into
+     three log-scale pairs: head and readout; object and record encoder;
+     attention layer 0–7. Add a test that the module set of a default
+     `ModelConfig` and a w160l8 config (`stream_norm`, `policy_film`,
+     `focus_film`, `value_aggregation="attention_readout"`, 8 layers) is a
+     subset of the plotted keys — derive the module names from a built
+     `ActorCritic` through `health_module_of`, not a hand list.
+     `Series("Policy logit z-loss")` gets `scale="log"` (spans 1e-4..1e4).
+     Fix `docs/training.md:1149` ("Optional modules not listed") to name what
+     the panels cover and what stays metrics-only.
+   - **One normalization pass for logs and partition (2a).** Add
+     `policy_logs_and_partition(logits, valid) -> (logs, partition)` to
+     `LossTerms` and both `rl` modules: one `masked_policy_logits` validation,
+     one finiteness check; Torch keeps `masked.log_softmax(-1)`, MLX reuses its
+     single `mx.logsumexp`. Use it in `damped_policy_loss`
+     (`objective.py:135`) and the diagnostics block
+     (`damped_policy.py:406,426`), replacing the second validated call. Keep
+     `legal_log_partition` only if a caller remains; otherwise delete it.
+     Skipping diagnostics on non-last minibatches (2b) is out of scope.
+   - **Incident typing and copy.** `NumericalIncident.health`
+     (`manabot/training/state/backend.py:33`) → `NumericalHealth` under
+     `TYPE_CHECKING`; `OptimizerHealth.rejecting()` (`health.py:238`) copies
+     the nested module dicts, not a shallow `.copy()`.
+   - **Missing tests for documented invariants.** In
+     `tests/model/test_attention_stabilization.py` and
+     `tests/model/test_mlx_backend.py`: `exclusive_projection` forward and
+     finite backward at `v == 0` (Torch, MLX); MLX `attend_live` backward with
+     both switches on; Torch CPU bf16 autocast vs MLX bf16 with
+     `stream_norm=True` and both switches (review probe: within 2.2e-5).
+   Teaches: whether the paired primitive keeps the actor-filtered loss and
+   metric parity checks from pass 2 green.
+4. **Ship.** Acceptance check, `rm -r scratch/`, PR.
 
 ## Deferred findings
 
