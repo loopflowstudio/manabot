@@ -321,11 +321,12 @@ is deferred to CI. Formatting passed for touched Rust files.
 
 **3a. Persistent `VectorEnv` workers** completed in `ba6ceb95c` and `f364102ba`. The serial pool measured −7.9% at `w160l8` and +0.8% at `w384l8`. All 34 focused Rust checks, six Python slot checks and five exact-quota checks passed. The u5 combat probe exposed a slab-transfer error fixed by `25f5921a3` and verified on MPS. [L4 results](../experiments/reports/collection_overlap.md#2026-11-29-persistent-workers-in-serial-collection-mtg-526)
 
-**3b. Two cohorts.** Restore the prototype on
-interleaved even/odd active-slot masks, pool quota minus in-flight rows, no
-`cohorts` snapshot field (decisions 9–12), with its tests plus the zero-lag
-recomputation test and a toggle-across-resume snapshot test. Run the paired
-pipelined comparison against serial collection with the pool at both sizes.
+**3b. Two cohorts** built in `b40d69e85`. Local checks passed for exact quota,
+failure recovery and replay, snapshot toggling, worker shutdown and recomputed
+policy likelihoods with and without GRU decision memory.
+
+**3c. Cohort throughput and keep decision.** Run the paired pipelined
+comparison against serial collection with the pool at both sizes.
 If both clear +15%, run a 30-update `w160l8` learning comparison, pipelined
 against serial, two seeds each, read against seed spread. Apply the keep
 rule and write the dated report section either way.
@@ -373,14 +374,7 @@ Open question from writing the docs:
 
 ## Next
 
-Restore the collector split in `manabot/training/rollout/collection.py`,
-`manabot/training/rollout/numerics.py`, `manabot/backends/torch/collection.py`
-and `manabot/training/loops/self_play.py`. Use the existing masked
-`RecordedVectorEnv` calls for both cohorts. The prototype's vector-sharding
-module was removed, so its producer wrapper is unnecessary. Keep the
-current deferred-readback sampler for both modes and reserve in-flight rows
-before selecting the next active mask. Verify quota, zero-lag likelihood
-and snapshot toggling. Compare the cohorts against the `--serial pool` arm
-of `experiments/collection_overlap.py` at both sizes under the same cap.
-Run both arms from the repaired revision to exercise the CUDA combat probe
-at u5 and share the edited-array transfer fix.
+Use `--compare-cohorts` in `experiments/collection_overlap.py` to run both
+modes at the same revision. The u5 probe checks the edited-array transfer
+fix on CUDA. Read matching error-free u2–u4 updates from `mtg526-collection`
+and apply the keep rule before any learning comparison.

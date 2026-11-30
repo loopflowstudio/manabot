@@ -1,9 +1,17 @@
-at: 409fa93809207abf95a5d2512d994ff77ea8168e
+at: b40d69e85393c56e8f3fc4503157a8c00f4c4b51
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records L4 synchronization counts and paired collection rates.
+  - path: docs/training.md
+    why: Describes two-cohort self-play and continuation.
   - path: manabot/policy/README.md
     why: Explains the packed policy input contract.
+  - path: manabot/training/loops/self_play.py
+    why: Admits the option and keeps continuation identity.
+  - path: manabot/training/rollout/collection.py
+    why: Alternates native slot masks and reserves in-flight quota.
+  - path: manabot/backends/torch/collection.py
+    why: Shares chunked inference, deferred readback and sampling.
   - path: manabot/policy/prepare.py
     why: Binds checkpoint readings and assembles Prepared views.
   - path: managym/src/policy_input/
@@ -12,8 +20,6 @@ first:
     why: Owns the slabs and releases the GIL.
   - path: manabot/backends/torch/arrays.py
     why: Transfers slabs, edited leaves and CUDA results.
-  - path: manabot/backends/torch/collection.py
-    why: Samples once and diagnoses the first failed chunk.
   - path: manabot/backends/torch/policy.py
     why: Caches input plans and guards serving policy identity.
   - path: managym/src/agent/vector_env/workers.rs
@@ -28,6 +34,8 @@ first:
     why: Checks packed layouts, numeric projections and transfers.
   - path: tests/training/test_collection_readback.py
     why: Checks the CUDA boundary, error evidence and RNG.
+  - path: tests/training/test_batch_closure.py
+    why: Verifies cohort quota, policy likelihood and snapshot toggling.
   - path: tests/env/test_vector_snapshot_slots.py
     why: Checks packed slot order and explicit worker shutdown.
   - path: scripts/bench_policy_input.py

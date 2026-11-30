@@ -38,3 +38,16 @@
 - Use Rayon Core for scoped, borrowed jobs on the persistent workers. Keep
   the first active range on the caller and retain join handles so dropping
   the vector reaps every worker.
+
+- Classify `collection_pipeline` as an execution setting for continuation
+  identity. Direction changes keep the same native snapshot and private RNG
+  state. The next update samples the restored RNG in its newly selected grouping.
+
+- When the global quota tail selects only slots in the in-flight parity,
+  drain the current group before picking again. Count an idle stream against
+  a whole even/odd round so healthy updates still report zero idle slots.
+
+- The first cohort launch stopped before renting when Etude's single PUT
+  to R2 returned no reply. Staged the identical 67,205,120-byte tar from
+  `b40d69e85` with multipart upload. Its SHA-256 is
+  `da3a0ba22dabc2f6b2dda2d54c944faffee9b3009e0bc171365161eab038a722`.
