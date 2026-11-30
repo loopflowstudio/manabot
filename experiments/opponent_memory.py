@@ -32,11 +32,7 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict
 
 from experiments.elemental_grid import DECKS, PACK
-from manabot.eval.agents import (
-    scalar_checkpoint_reader,
-    scalar_players,
-)
-from manabot.eval.pairing import play_pairing
+from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
@@ -448,16 +444,13 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 def play(match: Match) -> Result:
     """Validate pilot conditions and delegate the paired deal to the shared arena."""
-    agents = scalar_players(match)
     conditions = Conditions.model_validate(match.config)
     pairing = Pairing(
         role_a=conditions.role_a, role_b=conditions.role_b, deal=conditions.deal
     )
     if conditions.design != DESIGN.name or pairing not in DESIGN.pairings:
         raise ValueError("evaluation conditions differ from the frozen schedule")
-    return play_pairing(
-        match,
-        agents,
+    spec = PairingSpec(
         matchup=AuthoredMatchup(
             pack_key=DESIGN.pack,
             role_a=pairing.role_a,
@@ -469,8 +462,8 @@ def play(match: Match) -> Result:
         matchup_mode="cross",
         game_seconds=DESIGN.game_seconds,
         arena=DESIGN.name,
-        read=scalar_checkpoint_reader(match),
     )
+    return play_pairing(match, spec)
 
 
 # ---------------------------------------------------------------------------

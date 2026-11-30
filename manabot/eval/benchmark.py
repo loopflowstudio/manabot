@@ -30,9 +30,9 @@ from etude.records import ArtifactRef
 from pydantic import BaseModel
 
 from manabot.eval.agents import (
-    CheckpointReader,
+    PolicyCache,
     etude_registration,
-    scalar_checkpoint_reader,
+    resident_policies,
     scalar_players,
 )
 from manabot.eval.behaviour import checkpoint_counts
@@ -139,27 +139,17 @@ def benchmark(manifest: MonitorResult) -> Benchmark:
 
 
 def play(match: Match) -> Tables:
-    return play_match(
-        match, scalar_players(match), read=scalar_checkpoint_reader(match)
-    )
+    return play_match(match, resident_policies())
 
 
-def play_match(
-    match: Match,
-    agents: Sequence[GamePlayer],
-    *,
-    read: CheckpointReader | None,
-) -> Tables:
-    """Etude game callback: one eight-leg deal of the checkpoint against its anchor."""
-    if (
-        len(match.players) != 2
-        or not isinstance(match.players[0], CheckpointPlayer)
-        or read is None
-    ):
+def play_match(match: Match, policies: PolicyCache) -> Tables:
+    """Play one eight-leg deal of the checkpoint against its anchor."""
+    if len(match.players) != 2 or not isinstance(match.players[0], CheckpointPlayer):
         raise ValueError("expected one eight-leg checkpoint/heuristic deal")
+    agents = scalar_players(match, policies=policies)
     checkpoint, anchor = match.players
     path = checkpoint.checkpoint.path
-    inputs = read(checkpoint.checkpoint)
+    inputs = policies.read(checkpoint.checkpoint)
     candidate = PlayerRegistration.model_validate(checkpoint.config["registration"])
     candidate = candidate.model_copy(
         update={

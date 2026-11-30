@@ -7,7 +7,7 @@ keeps its own sampling options and uses the seed supplied by the arena.
 from collections import OrderedDict
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import lru_cache, partial
 import json
 from pathlib import Path
 from time import perf_counter
@@ -71,11 +71,11 @@ class CheckpointInputs:
         )
 
 
-def read_checkpoint_inputs(
-    path: Path, sha256: str | None, size_bytes: int | None
-) -> CheckpointInputs:
+def read_checkpoint_inputs(ref: CheckpointRef) -> CheckpointInputs:
+    path = ref.path
     digest = file_sha256(path)
-    if size_bytes is None or sha256 != digest or size_bytes != path.stat().st_size:
+    size_bytes = path.stat().st_size
+    if ref.artifact.sha256 != digest or ref.artifact.size_bytes != size_bytes:
         raise ValueError("checkpoint differs from its recorded bytes")
     checkpoint = read_container(path)
     # NumPy views of these buffers otherwise keep the checkpoint's weights alive.
@@ -103,8 +103,6 @@ def read_checkpoint_inputs(
 
 
 type CheckpointReader = Callable[[CheckpointRef], CheckpointInputs]
-
-
 type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Logits]
 type PolicyKey = tuple[str, EvalPrecision]
 
@@ -198,7 +196,7 @@ class PolicyCache:
 
         started = perf_counter()
         try:
-            inputs = read_checkpoint_inputs(path, digest, size)
+            inputs = read_checkpoint_inputs(ref)
             self._inputs[path] = VerifiedCheckpoint(inputs, identity)
             self._inputs.move_to_end(path)
             if len(self._inputs) > self._input_capacity:
@@ -247,23 +245,12 @@ def policy_cache(device: EvalTarget, capacity: int = 4) -> PolicyCache:
     )
 
 
-_resident: tuple[EvalTarget, PolicyCache] | None = None
+# A worker keeps one device's cache across assignments.
+_worker_policies = lru_cache(maxsize=1)(policy_cache)
 
 
 def resident_policies() -> PolicyCache:
-    """Reuse the worker's resident policies across Etude assignments."""
-    global _resident
-    device = select_device()
-    if _resident is None or _resident[0] != device:
-        _resident = device, policy_cache(device)
-    return _resident[1]
-
-
-def scalar_checkpoint_reader(match: EtudeMatch) -> CheckpointReader | None:
-    """Share scalar seating's verified inputs without opening a cache for code."""
-    if any(isinstance(player, CheckpointPlayer) for player in match.players):
-        return resident_policies().read
-    return None
+    return _worker_policies(select_device())
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
@@ -389,9 +376,6 @@ def blank_decision_memory(player: CheckpointPlayer) -> bool:
     return blank
 
 
-type Seat = Sampler | CodeSeat | NativeHeuristic
-
-
 def require_heuristic_version(player: Code) -> None:
     """Bind the built-in heuristic's behavior to the Etude player key."""
     version = player.config.get("version")
@@ -408,28 +392,27 @@ def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
     return spec if isinstance(spec, dict) else {}
 
 
-def build(player: Player, forward: Logits | None = None) -> Seat:
-    if isinstance(player, CheckpointPlayer):
-        assert forward is not None
-        spec = checkpoint_player_spec(player)
-        return Sampler(
-            checkpoint_key=player.checkpoint.key,
-            forward=forward,
-            deterministic=bool(spec.get("deterministic", False)),
-            allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
-            blank_decision_memory=blank_decision_memory(player),
-        )
-    if isinstance(player, Code):
-        if "registration" in player.config:
-            registration = PlayerRegistration.model_validate(
-                player.config["registration"]
-            )
-            return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
-        if player.name != "heuristic":
-            raise TypeError(f"Code player {player.name} has no Manabot builder")
-        require_heuristic_version(player)
-        return NativeHeuristic(player.config.get("max_actions"))
-    raise TypeError(f"unsupported Manabot player {type(player).__name__}")
+def checkpoint_sampler(player: CheckpointPlayer, forward: Logits) -> Sampler:
+    spec = checkpoint_player_spec(player)
+    return Sampler(
+        checkpoint_key=player.checkpoint.key,
+        forward=forward,
+        deterministic=bool(spec.get("deterministic", False)),
+        allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
+        blank_decision_memory=blank_decision_memory(player),
+    )
+
+
+def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
+    if not isinstance(player, Code):
+        raise TypeError(f"unsupported Manabot player {type(player).__name__}")
+    if "registration" in player.config:
+        registration = PlayerRegistration.model_validate(player.config["registration"])
+        return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
+    if player.name != "heuristic":
+        raise TypeError(f"Code player {player.name} has no Manabot builder")
+    require_heuristic_version(player)
+    return NativeHeuristic(player.config.get("max_actions"))
 
 
 def scalar_players(
@@ -444,24 +427,21 @@ def scalar_players(
         for player in match.players
         if isinstance(player, CheckpointPlayer)
     ]
-    inputs: dict[str, CheckpointInputs] = {}
-    if refs:
-        if policies is None:
-            policies = resident_policies()
-        inputs = {ref.key: policies.read(ref) for ref in refs}
+    if not refs:
+        return [code_seat(player) for player in match.players]
+    if policies is None:
+        policies = resident_policies()
+    inputs = {ref.key: policies.read(ref) for ref in refs}
     active = {(value.sha256, precision) for value in inputs.values()}
     seated: list[GamePlayer] = []
     for player in match.players:
         if isinstance(player, CheckpointPlayer):
-            assert policies is not None
             ref = player.checkpoint
-            sampler = build(player, policies.forward(ref, precision, active=active))
-            assert isinstance(sampler, Sampler)
+            forward = policies.forward(ref, precision, active=active)
+            sampler = checkpoint_sampler(player, forward)
             seated.append(ScalarSampler(sampler, inputs[ref.key]))
         else:
-            seat = build(player)
-            assert not isinstance(seat, Sampler)
-            seated.append(seat)
+            seated.append(code_seat(player))
     return seated
 
 
@@ -473,21 +453,14 @@ def registration(
     content_suite: str,
     role: Literal["anchor", "incumbent", "challenger"],
     precision: EvalPrecision = "float32",
-    read: CheckpointReader | None = None,
+    read: CheckpointReader = read_checkpoint_inputs,
 ) -> PlayerRegistration:
     """Admit local checkpoint bytes and its world without importing a framework.
 
     A seat declaring `blank_decision_memory` registers the same bytes as a
     distinct memory-ablation player.
     """
-    ref = player.checkpoint
-    checkpoint = (
-        read(ref)
-        if read is not None
-        else read_checkpoint_inputs(
-            ref.path, ref.artifact.sha256, ref.artifact.size_bytes
-        )
-    )
+    checkpoint = read(player.checkpoint)
     checkpoint.admit(match, allow_deck_repetition=True)
     runtime = runtime_fingerprints(
         match_config=match, observation_space=checkpoint.space

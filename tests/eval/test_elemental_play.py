@@ -133,7 +133,7 @@ def test_match_retry_preserves_failure_journal(
         return np.zeros(batch.legal.shape, dtype=np.float32)
 
     policies = PolicyCache(lambda ref, precision: forward)
-    monkeypatch.setattr(agents, "resident_policies", lambda: policies)
+    monkeypatch.setattr(elemental_play, "resident_policies", lambda: policies)
     verified: list[Path] = []
 
     def hash_checkpoint(checkpoint: Path) -> str:

@@ -11,7 +11,7 @@ are admitted one at a time: a crash, timeout or failed replay is an ineligible
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from itertools import combinations
 import os
@@ -58,7 +58,6 @@ from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import read_container
-from manabot.sim.agent import GamePlayer
 from manabot.sim.card_evidence import (
     CAPTURE_VERSION,
     EvidenceRef,
@@ -223,10 +222,7 @@ def _entrants(spec: CardEvaluationSpec) -> tuple[Player, ...]:
 
 
 def play_card_match(match: Match) -> Result:
-    return play_cards(match, scalar_players(match))
-
-
-def play_cards(match: Match, agents: Sequence[GamePlayer]) -> Result:
+    agents = scalar_players(match)
     players = card_match_players(match)
     conditions = CardConditions.model_validate(match.config)
     paths: dict[str, str] = {}

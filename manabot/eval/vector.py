@@ -41,10 +41,11 @@ from manabot.eval.agents import (
     PolicyCache,
     PolicyKey,
     Sampler,
-    build,
     checked_logits,
     checkpoint_digest,
     checkpoint_player_spec,
+    checkpoint_sampler,
+    code_seat,
     prepare_batch,
 )
 from manabot.eval.behaviour import Play
@@ -212,7 +213,9 @@ def admit_active_match[M: Match](
         started=time.perf_counter(),
     )
     code_seats = {
-        name: build(player) for name, player in players.items() if name not in inputs
+        name: code_seat(player)
+        for name, player in players.items()
+        if name not in inputs
     }
     native_policies = {
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
@@ -260,8 +263,7 @@ def admit_active_match[M: Match](
         )
     for name, player in checkpoints.items():
         forward = policies.forward(player.checkpoint, spec.precision, active=active)
-        sampler = build(player, forward)
-        assert isinstance(sampler, Sampler)
+        sampler = checkpoint_sampler(player, forward)
         for leg in legs:
             leg.choosers[name] = sampler
     return active_match, legs
@@ -371,8 +373,8 @@ class PlayedRound:
     code_errors: dict[int, BaseException]
 
 
-type ObservePrepared = Callable[
-    [Prepared[np.ndarray], ObservationSelection, Spec], None
+type ObserveForward = Callable[
+    [Prepared[np.ndarray], ObservationSelection, Spec, np.ndarray], None
 ]
 
 
@@ -397,7 +399,7 @@ def step_round[M: Match](
     vector: RecordedVectorEnv,
     states: list[SlotState[M] | None],
     space: ObservationSpace,
-    observe_prepared: ObservePrepared | None,
+    observe_forward: ObserveForward | None,
     timing: ForwardTiming | None,
 ) -> PlayedRound:
     """Choose once per live slot, omitting matches whose checkpoint failed."""
@@ -432,11 +434,9 @@ def step_round[M: Match](
         rows = vector.observation_rows()
         blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
 
-        def prepare_group(
-            members: list[tuple[SlotState[M], Sampler]],
-        ) -> Prepared[np.ndarray]:
-            first, _ = members[0]
-            spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
+        def selection_for(
+            members: list[tuple[SlotState[M], Sampler]], spec: Spec
+        ) -> ObservationSelection:
             coords: list[BatchRow] = []
             for state, seat in members:
                 batch, index = rows[state.slot]
@@ -445,19 +445,19 @@ def step_round[M: Match](
                         blank[batch] = batch.blank_decision_memory()
                     batch = blank[batch]
                 coords.append((batch, index))
-            selection = ObservationSelection(spec.space, tuple(coords))
-            prepared = prepare_batch(selection, spec)
-            if observe_prepared is not None:
-                observe_prepared(prepared, selection, spec)
-            return prepared
+            return ObservationSelection(spec.space, tuple(coords))
 
         for key, members in groups.items():
-            _, sampler = members[0]
+            first, sampler = members[0]
+            spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
             try:
-                prepared = prepare_group(members)
+                selection = selection_for(members, spec)
+                prepared = prepare_batch(selection, spec)
                 began = monotonic()
                 logits = forward_logits(sampler, prepared)
                 elapsed = monotonic() - began
+                if observe_forward is not None:
+                    observe_forward(prepared, selection, spec, logits)
             except Exception as error:
                 errors[key] = error
                 continue
@@ -539,7 +539,7 @@ def play_pairings[M: Match](
     policies: PolicyCache,
     slots: int = VECTOR_SLOTS,
     output_dir: Path | None = None,
-    observe_prepared: ObservePrepared | None = None,
+    observe_forward: ObserveForward | None = None,
     replay_workers: int = REPLAY_WORKERS,
     timing: ForwardTiming | None = None,
 ) -> Generator[tuple[M, Result | Exception], None, None]:
@@ -547,8 +547,8 @@ def play_pairings[M: Match](
 
     Only deals whose policies fit alongside live gameplay are admitted. Each
     deal releases its reservation as soon as its last leg finishes gameplay.
-    The optional observer sees native rows before each forward; its selection
-    is valid only during the callback.
+    The optional observer receives the input and logits together while the
+    native rows still describe this round.
     """
     if slots < 1:
         raise ValueError("slots must be at least 1")
@@ -847,7 +847,7 @@ def play_pairings[M: Match](
                 continue
 
             round_result = step_round(
-                vector, slot_states, current_space, observe_prepared, timing
+                vector, slot_states, current_space, observe_forward, timing
             )
             gameplay_seconds += round_result.seconds_per_slot
             if round_result.errors:

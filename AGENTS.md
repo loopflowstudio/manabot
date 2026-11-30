@@ -1039,9 +1039,8 @@ continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
 A backend or device config override must be runnable in that pool.
 
-The repository requires `etude-sdk>=0.5.1` from PyPI for the synchronous
-`play` / `play_batch` evaluation pool, training continuation callbacks and
-versioned storage listing. Etude's shared records,
+Use the Etude revision in `uv.lock` for the synchronous `play` / `play_batch`
+evaluation pool. Etude's shared records,
 storage and errors live in `etude.records`, `etude.storage` and `etude.errors`, and training
 uses `etude.train.tracking`. Experiment entry points are `training_jobs()` and
 `eval_jobs(state)`; discovery is in `etude.controller.declarations`, state in `etude.jobs`.

@@ -34,7 +34,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.eval import agents as agent_module, vector as vector_runner
 from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import Logits, load_with_precision
-from manabot.eval.agents import ForwardError, PolicyCache, build, scalar_players
+from manabot.eval.agents import ForwardError, PolicyCache, code_seat
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluate import registration_source_paths, source_digest
 from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
@@ -346,18 +346,16 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         # 1. Serial baseline via play_pairing.
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
         serial_results: dict[str, Result] = {}
+
+        def spec_for(match: Match) -> PairingSpec:
+            return PairingSpec(
+                matchup, int(match.config["deal"]), "cross", 60, "fixture-vector"
+            )
+
+        serial_policies = PolicyCache(lambda ref, precision: sync_forward)
         for match in matches:
-            deal = int(match.config["deal"])
             serial_results[match.key] = play_pairing(
-                match,
-                scalar_players(
-                    match, policies=PolicyCache(lambda ref, precision: sync_forward)
-                ),
-                matchup=matchup,
-                deal=deal,
-                matchup_mode="cross",
-                game_seconds=60,
-                arena="fixture-vector",
+                match, spec_for(match), policies=serial_policies
             )
 
         # 2. Vector runner with 6 slots over 8 total legs (2 matches x 4 legs)
@@ -424,12 +422,10 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         reads = 0
         read_checkpoint = agent_module.read_checkpoint_inputs
 
-        def count_checkpoint(
-            path: Path, digest: str | None, size: int | None
-        ) -> agent_module.CheckpointInputs:
+        def count_checkpoint(ref: CheckpointRef) -> agent_module.CheckpointInputs:
             nonlocal reads
             reads += 1
-            return read_checkpoint(path, digest, size)
+            return read_checkpoint(ref)
 
         monkeypatch.setattr(agent_module, "read_checkpoint_inputs", count_checkpoint)
         policies = PolicyCache(
@@ -437,13 +433,7 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         )
         yielded = play_local(
             matches,
-            lambda match: PairingSpec(
-                matchup=matchup,
-                deal=int(match.config["deal"]),
-                matchup_mode="cross",
-                game_seconds=60,
-                arena="fixture-vector",
-            ),
+            spec_for,
             policies=policies,
             slots=6,
             output_dir=vector_root,
@@ -607,15 +597,7 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     )
     serial_root, vector_root = tmp_path / "serial", tmp_path / "vector"
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
-    play_pairing(
-        match,
-        scalar_players(match, policies=policies),
-        matchup=matchup,
-        deal=spec.deal,
-        matchup_mode="cross",
-        game_seconds=spec.game_seconds,
-        arena=spec.arena,
-    )
+    play_pairing(match, spec, policies=policies)
     assert len(seeds) == 4
     [(_, result)] = play_local(
         [match],
@@ -711,7 +693,7 @@ def test_heuristic_build_and_pairing_require_the_current_version(
     config = {} if version is None else {"version": version}
     heuristic = Code(name="heuristic", config=config)
     with pytest.raises(ValueError, match="requires version 'native-v3'"):
-        build(heuristic)
+        code_seat(heuristic)
 
     ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
     match = Match(players=(checkpoint_player(ref), heuristic), games=4)
@@ -756,16 +738,9 @@ def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
     vector_root = tmp_path / "vector-mem"
 
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
+    spec = PairingSpec(matchup, 1, "cross", 60, "fixture-memory")
     serial_res = play_pairing(
-        match,
-        scalar_players(
-            match, policies=PolicyCache(lambda ref, precision: sync_forward)
-        ),
-        matchup=matchup,
-        deal=1,
-        matchup_mode="cross",
-        game_seconds=60,
-        arena="fixture-memory",
+        match, spec, policies=PolicyCache(lambda ref, precision: sync_forward)
     )
 
     batch_sizes: list[int] = []
@@ -774,13 +749,7 @@ def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
     )
     [(got_match, got_result)] = play_local(
         [match],
-        lambda _: PairingSpec(
-            matchup=matchup,
-            deal=1,
-            matchup_mode="cross",
-            game_seconds=60,
-            arena="fixture-memory",
-        ),
+        lambda _: spec,
         policies=policies,
         slots=4,
         output_dir=vector_root,

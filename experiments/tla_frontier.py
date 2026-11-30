@@ -84,9 +84,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
 from manabot.eval.agents import (
-    CheckpointReader,
     registration,
-    scalar_checkpoint_reader,
+    resident_policies,
     scalar_players,
 )
 from manabot.eval.evaluation import EvaluationRequest, evaluate
@@ -1018,8 +1017,6 @@ def _registration(
     name: Literal["candidate", "opponent"],
     matchup: DeckMatchup,
     observation: ObservationConfig,
-    *,
-    read: CheckpointReader | None,
 ) -> tuple[PlayerRegistration, Path | None]:
     setup = matchup.match()
     role: Literal["challenger", "anchor"] = (
@@ -1049,7 +1046,7 @@ def _registration(
             ),
         ), None
     path = player.checkpoint.path
-    assert read is not None
+    read = resident_policies().read
     checkpoint = read(player.checkpoint)
     if checkpoint.space.config != observation:
         raise ValueError("checkpoint observation differs from frontier protocol")
@@ -1066,17 +1063,16 @@ def _registration(
 def play(match: Match[Pair]) -> Tables:
     """One sampled pair/deal, four policy/deck/seat legs, with failure denominators."""
     agents = scalar_players(match)
-    read = scalar_checkpoint_reader(match)
     protocol = PROTOCOL
     pair = Pair.model_validate(match.config)
     if pair not in protocol.pairs:
         raise ValueError("evaluation conditions differ from frozen schedule")
     matchup = deck_matchup(corpus(), protocol, pair)
     candidate, candidate_path = _registration(
-        match.players[0], "candidate", matchup, OBSERVATION, read=read
+        match.players[0], "candidate", matchup, OBSERVATION
     )
     opponent, opponent_path = _registration(
-        match.players[1], "opponent", matchup, OBSERVATION, read=read
+        match.players[1], "opponent", matchup, OBSERVATION
     )
     paths = {
         name: str(path)

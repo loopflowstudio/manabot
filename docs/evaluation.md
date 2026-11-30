@@ -443,32 +443,24 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     play_deals(matches, emit, pairing_spec)
 ```
 
-A scalar evaluation builds its players on demand with `scalar_players(match)`
-and passes them to `play_pairing` (or `play_match` for `benchmark`, `duel` and
-`card_evaluation`). Code-only matches never initialize an accelerator or touch
-`resident_policies()`; checkpoint matches verify every seated checkpoint before
-loading each one so seat 1 cannot evict seat 0:
+A scalar callback can use the same pairing spec as a vector callback.
+`play_pairing` admits both seats and loads their policies at the precision
+declared by the spec. Both seats share the worker's cache.
 
 ```python
 from etude.eval.records import Match
 from etude.eval.result import Result
 
-from manabot.eval.agents import scalar_checkpoint_reader, scalar_players
+from experiments.tla_trophies import Deal, pairing_spec
 from manabot.eval.pairing import play_pairing
 
 
-def play(match: Match) -> Result:
-    return play_pairing(
-        match,
-        scalar_players(match),
-        matchup=matchup,
-        deal=match.config["deal"],
-        matchup_mode="cross",
-        game_seconds=120,
-        arena="my-experiment",
-        read=scalar_checkpoint_reader(match),
-    )
+def play(match: Match[Deal]) -> Result:
+    return play_pairing(match, pairing_spec(match))
 ```
+
+Custom scalar arenas can seat their own players with `scalar_players(match)`.
+Code-only matches build their players without initializing a device.
 
 Each worker in `play_batch` opens one vector with a configurable slot ceiling
 (default 64), sized from the remaining legs when a vector opens, and
@@ -600,13 +592,6 @@ held-out deals
 
 ### In-process batched evaluation
 
-`manabot.eval.batch_play` runs vectorized evaluation with policy loading and
-inference inside the worker process. Etude's `play_batch` workers call
-`play_deals(matches, emit, spec_for)`, which resolves each match's
-`PairingSpec` (emitting spec errors per match) and passes the resolved deals to
-`play_batch(..., policies=resident_policies())`, reusing the worker's cached
-policies across waves.
-
 `manabot.eval.workers` keeps the standalone multi-process pool behind
 `--runner vector` so a caller can run the same batched evaluation without Etude.
 Open a pool once to reuse its resident checkpoints across batches. Supply
@@ -696,11 +681,9 @@ raise `ValueError` naming the variable), then the first available device in the
 order CUDA, MLX, MPS, CPU. MLX uses Metal on Apple Silicon and requires
 `uv sync --extra evaluation --extra mlx`. Calling `prepare_inference()` on the
 MLX policy casts fixed weights once to the declared dtype and caches the
-encoded catalog. Attention runs eagerly in both precisions. Host preparation
-and admission happen once in the worker process; the forward never selects an
-action. `build(player, forward)` creates the heuristic or checkpoint sampler
-without importing Torch, and each decision's recorded seed controls NumPy PCG64
-sampling.
+encoded catalog. Attention runs eagerly in both precisions. The worker prepares
+the inputs and calls the forward. The checkpoint sampler uses each decision's
+recorded seed for NumPy PCG64 sampling.
 
 Use `manabot.eval.agent_loader.recommended_eval_precision(device, model)` when
 authoring an experiment off-GPU. It chooses from the device family and model shape.
@@ -728,10 +711,9 @@ MLX with Metal, or MPS on macOS 14.0 or newer.
 A checkpoint with a decision-memory encoder has its log prepared with the
 observation. A seat whose player config holds `blank_decision_memory: True`
 plays the same bytes with the log zeroed at every decision, registered as a
-distinct player
-([reliance comparison](observation-and-model.md#whole-game-decision-memory));
-`manabot.eval.pairing.play_pairing` takes `Sequence[GamePlayer]`, plays a
-paired deal with either, and returns an Etude `Result` carrying outcome rows,
+distinct player. [Reliance comparison](observation-and-model.md#whole-game-decision-memory).
+
+`play_pairing(match, spec)` returns an Etude `Result` carrying outcome rows,
 heuristic behaviour counts and [card data](#card-data).
 
 Managed checkpoint registrations carry the declared precision's compute class

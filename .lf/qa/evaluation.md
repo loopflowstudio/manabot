@@ -57,9 +57,9 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
   (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
   `.runs/` directory on `PYTHONPATH`. In the callback module, follow
-  `experiments/mana_taps.py` for a synchronous `play(match)` callback calling
-  `play_pairing(match, scalar_players(match), ...)`. Call
-  `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
+  `experiments/opponent_memory.py` for a synchronous callback calling
+  `play_pairing(match, spec)`. Set the spec's matchup to
+  `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
   role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
   In `NAME.py`, import the callback and seat each run's last checkpoint against
   `Code(name="heuristic", config={"version": "native-v3"})` in a new
@@ -85,8 +85,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   Float32 arms must agree and bf16 may differ. An engine merge can change
   every digest while actions stay identical (the state hash moved). Compare
   `actions` and the first differing digest index before calling it a regression.
-  The CLI and managed runner use different arena identities for player seed
-  derivation. Use scalar references from the same arena.
+  All three throughput runners derive player seeds from the `eval-throughput` arena.
 - Managed `play_batch` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
   held_out_deal(i, precision).model_dump(), games=4)], directory=out / "track")`
@@ -152,7 +151,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   literally rather than through `ls *w152*`.
 - Custom (registered) code opponents in the vector runner: build the anchor
   per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
-  [None, None], spec).request.candidate` → `register_anchor(..., "random",
+  spec).request.candidate` → `register_anchor(..., "random",
   player_id="opponent")` with `source_sha256` from
   `source_digest(registration_source_paths(...))`, then seat
   `Code(name="random", config={"registration": ...})`. A registration bound
@@ -179,12 +178,12 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   must leave no `--output-dir`.
 - Throughput CLI smoke on the M4 Max: `--runner managed --deals 2` omits
   `--device` so workers pick MLX from `ETUDE_EVAL_DEVICE=metal`; pass
-  `--device mps` or `--device cpu` to export `MANABOT_EVAL_DEVICE`. Both
+  `--device mps` to select Torch in the same Metal lane. Both
   `--runner vector` and `--runner managed` aggregate per-worker `BatchReport`s
-  into `summary.json` (no `batches.json`). Two managed arms of the same deals
-  at different `--slots`/`--replay-workers` must match leg for leg in
-  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py`
-  A B` does the comparison. To test Ctrl-C, run the module through
+  into `summary.json`. For trace parity use `--precision float32`, the same
+  runner and worker count, and compare `actions`, `digests` and `end` leg by
+  leg with `.runs/eval-throughput/mtg514/qa/compare.py A B`. To test Ctrl-C,
+  run the module through
   `.venv/bin/python -c "import signal,runpy,sys; signal.signal(signal.SIGINT,
   signal.default_int_handler); sys.argv=[...]; runpy.run_module(
   'experiments.eval_throughput', run_name='__main__')"` in the background;

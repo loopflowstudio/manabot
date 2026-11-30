@@ -46,7 +46,7 @@ from manabot.data import load_manifest
 from manabot.eval.admission import register_anchor
 from manabot.eval.agents import (
     registration,
-    scalar_checkpoint_reader,
+    resident_policies,
     scalar_players,
 )
 from manabot.eval.evaluation import EvaluationRequest, evaluate
@@ -369,8 +369,6 @@ def spot_check(record: GameRecord, leg: int, replay_sha256: str) -> list[Row]:
 
 
 def play(match: Match[Deals]) -> Result:
-    agents = scalar_players(match)
-    read = scalar_checkpoint_reader(match)
     conditions = Deals.model_validate(match.config)
     if match.index is None or conditions != deals():
         raise ValueError("expected an indexed match on the fixed trophy pairs")
@@ -386,13 +384,15 @@ def play(match: Match[Deals]) -> Result:
     a, b = match.players
     if not isinstance(a, CheckpointPlayer):
         raise ValueError("the candidate must be a checkpoint")
+    policies = resident_policies()
+    agents = scalar_players(match, policies=policies)
     candidate = registration(
         a,
         name="candidate",
         role="challenger",
         match=matchup.match(),
         content_suite=matchup.content_suite,
-        read=read,
+        read=policies.read,
     )
     paths = {"candidate": str(a.checkpoint.path)}
     if isinstance(b, CheckpointPlayer):
@@ -402,7 +402,7 @@ def play(match: Match[Deals]) -> Result:
             role="anchor",
             match=matchup.match(),
             content_suite=matchup.content_suite,
-            read=read,
+            read=policies.read,
         )
         paths["opponent"] = str(b.checkpoint.path)
     else:

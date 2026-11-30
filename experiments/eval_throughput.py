@@ -283,7 +283,6 @@ def run_scalar(
     matches: Sequence[Match],
     *,
     device: EvalTarget,
-    precision: EvalPrecision,
 ) -> ScalarTiming:
     specs = local_pairings(matches)
     forward_rows: list[int] = []
@@ -304,21 +303,12 @@ def run_scalar(
 
     policies = PolicyCache(load_timed)
     # Preload the fixed participants before opening the timing window.
-    scalar_players(matches[0], precision=precision, policies=policies)
+    scalar_players(
+        matches[0], precision=specs[matches[0].key].precision, policies=policies
+    )
     started = time.perf_counter()
     for match in matches:
-        spec = specs[match.key]
-        result = play_pairing(
-            match,
-            scalar_players(match, precision=precision, policies=policies),
-            matchup=spec.matchup,
-            deal=spec.deal,
-            matchup_mode=spec.matchup_mode,
-            game_seconds=spec.game_seconds,
-            arena=spec.arena,
-            precision=spec.precision,
-            read=policies.read,
-        )
+        result = play_pairing(match, specs[match.key], policies=policies)
         completed_games(match, result)
     return ScalarTiming(time.perf_counter() - started, forward_seconds, forward_rows)
 
@@ -574,7 +564,7 @@ def main() -> None:
         metrics = vector_metrics(reports, games=replay.games, seconds=seconds)
         metrics["etude_run"] = str(run.relative_to(out))
     elif args.runner == "scalar":
-        timing = run_scalar(matches, device=device, precision=precision)
+        timing = run_scalar(matches, device=device)
         seconds = timing.seconds
         load_after = os.getloadavg()
         replay = replay_metrics(out, matches)

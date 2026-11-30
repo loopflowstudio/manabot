@@ -20,7 +20,7 @@ from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_de
 from manabot.eval.agents import (
     PolicyCache,
     ScalarSampler,
-    build,
+    code_seat,
     etude_registration,
     registration,
     scalar_players,
@@ -709,7 +709,7 @@ def test_checkpoint_priority_taps_follow_seats_through_replay(
     registrations["heuristic"] = register_anchor(
         registrations["tap-on"], "heuristic", player_id="heuristic"
     )
-    agents["heuristic"] = build(
+    agents["heuristic"] = code_seat(
         Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     )
     for opponent in ("tap-off", "heuristic"):

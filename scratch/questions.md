@@ -47,3 +47,6 @@
 - **Post-pass-4 review 2026-11-29, headless pick:** 1a, open the unmerged
   PR as-is; 1b (quiet-host float32 parity + bf16 re-check before PR #161
   review) remains available if the reviewer wants it.
+
+- **Compress pass.** Kept the documented direct `play_batch` entry point and
+  its duplicate-key check for callers supplying pre-resolved deals.

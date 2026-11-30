@@ -162,13 +162,10 @@ def measured_policies(device: EvalTarget, destination: Path) -> PolicyCache:
 
 def play(match: Match) -> Tables:
     from manabot.eval.agent_loader import select_device
-    from manabot.eval.agents import scalar_players
     from manabot.eval.benchmark import play_match
 
     policies = measured_policies(select_device(), Path(os.environ["EXECUTION_BATCHES"]))
-    return play_match(
-        match, scalar_players(match, policies=policies), read=policies.read
-    )
+    return play_match(match, policies)
 
 
 def evaluate(path: Path, out: Path) -> None:

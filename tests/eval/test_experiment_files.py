@@ -53,7 +53,7 @@ from experiments import (
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
-from manabot.eval.agents import NativeHeuristic, build
+from manabot.eval.agents import NativeHeuristic, code_seat
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -474,7 +474,8 @@ def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
     ) as active:
         assert len(active.matches) == 32
         assert all(
-            build(match.players[1]) == NativeHeuristic(64) for match in active.matches
+            code_seat(match.players[1]) == NativeHeuristic(64)
+            for match in active.matches
         )
 
 

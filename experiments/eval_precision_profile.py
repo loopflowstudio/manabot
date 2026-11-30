@@ -25,7 +25,6 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter
 from typing import Literal, TypedDict, cast
 
-from etude.checkpoints import CheckpointRef
 import numpy as np
 import torch
 from torch import nn
@@ -41,13 +40,11 @@ from experiments.eval_throughput import (
 from manabot.backends.torch.arrays import on_device
 from manabot.backends.torch.policy import ActorCritic
 from manabot.eval.agent_loader import (
-    Logits,
     device_available,
     load_torch_policy,
-    load_with_precision,
     torch_forward_context,
 )
-from manabot.eval.agents import PolicyCache, prepare_batch
+from manabot.eval.agents import policy_cache, prepare_batch
 from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_json
@@ -133,30 +130,27 @@ def capture(
     matches = trophy_matches(ref, deals)
     specs = local_pairings(matches)
     out.mkdir(parents=True, exist_ok=False)
-    os.environ["MANABOT_EVAL_DEVICE"] = device
     os.environ["OMP_NUM_THREADS"] = "1"
-    forward = load_with_precision(ref, "float32", device=device)
-    observed: dict[int, tuple[tuple[HostBatch, ...], Spec]] = {}
     count = 0
-
-    def observe(batch: HostBatch, selection: ObservationSelection, spec: Spec) -> None:
-        singles = (
-            (batch,)
-            if batch.batch == 1
-            else tuple(
-                prepare_batch(
-                    ObservationSelection(selection.space, (coordinate,)), spec
-                )
-                for coordinate in selection.coordinates
-            )
-        )
-        observed[id(batch)] = singles, spec
-
     with write_capture(batches) as stream:
 
-        def record(batch: HostBatch) -> np.ndarray:
+        def record(
+            batch: HostBatch,
+            selection: ObservationSelection,
+            spec: Spec,
+            logits: np.ndarray,
+        ) -> None:
             nonlocal count
-            singles, spec = observed.pop(id(batch))
+            singles = (
+                (batch,)
+                if batch.batch == 1
+                else tuple(
+                    prepare_batch(
+                        ObservationSelection(selection.space, (coordinate,)), spec
+                    )
+                    for coordinate in selection.coordinates
+                )
+            )
             if count == 0:
                 pickle.dump(
                     (
@@ -168,25 +162,20 @@ def capture(
                     stream,
                     protocol=5,
                 )
-            logits = forward(batch)
             pickle.dump(
                 (batch, singles, logits),
                 stream,
                 protocol=5,
             )
             count += 1
-            return logits
-
-        def load_recording(ref: CheckpointRef, precision: EvalPrecision) -> Logits:
-            return record
 
         with closing(
             play_pairings(
                 [(match, specs[match.key]) for match in matches],
-                policies=PolicyCache(load_recording),
+                policies=policy_cache(device),
                 slots=slots,
                 output_dir=out,
-                observe_prepared=observe,
+                observe_forward=record,
             )
         ) as results:
             games = 0

@@ -16,7 +16,7 @@ import pytest
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents
 from manabot.eval.agent_loader import Logits, load_with_precision
-from manabot.eval.agents import ForwardError, PolicyCache, scalar_players
+from manabot.eval.agents import ForwardError, PolicyCache
 from manabot.eval.batch_play import play_batch
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.infra.config import ObservationConfig
@@ -103,15 +103,7 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
     pairing = spec()
     serial = tmp_path / "scalar"
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial))
-    scalar = play_pairing(
-        match,
-        scalar_players(match),
-        matchup=pairing.matchup,
-        deal=pairing.deal,
-        matchup_mode=pairing.matchup_mode,
-        game_seconds=pairing.game_seconds,
-        arena=pairing.arena,
-    )
+    scalar = play_pairing(match, pairing)
 
     hashes: Counter[Path] = Counter()
     file_sha256 = agents.file_sha256

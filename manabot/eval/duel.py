@@ -4,7 +4,6 @@ Each match contains all eight deck/seat legs of one deal."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
@@ -36,7 +35,6 @@ from manabot.infra.artifacts import verify_file
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256
 from manabot.infra.schema import ArtifactReference
-from manabot.sim.agent import GamePlayer
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.coordinates import TrainingCoordinates
 
@@ -115,11 +113,8 @@ def registrations(duel: Duel) -> tuple[PlayerRegistration, PlayerRegistration]:
 
 
 def play(match: Match) -> Tables:
-    return play_match(match, scalar_players(match))
-
-
-def play_match(match: Match, agents: Sequence[GamePlayer]) -> Tables:
     """Etude game callback: one eight-leg deal between the two checkpoints."""
+    agents = scalar_players(match)
     duel = Duel.model_validate_json(Path(os.environ["MANABOT_DUEL"]).read_bytes())
     candidate, opponent = registrations(duel)
     seated = match.players[0]

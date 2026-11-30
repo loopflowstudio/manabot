@@ -41,11 +41,10 @@ atomically.
   `--no-frontend`, `--demo learn`.
 - `uv run etude train manabot/recipes/local.py` runs a training smoke.
 
-The `manabot` public dependency requirements are `etude-sdk>=0.5.1`
-(also for its `eval` and `s3` extras) and `torch>=2.15.0`. Etude 0.5.1
-provides the synchronous `play` / `play_batch` evaluation pool. The
-repository's `uv.lock` records the PyPI release for the training and play
-runtime groups.
+Use the locked Etude client for synchronous evaluation. The workspace's
+`[tool.uv.sources]` selects Etude's evaluation branch and `uv.lock` pins its
+revision for training and play. The package metadata still declares
+`etude-sdk>=0.5.0` and `torch>=2.15.0`.
 
 Install the locked client and inspect its database:
 
@@ -885,7 +884,7 @@ The platform-specific `managym` wheels contain the compiled engine; its sdist
 needs Rust and a C linker (`--only-binary :all:` refuses source builds).
 `manabot` is a pure-Python wheel and gets the engine through its exact dependency.
 The engine's runtime requirements are NumPy and Pydantic. `manabot` retains its
-training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.1`.
+training requirements, including `torch>=2.15.0` and `etude-sdk>=0.5.0`.
 These minimums allow newer versions to resolve; they do not certify every future
 dependency release. Keep your project's lockfile for reproducibility. If
 resolution fails, check for an incompatible Python version, an older exact

@@ -234,6 +234,9 @@ crashes are Etude's to retry.
   points.
 - Public API, Torch-free imports and targeted arena tests are checked locally.
   Full suites belong to CI.
+- Compress validation passed 27 focused tests, including scalar/vector replay
+  parity and precision capture/replay. A one-deal float32 CPU scalar CLI run
+  with the seeded w160 checkpoint replay-verified four games and 871 decisions.
 - Ship review has the smoke result, PR #161 routing observations and the
   temporary git source. Open the PR unmerged through delivery. The published
   dependency pin and merge require the Etude release and review.
