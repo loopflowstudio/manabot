@@ -5,6 +5,11 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
+from manabot.infra.config import (
+    BF16_MIN_HIDDEN_DIM,
+    ModelConfig,
+    cuda_bf16_model_supported,
+)
 from manabot.infra.schema import Strict
 
 BatchClosure = Literal["exact-quota", "complete-games"]
@@ -184,6 +189,12 @@ class DampedPolicyLearning(Strict):
     tau_scale: float = Field(default=0.05, ge=0)
     tau_power: float = Field(default=0.3, ge=0)
     max_grad_norm: float = Field(default=0.267, gt=0)
+    max_log_ratio: float | None = Field(
+        default=None, gt=0, exclude_if=lambda value: value is None
+    )
+    minibatch_rows: int | None = Field(
+        default=None, ge=1, strict=True, exclude_if=lambda value: value is None
+    )
     epochs: int = Field(default=1, ge=1, exclude_if=lambda value: value == 1)
     ema: float | None = Field(default=0.999, ge=0, lt=1)
     iteration_schedule: IterationSchedule | None = Field(
@@ -234,3 +245,32 @@ class DampedPolicyLearning(Strict):
 # tensor cores; bf16 autocasts policy forwards to bfloat16 on CUDA or MPS
 # (manabot.backends.torch.learner).
 Precision = Literal["float32", "tf32", "bf16"]
+TrainingDevice = Literal["cpu", "mps", "cuda"]
+TrainingBackend = Literal["torch", "mlx"]
+
+
+def recommended_training_precision(
+    device: TrainingDevice,
+    model: ModelConfig,
+    *,
+    backend: TrainingBackend = "torch",
+) -> Precision:
+    """Choose training precision from backend, device family, and model shape.
+
+    Never selects `"tf32"` (always explicit) and returns `"float32"` on CPU so
+    `SelfPlay.valid_settings` accepts it. Raises `ValueError` for invalid
+    backend/device pairs such as `backend="mlx", device="cuda"`.
+    """
+    if backend not in ("torch", "mlx"):
+        raise ValueError(f"unsupported training backend: {backend!r}")
+    if device not in ("cpu", "mps", "cuda"):
+        raise ValueError(f"unsupported training device: {device!r}")
+    if backend == "mlx":
+        if device == "cuda":
+            raise ValueError("MLX training does not support CUDA")
+        if device == "mps" and model.hidden_dim >= BF16_MIN_HIDDEN_DIM:
+            return "bf16"
+        return "float32"
+    if device == "cuda" and cuda_bf16_model_supported(model):
+        return "bf16"
+    return "float32"
