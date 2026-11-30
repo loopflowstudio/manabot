@@ -528,8 +528,7 @@ impl ContentPack {
                 };
                 // A catalog back face and a single-faced copy of it both
                 // lack a back_face field, but only the former has another face.
-                if row.is_meld_result()
-                    || row.back_face != values.definition.back_face
+                if row.back_face != values.definition.back_face
                     || (values.faces.is_none() && self.front_face(id).is_some())
                 {
                     return false;

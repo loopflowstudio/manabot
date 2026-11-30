@@ -914,14 +914,16 @@ name/value facts, with viewer-safe reference slots in relation kind 10; a frame
 that retains nothing emits no occurrence. One frame-ordered walk projects every
 continuation frame in an observation: each departed object's last-known snapshot
 is written once in the first frame that reads it, and later frames emit their
-own `pre-event object` reference slot plus `last known in frame: (frame, ordinal)`
-with no duplicate `"Last known ..."` summary line. Catalog-matched copiable
-forms (departed copies and pending token copies) write their catalog reference
-and ordered `copy exceptions` rather than re-serializing the copied card's
-definition. Academy's pending-resolution summary
-and LLM text are rendered by the same frame-ordered walk only through
-`describe_effect_execution` (decision context and capture), never by a policy
-observation.
+own `pre-event object` reference slot plus `last known in frame: (frame, ordinal)`.
+Only the owner contributes a `"Last known ..."` line to Academy's pending list.
+LLM text uses `last known snapshot: R<frame>#<ordinal>` on the owner and
+`last known in frame:` with the same address on later frames. Catalog-matched
+copiable forms (departed copies and pending token copies) write a catalog
+reference. Other forms write their full definition with inherited exceptions
+applied. The ordered `copy exceptions` list contains only exceptions still to
+apply to that base.
+The same frame-ordered walk renders Academy's pending-resolution summary and
+LLM text through `describe_effect_execution` (decision context and capture).
 
 A permanent's `damaged_permanents` lists the live permanents it dealt damage
 to this turn. Multiple hits on one recipient give one entry. Either permanent

@@ -995,10 +995,13 @@ context = json.loads(env.decision_context_json(viewer))
 The public stack frames are projected top-down, followed by the acting
 viewer's private continuation in caller order, with trigger-placement frames
 last. An owner always precedes every pointer to it, and nonacting viewers
-share across public stack frames. An object that is still current on the
-battlefield keeps `snapshot: current characteristics`
-and is not indexed as a departed snapshot. Adding `last known in frame` to the
-runtime execution vocabulary is backward-compatible for v11 checkpoints.
+share across public stack frames. In LLM text, the owner marks each snapshot
+as `last known snapshot: R<frame>#<ordinal>`, and later frames refer to it with
+`last known in frame: R<frame>#<ordinal>` using the same frame labels.
+An object that is still current on the battlefield keeps
+`snapshot: current characteristics` and is not indexed as a departed snapshot.
+Adding `last known in frame` to the runtime execution vocabulary is
+backward-compatible for v11 checkpoints.
 Existing checkpoints initialize the new token at the table mean. Sharing
 only changes the token stream of frames that refer to an earlier snapshot.
 
@@ -1007,12 +1010,14 @@ When a departed object's last-known copiable values or a pending token copy
 copied source definition, or its back face—after applying its recorded copy
 exceptions (matching both printed characteristics and `back_face`), the
 continuation program writes the catalog reference (`copy definition`, omitted
-when `pre-event object` already references that row), `copy front face` when
-the back face is up, and the ordered `copy exceptions` slice (omitted when
-empty) instead of re-serializing the copied card's full definition. Forms the
-catalog cannot rebuild (face-down departures, melded permanents, single-faced
-copies of double-faced cards, or off-catalog sources) keep the full definition
-tokens.
+when `pre-event object` already references that row) and `copy front face` when
+the back face is up. Copies of melded permanents can use their meld-result row.
+Forms the catalog cannot rebuild (face-down departures, single-faced copies
+of double-faced cards, or off-catalog sources) write the full definition.
+`copy exceptions` lists the exceptions still to apply to the emitted base, in
+order, and is omitted when empty. A catalog reference uses inherited exceptions
+followed by pending creation exceptions. A full definition already includes
+the inherited exceptions, so its list contains only pending creation exceptions.
 
 Fact rows carry source, duration and timestamp rank. Every timestamp and
 order rank (permanent, fact, effect) is a `rank` column, which a fresh model

@@ -75,12 +75,13 @@ within-frame guard.
 
 `lki()` and `spell_lki()`:
 
-- First read in the observation: today's tokens and summary, unchanged;
-  recorded with this frame's index and its ordinal among snapshots it owns.
+- First read in the observation: the existing tokens and summary, plus the
+  description note `last known snapshot: R<frame>#<ordinal>`. The address uses
+  this frame's index and its ordinal among snapshots it owns.
 - Later frame: `pre-event object` (own reference slot, so its kind-10
   relation row still joins this frame to the object), then
   `last known in frame: (frame, ordinal)`, one-based. No summary line; the
-  description note reads `last known in frame: F<frame>#<ordinal>`.
+  description note reads `last known in frame: R<frame>#<ordinal>`.
 - `snapshot: current characteristics` (object still current) is unchanged
   and unrecorded.
 

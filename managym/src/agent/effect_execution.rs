@@ -445,13 +445,13 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
             .find(|&&(id, _, _)| id == object)
         {
             self.field_tokens(LAST_KNOWN_IN_FRAME, &(frame, ordinal));
-            self.note(|| format!("{LAST_KNOWN_IN_FRAME}: F{frame}#{ordinal}"));
+            self.note(|| format!("{LAST_KNOWN_IN_FRAME}: R{frame}#{ordinal}"));
             return false;
         }
         self.owned_snapshots += 1;
-        self.snapshots
-            .owners
-            .push((object, self.frame, self.owned_snapshots));
+        let (frame, ordinal) = (self.frame, self.owned_snapshots);
+        self.snapshots.owners.push((object, frame, ordinal));
+        self.note(|| format!("last known snapshot: R{frame}#{ordinal}"));
         true
     }
 
@@ -1013,9 +1013,9 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
                 },
             );
         }
-        let inherited = values
-            .copy
-            .as_ref()
+        // The full definition already includes the inherited exceptions.
+        let inherited = catalog_row
+            .and(values.copy.as_ref())
             .map_or(&[][..], |copy| copy.exceptions.as_slice());
         match (inherited, extra_exceptions) {
             ([], []) => (),
@@ -2235,17 +2235,102 @@ mod tests {
                 cecil.name
             );
         }
+    }
 
-        let ragnarok = pack
-            .instantiate("Ragnarok, Divine Deliverance", viewer, PublicId(0))
+    #[test]
+    fn fallback_copy_encodes_only_exceptions_still_to_apply() {
+        use crate::state::ability::{TriggerCondition, TriggerSubject};
+
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
             .unwrap();
-        let batch = token_copy_batch(&game, &ragnarok, Vec::new());
+        let inherited = CopyException::GrantTriggered(Box::new(Ability::Triggered {
+            condition: TriggerCondition::Dies {
+                subject: TriggerSubject::This,
+            },
+            intervening_if: None,
+            effects: vec![Effect::gain_life(2)],
+        }));
+        let permanent = game
+            .scenario_force_battlefield(viewer, "Mountain", true)
+            .unwrap();
+        let object = game.permanent_object(permanent).unwrap();
+        game.state[object].become_copy_of(&cecil, &[inherited]);
+
+        let extra = CopyException::Nonlegendary;
+        let batch = token_copy_batch(&game, &game.state[object], vec![extra.clone()]);
+        let mut snapshots = LastKnown::default();
+        let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
+        out.batch(&batch);
+        let mut pending = ContinuationFrame::default();
+        out.finish(&mut pending);
+        let departed = departing_copy_frame(&mut game, object);
+
+        let label = |name| (TokenKind::Text as u16, name_value(name));
+        for frame in [&departed, &pending] {
+            let tokens = &frame.effect_execution;
+            assert!(tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+            assert_eq!(
+                tokens
+                    .iter()
+                    .filter(|&&token| {
+                        token == (TokenKind::Variant as u16, name_value("Effect::GainLife"))
+                    })
+                    .count(),
+                1,
+                "the full definition includes the granted ability once"
+            );
+        }
+        assert!(!departed
+            .effect_execution
+            .contains(&label("copy exceptions")));
+        let exceptions = pending
+            .effect_execution
+            .split(|&token| token == label("copy exceptions"))
+            .nth(1)
+            .expect("pending copy exceptions");
+        let end = exceptions
+            .iter()
+            .position(|&token| token == label("bind result"))
+            .unwrap();
+        let mut expected = TokenWriter::new(pack);
+        expected
+            .append_rules(&std::slice::from_ref(&extra))
+            .unwrap();
+        assert_eq!(exceptions[..end], expected.into_rules_tokens());
+    }
+
+    #[test]
+    fn pending_token_copy_of_a_melded_permanent_references_the_catalog() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let game = mountain_game(554);
+        let result = pack.definition_id("Ragnarok, Divine Deliverance").unwrap();
+        assert_eq!(pack.front_face(result), None);
+        let mut fang = pack
+            .instantiate("Fang, Fearless l'Cie", viewer, PublicId(0))
+            .unwrap();
+        fang.show_melded(result, pack.definition(result).unwrap().printed.clone());
+        let batch = token_copy_batch(&game, &fang, Vec::new());
         let mut snapshots = LastKnown::default();
         let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
         out.batch(&batch);
         let mut frame = ContinuationFrame::default();
         out.finish(&mut frame);
-        assert!(frame.effect_execution.contains(&full_definition));
+        let tokens = &frame.effect_execution;
+        let reference = tokens
+            .iter()
+            .position(|&token| token == (TokenKind::Text as u16, name_value("copy definition")))
+            .unwrap();
+        let slot = tokens[reference + 1].1 as usize;
+        assert_eq!(
+            frame.effect_execution_references[slot - 1].definition,
+            Some(result.0)
+        );
+        assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
     }
 
     #[test]
@@ -2412,11 +2497,19 @@ mod tests {
             ]
         );
         game.describe_effect_execution(viewer, &mut frames);
+        let owner_description = frames[owner]
+            .effect_execution_description
+            .as_deref()
+            .unwrap();
+        for ordinal in 1..=2 {
+            assert!(owner_description
+                .contains(&format!("last known snapshot: R{}#{ordinal}", owner + 1)));
+        }
         let description = frames[announcement]
             .effect_execution_description
             .as_deref()
             .unwrap();
-        assert!(description.contains(&format!("last known in frame: F{}#2", owner + 1)));
+        assert!(description.contains(&format!("last known in frame: R{}#2", owner + 1)));
         assert!(frames[announcement]
             .effect_execution_summary
             .iter()
