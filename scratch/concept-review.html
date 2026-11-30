@@ -850,31 +850,28 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <main class="lf-page">
 <h1>Concept Review: Closed-Decklist Learned Completion, Persistence &amp; Evaluation (MTG-525)</h1>
 
-<p><strong>Area reviewed:</strong> The closed-decklist deck-belief, learned completion, snapshot collection, offline scoring, and search-materialization surface across <code>manabot/belief/deck_*.py</code>, <code>manabot/backends/torch/deck_completion*.py</code>, <code>manabot/policy/binding.py</code>, <code>manabot/sim/search/deck_worlds.py</code>, <code>experiments/deck_belief.py</code>, and <code>experiments/deck_belief_scores.py</code>, reviewed post-implementation over the full MTG-525 diff (<code>ccdb5b65a</code>..<code>5e750e7d6</code>) on top of MTG-524 (<code>9bd2d78c6</code>). Freshly fetched <code>origin/main</code> (<code>60191eea1</code>) has no commits past the branch base, so no sync is needed.</p>
+<p><strong>Area reviewed:</strong> The closed-decklist deck-belief, learned completion, snapshot collection, offline scoring, and search-materialization surface across <code>manabot/belief/deck_*.py</code>, <code>manabot/backends/torch/deck_completion*.py</code>, <code>manabot/policy/binding.py</code>, <code>manabot/policy/checkpoint.py</code>, <code>manabot/sim/search/deck_worlds.py</code>, <code>experiments/deck_belief.py</code>, and <code>experiments/deck_belief_scores.py</code>, reviewed against base <code>9bd2d78c6</code> at <code>024bc07c8</code> (after Pass 5, <code>af31e4963</code>). Freshly fetched <code>origin/main</code> (<code>60191eea1</code>) has no commits past the branch base, so no sync is needed.</p>
 
-<p><strong>Short verdict:</strong> The core mathematical and boundary choices from the pre-implementation review landed cleanly: one host-computed integer copy-capacity array drives training, sampling, and capped scoring; the three-stage sorted decoder's exact multiset mass checks out by full enumeration; <code>draw_sightings</code> and <code>bind_program_tokens</code> are each shared cleanly; and the held-out TLA report is statistically sound and honestly refutes the density prediction while keeping <code>EM (64)</code> as the shippable belief. Four conceptual leaks remain in the built code: <code>DeckCompleter</code> mixes a live <code>nn.Module</code> with a serialized checkpoint record (breaking fresh models, shifting identity on mode changes, and corrupting re-saved rebound checkpoints); batched scoring is missing from <code>ScorableDeckBelief</code> (forcing an <code>isinstance</code> branch and an empty-residual sighting discrepancy); <code>collect_deck_snapshots</code> carries two mutually exclusive policy interfaces and leaks experiment root selection and timing into the library collector; and <code>DeckAxis</code> drops <code>basics</code> while <code>DeckCompleter</code> hardcodes <code>max_basics=40</code>.</p>
+<p><strong>Short verdict:</strong> Ready to ship with zero remaining "Fix here" conceptual mismatches. All four mismatches from the first post-implementation review (<code>7584f7c0e</code>) landed cleanly in <code>af31e4963</code>: <code>DeckCompleter</code>'s live module state is separated from explicit checkpoint metadata while preserving exact file-SHA identities on unmodified published checkpoints; <code>ScorableDeckBelief</code> owns batched <code>log_probabilities</code> with uniform empty-residual sighting semantics; <code>collect_deck_snapshots</code> exposes one policy interface with guarded <code>root_bands</code> and truthful timing; and <code>DeckAxis</code> owns frozen <code>basics</code> while <code>DeckCompleter.max_basics</code> defaults to <code>fmt.min_cards</code>. The only remaining misalignment is the cross-package duplication of CR 105.2 / 202.2 printed card colors between <code>manabot/belief/deck_completion.py</code> and <code>managym/academy/card_faces.py</code>, which stays properly scoped as a separate <code>managym</code> follow-up Task so MTG-525 stays <code>managym</code>-free.</p>
 
 <h2>1. Walking one interaction (normal path, failure, and recovery)</h2>
 
-<p>Trace a downstream caller (first <code>experiments/deck_belief.py</code>, then a closed-search consumer or a Constructed format trial) through the full lifecycle of a learned deck completer:</p>
+<p>Trace a downstream caller through the full lifecycle of a learned deck completer at <code>024bc07c8</code>:</p>
 
 <ol>
-  <li><strong>Construct and test in memory:</strong> Build <code>model = DeckCompleter(fmt).eval()</code> and wrap it in <code>belief = LearnedDeckBelief(model, fmt)</code> to test closed-root search or unit-test a custom format.</li>
-  <li><strong>Fit, save, and reload onto a modified format:</strong> Train with <code>fit_deck_completer</code>, save <code>deck-completer/v1</code>, inspect metadata Torch-free with <code>read_deck_completer_metadata(path)</code>, then load onto an expanded or reordered <code>DeckFormat</code> with <code>load_deck_completer(path, expanded_fmt)</code>.</li>
-  <li><strong>Batch-score and collect closed-game evidence:</strong> Score <code>(DeckEvidence, residual)</code> pairs across <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief</code>, and collect closed-game <code>DeckSnapshot</code>s with optional root feasibility checks.</li>
+  <li><strong>Construct and run in memory:</strong> Build <code>model = DeckCompleter(fmt).eval()</code> (for either 40-card Limited or 60-card Constructed, defaulting <code>max_basics = fmt.min_cards</code>) and pass it straight to <code>belief = LearnedDeckBelief(model, fmt)</code>. No dummy metadata is needed: <code>model.identity</code> hashes live weights, bound programs, card order, format identity, and dtype, and caches it by parameter version and dtype.</li>
+  <li><strong>Fit, save, inspect, and reload onto an expanded format:</strong> Fit with <code>fit_deck_completer</code>, build validated provenance with <code>deck_completer_metadata(model, ...)</code>, and write atomically with <code>save_deck_completer(model, path, metadata)</code> (which rejects mismatched metadata without touching disk and creates <code>path.parent</code>). Inspect header provenance Torch-free via <code>read_deck_completer_metadata(path)</code>, then reload via <code>load_deck_completer(path, expanded_fmt)</code>—even inside <code>torch.inference_mode()</code>.</li>
+  <li><strong>Score and collect closed games:</strong> Score any <code>ScorableDeckBelief</code> in batches via <code>belief.log_probabilities(rows)</code> without concrete-class checks, and collect closed-game <code>DeckSnapshot</code>s via <code>collect_deck_snapshots(pairs, policy, ...)</code> with optional root bands and feasibility inspection excluded from collection seconds.</li>
 </ol>
 
-<p><strong>Where the built code fails on concrete counterexamples:</strong></p>
+<p><strong>Failure and recovery checks at <code>024bc07c8</code>:</strong></p>
 
 <ul>
-  <li><strong>Counterexample 1 (Fresh in-memory <code>DeckCompleter</code> in <code>LearnedDeckBelief</code>):</strong> <code>LearnedDeckBelief(DeckCompleter(fmt).eval(), fmt)</code> succeeds at construction, then crashes on the first <code>belief.identity</code> or <code>belief.sample(...)</code> call inside <code>completer_bytes(self)</code> with <code>ValueError: deck completion training metadata is missing</code>. Even the closed-search test in <code>tests/sim/test_closed_deck_search.py</code> has to fabricate dummy <code>corpus_digest="a" * 64</code> metadata and assign <code>model.metadata = ...</code> before sampling.</li>
-  <li><strong>Counterexample 2 (Mode toggle or re-save after reloading onto an expanded format):</strong> <code>load_deck_completer(path, expanded_fmt)</code> sets <code>model.checkpoint_identity = sha256(data)</code> while keeping the original file's <code>metadata</code> (whose <code>keys</code>, <code>basics</code>, <code>sort_keys</code>, and <code>format_identity</code> still describe the <em>training</em> format). Calling <code>model.train(); model.eval()</code> without changing any weight clears <code>checkpoint_identity</code>; the next <code>.identity</code> read hashes <code>completer_bytes(model)</code> with rebound catalog buffers and current <code>definition_keys</code>, silently changing the model's identity. Calling <code>save_deck_completer(loaded, path2)</code> runs <code>metadata.model_copy(update={"definition_keys": ...})</code>—which bypasses Pydantic validation—and writes stale <code>keys</code>/<code>sort_keys</code> alongside current <code>definition_keys</code> and rebound buffers. If a training-format card was removed from the catalog, the written file fails <code>read_deck_completer_metadata</code> on reload. Calling <code>load_state_dict</code> on an eval <code>DeckCompleter</code> also leaves both <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</li>
-  <li><strong>Counterexample 3 (Generic <code>ScorableDeckBelief</code> scoring &amp; <code>K = N</code> with sightings):</strong> Any caller scoring a batch of <code>(DeckEvidence, residual)</code> rows across beliefs hits <code>if isinstance(belief, LearnedDeckBelief):</code> (<code>experiments/deck_belief_scores.py:88</code>) because <code>ScorableDeckBelief</code> only declares scalar <code>log_probability</code>. And on a fully revealed deck (<code>remaining_main == 0</code>) that still carries a <code>ClassSighting</code>, <code>FormatDeckBelief</code> and <code>MixtureDeckBelief</code> return <code>0.0</code> via <code>residual_counts</code>, whereas <code>LearnedDeckBelief.log_probabilities</code> raises <code>ValueError</code>.</li>
-  <li><strong>Counterexample 4 (Snapshot collection with <code>root_bands=(4, 12, 20)</code> or slow <code>inspect</code>):</strong> In <code>manabot/belief/deck_data.py:196</code>, <code>bisect_right((4, 12, 20), 0) - 1</code> evaluates to <code>-1</code>, silently storing a <code>K = 0</code> root under key <code>-1</code> even though the caller excluded <code>K &lt; 4</code>. And because <code>DeckSnapshotCollection.seconds</code> includes <code>inspect(root)</code> wall-clock time, callers must time <code>inspect</code> themselves and subtract it back out (<code>experiments/deck_belief.py:584</code>).</li>
-  <li><strong>Counterexample 5 (60-card Constructed format):</strong> <code>DeckCompleter(Constructed(..., min_cards=60))</code> defaults <code>max_basics=40</code> instead of following <code>fmt.min_cards</code>, assigning <code>-inf</code> mass and crashing <code>fit_deck_completer</code> on any legal 60-card deck with more than 40 basics.</li>
+  <li><strong>Mode toggle, weight edit, or dtype cast on a loaded model:</strong> <code>load_deck_completer</code> pins <code>_cached_identity = sha256(file_bytes)</code> alongside parameter <code>(id, _version, dtype)</code>. Toggling <code>loaded.train().eval()</code> clears <code>embedding_cache</code> without changing <code>loaded.identity</code>; modifying weights (<code>optimizer.step()</code>, <code>load_state_dict</code>, or <code>.to(dtype)</code>) automatically invalidates both <code>embedding_cache</code> and <code>_cached_identity</code> and switches to live content hashing.</li>
+  <li><strong>Re-saving a rebound model with stale metadata:</strong> <code>save_deck_completer(loaded, path2, stale_metadata)</code> compares against <code>deck_completer_metadata(loaded, ...)</code> and raises <code>ValueError</code> before creating any file; passing freshly constructed <code>deck_completer_metadata(loaded, ...)</code> writes a valid rebound checkpoint whose reloaded embeddings match exactly.</li>
+  <li><strong>Empty residual (<code>K = N</code>) with sightings:</strong> <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief.log_probabilities</code> all return <code>0.0</code> when <code>evidence.remaining_main == 0</code>, and raise <code>ValueError</code> on nonempty residuals carrying <code>class_sightings</code>.</li>
+  <li><strong>Snapshot collection edge cases:</strong> Non-increasing <code>root_bands</code> raise <code>ValueError</code> immediately; <code>K &lt; root_bands[0]</code> is ignored instead of indexing band <code>-1</code>; unscored seats skip <code>known_decklist(viewer)</code>; failed games drop cleanly without corrupting completed games; and <code>inspect(root)</code> duration is subtracted out of <code>DeckSnapshotCollection.seconds</code>.</li>
 </ul>
-
-<p><strong>Simpler interaction &amp; recovery:</strong> Separate the live <code>DeckCompleter</code> module from persistence metadata: <code>save_deck_completer(completer, path, metadata)</code> takes validated metadata explicitly (verifying it matches <code>completer</code>'s live format axis) while <code>DeckCompleter.identity</code> works on any in-memory or loaded model (preserving the exact file SHA-256 on unmodified loaded checkpoints so all 12 published TLA checkpoints keep bit-identical seeded streams). Put <code>log_probabilities</code> on <code>ScorableDeckBelief</code> for all three beliefs, collapse <code>collect_deck_snapshots</code> to one batched policy interface with clean timing and band bounds, and put frozen <code>basics</code> on <code>DeckAxis</code> with <code>max_basics</code> defaulting to <code>fmt.min_cards</code>.</p>
 
 <h2>2. Do domain concepts and code concepts line up?</h2>
 
@@ -882,57 +879,51 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <thead>
     <tr>
       <th>Domain concept</th>
-      <th>Built code concept</th>
+      <th>Code concept at <code>024bc07c8</code></th>
       <th>Aligned?</th>
-      <th>What is wrong</th>
+      <th>Notes / what is wrong</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>Live completer model vs serialized checkpoint record</td>
-      <td><code>DeckCompleter</code> holds mutable <code>metadata: DeckCompleterMetadata | None</code> and <code>checkpoint_identity: str | None</code>; <code>.identity</code> calls <code>completer_bytes(self)</code></td>
-      <td><strong>No</strong></td>
-      <td>One class carries two lifecycles. Fresh models crash inside <code>LearnedDeckBelief.sample</code> without fake training provenance; <code>train(); eval()</code> changes a loaded model's identity; re-saving a rebound model writes mismatched <code>keys</code>/<code>definition_keys</code> bypassing Pydantic validation; <code>load_state_dict</code> leaves <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</td>
+      <td><code>DeckCompleter</code> (content-hashed live identity + versioned cache) separate from explicit <code>save_deck_completer(completer, path, metadata)</code>; <code>load_deck_completer</code> keeps file SHA-256 until weights change; <code>read_deck_completer_metadata</code> is Torch-free</td>
+      <td><strong>Yes</strong></td>
+      <td>Cleanly separates runtime execution from persistence provenance while keeping all 12 published <code>deck-completer/v1</code> checkpoints bit-identical.</td>
     </tr>
     <tr>
       <td>Offline scoring of any scorable deck belief</td>
-      <td><code>ScorableDeckBelief.log_probability</code> (scalar) in <code>deck_fit.py</code> + off-protocol <code>LearnedDeckBelief.log_probabilities</code> + <code>isinstance</code> dispatch in <code>experiments/deck_belief_scores.py</code></td>
-      <td><strong>No</strong></td>
-      <td>One operation under two shapes. Callers must type-test <code>LearnedDeckBelief</code> to batch; <code>score_deck_arm</code> stays unused by <code>score</code>; <code>LearnedDeckBelief</code> refuses <code>class_sightings</code> even when <code>remaining_main == 0</code>, contradicting <code>FormatDeckBelief</code> and <code>MixtureDeckBelief</code>.</td>
+      <td><code>ScorableDeckBelief.log_probability</code> + <code>log_probabilities</code> across <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief</code></td>
+      <td><strong>Yes</strong></td>
+      <td>No concrete-type dispatch in <code>experiments/deck_belief_scores.py</code>; empty-residual sighting behavior matches across all three beliefs.</td>
     </tr>
     <tr>
       <td>Closed-game snapshot collection under a policy</td>
-      <td><code>collect_deck_snapshots</code> with mutually exclusive <code>players</code> vs <code>batch_policy</code>, baked-in <code>root_bands</code>, and <code>inspect</code> inside <code>seconds</code></td>
-      <td><strong>No</strong></td>
-      <td>One policy concept split into two XOR-guarded callables even though no caller uses <code>env</code> or asymmetric seats. <code>bisect_right - 1</code> silently creates band <code>-1</code> when <code>root_bands</code> starts above <code>0</code>; <code>known_decklist</code> runs before checking <code>target_seats</code>; <code>collection.seconds</code> includes caller <code>inspect</code> time.</td>
+      <td><code>collect_deck_snapshots(pairs, policy, *, seed, batch_size=1, root_bands=(), inspect=None)</code></td>
+      <td><strong>Yes</strong></td>
+      <td>One policy callable, early target-seat filtering, validated <code>root_bands</code>, and collection-only timing.</td>
     </tr>
     <tr>
       <td>Format card axis &amp; deck-size bounds</td>
-      <td><code>DeckAxis</code> drops <code>basics</code> (re-sliced in 4 files); <code>DeckCompleter</code> defaults <code>max_basics=40</code></td>
-      <td><strong>No</strong></td>
-      <td>No single owner of the format's basic-land mask on <code>DeckAxis</code>; hardcoded <code>40</code> breaks 60-card Constructed formats with default arguments.</td>
-    </tr>
-    <tr>
-      <td>Printed card colors (CR 105.2 / 202.2)</td>
-      <td><code>printed_sort_keys</code> in <code>manabot/belief/deck_completion.py</code> duplicates <code>colors</code> in <code>managym/academy/card_faces.py</code></td>
-      <td><strong>No</strong></td>
-      <td>One rules derivation implemented twice across the Academy boundary (tracked as a separate <code>managym</code> follow-up to keep MTG-525 Rust/managym-free).</td>
+      <td>Frozen <code>DeckAxis.basics</code>; <code>DeckCompleter.max_basics</code> defaults to <code>fmt.min_cards</code></td>
+      <td><strong>Yes</strong></td>
+      <td>One owner for basic-land masks on <code>DeckAxis</code>; works for 40-card Limited and 60-card Constructed out of the box.</td>
     </tr>
     <tr>
       <td>Format copy budget across main, sideboard, and sightings</td>
       <td><code>completion_capacities</code> (<code>fmt.available(taken, cap)</code>) passed as <code>capacities [B, C]</code> to training, sampling, and scoring</td>
       <td><strong>Yes</strong></td>
-      <td>One host rule drives all three paths cleanly, including capped formats and off-format known cards.</td>
+      <td>One host rule drives all three paths, including capped formats and off-format known cards.</td>
     </tr>
     <tr>
       <td>Sorted residual multiset mass &amp; sighting density</td>
       <td>Three-stage <code>DeckCompleter</code> + shared <code>draw_sightings</code> + <code>log P(r') - log(R'!/∏ r'_c!)</code> in <code>LearnedDeckBelief</code></td>
       <td><strong>Yes</strong></td>
-      <td>Exact multiset mass sums to 1 by enumeration; sample density matches scored density; mixture proposals remain bit-identical.</td>
+      <td>Exact multiset mass sums to 1 by enumeration; sample density equals scored density; mixture proposals stay bit-identical.</td>
     </tr>
     <tr>
       <td>Catalog token binding &amp; Torch-free metadata inspection</td>
-      <td>Shared <code>bind_program_tokens</code> in <code>manabot/policy/binding.py</code>; <code>read_deck_completer_metadata</code> in <code>manabot/belief/deck_completion.py</code></td>
+      <td>Shared <code>bind_program_tokens</code> in <code>manabot/policy/binding.py</code>; <code>read_safetensor_metadata</code> in <code>manabot/policy/checkpoint.py</code></td>
       <td><strong>Yes</strong></td>
       <td>One binding helper serves both policies and deck completers (remapping <code>definition_ref</code> and renames); header inspection stays Torch-free.</td>
     </tr>
@@ -940,360 +931,233 @@ button.lf-btn-quiet[aria-pressed="true"] {
       <td>Viewer-bound evidence, world branching, and held-out report</td>
       <td><code>DeckEvidence</code>, <code>DeckBinding</code>, <code>hypothesized_worlds</code>, <code>closed_flat_mc_scores</code>, paired cluster-bootstrap report</td>
       <td><strong>Yes</strong></td>
-      <td>Preserves viewer isolation, paired pool splits, precommitted prediction (<code>52a7c35eb</code>), and honest refutation.</td>
+      <td>Preserves viewer isolation, paired pool splits, precommitted prediction (<code>52a7c35eb</code>), and honest refutation keeping <code>EM (64)</code> as the shippable belief.</td>
+    </tr>
+    <tr>
+      <td>Printed card colors (CR 105.2 / 202.2)</td>
+      <td><code>printed_sort_keys</code> in <code>manabot/belief/deck_completion.py</code> duplicates <code>colors</code> in <code>managym/academy/card_faces.py</code></td>
+      <td><strong>No</strong></td>
+      <td>One rules derivation implemented twice across the Academy boundary (<code>manabot</code> cannot import <code>managym.academy</code>). Separate <code>managym</code> Task so MTG-525 remains <code>managym</code>-free.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>3. Biggest mismatch: <code>DeckCompleter</code> conflates a live <code>nn.Module</code> with a serialized checkpoint record</h2>
+<h2>3. Remaining mismatch &amp; verified Pass 5 boundaries</h2>
 
-<p>In <code>manabot/backends/torch/deck_completion.py</code>, a live trainable <code>nn.Module</code> owns both mutable training provenance (<code>self.metadata</code>) and cached file-digest state (<code>self.checkpoint_identity</code>), and computes its own <code>DeckCompletion.identity</code> by serializing a full safetensors checkpoint:</p>
+<p>The only remaining conceptual mismatch is a single CR 105.2 / 202.2 derivation (printed card colors from <code>color_override</code>, mana cost pips, and hybrid pairs) maintained in two places because <code>manabot</code> cannot import <code>managym.academy</code>:</p>
 
-<div class="lf-codeblock" data-path="manabot/backends/torch/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/deck_completion.py:125-145</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,593 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>        self.register_buffer(&quot;embedding_cache&quot;, None, persistent=False)</td></tr>
-<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>        self.metadata = metadata</td></tr>
-<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>        self.checkpoint_identity: str | None = None</td></tr>
-<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>    @property</td></tr>
-<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>    def identity(self) -&gt; str:</td></tr>
-<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        if self.checkpoint_identity is None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>            self.checkpoint_identity = sha256(completer_bytes(self)).hexdigest()</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Crashes with ValueError if <code>self.metadata</code> is <code>None</code>, forcing callers to invent training provenance just to wrap a fresh model in <code>LearnedDeckBelief</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>        return self.checkpoint_identity</td></tr>
-<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>    def train(self, mode: bool = True) -&gt; &quot;DeckCompleter&quot;:</td></tr>
-<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>        self.embedding_cache = None</td></tr>
-<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>        if mode:</td></tr>
-<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>            self.checkpoint_identity = None</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Calling <code>train(); eval()</code> on a loaded model clears the file digest; the next <code>.identity</code> call serializes rebound catalog buffers and changes identity with identical weights.</td></tr>
-<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>        super().train(mode)</td></tr>
-<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        return self</td></tr>
-<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>    def embeddings(self) -&gt; Tensor:</td></tr>
-<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        if self.embedding_cache is not None and (</td></tr>
-<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>            not torch.is_grad_enabled()</td></tr>
-<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>            or not self.card_encoder.token_embedding.weight.requires_grad</td></tr>
+<div class="lf-codeblock" data-path="manabot/belief/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_completion.py:111-126</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,289 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>@cache</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>def printed_sort_keys() -&gt; tuple[tuple[int, int], ...]:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Local copy of printed-color rules for the non-basic sort key so <code>manabot</code> avoids importing <code>managym.academy</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    colors = (&quot;White&quot;, &quot;Blue&quot;, &quot;Black&quot;, &quot;Red&quot;, &quot;Green&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>    result = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>    for card in json.loads(managym.card_definitions_json()):</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>        cost = card.get(&quot;mana_cost&quot;) or {}</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>        override = card.get(&quot;color_override&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>        if override is None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>            indexes = {i for i, n in enumerate(cost.get(&quot;cost&quot;, ())[:5]) if n}</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>            indexes.update(</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>                colors.index(color) for pair in cost.get(&quot;hybrid&quot;, ()) for color in pair</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>        else:</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>            indexes = {colors.index(color) for color in override}</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>        result.append((sum(1 &lt;&lt; i for i in indexes), cost.get(&quot;mana_value&quot;, 0)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>    return tuple(result)</td></tr>
 </tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="manabot/backends/torch/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/deck_completion.py:512-545</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,593 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="512"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">512</td><td class="lf-sign">+</td><td>def completer_bytes(model: DeckCompleter) -&gt; bytes:</td></tr>
-<tr class="lf-add lf-code-row" data-line="513"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">513</td><td class="lf-sign">+</td><td>    metadata = model.metadata</td></tr>
-<tr class="lf-add lf-code-row" data-line="514"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">514</td><td class="lf-sign">+</td><td>    if metadata is None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="515"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">515</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;deck completion training metadata is missing&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="516"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">516</td><td class="lf-sign">+</td><td>    parameters = {</td></tr>
-<tr class="lf-add lf-code-row" data-line="517"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">517</td><td class="lf-sign">+</td><td>        key: arrays.to_numpy(value) for key, value in model.named_parameters()</td></tr>
-<tr class="lf-add lf-code-row" data-line="518"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">518</td><td class="lf-sign">+</td><td>    }</td></tr>
-<tr class="lf-add lf-code-row" data-line="519"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">519</td><td class="lf-sign">+</td><td>    parameters.update(token_joins(model.catalog))</td></tr>
-<tr class="lf-add lf-code-row" data-line="520"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">520</td><td class="lf-sign">+</td><td>    for key in (&quot;tokens&quot;, &quot;lengths&quot;):</td></tr>
-<tr class="lf-add lf-code-row" data-line="521"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">521</td><td class="lf-sign">+</td><td>        parameters[key] = model.catalog.buffers[key]</td></tr>
-<tr class="lf-add lf-code-row" data-line="522"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">522</td><td class="lf-sign">+</td><td>    metadata = metadata.model_copy(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>model_copy(update=...)</code> skips Pydantic validation and leaves stale training <code>keys</code>/<code>sort_keys</code> next to current <code>definition_keys</code> when re-saving a rebound model.</td></tr>
-<tr class="lf-add lf-code-row" data-line="523"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">523</td><td class="lf-sign">+</td><td>        update={&quot;definition_keys&quot;: tuple(writer_catalog()[&quot;definition_keys&quot;])}</td></tr>
-<tr class="lf-add lf-code-row" data-line="524"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">524</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="525"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">525</td><td class="lf-sign">+</td><td>    return encode_safetensors(</td></tr>
-<tr class="lf-add lf-code-row" data-line="526"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">526</td><td class="lf-sign">+</td><td>        parameters,</td></tr>
-<tr class="lf-add lf-code-row" data-line="527"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">527</td><td class="lf-sign">+</td><td>        {</td></tr>
-<tr class="lf-add lf-code-row" data-line="528"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">528</td><td class="lf-sign">+</td><td>            &quot;format&quot;: FORMAT,</td></tr>
-<tr class="lf-add lf-code-row" data-line="529"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">529</td><td class="lf-sign">+</td><td>            &quot;completion&quot;: metadata.model_dump_json(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="530"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">530</td><td class="lf-sign">+</td><td>        },</td></tr>
-<tr class="lf-add lf-code-row" data-line="531"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">531</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="532"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">532</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="533"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">533</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="534"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">534</td><td class="lf-sign">+</td><td>def save_deck_completer(completer: DeckCompleter, path: Path) -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="535"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">535</td><td class="lf-sign">+</td><td>    data = completer_bytes(completer)</td></tr>
-<tr class="lf-add lf-code-row" data-line="536"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">536</td><td class="lf-sign">+</td><td>    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:</td></tr>
-<tr class="lf-add lf-code-row" data-line="537"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">537</td><td class="lf-sign">+</td><td>        temporary = Path(output.name)</td></tr>
-<tr class="lf-add lf-code-row" data-line="538"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">538</td><td class="lf-sign">+</td><td>        try:</td></tr>
-<tr class="lf-add lf-code-row" data-line="539"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">539</td><td class="lf-sign">+</td><td>            output.write(data)</td></tr>
-<tr class="lf-add lf-code-row" data-line="540"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">540</td><td class="lf-sign">+</td><td>            output.close()</td></tr>
-<tr class="lf-add lf-code-row" data-line="541"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">541</td><td class="lf-sign">+</td><td>            os.replace(temporary, path)</td></tr>
-<tr class="lf-add lf-code-row" data-line="542"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">542</td><td class="lf-sign">+</td><td>        finally:</td></tr>
-<tr class="lf-add lf-code-row" data-line="543"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">543</td><td class="lf-sign">+</td><td>            temporary.unlink(missing_ok=True)</td></tr>
-<tr class="lf-add lf-code-row" data-line="544"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">544</td><td class="lf-sign">+</td><td>    completer.checkpoint_identity = sha256(data).hexdigest()</td></tr>
-<tr class="lf-add lf-code-row" data-line="545"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">545</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-
-<p>The leak shows up directly in callers such as the closed-search test, which must attach a fabricated <code>deck_completer_metadata(..., corpus_digest="a" * 64)</code> just to pass a fresh <code>DeckCompleter</code> to <code>LearnedDeckBelief</code>:</p>
-
-<div class="lf-codeblock" data-path="tests/sim/test_closed_deck_search.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">tests/sim/test_closed_deck_search.py:128-146</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -125,6 +125,42 @@ def test_closed_tla_search_repeats_without_mutating_root(</td></tr>
-<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>def test_learned_proposals_open_closed_search_worlds() -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>    from manabot.backends.torch.deck_completion import (</td></tr>
-<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>        DeckCompleter,</td></tr>
-<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        deck_completer_metadata,</td></tr>
-<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>    from manabot.belief.deck_completion import LearnedDeckBelief</td></tr>
-<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>    fmt = managym.format.Limited.of_boosters([&quot;tla&quot;])</td></tr>
-<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>    model = DeckCompleter(fmt, hidden_dim=8).eval()</td></tr>
-<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>    model.metadata = deck_completer_metadata(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Dummy provenance required only because <code>DeckCompleter.identity</code> cannot identify an unsaved model.</td></tr>
-<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>        model,</td></tr>
-<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>        corpus_digest=&quot;a&quot; * 64,</td></tr>
-<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        encoder_arm=&quot;scratch&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>        data_path=&quot;uniform&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>        seed=7,</td></tr>
-<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        fit_metrics={},</td></tr>
-<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>    belief = LearnedDeckBelief(model, fmt)</td></tr>
-<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>    engine = _tla_root()</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="128" data-line="164"><td class="lf-ln lf-ln-old">128</td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign"> </td><td>def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="129" data-line="165"><td class="lf-ln lf-ln-old">129</td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign"> </td><td>    deck_belief: DeckBelief,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="130" data-line="166"><td class="lf-ln lf-ln-old">130</td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign"> </td><td>) -&gt; None:</td></tr>
+<div class="lf-codeblock" data-path="managym/academy/card_faces.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/academy/card_faces.py:72-83</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="72"><td class="lf-ln lf-ln-single">72</td><td>def colors(definition: dict[str, Any]) -&gt; list[str]:</td></tr>
+<tr class="lf-code-row" data-line="73"><td class="lf-ln lf-ln-single">73</td><td>    &quot;&quot;&quot;The printed colours (CR 105.2, 202.2): an override, else the cost&#39;s symbols.&quot;&quot;&quot;</td></tr>
+<tr class="lf-code-row" data-line="74"><td class="lf-ln lf-ln-single">74</td><td>    override = definition.get(&quot;color_override&quot;)</td></tr>
+<tr class="lf-code-row" data-line="75"><td class="lf-ln lf-ln-single">75</td><td>    if override is not None:</td></tr>
+<tr class="lf-code-row" data-line="76"><td class="lf-ln lf-ln-single">76</td><td>        found = {COLOR_NAMES.index(name) for name in override}</td></tr>
+<tr class="lf-code-row" data-line="77"><td class="lf-ln lf-ln-single">77</td><td>    else:</td></tr>
+<tr class="lf-code-row" data-line="78"><td class="lf-ln lf-ln-single">78</td><td>        mana_cost = definition.get(&quot;mana_cost&quot;) or {&quot;cost&quot;: [0] * 7}</td></tr>
+<tr class="lf-code-row" data-line="79"><td class="lf-ln lf-ln-single">79</td><td>        found = {index for index in range(5) if mana_cost[&quot;cost&quot;][index]}</td></tr>
+<tr class="lf-code-row" data-line="80"><td class="lf-ln lf-ln-single">80</td><td>        for pair in mana_cost.get(&quot;hybrid&quot;, []):</td></tr>
+<tr class="lf-code-row" data-line="81"><td class="lf-ln lf-ln-single">81</td><td>            found |= {COLOR_NAMES.index(name) for name in pair}</td></tr>
+<tr class="lf-code-row" data-line="82"><td class="lf-ln lf-ln-single">82</td><td>    return [COLOR_SYMBOLS[index] for index in printed_order(sorted(found))]</td></tr>
+<tr class="lf-code-row" data-line="83"><td class="lf-ln lf-ln-single">83</td><td></td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <h4>Current lifecycle (coupled module + checkpoint record)</h4>
-    <pre><code># Fresh model crashes on LearnedDeckBelief.sample() unless mutated:
-model = DeckCompleter(fmt).eval()
-model.metadata = deck_completer_metadata(
-    model, corpus_digest="a" * 64, ...
-)
-save_deck_completer(model, path)
+    <h4>Current (duplicated across the Academy boundary)</h4>
+    <pre><code># managym/academy/card_faces.py
+def colors(definition) -> list[str]: ...
 
-# Rebound reload + re-save writes stale keys with current definitions:
-loaded = load_deck_completer(path, expanded_fmt)
-loaded.train(); loaded.eval()  # silently changes loaded.identity!
-save_deck_completer(loaded, path2)  # unvalidated model_copy</code></pre>
+# manabot/belief/deck_completion.py
+def printed_sort_keys() -> tuple[tuple[int, int], ...]:
+    # re-implements color_override + cost[:5] + hybrid</code></pre>
     <ul>
-      <li><code>DeckCompleter</code> requires persistence provenance to satisfy the runtime <code>DeckCompletion</code> protocol.</li>
-      <li><code>load_state_dict</code> leaves <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</li>
-      <li><code>save_deck_completer</code> does not create <code>path.parent</code> and does not verify <code>metadata</code> matches <code>model.keys</code>.</li>
+      <li>Keeps MTG-525 <code>managym</code>-free (no Rust or engine wheel change).</li>
+      <li>Future mana-cost or color-indicator schema additions must be updated in two packages.</li>
     </ul>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <h4>Recommended lifecycle (module separate from checkpoint metadata)</h4>
-    <pre><code># Any DeckCompleter satisfies DeckCompletion immediately:
-model = DeckCompleter(fmt).eval()
-belief = LearnedDeckBelief(model, fmt)  # identity hashes live weights + programs
+    <h4>Recommended follow-up (one non-Academy helper in <code>managym</code>)</h4>
+    <pre><code># managym/card_colors.py (outside managym.academy)
+def printed_color_mask(definition: Mapping[str, Any]) -> int: ...
 
-# Persistence takes validated metadata explicitly (same on-disk v1 bytes!):
-metadata = deck_completer_metadata(model, corpus_digest=digest, ...)
-save_deck_completer(model, path, metadata)
-
-# Loaded checkpoints keep exact file SHA-256 until weights change:
-loaded = load_deck_completer(path, expanded_fmt)
-# read_deck_completer_metadata(path) stays the Torch-free provenance reader</code></pre>
+# Both managym.academy.card_faces and manabot.belief.deck_completion
+# import printed_color_mask without crossing the Academy boundary.</code></pre>
     <ul>
-      <li>Zero change to the on-disk <code>deck-completer/v1</code> safetensors format or any of the 12 published checkpoints and report digests.</li>
-      <li><code>save_deck_completer</code> checks that <code>metadata</code> matches the model's current axis and creates <code>path.parent</code>.</li>
-      <li>A <code>load_state_dict</code> hook clears <code>embedding_cache</code> and <code>checkpoint_identity</code> automatically.</li>
+      <li>One owner for CR 105.2 / 202.2 printed colors (~30 lines + boundary test).</li>
+      <li>No impact on published <code>deck-completer/v1</code> checkpoints (stored sort keys remain pinned in checkpoint metadata).</li>
     </ul>
   
   </div>
 </div>
 
 
-<p>The second visible boundary leak is batched scoring across <code>ScorableDeckBelief</code> implementations:</p>
+<p>Verified Pass 5 resolutions now at <code>024bc07c8</code>:</p>
 
-<div class="lf-codeblock" data-path="manabot/belief/deck_fit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_fit.py:24-35</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td>class ScorableDeckBelief(DeckBelief, Protocol):</td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>    def log_probability(</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>        self, evidence: DeckEvidence, residual: Mapping[str, int]</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>    ) -&gt; float:</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>        &quot;&quot;&quot;Return log P(residual | evidence) − log(R! / ∏ r_c!).</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td></td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>        R is the number of remaining main-deck cards and r_c is each card&#39;s</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>        residual count. This is the log of the mean density over distinct orders.</td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>        &quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>        ...</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td></td></tr>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td></td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="experiments/deck_belief_scores.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">experiments/deck_belief_scores.py:86-93</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,336 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>def deck_losses(belief: ScorableDeckBelief, rows: Sequence[HeldOutDeck]) -&gt; np.ndarray:</td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    pairs = [(row.evidence, row.residual) for row in rows]</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    if isinstance(belief, LearnedDeckBelief):</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>isinstance</code> check exists only because <code>log_probabilities</code> is missing from <code>ScorableDeckBelief</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>        return -np.concatenate(</td></tr>
-<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>            [belief.log_probabilities(batch) for batch in batched(pairs, 128)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>    return -np.fromiter((belief.log_probability(*pair) for pair in pairs), dtype=float)</td></tr>
-<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td></td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="manabot/belief/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_completion.py:270-276</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,288 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>        for index, (evidence, residual) in enumerate(rows):</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>            counts = project_residual(self.axis, evidence, residual)</td></tr>
-<tr class="lf-add lf-code-row" data-line="272"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">272</td><td class="lf-sign">+</td><td>            if evidence.class_sightings:</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Refuses <code>class_sightings</code> even when <code>evidence.remaining_main == 0</code>, unlike <code>residual_counts</code> in <code>deck_belief.py:432</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="273"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">273</td><td class="lf-sign">+</td><td>                raise ValueError(&quot;deck likelihood requires draws without sightings&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="274"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">274</td><td class="lf-sign">+</td><td>            if counts is None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="275"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">275</td><td class="lf-sign">+</td><td>                continue</td></tr>
-<tr class="lf-add lf-code-row" data-line="276"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">276</td><td class="lf-sign">+</td><td>            known, taken, slots, cap = self.inputs(evidence, 1)</td></tr>
+<div class="lf-codeblock" data-path="manabot/backends/torch/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/deck_completion.py:130-172</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,639 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>    def clear_loaded_caches(self, _module: nn.Module, _keys: object) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        self.embedding_cache = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>        self._cached_identity = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>    def refresh_caches(self) -&gt; bool:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Version- and dtype-checked cache invalidation keeps file SHA-256 across <code>train().eval()</code> and invalidates on any weight edit, dtype cast, or <code>load_state_dict</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Invalidate cached inference state after weight changes, including optimizer steps.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>        weights = tuple(self.parameters())</td></tr>
+<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>        cacheable = not any(weight.is_inference() for weight in weights)</td></tr>
+<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>        versions = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>            tuple((id(weight), weight._version, weight.dtype) for weight in weights)</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>            if cacheable</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>            else ()</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>        if not cacheable or versions != self._cache_versions:</td></tr>
+<tr class="lf-add lf-code-row" data-line="144"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign">+</td><td>            self.embedding_cache = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="145"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign">+</td><td>            self._cached_identity = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign">+</td><td>            self._cache_versions = versions</td></tr>
+<tr class="lf-add lf-code-row" data-line="147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign">+</td><td>        return cacheable</td></tr>
+<tr class="lf-add lf-code-row" data-line="148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>    @property</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>    def identity(self) -&gt; str:</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        cacheable = self.refresh_caches()</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td>        if self._cached_identity is not None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>            return self._cached_identity</td></tr>
+<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>        data = encode_safetensors(</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>            {</td></tr>
+<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>                **completer_parameters(self),</td></tr>
+<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>                &quot;program_tokens&quot;: self.programs.tokens,</td></tr>
+<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>                &quot;program_lengths&quot;: np.asarray(</td></tr>
+<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>                    self.programs.schedule.lengths, dtype=np.int64</td></tr>
+<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>                ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>                &quot;order&quot;: self.order,</td></tr>
+<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>            {</td></tr>
+<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>                &quot;format&quot;: self.format_identity,</td></tr>
+<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>                &quot;dtype&quot;: str(self.card_encoder.token_embedding.weight.dtype),</td></tr>
+<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>            },</td></tr>
+<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        identity = sha256(data).hexdigest()</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>        if cacheable:</td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>            self._cached_identity = identity</td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>        return identity</td></tr>
+<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td></td></tr>
 </tbody></table></div></div>
 
-<p>And the third is <code>collect_deck_snapshots</code> splitting one policy concept into two XOR-guarded arguments while mixing root-band retention and <code>inspect</code> timing into collection:</p>
+<div class="lf-codeblock" data-path="manabot/backends/torch/deck_completion.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/deck_completion.py:555-579</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,639 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="555"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">555</td><td class="lf-sign">+</td><td>def save_deck_completer(</td></tr>
+<tr class="lf-add lf-code-row" data-line="556"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">556</td><td class="lf-sign">+</td><td>    completer: DeckCompleter, path: Path, metadata: DeckCompleterMetadata</td></tr>
+<tr class="lf-add lf-code-row" data-line="557"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">557</td><td class="lf-sign">+</td><td>) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="558"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">558</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Atomically write weights with metadata describing this model&#39;s bound axis.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="559"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">559</td><td class="lf-sign">+</td><td>    expected = deck_completer_metadata(</td></tr>
+<tr class="lf-add lf-code-row" data-line="560"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">560</td><td class="lf-sign">+</td><td>        completer,</td></tr>
+<tr class="lf-add lf-code-row" data-line="561"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">561</td><td class="lf-sign">+</td><td>        corpus_digest=metadata.corpus_digest,</td></tr>
+<tr class="lf-add lf-code-row" data-line="562"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">562</td><td class="lf-sign">+</td><td>        encoder_arm=metadata.encoder_arm,</td></tr>
+<tr class="lf-add lf-code-row" data-line="563"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">563</td><td class="lf-sign">+</td><td>        data_path=metadata.data_path,</td></tr>
+<tr class="lf-add lf-code-row" data-line="564"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">564</td><td class="lf-sign">+</td><td>        seed=metadata.seed,</td></tr>
+<tr class="lf-add lf-code-row" data-line="565"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">565</td><td class="lf-sign">+</td><td>        fit_metrics=metadata.fit_metrics,</td></tr>
+<tr class="lf-add lf-code-row" data-line="566"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">566</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="567"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">567</td><td class="lf-sign">+</td><td>    if metadata != expected:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Validates caller-supplied <code>metadata</code> against the model's live bound axis before writing atomically.</td></tr>
+<tr class="lf-add lf-code-row" data-line="568"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">568</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;deck completer metadata does not match the bound model&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="569"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">569</td><td class="lf-sign">+</td><td>    data = encode_safetensors(</td></tr>
+<tr class="lf-add lf-code-row" data-line="570"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">570</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="571"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">571</td><td class="lf-sign">+</td><td>            **completer_parameters(completer),</td></tr>
+<tr class="lf-add lf-code-row" data-line="572"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">572</td><td class="lf-sign">+</td><td>            **token_joins(completer.catalog),</td></tr>
+<tr class="lf-add lf-code-row" data-line="573"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">573</td><td class="lf-sign">+</td><td>            **{key: completer.catalog.buffers[key] for key in (&quot;tokens&quot;, &quot;lengths&quot;)},</td></tr>
+<tr class="lf-add lf-code-row" data-line="574"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">574</td><td class="lf-sign">+</td><td>        },</td></tr>
+<tr class="lf-add lf-code-row" data-line="575"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">575</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="576"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">576</td><td class="lf-sign">+</td><td>            &quot;format&quot;: FORMAT,</td></tr>
+<tr class="lf-add lf-code-row" data-line="577"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">577</td><td class="lf-sign">+</td><td>            &quot;completion&quot;: expected.model_dump_json(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="578"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">578</td><td class="lf-sign">+</td><td>        },</td></tr>
+<tr class="lf-add lf-code-row" data-line="579"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">579</td><td class="lf-sign">+</td><td>    )</td></tr>
+</tbody></table></div></div>
 
-<div class="lf-codeblock" data-path="manabot/belief/deck_data.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_data.py:82-105</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,13 +1,227 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>def collect_deck_snapshots(</td></tr>
-<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    pairs: Sequence[DeckSnapshotPair],</td></tr>
-<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    players: Callable[[], tuple[DeckSnapshotPlayer, DeckSnapshotPlayer]] | None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    *,</td></tr>
-<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    seed: int,</td></tr>
-<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    check: Callable[[int], None] | None = None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,</td></tr>
-<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    batch_policy: DeckSnapshotBatchPolicy | None = None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>    batch_size: int = 1,</td></tr>
-<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>    root_bands: tuple[int, ...] = (),</td></tr>
-<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td>    inspect: Callable[[DeckSnapshotRoot], None] | None = None,</td></tr>
-<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>) -&gt; DeckSnapshotCollection:</td></tr>
-<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Read native evidence at each decision, retaining only complete games.</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    A batch policy acts on simultaneous viewer observations. When inspecting</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    roots, retain one distinct state in each band across both viewers,</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    preferring the first hidden-exile state over an ordinary state.</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    if max_steps &lt; 1 or batch_size &lt; 1:</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;snapshot collection requires positive step and batch limits&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    if (players is None) == (batch_policy is None):</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Mutually exclusive <code>players</code> and <code>batch_policy</code> for one concept; no caller uses <code>env</code> or per-seat asymmetry.</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;snapshot collection requires exactly one policy source&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    started = perf_counter()</td></tr>
+<div class="lf-codeblock" data-path="manabot/belief/deck_fit.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_fit.py:32-40</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -32,6 +32,12 @@ class ScorableDeckBelief(DeckBelief, Protocol):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="32"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">32</td><td class="lf-sign"> </td><td>        &quot;&quot;&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="33"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>        ...</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="34"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="35"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign">+</td><td>    def log_probabilities(</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><code>log_probabilities</code> on <code>ScorableDeckBelief</code> removes the concrete-class dispatch in <code>experiments/deck_belief_scores.py</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]</td></tr>
+<tr class="lf-add lf-code-row" data-line="37"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign">+</td><td>    ) -&gt; np.ndarray:</td></tr>
+<tr class="lf-add lf-code-row" data-line="38"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign">+</td><td>        &quot;&quot;&quot;Score ordered residual densities in input row order.&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="39"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign">+</td><td>        ...</td></tr>
+<tr class="lf-add lf-code-row" data-line="40"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">40</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="41"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">41</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="36" data-line="42"><td class="lf-ln lf-ln-old">36</td><td class="lf-ln lf-ln-new">42</td><td class="lf-sign"> </td><td>@dataclass(frozen=True, slots=True)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="37" data-line="43"><td class="lf-ln lf-ln-old">37</td><td class="lf-ln lf-ln-new">43</td><td class="lf-sign"> </td><td>class DeckArmMetrics:</td></tr>
+</tbody></table></div></div>
+
+<div class="lf-codeblock" data-path="manabot/belief/deck_data.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_data.py:80-105</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1,13 +1,232 @@</td></tr>
+<tr class="lf-add lf-code-row" data-line="80"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">80</td><td class="lf-sign">+</td><td>def collect_deck_snapshots(</td></tr>
+<tr class="lf-add lf-code-row" data-line="81"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">81</td><td class="lf-sign">+</td><td>    pairs: Sequence[DeckSnapshotPair],</td></tr>
+<tr class="lf-add lf-code-row" data-line="82"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">82</td><td class="lf-sign">+</td><td>    policy: DeckSnapshotBatchPolicy,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Single policy signature (<code>DeckSnapshotBatchPolicy</code>) with strictly increasing <code>root_bands</code> validation and inspection time excluded from <code>seconds</code>.</td></tr>
+<tr class="lf-add lf-code-row" data-line="83"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">83</td><td class="lf-sign">+</td><td>    *,</td></tr>
+<tr class="lf-add lf-code-row" data-line="84"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">84</td><td class="lf-sign">+</td><td>    seed: int,</td></tr>
+<tr class="lf-add lf-code-row" data-line="85"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">85</td><td class="lf-sign">+</td><td>    check: Callable[[int], None] | None = None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="86"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">86</td><td class="lf-sign">+</td><td>    max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,</td></tr>
+<tr class="lf-add lf-code-row" data-line="87"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign">+</td><td>    batch_size: int = 1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="88"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign">+</td><td>    root_bands: tuple[int, ...] = (),</td></tr>
+<tr class="lf-add lf-code-row" data-line="89"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign">+</td><td>    inspect: Callable[[DeckSnapshotRoot], None] | None = None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="90"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">90</td><td class="lf-sign">+</td><td>) -&gt; DeckSnapshotCollection:</td></tr>
+<tr class="lf-add lf-code-row" data-line="91"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">91</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Read native evidence at each decision, retaining only complete games.</td></tr>
+<tr class="lf-add lf-code-row" data-line="92"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">92</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="93"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">93</td><td class="lf-sign">+</td><td>    The policy receives one viewer observation per active game in a batch.</td></tr>
+<tr class="lf-add lf-code-row" data-line="94"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">94</td><td class="lf-sign">+</td><td>    The check callback runs with each pair&#39;s index before opening its game.</td></tr>
+<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td>    Root bands are increasing lower bounds. Across both viewers, retain</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>    one root per band, preferring the first hidden-exile root. Inspection</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    callbacks run only for completed games and are excluded from seconds.</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    if max_steps &lt; 1 or batch_size &lt; 1:</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;snapshot collection requires positive step and batch limits&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    if any(left &gt;= right for left, right in pairwise(root_bands)):</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>        raise ValueError(&quot;snapshot root bands must be strictly increasing&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    started = perf_counter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>    inspection_seconds = 0.0</td></tr>
 <tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>    snapshots: list[DeckSnapshot] = []</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="manabot/belief/deck_data.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/belief/deck_data.py:160-200</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1,13 +1,227 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>                    active.append(game)</td></tr>
-<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>        capped += len(active)</td></tr>
-<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>        for game in sorted(finished, key=lambda row: row.seed):</td></tr>
-<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>            snapshots.extend(game.rows)</td></tr>
-<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>            if inspect is not None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>                for root in game.roots.values():</td></tr>
-<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>                    inspect(root)</td></tr>
-<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td>    return DeckSnapshotCollection(</td></tr>
-<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        tuple(snapshots), perf_counter() - started, len(pairs), errors, capped</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>seconds</code> includes <code>inspect(root)</code> wall-clock time, forcing callers to time and subtract it manually.</td></tr>
-<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>def record_deck_snapshot(game: DeckSnapshotGame, root_bands: tuple[int, ...]) -&gt; None:</td></tr>
-<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>    viewer = game.viewer</td></tr>
-<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>    target = 1 - viewer</td></tr>
-<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>    known = game.env.known_decklist(viewer)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Reads <code>known_decklist</code> before checking whether <code>target</code> is in <code>target_seats</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>    if target not in game.pair.target_seats:</td></tr>
-<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>        return</td></tr>
-<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>    main, sideboard = known.known_main, known.known_sideboard</td></tr>
-<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>    exile = hidden_opponent_exile(game.obs)</td></tr>
-<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>    state = (frozenset(main.items()), frozenset(sideboard.items()), exile)</td></tr>
-<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>    if state in game.seen[viewer]:</td></tr>
-<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>        return</td></tr>
-<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>    game.seen[viewer].add(state)</td></tr>
-<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>    row = DeckSnapshot(</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>        target_pool_id=game.pair.pool_ids[target],</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>        viewer_pool_id=game.pair.pool_ids[viewer],</td></tr>
-<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>        seed=game.seed,</td></tr>
-<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        viewer_seat=viewer,</td></tr>
-<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>        turn=game.obs.turn.turn_number,</td></tr>
-<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>        known_main=dict(sorted(main.items())),</td></tr>
-<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>        known_sideboard=dict(sorted(sideboard.items())),</td></tr>
-<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>        hidden_exile=exile,</td></tr>
-<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>    game.rows.append(row)</td></tr>
-<tr class="lf-add lf-code-row" data-line="195"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign">+</td><td>    if root_bands:</td></tr>
-<tr class="lf-add lf-code-row" data-line="196"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign">+</td><td>        band = bisect_right(root_bands, sum(main.values())) - 1</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">When <code>root_bands</code> starts above 0, <code>K &lt; root_bands[0]</code> maps to bogus band <code>-1</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="197"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign">+</td><td>        current = game.roots.get(band)</td></tr>
-<tr class="lf-add lf-code-row" data-line="198"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">198</td><td class="lf-sign">+</td><td>        if current is None or (row.hidden_exile and not current[0].hidden_exile):</td></tr>
-<tr class="lf-add lf-code-row" data-line="199"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">199</td><td class="lf-sign">+</td><td>            game.roots[band] = (row, game.env.snapshot())</td></tr>
-<tr class="lf-add lf-code-row" data-line="200"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">200</td><td class="lf-sign">+</td><td></td></tr>
 </tbody></table></div></div>
 
 <h2>4. Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">Separate DeckCompleter&#39;s live module state from checkpoint metadata and fix identity/cache invalidation</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (non-breaking to the published <code>deck-completer/v1</code> files and report). <strong>Hard to undo once Slice 3 calls <code>save_deck_completer</code>:</strong> the Python signature <code>save_deck_completer(completer, path, metadata)</code> vs mutable <code>model.metadata</code>.</p>
-  <p><strong>Why:</strong> Remove the mutable <code>model.metadata</code> requirement from <code>DeckCompleter</code>'s runtime protocol: compute a content identity directly from live weights, card order, and bound catalog programs when not file-backed, while preserving <code>checkpoint_identity = sha256(file_bytes)</code> on unmodified loaded checkpoints so all 12 published TLA checkpoints produce bit-identical seeded batches. Pass <code>metadata: DeckCompleterMetadata</code> explicitly to <code>save_deck_completer(completer, path, metadata)</code> (validating it matches <code>completer</code>'s live axis and creating <code>path.parent</code>), and clear <code>embedding_cache</code> and <code>checkpoint_identity</code> via a <code>load_state_dict</code> hook.</p>
-  <p><strong>Passed over:</strong> Introducing a separate immutable <code>LoadedDeckCompleter</code> wrapper around <code>DeckCompleter</code> (extra indirection for Slice 3 when <code>DeckCompleter</code> already implements <code>DeckCompletion</code> directly) or hashing live weights for loaded checkpoints too (would change the <code>identity</code> string relative to the already-published report's seeded batches).</p>
-</div>
-  <div data-choice="f1" data-label="Separate DeckCompleter&#39;s live module state from checkpoint metadata and fix identity/cache invalidation">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Put batched log_probabilities on ScorableDeckBelief and align empty-residual sighting behavior</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_fit.py</code>, <code>deck_belief.py</code>, <code>deck_mixture.py</code>, <code>deck_completion.py</code>, <code>experiments/deck_belief_scores.py</code>).</p>
-  <p><strong>Why:</strong> Eliminates the <code>isinstance(belief, LearnedDeckBelief)</code> branch in <code>experiments/deck_belief_scores.py:88</code>, lets <code>score_deck_arm</code> score any <code>ScorableDeckBelief</code> in batches (including vectorized NumPy scoring on <code>MixtureDeckBelief</code>), and aligns <code>LearnedDeckBelief.log_probabilities</code> with <code>residual_counts</code> so <code>remaining_main == 0</code> returns <code>0.0</code> even if <code>class_sightings</code> is non-empty.</p>
-  <p><strong>Passed over:</strong> Leaving <code>log_probabilities</code> as a <code>LearnedDeckBelief</code>-only method (forces every scoring caller to type-check the concrete class and slows down <code>score_deck_arm</code> on learned beliefs).</p>
-</div>
-  <div data-choice="f2" data-label="Put batched log_probabilities on ScorableDeckBelief and align empty-residual sighting behavior">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Unify collect_deck_snapshots onto one policy interface, exclude inspect from collection seconds, and guard root_bands</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_data.py</code>, <code>experiments/deck_belief.py</code>, <code>tests/belief/test_deck_snapshots.py</code>).</p>
-  <p><strong>Why:</strong> One policy signature (<code>Sequence[managym.Observation] -&gt; Sequence[int]</code> with <code>batch_size: int = 1</code>) removes <code>DeckSnapshotPlayer</code>, the runtime XOR check, and the per-step branch in the hot loop. Checking <code>target not in game.pair.target_seats</code> before <code>env.known_decklist(viewer)</code> avoids wasted native reads on unscored seats; validating strictly increasing <code>root_bands</code> and guarding <code>if band &gt;= 0:</code> fixes the band <code>-1</code> bug; excluding <code>inspect(root)</code> time from <code>DeckSnapshotCollection.seconds</code> makes the returned timer truthful and removes the manual subtraction in <code>experiments/deck_belief.py:584</code>.</p>
-  <p><strong>Passed over:</strong> Keeping both <code>players</code> and <code>batch_policy</code> for hypothetical asymmetric-seat collection (no caller uses it; a per-seat adapter can still be passed inside one batch callable using <code>obs.agent.player_index</code> if ever needed).</p>
-</div>
-  <div data-choice="f3" data-label="Unify collect_deck_snapshots onto one policy interface, exclude inspect from collection seconds, and guard root_bands">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Store frozen basics on DeckAxis and default DeckCompleter.max_basics to fmt.min_cards</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_belief.py</code>, <code>deck_completion.py</code>, <code>backends/torch/deck_completion.py</code>, <code>experiments/deck_belief_scores.py</code>).</p>
-  <p><strong>Why:</strong> <code>deck_axis</code> already slices <code>fmt.basics[columns]</code> to hash <code>format_identity</code>; storing that frozen array on <code>DeckAxis</code> removes four duplicate re-indexing sites. Defaulting <code>DeckCompleter(..., max_basics: int | None = None)</code> to <code>fmt.min_cards</code> preserves <code>40</code> for TLA Limited while preventing <code>-inf</code> / training crashes on 60-card Constructed formats.</p>
-  <p><strong>Passed over:</strong> Keeping <code>max_basics=40</code> as a silent default (fails surprisingly on the first Constructed format test).</p>
-</div>
-  <div data-choice="f4" data-label="Store frozen basics on DeckAxis and default DeckCompleter.max_basics to fmt.min_cards">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f5">
-  <div class="lf-decision-head">
     <span class="lf-decision-title">Move printed card-color derivation to a shared non-Academy helper in managym</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p><strong>Scope:</strong> Separate outcome (~30 lines in <code>managym</code> outside <code>managym.academy</code> + boundary test, keeping MTG-525 <code>managym</code>-free).</p>
-  <p><strong>Why:</strong> <code>manabot/belief/deck_completion.py:112</code> (<code>printed_sort_keys</code>) and <code>managym/academy/card_faces.py:72</code> (<code>colors</code>) currently duplicate the CR 105.2 / 202.2 color rules from <code>card_definitions_json()</code>. Sharing one helper in <code>managym</code> prevents future drift on hybrid or indicator cards.</p>
+  <p><strong>Scope:</strong> Separate outcome (~30 lines in <code>managym</code> outside <code>managym.academy</code> + package-boundary test, keeping MTG-525 <code>managym</code>-free).</p>
+  <p><strong>Why:</strong> <code>manabot/belief/deck_completion.py:112</code> (<code>printed_sort_keys</code>) and <code>managym/academy/card_faces.py:72</code> (<code>colors</code>) currently duplicate CR 105.2 / 202.2 color extraction from <code>card_definitions_json()</code>. Sharing one helper in <code>managym</code> prevents future drift on hybrid or color-indicator cards.</p>
+  <p><strong>Passed over:</strong> Changing <code>managym</code> inside MTG-525 (breaks the Task's zero-<code>managym</code> scope for a non-blocking 15-line duplication).</p>
 </div>
-  <div data-choice="f5" data-label="Move printed card-color derivation to a shared non-Academy helper in managym">
+  <div data-choice="f1" data-label="Move printed card-color derivation to a shared non-Academy helper in managym">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1301,33 +1165,21 @@ loaded = load_deck_completer(path, expanded_fmt)
 </div>
 
 
+<p><strong>Checked and explicitly kept as-is (no finding):</strong></p>
+<ul>
+  <li><code>score_deck_arm</code> in <code>manabot/belief/deck_fit.py:55</code> stays a scalar loop calling <code>log_probability</code> per reveal alongside per-reveal <code>check()</code> and optional <code>sample()</code>; batched scoring callers use <code>ScorableDeckBelief.log_probabilities</code> directly (as documented in <code>manabot/README.md</code>).</li>
+  <li><code>HeuristicSnapshotPolicy</code> in <code>experiments/deck_belief.py:352</code> stays experiment-private and resets via <code>collect_deck_snapshots</code>'s documented pre-game <code>check(index)</code> hook at <code>batch_size=1</code> rather than adding a second stateful-policy lifecycle protocol to <code>manabot/belief/deck_data.py</code> for one local adapter.</li>
+</ul>
+
 <h2>5. Questions</h2>
 
-<div data-choice="q1" data-label="1. DeckCompleter persistence &amp; identity">
-  <p><strong>1.</strong> How should <code>DeckCompleter</code> separate live module state from checkpoint metadata? <em>(Hard to change once Slice 3 calls <code>save_deck_completer</code>.)</em></p>
-  <button data-value="1a">1a. (Recommended) Pass <code>metadata</code> explicitly to <code>save_deck_completer(completer, path, metadata)</code>; compute <code>.identity</code> from live weights/programs when unsaved and preserve file SHA-256 on unmodified loaded checkpoints</button>
-  <button data-value="1b">1b. Keep mutable <code>model.metadata</code> on <code>DeckCompleter</code> and only add a fallback weight hash when <code>metadata is None</code></button>
-</div>
-
-<div data-choice="q2" data-label="2. Batched scoring on ScorableDeckBelief">
-  <p><strong>2.</strong> Should <code>log_probabilities(rows)</code> join the <code>ScorableDeckBelief</code> protocol across all three beliefs?</p>
-  <button data-value="2a">2a. (Recommended) Yes — add <code>log_probabilities</code> to <code>ScorableDeckBelief</code>, implement on Format/Mixture/Learned beliefs, remove the <code>isinstance</code> branch, and align <code>remaining_main == 0</code> with sightings</button>
-  <button data-value="2b">2b. Keep <code>ScorableDeckBelief</code> scalar-only and leave the <code>isinstance</code> dispatch in <code>experiments/deck_belief_scores.py</code></button>
-</div>
-
-<div data-choice="q3" data-label="3. Snapshot collector interface">
-  <p><strong>3.</strong> Should <code>collect_deck_snapshots</code> collapse <code>players</code> and <code>batch_policy</code> into one policy interface?</p>
-  <button data-value="3a">3a. (Recommended) Yes — one <code>policy(observations) -&gt; actions</code> callable with <code>batch_size=1</code> default, plus fixed <code>root_bands</code> guard and <code>inspect</code> excluded from <code>collection.seconds</code></button>
-  <button data-value="3b">3b. Keep both <code>players</code> and <code>batch_policy</code>, and fix only the <code>root_bands</code> negative-index bug and timer subtraction</button>
-</div>
-
-<div data-choice="q4" data-label="4. DeckAxis.basics and max_basics default">
-  <p><strong>4.</strong> Should <code>DeckAxis</code> expose frozen <code>basics</code> and <code>DeckCompleter</code> default <code>max_basics</code> to <code>fmt.min_cards</code>?</p>
-  <button data-value="4a">4a. (Recommended) Yes — one owner on <code>DeckAxis</code> and Constructed-safe <code>fmt.min_cards</code> default</button>
-  <button data-value="4b">4b. Leave <code>DeckAxis</code> unchanged and keep explicit <code>max_basics=40</code></button>
+<div data-choice="q1" data-label="1. Shared printed-colour helper timing">
+  <p><strong>1.</strong> When should we extract the shared non-Academy printed-colour helper in <code>managym</code> (<code>f1</code>)?</p>
+  <button data-value="1a">1a. (Recommended) File a small follow-up Task in <code>managym</code> after MTG-525 merges</button>
+  <button data-value="1b">1b. Leave it local until a second <code>manabot</code> caller or card-color schema change needs it</button>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-525"},"directory":"/Users/jack/src/manabot.mtg-525-train-learned-sorted","base":"ccdb5b65a","head":"5e750e7d6","path":"scratch/concept-review.html","build_id":"e712345c49d63dbd","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-525"},"directory":"/Users/jack/src/manabot.mtg-525-train-learned-sorted","base":"9bd2d78c6","head":"024bc07c8","path":"scratch/concept-review.html","build_id":"e75b11fcf487fb83","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

@@ -1,30 +1,27 @@
 <h1>Concept Review: Closed-Decklist Learned Completion, Persistence &amp; Evaluation (MTG-525)</h1>
 
-<p><strong>Area reviewed:</strong> The closed-decklist deck-belief, learned completion, snapshot collection, offline scoring, and search-materialization surface across <code>manabot/belief/deck_*.py</code>, <code>manabot/backends/torch/deck_completion*.py</code>, <code>manabot/policy/binding.py</code>, <code>manabot/sim/search/deck_worlds.py</code>, <code>experiments/deck_belief.py</code>, and <code>experiments/deck_belief_scores.py</code>, reviewed post-implementation over the full MTG-525 diff (<code>ccdb5b65a</code>..<code>5e750e7d6</code>) on top of MTG-524 (<code>9bd2d78c6</code>). Freshly fetched <code>origin/main</code> (<code>60191eea1</code>) has no commits past the branch base, so no sync is needed.</p>
+<p><strong>Area reviewed:</strong> The closed-decklist deck-belief, learned completion, snapshot collection, offline scoring, and search-materialization surface across <code>manabot/belief/deck_*.py</code>, <code>manabot/backends/torch/deck_completion*.py</code>, <code>manabot/policy/binding.py</code>, <code>manabot/policy/checkpoint.py</code>, <code>manabot/sim/search/deck_worlds.py</code>, <code>experiments/deck_belief.py</code>, and <code>experiments/deck_belief_scores.py</code>, reviewed against base <code>9bd2d78c6</code> at <code>024bc07c8</code> (after Pass 5, <code>af31e4963</code>). Freshly fetched <code>origin/main</code> (<code>60191eea1</code>) has no commits past the branch base, so no sync is needed.</p>
 
-<p><strong>Short verdict:</strong> The core mathematical and boundary choices from the pre-implementation review landed cleanly: one host-computed integer copy-capacity array drives training, sampling, and capped scoring; the three-stage sorted decoder's exact multiset mass checks out by full enumeration; <code>draw_sightings</code> and <code>bind_program_tokens</code> are each shared cleanly; and the held-out TLA report is statistically sound and honestly refutes the density prediction while keeping <code>EM (64)</code> as the shippable belief. Four conceptual leaks remain in the built code: <code>DeckCompleter</code> mixes a live <code>nn.Module</code> with a serialized checkpoint record (breaking fresh models, shifting identity on mode changes, and corrupting re-saved rebound checkpoints); batched scoring is missing from <code>ScorableDeckBelief</code> (forcing an <code>isinstance</code> branch and an empty-residual sighting discrepancy); <code>collect_deck_snapshots</code> carries two mutually exclusive policy interfaces and leaks experiment root selection and timing into the library collector; and <code>DeckAxis</code> drops <code>basics</code> while <code>DeckCompleter</code> hardcodes <code>max_basics=40</code>.</p>
+<p><strong>Short verdict:</strong> Ready to ship with zero remaining "Fix here" conceptual mismatches. All four mismatches from the first post-implementation review (<code>7584f7c0e</code>) landed cleanly in <code>af31e4963</code>: <code>DeckCompleter</code>'s live module state is separated from explicit checkpoint metadata while preserving exact file-SHA identities on unmodified published checkpoints; <code>ScorableDeckBelief</code> owns batched <code>log_probabilities</code> with uniform empty-residual sighting semantics; <code>collect_deck_snapshots</code> exposes one policy interface with guarded <code>root_bands</code> and truthful timing; and <code>DeckAxis</code> owns frozen <code>basics</code> while <code>DeckCompleter.max_basics</code> defaults to <code>fmt.min_cards</code>. The only remaining misalignment is the cross-package duplication of CR 105.2 / 202.2 printed card colors between <code>manabot/belief/deck_completion.py</code> and <code>managym/academy/card_faces.py</code>, which stays properly scoped as a separate <code>managym</code> follow-up Task so MTG-525 stays <code>managym</code>-free.</p>
 
 <h2>1. Walking one interaction (normal path, failure, and recovery)</h2>
 
-<p>Trace a downstream caller (first <code>experiments/deck_belief.py</code>, then a closed-search consumer or a Constructed format trial) through the full lifecycle of a learned deck completer:</p>
+<p>Trace a downstream caller through the full lifecycle of a learned deck completer at <code>024bc07c8</code>:</p>
 
 <ol>
-  <li><strong>Construct and test in memory:</strong> Build <code>model = DeckCompleter(fmt).eval()</code> and wrap it in <code>belief = LearnedDeckBelief(model, fmt)</code> to test closed-root search or unit-test a custom format.</li>
-  <li><strong>Fit, save, and reload onto a modified format:</strong> Train with <code>fit_deck_completer</code>, save <code>deck-completer/v1</code>, inspect metadata Torch-free with <code>read_deck_completer_metadata(path)</code>, then load onto an expanded or reordered <code>DeckFormat</code> with <code>load_deck_completer(path, expanded_fmt)</code>.</li>
-  <li><strong>Batch-score and collect closed-game evidence:</strong> Score <code>(DeckEvidence, residual)</code> pairs across <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief</code>, and collect closed-game <code>DeckSnapshot</code>s with optional root feasibility checks.</li>
+  <li><strong>Construct and run in memory:</strong> Build <code>model = DeckCompleter(fmt).eval()</code> (for either 40-card Limited or 60-card Constructed, defaulting <code>max_basics = fmt.min_cards</code>) and pass it straight to <code>belief = LearnedDeckBelief(model, fmt)</code>. No dummy metadata is needed: <code>model.identity</code> hashes live weights, bound programs, card order, format identity, and dtype, and caches it by parameter version and dtype.</li>
+  <li><strong>Fit, save, inspect, and reload onto an expanded format:</strong> Fit with <code>fit_deck_completer</code>, build validated provenance with <code>deck_completer_metadata(model, ...)</code>, and write atomically with <code>save_deck_completer(model, path, metadata)</code> (which rejects mismatched metadata without touching disk and creates <code>path.parent</code>). Inspect header provenance Torch-free via <code>read_deck_completer_metadata(path)</code>, then reload via <code>load_deck_completer(path, expanded_fmt)</code>—even inside <code>torch.inference_mode()</code>.</li>
+  <li><strong>Score and collect closed games:</strong> Score any <code>ScorableDeckBelief</code> in batches via <code>belief.log_probabilities(rows)</code> without concrete-class checks, and collect closed-game <code>DeckSnapshot</code>s via <code>collect_deck_snapshots(pairs, policy, ...)</code> with optional root bands and feasibility inspection excluded from collection seconds.</li>
 </ol>
 
-<p><strong>Where the built code fails on concrete counterexamples:</strong></p>
+<p><strong>Failure and recovery checks at <code>024bc07c8</code>:</strong></p>
 
 <ul>
-  <li><strong>Counterexample 1 (Fresh in-memory <code>DeckCompleter</code> in <code>LearnedDeckBelief</code>):</strong> <code>LearnedDeckBelief(DeckCompleter(fmt).eval(), fmt)</code> succeeds at construction, then crashes on the first <code>belief.identity</code> or <code>belief.sample(...)</code> call inside <code>completer_bytes(self)</code> with <code>ValueError: deck completion training metadata is missing</code>. Even the closed-search test in <code>tests/sim/test_closed_deck_search.py</code> has to fabricate dummy <code>corpus_digest="a" * 64</code> metadata and assign <code>model.metadata = ...</code> before sampling.</li>
-  <li><strong>Counterexample 2 (Mode toggle or re-save after reloading onto an expanded format):</strong> <code>load_deck_completer(path, expanded_fmt)</code> sets <code>model.checkpoint_identity = sha256(data)</code> while keeping the original file's <code>metadata</code> (whose <code>keys</code>, <code>basics</code>, <code>sort_keys</code>, and <code>format_identity</code> still describe the <em>training</em> format). Calling <code>model.train(); model.eval()</code> without changing any weight clears <code>checkpoint_identity</code>; the next <code>.identity</code> read hashes <code>completer_bytes(model)</code> with rebound catalog buffers and current <code>definition_keys</code>, silently changing the model's identity. Calling <code>save_deck_completer(loaded, path2)</code> runs <code>metadata.model_copy(update={"definition_keys": ...})</code>—which bypasses Pydantic validation—and writes stale <code>keys</code>/<code>sort_keys</code> alongside current <code>definition_keys</code> and rebound buffers. If a training-format card was removed from the catalog, the written file fails <code>read_deck_completer_metadata</code> on reload. Calling <code>load_state_dict</code> on an eval <code>DeckCompleter</code> also leaves both <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</li>
-  <li><strong>Counterexample 3 (Generic <code>ScorableDeckBelief</code> scoring &amp; <code>K = N</code> with sightings):</strong> Any caller scoring a batch of <code>(DeckEvidence, residual)</code> rows across beliefs hits <code>if isinstance(belief, LearnedDeckBelief):</code> (<code>experiments/deck_belief_scores.py:88</code>) because <code>ScorableDeckBelief</code> only declares scalar <code>log_probability</code>. And on a fully revealed deck (<code>remaining_main == 0</code>) that still carries a <code>ClassSighting</code>, <code>FormatDeckBelief</code> and <code>MixtureDeckBelief</code> return <code>0.0</code> via <code>residual_counts</code>, whereas <code>LearnedDeckBelief.log_probabilities</code> raises <code>ValueError</code>.</li>
-  <li><strong>Counterexample 4 (Snapshot collection with <code>root_bands=(4, 12, 20)</code> or slow <code>inspect</code>):</strong> In <code>manabot/belief/deck_data.py:196</code>, <code>bisect_right((4, 12, 20), 0) - 1</code> evaluates to <code>-1</code>, silently storing a <code>K = 0</code> root under key <code>-1</code> even though the caller excluded <code>K &lt; 4</code>. And because <code>DeckSnapshotCollection.seconds</code> includes <code>inspect(root)</code> wall-clock time, callers must time <code>inspect</code> themselves and subtract it back out (<code>experiments/deck_belief.py:584</code>).</li>
-  <li><strong>Counterexample 5 (60-card Constructed format):</strong> <code>DeckCompleter(Constructed(..., min_cards=60))</code> defaults <code>max_basics=40</code> instead of following <code>fmt.min_cards</code>, assigning <code>-inf</code> mass and crashing <code>fit_deck_completer</code> on any legal 60-card deck with more than 40 basics.</li>
+  <li><strong>Mode toggle, weight edit, or dtype cast on a loaded model:</strong> <code>load_deck_completer</code> pins <code>_cached_identity = sha256(file_bytes)</code> alongside parameter <code>(id, _version, dtype)</code>. Toggling <code>loaded.train().eval()</code> clears <code>embedding_cache</code> without changing <code>loaded.identity</code>; modifying weights (<code>optimizer.step()</code>, <code>load_state_dict</code>, or <code>.to(dtype)</code>) automatically invalidates both <code>embedding_cache</code> and <code>_cached_identity</code> and switches to live content hashing.</li>
+  <li><strong>Re-saving a rebound model with stale metadata:</strong> <code>save_deck_completer(loaded, path2, stale_metadata)</code> compares against <code>deck_completer_metadata(loaded, ...)</code> and raises <code>ValueError</code> before creating any file; passing freshly constructed <code>deck_completer_metadata(loaded, ...)</code> writes a valid rebound checkpoint whose reloaded embeddings match exactly.</li>
+  <li><strong>Empty residual (<code>K = N</code>) with sightings:</strong> <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief.log_probabilities</code> all return <code>0.0</code> when <code>evidence.remaining_main == 0</code>, and raise <code>ValueError</code> on nonempty residuals carrying <code>class_sightings</code>.</li>
+  <li><strong>Snapshot collection edge cases:</strong> Non-increasing <code>root_bands</code> raise <code>ValueError</code> immediately; <code>K &lt; root_bands[0]</code> is ignored instead of indexing band <code>-1</code>; unscored seats skip <code>known_decklist(viewer)</code>; failed games drop cleanly without corrupting completed games; and <code>inspect(root)</code> duration is subtracted out of <code>DeckSnapshotCollection.seconds</code>.</li>
 </ul>
-
-<p><strong>Simpler interaction &amp; recovery:</strong> Separate the live <code>DeckCompleter</code> module from persistence metadata: <code>save_deck_completer(completer, path, metadata)</code> takes validated metadata explicitly (verifying it matches <code>completer</code>'s live format axis) while <code>DeckCompleter.identity</code> works on any in-memory or loaded model (preserving the exact file SHA-256 on unmodified loaded checkpoints so all 12 published TLA checkpoints keep bit-identical seeded streams). Put <code>log_probabilities</code> on <code>ScorableDeckBelief</code> for all three beliefs, collapse <code>collect_deck_snapshots</code> to one batched policy interface with clean timing and band bounds, and put frozen <code>basics</code> on <code>DeckAxis</code> with <code>max_basics</code> defaulting to <code>fmt.min_cards</code>.</p>
 
 <h2>2. Do domain concepts and code concepts line up?</h2>
 
@@ -32,57 +29,51 @@
   <thead>
     <tr>
       <th>Domain concept</th>
-      <th>Built code concept</th>
+      <th>Code concept at <code>024bc07c8</code></th>
       <th>Aligned?</th>
-      <th>What is wrong</th>
+      <th>Notes / what is wrong</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td>Live completer model vs serialized checkpoint record</td>
-      <td><code>DeckCompleter</code> holds mutable <code>metadata: DeckCompleterMetadata | None</code> and <code>checkpoint_identity: str | None</code>; <code>.identity</code> calls <code>completer_bytes(self)</code></td>
-      <td><strong>No</strong></td>
-      <td>One class carries two lifecycles. Fresh models crash inside <code>LearnedDeckBelief.sample</code> without fake training provenance; <code>train(); eval()</code> changes a loaded model's identity; re-saving a rebound model writes mismatched <code>keys</code>/<code>definition_keys</code> bypassing Pydantic validation; <code>load_state_dict</code> leaves <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</td>
+      <td><code>DeckCompleter</code> (content-hashed live identity + versioned cache) separate from explicit <code>save_deck_completer(completer, path, metadata)</code>; <code>load_deck_completer</code> keeps file SHA-256 until weights change; <code>read_deck_completer_metadata</code> is Torch-free</td>
+      <td><strong>Yes</strong></td>
+      <td>Cleanly separates runtime execution from persistence provenance while keeping all 12 published <code>deck-completer/v1</code> checkpoints bit-identical.</td>
     </tr>
     <tr>
       <td>Offline scoring of any scorable deck belief</td>
-      <td><code>ScorableDeckBelief.log_probability</code> (scalar) in <code>deck_fit.py</code> + off-protocol <code>LearnedDeckBelief.log_probabilities</code> + <code>isinstance</code> dispatch in <code>experiments/deck_belief_scores.py</code></td>
-      <td><strong>No</strong></td>
-      <td>One operation under two shapes. Callers must type-test <code>LearnedDeckBelief</code> to batch; <code>score_deck_arm</code> stays unused by <code>score</code>; <code>LearnedDeckBelief</code> refuses <code>class_sightings</code> even when <code>remaining_main == 0</code>, contradicting <code>FormatDeckBelief</code> and <code>MixtureDeckBelief</code>.</td>
+      <td><code>ScorableDeckBelief.log_probability</code> + <code>log_probabilities</code> across <code>FormatDeckBelief</code>, <code>MixtureDeckBelief</code>, and <code>LearnedDeckBelief</code></td>
+      <td><strong>Yes</strong></td>
+      <td>No concrete-type dispatch in <code>experiments/deck_belief_scores.py</code>; empty-residual sighting behavior matches across all three beliefs.</td>
     </tr>
     <tr>
       <td>Closed-game snapshot collection under a policy</td>
-      <td><code>collect_deck_snapshots</code> with mutually exclusive <code>players</code> vs <code>batch_policy</code>, baked-in <code>root_bands</code>, and <code>inspect</code> inside <code>seconds</code></td>
-      <td><strong>No</strong></td>
-      <td>One policy concept split into two XOR-guarded callables even though no caller uses <code>env</code> or asymmetric seats. <code>bisect_right - 1</code> silently creates band <code>-1</code> when <code>root_bands</code> starts above <code>0</code>; <code>known_decklist</code> runs before checking <code>target_seats</code>; <code>collection.seconds</code> includes caller <code>inspect</code> time.</td>
+      <td><code>collect_deck_snapshots(pairs, policy, *, seed, batch_size=1, root_bands=(), inspect=None)</code></td>
+      <td><strong>Yes</strong></td>
+      <td>One policy callable, early target-seat filtering, validated <code>root_bands</code>, and collection-only timing.</td>
     </tr>
     <tr>
       <td>Format card axis &amp; deck-size bounds</td>
-      <td><code>DeckAxis</code> drops <code>basics</code> (re-sliced in 4 files); <code>DeckCompleter</code> defaults <code>max_basics=40</code></td>
-      <td><strong>No</strong></td>
-      <td>No single owner of the format's basic-land mask on <code>DeckAxis</code>; hardcoded <code>40</code> breaks 60-card Constructed formats with default arguments.</td>
-    </tr>
-    <tr>
-      <td>Printed card colors (CR 105.2 / 202.2)</td>
-      <td><code>printed_sort_keys</code> in <code>manabot/belief/deck_completion.py</code> duplicates <code>colors</code> in <code>managym/academy/card_faces.py</code></td>
-      <td><strong>No</strong></td>
-      <td>One rules derivation implemented twice across the Academy boundary (tracked as a separate <code>managym</code> follow-up to keep MTG-525 Rust/managym-free).</td>
+      <td>Frozen <code>DeckAxis.basics</code>; <code>DeckCompleter.max_basics</code> defaults to <code>fmt.min_cards</code></td>
+      <td><strong>Yes</strong></td>
+      <td>One owner for basic-land masks on <code>DeckAxis</code>; works for 40-card Limited and 60-card Constructed out of the box.</td>
     </tr>
     <tr>
       <td>Format copy budget across main, sideboard, and sightings</td>
       <td><code>completion_capacities</code> (<code>fmt.available(taken, cap)</code>) passed as <code>capacities [B, C]</code> to training, sampling, and scoring</td>
       <td><strong>Yes</strong></td>
-      <td>One host rule drives all three paths cleanly, including capped formats and off-format known cards.</td>
+      <td>One host rule drives all three paths, including capped formats and off-format known cards.</td>
     </tr>
     <tr>
       <td>Sorted residual multiset mass &amp; sighting density</td>
       <td>Three-stage <code>DeckCompleter</code> + shared <code>draw_sightings</code> + <code>log P(r') - log(R'!/∏ r'_c!)</code> in <code>LearnedDeckBelief</code></td>
       <td><strong>Yes</strong></td>
-      <td>Exact multiset mass sums to 1 by enumeration; sample density matches scored density; mixture proposals remain bit-identical.</td>
+      <td>Exact multiset mass sums to 1 by enumeration; sample density equals scored density; mixture proposals stay bit-identical.</td>
     </tr>
     <tr>
       <td>Catalog token binding &amp; Torch-free metadata inspection</td>
-      <td>Shared <code>bind_program_tokens</code> in <code>manabot/policy/binding.py</code>; <code>read_deck_completer_metadata</code> in <code>manabot/belief/deck_completion.py</code></td>
+      <td>Shared <code>bind_program_tokens</code> in <code>manabot/policy/binding.py</code>; <code>read_safetensor_metadata</code> in <code>manabot/policy/checkpoint.py</code></td>
       <td><strong>Yes</strong></td>
       <td>One binding helper serves both policies and deck completers (remapping <code>definition_ref</code> and renames); header inspection stays Torch-free.</td>
     </tr>
@@ -90,145 +81,91 @@
       <td>Viewer-bound evidence, world branching, and held-out report</td>
       <td><code>DeckEvidence</code>, <code>DeckBinding</code>, <code>hypothesized_worlds</code>, <code>closed_flat_mc_scores</code>, paired cluster-bootstrap report</td>
       <td><strong>Yes</strong></td>
-      <td>Preserves viewer isolation, paired pool splits, precommitted prediction (<code>52a7c35eb</code>), and honest refutation.</td>
+      <td>Preserves viewer isolation, paired pool splits, precommitted prediction (<code>52a7c35eb</code>), and honest refutation keeping <code>EM (64)</code> as the shippable belief.</td>
+    </tr>
+    <tr>
+      <td>Printed card colors (CR 105.2 / 202.2)</td>
+      <td><code>printed_sort_keys</code> in <code>manabot/belief/deck_completion.py</code> duplicates <code>colors</code> in <code>managym/academy/card_faces.py</code></td>
+      <td><strong>No</strong></td>
+      <td>One rules derivation implemented twice across the Academy boundary (<code>manabot</code> cannot import <code>managym.academy</code>). Separate <code>managym</code> Task so MTG-525 remains <code>managym</code>-free.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>3. Biggest mismatch: <code>DeckCompleter</code> conflates a live <code>nn.Module</code> with a serialized checkpoint record</h2>
+<h2>3. Remaining mismatch &amp; verified Pass 5 boundaries</h2>
 
-<p>In <code>manabot/backends/torch/deck_completion.py</code>, a live trainable <code>nn.Module</code> owns both mutable training provenance (<code>self.metadata</code>) and cached file-digest state (<code>self.checkpoint_identity</code>), and computes its own <code>DeckCompletion.identity</code> by serializing a full safetensors checkpoint:</p>
+<p>The only remaining conceptual mismatch is a single CR 105.2 / 202.2 derivation (printed card colors from <code>color_override</code>, mana cost pips, and hybrid pairs) maintained in two places because <code>manabot</code> cannot import <code>managym.academy</code>:</p>
 
-<lf-diff path="manabot/backends/torch/deck_completion.py" lines="125-145">
-  <lf-note line="132">Crashes with ValueError if <code>self.metadata</code> is <code>None</code>, forcing callers to invent training provenance just to wrap a fresh model in <code>LearnedDeckBelief</code>.</lf-note>
-  <lf-note line="138">Calling <code>train(); eval()</code> on a loaded model clears the file digest; the next <code>.identity</code> call serializes rebound catalog buffers and changes identity with identical weights.</lf-note>
+<lf-diff path="manabot/belief/deck_completion.py" lines="111-126">
+  <lf-note line="112">Local copy of printed-color rules for the non-basic sort key so <code>manabot</code> avoids importing <code>managym.academy</code>.</lf-note>
 </lf-diff>
 
-<lf-diff path="manabot/backends/torch/deck_completion.py" lines="512-545">
-  <lf-note line="522"><code>model_copy(update=...)</code> skips Pydantic validation and leaves stale training <code>keys</code>/<code>sort_keys</code> next to current <code>definition_keys</code> when re-saving a rebound model.</lf-note>
-</lf-diff>
-
-<p>The leak shows up directly in callers such as the closed-search test, which must attach a fabricated <code>deck_completer_metadata(..., corpus_digest="a" * 64)</code> just to pass a fresh <code>DeckCompleter</code> to <code>LearnedDeckBelief</code>:</p>
-
-<lf-diff path="tests/sim/test_closed_deck_search.py" lines="128-146">
-  <lf-note line="137">Dummy provenance required only because <code>DeckCompleter.identity</code> cannot identify an unsaved model.</lf-note>
-</lf-diff>
+<lf-file path="managym/academy/card_faces.py" lines="72-83"></lf-file>
 
 <lf-component name="before-after">
   <div slot="before">
-    <h4>Current lifecycle (coupled module + checkpoint record)</h4>
-    <pre><code># Fresh model crashes on LearnedDeckBelief.sample() unless mutated:
-model = DeckCompleter(fmt).eval()
-model.metadata = deck_completer_metadata(
-    model, corpus_digest="a" * 64, ...
-)
-save_deck_completer(model, path)
+    <h4>Current (duplicated across the Academy boundary)</h4>
+    <pre><code># managym/academy/card_faces.py
+def colors(definition) -> list[str]: ...
 
-# Rebound reload + re-save writes stale keys with current definitions:
-loaded = load_deck_completer(path, expanded_fmt)
-loaded.train(); loaded.eval()  # silently changes loaded.identity!
-save_deck_completer(loaded, path2)  # unvalidated model_copy</code></pre>
+# manabot/belief/deck_completion.py
+def printed_sort_keys() -> tuple[tuple[int, int], ...]:
+    # re-implements color_override + cost[:5] + hybrid</code></pre>
     <ul>
-      <li><code>DeckCompleter</code> requires persistence provenance to satisfy the runtime <code>DeckCompletion</code> protocol.</li>
-      <li><code>load_state_dict</code> leaves <code>embedding_cache</code> and <code>checkpoint_identity</code> stale.</li>
-      <li><code>save_deck_completer</code> does not create <code>path.parent</code> and does not verify <code>metadata</code> matches <code>model.keys</code>.</li>
+      <li>Keeps MTG-525 <code>managym</code>-free (no Rust or engine wheel change).</li>
+      <li>Future mana-cost or color-indicator schema additions must be updated in two packages.</li>
     </ul>
   </div>
   <div slot="after">
-    <h4>Recommended lifecycle (module separate from checkpoint metadata)</h4>
-    <pre><code># Any DeckCompleter satisfies DeckCompletion immediately:
-model = DeckCompleter(fmt).eval()
-belief = LearnedDeckBelief(model, fmt)  # identity hashes live weights + programs
+    <h4>Recommended follow-up (one non-Academy helper in <code>managym</code>)</h4>
+    <pre><code># managym/card_colors.py (outside managym.academy)
+def printed_color_mask(definition: Mapping[str, Any]) -> int: ...
 
-# Persistence takes validated metadata explicitly (same on-disk v1 bytes!):
-metadata = deck_completer_metadata(model, corpus_digest=digest, ...)
-save_deck_completer(model, path, metadata)
-
-# Loaded checkpoints keep exact file SHA-256 until weights change:
-loaded = load_deck_completer(path, expanded_fmt)
-# read_deck_completer_metadata(path) stays the Torch-free provenance reader</code></pre>
+# Both managym.academy.card_faces and manabot.belief.deck_completion
+# import printed_color_mask without crossing the Academy boundary.</code></pre>
     <ul>
-      <li>Zero change to the on-disk <code>deck-completer/v1</code> safetensors format or any of the 12 published checkpoints and report digests.</li>
-      <li><code>save_deck_completer</code> checks that <code>metadata</code> matches the model's current axis and creates <code>path.parent</code>.</li>
-      <li>A <code>load_state_dict</code> hook clears <code>embedding_cache</code> and <code>checkpoint_identity</code> automatically.</li>
+      <li>One owner for CR 105.2 / 202.2 printed colors (~30 lines + boundary test).</li>
+      <li>No impact on published <code>deck-completer/v1</code> checkpoints (stored sort keys remain pinned in checkpoint metadata).</li>
     </ul>
   </div>
 </lf-component>
 
-<p>The second visible boundary leak is batched scoring across <code>ScorableDeckBelief</code> implementations:</p>
+<p>Verified Pass 5 resolutions now at <code>024bc07c8</code>:</p>
 
-<lf-file path="manabot/belief/deck_fit.py" lines="24-35"></lf-file>
-<lf-diff path="experiments/deck_belief_scores.py" lines="86-93">
-  <lf-note line="88"><code>isinstance</code> check exists only because <code>log_probabilities</code> is missing from <code>ScorableDeckBelief</code>.</lf-note>
-</lf-diff>
-<lf-diff path="manabot/belief/deck_completion.py" lines="270-276">
-  <lf-note line="272">Refuses <code>class_sightings</code> even when <code>evidence.remaining_main == 0</code>, unlike <code>residual_counts</code> in <code>deck_belief.py:432</code>.</lf-note>
+<lf-diff path="manabot/backends/torch/deck_completion.py" lines="130-172">
+  <lf-note line="134">Version- and dtype-checked cache invalidation keeps file SHA-256 across <code>train().eval()</code> and invalidates on any weight edit, dtype cast, or <code>load_state_dict</code>.</lf-note>
 </lf-diff>
 
-<p>And the third is <code>collect_deck_snapshots</code> splitting one policy concept into two XOR-guarded arguments while mixing root-band retention and <code>inspect</code> timing into collection:</p>
-
-<lf-diff path="manabot/belief/deck_data.py" lines="82-105">
-  <lf-note line="102">Mutually exclusive <code>players</code> and <code>batch_policy</code> for one concept; no caller uses <code>env</code> or per-seat asymmetry.</lf-note>
+<lf-diff path="manabot/backends/torch/deck_completion.py" lines="555-579">
+  <lf-note line="567">Validates caller-supplied <code>metadata</code> against the model's live bound axis before writing atomically.</lf-note>
 </lf-diff>
-<lf-diff path="manabot/belief/deck_data.py" lines="160-200">
-  <lf-note line="168"><code>seconds</code> includes <code>inspect(root)</code> wall-clock time, forcing callers to time and subtract it manually.</lf-note>
-  <lf-note line="175">Reads <code>known_decklist</code> before checking whether <code>target</code> is in <code>target_seats</code>.</lf-note>
-  <lf-note line="196">When <code>root_bands</code> starts above 0, <code>K &lt; root_bands[0]</code> maps to bogus band <code>-1</code>.</lf-note>
+
+<lf-diff path="manabot/belief/deck_fit.py" lines="32-40">
+  <lf-note line="35"><code>log_probabilities</code> on <code>ScorableDeckBelief</code> removes the concrete-class dispatch in <code>experiments/deck_belief_scores.py</code>.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/belief/deck_data.py" lines="80-105">
+  <lf-note line="82">Single policy signature (<code>DeckSnapshotBatchPolicy</code>) with strictly increasing <code>root_bands</code> validation and inspection time excluded from <code>seconds</code>.</lf-note>
 </lf-diff>
 
 <h2>4. Findings</h2>
 
-<lf-component name="decision" id="f1" title="Separate DeckCompleter's live module state from checkpoint metadata and fix identity/cache invalidation" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (non-breaking to the published <code>deck-completer/v1</code> files and report). <strong>Hard to undo once Slice 3 calls <code>save_deck_completer</code>:</strong> the Python signature <code>save_deck_completer(completer, path, metadata)</code> vs mutable <code>model.metadata</code>.</p>
-  <p><strong>Why:</strong> Remove the mutable <code>model.metadata</code> requirement from <code>DeckCompleter</code>'s runtime protocol: compute a content identity directly from live weights, card order, and bound catalog programs when not file-backed, while preserving <code>checkpoint_identity = sha256(file_bytes)</code> on unmodified loaded checkpoints so all 12 published TLA checkpoints produce bit-identical seeded batches. Pass <code>metadata: DeckCompleterMetadata</code> explicitly to <code>save_deck_completer(completer, path, metadata)</code> (validating it matches <code>completer</code>'s live axis and creating <code>path.parent</code>), and clear <code>embedding_cache</code> and <code>checkpoint_identity</code> via a <code>load_state_dict</code> hook.</p>
-  <p><strong>Passed over:</strong> Introducing a separate immutable <code>LoadedDeckCompleter</code> wrapper around <code>DeckCompleter</code> (extra indirection for Slice 3 when <code>DeckCompleter</code> already implements <code>DeckCompletion</code> directly) or hashing live weights for loaded checkpoints too (would change the <code>identity</code> string relative to the already-published report's seeded batches).</p>
+<lf-component name="decision" id="f1" title="Move printed card-color derivation to a shared non-Academy helper in managym" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome (~30 lines in <code>managym</code> outside <code>managym.academy</code> + package-boundary test, keeping MTG-525 <code>managym</code>-free).</p>
+  <p><strong>Why:</strong> <code>manabot/belief/deck_completion.py:112</code> (<code>printed_sort_keys</code>) and <code>managym/academy/card_faces.py:72</code> (<code>colors</code>) currently duplicate CR 105.2 / 202.2 color extraction from <code>card_definitions_json()</code>. Sharing one helper in <code>managym</code> prevents future drift on hybrid or color-indicator cards.</p>
+  <p><strong>Passed over:</strong> Changing <code>managym</code> inside MTG-525 (breaks the Task's zero-<code>managym</code> scope for a non-blocking 15-line duplication).</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="Put batched log_probabilities on ScorableDeckBelief and align empty-residual sighting behavior" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_fit.py</code>, <code>deck_belief.py</code>, <code>deck_mixture.py</code>, <code>deck_completion.py</code>, <code>experiments/deck_belief_scores.py</code>).</p>
-  <p><strong>Why:</strong> Eliminates the <code>isinstance(belief, LearnedDeckBelief)</code> branch in <code>experiments/deck_belief_scores.py:88</code>, lets <code>score_deck_arm</code> score any <code>ScorableDeckBelief</code> in batches (including vectorized NumPy scoring on <code>MixtureDeckBelief</code>), and aligns <code>LearnedDeckBelief.log_probabilities</code> with <code>residual_counts</code> so <code>remaining_main == 0</code> returns <code>0.0</code> even if <code>class_sightings</code> is non-empty.</p>
-  <p><strong>Passed over:</strong> Leaving <code>log_probabilities</code> as a <code>LearnedDeckBelief</code>-only method (forces every scoring caller to type-check the concrete class and slows down <code>score_deck_arm</code> on learned beliefs).</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="Unify collect_deck_snapshots onto one policy interface, exclude inspect from collection seconds, and guard root_bands" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_data.py</code>, <code>experiments/deck_belief.py</code>, <code>tests/belief/test_deck_snapshots.py</code>).</p>
-  <p><strong>Why:</strong> One policy signature (<code>Sequence[managym.Observation] -&gt; Sequence[int]</code> with <code>batch_size: int = 1</code>) removes <code>DeckSnapshotPlayer</code>, the runtime XOR check, and the per-step branch in the hot loop. Checking <code>target not in game.pair.target_seats</code> before <code>env.known_decklist(viewer)</code> avoids wasted native reads on unscored seats; validating strictly increasing <code>root_bands</code> and guarding <code>if band &gt;= 0:</code> fixes the band <code>-1</code> bug; excluding <code>inspect(root)</code> time from <code>DeckSnapshotCollection.seconds</code> makes the returned timer truthful and removes the manual subtraction in <code>experiments/deck_belief.py:584</code>.</p>
-  <p><strong>Passed over:</strong> Keeping both <code>players</code> and <code>batch_policy</code> for hypothetical asymmetric-seat collection (no caller uses it; a per-seat adapter can still be passed inside one batch callable using <code>obs.agent.player_index</code> if ever needed).</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="Store frozen basics on DeckAxis and default DeckCompleter.max_basics to fmt.min_cards" recommendation="Fix here">
-  <p><strong>Scope:</strong> This work (<code>manabot/belief/deck_belief.py</code>, <code>deck_completion.py</code>, <code>backends/torch/deck_completion.py</code>, <code>experiments/deck_belief_scores.py</code>).</p>
-  <p><strong>Why:</strong> <code>deck_axis</code> already slices <code>fmt.basics[columns]</code> to hash <code>format_identity</code>; storing that frozen array on <code>DeckAxis</code> removes four duplicate re-indexing sites. Defaulting <code>DeckCompleter(..., max_basics: int | None = None)</code> to <code>fmt.min_cards</code> preserves <code>40</code> for TLA Limited while preventing <code>-inf</code> / training crashes on 60-card Constructed formats.</p>
-  <p><strong>Passed over:</strong> Keeping <code>max_basics=40</code> as a silent default (fails surprisingly on the first Constructed format test).</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="Move printed card-color derivation to a shared non-Academy helper in managym" recommendation="File Task">
-  <p><strong>Scope:</strong> Separate outcome (~30 lines in <code>managym</code> outside <code>managym.academy</code> + boundary test, keeping MTG-525 <code>managym</code>-free).</p>
-  <p><strong>Why:</strong> <code>manabot/belief/deck_completion.py:112</code> (<code>printed_sort_keys</code>) and <code>managym/academy/card_faces.py:72</code> (<code>colors</code>) currently duplicate the CR 105.2 / 202.2 color rules from <code>card_definitions_json()</code>. Sharing one helper in <code>managym</code> prevents future drift on hybrid or indicator cards.</p>
-</lf-component>
+<p><strong>Checked and explicitly kept as-is (no finding):</strong></p>
+<ul>
+  <li><code>score_deck_arm</code> in <code>manabot/belief/deck_fit.py:55</code> stays a scalar loop calling <code>log_probability</code> per reveal alongside per-reveal <code>check()</code> and optional <code>sample()</code>; batched scoring callers use <code>ScorableDeckBelief.log_probabilities</code> directly (as documented in <code>manabot/README.md</code>).</li>
+  <li><code>HeuristicSnapshotPolicy</code> in <code>experiments/deck_belief.py:352</code> stays experiment-private and resets via <code>collect_deck_snapshots</code>'s documented pre-game <code>check(index)</code> hook at <code>batch_size=1</code> rather than adding a second stateful-policy lifecycle protocol to <code>manabot/belief/deck_data.py</code> for one local adapter.</li>
+</ul>
 
 <h2>5. Questions</h2>
 
-<div data-choice="q1" data-label="1. DeckCompleter persistence &amp; identity">
-  <p><strong>1.</strong> How should <code>DeckCompleter</code> separate live module state from checkpoint metadata? <em>(Hard to change once Slice 3 calls <code>save_deck_completer</code>.)</em></p>
-  <button data-value="1a">1a. (Recommended) Pass <code>metadata</code> explicitly to <code>save_deck_completer(completer, path, metadata)</code>; compute <code>.identity</code> from live weights/programs when unsaved and preserve file SHA-256 on unmodified loaded checkpoints</button>
-  <button data-value="1b">1b. Keep mutable <code>model.metadata</code> on <code>DeckCompleter</code> and only add a fallback weight hash when <code>metadata is None</code></button>
-</div>
-
-<div data-choice="q2" data-label="2. Batched scoring on ScorableDeckBelief">
-  <p><strong>2.</strong> Should <code>log_probabilities(rows)</code> join the <code>ScorableDeckBelief</code> protocol across all three beliefs?</p>
-  <button data-value="2a">2a. (Recommended) Yes — add <code>log_probabilities</code> to <code>ScorableDeckBelief</code>, implement on Format/Mixture/Learned beliefs, remove the <code>isinstance</code> branch, and align <code>remaining_main == 0</code> with sightings</button>
-  <button data-value="2b">2b. Keep <code>ScorableDeckBelief</code> scalar-only and leave the <code>isinstance</code> dispatch in <code>experiments/deck_belief_scores.py</code></button>
-</div>
-
-<div data-choice="q3" data-label="3. Snapshot collector interface">
-  <p><strong>3.</strong> Should <code>collect_deck_snapshots</code> collapse <code>players</code> and <code>batch_policy</code> into one policy interface?</p>
-  <button data-value="3a">3a. (Recommended) Yes — one <code>policy(observations) -&gt; actions</code> callable with <code>batch_size=1</code> default, plus fixed <code>root_bands</code> guard and <code>inspect</code> excluded from <code>collection.seconds</code></button>
-  <button data-value="3b">3b. Keep both <code>players</code> and <code>batch_policy</code>, and fix only the <code>root_bands</code> negative-index bug and timer subtraction</button>
-</div>
-
-<div data-choice="q4" data-label="4. DeckAxis.basics and max_basics default">
-  <p><strong>4.</strong> Should <code>DeckAxis</code> expose frozen <code>basics</code> and <code>DeckCompleter</code> default <code>max_basics</code> to <code>fmt.min_cards</code>?</p>
-  <button data-value="4a">4a. (Recommended) Yes — one owner on <code>DeckAxis</code> and Constructed-safe <code>fmt.min_cards</code> default</button>
-  <button data-value="4b">4b. Leave <code>DeckAxis</code> unchanged and keep explicit <code>max_basics=40</code></button>
+<div data-choice="q1" data-label="1. Shared printed-colour helper timing">
+  <p><strong>1.</strong> When should we extract the shared non-Academy printed-colour helper in <code>managym</code> (<code>f1</code>)?</p>
+  <button data-value="1a">1a. (Recommended) File a small follow-up Task in <code>managym</code> after MTG-525 merges</button>
+  <button data-value="1b">1b. Leave it local until a second <code>manabot</code> caller or card-color schema change needs it</button>
 </div>
