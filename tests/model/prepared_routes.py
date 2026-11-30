@@ -38,6 +38,7 @@ from manabot.policy.spans import (
 )
 from manabot.verify.choice_inputs import encode
 import managym
+from tests.fixtures.observation_rows import pack_rows, packed_batch
 
 
 def dense_action_features(agent: ActorCritic, rows: torch.Tensor) -> torch.Tensor:
@@ -86,38 +87,12 @@ def _device(value: Any, objects: torch.Tensor) -> Any:
     return value
 
 
-def native_rows(key: str, rows: np.ndarray, valid: np.ndarray) -> RowSpans:
-    """Pack a padded `[B,N,W]` projection back into the native records it reads.
-
-    The inverse of `RowSpans.features`: split words rejoin into one field.
-    Live rows keep their order; their padded slots are not retained.
-    """
-    layout = batch_layout(ObservationSpace().layout).records[key]
-    live = rows[valid]
-    records = np.zeros(len(live), layout.dtype)
-    for name, index in layout.fields:
-        if index in layout.words:
-            word = (live[:, index].astype(np.int64) << 16) | live[:, index + 1].astype(
-                np.int64
-            )
-            records[name] = word.astype(np.uint32).view(records.dtype[name])
-        else:
-            records[name] = live[:, index]
-    offsets = np.concatenate(([0], np.cumsum(valid.sum(1)))).astype(np.int32)
-    return RowSpans(records, layout, offsets, (len(rows),))
-
-
 def _packed_fixture(
     space: ObservationSpace, rows: dict[str, RowSpans], batch_size: int
 ) -> managym.ObservationBatch:
     """Install synthetic records in the same packed layout used by the policy."""
     empty = managym.encode_observation_batch([], space.layout)
-    restore, (layout, _, raw) = empty.__reduce__()
-    for key, (seat_axis, _, values) in raw.items():
-        raw[key] = seat_axis, bytes(4 * (1 + batch_size * (1 + seat_axis))), values
-    for key, row in rows.items():
-        raw[key] = False, row.offsets.tobytes(), row.records.tobytes()
-    return restore(layout, batch_size, raw)
+    return packed_batch(empty, rows, batch_size=batch_size)
 
 
 def _prepare_routes(
@@ -129,9 +104,7 @@ def _prepare_routes(
     batch = _packed_fixture(space, rows, batch_size)
     spans = observation_spans(batch, space, bucketed=False, objects=False)
     plan = bind_packed_input(space.layout, tables, 1, include_own=False)
-    return prepare(
-        spans, tables, packed_input=plan, admit_packed=False, include_programs=False
-    )
+    return prepare(spans, plan, admit_packed=False, include_programs=False)
 
 
 def _rebase(indexes: np.ndarray, source_width: int, width: int) -> np.ndarray:
@@ -163,7 +136,7 @@ def fact_rows(
     values[..., payload][valid] = scaled
     prepared = _prepare_routes(
         space,
-        {"facts": native_rows("facts", values, valid)},
+        {"facts": pack_rows(space, "facts", values, valid)},
         len(values),
         _tables(catalog, readings),
     )
@@ -184,9 +157,10 @@ def effect_rows(
     catalog: SemanticCardEncoder | None = None,
 ) -> EffectRoutes[torch.Tensor] | None:
     """Route padded shared-effect projections through the native CSR reader."""
+    space = ObservationSpace()
     header_rows = headers.detach().cpu().numpy()
     live = header_rows[..., EFFECT_VALID] == 1
-    tables = {"effects": native_rows("effects", header_rows, live)}
+    tables = {"effects": pack_rows(space, "effects", header_rows, live)}
     # Each live header owns its detail and member spans, in header order.
     batches, slots = np.nonzero(live)
     spans = header_rows[batches, slots][:, EFFECT_SPANS].astype(np.int64)
@@ -200,10 +174,8 @@ def effect_rows(
             batches, spans[:, start : start + 2], strict=True
         ):
             owned[batch, offset : offset + count] = True
-        tables[key] = native_rows(key, rows, owned)
-    prepared = _prepare_routes(
-        ObservationSpace(), tables, len(header_rows), _tables(catalog)
-    )
+        tables[key] = pack_rows(space, key, rows, owned)
+    prepared = _prepare_routes(space, tables, len(header_rows), _tables(catalog))
     effects = prepared.effects
     if effects is None:
         return None

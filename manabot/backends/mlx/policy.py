@@ -726,8 +726,7 @@ class MLXActorCritic(nn.Module):
             facts = "live_rows"
         return prepare(
             obs,
-            spec.tables,
-            packed_input=spec.packed_input,
+            spec.packed_input,
             admit_packed=admit_packed,
             attention=attention,
             belief=belief,

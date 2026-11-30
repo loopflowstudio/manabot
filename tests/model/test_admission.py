@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -18,7 +19,12 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import RewardConfig
 from manabot.policy import admission
-from manabot.policy.prepare import PackedBuffers, PackedInput, PackedOptions
+from manabot.policy.prepare import (
+    NativePackedInput,
+    PackedBuffers,
+    PackedInput,
+    PackedOptions,
+)
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
@@ -135,7 +141,7 @@ def test_learning_admits_each_trained_row_once(
         rows: list[int] = []
 
         class CountingInput:
-            def __init__(self, plan: PackedInput) -> None:
+            def __init__(self, plan: NativePackedInput) -> None:
                 self.plan = plan
 
             def admit(self, obs: managym.ObservationBatch) -> None:
@@ -151,7 +157,8 @@ def test_learning_admits_each_trained_row_once(
                 return result
 
         def counting_input(spec: admission.Spec) -> PackedInput:
-            return CountingInput(packed_input.__get__(spec))
+            plan = packed_input.__get__(spec)
+            return replace(plan, native=CountingInput(plan.native))
 
         monkeypatch.setattr(admission.Spec, "packed_input", property(counting_input))
         learner = Learner(agent, "cpu", minibatch_rows=2)

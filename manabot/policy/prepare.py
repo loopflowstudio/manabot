@@ -613,12 +613,20 @@ type PackedBuffers = tuple[
 ]
 
 
-class PackedInput(Protocol):
+class NativePackedInput(Protocol):
     def admit(self, batch: managym.ObservationBatch) -> None: ...
 
     def prepare(
         self, batch: managym.ObservationBatch, options: "PackedOptions", admit: bool
     ) -> PackedBuffers: ...
+
+
+@dataclass(frozen=True)
+class PackedInput:
+    """Checkpoint tables bound to the native admission and projection plan."""
+
+    tables: Tables
+    native: NativePackedInput
 
 
 class PackedOptions(TypedDict):
@@ -644,7 +652,7 @@ def bind_packed_input(
     from managym._managym import _policy_input
 
     lookup = tables.definition_rows
-    return _policy_input(
+    native = _policy_input(
         layout,
         definition_rows=None if lookup is None else lookup.tolist(),
         definition_count=definition_count,
@@ -683,6 +691,7 @@ def bind_packed_input(
         read_memory=read_memory,
         read_events=read_events,
     )
+    return PackedInput(tables, native)
 
 
 _SLAB_DTYPES = tuple(map(np.dtype, (np.float32, np.int64, np.int32, np.bool_)))
@@ -701,7 +710,7 @@ def _slab_schedule(
 
 def prepare(
     obs: ObservationSpans,
-    tables: Tables,
+    plan: PackedInput,
     *,
     attention: AttentionLayout = "padded",
     facts: FactLayout = "padded",
@@ -711,7 +720,6 @@ def prepare(
     memory_roots: Mapping[str, int] | None = None,
     binding: str = "",
     select_programs: bool = False,
-    packed_input: PackedInput,
     belief: BeliefRows[Array] | None = None,
     admit_packed: bool = True,
     include_programs: bool = True,
@@ -729,9 +737,10 @@ def prepare(
         raise ValueError(f"unknown attention layout {attention!r}")
     if facts not in FACT_LAYOUTS:
         raise ValueError(f"unknown fact layout {facts!r}")
+    tables = plan.tables
     remap = None if obs.buckets is None else object_map(obs.buckets)
     slabs, descriptions, fact_lengths, effect_lengths, legal_support = (
-        packed_input.prepare(
+        plan.native.prepare(
             obs.batch,
             {
                 "capacities": obs.capacities if obs.buckets is not None else {},

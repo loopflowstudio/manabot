@@ -130,7 +130,7 @@ def admit(
 ) -> ObservationSpans:
     """The encoder owns row boundaries and native joins. Admit model-dependent lookups."""
     rows = native_rows(batch, spec, bucketed=bucketed, belief=belief)
-    spec.packed_input.admit(rows.batch)
+    spec.packed_input.native.admit(rows.batch)
     return rows
 
 

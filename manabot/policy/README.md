@@ -47,13 +47,14 @@ restore the full action width.
   numerical diagnostics.
 
   Backends translate their device and purpose (`inference=True` vs learning)
-  into two explicit layout parameters on `prepare(spans, tables, *, attention="padded", facts="padded", belief=None, ...)`:
+  into two explicit layout parameters on `prepare(spans, plan, *, attention="padded", facts="padded", belief=None, ...)`.
+  The bound plan carries the tables and native projection together.
 
   ```python
   from manabot.policy.prepare import prepare
 
   batch = prepare(
-      spans, spec.tables, packed_input=spec.packed_input,
+      spans, spec.packed_input,
       attention="bucketed_columns", facts="padded",
   )
   batch.attention_columns  # sorted column indices of power-of-two length (>= 8), or None if dense

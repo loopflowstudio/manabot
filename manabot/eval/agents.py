@@ -117,8 +117,7 @@ def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     model = spec.model
     return prepare(
         rows,
-        spec.tables,
-        packed_input=spec.packed_input,
+        spec.packed_input,
         include_programs=False,
         binding=spec.binding,
         memory_summaries=model.decision_memory_summaries

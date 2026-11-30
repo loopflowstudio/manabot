@@ -568,8 +568,7 @@ class ActorCritic(nn.Module):
         full_catalog = inference or (self.bucketed_shapes and device == "cuda")
         return prepare(
             obs,
-            spec.tables,
-            packed_input=spec.packed_input,
+            spec.packed_input,
             admit_packed=admit_packed,
             include_programs=include_programs,
             attention=attention,
