@@ -1,4 +1,4 @@
-at: 677c0261b13d7cac0aa6c4e03e14f80b91e24951
+at: 7c6d05e5dcb3d24947d44e1fd2ee842661748c58
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -17,7 +17,9 @@ first:
   - path: manabot/policy/prepare.py
     why: Assembles typed policy inputs from native slab views.
   - path: managym/src/policy_input/slabs.rs
-    why: Aligns every float view within one backing allocation.
+    why: Reserves padding and aligns each float view.
+  - path: managym/src/policy_input/projection.rs
+    why: Sizes the float slab from shapes and live rows.
   - path: managym/src/python/policy_input_bindings.rs
     why: Releases the GIL and owns slab storage.
   - path: managym/src/policy_input/
@@ -52,6 +54,8 @@ first:
     why: Shares policy registration between listing and launch.
   - path: tests/model/test_prepare_rows.py
     why: Verifies preparation, CPU alignment and accelerator slab copies.
+  - path: managym/src/policy_input/projection/tests.rs
+    why: Checks that preparation keeps its initial float capacity.
   - path: tests/eval/test_eval_precision_profile.py
     why: Checks captured arena logits exactly on replay.
   - path: tests/training/test_batch_closure.py
