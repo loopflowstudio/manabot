@@ -16,6 +16,7 @@ comparison. The
 - [A worked example](#a-worked-example)
 - [Failures worth reading](#failures-worth-reading)
 - [Declaring a comparison](#declaring-a-comparison)
+- [The standing TLA recipe](#the-standing-tla-recipe)
 - [Writing a report](#writing-a-report)
 - [Reading a report](#reading-a-report)
 
@@ -250,6 +251,218 @@ A new recipe fixes its learning horizon before launch and leaves the stopping
 target to Etude. To size that horizon from an earlier run, read its updates
 and training seconds from its Etude clocks. Equal updates do not imply equal
 transitions, exposures or dollars.
+
+## The standing TLA recipe
+
+TLA trophy trials test one change at a time against one versioned incumbent
+([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting
+at `tla-v1`) without re-training a baseline. The frozen control checkpoints and
+anchors live in
+[`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
+the head-to-head evaluator in
+[`manabot/eval/tla_control.py`](../manabot/eval/tla_control.py), and the version
+history in the [promotion ledger](../manabot/recipes/tla_trophy.md).
+
+### Running a trial
+
+Copy [`experiments/tla_trial_template.py`](../experiments/tla_trial_template.py)
+to `experiments/<name>.py`, name the standing recipe version and a preset, and
+declare your single change:
+
+```python
+from typing import TYPE_CHECKING
+
+from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.report import Report
+from etude.train.tracking import track
+from pydantic import Field
+
+from manabot.eval.tla_control import control_evaluations, control_report
+from manabot.recipes import tla_trophy
+from manabot.recipes.tla_trophy import MEDIUM
+
+if TYPE_CHECKING:
+    from manabot.training.loops.self_play import SelfPlay
+
+NAME = "epochs-2"
+VERSION = "tla-v1"
+PRESET = MEDIUM
+
+
+class Config(tla_trophy.Config):
+    epochs: int = Field(default=2, ge=1)
+
+
+def settings(config: Config) -> "SelfPlay":
+    base = tla_trophy.settings(config)
+    return base.model_copy(
+        update={"learning": base.learning.model_copy(update={"epochs": config.epochs})}
+    )
+
+
+def train(config: Config) -> None:
+    from manabot.training.loops.self_play import CLOCKS, self_play
+
+    with track(clocks=CLOCKS, config=config) as run:
+        self_play(settings(config), run, updates=config.updates)
+
+
+def training_jobs(revision: str | None = None) -> list[TrainingJob]:
+    return [
+        tla_trophy.training_job(
+            NAME,
+            preset=PRESET,
+            train=train,
+            config=tla_trophy.preset_config(PRESET, Config),
+            smoke=tla_trophy.smoke_config(Config),
+            revision=revision,
+        )
+    ]
+
+
+def eval_jobs(state: ExperimentState) -> list[EvalJob]:
+    runs = [run for run in state.runs if run.launch == NAME]
+    return control_evaluations(runs, name=NAME, preset=PRESET, version=VERSION)
+
+
+def report() -> Report:
+    return control_report(NAME, PRESET, version=VERSION)
+```
+
+Validate the file offline before launching:
+
+```sh
+uv run etude check experiments/tla_trial_template.py
+```
+
+```text
+experiments/tla_trial_template.py: ok, as a first launch sees it (no stored runs)
+training  2 runs, up to 44 machine-hours, $6.00
+  tla_trial_template/epochs-2@40901  max_hours 22  max_usd 3.00
+  tla_trial_template/epochs-2@40902  max_hours 22  max_usd 3.00
+next: etude launch experiments/tla_trial_template.py --quote
+```
+
+Only the candidate runs appear—no control run is trained. Then launch, evaluate
+against the pinned controls, and draw the report:
+
+```sh
+uv run etude launch experiments/<name>.py --revision COMMIT --max-usd 6
+uv run etude eval experiments/<name>.py --source r2://manabot/jobs
+uv run etude report experiments/<name>.py --source r2://manabot/jobs --serve
+```
+
+`tla_trophy.training_job` fills the preset's seeds, caps, thread environment
+variables, corpus input, machine setup, and extras, and raises `ValueError` if
+`config.updates` or `config.checkpoint_every` disagree with the preset. Pass
+`seeds=(...)` only when running multi-seed release-candidate verification.
+
+### Presets
+
+| Preset | Updates | Checkpoint every | Seeds | Cap / run | Max attempts | Use |
+| --- | ---: | ---: | --- | --- | ---: | --- |
+| `SMALL` | 10 | 10 | `40902` | 1 h / $0.50 | 1 | Throughput and numerics only; no `eval_jobs`, no learning claim |
+| `MEDIUM` | 400 | 50 | `40901`, `40902` | 22 h / $3.00 | 4 | Single-factor screens (exploratory) |
+| `LARGE` | 2,000 | 100 | `40902` | 80 h / $10.00 | 12 | Long-horizon verification (caveated at equal time while 1 solo seed meets a packed control) |
+
+All three presets keep `IterationSchedule(steps=2000, reference_steps=10_000)`,
+so `SMALL` and `MEDIUM` follow the exact rate trajectory of `LARGE`, and a
+`MEDIUM` winner can continue directly to `u2000` with `--until updates=2000`.
+
+`SMALL` has no control cohort and supports no learning claim: calling
+`control_evaluations` or `control_report` with `SMALL` (or with an unknown
+recipe version) raises `ValueError` at declaration time. A `SMALL` bench omits
+`eval_jobs` and uses `tla_trophy.report()`.
+
+### Evaluations against the frozen cohort
+
+For a candidate job `name`, `control_evaluations(runs, name=name, preset=preset,
+version=version)` schedules four tournament families (names prefixed
+`{version}-{name}-`), loading every control and anchor checkpoint from its
+pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
+
+1. **Heuristic.** 32 held-out deals per checkpoint and 160 deals at the preset
+   endpoint against the versioned v4 heuristic (`cef3a3206`).
+2. **Equal updates.** At each update both sides hold (`u100..u400` for `MEDIUM`,
+   every 200 for `LARGE`), every candidate checkpoint against every pinned
+   control seed (32 deals × 4 crossed deck/seat legs; 160 deals at the
+   endpoint).
+3. **Equal active time (the objective).** Symmetric over the overlap
+   `T = min(T_candidate_max, T_control_max)`. For each pinned control checkpoint
+   at or below `T`, pairs the nearest candidate checkpoint of the same seed (or
+   the first control seed when the candidate seed has no matching control seed),
+   dropping pairs whose two `training_seconds` differ by more than 15%. At the
+   endpoint (160 deals), a slower or equal candidate pairs the control's final
+   checkpoint with its nearest candidate checkpoint, while a faster candidate
+   pairs its own final checkpoint with the nearest control checkpoint by time.
+   A running candidate gets a pair only once it passes that time; pairs are
+   never extrapolated. A much faster candidate that wants full control hours
+   continues with `--until updates=N`.
+4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
+   (32 deals). For `tla-v1`, the anchors are the v4 heuristic and the champion
+   `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
+
+`control_report(name, preset, version=version)` draws those curves alongside
+`Report.include` overlays of the control runs' heuristic, combat-saturation,
+and RSS panels.
+
+### Objective and guards
+
+- **Objective.** Held-out head-to-head score against the frozen `tla-vN`
+  controls at **equal active L4 hours**, read at the last overlapping control
+  milestone and pooled over seeds and deals. Equal updates is always reported
+  beside it and never substitutes for it. Candidate and controls must train on
+  the same machine class (2-slot Colab L4); otherwise the equal-time comparison
+  is void and the report says so.
+- **Guards.** Every guard must hold; a guard failure rejects a candidate
+  regardless of playing strength:
+  - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
+    the full run.
+  - Combat-probe saturation (`combat/attack/saturated`,
+    `combat/block/saturated`) averaged over the final 50 updates no higher than
+    the cohort's `combat_saturation_ceiling` (the worst control seed's mean over
+    its final 50 updates).
+  - Memory fits two concurrent processes on one Colab L4: per-process
+    `coordinates/rss_bytes` at most 24 GiB, and peak VRAM at most 11 GiB (read
+    from an L4 bench until a per-update VRAM series is logged).
+  - `behavior_log_ratio_abs_max` within its declared tolerance once that metric
+    lands (listed as pending in the ledger until then).
+
+### Promotion, top-up, and pruning
+
+- **Screen, then verify.** The exploratory/finding distinction above applies
+  unchanged:
+  - A `MEDIUM` trial is **exploratory**. If its pooled equal-time interval
+    excludes 50% in its favour, it loses on no individual seed (seeds are the
+    unit of evidence), and every guard holds, the change joins `tla-v(N+1)-rc`.
+  - Promotion is a **finding** with its committed paragraph before scoring.
+    Train `tla-v(N+1)-rc`—the stack of every joined change—fresh at `MEDIUM` on
+    3 seeds (`training_job(..., seeds=...)`) and once at `LARGE`. When the rc
+    clears the objective and every guard against `tla-vN`, those verification
+    runs become the `tla-v(N+1)` control cohort so a bump trains no separate
+    baseline; top up to 3–5 `MEDIUM` seeds in the same PR if fewer finished.
+- **Reading control pins.** To transcribe a completed verification or top-up
+  run's checkpoints (URIs, SHA-256 digests, byte sizes, and `training_seconds`)
+  into `manabot/recipes/tla_trophy_cohort.py`, run:
+
+  ```sh
+  doppler run -p manabot -c prd -- \
+    uv run --extra artifacts python -m manabot.recipes.tla_trophy_cohort \
+    r2://manabot/jobs EXPERIMENT RUN
+  ```
+
+- **A promotion PR** updates only `manabot/recipes/tla_trophy.py` (new settings
+  and bumped `RECIPE_VERSION`), `manabot/recipes/tla_trophy_cohort.py` (new
+  cohort, superseded champion appended to `anchors` and set as `teacher`), and
+  [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
+  ledger row). Nothing else.
+- **Never:** edit a preset, guard, tolerance, deal set, or
+  `manabot/eval/tla_control.py` while a trial against it is running or to make
+  one pass; claim learning from `SMALL`; change `manabot/recipes/tla_trophy.py`
+  outside a promotion PR; or drop a seed or checkpoint after seeing scores.
+- **Pruning.** Every 3–5 versions, run a `MEDIUM` leave-one-out pass removing
+  each accumulated change in turn from the current recipe. Any change whose
+  removal does not lose is dropped in its own promotion PR.
 
 ## Writing a report
 

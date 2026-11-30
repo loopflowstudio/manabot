@@ -129,8 +129,10 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   3-seed rc verification), caps, thread variables, corpus input, setup and
   extras from the preset, and raises `ValueError` when `config.updates` or
   `config.checkpoint_every` differ from the preset's.
-  `preset_config(preset)` and `smoke_config()` give the two configs a trial
-  copies with its one field changed.
+  `preset_config(preset, config_type=Config, **overrides)` and
+  `smoke_config(config_type=Config, **overrides)` build the two configs for
+  either `tla_trophy.Config` or a trial's `Config` subclass (with its changed
+  field).
 - Registered in `_BACKEND_ENTRYPOINTS` (`tests/test_package_boundaries.py:559`)
   if it chooses a backend, and in the combat-probe recipe test in
   `tests/eval/test_experiment_files.py`.
@@ -180,9 +182,15 @@ stored eval provenance, so this placement is fixed once a trial runs.
 
 ```python
 def control_evaluations(
-    runs: Sequence[TrainingRunSummary], *, name: str, preset: Preset
+    runs: Sequence[TrainingRunSummary],
+    *,
+    name: str,
+    preset: Preset,
+    version: str = RECIPE_VERSION,
 ) -> list[EvalJob]
-def control_report(name: str, preset: Preset) -> Report
+def control_report(
+    name: str, preset: Preset, *, version: str = RECIPE_VERSION
+) -> Report
 def equal_time_pairs(
     candidate: Sequence[CheckpointRecord], control: ControlRun, *, ended: bool
 ) -> list[tuple[CheckpointRecord, ControlCheckpoint]]
@@ -336,6 +344,22 @@ No `lf security-review` needed.
   cohort module holds the pins and the reader.
 - Must survive unchanged: every existing TLA experiment's `etude check` output,
   `tests/eval/test_experiment_files.py`, stored tournament and seating names.
+
+## Docs written (read before implementing)
+
+- `docs/experiments.md` ("The standing TLA recipe")
+- `manabot/recipes/tla_trophy.md` (promotion ledger for `tla-v1`)
+- `docs/training.md` (maintained recipes list)
+- `experiments/README.md` (`tla_trial_template` entry)
+
+Design details settled while writing the docs:
+- `preset_config(preset, config_type=Config, **overrides)` and
+  `smoke_config(config_type=Config, **overrides)` accept a trial's `Config`
+  subclass so a trial adding a field does not have to reconstruct the subclass
+  from a base `tla_trophy.Config`.
+- `control_evaluations` and `control_report` accept `version: str =
+  RECIPE_VERSION` so a trial file pins its target cohort (e.g. `VERSION =
+  "tla-v1"`) and does not silently retarget when `RECIPE_VERSION` bumps.
 
 ## Passes
 
