@@ -204,7 +204,9 @@ class SelfPlay(BaseModel):
     # Frozen published checkpoint used as the kickstarting teacher. Independent
     # of `model` (student width, depth and architecture may differ); admitted
     # against this run's observation space and decks.
-    teacher: Path | None = Field(default=None, exclude_if=lambda value: value is None)
+    teacher: Path | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     # Stop after the update that reaches this many learner decisions; `updates`
     # stays a safety ceiling. Requires the damped decision schedule.
     learner_transitions: int | None = Field(
