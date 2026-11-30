@@ -32,6 +32,12 @@ class ScorableDeckBelief(DeckBelief, Protocol):
         """
         ...
 
+    def log_probabilities(
+        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
+    ) -> np.ndarray:
+        """Score ordered residual densities in input row order."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class DeckArmMetrics:

@@ -19,7 +19,6 @@ from manabot.belief.deck_belief import (
     log_residual_orders,
     pooling_weights,
 )
-from manabot.belief.deck_completion import LearnedDeckBelief
 from manabot.belief.deck_data import DeckSnapshotRoot, reveal, reveal_at
 from manabot.belief.deck_fit import ScorableDeckBelief
 from manabot.belief.state import ViewerHistory
@@ -84,12 +83,12 @@ def uniform_rows(
 
 
 def deck_losses(belief: ScorableDeckBelief, rows: Sequence[HeldOutDeck]) -> np.ndarray:
-    pairs = [(row.evidence, row.residual) for row in rows]
-    if isinstance(belief, LearnedDeckBelief):
-        return -np.concatenate(
-            [belief.log_probabilities(batch) for batch in batched(pairs, 128)]
-        )
-    return -np.fromiter((belief.log_probability(*pair) for pair in pairs), dtype=float)
+    if not rows:
+        return np.empty(0)
+    pairs = ((row.evidence, row.residual) for row in rows)
+    return -np.concatenate(
+        [belief.log_probabilities(batch) for batch in batched(pairs, 128)]
+    )
 
 
 def density_tables(
@@ -203,7 +202,7 @@ class DeckStatistics:
         cards = [definitions[column] for column in axis.columns]
         land = np.asarray(["Land" in c["types"]["types"] for c in cards])
         return cls(
-            axis.format.basics[axis.columns],
+            axis.basics,
             np.asarray(
                 [(c.get("mana_cost") or {}).get("mana_value", 0) for c in cards]
             ),

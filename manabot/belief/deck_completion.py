@@ -127,28 +127,26 @@ def printed_sort_keys() -> tuple[tuple[int, int], ...]:
 
 
 def completion_sort_keys(
-    axis: DeckAxis, basics: np.ndarray, saved: DeckCompleterMetadata | None
+    axis: DeckAxis, stored: Mapping[str, tuple[int, int]] | None = None
 ) -> tuple[tuple[int, int], ...]:
     """Read stored sort keys for known cards and printed keys for new cards."""
     printed = printed_sort_keys()
-    stored = (
-        dict(zip(saved.keys, saved.sort_keys, strict=True)) if saved is not None else {}
-    )
+    stored = {} if stored is None else stored
     return tuple(
         (0, 0) if basic else stored.get(key, printed[column])
-        for basic, key, column in zip(basics, axis.keys, axis.columns, strict=True)
+        for basic, key, column in zip(axis.basics, axis.keys, axis.columns, strict=True)
     )
 
 
 def completion_order(
-    axis: DeckAxis, basics: np.ndarray, sort_keys: tuple[tuple[int, int], ...]
+    axis: DeckAxis, sort_keys: tuple[tuple[int, int], ...]
 ) -> np.ndarray:
     """Nonbasics in printed colour, mana value and key order, then basics by key."""
     return np.asarray(
         sorted(
             range(len(axis.keys)),
             key=lambda i: (
-                bool(basics[i]),
+                bool(axis.basics[i]),
                 sort_keys[i],
                 axis.keys[i],
             ),
@@ -180,7 +178,7 @@ class LearnedDeckBelief:
         self.axis = deck_axis(fmt)
         self.sideboard = sideboard
         if completion.keys != self.axis.keys or not np.array_equal(
-            completion.basics, fmt.basics[self.axis.columns]
+            completion.basics, self.axis.basics
         ):
             raise ValueError("deck completion must be bound to the current format axis")
 
@@ -269,6 +267,9 @@ class LearnedDeckBelief:
         budgets: list[np.ndarray] = []
         for index, (evidence, residual) in enumerate(rows):
             counts = project_residual(self.axis, evidence, residual)
+            if evidence.remaining_main == 0:
+                scores[index] = 0.0
+                continue
             if evidence.class_sightings:
                 raise ValueError("deck likelihood requires draws without sightings")
             if counts is None:

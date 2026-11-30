@@ -655,6 +655,12 @@ binds weights and token tables by definition key rather than pinning to the
 training `format_identity` (which stays as provenance): cards present in `fmt`
 but absent from the checkpoint are encoded from their catalog programs and
 inserted at their sort keys, and card embeddings are cached outside training.
+An unchanged loaded completer identifies itself by the checkpoint's SHA-256.
+An in-memory completer can be used before saving because it identifies itself
+from its weights and card programs. To write a checkpoint, build metadata for
+the bound model with `deck_completer_metadata` and pass it to
+`save_deck_completer(completer, path, metadata)`. `DeckCompleter` defaults its
+residual basic-land limit to the format's minimum deck size.
 
 Train and compare learned completer arms against `EM (64)` on the TLA trophy
 corpus with [experiments/deck_belief.py](../experiments/deck_belief.py):
@@ -721,12 +727,14 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   missing sideboard slots with the format's first unlimited basic by name.
 - **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
   `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.binding = None`. For a residual of `R` cards with counts `r_c`,
+  `evidence.binding = None`. Use `log_probabilities(rows)` for a batch of
+  `(evidence, residual)` pairs. For a residual of `R` cards with counts `r_c`,
   the belief returns its log probability mass minus `log(R! / ∏ r_c!)`.
   `FormatDeckBelief` and `MixtureDeckBelief` score uncapped main-deck draws
   without class sightings; `LearnedDeckBelief` also scores capped formats using
-  the format's remaining copy capacities, and still refuses evidence carrying
-  class sightings. A fully known main deck has log probability `0.0`. Pass a
+  the format's remaining copy capacities. Scoring a nonempty residual with
+  class sightings raises `ValueError`. A fully known main deck has log
+  probability `0.0`, including when the evidence carries sightings. Pass a
   positive `samples` count to estimate inclusion calibration as well.
 
 | Condition | Result |

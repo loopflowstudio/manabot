@@ -6,8 +6,16 @@ import math
 import numpy as np
 import pytest
 
-from manabot.belief.deck_belief import ClassSighting, DeckEvidence, deck_axis
+from manabot.belief.deck_belief import (
+    ClassSighting,
+    DeckEvidence,
+    FormatDeckBelief,
+    deck_axis,
+    deck_counts,
+)
 from manabot.belief.deck_completion import LearnedDeckBelief
+from manabot.belief.deck_fit import ScorableDeckBelief
+from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 import managym
 
 
@@ -17,7 +25,7 @@ class FixedCompletion:
     def __init__(self, fmt: managym.format.Constructed) -> None:
         axis = deck_axis(fmt)
         self.keys = axis.keys
-        self.basics = fmt.basics[axis.columns]
+        self.basics = axis.basics
         self.names = axis.names
 
     def next_card(self, known: np.ndarray, capacities: np.ndarray) -> np.ndarray:
@@ -64,6 +72,33 @@ def test_sighting_reserves_copies_and_only_residual_orders_enter_density() -> No
         assert sample.log_probability == 0
     with pytest.raises(ValueError, match="without sightings"):
         belief.log_probability(evidence, {"Forest": 2, "Sozin's Comet": 1})
+
+
+def test_all_scorable_beliefs_batch_residuals_and_score_completed_sightings() -> None:
+    comet = "Sozin's Comet"
+    fmt = managym.format.Constructed([comet], min_cards=4, unlimited=[comet])
+    counts, keys = deck_counts([{"Forest": 3, comet: 1}], fmt)
+    beliefs: tuple[ScorableDeckBelief, ...] = (
+        FormatDeckBelief(fmt),
+        MixtureDeckBelief(fit_archetype_mixture(counts, keys, components=1), fmt),
+        LearnedDeckBelief(FixedCompletion(fmt), fmt),
+    )
+    partial = DeckEvidence(deck_axis(fmt).format_identity, 4, 0, {comet: 1}, {})
+    complete = replace(
+        partial,
+        known_main={comet: 1, "Forest": 3},
+        class_sightings=(ClassSighting("foretold", (comet,), 1),),
+    )
+    for belief in beliefs:
+        residual = {"Forest": 3}
+        partial_score = belief.log_probability(partial, residual)
+        assert math.isfinite(partial_score)
+        np.testing.assert_allclose(
+            belief.log_probabilities([(partial, residual), (complete, {})]),
+            [partial_score, 0.0],
+        )
+        assert belief.log_probability(complete, {}) == 0.0
+        assert belief.log_probabilities([]).shape == (0,)
 
 
 def test_capped_scoring_preserves_off_format_known_and_excuses_public_main_size() -> (

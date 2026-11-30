@@ -57,6 +57,7 @@ class DeckAxis:
     names: tuple[str, ...]
     keys: tuple[str, ...]
     unlimited: np.ndarray
+    basics: np.ndarray
     padding_basics: tuple[str, ...]
     format_identity: str
 
@@ -225,6 +226,7 @@ def deck_axis(fmt: DeckFormat) -> DeckAxis:
     basics = fmt.basics[columns]
     columns.flags.writeable = False
     unlimited.flags.writeable = False
+    basics.flags.writeable = False
     identity = sampling_digest(
         {
             "keys": definition_keys,
@@ -242,6 +244,7 @@ def deck_axis(fmt: DeckFormat) -> DeckAxis:
         names,
         definition_keys,
         unlimited,
+        basics,
         tuple(
             sorted(
                 name for name, pad in zip(names, unlimited & basics, strict=True) if pad
@@ -620,6 +623,11 @@ class FormatDeckBelief:
         if counts is None:
             return -math.inf
         return -int(counts.sum()) * math.log(len(self.axis.names))
+
+    def log_probabilities(
+        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
+    ) -> np.ndarray:
+        return np.fromiter((self.log_probability(*row) for row in rows), dtype=float)
 
     def sample(
         self,

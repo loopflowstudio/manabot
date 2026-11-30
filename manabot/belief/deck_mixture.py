@@ -5,7 +5,7 @@ revealed main-deck copies give its exact posterior. The proposal then applies
 the format's copy mask and conditions further on any hidden-slot sightings.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from hashlib import sha256
 import json
@@ -245,7 +245,7 @@ class MixtureDeckBelief:
         self.sideboard = sideboard
         self.probabilities = mixture.reindex(self.axis.keys)
         self.log_weights = np.log(mixture.weights)
-        self.log_probabilities = np.log(self.probabilities)
+        self.log_card_probabilities = np.log(self.probabilities)
         self.identity = sampling_digest(
             [FORMAT, mixture.identity, self.axis.format_identity, sideboard.identity]
         )
@@ -255,7 +255,9 @@ class MixtureDeckBelief:
         if evidence.format_identity != self.axis.format_identity:
             raise ValueError("deck evidence belongs to another format")
         known = np.array([evidence.known_main.get(name, 0) for name in self.axis.names])
-        return normalise_log_weights(self.log_weights + self.log_probabilities @ known)
+        return normalise_log_weights(
+            self.log_weights + self.log_card_probabilities @ known
+        )
 
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
@@ -267,8 +269,13 @@ class MixtureDeckBelief:
         if not counts.any():
             return 0.0
         posterior = self.log_posterior(evidence)
-        log_joint = posterior + self.log_probabilities @ counts
+        log_joint = posterior + self.log_card_probabilities @ counts
         return float(np.logaddexp.reduce(log_joint))
+
+    def log_probabilities(
+        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
+    ) -> np.ndarray:
+        return np.fromiter((self.log_probability(*row) for row in rows), dtype=float)
 
     def sample(
         self,

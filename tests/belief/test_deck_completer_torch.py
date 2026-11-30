@@ -1,6 +1,7 @@
 """Enumerate the distribution, exercise fitting and bind a stored encoder by key."""
 
 from collections.abc import Iterator
+from hashlib import sha256
 from itertools import combinations_with_replacement
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from manabot.backends.torch.deck_completion_fit import (
 )
 from manabot.belief.deck_belief import DeckEvidence, deck_axis, deck_counts
 from manabot.belief.deck_completion import (
+    DeckCompleterMetadata,
     LearnedDeckBelief,
     read_deck_completer_metadata,
 )
@@ -91,26 +93,32 @@ def test_residual_probabilities_sum_to_one_and_sampling_uses_same_conditionals(
 def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
     fmt = managym.format.Constructed(SPELLS[:2], include_basics=False, min_cards=2)
     original = DeckCompleter(fmt, hidden_dim=8, max_basics=4).eval()
-    original.metadata = deck_completer_metadata(
-        original,
-        corpus_digest="a" * 64,
-        encoder_arm="scratch",
-        data_path="uniform",
-        seed=7,
-        fit_metrics={},
-    )
-    path = tmp_path / "completion.safetensors"
-    save_deck_completer(original, path)
-    assert read_deck_completer_metadata(path) == original.metadata
-    restored = load_deck_completer(path, fmt)
-    assert restored.identity == original.identity
+
+    def metadata(model: DeckCompleter) -> DeckCompleterMetadata:
+        return deck_completer_metadata(
+            model,
+            corpus_digest="a" * 64,
+            encoder_arm="scratch",
+            data_path="uniform",
+            seed=7,
+            fit_metrics={},
+        )
+
+    saved = metadata(original)
+    path = tmp_path / "writer" / "completion.safetensors"
+    live_identity = original.identity
+    save_deck_completer(original, path, saved)
+    assert original.identity == live_identity
+    assert read_deck_completer_metadata(path) == saved
+    with torch.inference_mode():
+        restored = load_deck_completer(path, fmt)
+    assert restored.identity == sha256(path.read_bytes()).hexdigest()
     np.testing.assert_array_equal(
         restored.embeddings().detach(), original.embeddings().detach()
     )
     parameters, header = read_safetensors(path)
     # Simulate a writer that numbers every definition in reverse. Its
     # stored program rows and definition-reference token keys move together.
-    saved = read_deck_completer_metadata(path)
     reversed_defs = saved.model_copy(
         update={"definition_keys": saved.definition_keys[::-1]}
     )
@@ -132,7 +140,10 @@ def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
         [SPELLS[2], *reversed(SPELLS[:2])], include_basics=False, min_cards=2
     )
     loaded = load_deck_completer(path, expanded)
-    assert loaded.metadata == reversed_defs
+    writer_identity = sha256(path.read_bytes()).hexdigest()
+    assert loaded.identity == writer_identity
+    loaded.train().eval()
+    assert loaded.identity == writer_identity
     assert len(loaded.keys) == 3
     left = original.embeddings().detach()
     right = loaded.embeddings().detach()
@@ -146,6 +157,54 @@ def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
         assert sample.log_probability == pytest.approx(
             belief.log_probability(evidence, sample.deck.main), abs=1e-6
         )
+
+    rebound_path = tmp_path / "rebound" / path.name
+    with pytest.raises(ValueError, match="metadata does not match the bound model"):
+        save_deck_completer(loaded, rebound_path, saved)
+    assert not rebound_path.exists()
+    rebound_metadata = metadata(loaded)
+    save_deck_completer(loaded, rebound_path, rebound_metadata)
+    assert loaded.identity == writer_identity
+    rebound = load_deck_completer(rebound_path, expanded)
+    assert rebound.identity == sha256(rebound_path.read_bytes()).hexdigest()
+    assert read_deck_completer_metadata(rebound_path) == rebound_metadata
+    torch.testing.assert_close(rebound.embeddings(), right)
+
+
+def test_weight_changes_refresh_eval_identity_and_embeddings() -> None:
+    fmt = managym.format.Constructed(SPELLS[:2], include_basics=False, min_cards=2)
+    model = DeckCompleter(fmt, hidden_dim=8).eval()
+    fresh_identity = model.identity
+    with torch.inference_mode():
+        embeddings = model.embeddings()
+    assert model.embedding_cache is embeddings
+    state = model.state_dict()
+    key = "card_encoder.token_embedding.weight"
+    state[key] = state[key] + 0.5
+    model.load_state_dict(state)
+    assert model.embedding_cache is None
+    assert model.identity != fresh_identity
+    with torch.inference_mode():
+        updated = model.embeddings()
+    assert not torch.equal(updated, embeddings)
+
+    updated_identity = model.identity
+    with torch.no_grad():
+        model.card_encoder.token_embedding.weight.add_(0.5)
+        assert not torch.equal(model.embeddings(), updated)
+    assert model.identity != updated_identity
+
+
+def test_constructed_default_scores_sixty_basic_lands() -> None:
+    fmt = managym.format.Constructed(SPELLS[:1], min_cards=60)
+    axis = deck_axis(fmt)
+    model = DeckCompleter(fmt, hidden_dim=8).eval()
+    assert not axis.basics.flags.writeable
+    assert model.max_basics == fmt.min_cards
+    evidence = DeckEvidence(axis.format_identity, 60, 0, {}, {})
+    assert np.isfinite(
+        LearnedDeckBelief(model, fmt).log_probability(evidence, {"Mountain": 60})
+    )
 
 
 def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> None:

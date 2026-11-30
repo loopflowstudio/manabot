@@ -79,6 +79,9 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   and game-error sidecar (`collection.json`) beside `snapshots.jsonl.gz`.
   Both seats come from the same split. Training draws uniformly from
   distinct snapshots that have a residual and no hidden-exile sighting.
+  `collect_deck_snapshots(pairs, policy, *, seed, batch_size=1)` calls one
+  policy with the active games' observations and expects one action per
+  observation. Collection timing excludes feasibility inspection callbacks.
 - `etude train` fits each declared arm on local CPU (pass `--job <name> --seed <0|1|2>`
   for a single run). Every arm uses the corpus. `trajectory` and `mix` also
   read `snapshots.jsonl.gz`. Each fit uses 3,000

@@ -6,6 +6,7 @@ Teacher forcing evaluates all those nonbasic steps together. Sampling walks
 the same conditional heads and capacity bounds.
 """
 
+from collections.abc import Mapping
 from dataclasses import replace
 from hashlib import sha256
 import os
@@ -81,22 +82,21 @@ class DeckCompleter(nn.Module):
         fmt: DeckFormat,
         *,
         hidden_dim: int = 64,
-        max_basics: int = 40,
+        max_basics: int | None = None,
         dropout: float = 0.0,
         catalog: CatalogTables | None = None,
-        metadata: DeckCompleterMetadata | None = None,
+        sort_keys_by_card: Mapping[str, tuple[int, int]] | None = None,
     ) -> None:
         super().__init__()
         axis = deck_axis(fmt)
         self.format_identity = axis.format_identity
         self.keys = axis.keys
-        self.basics = fmt.basics[axis.columns]
-        self.basics.flags.writeable = False
-        self.sort_keys = completion_sort_keys(axis, self.basics, metadata)
-        self.order = completion_order(axis, self.basics, self.sort_keys)
+        self.basics = axis.basics
+        self.sort_keys = completion_sort_keys(axis, sort_keys_by_card)
+        self.order = completion_order(axis, self.sort_keys)
         self.inverse_order = np.argsort(self.order)
         self.nonbasics = len(self.keys) - int(self.basics.sum())
-        self.max_basics = max_basics
+        self.max_basics = fmt.min_cards if max_basics is None else max_basics
         self.hidden_dim = hidden_dim
         self.catalog = completion_catalog() if catalog is None else catalog
         self.card_encoder = SemanticCardEncoder(self.catalog, hidden_dim)
@@ -118,28 +118,67 @@ class DeckCompleter(nn.Module):
             nn.Dropout(dropout),
             nn.Linear(2 * hidden_dim, hidden_dim),
         )
-        self.basic_total = nn.Linear(hidden_dim, max_basics + 1)
-        self.basic_count = nn.Linear(2 * hidden_dim, max_basics + 1)
+        self.basic_total = nn.Linear(hidden_dim, self.max_basics + 1)
+        self.basic_count = nn.Linear(2 * hidden_dim, self.max_basics + 1)
         self.card_query = nn.Linear(hidden_dim, hidden_dim)
         self.next_query = nn.Linear(hidden_dim, hidden_dim)
         self.register_buffer("embedding_cache", None, persistent=False)
-        self.metadata = metadata
-        self.checkpoint_identity: str | None = None
+        self._cached_identity: str | None = None
+        self._cache_versions: tuple[tuple[int, int, torch.dtype], ...] = ()
+        self.register_load_state_dict_post_hook(self.clear_loaded_caches)
+
+    def clear_loaded_caches(self, _module: nn.Module, _keys: object) -> None:
+        self.embedding_cache = None
+        self._cached_identity = None
+
+    def refresh_caches(self) -> bool:
+        """Invalidate cached inference state after weight changes, including optimizer steps."""
+        weights = tuple(self.parameters())
+        cacheable = not any(weight.is_inference() for weight in weights)
+        versions = (
+            tuple((id(weight), weight._version, weight.dtype) for weight in weights)
+            if cacheable
+            else ()
+        )
+        if not cacheable or versions != self._cache_versions:
+            self.embedding_cache = None
+            self._cached_identity = None
+            self._cache_versions = versions
+        return cacheable
 
     @property
     def identity(self) -> str:
-        if self.checkpoint_identity is None:
-            self.checkpoint_identity = sha256(completer_bytes(self)).hexdigest()
-        return self.checkpoint_identity
+        cacheable = self.refresh_caches()
+        if self._cached_identity is not None:
+            return self._cached_identity
+        data = encode_safetensors(
+            {
+                **completer_parameters(self),
+                "program_tokens": self.programs.tokens,
+                "program_lengths": np.asarray(
+                    self.programs.schedule.lengths, dtype=np.int64
+                ),
+                "order": self.order,
+            },
+            {
+                "format": self.format_identity,
+                "dtype": str(self.card_encoder.token_embedding.weight.dtype),
+            },
+        )
+        identity = sha256(data).hexdigest()
+        if cacheable:
+            self._cached_identity = identity
+        return identity
 
     def train(self, mode: bool = True) -> "DeckCompleter":
         self.embedding_cache = None
-        if mode:
-            self.checkpoint_identity = None
         super().train(mode)
         return self
 
     def embeddings(self) -> Tensor:
+        cacheable = (
+            not self.training and self.refresh_caches() and not torch.is_grad_enabled()
+        )
         if self.embedding_cache is not None and (
             not torch.is_grad_enabled()
             or not self.card_encoder.token_embedding.weight.requires_grad
@@ -149,7 +188,7 @@ class DeckCompleter(nn.Module):
         programs = arrays.on_device(self.programs, device)
         table = self.card_encoder.definitions(programs)
         embedded = table[programs.rows]
-        if not self.training and not torch.is_grad_enabled():
+        if cacheable:
             self.embedding_cache = embedded
         return embedded
 
@@ -454,7 +493,7 @@ def frozen_deck_completer(
     fmt: DeckFormat,
     encoder: SemanticCardEncoder,
     *,
-    max_basics: int = 40,
+    max_basics: int | None = None,
     dropout: float = 0.0,
 ) -> DeckCompleter:
     """Reuse an admitted policy's exact card programs and token/GRU weights."""
@@ -509,30 +548,36 @@ def deck_completer_metadata(
     )
 
 
-def completer_bytes(model: DeckCompleter) -> bytes:
-    metadata = model.metadata
-    if metadata is None:
-        raise ValueError("deck completion training metadata is missing")
-    parameters = {
-        key: arrays.to_numpy(value) for key, value in model.named_parameters()
-    }
-    parameters.update(token_joins(model.catalog))
-    for key in ("tokens", "lengths"):
-        parameters[key] = model.catalog.buffers[key]
-    metadata = metadata.model_copy(
-        update={"definition_keys": tuple(writer_catalog()["definition_keys"])}
+def completer_parameters(model: DeckCompleter) -> dict[str, np.ndarray]:
+    return {key: arrays.to_numpy(value) for key, value in model.named_parameters()}
+
+
+def save_deck_completer(
+    completer: DeckCompleter, path: Path, metadata: DeckCompleterMetadata
+) -> None:
+    """Atomically write weights with metadata describing this model's bound axis."""
+    expected = deck_completer_metadata(
+        completer,
+        corpus_digest=metadata.corpus_digest,
+        encoder_arm=metadata.encoder_arm,
+        data_path=metadata.data_path,
+        seed=metadata.seed,
+        fit_metrics=metadata.fit_metrics,
     )
-    return encode_safetensors(
-        parameters,
+    if metadata != expected:
+        raise ValueError("deck completer metadata does not match the bound model")
+    data = encode_safetensors(
+        {
+            **completer_parameters(completer),
+            **token_joins(completer.catalog),
+            **{key: completer.catalog.buffers[key] for key in ("tokens", "lengths")},
+        },
         {
             "format": FORMAT,
-            "completion": metadata.model_dump_json(),
+            "completion": expected.model_dump_json(),
         },
     )
-
-
-def save_deck_completer(completer: DeckCompleter, path: Path) -> None:
-    data = completer_bytes(completer)
+    path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
         temporary = Path(output.name)
         try:
@@ -541,9 +586,9 @@ def save_deck_completer(completer: DeckCompleter, path: Path) -> None:
             os.replace(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
-    completer.checkpoint_identity = sha256(data).hexdigest()
 
 
+@torch.inference_mode(False)
 def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
     """Keep writer programs by key and encode new format cards with bound tokens."""
     data = path.read_bytes()
@@ -552,7 +597,7 @@ def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
     catalog = completion_catalog()
     now = writer_catalog()["definition_keys"]
     axis = deck_axis(fmt)
-    current_basics = dict(zip(axis.keys, fmt.basics[axis.columns], strict=True))
+    current_basics = dict(zip(axis.keys, axis.basics, strict=True))
     if any(
         key in current_basics and current_basics[key] != basic
         for key, basic in zip(metadata.keys, metadata.basics, strict=True)
@@ -581,7 +626,7 @@ def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
         hidden_dim=metadata.hidden_dim,
         max_basics=metadata.max_basics,
         catalog=bound,
-        metadata=metadata,
+        sort_keys_by_card=dict(zip(metadata.keys, metadata.sort_keys, strict=True)),
     )
     model.load_state_dict(
         {
@@ -589,5 +634,6 @@ def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
             **{key: torch.from_numpy(value) for key, value in parameters.items()},
         }
     )
-    model.checkpoint_identity = sha256(data).hexdigest()
+    model.refresh_caches()
+    model._cached_identity = sha256(data).hexdigest()
     return model.eval()

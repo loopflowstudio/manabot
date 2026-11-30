@@ -54,7 +54,6 @@ from manabot.belief.deck_data import (
     DeckSnapshot,
     DeckSnapshotBatchPolicy,
     DeckSnapshotPair,
-    DeckSnapshotPlayer,
     DeckSnapshotRoot,
     collect_deck_snapshots,
     corpus_decks,
@@ -311,7 +310,7 @@ def train(config: TrainConfig) -> None:
         run.log(
             {f"fit/{key}": value for key, value in metrics.items()}, steps=config.steps
         )
-        model.metadata = deck_completer_metadata(
+        metadata = deck_completer_metadata(
             model,
             corpus_digest=file_sha256(path),
             encoder_arm=encoder,
@@ -320,7 +319,7 @@ def train(config: TrainConfig) -> None:
             fit_metrics=metrics,
         )
         artifact = run.out / "deck-completer.safetensors"
-        save_deck_completer(model, artifact)
+        save_deck_completer(model, artifact, metadata)
         run.checkpoint(artifact, steps=config.steps, role="deck-completer")
 
 
@@ -350,16 +349,22 @@ def snapshot_pairs(pools: Sequence[Pool]) -> list[DeckSnapshotPair]:
     return pairs
 
 
-def heuristic_snapshot_players() -> tuple[DeckSnapshotPlayer, DeckSnapshotPlayer]:
-    def player() -> DeckSnapshotPlayer:
-        heuristic = managym.Heuristic(max_actions=64)
+class HeuristicSnapshotPolicy:
+    """Keep independent heuristic state for both seats of one active game."""
 
-        def act(_env: managym.Env, obs: managym.Observation) -> int:
-            return heuristic.select_action(obs)
+    def __init__(self) -> None:
+        self.heuristics = (
+            managym.Heuristic(max_actions=64),
+            managym.Heuristic(max_actions=64),
+        )
 
-        return act
+    def reset(self) -> None:
+        for heuristic in self.heuristics:
+            heuristic.reset()
 
-    return (player(), player())
+    def __call__(self, observations: Sequence[managym.Observation]) -> list[int]:
+        (obs,) = observations
+        return [self.heuristics[obs.agent.player_index].select_action(obs)]
 
 
 def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
@@ -372,16 +377,16 @@ def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
         "managym": managym.__version__,
     }
     seed = COLLECTION_SEED
+    policy = HeuristicSnapshotPolicy()
     for split, pools in (("fit", fit), ("validation", validation)):
         pairs = snapshot_pairs(pools)
 
         def progress(index: int) -> None:
+            policy.reset()
             if index % 250 == 0:
                 print(f"Collecting {split} games: {index}/{len(pairs)}", flush=True)
 
-        result = collect_deck_snapshots(
-            pairs, heuristic_snapshot_players, seed=seed, check=progress
-        )
+        result = collect_deck_snapshots(pairs, policy, seed=seed, check=progress)
         seed += len(pairs)
         rows.extend(result.snapshots)
         print(
@@ -533,6 +538,12 @@ def held_out_games(
 ) -> tuple[list[HeldOutDeck], dict[str, object], dict[str, object]]:
     feasibility: dict[str, Counter[str]] = {name: Counter() for name in beliefs}
     feasibility_seconds = 0.0
+    heuristic = None
+    batch_size = 16
+    if policy is None:
+        heuristic = HeuristicSnapshotPolicy()
+        policy = heuristic
+        batch_size = 1
 
     def inspect(root: DeckSnapshotRoot) -> None:
         nonlocal feasibility_seconds
@@ -541,15 +552,16 @@ def held_out_games(
         feasibility_seconds += perf_counter() - start
 
     def check(index: int) -> None:
+        if heuristic is not None:
+            heuristic.reset()
         if index % 32 == 0:
             print(f"  {policy_name} game {index}/{len(pairs)}", flush=True)
 
     pairs = snapshot_pairs(pools)
     collected = collect_deck_snapshots(
         pairs,
-        heuristic_snapshot_players if policy is None else None,
-        batch_policy=policy,
-        batch_size=16 if policy is not None else 1,
+        policy,
+        batch_size=batch_size,
         seed=COLLECTION_SEED,
         check=check,
         root_bands=ROOT_BANDS,
@@ -581,7 +593,7 @@ def held_out_games(
     return (
         rows,
         {
-            "seconds": collected.seconds - feasibility_seconds,
+            "seconds": collected.seconds,
             "feasibility_seconds": feasibility_seconds,
             "games": collected.games,
             "errors": collected.errors,

@@ -249,7 +249,9 @@ Closed-decklist deck completion is Torch-only today: `backend.deck_completion`
 holds `DeckCompleter` and checkpoint loading/saving against the Torch-free
 `deck-completer/v1` safetensors container and `LearnedDeckBelief` wrapper in
 `manabot.belief.deck_completion`, and `backend.deck_completion_fit` holds
-`fit_deck_completer`.
+`fit_deck_completer`. Build a checkpoint header with `deck_completer_metadata`
+and pass it explicitly to `save_deck_completer(completer, path, metadata)`.
+The writer verifies that the header describes the current bound card axis.
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both
