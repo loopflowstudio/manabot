@@ -1,29 +1,29 @@
-at: 6cff61634d1c3df03451ef1923a729f8e0466a9e
+at: 4758ed4f6891d789cdd5ffa358f0b99e4e664cae
 first:
   - path: experiments/reports/pro_game_ingest.md
-    why: Cached funnel, source fidelity, and offline verdicts.
+    why: Cached timing, retained positions, and offline verdicts.
   - path: docs/evaluation.md
-    why: Run ingestion and read the proof evidence.
+    why: Run ingestion and verify with the source set.
+  - path: manabot/tactics/ingest/__main__.py
+    why: Persist the funnel and verify deal zero responses.
   - path: manabot/tactics/ingest/turn.py
     why: Source turns, tested moves, and defense outcomes.
   - path: manabot/tactics/position.py
-    why: Shared positions retain their source Limited set.
+    why: Shared tactical positions contain the playable state.
   - path: manabot/tactics/ingest/reconstruct.py
     why: Catalog binding, unsupported state, and activation matching.
   - path: manabot/tactics/ingest/turn_search.py
-    why: Rank legal completions from recorded combat evidence.
+    why: Spend a bounded search window on source-consistent wins.
   - path: manabot/tactics/ingest/verification.py
-    why: Prove and screen completions before emitting positions.
+    why: Rank completions and spend one budget on proof.
   - path: manabot/tactics/proof.py
-    why: Budget control proofs and draw probes separately.
+    why: Run control proofs and draw probes independently.
   - path: manabot/tactics/validation.py
-    why: Share deal confirmation and bind the deck format.
+    why: Collect suite evidence using the selected deck format.
   - path: manabot/tactics/ladder.py
     why: Share random scoring between ingestion and suite validation.
   - path: manabot/tactics/play.py
     why: Native injection and replay of the tested decision.
-  - path: manabot/tactics/ingest/__main__.py
-    why: Persist the funnel and use the suite verdict.
   - path: manabot/tactics/ingest/replay_archive.py
     why: Bounded public archive and turn snapshot extraction.
   - path: manabot/tactics/ingest/coverage.py
@@ -31,7 +31,7 @@ first:
   - path: manabot/tactics/ingest/coverage_html.py
     why: Source paragraphs and registered decks.
   - path: tests/tactics/test_tactics_ingest.py
-    why: Verify the FDN path and reject refuted outputs.
+    why: Exercise ranking, format selection, and bounded defense search.
   - path: tests/tactics/test_tactics_admission.py
     why: Exercise the separate draw allowance.
   - path: tests/tactics/test_tactics_coverage.py
