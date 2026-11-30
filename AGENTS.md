@@ -135,6 +135,8 @@ it.
   it; untracked files fail admission with `identity_path_without_files`.
 - Package style guides live in `manabot/README.md` and `managym/README.md`.
   Avoid transient comments that denote changes.
+- Register private functions on `managym._managym` with `setattr`. PyO3's
+  `add_function` appends to `__all__`, which the top-level package re-exports.
 - Loopflow discovers repository graphs in `.lf/graphs/`, not legacy `.lf/flows/`.
   Compose builtin graphs; use narrowly named forks for domain review placement.
   Validate changes with `uv run python scripts/check_loopflow_workflows.py`.

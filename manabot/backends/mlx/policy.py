@@ -310,6 +310,7 @@ class _Static:
     named_names: mx.array  # their name rows
     tables: Tables
     space: ObservationSpace
+    admission_spec: admission.Spec | None = None
     cache: dict[str, mx.array] = field(default_factory=dict)
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
@@ -763,9 +764,17 @@ class MLXActorCritic(nn.Module):
         definition_count = (
             0 if self.has_programs else self.card_definitions.weight.shape[0]
         )
-        spec = admission.Spec(
-            self.config, self._static.space, self._static.tables, definition_count
-        )
+        static: _Static = self._static
+        spec = static.admission_spec
+        if (
+            spec is None
+            or spec.model is not self.config
+            or spec.definition_count != definition_count
+        ):
+            spec = admission.Spec(
+                self.config, static.space, static.tables, definition_count
+            )
+            static.admission_spec = spec
         if type(obs) in (managym.ObservationBatch, ObservationSelection):
             return admission.admit_native(obs, spec, bucketed=self.bucketed_shapes)
         mask = np.asarray(obs["actions_valid"])

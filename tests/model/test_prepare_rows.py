@@ -1,5 +1,6 @@
 """Host preparation preserves the admitted observation's joins and coordinates."""
 
+from copy import deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
 
@@ -37,7 +38,7 @@ from manabot.policy.prepare import (
     select_attention_columns,
 )
 from manabot.policy.readings import fresh_readings, legacy_readings, read_numeric
-from manabot.policy.spans import observation_spans
+from manabot.policy.spans import batch_layout, observation_spans
 from manabot.verify.representation import shared_effect_root
 from manabot.verify.text_observation import priority_root
 import managym
@@ -576,10 +577,12 @@ def test_v10_masked_mean_forward_and_gradients_survive_object_buckets(
 
 
 @pytest.mark.parametrize("bucketed", [False, True])
+@pytest.mark.parametrize("history", [False, True])
 def test_native_batch_preserves_prepared_rows_and_full_external_admission(
     bucketed: bool,
+    history: bool,
 ) -> None:
-    space = ObservationSpace()
+    space = ObservationSpace(ObservationConfig(policy_history_version=int(history)))
     env = shared_effect_root(2)
     branch = env.clone_env()
     branch.step(0)
@@ -592,7 +595,12 @@ def test_native_batch_preserves_prepared_rows_and_full_external_admission(
     assert batch.action_counts == counts
     policy = ActorCritic(
         space,
-        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+        ModelConfig(
+            hidden_dim=8,
+            num_attention_heads=2,
+            world=managym.WORLD_SETUP,
+            recent_events=history,
+        ),
         bucketed_shapes=bucketed,
         live_tokens=True,
     )
@@ -624,6 +632,38 @@ def test_native_batch_preserves_prepared_rows_and_full_external_admission(
     dense["actions_valid"].flags.writeable = False
     with pytest.raises(ValueError, match="invalid_action_mask"):
         policy.prepare(dense)
+
+
+def test_native_admission_reports_unknown_full_width_effect_keys() -> None:
+    space = ObservationSpace()
+    root = shared_effect_root(2)
+    batch = managym.encode_observation_batch([root, root], space.layout)
+    policy = ActorCritic(
+        space,
+        ModelConfig(hidden_dim=8, num_attention_heads=2, world=managym.WORLD_SETUP),
+    )
+    spec = policy._admission_spec()
+    assert spec.tables.catalog_records
+    assert not hasattr(managym, "_policy_input")
+    admit_native(batch, spec, bucketed=False)
+    copied = deepcopy(spec)
+    assert copied.packed_admission is not spec.packed_admission
+    admit_native(batch, copied, bucketed=False)
+    restore, (layout, count, tables) = batch.__reduce__()
+    seat_axis, offsets, original = tables["effects"]
+    dtype = batch_layout(layout).records["effects"].dtype
+    effects = np.frombuffer(original, dtype=dtype).copy()
+    starts = np.frombuffer(offsets, np.int32)[:-1]
+    assert len(starts) == 2 and starts[0] < starts[1] < len(effects)
+    # Both inputs have the same half words except for the high sign bit.
+    effects["modification"][starts] = [-1, 2**31 - 1]
+    tables["effects"] = seat_axis, offsets, effects.tobytes()
+    bad = restore(layout, count, tables)
+    with pytest.raises(
+        ValueError,
+        match=r"outside the record vocabulary; missing keys: \(1, 0x7fffffff\), \(1, 0xffffffff\)$",
+    ):
+        admit_native(bad, spec, bucketed=False)
 
 
 def test_bucketed_attention_columns_pad_used_columns_to_a_bucket() -> None:

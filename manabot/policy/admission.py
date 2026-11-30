@@ -1,13 +1,14 @@
 """Host validation shared by policy backends before preparing observation indexes.
 
-The checks here own definition/vocabulary joins, fact programs, effect partitions,
-continuation rows and legal-action references. Every backend runs `admit` on raw
-NumPy rows before `prepare` turns validity into booleans or performs lookups.
-Padding is ignored where a validity column owns it and checked otherwise.
+The checks here bind observations before preparation performs lookups. For
+dense NumPy rows, `admit` validates joins, programs, partitions and validity.
+For native batches, the encoder owns row boundaries and joins, and the packed
+admission plan checks the checkpoint-dependent vocabulary.
 """
 
-from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cached_property
+from typing import Protocol
 
 import numpy as np
 
@@ -83,7 +84,6 @@ from manabot.policy.readings import PROGRAM_KINDS, Readings
 from manabot.policy.spans import (
     ObservationSelection,
     ObservationSpans,
-    full_word,
     observation_spans,
 )
 import managym
@@ -165,6 +165,10 @@ def history_config(config: ModelConfig, observation_space: ObservationSpace) -> 
         )
 
 
+class PackedAdmission(Protocol):
+    def admit(self, batch: managym.ObservationBatch) -> None: ...
+
+
 @dataclass(frozen=True)
 class Spec:
     """Configuration and immutable vocabularies shared by admission and preparation."""
@@ -177,6 +181,45 @@ class Spec:
     @property
     def binding(self) -> str:
         return binding(self.model, self.space, self.tables.layout.readings)
+
+    def __getstate__(self) -> dict[str, object]:
+        """Copy or serialize the spec without its process-local native cache."""
+        state = self.__dict__.copy()
+        state.pop("packed_admission", None)
+        return state
+
+    @cached_property
+    def packed_admission(self) -> PackedAdmission:
+        from managym._managym import _policy_input
+
+        tables = self.tables
+        lookup = tables.definition_rows
+        records = None
+        if self.model.catalog_records():
+            assert lookup is not None
+            records = {
+                "names": tables.record_name_keys.tolist(),
+                "tokens": tables.record_token_keys.tolist(),
+                "token_namespace": int(RecordNamespace.TOKEN),
+                "name_namespace": int(RecordNamespace.NAME),
+                "restriction_namespace": int(RecordNamespace.RESTRICTION),
+                "ordinal_ids": ORDINAL_ID_KINDS,
+                "name_ids": NAME_ID_KINDS,
+                "named_details": NAMED_DETAIL_KINDS,
+                "restriction": FACT_COMBAT_RESTRICTION,
+                "programs": PROGRAM_KINDS,
+                "effect_program_tokens": PROGRAM_TOKEN_KIND.tolist(),
+            }
+        return _policy_input(
+            self.space.layout,
+            definition_rows=None if lookup is None else lookup.tolist(),
+            definition_count=self.definition_count,
+            name_definitions=tables.name_definitions.tolist(),
+            records=records,
+            include_own=self.space.config.decision_memory_include_own,
+            read_memory=self.model.decision_memory != "none",
+            read_events=self.model.recent_events,
+        )
 
 
 def legal_mask(mask: np.ndarray) -> np.ndarray:
@@ -339,82 +382,12 @@ def admit_native(
     )
     if rows.memory is not None:
         check_memory_contract(rows.memory, spec)
-    data = rows.tables
     if spec.model.belief_count_buckets:
         # Belief state is supplied by the policy and needs an external mapping.
         beliefs({}, spec.model)
-    lookup = spec.tables.definition_rows
-    size = spec.definition_count if lookup is None else len(lookup)
-    ids = [
-        data["semantic_cards"].records,
-        *(
-            data[key].records["definition"]
-            for key in ("agent_permanents", "opponent_permanents", "stack")
-        ),
-        *(
-            data["relations"].records[name]
-            for name in ("source_definition", "reference_definition")
-        ),
-    ]
-    name_vocabulary(data["name_candidates"].integers, spec.tables.name_definitions)
-    if lookup is not None:
-        ids.extend(
-            data[key].records["definition"]
-            for key in ("known_hand", "known_library", "decklists", "name_candidates")
-        )
-    if spec.model.recent_events:
-        ids.extend(
-            data["events"].records[name]
-            for name in ("source_definition", "target_definition")
-        )
-    if "decision_records" in data:
-        refs = data["decision_references"].integers
-        details = data["decision_reference_details"].integers
-        ids.append(refs[:, column("decision_references", "definition")])
-        definition = (details[:, _DETAIL_FIELD] == 0) & (
-            details[:, _DETAIL_TOKEN_KIND] == 7
-        )
-        ids.append(full_word(details, _DETAIL_VALUE)[definition] + 1)
-        headers = data["decision_records"].integers
-        if (
-            not spec.space.config.decision_memory_include_own
-            and (headers[:, column("decision_records", "chooser_role")] == 1).any()
-        ):
-            raise ValueError("own-seat decision memory is disabled")
-        named = data["decision_records"].records["name"].view(np.uint32)
-        if (named >= len(spec.tables.name_definitions)).any():
-            raise ValueError("invalid decision-memory name row")
-    for values in ids:
-        definition_ids(values, size, lookup)
-    if spec.model.catalog_records():
-        assert lookup is not None
-        catalog = Catalog(
-            lookup, spec.tables.record_name_keys, spec.tables.record_token_keys
-        )
-        if "decision_records" in data and spec.model.decision_memory != "none":
-            headers = data["decision_records"].records
-            chosen = headers["choice_kind_present"].astype(bool)
-            for words in (headers["kind"], headers["choice_kind"][chosen]):
-                catalog.require_names(RecordNamespace.TOKEN, words)
-            details = data["decision_reference_details"].records
-            program = details["field"] == 0
-            catalog.require_tokens(
-                details["token_kind"][program], details["value"][program]
-            )
-        live = data["facts"].integers
-        kinds = live[:, FACT_KIND_INDEX]
-        fact_vocabulary(
-            live, kinds, np.isin(kinds, PROGRAM_KINDS), catalog, word=full_word
-        )
-        effects = data["effects"].records
-        details = data["effect_details"].records
-        effect_vocabulary(
-            effects["modification"],
-            effects["source_definition"],
-            details["kind"],
-            details["value"],
-            catalog,
-        )
+    spec.packed_admission.admit(
+        batch.batch if type(batch) is ObservationSelection else batch
+    )
     return rows
 
 
@@ -568,12 +541,10 @@ def fact_vocabulary(
     kinds: np.ndarray,
     program: np.ndarray,
     catalog: Catalog,
-    *,
-    word: Callable[[np.ndarray, int], np.ndarray] = record_word,
 ) -> None:
     ident, detail = (
-        word(rows, FACT_ID_INDEX),
-        word(rows, FACT_DETAIL_INDEX),
+        record_word(rows, FACT_ID_INDEX),
+        record_word(rows, FACT_DETAIL_INDEX),
     )
     named = (kinds > 0) & ~np.isin(kinds, ORDINAL_ID_KINDS)
     restriction = kinds == FACT_COMBAT_RESTRICTION
