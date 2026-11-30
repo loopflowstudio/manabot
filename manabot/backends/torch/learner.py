@@ -193,11 +193,14 @@ def no_grad() -> AbstractContextManager[object]:
 
 
 def _use_fused_adam(device: torch.device, parameters: list[nn.Parameter]) -> bool:
-    """Enable CUDA fused Adam when every parameter is a floating-point CUDA tensor."""
+    """Enable fused Adam on CUDA and MPS when every parameter matches and is floating-point."""
     return (
-        device.type == "cuda"
+        device.type in {"cuda", "mps"}
         and bool(parameters)
-        and all(p.is_cuda and p.is_floating_point() for p in parameters)
+        and all(
+            p.device.type == device.type and p.is_floating_point()
+            for p in parameters
+        )
     )
 
 
@@ -217,7 +220,7 @@ class Learner:
         precision: "Precision" = "float32",
         execution_rows: int | None = None,
         bootstrap_rows: int | None = None,
-        fused_adam: bool = False,
+        fused_adam: bool = True,
     ) -> None:
         if minibatch_rows < 1:
             raise ValueError("minibatch_rows must be positive")

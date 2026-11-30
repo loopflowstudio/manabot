@@ -206,3 +206,34 @@ def test_load_adam_places_step_per_parameter_group() -> None:
     step_loss.backward()
     target.optimizer.step()
     assert all(float(target.optimizer.state[p]["step"].item()) == 2.0 for p in params)
+
+
+def test_learner_defaults_fused_adam_by_device() -> None:
+    space = ObservationSpace()
+    model = ModelConfig(hidden_dim=8, num_attention_heads=2)
+    cpu_learner = Learner(ActorCritic(space, model), "cpu", minibatch_rows=2)
+    assert cpu_learner.optimizer.param_groups[0]["fused"] is False
+
+    if not torch.backends.mps.is_available():
+        pytest.skip("MPS not available")
+
+    mps_learner = Learner(ActorCritic(space, model), "mps", minibatch_rows=2)
+    assert mps_learner.optimizer.param_groups[0]["fused"] is True
+    loss = sum(p.square().sum() for p in mps_learner.agent.parameters())
+    loss.backward()
+    mps_learner.optimizer.step()
+    saved = adam_state(mps_learner, step=1)
+    reloaded = Learner(ActorCritic(space, model), "mps", minibatch_rows=2)
+    load_adam(reloaded, saved)
+    step_loss = sum(p.square().sum() for p in reloaded.agent.parameters())
+    step_loss.backward()
+    reloaded.optimizer.step()
+    assert all(
+        float(reloaded.optimizer.state[p]["step"].item()) == 2.0
+        for p in reloaded.agent.parameters()
+    )
+
+    unfused = Learner(
+        ActorCritic(space, model), "mps", minibatch_rows=2, fused_adam=False
+    )
+    assert unfused.optimizer.param_groups[0]["fused"] is False
