@@ -1,7 +1,7 @@
 //! Recover the purpose of an offer from the viewer's continuation.
 
 use crate::agent::{
-    action::ActionSpaceKind as Space,
+    action::{ActionSpaceKind as Space, ActionType as Action},
     observation::{ActionOption, Observation},
 };
 
@@ -12,6 +12,7 @@ pub(super) enum Prompt {
     Obligation(u8),
     AnnounceX,
     DivideDamage,
+    ChooseCostObject,
     PayWithObjects,
     ManaAbility,
     Name,
@@ -62,6 +63,14 @@ impl Prompt {
             })
         {
             Self::Obligation(obligation.decision)
+        } else if obs.action_space.action_space_type == Space::LookAndSelect
+            && obs
+                .continuation
+                .iter()
+                .any(|f| f.kind == 4 && f.controller == seat)
+            && actions.iter().any(|a| a.action_type == Action::SelectCard)
+        {
+            Self::ChooseCostObject
         } else if actions.iter().any(|a| a.pays_directly) {
             Self::PayWithObjects
         } else if actions.iter().all(|a| a.is_mana_ability) {

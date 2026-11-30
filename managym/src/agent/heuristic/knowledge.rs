@@ -6,8 +6,8 @@ use crate::{
     cards::content_pack::default_content_pack,
     state::{
         ability::{
-            Ability, Condition, Effect, EffectValue, ObjectSelector, PlayerSelector, Scope,
-            TargetSpec, TriggerCondition, TriggerSubject,
+            Ability, Actor, Condition, Effect, EffectValue, KeywordAction, ObjectSelector,
+            PlayerSelector, Scope, TargetSpec, TriggerCondition, TriggerSubject,
         },
         card::{
             ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
@@ -131,10 +131,14 @@ pub(super) struct Effects {
     pub(super) sweep: Option<Sweep>,
     pub(super) fight: bool,
     pub(super) bite: bool,
+    pub(super) bite_sources: usize,
     pub(super) counter: bool,
     pub(super) counter_tax: i32,
     pub(super) attach: bool,
     pub(super) fetch: bool,
+    pub(super) animates_source: bool,
+    pub(super) filters_draws: bool,
+    casts_top_free: bool,
     pub(super) cards: f32,
     pub(super) tokens: f32,
     pub(super) tokens_per_x: f32,
@@ -339,7 +343,14 @@ impl Effects {
                     self.signs |= 2;
                     self.removal = Some(Removal::Exile);
                 }
-                Effect::GainControl { what, .. } => self.remove(what, Removal::Control),
+                Effect::GainControl { what, duration, .. } => {
+                    self.remove(what, Removal::Control);
+                    self.lasting |= *duration != EffectDuration::EndOfTurn;
+                }
+                Effect::TargetCreaturesDealPowerDamageToLastTarget => {
+                    self.signs |= 2;
+                    self.bite_sources = 1;
+                }
                 Effect::Untap { what } => {
                     self.mark(what, 1);
                     self.untap = true;
@@ -395,6 +406,12 @@ impl Effects {
                         Modification::CantBlock => self.remove(affected, Removal::CantBlock),
                         Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
                         Modification::CantBeBlocked => self.mark(affected, 1),
+                        Modification::BecomeCreature => {
+                            self.animates_source |= matches!(
+                                affected,
+                                ObjectSelector::This | ObjectSelector::ExactSource
+                            );
+                        }
                         _ => (),
                     }
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
@@ -407,6 +424,8 @@ impl Effects {
                     self.cards += weight * repeat as f32 * estimate(count)
                 }
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
+                Effect::ExileUntilNonlandCastFree { .. } => self.cards += 1.35 * weight,
+                Effect::CastLibraryTopFree => self.casts_top_free = true,
                 Effect::LookAndSelect {
                     max_select,
                     to_battlefield,
@@ -429,6 +448,7 @@ impl Effects {
                 }
                 Effect::ManifestDread => self.tokens += weight,
                 Effect::Scry { count } | Effect::Surveil { count } => {
+                    self.filters_draws = true;
                     self.cards += 0.22 * weight * *count as f32
                 }
                 Effect::GainLife { amount } => {
@@ -475,7 +495,9 @@ pub(super) struct Profile {
     pub(super) attachment: Boost,
     pub(super) board_bonus: f32,
     pub(super) entry_bonus: f32,
+    pub(super) entry_interacts: bool,
     pub(super) attacks_trigger: bool,
+    pub(super) rewards_filtering: bool,
     pub(super) attached_restrictions: Vec<Restriction>,
 }
 
@@ -496,8 +518,10 @@ impl Profile {
             triggers: Vec::with_capacity(p.abilities.len()),
             board_bonus: 0.0,
             entry_bonus: 0.0,
+            entry_interacts: false,
             attachment: Boost::default(),
             attacks_trigger: false,
+            rewards_filtering: false,
             attached_restrictions: Vec::new(),
         };
         for ability in &p.abilities {
@@ -505,6 +529,12 @@ impl Profile {
                 condition, effects, ..
             } = ability;
             let trigger = Effects::compile(effects, false);
+            profile.rewards_filtering |= trigger.casts_top_free
+                && matches!(
+                    condition,
+                    TriggerCondition::Performs { who: Actor::You, any_of } if
+                        any_of.iter().any(|action| matches!(action, KeywordAction::Scry | KeywordAction::Surveil))
+                );
             profile.attacks_trigger |= matches!(
                 condition,
                 TriggerCondition::Attacks {
@@ -527,6 +557,9 @@ impl Profile {
                 }
             ) {
                 profile.entry_bonus += impact;
+                profile.entry_interacts |= trigger.removal.is_some()
+                    || trigger.polarity() == Some(Polarity::Harmful)
+                    || trigger.pump.present() && !trigger.self_pump;
             } else {
                 profile.board_bonus += impact;
             }
@@ -614,6 +647,9 @@ impl Profile {
         }
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
             spell.target = p.targeting.first().map(|req| &req.spec).or(spell.target);
+            if spell.bite_sources > 0 {
+                spell.bite_sources = p.targeting.first().map_or(1, |req| req.max);
+            }
             if aura
                 && (profile.attachment.power < 0
                     || profile.attachment.toughness < 0

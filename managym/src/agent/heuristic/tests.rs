@@ -605,6 +605,100 @@ fn heuristic_priority_packs_two_casts_before_the_more_expensive_draw() {
 }
 
 #[test]
+fn heuristic_uses_land_search_and_can_cast_for_value_at_own_end_step() {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.agent.mana[3] = 2;
+    obs.agent_cards.push(card(1, "Aang's Journey", 2));
+    priority_offers(&mut obs, &[1]);
+    assert_eq!(choose(&obs), 1);
+    obs.turn.step = StepKind::End;
+    obs.agent.mana[3] = 3;
+    obs.agent_cards[0] = card(1, "Solstice Revelations", 3);
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_deploys_a_bouncing_vehicle_before_combat_and_can_animate_it() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[1] = 3;
+    obs.agent_cards.push(card(1, "Invasion Submersible", 3));
+    obs.agent_permanents = vec![creature(101, 10, 2, 2), creature(102, 10, 3, 3)];
+    obs.opponent_permanents.push(creature(103, 20, 3, 3));
+    priority_offers(&mut obs, &[1]);
+    assert_eq!(choose(&obs), 1);
+    obs.agent_permanents.push(PermanentData {
+        id: 104,
+        registry_key: definition("Invasion Submersible"),
+        ..Default::default()
+    });
+    let mut animate = offer(Action::PriorityActivateAbility, &[104], None);
+    animate.ability_index = Some(0);
+    obs.action_space.actions = vec![offer(Action::PriorityPassPriority, &[], None), animate];
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_combines_two_creatures_to_kill_with_allies_at_last() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[4] = 3;
+    obs.agent_cards.push(card(1, "Allies at Last", 3));
+    obs.agent_permanents = vec![creature(101, 10, 2, 2), creature(102, 10, 2, 2)];
+    obs.opponent_permanents.push(creature(103, 20, 4, 4));
+    priority_offers(&mut obs, &[1]);
+    assert_eq!(choose(&obs), 1);
+    obs.action_space.action_space_type = Space::ChooseTarget;
+    let reference = |id| crate::agent::continuation::VisibleReference {
+        object: Some(id),
+        ..Default::default()
+    };
+    obs.continuation = vec![ContinuationFrame {
+        kind: 4,
+        controller: obs.agent.player_index as usize,
+        source: reference(1),
+        active_clause: Some(0),
+        targets: vec![crate::agent::continuation::ClauseTarget {
+            reference: reference(101),
+            clause: 0,
+            legal_at_resolution_start: None,
+            division: 0,
+        }],
+        ..Default::default()
+    }];
+    obs.action_space.actions = vec![
+        offer(Action::DeclineChoice, &[], None),
+        offer(Action::ChooseTarget, &[102], None),
+    ];
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_sacrifices_the_cheaper_permanent_in_a_cast_cost() {
+    let mut obs = board(Space::LookAndSelect);
+    let mut friend = creature(101, 10, 3, 3);
+    friend.object_id = Some(31);
+    obs.agent_permanents = vec![
+        friend,
+        PermanentData {
+            id: 102,
+            object_id: Some(32),
+            controller_id: 10,
+            ..Default::default()
+        },
+    ];
+    obs.continuation.push(ContinuationFrame {
+        kind: 4,
+        controller: obs.agent.player_index as usize,
+        ..Default::default()
+    });
+    obs.action_space.actions = vec![
+        offer(Action::SelectCard, &[31], None),
+        offer(Action::SelectCard, &[32], None),
+    ];
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
 fn heuristic_priority_holds_removal_for_a_threat_or_a_lane() {
     let mut obs = board(Space::Priority);
     obs.agent.mana = [0, 0, 4, 0, 0, 0];

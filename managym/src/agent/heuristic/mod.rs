@@ -159,7 +159,9 @@ impl Heuristic {
             Prompt::Obligation(32) => combat::assign_damage(&board, &mut self.damage_assignment),
             Prompt::Obligation(22) => choices::surveil(&board),
             Prompt::Obligation(23 | 27) => choices::order_library(&board),
-            Prompt::Obligation(4 | 16 | 18 | 26) if space == Space::LookAndSelect => {
+            Prompt::ChooseCostObject | Prompt::Obligation(4 | 16 | 18 | 26)
+                if space == Space::LookAndSelect =>
+            {
                 choices::select_for_loss(&board)
             }
             Prompt::Obligation(19) => choices::place_stun_counter(&board),

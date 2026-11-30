@@ -1105,3 +1105,14 @@ pub(super) fn fight_gain(own: &PermanentData, enemy: &PermanentData, fight: bool
         && a.destroyed(a.damage + b.power, enemy.keywords.deathtouch);
     (if won { b.value } else { 0.0 }) - if lost { a.value } else { 0.0 }
 }
+
+pub(super) fn bite_damage(own: &PermanentData, enemy: &PermanentData) -> i32 {
+    let source = Fighter::new(own);
+    if source.power == 0 || Fighter::new(enemy).protected_from(source) {
+        0
+    } else if own.keywords.deathtouch {
+        source.power.max(enemy.toughness - enemy.damage)
+    } else {
+        source.power
+    }
+}

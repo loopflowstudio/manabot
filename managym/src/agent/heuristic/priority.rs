@@ -158,7 +158,7 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
             StepKind::Main | StepKind::PostcombatMain
         );
     let precombat = main && board.raw.turn.step == StepKind::Main;
-    let end_step = !board.own_turn() && board.raw.turn.step == StepKind::End;
+    let end_step = board.raw.turn.step == StepKind::End;
     let combat = in_combat(board);
     let mana = Mana::visible(board, true);
     let early_development = board.creatures(true).count() < 2;
@@ -241,6 +241,7 @@ pub(super) fn select(board: &Board<'_>) -> Option<usize> {
                 let effects = p.spell(kick.is_some());
                 let body = development(p, board);
                 let ready = p.printed.keywords.has(Keyword::Haste)
+                    || p.entry_interacts
                     || p.attachment.present() && p.printed.subtypes.iter().any(|s| s == "Aura")
                     || p.spell.lasting
                     || p.entry_bonus >= 1.35;
@@ -670,7 +671,31 @@ impl Context<'_, '_> {
             .map(|mode| self.impact(mode))
             .fold(0.0, f32::max);
         let face = self.face_damage(effects);
-        let base = selections
+        let setup = if effects.fetch && !self.source.is_some_and(|p| p.card_types.is_land) {
+            let lands = board.lands(false);
+            let upcoming = board.hand().filter(|c| c.card_types.is_land).count() as i32;
+            if lands < 5 && lands + upcoming < 6 {
+                1.9 - 0.24 * (lands + upcoming - 2).max(0) as f32
+            } else {
+                0.3
+            }
+        } else {
+            0.0
+        };
+        let filter_payoff = if effects.filters_draws
+            && board.permanents(true).iter().any(|p| {
+                !p.face_down
+                    && !p.abilities_lost
+                    && p.once_each_turn_used == 0
+                    && profile(p.registry_key, 0).is_some_and(|p| p.rewards_filtering)
+            }) {
+            1.8
+        } else {
+            0.0
+        };
+        let base = setup
+            + filter_payoff
+            + selections
             + value::life_loss(board.raw.opponent.life, face)
             + effects.cards
                 * if board.creatures(true).next().is_none() {
@@ -727,6 +752,19 @@ impl Context<'_, '_> {
             return base + swing;
         }
         if effects.self_pump {
+            if effects.animates_source {
+                return base
+                    + self
+                        .source
+                        .filter(|p| !value::is_creature(p))
+                        .map_or(0.0, |p| {
+                            value::body(
+                                p.power + effects.pump.power,
+                                p.toughness + effects.pump.toughness,
+                                &p.keywords,
+                            )
+                        });
+            }
             return base + self.source.map_or(0.0, |p| self.benefit(effects, p));
         }
         if effects.removes_attached {
@@ -752,6 +790,15 @@ impl Context<'_, '_> {
                             .map(|own| combat::fight_gain(own, enemy, effects.fight))
                             .fold(0.0, f32::max)
                     })
+                    .fold(0.0, f32::max);
+        }
+        if effects.bite_sources > 0 {
+            let viable = board
+                .creatures(false)
+                .filter(|p| !p.keywords.hexproof && !p.keywords.indestructible);
+            return base
+                + viable
+                    .map(|enemy| self.bite_gain(effects, enemy, &[], None))
                     .fold(0.0, f32::max);
         }
         if let Some(spec) = effects.target {
@@ -822,7 +869,18 @@ impl Context<'_, '_> {
         let effects = &activation.effects;
         let board = self.board;
         if let Some(s) = stack {
-            return self.response(effects, s);
+            let response = self.response(effects, s);
+            let source_threatened = self.source.is_some_and(|p| {
+                s.controller_id != board.raw.agent.id
+                    && s.targets
+                        .iter()
+                        .any(|target| target.permanent_id == Some(p.id))
+            });
+            if effects.filters_draws && source_threatened {
+                return response
+                    .max(self.impact(effects) - 0.17 * f32::from(a.mana_cost.mana_value));
+            }
+            return response;
         }
         let mut impact = self.impact(effects);
         if effects.fetch
@@ -1104,6 +1162,28 @@ impl Context<'_, '_> {
                 .find(|s| s.stack_object_id == id)
                 .map_or(-10.0, |s| self.stack_target(effects, s));
         }
+        if effects.bite_sources > 0 {
+            let Some(p) = board.permanent(id) else {
+                return -10.0;
+            };
+            let chosen: Vec<_> = frame
+                .into_iter()
+                .flat_map(|f| &f.targets)
+                .filter_map(|t| board.permanent(t.reference.object?))
+                .filter(|p| board.own(p))
+                .collect();
+            return if self.clause == 0 && board.own(p) {
+                board
+                    .creatures(false)
+                    .filter(|enemy| !enemy.keywords.hexproof)
+                    .map(|enemy| self.bite_gain(effects, enemy, &chosen, Some(p)))
+                    .fold(0.0, f32::max)
+            } else if !board.own(p) && !chosen.is_empty() {
+                self.bite_gain(effects, p, &chosen, None)
+            } else {
+                -10.0
+            };
+        }
         if effects.fight || effects.bite {
             if let Some(p) = board.permanent(id) {
                 let other = frame.and_then(|f| {
@@ -1180,6 +1260,45 @@ impl Context<'_, '_> {
             return value::life_loss(board.raw.opponent.life, self.damage(&effects.damage));
         }
         -10.0
+    }
+
+    fn bite_gain(
+        &self,
+        effects: &Effects,
+        enemy: &PermanentData,
+        chosen: &[&PermanentData],
+        fighter: Option<&PermanentData>,
+    ) -> f32 {
+        if enemy.keywords.indestructible {
+            return 0.0;
+        }
+        let committed: i32 = chosen.iter().map(|p| combat::bite_damage(p, enemy)).sum();
+        let lethal = (enemy.toughness - enemy.damage).max(1);
+        if fighter.is_some() && committed >= lethal {
+            return 0.0;
+        }
+        let mut damage = committed + fighter.map_or(0, |p| combat::bite_damage(p, enemy));
+        if chosen.is_empty() || fighter.is_some() {
+            let mut others: Vec<_> = self
+                .board
+                .creatures(true)
+                .filter(|p| {
+                    !chosen.iter().any(|other| p.id == other.id)
+                        && fighter.is_none_or(|other| p.id != other.id)
+                })
+                .map(|p| combat::bite_damage(p, enemy))
+                .collect();
+            others.sort_unstable_by(|a, b| b.cmp(a));
+            let slots = effects
+                .bite_sources
+                .saturating_sub(chosen.len() + usize::from(fighter.is_some()));
+            damage += others.into_iter().take(slots).sum::<i32>();
+        }
+        if damage >= lethal {
+            value::permanent(enemy)
+        } else {
+            0.0
+        }
     }
 }
 
