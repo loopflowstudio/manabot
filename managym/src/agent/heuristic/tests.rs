@@ -368,7 +368,6 @@ fn heuristic_v4_vs_v3() {
     for (i, (seed, players)) in games.into_iter().enumerate() {
         let challenger = i % 2;
         let mut env = Env::new(seed, true, false);
-        env.enable_decision_events();
         let (mut obs, _) = env
             .reset(GameSetup {
                 decklists: DecklistDisclosure::Closed.into(),
@@ -395,6 +394,9 @@ fn heuristic_v4_vs_v3() {
             }
             assert!(turn < 9_999, "trophy game {i} did not terminate");
             obs = next;
+        }
+        if (i + 1) % 32 == 0 {
+            println!("{} games: {outcomes:?} in {:?}", i + 1, started.elapsed());
         }
     }
     println!(
