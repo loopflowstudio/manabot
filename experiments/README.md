@@ -76,10 +76,16 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
 - `collect` plays closed heuristic-vs-heuristic games (`managym.Heuristic(max_actions=64)`)
   across fit and validation pools, keeping distinct viewer `DeckSnapshot`
   states (main deck, sideboard, and hidden exile counts) and writing a timing
-  and game-error sidecar beside `snapshots.jsonl.gz`.
+  and game-error sidecar (`collection.json`) beside `snapshots.jsonl.gz`.
+  Both seats come from the same split. Training draws uniformly from
+  distinct snapshots that have a residual and no hidden-exile sighting.
 - `etude train` fits each declared arm on local CPU (pass `--job <name> --seed <0|1|2>`
-  for a single run; `uniform` and `uniform-frozen` need only the corpus, while
-  `trajectory` and `mix` read `snapshots.jsonl.gz`). The `uniform-frozen` arm
+  for a single run). Every arm uses the corpus. `trajectory` and `mix` also
+  read `snapshots.jsonl.gz`. Each fit uses 3,000
+  updates and retains the weights with the lowest validation nats per draw.
+  The `mix` arm gets half its examples from each path, including at validation.
+  The `uniform-frozen` arm needs R2 credentials to fetch its teacher. If
+  needed, run Etude through `doppler run -p manabot -c prd --`. The arm
   initializes its card encoder from the frozen w64 teacher
   (`tla_trophies_floor/tau-x2@40902` update 800); if that checkpoint cannot
   open on the current engine, training and scoring fall back to scratch-only

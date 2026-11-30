@@ -27,8 +27,9 @@ from manabot.belief.deck_completion import (
     LearnedDeckBelief,
     read_deck_completer_metadata,
 )
-from manabot.belief.deck_data import DeckSnapshot
+from manabot.belief.deck_data import DeckSnapshot, write_deck_snapshots
 from manabot.policy.checkpoint import read_safetensors, write_safetensors
+from manabot.pools import Pool
 from manabot.semantic.learning import TOKEN_KINDS
 import managym
 
@@ -176,6 +177,32 @@ def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> No
     assert rows.capacities[:, axis.names.index(side)].tolist() == [0] * 4
     mixed = mixed_deck_examples(uniform_deck_examples(decks, axis), trajectory)(rng, 8)
     assert mixed.capacities[:, axis.names.index(side)].tolist() == [1] * 4 + [0] * 4
+
+
+def test_trajectory_fit_rejects_a_mixed_split_pair(tmp_path: Path) -> None:
+    from experiments.deck_belief import trajectory_examples
+
+    fit = Pool(id="fit", cards={}, human_build={"Mountain": 40}, split="train")
+    validation = Pool(id="val", cards={}, human_build={"Mountain": 40}, split="train")
+    path = tmp_path / "snapshots.jsonl.gz"
+    write_deck_snapshots(
+        path,
+        [
+            DeckSnapshot(
+                target_pool_id="fit",
+                viewer_pool_id="val",
+                seed=0,
+                viewer_seat=1,
+                turn=0,
+                known_main={},
+                known_sideboard={},
+                hidden_exile=0,
+            )
+        ],
+    )
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    with pytest.raises(ValueError, match="snapshot pair crosses corpus splits"):
+        trajectory_examples(path, ([fit], [validation]), deck_axis(fmt))
 
 
 def test_fit_learns_a_planted_archetype_from_one_known_card() -> None:
