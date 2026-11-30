@@ -75,10 +75,10 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
 
 - `collect` plays closed heuristic-vs-heuristic games (`managym.Heuristic(max_actions=64)`)
   across fit and validation pools, keeping distinct viewer `DeckSnapshot`
-  states (main deck, sideboard, and hidden exile counts) and writing a timing
+  states (main deck, sideboard, and native hidden-slot counts) and writing a timing
   and game-error sidecar (`collection.json`) beside `snapshots.jsonl.gz`.
   Both seats come from the same split. Training draws uniformly from
-  distinct snapshots that have a residual and no hidden-exile sighting.
+  distinct snapshots that have a residual and no additional hidden-slot requirement.
   `collect_deck_snapshots(pairs, policy, *, seed, batch_size=1)` calls one
   policy with the active games' observations and expects one action per
   observation. Collection timing excludes feasibility inspection callbacks.

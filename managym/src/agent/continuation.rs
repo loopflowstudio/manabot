@@ -36,6 +36,48 @@ pub const RELATION_ROWS: usize = 64;
 pub const RELATION_DIM: usize = relation::WIDTH;
 const _: () = assert!(relation::THIS_TURN == relation::FLYING + KEYWORD_COUNT);
 
+/// Stable continuation frame kinds used by the viewer projection.
+pub(crate) mod kind {
+    pub(crate) const SPELL: u8 = 1;
+    pub(crate) const ACTIVATED_ABILITY: u8 = 2;
+    pub(crate) const TRIGGERED_ABILITY: u8 = 3;
+    pub(crate) const ANNOUNCEMENT: u8 = 4;
+    pub(crate) const RESOLUTION: u8 = 5;
+    pub(crate) const OBLIGATION: u8 = 6;
+    pub(crate) const WAITING_TRIGGER: u8 = 7;
+    pub(crate) const PLACING_TRIGGER: u8 = 8;
+    pub(crate) const TRIGGER_PLACEMENT: u8 = 9;
+    pub(crate) const DELAYED_TRIGGER: u8 = 10;
+    pub(crate) const SCHEDULED_TURN: u8 = 11;
+    pub(crate) const ADDITIONAL_COMBAT: u8 = 12;
+    pub(crate) const PLAYER_CONTROL: u8 = 13;
+    pub(crate) const DELEGATED_DECISION: u8 = 14;
+    pub(crate) const OPENING: u8 = 15;
+}
+
+pub(crate) mod obligation {
+    pub(crate) const PAYMENT: u8 = 1;
+    pub(crate) const MANA_UPFRONT: u8 = 2;
+    pub(crate) const CHOOSE_OBJECT: u8 = 4;
+    pub(crate) const SCRY: u8 = 8;
+    pub(crate) const DISCARD_FROM_REVEALED_HAND: u8 = 16;
+    pub(crate) const EXILE_LINKED: u8 = 18;
+    pub(crate) const DISTRIBUTE_COUNTERS: u8 = 19;
+    pub(crate) const SURVEIL: u8 = 22;
+    pub(crate) const ORDER_LIBRARY_BOTTOM: u8 = 23;
+    pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
+    pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
+    pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
+}
+
+pub(crate) mod opening {
+    pub(crate) const KEEP_OR_MULLIGAN: u8 = 1;
+    pub(crate) const KEPT: u8 = 2;
+    pub(crate) const WAITING: u8 = 3;
+    pub(crate) const BOTTOM: u8 = 4;
+    pub(crate) const ENTRY: u8 = 5;
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "python", pyo3::pyclass(get_all, frozen))]
 #[serde(deny_unknown_fields)]
@@ -135,7 +177,7 @@ pub struct ContinuationFrame {
     /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat,
     /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
-    /// (controller: chooser, context: player whose decision it is).
+    /// (controller: chooser, context: player whose decision it is), 15 opening hands.
     pub kind: u8,
     /// Kind 6: the obligation's `decision_code`. Kinds 7 and 8: trigger
     /// ordering class (1 ordinary, 2 ability-triggered). Kind 9: placement
@@ -494,7 +536,7 @@ impl Game {
             .enumerate()
         {
             frames.push(ContinuationFrame {
-                kind: 11,
+                kind: kind::SCHEDULED_TURN,
                 controller: player.0,
                 mode: Some(index),
                 ..Default::default()
@@ -502,7 +544,7 @@ impl Game {
         }
         if let Some(attackers) = &self.state.turn.combat_attackers {
             frames.push(ContinuationFrame {
-                kind: 12,
+                kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
                 mode: Some(0),
                 attackers: Some(super::ability_description::predicate_description(
@@ -514,7 +556,7 @@ impl Game {
         }
         for (index, combat) in self.state.turn.additional_combats.iter().rev().enumerate() {
             frames.push(ContinuationFrame {
-                kind: 12,
+                kind: kind::ADDITIONAL_COMBAT,
                 controller: self.active_player().0,
                 mode: Some(index + 1),
                 attackers: combat.attackers.as_ref().map(|predicate| {
@@ -525,7 +567,7 @@ impl Game {
         }
         for control in &self.state.turn.player_controls {
             frames.push(ContinuationFrame {
-                kind: 13,
+                kind: kind::PLAYER_CONTROL,
                 controller: control.controller.0,
                 context: Some(VisibleReference {
                     player: Some(control.player.0),
@@ -546,7 +588,7 @@ impl Game {
         {
             if action.player() != controller {
                 frames.push(ContinuationFrame {
-                    kind: 14,
+                    kind: kind::DELEGATED_DECISION,
                     controller: controller.0,
                     context: Some(VisibleReference {
                         player: Some(action.player().0),
@@ -586,7 +628,7 @@ impl Game {
         };
         let mut frame = ContinuationFrame {
             remembered: self.remembered_references(&trigger.remembered, viewer),
-            kind: 10,
+            kind: kind::DELAYED_TRIGGER,
             decision: delayed_event_code(&trigger.event),
             controller: trigger.controller.0,
             source,
@@ -635,7 +677,7 @@ impl Game {
         if let Some(placement) = &self.state.trigger_placement {
             let parent = frames.len();
             frames.push(ContinuationFrame {
-                kind: 9,
+                kind: kind::TRIGGER_PLACEMENT,
                 decision: placement.group + 1,
                 controller: placement.controller().0,
                 ..ContinuationFrame::default()
@@ -660,9 +702,9 @@ impl Game {
                         .as_ref()
                         .is_some_and(|t| t.id == trigger.id)
                     {
-                        8
+                        kind::PLACING_TRIGGER
                     } else {
-                        7
+                        kind::WAITING_TRIGGER
                     },
                     parent: Some(parent),
                     controller: trigger.controller.0,
@@ -734,7 +776,7 @@ impl Game {
         };
         match object {
             StackObject::Spell(spell) => {
-                frame.kind = 1;
+                frame.kind = kind::SPELL;
                 frame.source = self.object_reference(spell.object, viewer);
                 frame.mode = spell.mode;
                 frame.granted_keywords = KeywordData::from_keywords(
@@ -743,7 +785,7 @@ impl Game {
                 .flags();
             }
             StackObject::ActivatedAbility(ability) => {
-                frame.kind = 2;
+                frame.kind = kind::ACTIVATED_ABILITY;
                 if ability.program {
                     frame.program(&ability.effects);
                 }
@@ -755,7 +797,7 @@ impl Game {
                 frame.source_transforms = ability.source_transforms;
             }
             StackObject::TriggeredAbility(ability) => {
-                frame.kind = 3;
+                frame.kind = kind::TRIGGERED_ABILITY;
                 if let Some(effects) = crate::flow::resolution::stacked_trigger_program(ability) {
                     frame.program(&effects);
                 }
@@ -841,7 +883,7 @@ impl Game {
 
     fn announcement_frame(&self, pending: &PendingChoice, viewer: PlayerId) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
-            kind: 4,
+            kind: kind::ANNOUNCEMENT,
             controller: self
                 .action_space()
                 .and_then(|space| space.actions.first().map(|action| action.player()))
@@ -969,7 +1011,7 @@ impl Game {
 
     fn effect_frame(&self, effect: &EffectFrame, viewer: PlayerId) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
-            kind: 5,
+            kind: kind::RESOLUTION,
             controller: effect.controller.0,
             source: effect
                 .source_ref()
@@ -1020,7 +1062,7 @@ impl Game {
     ) {
         // Stack frames lead, top to bottom; their receipts are public.
         for (frame, object) in frames.iter_mut().zip(self.state.stack_objects.iter().rev()) {
-            debug_assert!(matches!(frame.kind, 1..=3));
+            debug_assert!(matches!(frame.kind, kind::SPELL..=kind::TRIGGERED_ABILITY));
             super::effect_execution::project_stack_object(self, object, viewer, frame, true);
         }
         if self.action_space().and_then(|s| s.player) != Some(viewer) || self.is_game_over() {
@@ -1029,14 +1071,14 @@ impl Game {
         if let Some(PendingChoice::DivideAmongTargets { spell, .. }) = &self.pending_choice {
             let frame = frames
                 .iter_mut()
-                .find(|frame| frame.kind == 4)
+                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
                 .expect("announcing division");
             super::effect_execution::project_division(self, spell, viewer, frame, true);
         }
         if let Some(PendingChoice::Pay { payment, .. }) = &self.pending_choice {
             let frame = frames
                 .iter_mut()
-                .find(|frame| frame.kind == 4)
+                .find(|frame| frame.kind == kind::ANNOUNCEMENT)
                 .expect("the pending payment's announcement frame");
             super::effect_execution::project_pending_payment(self, payment, viewer, frame, true);
         }
@@ -1047,14 +1089,17 @@ impl Game {
             .into_iter()
             .chain(self.state.suspended_decision.as_ref())
             .flat_map(SuspendedResolution::continuation);
-        for frame in frames.iter_mut().filter(|f| matches!(f.kind, 5 | 6)) {
+        for frame in frames
+            .iter_mut()
+            .filter(|f| matches!(f.kind, kind::RESOLUTION | kind::OBLIGATION))
+        {
             match parts.next() {
                 Some(ResolutionRef::Frame(effect)) => {
-                    debug_assert_eq!(frame.kind, 5);
+                    debug_assert_eq!(frame.kind, kind::RESOLUTION);
                     super::effect_execution::project_frame(self, effect, viewer, frame, true);
                 }
                 Some(ResolutionRef::Decision(decision)) => {
-                    debug_assert_eq!(frame.kind, 6);
+                    debug_assert_eq!(frame.kind, kind::OBLIGATION);
                     super::effect_execution::project_decision(self, decision, viewer, frame, true);
                 }
                 None => unreachable!("suspended frames outnumber the retained caller chain"),
@@ -1068,7 +1113,7 @@ impl Game {
         viewer: PlayerId,
     ) -> ContinuationFrame {
         let mut frame = ContinuationFrame {
-            kind: 6,
+            kind: kind::OBLIGATION,
             controller: decision.player().0,
             ..ContinuationFrame::default()
         };
@@ -1211,7 +1256,7 @@ pub const MAX_DECISION_CODE: u8 = 39;
 /// new ones, never renumber.
 pub fn decision_code(decision: &Decision) -> u8 {
     match decision {
-        Decision::AssignCombatDamage { .. } => 32,
+        Decision::AssignCombatDamage { .. } => obligation::ASSIGN_COMBAT_DAMAGE,
         Decision::OrderMeldedCards { .. } => 34,
         Decision::OrderEntryChoices { .. } => 35,
         Decision::PartitionPiles { .. } => 37,
@@ -1222,13 +1267,13 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::EnterAsCopy { .. } => 30,
         Decision::ChoosePaymentX { .. } => 24,
         Decision::SearchNamed { .. } => 25,
-        Decision::Payment(_) => 1,
-        Decision::ManaUpfront { .. } => 2,
+        Decision::Payment(_) => obligation::PAYMENT,
+        Decision::ManaUpfront { .. } => obligation::MANA_UPFRONT,
         Decision::ManaChoice { .. } => 3,
         Decision::ManaSpend { .. } => 31,
-        Decision::ChooseObject { .. } => 4,
+        Decision::ChooseObject { .. } => obligation::CHOOSE_OBJECT,
         Decision::SelectCards { .. } => 28,
-        Decision::Scry { .. } => 8,
+        Decision::Scry { .. } => obligation::SCRY,
         Decision::LookAndSelect { .. } => 9,
         Decision::Modal { .. } | Decision::NameCard { .. } => 10,
         Decision::Learn { .. } => 11,
@@ -1236,62 +1281,48 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::LegendRule { .. } => 13,
         Decision::SearchDistinctNames { .. } => 14,
         Decision::OpponentSplitsRevealed { .. } => 15,
-        Decision::DiscardFromRevealedHand { .. } => 16,
+        Decision::DiscardFromRevealedHand { .. } => obligation::DISCARD_FROM_REVEALED_HAND,
         Decision::CastDuringResolution { .. } => 17,
-        Decision::ExileLinked { .. } => 18,
-        Decision::DistributeCounters { .. } => 19,
+        Decision::ExileLinked { .. } => obligation::EXILE_LINKED,
+        Decision::DistributeCounters { .. } => obligation::DISTRIBUTE_COUNTERS,
         Decision::KeepPermanents { .. } => 20,
         Decision::Retarget { .. } => 21,
         Decision::ManifestDread { .. } => 33,
-        Decision::Surveil { .. } => 22,
+        Decision::Surveil { .. } => obligation::SURVEIL,
         Decision::OrderLibrary {
             end: LibraryEnd::Bottom,
             ..
-        } => 23,
+        } => obligation::ORDER_LIBRARY_BOTTOM,
         Decision::OrderLibrary {
             end: LibraryEnd::Top,
             ..
-        } => 27,
-        Decision::ChooseToExile { .. } => 26,
+        } => obligation::ORDER_LIBRARY_TOP,
+        Decision::ChooseToExile { .. } => obligation::CHOOSE_TO_EXILE,
     }
 }
 
-/// Write directly into the caller's reusable tensor. References use the same
-/// padded object table as action focus; absent/expired links encode as zero.
-pub fn encode_into(
+pub fn encode_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
-    out: &mut [f32],
-) -> Result<usize, super::observation_encoder::ObservationEncodeError> {
-    if out.len() != RELATION_ROWS * RELATION_DIM {
-        return Err(ObservationEncodeError::InvalidLength {
-            field: "relations",
-            expected: RELATION_ROWS * RELATION_DIM,
-            actual: out.len(),
-        });
-    }
-    out.fill(0.0);
-    let mut rows = out.as_chunks_mut::<RELATION_DIM>().0.iter_mut();
+) -> Result<Vec<[i64; RELATION_DIM]>, ObservationEncodeError> {
+    let mut rows = Vec::new();
     relation_rows(frames, viewer, objects, |row| {
-        let dst = rows.next().unwrap();
-        for (dst, n) in dst.iter_mut().zip(row) {
-            *dst = *n as f32;
-        }
+        rows.push(*row);
         Ok(())
-    })
+    })?;
+    Ok(rows)
 }
 
 pub(super) fn write_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
-    width: usize,
     out: &mut impl RowWriter,
 ) -> Result<usize, ObservationEncodeError> {
     let mut slot = 0;
     relation_rows(frames, viewer, objects, |row| {
-        out.write(Table::Relations, 0, slot, &row.map(Cell::Integer)[..width])?;
+        out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
         slot += 1;
         Ok(())
     })
@@ -1797,9 +1828,9 @@ mod tests {
     #[test]
     fn relation_capacity_rejects_instead_of_truncating() {
         let frames = vec![ContinuationFrame::default(); RELATION_ROWS + 1];
-        let mut out = vec![0.0; RELATION_ROWS * RELATION_DIM];
+        let mut out = super::super::observation_rows::InputRows::default();
         assert!(matches!(
-            encode_into(&frames, 0, &HashMap::new(), &mut out),
+            write_rows(&frames, 0, &HashMap::new(), &mut out),
             Err(super::super::observation_encoder::ObservationEncodeError::Capacity { .. })
         ));
     }
@@ -1807,7 +1838,7 @@ mod tests {
     #[test]
     fn target_order_clauses_and_payment_are_preserved() {
         let mut frames = vec![ContinuationFrame {
-            kind: 4,
+            kind: kind::ANNOUNCEMENT,
             cost: Some([0, 1, 0, 0, 0, 0, 3]),
             hybrid: vec![[0, 2]],
             lesson: true,
@@ -1833,19 +1864,20 @@ mod tests {
             ],
             ..ContinuationFrame::default()
         }];
-        let mut left = vec![0.0; RELATION_ROWS * RELATION_DIM];
-        encode_into(&frames, 0, &HashMap::new(), &mut left).unwrap();
+        let mut left = super::super::observation_rows::InputRows::default();
+        write_rows(&frames, 0, &HashMap::new(), &mut left).unwrap();
         frames[0].targets.reverse();
-        let mut right = left.clone();
-        encode_into(&frames, 0, &HashMap::new(), &mut right).unwrap();
-        assert_ne!(left, right);
-        assert_eq!(&left[12..19], &[0., 1., 0., 0., 0., 0., 3.]);
-        assert_eq!(left[19], 1.);
+        let mut right = super::super::observation_rows::InputRows::default();
+        write_rows(&frames, 0, &HashMap::new(), &mut right).unwrap();
+        assert_ne!(left.rows("relations"), right.rows("relations"));
         assert_eq!(
-            &left[3 * RELATION_DIM + 26..3 * RELATION_DIM + 28],
-            &[1., 3.]
+            &left.row("relations", 0)[12..19],
+            &[0., 1., 0., 0., 0., 0., 3.]
         );
-        encode_into(&[], 0, &HashMap::new(), &mut right).unwrap();
-        assert!(right.iter().all(|value| *value == 0.));
+        assert_eq!(left.row("relations", 0)[19], 1.);
+        assert_eq!(&left.row("relations", 3)[26..28], &[1., 3.]);
+        let mut empty = super::super::observation_rows::InputRows::default();
+        write_rows(&[], 0, &HashMap::new(), &mut empty).unwrap();
+        assert_eq!(empty.count("relations"), 0);
     }
 }

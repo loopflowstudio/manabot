@@ -8,6 +8,17 @@ parent: `DeckEvidence`, `DeckBelief`, `MixtureDeckBelief`, `deck_data`,
 records what the probes below pinned down. The MTG-524 plan this file replaced
 is in git (`git show 9bd2d78c6:scratch/plan.md`); its findings 2–10 still hold.
 
+## Sync to main
+
+The current integration follows the merged MTG-524 contract. Live
+`DeckEvidence` carries a native `KnownDecklist` and uses
+`Env.hidden_slot_classes` for any additional foretold copies. All three
+beliefs score multiset log probability, and `deck_eval.py` converts it to
+ordered-draw NLL for the report. `DeckSample` carries the deck and its
+pooling weight. The decoder still returns sample log mass for its own
+scoring checks. These changes supersede the older API names and contracts
+in the implementation notes below.
+
 ## Outcome
 
 A third `DeckBelief`, learned, sits beside the format floor and the EM

@@ -652,11 +652,6 @@ impl Game {
         }
     }
 
-    /// Deprecated compatibility alias for [`Self::decision_candidate_surface`] (removed in 0.3.0).
-    pub fn structured_offers(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
-        self.decision_candidate_surface()
-    }
-
     /// Project one stable action-aligned decision option for every action in
     /// the current authoritative policy surface.
     pub fn decision_surface(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
@@ -742,11 +737,6 @@ impl Game {
             binding: DecisionBinding(self.decision_epoch),
             internal,
         })
-    }
-
-    /// Deprecated compatibility alias for [`Self::decision_surface`] (removed in 0.3.0).
-    pub fn structured_search_offers(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
-        self.decision_surface()
     }
 
     /// Complete legal policy surface. Only engine-owned atomic choices group;

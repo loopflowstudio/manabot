@@ -1,20 +1,27 @@
 """Throughput CLI admission, managed match identity and receipt aggregation."""
 
-import json
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 import os
 from pathlib import Path
 import pickle
 
 from etude.eval.records import Match
+from etude.eval.result import Emit
+from etude.spec import Input
+from pydantic import TypeAdapter
 import pytest
 
 from experiments import eval_throughput, tla_trophies
-from experiments.eval_throughput import managed_metrics
+from experiments.eval_throughput import ManagedWave, managed_reports
+from manabot.eval import agent_loader
+from manabot.eval.batch_play import BatchReport, MatchConfig, SpecFor
+from manabot.pools import Pool
 from manabot.sim.registration import EvalPrecision
 
 
 @pytest.mark.parametrize("precision", ["float32", "bf16"])
-def test_scheduled_match_keeps_its_key_in_the_worker(
+def test_scheduled_match_keeps_its_key_across_worker_transports(
     tmp_path: Path, precision: EvalPrecision
 ) -> None:
     path = tmp_path / "policy"
@@ -26,86 +33,153 @@ def test_scheduled_match_keeps_its_key_in_the_worker(
         config=tla_trophies.held_out_deal(0, precision).model_dump(),
     )
     assert pickle.loads(pickle.dumps(match)).key == expected.key
+    assert Match.model_validate_json(match.model_dump_json()).key == expected.key
 
 
-def test_managed_metrics_measure_wall_shares_and_batch_sizes_with_one_peak(
-    tmp_path: Path,
+def test_managed_reports_fold_waves_by_worker(tmp_path: Path) -> None:
+    folder = tmp_path / "workers"
+    folder.mkdir()
+    adapter = TypeAdapter(ManagedWave)
+    first = BatchReport(2, 10, 8, 2, 3, (4, 8), 200)
+    warm = BatchReport(1, 7, 7, 0, 2, (5,), 300)
+    other = BatchReport(2, 10, 9, 1, 4, (3, 4), 100)
+    for i, (worker, report) in enumerate((("0", first), ("0", warm), ("1", other))):
+        wave = ManagedWave(worker, "mlx", report)
+        (folder / f"{i}.json").write_bytes(adapter.dump_json(wave))
+
+    device, reports = managed_reports(tmp_path, deals=5)
+    assert device == "mlx"
+    assert reports == [BatchReport(3, 17, 15, 2, 5, (4, 8, 5), 300), other]
+    metrics = eval_throughput.vector_metrics(reports, games=20, seconds=18)
+    assert metrics["workers"] == 2
+    assert metrics["play_games_per_hour"] == pytest.approx(4800)
+    assert metrics["policy_load_seconds"] == 2
+    with pytest.raises(RuntimeError, match="all scheduled deals"):
+        managed_reports(tmp_path, deals=6)
+
+
+def test_managed_sweep_uses_the_same_pairings_as_local_runners(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    worker = {
-        "pid": 4,
-        "tournament": "eval-throughput",
-        "imports": {
-            "pid": 4,
-            "module": "experiments.tla_trophies",
-            "count": 0,
-            "total": 0,
-            "heavy": [],
-            "importer": None,
-        },
-        "matches": 2,
-        "requests": 5,
-        "answers": 5,
-        "request_bytes": 100,
-        "answer_bytes": 50,
-        "round_trip_seconds": 9,
-        "transport_seconds": 1,
-        "wall_seconds": 10,
-    }
-    (tmp_path / "game-4.json").write_text(json.dumps(worker))
-    batches = [
-        {
-            "checkpoint": "policy",
-            "rows": rows,
-            "requests": 1,
-            "queue_wait_seconds": 0.2,
-            "receive_seconds": 0,
-            "load_seconds": 0,
-            "forward_seconds": 1,
-            "encode_seconds": 0,
-            "send_seconds": 0,
-            "forward_calls": 1,
-            "loads": 0,
-        }
-        for rows in (3, 6, 5, 10, 1)
-    ]
-    (tmp_path / "batches.json").write_text(json.dumps(batches))
+    digest = "a" * 64
+    pools = tuple(
+        Pool(id=f"pool-{i}", cards={}, human_build={"lea.island": 40}, split="held_out")
+        for i in range(2)
+    )
+    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda _: digest)
+    monkeypatch.setattr(eval_throughput, "playable", lambda _: pools)
+    source = Input(
+        name="pools.json", key=f"sha256/{digest}", sha256=digest, size_bytes=1
+    )
+    monkeypatch.setattr(eval_throughput, "corpus_input", lambda: source)
+    monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
+    monkeypatch.setattr(eval_throughput, "select_device", lambda: "mlx")
+    path = tmp_path / "policy"
+    path.write_bytes(b"policy")
+    ref = eval_throughput.checkpoint_ref(path, eval_throughput.ARENA)
+    matches = eval_throughput.trophy_matches(ref, 1, "bf16")
+    local = eval_throughput.local_pairings(matches)
 
-    metrics = managed_metrics(tmp_path, deals=2, seconds=10)
-    assert metrics["worker_matches"] == [2]
-    assert metrics["forward_share"] == pytest.approx(0.5)
-    assert metrics["queue_wait_share"] == pytest.approx(0.1)
-    assert metrics["stage_seconds"] == {
-        "forward": 5,
-        "queue_wait": 1,
-        "agent_load": 0,
-        "agent_transport": 0,
-        "outside_agent_loop": 4,
-    }
-    assert metrics["mean_rows_per_forward"] == 5
-    assert metrics["row_weighted_mean_rows"] == pytest.approx(171 / 25)
-    assert metrics["p50_rows"] == 5
-    assert metrics["p90_rows"] == 10
+    def play(
+        assigned: Sequence[Match],
+        emit: Emit,
+        spec_for: SpecFor[MatchConfig],
+        **settings: int,
+    ) -> BatchReport:
+        [match] = assigned
+        spec = spec_for(match)
+        assert spec == local[match.key]
+        assert spec.arena == eval_throughput.ARENA and spec.precision == "bf16"
+        return BatchReport(1, 10, 8, 2, 3, (4, 8), 200)
+
+    monkeypatch.setattr(eval_throughput, "play_deals", play)
+    eval_throughput.play_sweep(matches, lambda match, result: None)
+    assert managed_reports(tmp_path, deals=1)[0] == "mlx"
 
 
-def test_managed_sweep_restores_environment_on_failure(
+@pytest.mark.parametrize("device", [None, "mps"])
+def test_managed_sweep_routes_and_restores_overrides_on_failure(
     monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    device: eval_throughput.EvalTarget | None,
 ) -> None:
     slots_key = eval_throughput.SLOTS_ENV
     replay_key = eval_throughput.REPLAY_WORKERS_ENV
     monkeypatch.setenv(slots_key, "16")
     monkeypatch.delenv(replay_key, raising=False)
-    with eval_throughput.managed_callback(
-        eval_throughput.VECTOR_SLOTS, eval_throughput.REPLAY_WORKERS
-    ) as callback:
-        assert callback is tla_trophies.play_many
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    monkeypatch.setattr(eval_throughput, "verified_corpus_sha256", lambda _: "a" * 64)
+
+    @contextmanager
+    def failed_run(*args: object, **kwargs: object) -> Iterator[None]:
+        assert os.environ[slots_key] == "8"
+        assert os.environ[replay_key] == "1"
+        assert os.environ.get("MANABOT_EVAL_DEVICE") == device
+        raise RuntimeError("Etude stopped")
+        yield
+
+    monkeypatch.setattr(eval_throughput, "evaluating", failed_run)
     with pytest.raises(RuntimeError, match="Etude stopped"):
-        with eval_throughput.managed_callback(8, 1) as callback:
-            assert callback is eval_throughput.play_sweep
-            assert os.environ[slots_key] == "8"
-            assert os.environ[replay_key] == "1"
-            raise RuntimeError("Etude stopped")
+        eval_throughput.run_managed(
+            [],
+            tmp_path,
+            device=device,
+            precision="float32",
+            slots=8,
+            replay_workers=1,
+        )
     assert os.environ[slots_key] == "16"
     assert replay_key not in os.environ
+    assert os.environ["MANABOT_EVAL_DEVICE"] == "cpu"
+
+
+def test_managed_device_defaults_to_etude_lane_despite_ambient_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(eval_throughput, "detect_accelerator", lambda: "metal")
+    monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "cpu")
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
+    assert eval_throughput.select_managed_device(None) == "mlx"
+
+
+@pytest.mark.parametrize(
+    ("detected", "device", "lane"),
+    [
+        ("metal", "cpu", "metal"),
+        ("cuda", "mps", "cuda"),
+        ("no accelerator detected", "cuda", "cpu"),
+    ],
+)
+def test_managed_cli_rejects_a_device_outside_etudes_lane(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    detected: str,
+    device: str,
+    lane: str,
+) -> None:
+    out = tmp_path / "refused"
+    monkeypatch.setattr(eval_throughput, "detect_accelerator", lambda: detected)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--runner",
+            "managed",
+            "--device",
+            device,
+        ],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert (
+        f"--device {device} is outside Etude's {lane} lane" in capsys.readouterr().err
+    )
+    assert not out.exists()
 
 
 def test_unsupported_explicit_precision_leaves_no_output_directory(
@@ -146,3 +220,76 @@ def test_scalar_runner_rejects_vector_settings(
         eval_throughput.main()
     assert "require a vector or managed runner" in capsys.readouterr().err
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("runner", "count", "message"),
+    [
+        ("scalar", 1, "--workers requires --runner vector"),
+        ("managed", 2, "--workers requires --runner vector"),
+        ("vector", 0, "--workers must be positive"),
+        ("vector", -1, "--workers must be positive"),
+    ],
+)
+def test_workers_are_positive_and_vector_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    runner: str,
+    count: int,
+    message: str,
+) -> None:
+    out = tmp_path / "arm"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--runner",
+            runner,
+            "--workers",
+            str(count),
+        ],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_vector_metrics_keep_parallel_stages_out_of_wall_time() -> None:
+    first = BatchReport(
+        matches=2,
+        seconds=9,
+        play_seconds=7,
+        load_seconds=2,
+        forward_seconds=5,
+        forward_rows=(6, 4),
+        process_peak_rss_bytes=200,
+    )
+    other = BatchReport(
+        matches=1,
+        seconds=12,
+        play_seconds=8,
+        load_seconds=4,
+        forward_seconds=6,
+        forward_rows=(4, 2),
+        process_peak_rss_bytes=300,
+    )
+
+    single = eval_throughput.vector_metrics([first], games=8, seconds=10)
+    assert single["workers"] == 1
+    assert single["stage_seconds"] == {"forward": 5, "policy_load": 2, "other_arena": 3}
+    assert single["play_games_per_hour"] == pytest.approx(28800 / 7)
+    assert "worker_forward_seconds" not in single
+    parallel = eval_throughput.vector_metrics([first, other], games=12, seconds=13)
+    assert parallel["workers"] == 2
+    assert parallel["play_games_per_hour"] == 5400
+    assert parallel["worker_forward_seconds"] == 11
+    assert parallel["policy_load_seconds"] == 4
+    assert parallel["process_peak_rss_bytes"] == [200, 300]
+    assert parallel["row_weighted_mean_rows"] == 4.5
+    assert "stage_seconds" not in parallel
+    assert "largest_stage" not in parallel

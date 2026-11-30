@@ -88,7 +88,7 @@ impl PaymentProbe {
 /// output is mana only, and abilities with life, damage, sacrifice or other
 /// instructions are activated, never tapped by the automatic payer.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Reluctance {
+pub(crate) enum Reluctance {
     /// A basic land with no activated ability that is not a creature.
     #[default]
     BasicLand,
@@ -212,7 +212,7 @@ const LEFTOVERS: usize = 8;
 /// The fixed sources to tap, as ascending indices into the model's sources,
 /// and what choosing them cost.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct TapChoice {
+pub(crate) struct TapChoice {
     pub taps: Vec<usize>,
     /// Arithmetic checks: no payment search runs for any of them.
     pub checks: usize,
@@ -229,7 +229,7 @@ pub(super) struct TapChoice {
 
 /// Where a choice ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Stage {
+pub(crate) enum Stage {
     /// Saved obligations: pruned only.
     #[default]
     Tail,
@@ -270,6 +270,12 @@ impl Budget {
     }
 }
 
+fn is_surplus_fixed(pool: &Mana, output: &Mana, cost: &ManaCost) -> bool {
+    let mut remaining = pool.clone();
+    remaining.spend(output);
+    remaining.can_pay(cost)
+}
+
 /// Untapped fixed sources with one output and reluctance, in source order. A
 /// source some follow-up taps for itself is a class of its own.
 struct Class<'a> {
@@ -279,22 +285,22 @@ struct Class<'a> {
 }
 
 struct Chooser<'a> {
-    model: &'a PaymentModel<'a>,
+    /// Fixed outputs indexed by source; `None` when tapped or non-fixed.
+    outputs: Vec<Option<&'a Mana>>,
+    /// Debug-only reference back to `PaymentModel` for authority assertions.
+    authority: Option<&'a PaymentModel<'a>>,
     pool: &'a Mana,
     cost: &'a ManaCost,
     probe: PaymentProbe,
     /// Every untapped fixed source.
     fixed: Vec<usize>,
-    /// Parallel to the model's sources; empty until the kinds are read.
+    /// Parallel to `outputs`; empty until the kinds are read.
     reluctance: Vec<Reluctance>,
 }
 
-impl Chooser<'_> {
-    fn output(&self, index: usize) -> &Mana {
-        self.model.sources[index]
-            .fixed
-            .as_ref()
-            .expect("a fixed source has an output")
+impl<'a> Chooser<'a> {
+    fn output(&self, index: usize) -> &'a Mana {
+        self.outputs[index].expect("a fixed source has an output")
     }
 
     fn kind(&self, index: usize) -> Kind {
@@ -362,7 +368,7 @@ impl Chooser<'_> {
             }
             budget.take();
             let output = self.output(index);
-            if self.model.is_surplus(&pooled, output, self.cost, &[]) {
+            if is_surplus_fixed(&pooled, output, self.cost) {
                 chosen.retain(|kept| *kept != index);
                 pooled.spend(output);
             }
@@ -458,11 +464,13 @@ impl Chooser<'_> {
                     None => supply.can_pay(followup),
                     Some(_) => self.supply(leftover, taps, reserved).can_pay(followup),
                 };
-                debug_assert_eq!(
-                    pays,
-                    self.authority(leftover, taps, reserved, followup),
-                    "follow-up arithmetic differs from the payment model"
-                );
+                if let Some(model) = self.authority {
+                    debug_assert_eq!(
+                        pays,
+                        self.authority(model, leftover, taps, reserved, followup),
+                        "follow-up arithmetic differs from the payment model"
+                    );
+                }
                 if pays {
                     set |= 1 << i;
                     break;
@@ -476,12 +484,13 @@ impl Chooser<'_> {
     /// builds only.
     fn authority(
         &self,
+        model: &PaymentModel<'_>,
         leftover: &Mana,
         taps: &[usize],
         reserved: Option<usize>,
         followup: &ManaCost,
     ) -> bool {
-        self.model
+        model
             .tapped(taps.iter().copied().chain(reserved))
             .payable(
                 leftover.clone(),
@@ -631,12 +640,7 @@ impl ClassSearch<'_, '_> {
         if pooled.usable_total(chooser.cost) > owed {
             for class in (0..position).filter(|class| self.counts[*class] > 0) {
                 if !self.budget.take()
-                    || chooser.model.is_surplus(
-                        pooled,
-                        self.classes[class].output,
-                        chooser.cost,
-                        &[],
-                    )
+                    || is_surplus_fixed(pooled, self.classes[class].output, chooser.cost)
                 {
                     return;
                 }
@@ -668,6 +672,159 @@ impl ClassSearch<'_, '_> {
     }
 }
 
+impl Chooser<'_> {
+    fn choose_without_tail(
+        &mut self,
+        mut taps: Vec<usize>,
+        mut budget: Budget,
+        searches: usize,
+        reluctance: impl FnOnce() -> Vec<Reluctance>,
+        followups: impl FnOnce() -> PaymentProbe,
+    ) -> TapChoice {
+        let choice = |taps: Vec<usize>, budget: Budget, followups: usize, stage: Stage| TapChoice {
+            taps,
+            checks: budget.used,
+            searches,
+            followups,
+            exhausted: budget.exhausted,
+            preferred: false,
+            stage,
+        };
+
+        // Another payment needs an untapped source that can pay towards the
+        // cost; with none, or nothing tapped, the pruned witness is the only
+        // payment without surplus.
+        let replaceable = self
+            .fixed
+            .iter()
+            .any(|index| !taps.contains(index) && self.output(*index).usable_total(self.cost) > 0);
+        if taps.is_empty() || !replaceable {
+            return choice(taps, budget, 0, Stage::NoReplacement);
+        }
+        self.reluctance = reluctance();
+        debug_assert_eq!(self.reluctance.len(), self.outputs.len());
+        let preferred = self.preferred(&taps, &mut budget);
+        let choice = |taps, budget, followups, stage| TapChoice {
+            preferred: preferred.is_some(),
+            ..choice(taps, budget, followups, stage)
+        };
+        self.probe = followups();
+        self.probe.followups.truncate(FOLLOWUPS);
+        let read = self.probe.followups.len();
+        if read == 0 {
+            let taps = preferred.clone().unwrap_or(taps);
+            return choice(taps, budget, 0, Stage::NoFollowups);
+        }
+        let bound = self.bound(&mut budget);
+        let score = |taps: &[usize], budget: &mut Budget| {
+            self.affordable(taps, &self.pooled(taps), budget)
+                .expect("no limit is set before the class search")
+        };
+        // The kind-and-output preferred payment is scored first: at the bound
+        // nothing beats it. Short of the bound it stays the floor of the search
+        // and the pruned witness competes with it.
+        let floor = self.rank(preferred.as_deref().unwrap_or(&taps));
+        let mut best = score(preferred.as_deref().unwrap_or(&taps), &mut budget);
+        if best == bound {
+            let taps = preferred.clone().unwrap_or(taps);
+            return choice(taps, budget, read, Stage::WitnessAtBound);
+        }
+        if let Some(preferred) = &preferred {
+            let witness = score(&taps, &mut budget);
+            if self.kept(witness) > self.kept(best) {
+                best = witness;
+            } else {
+                taps.clone_from(preferred);
+            }
+        }
+
+        budget.limit = Some(budget.used + CHECKS);
+        let classes = self.classes();
+        let mut ahead = vec![0; classes.len() + 1];
+        for (position, class) in classes.iter().enumerate().rev() {
+            ahead[position] =
+                ahead[position + 1] + class.output.usable_total(self.cost) * class.members.len() as u16;
+        }
+        let best_rank = self.rank(&taps);
+        let mut search = ClassSearch {
+            chooser: self,
+            counts: vec![0; classes.len()],
+            classes,
+            ahead,
+            bound: self.kept(bound),
+            floor,
+            best: self.kept(best),
+            best_rank,
+            found_optimal: false,
+            taps,
+            budget,
+        };
+        search.visit(0, self.pool.clone(), 0, TapRank::default());
+        debug_assert!(
+            self.pooled(&search.taps).can_pay(self.cost),
+            "the chosen sources pay the cost"
+        );
+        choice(search.taps, search.budget, read, Stage::ClassSearch)
+    }
+}
+
+/// Pure-arithmetic fixed-source tap chooser shared by the automatic payer and
+/// viewer-safe heuristics. Uses no `Game` state: returns `None` when `pool`
+/// plus the provided fixed outputs cannot cover `cost` on their own.
+pub(crate) fn choose_fixed_taps(
+    pool: &Mana,
+    cost: &ManaCost,
+    outputs: &[Option<Mana>],
+    reluctance: Vec<Reluctance>,
+    probe: PaymentProbe,
+) -> Option<TapChoice> {
+    if pool.can_pay(cost) {
+        return Some(TapChoice {
+            stage: Stage::NoReplacement,
+            ..TapChoice::default()
+        });
+    }
+    let fixed: Vec<usize> = outputs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, output)| output.is_some().then_some(i))
+        .collect();
+    let mut chooser = Chooser {
+        outputs: outputs.iter().map(Option::as_ref).collect(),
+        authority: None,
+        pool,
+        cost,
+        probe: PaymentProbe::default(),
+        fixed,
+        reluctance: Vec::new(),
+    };
+    let mut taps: Vec<usize> = chooser
+        .fixed
+        .iter()
+        .copied()
+        .filter(|&index| chooser.output(index).usable_total(cost) > 0)
+        .collect();
+    let mut pooled = chooser.pooled(&taps);
+    if !pooled.can_pay(cost) {
+        return None;
+    }
+    let mut budget = Budget::default();
+    let owed = u16::from(cost.mana_value);
+    for position in (0..taps.len()).rev() {
+        if pooled.usable_total(cost) <= owed {
+            break;
+        }
+        budget.take();
+        let output = chooser.output(taps[position]);
+        if is_surplus_fixed(&pooled, output, cost) {
+            taps.remove(position);
+            pooled.spend(output);
+        }
+    }
+    taps.sort_unstable();
+    Some(chooser.choose_without_tail(taps, budget, 0, || reluctance, || probe))
+}
+
 impl PaymentModel<'_> {
     /// This board after tapping `taps`.
     pub(super) fn tapped(&self, taps: impl Iterator<Item = usize>) -> PaymentModel<'_> {
@@ -692,16 +849,23 @@ impl PaymentModel<'_> {
         reluctance: impl FnOnce() -> Vec<Reluctance>,
         followups: impl FnOnce() -> PaymentProbe,
     ) -> TapChoice {
+        let outputs: Vec<Option<&Mana>> = self
+            .sources
+            .iter()
+            .map(|source| source.untapped.then_some(source.fixed.as_ref()).flatten())
+            .collect();
+        let fixed: Vec<usize> = outputs
+            .iter()
+            .enumerate()
+            .filter_map(|(index, output)| output.is_some().then_some(index))
+            .collect();
         let mut chooser = Chooser {
-            model: self,
+            outputs,
+            authority: Some(self),
             pool,
             cost,
             probe: PaymentProbe::default(),
-            fixed: (0..self.sources.len())
-                .filter(|index| {
-                    self.sources[*index].untapped && self.sources[*index].fixed.is_some()
-                })
-                .collect(),
+            fixed,
             reluctance: Vec::new(),
         };
         let mut taps: Vec<usize> = witness
@@ -741,94 +905,18 @@ impl PaymentModel<'_> {
             }
         }
         taps.sort_unstable();
-        let choice = |taps: Vec<usize>, budget: Budget, followups: usize, stage: Stage| TapChoice {
-            taps,
-            checks: budget.used,
-            searches,
-            followups,
-            exhausted: budget.exhausted,
-            preferred: false,
-            stage,
-        };
-
-        // Another payment needs an untapped source that can pay towards the
-        // cost; with none, or nothing tapped, the pruned witness is the only
-        // payment without surplus.
-        let replaceable = chooser
-            .fixed
-            .iter()
-            .any(|index| !taps.contains(index) && chooser.output(*index).usable_total(cost) > 0);
         if !tail.is_empty() {
-            return choice(taps, budget, 0, Stage::Tail);
+            return TapChoice {
+                taps,
+                checks: budget.used,
+                searches,
+                followups: 0,
+                exhausted: budget.exhausted,
+                preferred: false,
+                stage: Stage::Tail,
+            };
         }
-        if taps.is_empty() || !replaceable {
-            return choice(taps, budget, 0, Stage::NoReplacement);
-        }
-        chooser.reluctance = reluctance();
-        debug_assert_eq!(chooser.reluctance.len(), self.sources.len());
-        let preferred = chooser.preferred(&taps, &mut budget);
-        let choice = |taps, budget, followups, stage| TapChoice {
-            preferred: preferred.is_some(),
-            ..choice(taps, budget, followups, stage)
-        };
-        chooser.probe = followups();
-        chooser.probe.followups.truncate(FOLLOWUPS);
-        let read = chooser.probe.followups.len();
-        if read == 0 {
-            let taps = preferred.clone().unwrap_or(taps);
-            return choice(taps, budget, 0, Stage::NoFollowups);
-        }
-        let bound = chooser.bound(&mut budget);
-        let score = |taps: &[usize], budget: &mut Budget| {
-            chooser
-                .affordable(taps, &chooser.pooled(taps), budget)
-                .expect("no limit is set before the class search")
-        };
-        // The kind-and-output preferred payment is scored first: at the bound
-        // nothing beats it. Short of the bound it stays the floor of the search
-        // and the pruned witness competes with it.
-        let floor = chooser.rank(preferred.as_deref().unwrap_or(&taps));
-        let mut best = score(preferred.as_deref().unwrap_or(&taps), &mut budget);
-        if best == bound {
-            let taps = preferred.clone().unwrap_or(taps);
-            return choice(taps, budget, read, Stage::WitnessAtBound);
-        }
-        if let Some(preferred) = &preferred {
-            let witness = score(&taps, &mut budget);
-            if chooser.kept(witness) > chooser.kept(best) {
-                best = witness;
-            } else {
-                taps.clone_from(preferred);
-            }
-        }
-
-        budget.limit = Some(budget.used + CHECKS);
-        let classes = chooser.classes();
-        let mut ahead = vec![0; classes.len() + 1];
-        for (position, class) in classes.iter().enumerate().rev() {
-            ahead[position] =
-                ahead[position + 1] + class.output.usable_total(cost) * class.members.len() as u16;
-        }
-        let best_rank = chooser.rank(&taps);
-        let mut search = ClassSearch {
-            chooser: &chooser,
-            counts: vec![0; classes.len()],
-            classes,
-            ahead,
-            bound: chooser.kept(bound),
-            floor,
-            best: chooser.kept(best),
-            best_rank,
-            found_optimal: false,
-            taps,
-            budget,
-        };
-        search.visit(0, pool.clone(), 0, TapRank::default());
-        debug_assert!(
-            chooser.pooled(&search.taps).can_pay(cost),
-            "the chosen sources pay the cost"
-        );
-        choice(search.taps, search.budget, read, Stage::ClassSearch)
+        chooser.choose_without_tail(taps, budget, searches, reluctance, followups)
     }
 }
 

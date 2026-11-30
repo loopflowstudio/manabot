@@ -1,16 +1,14 @@
 #[cfg(feature = "python")]
+use crate::agent::decision_surface::DecisionSubmission;
+#[cfg(feature = "python")]
 use crate::search_state::{identity, SearchStateIdentity};
 use crate::state::player::{ManaFloats, ManaPayment};
 use crate::{
     agent::{
         action::AgentError,
-        decision_surface::{DecisionSubmission, DecisionSurface},
+        decision_surface::DecisionSurface,
         heuristic::Heuristic,
         observation::{EventData, Observation},
-        observation_encoder::{
-            encode, encode_into, EncodedObservation, EncodedObservationMut, ObservationEncodeError,
-            ObservationEncoderConfig,
-        },
         player_policy::PlayerPolicy,
     },
     cards::{
@@ -28,7 +26,7 @@ use crate::{
         state_edit::GameStateEdit,
     },
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
-    known_decklist::{HypothesisError, KnownDecklist},
+    known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
     search_state::{witness, SearchStateWitness},
     state::{
@@ -247,12 +245,7 @@ impl PreparedPossibleWorldMaterializer {
 }
 
 impl Env {
-    pub fn new(
-        seed: u64,
-        skip_trivial: bool,
-        enable_profiler: bool,
-        _enable_behavior_tracking: bool,
-    ) -> Self {
+    pub fn new(seed: u64, skip_trivial: bool, enable_profiler: bool) -> Self {
         Self {
             game: None,
             heuristics: [None, None],
@@ -309,7 +302,7 @@ impl Env {
             decision_memory_enabled: self.decision_memory_enabled,
             decision_memory_include_own: self.decision_memory_include_own,
             capture_generation: GAME_GENERATION.fetch_add(1, Ordering::Relaxed),
-            ..Self::new(self.seed, self.skip_trivial, false, false)
+            ..Self::new(self.seed, self.skip_trivial, false)
         }
     }
 
@@ -430,7 +423,7 @@ impl Env {
     }
 
     pub(crate) fn replacement_root(&self, seed: u64, policies: [PlayerPolicy; 2]) -> Self {
-        let mut next = Self::new(seed, self.skip_trivial, self.profiler.is_enabled(), false)
+        let mut next = Self::new(seed, self.skip_trivial, self.profiler.is_enabled())
             .with_player_policies(policies)
             .with_decision_memory(self.decision_memory_enabled)
             .with_decision_memory_include_own(self.decision_memory_include_own);
@@ -829,36 +822,6 @@ impl Env {
         Ok(())
     }
 
-    /// Project the exact currently supported structured decision.
-    pub fn structured_offers(&self) -> Result<DecisionSurface, AgentError> {
-        self.game
-            .as_ref()
-            .ok_or_else(|| AgentError("env.structured_offers called before reset".to_string()))?
-            .structured_offers()
-            .map_err(|error| AgentError(error.to_string()))
-    }
-
-    /// Project the complete action-aligned structured surface used by search.
-    pub fn compound_offers(&self) -> Result<DecisionSurface, AgentError> {
-        self.game
-            .as_ref()
-            .ok_or_else(|| AgentError("env not reset".into()))?
-            .compound_offers()
-            .map_err(|error| AgentError(error.to_string()))
-    }
-
-    pub fn compound_commands(
-        &self,
-        offers: &DecisionSurface,
-        submission: &DecisionSubmission,
-    ) -> Result<Vec<SemanticCommand>, AgentError> {
-        self.game
-            .as_ref()
-            .ok_or_else(|| AgentError("env not reset".into()))?
-            .compound_commands(offers, submission)
-            .map_err(|error| AgentError(error.to_string()))
-    }
-
     /// Project the action-aligned decision surface for the current prompt.
     pub fn decision_surface(&self) -> Result<DecisionSurface, AgentError> {
         self.game
@@ -868,13 +831,9 @@ impl Env {
             .map_err(|error| AgentError(error.to_string()))
     }
 
-    /// Deprecated compatibility alias for [`Self::decision_surface`] (removed in 0.3.0).
-    pub fn structured_search_offers(&self) -> Result<DecisionSurface, AgentError> {
-        self.decision_surface()
-    }
-
-    /// Apply one prompt-bound structured submission through the atomic path.
-    pub fn step_structured(
+    /// Apply one prompt-bound submission against an action-aligned decision surface.
+    #[cfg(feature = "python")]
+    pub(crate) fn apply_offer_submission(
         &mut self,
         offers: &DecisionSurface,
         submission: &DecisionSubmission,
@@ -884,7 +843,7 @@ impl Env {
             let game = self
                 .game
                 .as_mut()
-                .ok_or_else(|| AgentError("env.step_structured called before reset".to_string()))?;
+                .ok_or_else(|| AgentError("env.apply_offer_submission called before reset".to_string()))?;
             let agent = current_agent(game)?;
             let done = game
                 .apply_offer_submission(offers, submission)
@@ -898,40 +857,6 @@ impl Env {
         self.remember_heuristic_events(&result.0);
         let (observation, reward, terminated, truncated, info) = result;
         Ok((observation, reward, terminated, truncated, info, 1))
-    }
-
-    /// Apply one structured submission through the independent positional ABI
-    /// adapter. The final count is the number of legacy actions consumed.
-    pub fn step_legacy_submission(
-        &mut self,
-        offers: &DecisionSurface,
-        submission: &DecisionSubmission,
-    ) -> Result<(Observation, f64, bool, bool, InfoDict, usize), AgentError> {
-        self.require_external_chooser()?;
-        let (mut result, legacy_actions) = {
-            let game = self.game.as_mut().ok_or_else(|| {
-                AgentError("env.step_legacy_submission called before reset".to_string())
-            })?;
-            let agent = current_agent(game)?;
-            let (done, legacy_actions) = game
-                .apply_legacy_offer_submission(offers, submission)
-                .map_err(|error| AgentError(error.to_string()))?;
-            (finish_game_step(game, agent, done), legacy_actions)
-        };
-        if result.2 {
-            self.add_profiler_info(&mut result.4);
-        }
-        self.provenance = None;
-        self.remember_heuristic_events(&result.0);
-        let (observation, reward, terminated, truncated, info) = result;
-        Ok((
-            observation,
-            reward,
-            terminated,
-            truncated,
-            info,
-            legacy_actions,
-        ))
     }
 
     /// Project the current shared semantic decision frame. See
@@ -957,21 +882,6 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
             .payment_preview(PlayerId(viewer), revision, fingerprint, action_index)
-    }
-
-    /// Read-only whole-declaration preview; see [`Game::combat_preview`].
-    /// Deprecated wrapper over [`Env::preview`], removed in 0.3.0.
-    pub fn combat_preview(
-        &self,
-        viewer: usize,
-        revision: u64,
-        fingerprint: &str,
-        plan: &crate::flow::combat_preview::CombatPlan,
-    ) -> Result<crate::flow::combat_preview::CombatPreview, AgentError> {
-        self.game
-            .as_ref()
-            .ok_or_else(|| AgentError("no active game".into()))?
-            .combat_preview(PlayerId(viewer), revision, fingerprint, plan)
     }
 
     /// Active decision for `viewer` (defaults to the current actor); see [`Game::decision`].
@@ -1272,6 +1182,15 @@ impl Env {
         game.known_decklist(PlayerId(viewer))
     }
 
+    /// Viewer-safe class requirements over hidden opponent slots beyond `known_decklist(viewer)`.
+    pub fn hidden_slot_classes(&self, viewer: usize) -> Result<Vec<HiddenSlotClass>, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.hidden_slot_classes called before reset".into()))?;
+        game.hidden_slot_classes(PlayerId(viewer))
+    }
+
     /// Deal a search branch from the viewer's deck hypothesis.
     pub fn hypothesize_decklist(
         &self,
@@ -1524,21 +1443,6 @@ impl Env {
             AgentError("env.content_pack_manifest called before reset".to_string())
         })?;
         Ok(default_content_pack().manifest())
-    }
-
-    pub fn encode_observation(
-        &self,
-        observation: &Observation,
-    ) -> Result<EncodedObservation, ObservationEncodeError> {
-        encode(observation, &ObservationEncoderConfig::default())
-    }
-
-    pub fn encode_observation_into(
-        &self,
-        observation: &Observation,
-        out: EncodedObservationMut<'_>,
-    ) -> Result<(), ObservationEncodeError> {
-        encode_into(observation, &ObservationEncoderConfig::default(), out)
     }
 
     pub fn export_profile_baseline(&self) -> String {
@@ -2188,7 +2092,7 @@ fn choice_capture_tracks_live_commitments_and_resets() {
             })
             .to_vec()
     };
-    let mut env = Env::new(7, true, false, false)
+    let mut env = Env::new(7, true, false)
         .with_player_policies([PlayerPolicy::Random, PlayerPolicy::Agent]);
     env.enable_choice_capture().unwrap();
     env.reset(setup()).unwrap();
@@ -2332,7 +2236,7 @@ mod hand_snapshot_tests {
 
     #[test]
     fn hand_snapshot_retains_live_seed_until_successful_reset() {
-        let mut env = Env::new(42, true, false, false);
+        let mut env = Env::new(42, true, false);
         env.reset(configs()).unwrap();
         let original = env.hand_snapshot(1).unwrap();
         let witness = env.selected_witness().unwrap();
@@ -2349,7 +2253,7 @@ mod hand_snapshot_tests {
         let reset = env.hand_snapshot(1).unwrap();
         assert_eq!(reset.seed, 99);
         assert_ne!(reset.game_id, original.game_id);
-        let mut reference = Env::new(99, true, false, false);
+        let mut reference = Env::new(99, true, false);
         reference.reset(configs()).unwrap();
         assert_eq!(reset.cards, reference.hand_snapshot(1).unwrap().cards);
         assert_eq!(
@@ -2360,7 +2264,7 @@ mod hand_snapshot_tests {
 
     #[test]
     fn hand_snapshot_forks_have_distinct_lifetimes_without_changing_replay_state() {
-        let mut env = Env::new(42, true, false, false);
+        let mut env = Env::new(42, true, false);
         env.reset(configs()).unwrap();
         let original = env.hand_snapshot(1).unwrap();
         let witness = env.selected_witness().unwrap();
@@ -2394,7 +2298,7 @@ mod hand_snapshot_tests {
 
     #[test]
     fn hand_snapshot_materializations_keep_reset_seed_and_distinct_lifetimes() {
-        let mut env = Env::new(42, true, false, false);
+        let mut env = Env::new(42, true, false);
         env.reset(configs()).unwrap();
         let original = env.hand_snapshot(1).unwrap();
         let witness = env.selected_witness().unwrap();
@@ -2479,7 +2383,7 @@ mod content_pack_contract_tests {
 
     #[test]
     fn content_pack_contract_covers_env_roots_siblings_and_rollout_slots() {
-        let absent = Env::new(1, true, false, false);
+        let absent = Env::new(1, true, false);
         let error = absent
             .fork()
             .expect_err("an environment without a match has no content pack");
@@ -2489,8 +2393,8 @@ mod content_pack_contract_tests {
             .expect_err("an environment without a match has no manifest");
         assert_eq!(error.0, "env.content_pack_manifest called before reset");
 
-        let mut first = Env::new(11, true, false, false);
-        let mut second = Env::new(12, true, false, false);
+        let mut first = Env::new(11, true, false);
+        let mut second = Env::new(12, true, false);
         first.reset(configs()).expect("first reset");
         second.reset(configs()).expect("second reset");
 
@@ -2552,7 +2456,7 @@ mod content_pack_contract_tests {
 
     #[test]
     fn fixed_player_observation_does_not_follow_the_acting_seat() {
-        let absent = Env::new(1, true, false, false);
+        let absent = Env::new(1, true, false);
         assert_eq!(
             absent
                 .observation_for_player(0)
@@ -2561,7 +2465,7 @@ mod content_pack_contract_tests {
             "env.observation_for_player called before reset"
         );
 
-        let mut env = Env::new(11, true, false, false);
+        let mut env = Env::new(11, true, false);
         env.reset(configs()).expect("reset");
         let player_zero = env.observation_for_player(0).expect("player zero view");
         let player_one = env.observation_for_player(1).expect("player one view");

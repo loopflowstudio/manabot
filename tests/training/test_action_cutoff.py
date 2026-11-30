@@ -1,5 +1,6 @@
 """The explicit policy prefix survives collection and evaluation encodings."""
 
+from contextlib import closing
 import json
 from pathlib import Path
 
@@ -12,10 +13,9 @@ from manabot.backends.torch.collection import (
 )
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
-from manabot.env.failures import CaptureScope, capture_scope
+from manabot.env.failures import CaptureScope, RecordedVectorEnv, capture_scope
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_observation
-from manabot.env.vector_env import VectorEnv
+from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -30,6 +30,8 @@ from manabot.training.rollout.collection import (
 )
 import managym
 from managym.decision import Command, DecisionFrame
+from tests.fixtures.observation_rows import observation_arrays
+from tests.fixtures.rollout_arrays import trajectory_rows
 
 
 def _distinct_filler_creatures(count: int) -> list[str]:
@@ -85,8 +87,9 @@ def _distinct_filler_creatures(count: int) -> list[str]:
 
 
 def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
+    max_actions = 64
     basics = ("Plains", "Island", "Swamp", "Mountain", "Forest")
-    fillers = _distinct_filler_creatures(64)
+    fillers = _distinct_filler_creatures(max_actions)
     deck = {
         **{land: 4 for land in basics},
         "Hill Giant": 1,
@@ -95,7 +98,9 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
     }
     space = ObservationSpace(
         ObservationConfig(
-            max_cards_per_player=128, max_actions=64, action_overflow="first-legal"
+            max_cards_per_player=128,
+            max_actions=max_actions,
+            action_overflow="first-legal",
         )
     )
     with capture_scope(CaptureScope(tmp_path)):
@@ -120,21 +125,22 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
                 for _ in range(2):
                     engine.scenario_force_battlefield(actor, land)
             raw = env._last_obs = engine.scenario_refresh()
-            obs = encode_observation(space, raw)
+            obs = observation_arrays(space, raw)
             total_actions = len(raw.action_space.actions)
-            assert total_actions >= 67
-            assert obs["actions_valid"].sum() == 64
+            assert obs["actions_valid"].sum() == max_actions
             frame = json.loads(engine.semantic_decision_frame_json())
             before = engine.state_digest()
-            unrestricted = HeuristicPlayer().act(env, obs)
-            retained = HeuristicPlayer(max_actions=64).act(env, obs)
-            assert unrestricted == total_actions - 2 and retained == 0
-            cards = {card.id: card.characteristics.name for card in raw.agent_cards}
-            assert (
-                cards[raw.action_space.actions[unrestricted].focus[0]]
-                == "Shivan Dragon"
+            unrestricted = HeuristicPlayer().act(env, raw)
+            retained = HeuristicPlayer(max_actions=max_actions).act(env, raw)
+            assert 0 <= retained < max_actions <= unrestricted < total_actions
+
+            # Score the same position with exactly the offers the policy sees.
+            prefix = json.loads(raw.toJSON())
+            del prefix["action_space"]["actions"][max_actions:]
+            prefix_obs = managym.Observation.from_json(
+                json.dumps(prefix), continuation_json=raw.continuation_json()
             )
-            assert cards[raw.action_space.actions[retained].focus[0]] == "Hill Giant"
+            assert retained == HeuristicPlayer().act(env, prefix_obs)
             assert engine.state_digest() == before
             assert json.loads(engine.semantic_decision_frame_json()) == frame
             assert len(env.last_raw_obs.action_space.actions) == total_actions
@@ -156,7 +162,7 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
         "Priority": {
             "decisions": 1,
             "overflows": 1,
-            "dropped_actions": total_actions - 64,
+            "dropped_actions": total_actions - max_actions,
         },
     }
     assert report["samples"][0]["game"]["actor"] == actor
@@ -197,7 +203,7 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
             batch = collect(collector, agent, 2)
         finally:
             close_collector(collector)
-    rows = batch.observations()
+    rows = trajectory_rows(batch)
     valid = rows.observation["actions_valid"].astype(bool)
     assert rows.log_probabilities.shape == valid.shape
     assert np.all(np.isneginf(rows.log_probabilities[~valid]))
@@ -207,7 +213,7 @@ def test_collector_uses_configured_prefix_and_one_masked_distribution(
     reports = [
         json.loads(path.read_bytes()) for path in tmp_path.glob("action-cutoff-*.json")
     ]
-    assert len(reports) == workers
+    assert len(reports) == 1
     assert (
         sum(
             sum(counts["overflows"] for counts in report["counts_by_kind"].values())
@@ -237,7 +243,9 @@ def test_scalar_evaluation_cutoff_is_diagnostic_not_game_truncation(
             env.reset()
             env.step(0)
             obs, *_ = env.step(0)
-            assert obs["actions_valid"].sum() == 2
+            assert managym.encode_observation_batch(
+                [obs], space.layout, "first-legal"
+            ).action_counts == [2]
             assert len(env.last_raw_obs.action_space.actions) > 2
             actor = env.last_raw_obs.agent.player_index
             _, _, _, truncated, info = env.step(0)
@@ -262,19 +270,20 @@ def test_vector_reseed_retains_consumed_decision_counts(tmp_path: Path) -> None:
     match = Match(
         MatchConfig(hero_deck={"Mountain": 30}, villain_deck={"Mountain": 30})
     )
-    with capture_scope(CaptureScope(tmp_path)):
-        env = VectorEnv(1, match, space, Reward(RewardConfig()), "cpu", seed=213)
-        try:
-            for seed in (213, 214):
-                env.reset(seed=seed)
-                env.step(torch.tensor([0]))
-        finally:
-            env.close()
+    with (
+        capture_scope(CaptureScope(tmp_path)),
+        closing(RecordedVectorEnv(num_envs=1)) as env,
+    ):
+        env.set_observation_layout(
+            step_buffers(1), space.config.action_overflow, layout=space.layout
+        )
+        for seed in (213, 214):
+            env.reset_each_into_buffers([match.to_rust()], seeds=[seed])
+            env.step_into_buffers([0])
     reports = [
         json.loads(path.read_bytes()) for path in tmp_path.glob("action-cutoff-*.json")
     ]
-    assert len(reports) == 2
-    for report in reports:
-        assert report["counts_by_kind"] == {
-            "Modal": {"decisions": 1, "overflows": 0, "dropped_actions": 0}
-        }
+    (report,) = reports
+    assert report["counts_by_kind"] == {
+        "Modal": {"decisions": 2, "overflows": 0, "dropped_actions": 0}
+    }

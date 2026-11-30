@@ -54,8 +54,7 @@ Published library API and patch-clean `main`: `manabot`'s published surface is
 the fifteen modules in `PUBLIC_MODULES` (`scripts/public_api.py`, mirrored in
 `manabot/README.md#library-api`), each defining `__all__` while package
 `__init__.py` files stay empty; no unpublished `manabot` module defines
-`__all__` (except explicitly exempted `0.3.0`-deprecated shims such as
-`manabot/sim/search/flat.py`). `managym`'s top-level surface is
+`__all__`. `managym`'s top-level surface is
 `managym/__init__.pyi`. `Prepared`, `Collector`, `Prefix`, and `MemoryArchive`
 are opaque handles (class identity promised, internal fields free to evolve);
 everything else in `manabot` is internal. `tests/public_api.json` snapshots the
@@ -209,7 +208,7 @@ it.
 - Library code receives a framework backend (the module for an update, a
   `BackendPolicy` for simulation and evaluation) and never imports
   `manabot.backends.*`. Only composition roots choose one: `experiments/`,
-  `scripts/`, recipe entry points, the CLI and child-process entry points, `manabot/sim/table_bots.py`, `manabot/sim/policy_provider.py` and the
+  `scripts/`, recipe entry points, the CLI and child-process entry points, `manabot/sim/policy_provider.py` and the
   backends' tests, by import or `manabot.backends.resolve("torch")`.
   `tests/test_package_boundaries.py` enforces roots and named entry-point scopes
   in mixed CLI/library modules ([who chooses a backend](manabot/backends/README.md#who-chooses-a-backend)).
@@ -224,19 +223,16 @@ it.
   not add a forward that reads an observation dictionary or a second
   preparation for one framework.
 
-For dense observation dicts, `historical_mean` includes masked object slots
-(preserve supplied numeric features when skipping zero padding) and relation
-features use the relation validity column. Read-only NumPy dicts get full
-admission because their origin and writable aliases are unknown. V11
-`ObservationBatch` offsets certify live rows and native joins; keep model
-layout and vocabulary admission on that path, read packed fields from
-`layout.csr_fields` and fact units from `layout.csr_fact_divisors`, and use
-full int32 words for lookups with saved logical columns for readings. The
-dense observation transport and dict admission graph (`VectorEnv.set_buffers`,
-`RolloutPool.set_buffers`, `encode_observation_into`, `encode_observations_into`,
-`ObservationLayout.axis_extents`, `ObservationLayout.object_references`,
-`EncodedObservation`, dense `ObservationRows`, dense admission/bucketing)
-is scheduled for removal in 0.3.0 alongside v9/v10.
+A policy reads observations only as native `ObservationBatch` rows (or an
+`ObservationSelection` over them); there is no dense observation dictionary
+transport or dict admission. V11 `ObservationBatch` offsets certify live rows
+and native joins; keep model layout and vocabulary admission on that path,
+read packed fields from `layout.csr_fields` and fact units from
+`layout.csr_fact_divisors`, and use full int32 words for lookups with saved
+logical columns for readings. Tests read padded fields through
+`ObservationSelection.project` (`tests/fixtures/observation_rows.py`); Rust
+tests read one observation's rows through
+`managym::agent::observation_rows::InputRows`.
 
 Execution row limits bound prefix materialization before preparation, independently
 of stream counts and logical optimizer minibatches. Accumulate actor and critic
@@ -350,8 +346,9 @@ change already touches it; do not rewrite a module only for style. Rust in
   to the saved prefix. Preserve column order and meaning. Renaming a Rust type,
   field or record name the token serializer hashes needs an entry in
   `managym/src/cards/token_renames.rs`; a name is never reused with a new
-  meaning. When removing a registered execution label, retire its token and
-  its `execution/<kind>/<name>` record name there. Never learn a `CardDefId`.
+  meaning. Classify each runtime token or hashed record name removed there.
+  Keep the pre-0.3.0 synthetic record and decision-memory token retirements
+  independent of current registrations. Never learn a `CardDefId`.
   Bind tables indexed by card or name by definition key or name. A change that
   alters what a stored pilot computes fails `tests/model/test_pinned_pilot.py`
   until it adds the rename or column or declares the break with
@@ -360,29 +357,22 @@ change already touches it; do not rewrite a module only for style. Rust in
 - The engine has no world label. New checkpoints, recordings, decision captures
   (v6) and evaluation records write none; a reader ignores one in an older file
   (`manabot.model.world.current_binding_form`, optional `world` fields omitted
-  when absent) and never rewrites stored data. `managym.WORLD_VERSION` is a
-  warning alias until 0.3.0. Matchup ids keep `w17` as the plain string
+  when absent) and never rewrites stored data. Matchup ids keep `w17` as the plain string
   `manabot.sim.matchup.SUITE_PREFIX`, and frozen experiment files write the
   literal, so retained tournaments find their records. Add no new label.
-- Main carries policy input v11, the fresh default
+- From 0.3.0 onward, v11 is the only supported policy input
   (`ObservationConfig.policy_input_version`, always serialized): one row per
   game thing. Card rows hold cards outside the battlefield and stack;
   permanents own one effective `CharacteristicsData` projection plus object
   identity and token status; spells own a `SpellData` projection, and abilities
-  carry only source references. Old Python `.card` and flat characteristic
-  getters derive from those records (removed in 0.3.0); the `stack`
+  carry only source references; the `stack`
   buffer holds every spell and ability. A battlefield object's or spell's card
   id indexes its permanent or stack row, so focus, relations and history name
-  one row. V11 carries v10's `player_turn_state` and `card_turn_state`; a
-  turn-state-free encoder refuses an observation that needs them
-  (`managym.input_v10_state`) before writing buffers. Inputs v9 and v10 are a
-  deprecated fork for earlier checkpoints (`agent/legacy_input.rs`,
-  `manabot/env/legacy_input.py`, `InputLayout::Legacy`; removed once a v11 pilot is at least as strong as
-  the best v9 one, not before 0.3.0); never extend it. A checkpoint,
-  replay or saved configuration bound to any other version, or omitting it,
-  raises `UnsupportedPolicyInput`, which names the revision to run it from
-  (`ac601834d` is the last revision supporting v1-v8). Add no other version
-  branch.
+  one row. Both `player_turn_state` and `card_turn_state` are part of v11.
+  Checkpoints, replays and saved configurations must record v11. An omitted
+  version in saved input means v1. Raise `UnsupportedPolicyInput` naming
+  `v0.2.6` as the last release supporting v9-v10 and `ac601834d` as the
+  last revision supporting v1-v8.
 - Open-ended vocabularies (counter kinds, added subtypes, set names, used
   abilities, continuous-effect records, copy effects and their exceptions) are
   fact rows, never columns. Active effects are shared records: `effects`
@@ -416,19 +406,19 @@ change already touches it; do not rewrite a module only for style. Rust in
   `legacy_readings`, which is never extended. The native kinds of buffers with
   their own preparation (decision memory, history events) are not used. A
   run's saved state records its model settings and readings. Resume checks both before
-  restoring weights. Older runs supply their model settings from the initial raw policy.
+  restoring weights.
 - Model and name rules state and observation fields directly after the
   Comprehensive Rules, not derived consequence flags; new state reaches policy
-  input, LLM text and learning tokens together. To extend an integer-serialized
-  enum, append its discriminant for wire JSON, tag out-of-order values for the
-  next minor release (`0.3.0`), and map them into append-only named policy
-  columns (keeping any legacy coarse column set) for stored checkpoints. Pass
+  input, LLM text and learning tokens together. To extend an enum that crosses
+  a wire or checkpoint boundary, serialize it by name in Observation JSON (or
+  append its discriminant if integer-serialized) and map new variants into
+  append-only named policy columns (keeping any legacy coarse column set) for
+  stored checkpoints. Pass
   `ObservationSpace.layout` to encoding and derive buffers from it, validate
   keys and companion shapes before encoding, read columns by native name
   (`column("facts", "value")`), test new columns on a constructed position, and
-  keep the sole encoder in `managym/src/agent/`. `ObservationSpace.encode`,
-  `space.encoder` and `ObservationEncoder` are 0.3.0 warning aliases (kept for
-  frozen experiments); `managym/cards/tests/cards/observability.rs` enforces
+  keep the sole encoder in `managym/src/agent/`;
+  `managym/cards/tests/cards/observability.rs` enforces
   every `Observation` field's tensor or fact mapping.
 - `MatchConfig.decklists` and Academy `GameConfig.decklists` set native
   `GameSetup.decklists` (open by default). `GameState.disclosure` governs
@@ -453,8 +443,11 @@ change already touches it; do not rewrite a module only for style. Rust in
   not game objects; do not use card slots or invent definitions for them.
 - Fact and shared-effect ids read the card encoder's token rows
   (`ModelConfig.record_vocabulary="catalog"`, the fresh default, omitted from
-  regimes); native `agent/record_vocabulary.rs` lists every name the encoders
-  hash, so a new hashed name must appear there or the policy rejects it.
+  regimes). Register hashed fact and shared-effect names in native
+  `agent/record_vocabulary.rs`. Program admission uses the union of
+  `catalog_tokens()` and `runtime_tokens()`, including every program token
+  aliased by a record name. Decision-memory names live in native
+  `agent/decision_memory.rs` and have their own rows when enabled.
   Schema-specific labels use an owner prefix (for example `OpponentMemory::Role`):
   the token namespace is shared, and an unprefixed label can collide with an
   existing rules field that has a different token meaning. Optional model
@@ -530,7 +523,10 @@ exercise a recorded object-bound Command through cold restore.
 Native heuristic selection consumes the live viewer `Observation`, including
 `action_space.focus` (source identity for target/cost decisions). Canonical viewer
 JSON omits that focus; a `toJSON`/`from_json` round trip is not an equivalent
-selector input. Parity fixtures replay decisions to retain the live projection.
+selector input. Replay decisions to retain the live projection.
+Combat damage assignment uses `Modal` with obligation code 32. The offers
+carry the amount in `mode_index` and focus the attacker and the current
+blocker. `division_amount` carries announced spell and ability target shares.
 `Observation::for_player` omits presentation events; built-in stepping retains
 the last live projection's events so combat history survives scalar calls and
 exact forks. Player policies belong to Env/VectorEnv chooser seats, separate
@@ -550,7 +546,9 @@ Enable native statistics before the first reset.
 `protocol/*.schema.json` has no generator. Patch the files when a protocol
 type changes; the Rust schema tests compare them byte for byte with what
 `schemars` derives. A resolution payment's focus (ward, "unless pays") is the
-permanent's `object_id`, never its permanent id.
+permanent's `object_id`, never its permanent id. A battlefield activation
+offer focuses the permanent's `id`. An activation from another zone focuses
+the card's object id.
 
 ## Forced decisions
 
@@ -572,9 +570,10 @@ fixtures and injected measurements; see [TESTING.md](TESTING.md).
 **No test runs for five minutes.** Keep learning tests bounded under CI's
 parallel workers. Use bucketed shapes for small boards when they preserve the
 comparison, and restore any Torch thread limit changed by the test.
-Run targeted tests of the change and its existing consumers. For Python edits
-under `managym/` with a wheel already installed, run `uv run python -m pytest`
-from the repository root so the tests import the checkout’s Python modules.
+Run targeted tests of the change and its existing consumers. Run
+`uv run python -m pytest` from the repository root when a managym wheel is
+installed so tests import the checkout's Python modules. Etude source identity
+checks need the tracked engine paths from that checkout.
 When policy input width or scale changes, include model tests that call
 projections directly. Dense reference tests should apply the model's saved
 readings before projection and keep the control that proves the behavior.
@@ -594,12 +593,12 @@ admission. Admission-rejection fixtures must mark the config as submitted
   class names are `PyAgentError` / `PanicException`. Catch the former through
   its public export `managym.AgentError` (there is no `managym.PyAgentError`).
   Replay compares these through
-  `manabot.env.replay.matches_retained_error`, retaining original class names and
+  `managym.replay.matches_retained_error`, retaining original class names and
   full vector diagnostic payloads in evidence.
 - An observation that does not fit its buffers raises
   `managym.ObservationCapacity` (a `ValueError`, message
-  `observation capacity exceeded: …`) from `encode_observation_into` and
-  `encode_observations_into`. Collectors that count capacity failures catch
+  `observation capacity exceeded: …`) from `encode_observation_batch` and
+  the vector and rollout-pool batch writers. Collectors that count capacity failures catch
   that type, never a message prefix, and propagate other failures. Vector
   steps keep raising `AgentError` for an unrecovered one (retained evidence
   names `PyAgentError`) and record `ObservationCapacity` when they recover.
@@ -931,9 +930,10 @@ diagnostics and must report omitted complete prefixes explicitly. Etude's game
 sampler prepares the log for a memory checkpoint and forwards each such row as
 its own batch; `blank_decision_memory` on a seat's config is the ablation.
 
-Read-only native transport metadata must also be exposed through
-`managym.recording._VECTOR_READS` and flattened in `ShardedVectorEnv`;
-collectors use these wrappers rather than raw native vectors.
+Expose read-only native transport metadata through
+`managym.recording._VECTOR_READS`. Collectors own one recorded vector.
+Native workers borrow disjoint slot ranges and publish packed rows in slot order.
+Journal context and durable writes stay on the caller thread.
 Runtime-checkable vector extension protocols list their concrete capability
 methods. Python 3.12+ protocol checks use static lookup and miss the ordinary
 native reads delegated by `RecordedVectorEnv.__getattr__`.
@@ -982,30 +982,32 @@ their offline report renderer.
 
 Etude discovers experiment files with `runpy`; pass evaluation callbacks from
 their canonical importable module, not the discovery file's `<run_path>`
-namespace or a `python -m` invocation's `__main__`; the same holds for agent
-loaders. Exercise discovery with `etude.controller.declarations.read_experiment` in runner tests,
-or `etude.controller.declarations.read_training_jobs` for a file's `training_jobs()`. Local
-evaluation must supply `ETUDE_OUTPUT_DIR` when its callback writes replay evidence;
-create the directory before starting local evaluation because Etude writes progress
-there before calling the experiment. Launched jobs receive it automatically.
-Local evaluation and reporting also read the default tracking directory alongside
-`--source`. Set `ETUDE_TRACK_DIR` to a study-specific directory for both commands
-when smoke and full tournaments share a name.
+namespace or a `python -m` invocation's `__main__`. Exercise discovery with
+`etude.controller.declarations.read_experiment` in runner tests, or
+`etude.controller.declarations.read_training_jobs` for a file's `training_jobs()`.
+Local evaluation must supply `ETUDE_OUTPUT_DIR` when its callback writes replay
+evidence; create the directory before starting local evaluation because Etude
+writes progress there before calling the experiment. Launched jobs receive it
+automatically. Local evaluation and reporting also read the default tracking
+directory alongside `--source`. Set `ETUDE_TRACK_DIR` to a study-specific
+directory for both commands when smoke and full tournaments share a name.
 Etude imports evaluation callbacks by module and qualified name, including local
-runs. Use an importable `async def play(match, agents)` or `play_many(matches)`.
-When seating explicit matches with `evaluating(Environment, matches=...)`,
-give each checkpoint an outside address or a fully specified policy reference.
-For an unseeded policy, pass `seed=None` explicitly along with its role.
-Managed jobs select their precision with `manabot.eval.agents.agents_for`.
-`eval.agent_loader` chooses the framework and device. Checkpoint seats carry
-an async forward keyed by checkpoint. Etude shares accelerator inference
-over a Unix socket or loads checkpoints directly in game processes.
-Keep the NumPy arrays inside `Prepared` C-contiguous at host preparation.
-Use `play_scalar` to supply synchronous players to the scalar arena. Seating
-configs containing records with omitted fields must pass their JSON model dump
-so a retained tournament compares alike on resume. Persistence fixtures that inject local
-outcomes use `tests/fixtures/evaluation_callbacks.py` across the real game
-process boundary.
+runs. Use an importable top-level synchronous `def play(match)` or
+`def play_batch(matches, emit)`. When seating explicit matches with
+`evaluating(Environment, matches=...)`, give each checkpoint an outside address
+or a fully specified policy reference. For an unseeded policy, pass `seed=None`
+explicitly along with its role. Each worker owns checkpoint loading and
+residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
+for scalar deals). `eval.agent_loader.select_device()` chooses the framework
+and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
+available); `load_with_precision` returns a synchronous `Logits` forward
+(`Prepared[np.ndarray] -> np.ndarray`). Keep the NumPy arrays inside `Prepared`
+C-contiguous at host preparation. Seating configs containing records with
+omitted fields must pass their JSON model dump so a retained tournament compares
+alike on resume. Persistence fixtures that inject local outcomes use
+`tests/fixtures/evaluation_callbacks.py` across the real worker process
+boundary.
 
 Etude hashes tracked source paths (`git add -N` admits new files for local
 implementation checks). Eval runs are sealed blocks: each game's card evidence
@@ -1042,8 +1044,8 @@ continuation targets use `ETUDE_UNTIL_CLOCK` and `ETUDE_UNTIL_VALUE`.
 `etude continue` queues the child in the parent's pool with its rental settings.
 A backend or device config override must be runnable in that pool.
 
-The repository requires `etude-sdk>=0.5.0` from PyPI for training
-continuation callbacks and versioned storage listing. Etude's shared records,
+Use the Etude revision in `uv.lock` for the synchronous `play` / `play_batch`
+evaluation pool. Etude's shared records,
 storage and errors live in `etude.records`, `etude.storage` and `etude.errors`, and training
 uses `etude.train.tracking`. Experiment entry points are `training_jobs()` and
 `eval_jobs(state)`; discovery is in `etude.controller.declarations`, state in `etude.jobs`.

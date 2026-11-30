@@ -236,7 +236,7 @@ These exist and run, and none of them is on the training path today.
   on an immutable dataset (`experiments/belief.py` declares the bounded pilot
   as a policy job and a sampler job), and
   `uv run python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
-  Brier and calibration. For closed decklists, `FormatDeckBelief`, the
+  Brier and calibration. For closed decklists, `UniformDeckBelief`, the
   EM `MixtureDeckBelief`, and `LearnedDeckBelief` propose opponent decks from
   viewer evidence. Consumers
   are search players and a demo seam only;

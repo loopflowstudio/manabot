@@ -9,8 +9,8 @@ first:
   - path: manabot/belief/deck_belief.py
     why: Viewer evidence, native copy budgets and sighted draws
   - path: manabot/belief/deck_completion.py
-    why: Learned proposal and ordered residual density
-  - path: manabot/belief/deck_fit.py
+    why: Learned proposals and multiset scoring
+  - path: manabot/belief/deck_eval.py
     why: Common scoring contract for all three beliefs
   - path: manabot/backends/torch/deck_completion.py
     why: Sorted decoder, card context and checkpoint lifecycle
@@ -25,7 +25,7 @@ first:
   - path: experiments/deck_belief_scores.py
     why: Paired density, calibration and world feasibility
   - path: tests/belief/test_deck_completion.py
-    why: Capped residuals, sightings and ordered density
+    why: Capped residuals and native hidden-slot requirements
   - path: tests/belief/test_deck_completer_torch.py
     why: Enumerated probabilities, sideboard budgets and checkpoint rebinding
   - path: tests/belief/test_deck_snapshots.py

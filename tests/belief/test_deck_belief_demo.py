@@ -8,7 +8,7 @@ import pytest
 
 from experiments import deck_belief
 from experiments.deck_belief import main
-from manabot.belief.deck_belief import DeckBelief, DeckFormat, FormatDeckBelief
+from manabot.belief.deck_belief import DeckBelief, Format, UniformDeckBelief
 from manabot.belief.deck_data import DeckSnapshotBatchPolicy
 from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import file_sha256
@@ -77,12 +77,12 @@ def test_demo_compares_seed_zero_arms_to_the_open_root(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     def learners(
-        fmt: DeckFormat, corpus_digest: str, *, seeds: tuple[int, ...]
-    ) -> tuple[dict[str, list[FormatDeckBelief]], dict[str, object]]:
+        fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
+    ) -> tuple[dict[str, list[UniformDeckBelief]], dict[str, object]]:
         assert seeds == (0,)
         assert corpus_digest == file_sha256(tiny_corpus)
         return {
-            name: [FormatDeckBelief(fmt)]
+            name: [UniformDeckBelief(fmt)]
             for name in ("uniform", "trajectory", "mix", "uniform-frozen")
         }, {}
 
@@ -145,11 +145,11 @@ def test_score_writes_paired_surfaces(
     )
 
     def learners(
-        fmt: DeckFormat, corpus_digest: str, *, seeds: tuple[int, ...]
-    ) -> tuple[dict[str, list[FormatDeckBelief]], dict[str, object]]:
+        fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
+    ) -> tuple[dict[str, list[UniformDeckBelief]], dict[str, object]]:
         assert seeds == (0, 1, 2)
         assert corpus_digest == file_sha256(tiny_corpus)
-        return {"uniform": [FormatDeckBelief(fmt) for _ in seeds]}, {}
+        return {"uniform": [UniformDeckBelief(fmt) for _ in seeds]}, {}
 
     @contextmanager
     def trained_policy() -> Iterator[DeckSnapshotBatchPolicy]:

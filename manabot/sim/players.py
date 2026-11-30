@@ -11,10 +11,10 @@ from __future__ import annotations
 from typing import Any
 
 from manabot.env.env import Env
-from manabot.env.observation import ObservationBuffers
 from manabot.sim.anchors import RandomMatchupPlayer, ScriptedGreedyPlayer
-from manabot.sim.heuristic import HeuristicPlayer
+from manabot.sim.heuristic import HeuristicPlayer, require_heuristic_version
 from manabot.sim.registration import PlayerRegistration
+import managym
 from managym.bots import FlatSearchPolicy
 
 CODE_PLAYER_KINDS = frozenset({"demo_search", "heuristic", "random", "scripted_greedy"})
@@ -31,7 +31,7 @@ class DemoSearchPlayer:
             seed=seed,
         )
 
-    def act(self, env: Env, obs: ObservationBuffers) -> int:
+    def act(self, env: Env, obs: managym.Observation) -> int:
         return self.policy(env._engine, env.last_raw_obs)
 
 
@@ -47,6 +47,7 @@ def build_code_player(registration: PlayerRegistration, *, seed: int) -> CodePla
     if kind == "demo_search":
         return DemoSearchPlayer(dict(spec), seed)
     if kind == "heuristic":
+        require_heuristic_version(spec.get("version"))
         if "max_actions" in spec or "action_overflow" in spec:
             if (
                 spec.get("action_overflow") != "first-legal"

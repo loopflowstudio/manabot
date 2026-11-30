@@ -14,7 +14,6 @@ from typing import Annotated, Literal
 import numpy as np
 from pydantic import Field
 
-from manabot.belief.deck_belief import hidden_opponent_exile
 from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel
 from manabot.pools import Count, PoolCorpus, PoolSplit, salted_pool_ids
@@ -179,7 +178,7 @@ def record_deck_snapshot(game: DeckSnapshotGame, root_bands: tuple[int, ...]) ->
         return
     known = game.env.known_decklist(viewer)
     main, sideboard = known.known_main, known.known_sideboard
-    exile = hidden_opponent_exile(game.obs)
+    exile = sum(slot.count for slot in game.env.hidden_slot_classes(viewer))
     state = (frozenset(main.items()), frozenset(sideboard.items()), exile)
     if state in game.seen[viewer]:
         return

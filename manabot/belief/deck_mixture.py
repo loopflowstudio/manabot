@@ -2,7 +2,7 @@
 
 EM sees main-deck counts only. For independent draws given an archetype, the
 revealed main-deck copies give its exact posterior. The proposal then applies
-the format's copy mask and conditions further on any hidden-slot sightings.
+the format's copy mask and conditions further on any hidden-slot requirements.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -17,11 +17,10 @@ import numpy as np
 from manabot.belief.deck_belief import (
     DeckBatch,
     DeckEvidence,
-    DeckFormat,
-    SideboardFill,
+    Format,
     deck_axis,
+    log_multinomial_orders,
     normalise_log_weights,
-    pad_sideboard,
     residual_counts,
     sample_decks,
 )
@@ -227,20 +226,14 @@ class MixtureDeckBelief:
 
     kind = "mixture"
 
-    def __init__(
-        self,
-        mixture: ArchetypeMixture,
-        fmt: DeckFormat,
-        sideboard: SideboardFill = pad_sideboard,
-    ) -> None:
+    def __init__(self, mixture: ArchetypeMixture, fmt: Format) -> None:
         self.format = fmt
         self.axis = deck_axis(fmt)
-        self.sideboard = sideboard
         self.probabilities = mixture.reindex(self.axis.keys)
         self.log_weights = np.log(mixture.weights)
         self.log_card_probabilities = np.log(self.probabilities)
         self.identity = sampling_digest(
-            [FORMAT, mixture.identity, self.axis.format_identity, sideboard.identity]
+            [FORMAT, mixture.identity, self.axis.format_identity]
         )
 
     def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
@@ -255,7 +248,7 @@ class MixtureDeckBelief:
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
-        """Marginalize the ordered main-deck residual over the archetypes."""
+        """Score multiset log P(residual | evidence) marginalized over archetypes."""
         counts = residual_counts(self.axis, evidence, residual)
         if counts is None:
             return -math.inf
@@ -263,7 +256,7 @@ class MixtureDeckBelief:
             return 0.0
         posterior = self.log_posterior(evidence)
         log_joint = posterior + self.log_card_probabilities @ counts
-        return float(np.logaddexp.reduce(log_joint))
+        return log_multinomial_orders(counts) + float(np.logaddexp.reduce(log_joint))
 
     def log_probabilities(
         self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
@@ -286,6 +279,5 @@ class MixtureDeckBelief:
             seed=seed,
             probabilities=self.probabilities,
             log_posterior=self.log_posterior(evidence),
-            sideboard=self.sideboard,
             check=check,
         )

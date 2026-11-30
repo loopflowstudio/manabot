@@ -1,17 +1,17 @@
-"""Vectorized async match runner parity, batching, backfill and failure isolation."""
+"""Vectorized match runner parity, batching, backfill and failure isolation."""
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import closing
 from copy import deepcopy
 import json
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from typing import Any, Literal
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.agents import Forward, ForwardError
+from etude.errors import RetryRequested
 from etude.eval.records import (
     Benchmark,
     Code,
@@ -33,12 +33,12 @@ from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents as agent_module, vector as vector_runner
 from manabot.eval.admission import register_anchor
-from manabot.eval.agent_loader import load
-from manabot.eval.agents import build, local_forward
+from manabot.eval.agent_loader import Logits, load_with_precision
+from manabot.eval.agents import ForwardError, PolicyCache, code_seat
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluate import registration_source_paths, source_digest
 from manabot.eval.pairing import PairingSpec, admit_pairing, play_pairing
-from manabot.eval.vector import LocalMatches, play_pairings
+from manabot.eval.vector import play_pairings
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
@@ -101,47 +101,34 @@ def _fixture_checkpoint(
     )
 
 
-def observed_forward(
-    sync_forward: Callable[[list[object]], list[object]],
-    batch_sizes: list[int],
-) -> Forward:
-    """Record the row count declared for each pre-collated input to the loader."""
-
-    async def forward(inputs: list[object], *, rows: int | None = None) -> list[object]:
-        assert len(inputs) == 1 and isinstance(inputs[0], Prepared)
-        batch = inputs[0]
-        assert rows == batch.batch
+def observed_forward(forward: Logits, batch_sizes: list[int]) -> Logits:
+    def observe(batch: Prepared[np.ndarray]) -> np.ndarray:
         batch_sizes.append(batch.batch)
-        await asyncio.sleep(0)
-        return sync_forward(inputs)
+        return forward(batch)
 
-    return forward
+    return observe
 
 
-async def uniform_logits(
-    inputs: list[object], *, rows: int | None = None
-) -> list[object]:
-    [batch] = inputs
-    assert isinstance(batch, Prepared) and rows == batch.batch
-    return [np.zeros(batch.legal.shape, dtype=np.float32)]
+def uniform_logits(batch: Prepared[np.ndarray]) -> np.ndarray:
+    return np.zeros(batch.legal.shape, dtype=np.float32)
 
 
 def play_local(
-    source: LocalMatches,
+    matches: Sequence[Match],
     spec_for: Callable[[Match], PairingSpec],
     *,
     slots: int,
     output_dir: Path,
+    policies: PolicyCache | None = None,
 ) -> list[tuple[Match, Result | Exception]]:
-    async def run() -> list[tuple[Match, Result | Exception]]:
-        return [
-            result
-            async for result in play_pairings(
-                source, spec_for, slots=slots, output_dir=output_dir
-            )
-        ]
-
-    return asyncio.run(run())
+    return list(
+        play_pairings(
+            [(match, spec_for(match)) for match in matches],
+            policies=policies or PolicyCache(lambda ref, precision: uniform_logits),
+            slots=slots,
+            output_dir=output_dir,
+        )
+    )
 
 
 def _canonical_decisions(game: dict[str, Any]) -> list[dict[str, Any]]:
@@ -348,7 +335,7 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
     serial_root = tmp_path / "serial"
     vector_root = tmp_path / "vector"
     track_vector = tmp_path / "track-vector"
-    sync_forward = load(ref)
+    sync_forward = load_with_precision(ref, "float32", device="cpu")
 
     with evaluating(
         benchmark, experiment="vector-parity", directory=track_vector
@@ -359,16 +346,16 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         # 1. Serial baseline via play_pairing.
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
         serial_results: dict[str, Result] = {}
+
+        def spec_for(match: Match) -> PairingSpec:
+            return PairingSpec(
+                matchup, int(match.config["deal"]), "cross", 60, "fixture-vector"
+            )
+
+        serial_policies = PolicyCache(lambda ref, precision: sync_forward)
         for match in matches:
-            deal = int(match.config["deal"])
             serial_results[match.key] = play_pairing(
-                match,
-                [sync_forward, build(heuristic, {})],
-                matchup=matchup,
-                deal=deal,
-                matchup_mode="cross",
-                game_seconds=60,
-                arena="fixture-vector",
+                match, spec_for(match), policies=serial_policies
             )
 
         # 2. Vector runner with 6 slots over 8 total legs (2 matches x 4 legs)
@@ -435,36 +422,19 @@ def test_vector_runner_matches_play_pairing_against_heuristic_and_backfills(
         reads = 0
         read_checkpoint = agent_module.read_checkpoint_inputs
 
-        def count_checkpoint(
-            path: Path, digest: str | None, size: int | None
-        ) -> agent_module.CheckpointInputs:
+        def count_checkpoint(ref: CheckpointRef) -> agent_module.CheckpointInputs:
             nonlocal reads
             reads += 1
-            return read_checkpoint(path, digest, size)
+            return read_checkpoint(ref)
 
         monkeypatch.setattr(agent_module, "read_checkpoint_inputs", count_checkpoint)
-        source = LocalMatches(
-            [
-                (
-                    match,
-                    [
-                        observed_forward(sync_forward, batch_sizes),
-                        build(heuristic, {}),
-                    ],
-                )
-                for match in matches
-            ]
+        policies = PolicyCache(
+            lambda ref, precision: observed_forward(sync_forward, batch_sizes)
         )
-
         yielded = play_local(
-            source,
-            lambda match: PairingSpec(
-                matchup=matchup,
-                deal=int(match.config["deal"]),
-                matchup_mode="cross",
-                game_seconds=60,
-                arena="fixture-vector",
-            ),
+            matches,
+            spec_for,
+            policies=policies,
             slots=6,
             output_dir=vector_root,
         )
@@ -600,7 +570,7 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     )
     builtin = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     candidate_registration = admit_pairing(
-        Match(players=(candidate, builtin), games=4), [None, None], spec
+        Match(players=(candidate, builtin), games=4), spec
     ).request.candidate
     registration = register_anchor(
         candidate_registration, "random", player_id="opponent"
@@ -622,23 +592,17 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
         return build_code_player(registration, seed=seed)
 
     monkeypatch.setattr(agent_module, "build_code_player", open_code)
-    forward = load(ref)
-    code = build(registered, {})
+    policies = PolicyCache(
+        lambda ref, precision: load_with_precision(ref, precision, device="cpu")
+    )
     serial_root, vector_root = tmp_path / "serial", tmp_path / "vector"
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
-    play_pairing(
-        match,
-        [forward, code],
-        matchup=matchup,
-        deal=spec.deal,
-        matchup_mode="cross",
-        game_seconds=spec.game_seconds,
-        arena=spec.arena,
-    )
+    play_pairing(match, spec, policies=policies)
     assert len(seeds) == 4
     [(_, result)] = play_local(
-        LocalMatches([(match, [local_forward(forward), code])]),
+        [match],
         lambda _: spec,
+        policies=policies,
         slots=4,
         output_dir=vector_root,
     )
@@ -670,7 +634,7 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     monkeypatch.setattr(vector_runner, "choose_code_action", fail_one_code_choice)
     failure_root = tmp_path / "code-failure"
     [(_, result)] = play_local(
-        LocalMatches([(match, [uniform_logits, code])]),
+        [match],
         lambda _: spec,
         slots=4,
         output_dir=failure_root,
@@ -715,21 +679,22 @@ def test_registered_code_opens_once_per_leg_in_both_runners(
     monkeypatch.setattr(vector_runner, "choose_code_action", broken_code_choice)
     with pytest.raises(RuntimeError, match="broken code player"):
         play_local(
-            LocalMatches([(match, [uniform_logits, code])]),
+            [match],
             lambda _: spec,
             slots=4,
             output_dir=tmp_path / "broken-code",
         )
 
 
-@pytest.mark.parametrize("version", [None, "native-v2"])
+@pytest.mark.parametrize("version", [None, "native-v2", "native-v3"])
 def test_heuristic_build_and_pairing_require_the_current_version(
     tmp_path: Path, version: str | None
 ) -> None:
     config = {} if version is None else {"version": version}
     heuristic = Code(name="heuristic", config=config)
-    with pytest.raises(ValueError, match="requires version 'native-v3'"):
-        build(heuristic, {})
+    error = "requires version 'native-v4'.*Use a new tournament"
+    with pytest.raises(ValueError, match=error):
+        code_seat(heuristic)
 
     ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
     match = Match(players=(checkpoint_player(ref), heuristic), games=4)
@@ -740,8 +705,8 @@ def test_heuristic_build_and_pairing_require_the_current_version(
         game_seconds=60,
         arena="version",
     )
-    with pytest.raises(ValueError, match="requires version 'native-v3'"):
-        admit_pairing(match, [None, None], spec)
+    with pytest.raises(ValueError, match=error):
+        admit_pairing(match, spec)
 
 
 def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
@@ -769,36 +734,24 @@ def test_vector_runner_matches_play_pairing_with_gru_memory_and_blanking(
     opponent = candidate.model_copy(update={"config": {"blank_decision_memory": True}})
     match = Match(players=(candidate, opponent), games=4)
 
-    sync_forward = load(ref)
+    sync_forward = load_with_precision(ref, "float32", device="cpu")
     serial_root = tmp_path / "serial-mem"
     vector_root = tmp_path / "vector-mem"
 
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial_root))
+    spec = PairingSpec(matchup, 1, "cross", 60, "fixture-memory")
     serial_res = play_pairing(
-        match,
-        [sync_forward, sync_forward],
-        matchup=matchup,
-        deal=1,
-        matchup_mode="cross",
-        game_seconds=60,
-        arena="fixture-memory",
+        match, spec, policies=PolicyCache(lambda ref, precision: sync_forward)
     )
 
     batch_sizes: list[int] = []
-    async_forward = observed_forward(sync_forward, batch_sizes)
-    source = LocalMatches(
-        [(match, [async_forward, build(opponent, {ref.key: async_forward})])]
+    policies = PolicyCache(
+        lambda ref, precision: observed_forward(sync_forward, batch_sizes)
     )
-
     [(got_match, got_result)] = play_local(
-        source,
-        lambda _: PairingSpec(
-            matchup=matchup,
-            deal=1,
-            matchup_mode="cross",
-            game_seconds=60,
-            arena="fixture-memory",
-        ),
+        [match],
+        lambda _: spec,
+        policies=policies,
         slots=4,
         output_dir=vector_root,
     )
@@ -868,14 +821,9 @@ def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
         RecordedVectorEnv, "step_isolated_into_buffers", inject_native_error
     )
 
-    forward = local_forward(load(ref))
-    source = LocalMatches(
-        [(match, [forward, build(heuristic, {})]) for match in matches]
-    )
     vector_root = tmp_path / "crash-isolation"
-
     settled = play_local(
-        source,
+        matches,
         lambda match: PairingSpec(
             matchup=matchup,
             deal=int(match.config["deal"]),
@@ -883,6 +831,7 @@ def test_vector_runner_isolates_native_crash_and_keeps_other_legs_valid(
             game_seconds=60,
             arena="fixture-crash",
         ),
+        policies=PolicyCache(load_with_precision),
         slots=4,
         output_dir=vector_root,
     )
@@ -944,7 +893,6 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
     # 1. Invalid match yields Exception without breaking sibling valid match.
     bad_match = Match(players=(candidate, heuristic), games=99, config={"deal": 300})
     good_match = Match(players=(candidate, heuristic), games=4, config={"deal": 301})
-    forward = local_forward(load(ref))
 
     def spec_for(match: Match) -> PairingSpec:
         return PairingSpec(
@@ -955,13 +903,10 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
             arena="fixture-mixed",
         )
 
-    opponent = build(heuristic, {})
     mixed = {
         match.key: outcome
         for match, outcome in play_local(
-            LocalMatches(
-                [(match, [forward, opponent]) for match in (bad_match, good_match)]
-            ),
+            [bad_match, good_match],
             spec_for,
             slots=4,
             output_dir=tmp_path / "mixed",
@@ -976,69 +921,46 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
         games=4,
         config={"deal": 302},
     )
-    error = ForwardError(failed_ref.key, "checkpoint unavailable")
 
-    async def broken_checkpoint(
-        inputs: list[object], *, rows: int | None = None
-    ) -> list[object]:
-        assert rows is not None and rows >= 1
-        raise error
+    def broken_checkpoint(batch: Prepared[np.ndarray]) -> np.ndarray:
+        raise RuntimeError("checkpoint unavailable")
 
-    settled = play_local(
-        LocalMatches(
-            [
-                (failed_match, [broken_checkpoint, opponent]),
-                (good_match, [forward, opponent]),
-            ]
-        ),
-        spec_for,
-        slots=5,
-        output_dir=tmp_path / "checkpoint-failure",
-    )
-    outcomes = {match.key: outcome for match, outcome in settled}
-    assert len(settled) == 2
-    assert outcomes[failed_match.key] is error
-    assert isinstance(outcomes[good_match.key], Result)
+    def malformed_logits(batch: Prepared[np.ndarray]) -> np.ndarray:
+        return np.full(batch.legal.shape, np.nan)
 
-    async def malformed_logits(
-        inputs: list[object], *, rows: int | None = None
-    ) -> list[object]:
-        assert rows is not None
-        return [np.full((rows, space.config.max_actions), np.nan)]
+    retry = RetryRequested("temporary inference failure")
 
-    outcomes = {
-        match.key: outcome
-        for match, outcome in play_local(
-            LocalMatches(
-                [
-                    (failed_match, [malformed_logits, opponent]),
-                    (good_match, [forward, opponent]),
-                ]
-            ),
+    def retry_checkpoint(batch: Prepared[np.ndarray]) -> np.ndarray:
+        raise retry
+
+    for forward, message, error_type in (
+        (broken_checkpoint, "checkpoint unavailable", ForwardError),
+        (malformed_logits, "forward returned malformed legal logits", ForwardError),
+        (retry_checkpoint, str(retry), RetryRequested),
+    ):
+        policies = PolicyCache(
+            lambda ref, precision: (
+                forward if ref.key == failed_ref.key else uniform_logits
+            )
+        )
+        settled = play_local(
+            [failed_match, good_match],
             spec_for,
+            policies=policies,
             slots=5,
-            output_dir=tmp_path / "malformed-logits",
+            output_dir=tmp_path / message,
         )
-    }
-    malformed = outcomes[failed_match.key]
-    assert isinstance(malformed, ForwardError)
-    assert malformed.checkpoint == failed_ref.key
-    assert str(malformed) == "forward returned malformed legal logits"
-    assert isinstance(outcomes[good_match.key], Result)
-
-    # An unexpected forward exception still escapes the generator.
-    async def exploding_forward(
-        inputs: list[object], *, rows: int | None = None
-    ) -> list[object]:
-        raise RuntimeError("inference server unavailable")
-
-    with pytest.raises(RuntimeError, match="inference server unavailable"):
-        play_local(
-            LocalMatches([(good_match, [exploding_forward, opponent])]),
-            spec_for,
-            slots=4,
-            output_dir=tmp_path / "explode",
-        )
+        outcomes = {match.key: outcome for match, outcome in settled}
+        assert len(settled) == 2
+        failure = outcomes[failed_match.key]
+        assert isinstance(failure, error_type)
+        if isinstance(failure, ForwardError):
+            assert failure.checkpoint == failed_ref.key
+        else:
+            assert failure is retry
+        assert str(failure) == message
+        assert failure.__context__ is None
+        assert isinstance(outcomes[good_match.key], Result)
 
 
 def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
@@ -1070,72 +992,74 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
             arena="fixture-replay-close",
         )
 
-    async def run() -> None:
-        loop = asyncio.get_running_loop()
-        replaying = asyncio.Event()
+    replaying = Event()
+    closing_pool = Event()
+    pool_class = vector_runner.ThreadPoolExecutor
 
-        def finalize_one(active_match: vector_runner.ActiveMatch) -> Result:
-            if active_match.match == matches[0]:
-                raise error
-            loop.call_soon_threadsafe(replaying.set)
-            assert release.wait(timeout=10), "replay was never released"
-            result = finalize(active_match)
-            finished.set()
-            return result
+    class ObservedPool(pool_class):
+        def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+            closing_pool.set()
+            super().shutdown(wait=wait, cancel_futures=cancel_futures)
 
-        monkeypatch.setattr(vector_runner, "finalize_match", finalize_one)
-        source = LocalMatches(
-            [(match, [uniform_logits, build(heuristic, {})]) for match in matches]
-        )
-        stream = play_pairings(source, spec_for, slots=8, output_dir=tmp_path)
-        closing: asyncio.Future[None] | None = None
-        try:
-            assert await anext(stream) == (matches[0], error)
-            await asyncio.wait_for(replaying.wait(), timeout=10)
-            closing = asyncio.ensure_future(stream.aclose())
-            await asyncio.sleep(0)
-            assert not closing.done()
-        finally:
+    def finalize_one(active_match: vector_runner.ActiveMatch) -> Result:
+        if active_match.match == matches[0]:
+            raise error
+        replaying.set()
+        assert release.wait(timeout=10), "replay was never released"
+        result = finalize(active_match)
+        finished.set()
+        return result
+
+    def release_on_close() -> None:
+        if closing_pool.wait(timeout=10):
             release.set()
-            if closing is None:
-                await stream.aclose()
-            else:
-                await closing
 
-    asyncio.run(run())
+    monkeypatch.setattr(vector_runner, "ThreadPoolExecutor", ObservedPool)
+    monkeypatch.setattr(vector_runner, "finalize_match", finalize_one)
+    releaser = Thread(target=release_on_close)
+    releaser.start()
+    try:
+        with closing(
+            play_pairings(
+                [(match, spec_for(match)) for match in matches],
+                policies=PolicyCache(lambda ref, precision: uniform_logits),
+                slots=8,
+                output_dir=tmp_path,
+            )
+        ) as stream:
+            assert next(stream) == (matches[0], error)
+            assert replaying.wait(timeout=10)
+            assert not finished.is_set()
+    finally:
+        release.set()
+        releaser.join(timeout=10)
     assert finished.is_set()
 
 
-@pytest.mark.parametrize("target", [None, 1])
-def test_vector_runner_retries_empty_grant_after_yielding_held_match(
-    tmp_path: Path, cpu_eval: None, monkeypatch: pytest.MonkeyPatch, target: int | None
+@pytest.mark.parametrize(
+    ("action_limits", "capacities"), [([64], [4]), ([64, 64], [8]), ([64, 32], [8, 4])]
+)
+def test_vector_sizes_to_remaining_games(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    action_limits: list[int],
+    capacities: list[int],
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 50, ObservationSpace())
+    refs = {
+        limit: _fixture_checkpoint(
+            tmp_path, limit, ObservationSpace(ObservationConfig(max_actions=limit))
+        )
+        for limit in set(action_limits)
+    }
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     matches = [
         Match(
-            players=(checkpoint_player(ref), heuristic), games=4, config={"deal": deal}
+            players=(checkpoint_player(refs[limit]), heuristic),
+            games=4,
+            config={"deal": deal},
         )
-        for deal in (123, 124)
+        for deal, limit in enumerate(action_limits)
     ]
-    settled: list[Match] = []
-    empty_grants: list[Match] = []
-
-    class OneMatchAtATime(LocalMatches):
-        target_matches = target
-        granted: Match | None = None
-
-        async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
-            if self.granted is not None and self.granted not in settled:
-                empty_grants.append(self.granted)
-                return []
-            batch = await super().take(min(limit, 1))
-            self.granted = batch[0][0] if batch else None
-            return batch
-
-    opponent = build(heuristic, {})
-    source = OneMatchAtATime([(match, [uniform_logits, opponent]) for match in matches])
-    matchup = _allies_lessons_matchup()
     slot_counts: list[int] = []
     open_vector = vector_runner.open_vector
 
@@ -1146,6 +1070,7 @@ def test_vector_runner_retries_empty_grant_after_yielding_held_match(
         return open_vector(num_envs, space)
 
     monkeypatch.setattr(vector_runner, "open_vector", observe_open)
+    matchup = _allies_lessons_matchup()
 
     def spec_for(match: Match) -> PairingSpec:
         return PairingSpec(
@@ -1153,26 +1078,21 @@ def test_vector_runner_retries_empty_grant_after_yielding_held_match(
             deal=int(match.config["deal"]),
             matchup_mode="cross",
             game_seconds=60,
-            max_commands=2,
-            arena="fixture-empty-grant",
+            max_commands=1,
+            arena="fixture-assignment-size",
         )
 
-    async def run() -> None:
-        async for match, outcome in play_pairings(
-            source, spec_for, slots=8, output_dir=tmp_path
-        ):
-            assert isinstance(outcome, Result), outcome
-            settled.append(match)
-
-    asyncio.run(run())
-    assert settled == matches
-    assert empty_grants == (matches if target is None else [])
-    assert slot_counts and set(slot_counts) == {8 if target is None else 4}
+    settled = play_local(matches, spec_for, slots=64, output_dir=tmp_path)
+    assert {match.key for match, result in settled if isinstance(result, Result)} == {
+        match.key for match in matches
+    }
+    assert slot_counts == capacities
 
 
 def test_vector_runner_bounds_deferred_layouts_before_play(
     tmp_path: Path,
     cpu_eval: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     checkpoint = _fixture_checkpoint(tmp_path, 51, ObservationSpace())
     different_layout = _fixture_checkpoint(
@@ -1188,17 +1108,15 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
         for deal, ref in enumerate([checkpoint, *([different_layout] * 6)])
     ]
 
-    class CountingMatches(LocalMatches):
-        granted = 0
+    admitted = 0
+    admit = vector_runner.admit_active_match
 
-        async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
-            granted = await super().take(limit)
-            self.granted += len(granted)
-            return granted
+    def count_admission(*args: Any, **kwargs: Any) -> Any:
+        nonlocal admitted
+        admitted += 1
+        return admit(*args, **kwargs)
 
-    source = CountingMatches(
-        [(match, [uniform_logits, build(heuristic, {})]) for match in matches]
-    )
+    monkeypatch.setattr(vector_runner, "admit_active_match", count_admission)
     matchup = _allies_lessons_matchup()
 
     def spec_for(match: Match) -> PairingSpec:
@@ -1211,16 +1129,17 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
             arena="fixture-layouts",
         )
 
-    async def run() -> list[tuple[str, int]]:
-        settled = []
-        async for match, outcome in play_pairings(
-            source, spec_for, slots=5, output_dir=tmp_path
-        ):
-            assert isinstance(outcome, Result), outcome
-            settled.append((match.key, source.granted))
-        return settled
+    settled = []
+    for match, outcome in play_pairings(
+        [(match, spec_for(match)) for match in matches],
+        policies=PolicyCache(lambda ref, precision: uniform_logits),
+        slots=5,
+        replay_workers=1,
+        output_dir=tmp_path,
+    ):
+        assert isinstance(outcome, Result), outcome
+        settled.append((match.key, admitted))
 
-    settled = asyncio.run(run())
     assert settled[0] == (matches[0].key, 6)
     assert {key for key, _ in settled} == {match.key for match in matches}
 
@@ -1241,9 +1160,6 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
         Match(players=(checkpoint_player(ref), heuristic), games=4, config={"deal": i})
         for i in (10, 11)
     ]
-    source = LocalMatches(
-        [(match, [uniform_logits, build(heuristic, {})]) for match in matches]
-    )
     release = Event()
     finalize = vector_runner.finalize_match
     open_vector = vector_runner.open_vector
@@ -1299,53 +1215,37 @@ def test_vector_runner_reuses_idle_vector_after_waiting_for_replay(
             arena="fixture-replay-capacity",
         )
 
-    async def run() -> None:
-        wait_for_replay = asyncio.Event()
-        wait = asyncio.wait
+    wait = vector_runner.wait
+    waits = 0
 
-        async def observe_wait(
-            futures: Sequence[asyncio.Future[Result]],
-            *,
-            return_when: str,
-        ) -> tuple[set[asyncio.Future[Result]], set[asyncio.Future[Result]]]:
-            wait_for_replay.set()
-            return await wait(futures, return_when=return_when)
-
-        def hold_first(active_match: vector_runner.ActiveMatch) -> Result:
-            if active_match.match == matches[0]:
-                assert release.wait(timeout=10), "first replay was never released"
-            return finalize(active_match)
-
-        async def consume() -> list[Result | Exception]:
-            return [
-                result
-                async for _, result in play_pairings(
-                    source, spec_for, slots=slots, output_dir=tmp_path
-                )
-            ]
-
-        monkeypatch.setattr(vector_runner, "open_vector", observe_open)
-        monkeypatch.setattr(vector_runner, "finalize_match", hold_first)
-        monkeypatch.setattr(asyncio, "wait", observe_wait)
-        monkeypatch.setattr(
-            RecordedVectorEnv,
-            "load_slots_into_buffers",
-            load_with_optional_opening_failure,
-        )
-        playing = asyncio.create_task(consume())
-        try:
-            await asyncio.wait_for(wait_for_replay.wait(), timeout=10)
+    def observe_wait(futures: Any, *, return_when: str) -> Any:
+        nonlocal waits
+        if waits == 0:
             assert len(opened) == 1 and not opened[0]._closed
             assert loads == (3 if slots == 1 else 0)
-        finally:
             release.set()
-            results = await playing
-        assert len(results) == 2 and all(
-            isinstance(result, Result) for result in results
-        )
-        assert len(opened) == 1 and opened[0]._closed
+        waits += 1
+        return wait(futures, return_when=return_when)
 
-    asyncio.run(run())
+    def hold_first(active_match: vector_runner.ActiveMatch) -> Result:
+        if active_match.match == matches[0]:
+            assert release.wait(timeout=10), "first replay was never released"
+        return finalize(active_match)
+
+    monkeypatch.setattr(vector_runner, "open_vector", observe_open)
+    monkeypatch.setattr(vector_runner, "finalize_match", hold_first)
+    monkeypatch.setattr(vector_runner, "wait", observe_wait)
+    monkeypatch.setattr(
+        RecordedVectorEnv,
+        "load_slots_into_buffers",
+        load_with_optional_opening_failure,
+    )
+    results = play_local(matches, spec_for, slots=slots, output_dir=tmp_path)
+    assert waits > 0
+    assert len(results) == 2 and all(
+        isinstance(result, Result) for _, result in results
+    )
+    assert len(opened) == 1 and opened[0]._closed
 
 
 def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
@@ -1384,13 +1284,7 @@ def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
     outcomes = {
         match.key: outcome
         for match, outcome in play_local(
-            LocalMatches(
-                [
-                    (first, [uniform_logits, build(heuristic, {})]),
-                    (compatible, [uniform_logits, uniform_logits]),
-                    (incompatible, [uniform_logits, uniform_logits]),
-                ]
-            ),
+            [first, compatible, incompatible],
             lambda match: PairingSpec(
                 matchup=matchup,
                 deal=int(match.config["deal"]),
@@ -1423,6 +1317,7 @@ def test_vector_runner_layout_covers_shared_settings_and_allows_seat_mana(
 def test_vector_runner_drains_checkpoint_failures_before_backfill(
     tmp_path: Path,
     cpu_eval: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     slots = 9
     space = ObservationSpace()
@@ -1434,11 +1329,10 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
     healthy_player = checkpoint_player(healthy_ref)
     deferred_player = checkpoint_player(deferred_ref)
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
-    opponent = build(heuristic, {})
-    error = ForwardError(broken_ref.key, "checkpoint unavailable")
+    error = RuntimeError("checkpoint unavailable")
     broken_calls = 0
 
-    async def broken(inputs: list[object], *, rows: int | None = None) -> list[object]:
+    def broken(batch: Prepared[np.ndarray]) -> np.ndarray:
         nonlocal broken_calls
         broken_calls += 1
         raise error
@@ -1462,21 +1356,18 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
     failed_keys = {match.key for match in live_failures}
     delivered_errors: set[str] = set()
 
-    class ObservedMatches(LocalMatches):
-        async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
-            granted = await super().take(limit)
-            if any(match == replacement for match, _ in granted):
-                assert delivered_errors == failed_keys
-            return granted
+    matches = [*live_failures, healthy_match, replacement, *deferred_matches]
 
-    source = ObservedMatches(
-        [(live_failures[0], [broken, opponent])]
-        + [(match, [uniform_logits, opponent]) for match in deferred_matches]
-        + [
-            (healthy_match, [uniform_logits, opponent]),
-            (live_failures[1], [broken, opponent]),
-            (replacement, [uniform_logits, opponent]),
-        ]
+    admit = vector_runner.admit_active_match
+
+    def observe_admission(match: Match, *args: Any, **kwargs: Any) -> Any:
+        if match == replacement:
+            assert delivered_errors == failed_keys
+        return admit(match, *args, **kwargs)
+
+    monkeypatch.setattr(vector_runner, "admit_active_match", observe_admission)
+    policies = PolicyCache(
+        lambda ref, precision: broken if ref.key == broken_ref.key else uniform_logits
     )
     matchup = _allies_lessons_matchup()
 
@@ -1490,18 +1381,19 @@ def test_vector_runner_drains_checkpoint_failures_before_backfill(
             arena="fixture-failure-backlog",
         )
 
-    async def run() -> dict[str, Result | Exception]:
-        outcomes = {}
-        async for match, outcome in play_pairings(
-            source, spec_for, slots=slots, output_dir=tmp_path
-        ):
-            assert match.key not in outcomes
-            outcomes[match.key] = outcome
-            if outcome is error:
-                delivered_errors.add(match.key)
-        return outcomes
+    settled: dict[str, Result | Exception] = {}
+    for match, outcome in play_pairings(
+        [(match, spec_for(match)) for match in matches],
+        policies=policies,
+        slots=slots,
+        output_dir=tmp_path,
+    ):
+        assert match.key not in settled
+        settled[match.key] = outcome
+        if isinstance(outcome, ForwardError):
+            assert outcome.checkpoint == broken_ref.key
+            delivered_errors.add(match.key)
 
-    settled = asyncio.run(run())
     assert broken_calls == 1
     assert delivered_errors == failed_keys
     healthy_keys = {

@@ -1,6 +1,7 @@
 """Authored paired deals preserve disclosure and distinct blanked checkpoint players."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 import json
 from pathlib import Path
 from typing import Literal
@@ -22,13 +23,13 @@ from etude.records import ArtifactRef
 import pytest
 import torch
 
+from experiments import tla_frontier
 from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
-from manabot.env.observation import ObservationSpace, encode_observation
+from manabot.env.observation import ObservationSpace
 from manabot.eval import pairing
-from manabot.eval.agent_loader import load
-from manabot.eval.agents import ScalarSampler, blank_decision_memory, build
+from manabot.eval.agents import ScalarSampler, blank_decision_memory
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
@@ -37,6 +38,7 @@ from manabot.infra.identity import file_sha256
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup
 import managym
+from tests.fixtures.observation_rows import observation_arrays
 
 
 @pytest.fixture
@@ -81,6 +83,25 @@ def fixture_checkpoint(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
+
+
+def test_frontier_registers_its_checkpoint_layout(
+    tmp_path: Path, cpu_threads: None
+) -> None:
+    fresh = tla_frontier.settings(tla_frontier.FrontierConfig(size="w64")).observation
+    assert fresh.policy_input_version == 11
+    space = ObservationSpace(fresh)
+    protocol = tla_frontier.PROTOCOL
+    matchup = tla_frontier.deck_matchup(
+        tla_frontier.corpus(), protocol, protocol.pairs[0]
+    )
+    player = checkpoint_player(fixture_checkpoint(tmp_path, 19, space))
+    _, path = tla_frontier._registration(player, "candidate", matchup, fresh)
+    assert path == player.checkpoint.path
+    with pytest.raises(ValueError, match="observation differs"):
+        tla_frontier._registration(
+            player, "candidate", matchup, fresh.model_copy(update={"max_actions": 32})
+        )
 
 
 @pytest.mark.parametrize(
@@ -132,34 +153,15 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
         )
     assert candidate.key != opponent.key
     match = Match(players=(candidate, opponent), games=4)
-    agents = [load(player.checkpoint) for player in (candidate, opponent)]
     evaluate = Mock(wraps=pairing.evaluate)
     monkeypatch.setattr(pairing, "evaluate", evaluate)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
-    result = pairing.play_pairing(
-        match,
-        agents,
-        matchup=matchup,
-        # Deal 1 bounds each recurrent policy's history to under 300 decisions per leg.
-        deal=1,
-        matchup_mode="cross",
-        game_seconds=60,
-        arena="fixture-pairing",
-    )
+    # Deal 1 bounds each recurrent policy's history to under 300 decisions per leg.
+    spec = pairing.PairingSpec(matchup, 1, "cross", 60, "fixture-pairing")
+    result = pairing.play_pairing(match, spec)
     request: EvaluationRequest = evaluate.call_args.args[0]
     assert request.authored_matchup is not None
-    reduced = pairing.admit_pairing(
-        match,
-        agents,
-        pairing.PairingSpec(
-            matchup=matchup,
-            deal=1,
-            matchup_mode="cross",
-            game_seconds=60,
-            arena="fixture-pairing",
-            precision="bf16",
-        ),
-    ).request
+    reduced = pairing.admit_pairing(match, replace(spec, precision="bf16")).request
     assert reduced.key.evaluation_compute_envelope_id == "etude-policy-bf16-auto-v1"
     assert reduced.opponent.compute_class_id == "etude-policy-bf16-auto-v1"
     pair = (request.candidate.player_id, request.opponent.player_id)
@@ -169,7 +171,7 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
         )
     env = managym.Env(seed=123)
     env.reset(EnvMatch(request.authored_matchup.match()).to_rust())
-    decklists = encode_observation(space, env.observation_for_player(0))["decklists"]
+    decklists = observation_arrays(space, env.observation_for_player(0))["decklists"]
     assert decklists[0].any()
     assert bool(decklists[1].any()) == (disclosure == "open")
     assert request.opponent.player_spec.get("blank_decision_memory", False) == blank
@@ -231,13 +233,7 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
     with evaluating(benchmark, experiment="pairing", directory=track) as active:
         [match] = active.matches
         result = pairing.play_pairing(
-            match,
-            [load(ref), build(heuristic, {})],
-            matchup=matchup,
-            deal=123,
-            matchup_mode="cross",
-            game_seconds=60,
-            arena="fixture-pairing",
+            match, pairing.PairingSpec(matchup, 123, "cross", 60, "fixture-pairing")
         )
         active.store(match, result)
     rows = result.tables["plays"]

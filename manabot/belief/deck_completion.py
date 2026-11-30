@@ -14,16 +14,13 @@ from manabot.belief.deck_belief import (
     DeckAxis,
     DeckBatch,
     DeckEvidence,
-    DeckFormat,
-    SideboardFill,
+    Format,
     completion_capacities,
     deck_axis,
     deck_sampling_rng,
-    draw_sightings,
+    draw_hidden_slots,
     finish_deck_batch,
     known_format_counts,
-    log_residual_orders,
-    pad_sideboard,
     project_residual,
 )
 from manabot.belief.sampling_types import sampling_digest
@@ -164,13 +161,11 @@ class LearnedDeckBelief:
     def __init__(
         self,
         completion: DeckCompletion,
-        fmt: DeckFormat,
-        sideboard: SideboardFill = pad_sideboard,
+        fmt: Format,
     ) -> None:
         self.completion = completion
         self.format = fmt
         self.axis = deck_axis(fmt)
-        self.sideboard = sideboard
         if completion.keys != self.axis.keys or not np.array_equal(
             completion.basics, self.axis.basics
         ):
@@ -183,7 +178,6 @@ class LearnedDeckBelief:
                 FORMAT,
                 self.completion.identity,
                 self.axis.format_identity,
-                self.sideboard.identity,
             ]
         )
 
@@ -204,27 +198,19 @@ class LearnedDeckBelief:
         ) -> np.ndarray:
             return self.completion.next_card(known + picks, capacities)
 
-        sightings = draw_sightings(self.axis, evidence, count, rng, predictive, check)
+        sightings = draw_hidden_slots(
+            self.axis, evidence, count, rng, predictive, check
+        )
         if check is not None:
             check()
-        draws, multiset = self.completion.sample(
+        draws, _ = self.completion.sample(
             known + sightings.counts,
             sightings.remaining,
             sightings.capacities,
             seed=int(rng.integers(2**63)),
         )
-        logs = sightings.log_probability + (
-            multiset - np.array([log_residual_orders(row) for row in draws])
-        )
         return finish_deck_batch(
-            self.axis,
-            evidence,
-            identity,
-            seed,
-            draws + sightings.counts,
-            logs,
-            self.sideboard,
-            rng,
+            self.axis, evidence, identity, seed, draws + sightings.counts
         )
 
     def log_probability(
@@ -235,7 +221,7 @@ class LearnedDeckBelief:
     def log_probabilities(
         self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
     ) -> np.ndarray:
-        """Score a batch of residual multisets in the belief's ordered space."""
+        """Score a batch of residual multisets using the current format's copy budgets."""
         scores = np.full(len(rows), -math.inf)
         indices: list[int] = []
         known_rows: list[np.ndarray] = []
@@ -246,8 +232,8 @@ class LearnedDeckBelief:
             if evidence.remaining_main == 0:
                 scores[index] = 0.0
                 continue
-            if evidence.class_sightings:
-                raise ValueError("deck likelihood requires draws without sightings")
+            if evidence.hidden_slots:
+                raise ValueError("deck likelihood requires draws without hidden slots")
             if counts is None:
                 continue
             indices.append(index)
@@ -261,11 +247,11 @@ class LearnedDeckBelief:
             )
             supported = (residuals <= capacities).all(axis=1)
             if supported.any():
-                valid = residuals[supported]
                 scores[np.asarray(indices)[supported]] = (
                     self.completion.log_probability(
-                        np.stack(known_rows)[supported], valid, capacities[supported]
+                        np.stack(known_rows)[supported],
+                        residuals[supported],
+                        capacities[supported],
                     )
-                    - np.array([log_residual_orders(counts) for counts in valid])
                 )
         return scores

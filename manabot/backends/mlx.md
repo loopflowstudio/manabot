@@ -14,7 +14,7 @@ alongside timing and does not treat execution as numerical equivalence. Local
 evaluation and baseline verification can also run through MLX in explicit CPU
 float32 without importing PyTorch. The shared evaluation loader selects MLX on
 Apple Silicon when the extra and Metal are available.
-[Etude agents](../../docs/evaluation.md#etude-agents)
+[Etude evaluation](../../docs/evaluation.md#etude-evaluation)
 
 ```python
 from manabot.backends import resolve
@@ -68,7 +68,7 @@ hashed record vocabularies (`world="world"` and `world=None`), scalar and
 off (`attention_on`), stream normalization, focus and policy FiLM,
 `recent_events`, belief rows (`BeliefPolicy.admit_belief`), and whole-game
 `decision_memory` (`gru` and `transformer`, 1 or 4 summaries, including
-`pretrained_memory_branch` warm starts). Inputs v9 through v11 use the same
+`pretrained_memory_branch` warm starts). Policy input v11 uses the same
 saved column readings as Torch. Collection and learning support both updates
 (`damped_policy` and `ppo`), bucketed shapes, bounded execution chunks, and
 `live_tokens=True` on both `mps` and `cpu`. All five shipped recipes (`local`,
@@ -179,10 +179,11 @@ MLX restores its original moments and uses its own update count for bias
 correction, including on its first gradient. The first resumed update reports
 the number of these parameters in `run/adam_steps_aligned`.
 
-Legacy Torch saves (`learner.pt` / `optimizer.pt` / `ema.pt`) are refused on MLX
-with `"this save was written by Torch object registration; resume once on Torch
-to write a portable save"`. Pre-unification MLX `training.safetensors` saves are
-refused explicitly on both backends. A missing file, digest mismatch or
+Legacy Torch saves (`learner.pt`) are refused on both backends before
+model/reading diffing or tensor loading with a message pointing to manabot
+0.2.5 or warm-starting a new run from the run's published policy.
+Pre-unification MLX `training.safetensors` saves are refused explicitly on both
+backends. A missing file, digest mismatch or
 nonfinite Adam state fails admission before the loop installs learner tensors.
 A corrupt action prefix or incompatible stream geometry fails during collector
 reconstruction, before the loop can update `state/current.json` or publish a
@@ -255,9 +256,10 @@ Both Torch and MLX write `belief.safetensors` in one portable container holding
 float32 parameters under canonical names alongside the format, schema, dataset,
 policy, world, hyperparameter and metric metadata. `load_belief_sampler` checks
 exact bytes and every binding identity, so a sampler trained on MLX loads in
-Torch (and vice versa) with matching `log_prob`. MLX refuses legacy `.pt`
-belief samplers (`PK\x03\x04`) naming the Torch backend; Torch keeps a legacy
-`.pt` read fallback.
+Torch (and vice versa) with matching `log_prob`. Both backends accept only
+`belief.safetensors` and refuse legacy `.pt` archives or other non-safetensors
+payloads with a `ValueError` naming "unknown sampler checkpoint format", which
+says to fit the sampler again or read it with manabot 0.2.5.
 
 ### Architecture mirror and execution
 
@@ -401,7 +403,7 @@ A policy built without a precision uses bfloat16 at `hidden_dim >= 160` and
 float32 below it (`manabot.backends.mlx.arrays.default_precision`). The
 automatic evaluation probe uses the same width floor and checks Metal support.
 Managed evaluations declare a precision in the experiment.
-([Etude agents](../../docs/evaluation.md#etude-agents))
+([Etude evaluation](../../docs/evaluation.md#etude-evaluation))
 
 Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on

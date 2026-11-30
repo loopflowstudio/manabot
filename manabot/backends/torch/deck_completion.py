@@ -18,7 +18,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
-from manabot.belief.deck_belief import DeckFormat, deck_axis
+from manabot.belief.deck_belief import Format, deck_axis
 from manabot.belief.deck_completion import (
     FORMAT,
     DeckCompleterMetadata,
@@ -28,7 +28,7 @@ from manabot.belief.deck_completion import (
 )
 from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
-from manabot.policy.binding import bind_program_tokens, packed
+from manabot.policy.binding import packed, rebind_program_tokens
 from manabot.policy.catalog import CatalogTables, catalog_tables
 from manabot.policy.checkpoint import (
     decode_safetensors,
@@ -92,7 +92,7 @@ class DeckCompleter(nn.Module):
 
     def __init__(
         self,
-        fmt: DeckFormat,
+        fmt: Format,
         *,
         hidden_dim: int = 64,
         max_basics: int | None = None,
@@ -502,7 +502,7 @@ class DeckCompleter(nn.Module):
 
 
 def frozen_deck_completer(
-    fmt: DeckFormat,
+    fmt: Format,
     encoder: SemanticCardEncoder,
     *,
     max_basics: int | None = None,
@@ -594,7 +594,7 @@ def save_deck_completer(
 
 
 @torch.inference_mode(False)
-def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
+def load_deck_completer(path: Path, fmt: Format) -> DeckCompleter:
     """Keep writer programs by key and encode new format cards with bound tokens."""
     data = path.read_bytes()
     parameters, header = decode_safetensors(data)
@@ -612,13 +612,28 @@ def load_deck_completer(path: Path, fmt: DeckFormat) -> DeckCompleter:
     joins = token_joins(catalog)
     old = {key: parameters.pop(key) for key in ("tokens", "lengths", *joins)}
     buffers = {**catalog.buffers, **joins}
-    weights, _ = bind_program_tokens(
+    definitions = metadata.definition_keys
+    if len(definitions) != len(old["tokens"]):
+        raise ValueError("writer catalog does not identify each stored program")
+    current_rows = {key: i for i, key in enumerate(now)}
+
+    def reference(value: int) -> int:
+        if value >= len(definitions) or definitions[value] not in current_rows:
+            raise ValueError(f"missing referenced definition for writer row {value}")
+        return current_rows[definitions[value]]
+
+    programs = [
+        (i, current_rows[key])
+        for i, key in enumerate(definitions)
+        if key in current_rows
+    ]
+    weights, _ = rebind_program_tokens(
         parameters[token_param],
         old,
         buffers,
-        metadata.definition_keys,
-        {key: i for i, key in enumerate(now)},
         catalog.embedding_rows,
+        programs,
+        reference,
     )
     parameters[token_param] = weights
     bound = replace(

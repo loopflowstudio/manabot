@@ -128,3 +128,13 @@ for unmodified loads (1a — **hard to undo once Slice 3 calls it**; alternative
   found zero such rows among all 97,872 fit and validation states.
 - Across both copy-limit settings, 768 seeded floor, mixture and learned decks
   and their log densities matched `8539dacb7` exactly, including sightings.
+
+## Sync to main
+
+- Adopted `UniformDeckBelief`, `HiddenSlot`, the native `KnownDecklist`
+  binding and multiset scoring from merged MTG-524 for all three beliefs.
+  The shared sideboard fill keeps the first unlimited basic by name.
+- New snapshot collection uses the native additional hidden-slot count.
+  The saved `hidden_exile` field keeps its spelling so existing snapshots
+  still load. The published report and checkpoints retain their original
+  engine, seed and scoring provenance.

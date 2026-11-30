@@ -16,4 +16,5 @@ it. Recommend whether to ship what remains and explain what it gives the user.
 
 Keep settled defaults under trade-offs. For open choices, give the practical
 effect or cost. Name linked cards and their destinations, explain engine terms
-on first use, and match question numbers in chat and on the page.
+on first use, and match question numbers in chat and on the page. For a phone
+review, give a Tailscale link to the compiled page that opens from the phone.

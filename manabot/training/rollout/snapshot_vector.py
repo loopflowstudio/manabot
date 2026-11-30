@@ -8,21 +8,17 @@ buffers. Every installation must advance the slot generation.
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 import json
-from typing import TYPE_CHECKING, Annotated, Literal, Protocol, runtime_checkable
-import warnings
+from typing import Annotated, Literal, Protocol, runtime_checkable
 
 import numpy as np
 from pydantic import Field
 
+from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
 import managym
 from managym.recording import GameInputs, record_from_row
-
-if TYPE_CHECKING:
-    from manabot.training.rollout.producers import BufferedStreams, ObservationRead
-    from managym.recording import RecordedVectorEnv
 
 
 @dataclass(frozen=True)
@@ -154,14 +150,9 @@ class SnapshotVector(Protocol):
 
     def install_slots(self, installs: Sequence[SlotInstall]) -> list[InstalledSlot]: ...
 
-    def write_observations_for_players(
-        self,
-        players: Sequence[int | None],
-        buffers: dict[str, np.ndarray],
-        action_overflow: Literal["error", "first-legal"] = "error",
-        *,
-        layout: managym.ObservationLayout,
-    ) -> Sequence["ObservationRead | managym.ObservationRead"]: ...
+    def observations_for_players(
+        self, players: Sequence[int | None]
+    ) -> tuple[Sequence[managym.ObservationRead], managym.ObservationBatch]: ...
 
 
 SnapshotVectorFactory = Callable[[ObservationSpace, Match, int, int], SnapshotVector]
@@ -187,7 +178,7 @@ def replay_snapshot(recipe: SnapshotRecipe) -> managym.GameSnapshot:
 
 
 def replay_prefix(
-    live: "RecordedVectorEnv", recipe: SnapshotRecipe, hot_handle: object | None
+    live: RecordedVectorEnv, recipe: SnapshotRecipe, hot_handle: object | None
 ) -> None:
     """Reset a replay stream and apply the committed decisions of a single game."""
     setup = (
@@ -199,7 +190,7 @@ def replay_prefix(
 
 
 def replay_prefixes(
-    live: "RecordedVectorEnv | BufferedStreams",
+    live: RecordedVectorEnv,
     setups: list[managym.GameSetup],
     recipes: list[SnapshotRecipe],
 ) -> None:
@@ -243,31 +234,67 @@ def bind_cold_start(
     return replace(request, hot_handle=source)
 
 
-class InMemorySnapshotVector:
-    """Deprecated native one-worker factory, removed in 0.3.0."""
-
-    @staticmethod
-    def factory(
-        observation_space: ObservationSpace, match: Match, num_envs: int, seed: int
-    ) -> "BufferedStreams":
-        return InMemorySnapshotVector(observation_space, num_envs, seed)
-
-    def __new__(
-        cls, observation_space: ObservationSpace, num_envs: int, seed: int
-    ) -> "BufferedStreams":
-        from manabot.training.rollout.producers import open_native_streams
-
-        warnings.warn(
-            "InMemorySnapshotVector is deprecated and will be removed in 0.3.0; "
-            "use open_collector(..., snapshots=True)",
-            DeprecationWarning,
-            stacklevel=2,
+def native_slot_load(request: SlotInstall) -> managym.SlotLoad:
+    source, recipe = request.hot_handle, request.recipe
+    if recipe is None:
+        if source is not None or request.restore_options is not None:
+            raise ValueError("fresh slot cannot carry a snapshot or restore options")
+        return managym.SlotLoad.fresh(request.slot)
+    if not isinstance(source, managym.GameSnapshot) or (
+        source.state_digest,
+        source.seed,
+        source.acting_player,
+    ) != (recipe.root_digest, recipe.seed, recipe.root_chooser):
+        raise ValueError(
+            f"snapshot {request.snapshot_id} root identity mismatch in slot {request.slot}"
         )
-        memory = observation_space.config
-        return open_native_streams(
-            num_envs,
-            seed,
-            workers=1,
-            decision_memory=memory.max_decision_records > 0,
-            decision_memory_include_own=memory.decision_memory_include_own,
+    return managym.SlotLoad.snapshot(request.slot, source, request.restore_options)
+
+
+class RecordedSnapshotVector(RecordedVectorEnv):
+    """A recorded vector that speaks the training snapshot recipe protocol."""
+
+    def _selected_slots(self, slots: Sequence[int]) -> set[int]:
+        selected = set(slots)
+        if len(selected) != len(slots) or any(
+            slot < 0 or slot >= len(self.games) for slot in slots
+        ):
+            raise ValueError("invalid or duplicate slots")
+        return selected
+
+    def capture_slots(self, slots: Sequence[int]) -> list[CapturedSnapshot]:
+        selected = self._selected_slots(slots)
+        handles: list[managym.GameSnapshot | None] = self.snapshot_slots(
+            [i in selected for i in range(len(self.games))]
         )
+        captures = []
+        for slot in slots:
+            source = handles[slot]
+            assert source is not None
+            chooser = source.acting_player
+            if chooser not in (0, 1):
+                raise ValueError(f"slot {slot} has no decision to capture")
+            recipe = SnapshotRecipe.from_replay_json(source.to_replay_json(), chooser)
+            captures.append(
+                CapturedSnapshot(slot, recipe, source, source.state_digest, chooser)
+            )
+        return captures
+
+    def release_handles(self, handles: Sequence[object]) -> None:
+        """Detached native snapshots are released by their last Python owner."""
+
+    def install_slots(self, installs: Sequence[SlotInstall]) -> list[InstalledSlot]:
+        """Bind each cold root once before loading the whole allocation."""
+        self._selected_slots([request.slot for request in installs])
+        replayed: dict[int, tuple[SnapshotRecipe, managym.GameSnapshot]] = {}
+        loads = [
+            native_slot_load(bind_cold_start(request, replayed)) for request in installs
+        ]
+        return [
+            InstalledSlot(
+                result.slot,
+                result.source_digest or "",
+                result.acting_player if result.acting_player is not None else -1,
+            )
+            for result in self.load_slots_into_buffers(loads)
+        ]

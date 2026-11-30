@@ -14,28 +14,19 @@ from manabot.belief.calibration import (
 from manabot.belief.deck_belief import (
     DeckBelief,
     DeckEvidence,
-    deck_axis,
-    log_residual_orders,
+    format_identity,
+    format_names,
+    log_multinomial_orders,
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckReveal
 
 
 class ScorableDeckBelief(DeckBelief, Protocol):
-    def log_probability(
-        self, evidence: DeckEvidence, residual: Mapping[str, int]
-    ) -> float:
-        """Return log P(residual | evidence) − log(R! / ∏ r_c!).
-
-        R is the number of remaining main-deck cards and r_c is each card's
-        residual count. This is the log of the mean density over distinct orders.
-        """
-        ...
-
     def log_probabilities(
         self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
     ) -> np.ndarray:
-        """Score ordered residual densities in input row order."""
+        """Score multiset log probabilities in input row order."""
         ...
 
 
@@ -53,7 +44,7 @@ class DeckArmMetrics:
 
 
 def score_deck_arm(
-    belief: ScorableDeckBelief,
+    belief: DeckBelief,
     reveals: Sequence[DeckReveal],
     *,
     samples: int = 0,
@@ -62,12 +53,14 @@ def score_deck_arm(
 ) -> DeckArmMetrics:
     """Score revealed decks, drawing proposals only for inclusion calibration.
 
-    Multiplying the belief's ordered density by the number of distinct
-    orderings gives the multiset mass.
+    ``belief.log_probability`` returns multiset ``log P(residual | evidence)``;
+    adding ``log(R! / prod_c r_c!)`` converts multiset NLL to ordered-draw
+    nats per unknown card.
     """
     if not reveals or samples < 0:
         raise ValueError("deck scoring requires reveals and a nonnegative sample count")
-    axis = deck_axis(belief.format)
+    fmt_identity = format_identity(belief.format)
+    names = format_names(belief.format)
     calibration = InclusionCalibration() if samples else None
     nll = multiset_nll = 0.0
     residual_cards = 0
@@ -77,16 +70,16 @@ def score_deck_arm(
             check()
         unknown = sum(row.residual.values())
         evidence = DeckEvidence(
-            axis.format_identity,
+            fmt_identity,
             sum(row.known_main.values()) + unknown,
             0,
             row.known_main,
             {},
         )
-        ordered_loss = -belief.log_probability(evidence, row.residual)
-        log_orders = log_residual_orders(tuple(row.residual.values()))
-        nll += ordered_loss
-        multiset_nll += ordered_loss - log_orders
+        multiset_loss = -belief.log_probability(evidence, row.residual)
+        log_orders = log_multinomial_orders(tuple(row.residual.values()))
+        multiset_nll += multiset_loss
+        nll += multiset_loss + log_orders
         residual_cards += unknown
 
         if calibration is None:
@@ -96,13 +89,13 @@ def score_deck_arm(
         )
         predictions = np.array(
             [
-                [main.get(name, 0) > row.known_main.get(name, 0) for name in axis.names]
+                [main.get(name, 0) > row.known_main.get(name, 0) for name in names]
                 for main in (sample.deck.main for sample in batch.samples)
             ]
         )
         weights = pooling_weights([sample.weight for sample in batch.samples])
         probabilities = weights @ predictions
-        truth = np.array([row.residual.get(name, 0) > 0 for name in axis.names])
+        truth = np.array([row.residual.get(name, 0) > 0 for name in names])
         calibration.add(probabilities, truth)
 
     bins = calibration.bins if calibration is not None else None

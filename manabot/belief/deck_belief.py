@@ -1,13 +1,13 @@
 """Viewer-bound opponent deck evidence and format-constrained proposals.
 
-A DeckBelief samples complete decks from the evidence alone. DeckBinding lets
-search hand the same evidence back to the engine when it opens a branch.
+A DeckBelief scores and samples complete opponent decks from viewer evidence
+alone. When built from a live game, DeckEvidence carries the native
+KnownDecklist so search can hand the same evidence back to the engine.
 """
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from functools import cache
-import json
 import math
 from types import MappingProxyType
 from typing import Literal, Protocol
@@ -19,7 +19,7 @@ from manabot.belief.state import ViewerHistory
 import managym
 
 
-class DeckFormat(Protocol):
+class Format(Protocol):
     """A scoped managym format with a mask over the native card axis."""
 
     @property
@@ -51,7 +51,7 @@ class DeckFormat(Protocol):
 class DeckAxis:
     """Definition keys and names in a format's native card order."""
 
-    format: DeckFormat
+    format: Format
     columns: np.ndarray
     width: int
     names: tuple[str, ...]
@@ -66,30 +66,23 @@ class DeckAxis:
 
 
 @dataclass(frozen=True, slots=True)
-class ClassSighting:
-    """Unidentified slots that require additional copies of a card class."""
+class HiddenSlot:
+    """Unidentified hidden slots that require additional copies of a card class."""
 
     kind: Literal["foretold"]
-    cards: tuple[str, ...]
+    candidates: tuple[str, ...]
     count: int
 
     def __post_init__(self) -> None:
         if self.kind != "foretold":
-            raise ValueError("unsupported class sighting kind")
+            raise ValueError("unsupported hidden slot kind")
         if type(self.count) is not int or self.count <= 0:
-            raise ValueError("class sighting count must be a positive integer")
-        if any(not isinstance(name, str) for name in self.cards):
-            raise ValueError("class sighting cards must be names")
-        if len(set(self.cards)) != len(self.cards):
-            raise ValueError("class sighting cards must be unique names")
-        object.__setattr__(self, "cards", tuple(sorted(self.cards)))
-
-
-@dataclass(frozen=True, slots=True)
-class DeckBinding:
-    viewer: int
-    history_identity: str
-    known_json: str
+            raise ValueError("hidden slot count must be a positive integer")
+        if any(not isinstance(name, str) for name in self.candidates):
+            raise ValueError("hidden slot candidates must be names")
+        if len(set(self.candidates)) != len(self.candidates):
+            raise ValueError("hidden slot candidates must be unique names")
+        object.__setattr__(self, "candidates", tuple(sorted(self.candidates)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,8 +92,8 @@ class DeckEvidence:
     sideboard_size: int
     known_main: Mapping[str, int]
     known_sideboard: Mapping[str, int]
-    class_sightings: tuple[ClassSighting, ...] = ()
-    binding: DeckBinding | None = None
+    hidden_slots: tuple[HiddenSlot, ...] = ()
+    known: managym.KnownDecklist | None = None
 
     def __post_init__(self) -> None:
         for name, counts, size in (
@@ -129,20 +122,17 @@ class DeckEvidence:
                 "sideboard_size": self.sideboard_size,
                 "known_main": dict(self.known_main),
                 "known_sideboard": dict(self.known_sideboard),
-                "class_sightings": [
-                    asdict(sighting) for sighting in self.class_sightings
-                ],
-                "binding": asdict(self.binding) if self.binding is not None else None,
+                "hidden_slots": [asdict(slot) for slot in self.hidden_slots],
+                "known": self.known.to_dict() if self.known is not None else None,
             }
         )
 
 
 @dataclass(frozen=True, slots=True)
 class DeckSample:
-    """A complete deck with ordered-draw log density and positive pooling weight."""
+    """A complete proposed deck with its positive pooling weight."""
 
     deck: managym.Deck
-    log_probability: float
     weight: float = 1.0
 
 
@@ -168,7 +158,13 @@ class DeckBelief(Protocol):
     def identity(self) -> str: ...
 
     @property
-    def format(self) -> DeckFormat: ...
+    def format(self) -> Format: ...
+
+    def log_probability(
+        self, evidence: DeckEvidence, residual: Mapping[str, int]
+    ) -> float:
+        """Return multiset log P(residual | evidence) for the remaining main deck."""
+        ...
 
     def sample(
         self,
@@ -180,41 +176,17 @@ class DeckBelief(Protocol):
     ) -> DeckBatch: ...
 
 
-class SideboardFill(Protocol):
-    @property
-    def identity(self) -> str: ...
-
-    def __call__(
-        self,
-        axis: DeckAxis,
-        evidence: DeckEvidence,
-        main_counts: Sequence[Mapping[str, int]],
-        rng: np.random.Generator,
-        /,
-    ) -> tuple[Sequence[Mapping[str, int]], np.ndarray]: ...
-
-
 @cache
-def catalog_card_axis() -> tuple[tuple[str, ...], tuple[str | None, ...]]:
+def _catalog_cards() -> tuple[tuple[str, ...], tuple[str | None, ...]]:
     catalog = managym.catalog_tokens()
     return tuple(catalog["registry_names"]), tuple(catalog["keys"])
 
 
-@cache
-def foretell_bearers() -> frozenset[int]:
-    definitions = json.loads(managym.card_definitions_json())
-    return frozenset(
-        column
-        for column, definition in enumerate(definitions)
-        if any("Foretell" in static for static in definition.get("statics", ()))
-    )
-
-
-def deck_axis(fmt: DeckFormat) -> DeckAxis:
+def deck_axis(fmt: Format) -> DeckAxis:
     mask = fmt.cards
     columns = np.flatnonzero(mask)
     fmt.available(np.zeros((1, len(mask)), dtype=np.int32), fmt.min_cards)
-    catalog_names, catalog_keys = catalog_card_axis()
+    catalog_names, catalog_keys = _catalog_cards()
     names = tuple(catalog_names[column] for column in columns)
     keys = tuple(catalog_keys[column] for column in columns)
     if (
@@ -257,8 +229,23 @@ def deck_axis(fmt: DeckFormat) -> DeckAxis:
     )
 
 
+def format_identity(fmt: Format) -> str:
+    """Canonical content digest for a scoped managym format."""
+    return deck_axis(fmt).format_identity
+
+
+def format_names(fmt: Format) -> tuple[str, ...]:
+    """Card names in a scoped format's catalog order."""
+    return deck_axis(fmt).names
+
+
+def format_keys(fmt: Format) -> tuple[str, ...]:
+    """Definition keys in a scoped format's catalog order."""
+    return deck_axis(fmt).keys
+
+
 def deck_counts(
-    decks: Sequence[Mapping[str, int]], fmt: DeckFormat
+    decks: Sequence[Mapping[str, int]], fmt: Format
 ) -> tuple[np.ndarray, tuple[str, ...]]:
     """Project named counts onto the scoped format's columns."""
     axis = deck_axis(fmt)
@@ -268,16 +255,8 @@ def deck_counts(
     return counts, axis.keys
 
 
-def hidden_opponent_exile(obs: managym.Observation) -> int:
-    """Count opponent exile slots with no card visible to the viewer."""
-    exile = managym.ZoneEnum.EXILE
-    return obs.opponent.zone_counts[int(exile)] - sum(
-        card.zone == exile for card in obs.opponent_cards
-    )
-
-
 def deck_evidence(
-    engine: managym.Env, history: ViewerHistory, fmt: DeckFormat
+    engine: managym.Env, history: ViewerHistory, fmt: Format
 ) -> DeckEvidence:
     known = engine.known_decklist(history.viewer)
     payload = known.to_dict()
@@ -292,18 +271,13 @@ def deck_evidence(
         raise ValueError("open decklists use open search")
 
     axis = deck_axis(fmt)
-    hidden_exile = hidden_opponent_exile(engine.observation_for_player(history.viewer))
-    sightings = ()
-    if hidden_exile > 0:
-        # In TLA every hidden exile slot is foretold. Other sets can also exile
-        # cards face down without foretelling them.
-        bearer_columns = foretell_bearers()
-        bearers = tuple(
-            name
-            for name, column in zip(axis.names, axis.columns, strict=True)
-            if column in bearer_columns
-        )
-        sightings = (ClassSighting("foretold", bearers, hidden_exile),)
+    names = frozenset(axis.names)
+    hidden_slots: list[HiddenSlot] = []
+    for slot_class in engine.hidden_slot_classes(history.viewer):
+        if slot_class.kind != "foretold":
+            raise ValueError(f"unsupported hidden slot kind: {slot_class.kind}")
+        candidates = tuple(name for name in slot_class.candidates if name in names)
+        hidden_slots.append(HiddenSlot("foretold", candidates, slot_class.count))
 
     return DeckEvidence(
         axis.format_identity,
@@ -311,16 +285,12 @@ def deck_evidence(
         known.sideboard_size,
         known.known_main,
         known.known_sideboard,
-        class_sightings=sightings,
-        binding=DeckBinding(
-            history.viewer,
-            history.identity,
-            json.dumps(payload, sort_keys=True, separators=(",", ":")),
-        ),
+        hidden_slots=tuple(hidden_slots),
+        known=known,
     )
 
 
-def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: DeckFormat) -> None:
+def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: Format) -> None:
     """Admit a proposal, retaining any format violations already proven by play."""
     main, sideboard = sample.deck.main, sample.deck.sideboard
     if (
@@ -331,8 +301,6 @@ def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: DeckFormat) -
         or any(
             sideboard.get(name, 0) < n for name, n in evidence.known_sideboard.items()
         )
-        or not math.isfinite(sample.log_probability)
-        or sample.log_probability > 1e-8
         or not math.isfinite(sample.weight)
         or sample.weight <= 0
     ):
@@ -359,30 +327,18 @@ def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: DeckFormat) -
         raise ValueError(f"sampled deck violates format: {issue.message}")
 
 
-class PadSideboard:
-    """Keep known sideboard cards and fill missing slots with one legal basic."""
-
-    __slots__ = ()
-    identity = "pad-sideboard/first-basic/v1"
-
-    def __call__(
-        self,
-        axis: DeckAxis,
-        evidence: DeckEvidence,
-        main_counts: Sequence[Mapping[str, int]],
-        rng: np.random.Generator,
-    ) -> tuple[Sequence[Mapping[str, int]], np.ndarray]:
-        sideboard = dict(evidence.known_sideboard)
-        missing = evidence.sideboard_size - sum(sideboard.values())
-        if missing:
-            if not axis.padding_basics:
-                raise ValueError("pad_sideboard requires an unlimited basic")
-            basic = axis.padding_basics[0]
-            sideboard[basic] = sideboard.get(basic, 0) + missing
-        return (sideboard,) * len(main_counts), np.zeros(len(main_counts))
-
-
-pad_sideboard = PadSideboard()
+def _pad_sideboard(cards: DeckAxis, evidence: DeckEvidence) -> dict[str, int]:
+    """Keep known sideboard cards and fill missing slots with the first legal basic."""
+    sideboard = dict(evidence.known_sideboard)
+    missing = evidence.sideboard_size - sum(sideboard.values())
+    if missing:
+        if not cards.padding_basics:
+            raise ValueError(
+                "filling missing sideboard slots requires an unlimited basic"
+            )
+        basic = cards.padding_basics[0]
+        sideboard[basic] = sideboard.get(basic, 0) + missing
+    return sideboard
 
 
 def available_copies(
@@ -404,15 +360,12 @@ def completion_capacities(
     return np.minimum(available_copies(axis, taken, remaining), remaining[:, None])
 
 
-def draw_cards(
-    weights: np.ndarray, rng: np.random.Generator
-) -> tuple[np.ndarray, np.ndarray]:
+def draw_cards(weights: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Draw one card from each row of nonnegative weights with positive mass."""
     cumulative = weights.cumsum(axis=1)
     total = cumulative[:, -1]
     threshold = np.minimum(rng.random(len(weights)) * total, np.nextafter(total, 0))
-    cards = np.sum(cumulative <= threshold[:, None], axis=1)
-    return cards, np.log(weights[np.arange(len(weights)), cards]) - np.log(total)
+    return np.sum(cumulative <= threshold[:, None], axis=1)
 
 
 def known_format_counts(axis: DeckAxis, evidence: DeckEvidence) -> np.ndarray:
@@ -444,14 +397,12 @@ def residual_counts(
     axis: DeckAxis, evidence: DeckEvidence, residual: Mapping[str, int]
 ) -> np.ndarray | None:
     counts = project_residual(axis, evidence, residual)
-    if evidence.remaining_main and (
-        evidence.class_sightings or not axis.unlimited.all()
-    ):
-        raise ValueError("deck likelihood requires uncapped draws without sightings")
+    if evidence.remaining_main and (evidence.hidden_slots or not axis.unlimited.all()):
+        raise ValueError("deck likelihood requires uncapped draws without hidden slots")
     return counts
 
 
-def log_residual_orders(counts: Sequence[int] | np.ndarray) -> float:
+def log_multinomial_orders(counts: Sequence[int] | np.ndarray) -> float:
     """Log of the number of distinct physical draw orders of a multiset."""
     values = np.asarray(counts)
     return math.lgamma(int(values.sum()) + 1) - math.fsum(
@@ -464,7 +415,6 @@ class DeckDraws:
     counts: np.ndarray
     remaining: np.ndarray
     capacities: np.ndarray
-    log_probability: np.ndarray
 
 
 def deck_sampling_rng(
@@ -477,7 +427,7 @@ def deck_sampling_rng(
     )
 
 
-def draw_sightings(
+def draw_hidden_slots(
     axis: DeckAxis,
     evidence: DeckEvidence,
     count: int,
@@ -486,14 +436,13 @@ def draw_sightings(
     check: Callable[[], None] | None,
     observe: Callable[[np.ndarray, np.ndarray], None] | None = None,
 ) -> DeckDraws:
-    """Return sighted cards and the native copy budget for the remaining draws."""
+    """Return hidden-slot draws and the native copy budget for the remaining draws."""
     initial = known_format_counts(axis, evidence)
     picks = np.zeros((count, len(initial)), dtype=np.int32)
     slots = np.full(count, evidence.remaining_main)
-    logs = np.zeros(count)
-    for sighting in evidence.class_sightings:
-        bearers = np.isin(axis.names, sighting.cards)
-        for _ in range(sighting.count):
+    for hidden_slot in evidence.hidden_slots:
+        bearers = np.isin(axis.names, hidden_slot.candidates)
+        for _ in range(hidden_slot.count):
             if check is not None:
                 check()
             capacities = available_copies(axis, initial + picks, slots)
@@ -501,20 +450,19 @@ def draw_sightings(
             rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
             if not len(rows):
                 break
-            cards, logp = draw_cards(
+            cards = draw_cards(
                 predictive(rows, picks[rows], capacities[rows]) * mask[rows], rng
             )
             if observe is not None:
                 observe(rows, cards)
             picks[rows, cards] += 1
-            logs[rows] += logp
             slots[rows] -= 1
     capacities = (
         completion_capacities(axis, initial + picks, slots)
         if slots.any()
         else np.zeros_like(picks)
     )
-    return DeckDraws(picks, slots, capacities, logs)
+    return DeckDraws(picks, slots, capacities)
 
 
 def finish_deck_batch(
@@ -523,9 +471,6 @@ def finish_deck_batch(
     identity: str,
     seed: int,
     picks: np.ndarray,
-    log_probabilities: np.ndarray,
-    sideboard: SideboardFill,
-    rng: np.random.Generator,
 ) -> DeckBatch:
     mains = []
     for row in picks:
@@ -535,13 +480,8 @@ def finish_deck_batch(
             main[name] = main.get(name, 0) + int(row[i])
         mains.append(main)
 
-    sideboards, sideboard_logs = sideboard(axis, evidence, mains, rng)
-    samples = tuple(
-        DeckSample(managym.Deck(main, dict(side)), float(logp + side_logp))
-        for main, side, logp, side_logp in zip(
-            mains, sideboards, log_probabilities, sideboard_logs, strict=True
-        )
-    )
+    sideboard = _pad_sideboard(axis, evidence)
+    samples = tuple(DeckSample(managym.Deck(main, dict(sideboard))) for main in mains)
     for sample in samples:
         validate_deck(sample, evidence, axis.format)
     return DeckBatch(identity, evidence, seed, samples)
@@ -560,15 +500,9 @@ def sample_decks(
     seed: int,
     probabilities: np.ndarray,
     log_posterior: np.ndarray,
-    sideboard: SideboardFill,
     check: Callable[[], None] | None,
 ) -> DeckBatch:
-    """Draw sightings, then a format-masked residual from one component per row.
-
-    The sighting density uses the predictive restricted to the seen class.
-    The residual density marginalises the latent component over the actual
-    sequence of format masks and cards drawn.
-    """
+    """Draw hidden slots, then a format-masked residual from one component per row."""
     rng = deck_sampling_rng(identity, evidence, seed, count)
     log_cards = np.log(probabilities.T)
     log_components = np.broadcast_to(log_posterior, (count, len(probabilities))).copy()
@@ -583,13 +517,13 @@ def sample_decks(
             log_components[rows] + log_cards[cards]
         )
 
-    draws = draw_sightings(axis, evidence, count, rng, predictive, check, observe)
+    draws = draw_hidden_slots(axis, evidence, count, rng, predictive, check, observe)
 
     # A class draw may consume the final slot of some rows but not others.
-    residual_rows = active = np.flatnonzero(draws.remaining > 0)
+    active = np.flatnonzero(draws.remaining > 0)
     components = np.zeros(count, dtype=np.intp)
-    if len(probabilities) > 1:
-        components[active], _ = draw_cards(np.exp(log_components[active]), rng)
+    if len(probabilities) > 1 and len(active):
+        components[active] = draw_cards(np.exp(log_components[active]), rng)
 
     while len(active):
         if check is not None:
@@ -599,60 +533,36 @@ def sample_decks(
         mask = draws.capacities[active] > 0
         if not mask.any(axis=1).all():
             raise ValueError("deck format cannot complete the main deck")
-        cards, logp = draw_cards(probabilities[components[active]] * mask, rng)
-        if len(probabilities) == 1:
-            draws.log_probability[active] += logp
-        else:
-            # The same legality mask applies to every component for this prefix.
-            log_components[active] += log_cards[cards] - np.log(mask @ probabilities.T)
+        cards = draw_cards(probabilities[components[active]] * mask, rng)
         draws.capacities[active, cards] -= 1
         draws.counts[active, cards] += 1
         draws.remaining[active] -= 1
         active = active[draws.remaining[active] > 0]
-    if len(probabilities) > 1:
-        draws.log_probability[residual_rows] += np.logaddexp.reduce(
-            log_components[residual_rows], axis=1
-        )
-
-    return finish_deck_batch(
-        axis,
-        evidence,
-        identity,
-        seed,
-        draws.counts,
-        draws.log_probability,
-        sideboard,
-        rng,
-    )
+    return finish_deck_batch(axis, evidence, identity, seed, draws.counts)
 
 
-class FormatDeckBelief:
+class UniformDeckBelief:
     """Use uniform next-card weights over the format's available printings."""
 
-    kind = "format"
+    kind = "uniform"
 
-    def __init__(
-        self, fmt: DeckFormat, sideboard: SideboardFill = pad_sideboard
-    ) -> None:
+    def __init__(self, fmt: Format) -> None:
         self.format = fmt
         self.axis = deck_axis(fmt)
-        self.sideboard = sideboard
         self.identity = sampling_digest(
-            [
-                "format-sequential-uniform/v1",
-                self.axis.format_identity,
-                sideboard.identity,
-            ]
+            ["uniform-sequential/v1", self.axis.format_identity]
         )
 
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
-        """Score an ordered main-deck residual with an unchanged format mask."""
+        """Score multiset log P(residual | evidence) under uncapped uniform draws."""
         counts = residual_counts(self.axis, evidence, residual)
         if counts is None:
             return -math.inf
-        return -int(counts.sum()) * math.log(len(self.axis.names))
+        return log_multinomial_orders(counts) - int(counts.sum()) * math.log(
+            len(self.axis.names)
+        )
 
     def log_probabilities(
         self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
@@ -676,6 +586,5 @@ class FormatDeckBelief:
             seed=seed,
             probabilities=np.full((1, width), 1 / width),
             log_posterior=np.zeros(1),
-            sideboard=self.sideboard,
             check=check,
         )

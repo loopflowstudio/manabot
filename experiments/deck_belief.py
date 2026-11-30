@@ -39,8 +39,8 @@ from manabot.belief.deck_belief import (
     DeckAxis,
     DeckBelief,
     DeckEvidence,
-    DeckFormat,
-    FormatDeckBelief,
+    Format,
+    UniformDeckBelief,
     deck_axis,
     deck_counts,
 )
@@ -61,7 +61,7 @@ from manabot.belief.deck_data import (
     validation_ids,
     write_deck_snapshots,
 )
-from manabot.belief.deck_fit import ScorableDeckBelief, score_deck_arm
+from manabot.belief.deck_eval import ScorableDeckBelief, score_deck_arm
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.data import file_entry, load_manifest
@@ -408,7 +408,7 @@ def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
 
 
 def training_deck_counts(
-    corpus: PoolCorpus, fmt: DeckFormat
+    corpus: PoolCorpus, fmt: Format
 ) -> tuple[np.ndarray, tuple[str, ...]]:
     return deck_counts([example.main for example in corpus_decks(corpus, "train")], fmt)
 
@@ -416,7 +416,7 @@ def training_deck_counts(
 def baselines(corpus: PoolCorpus) -> None:
     fmt = managym.format.Limited.of_boosters(["tla"])
     counts, keys = training_deck_counts(corpus, fmt)
-    arms: dict[str, ScorableDeckBelief] = {"Uniform": FormatDeckBelief(fmt)}
+    arms: dict[str, ScorableDeckBelief] = {"Uniform": UniformDeckBelief(fmt)}
     for components in (1, 64):
         mixture = fit_archetype_mixture(counts, keys, components=components)
         arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)
@@ -472,7 +472,7 @@ def checkpoint_path(arm: TrainingArm, seed: int) -> Path:
 
 
 def learned_arms(
-    fmt: DeckFormat, corpus_digest: str, *, seeds: tuple[int, ...]
+    fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
 ) -> tuple[dict[str, list[ScorableDeckBelief]], dict[str, list[dict[str, object]]]]:
     from manabot.backends.torch.deck_completion import load_deck_completer
 
@@ -788,7 +788,7 @@ def demo(corpus: PoolCorpus, corpus_digest: str, *, seed: int) -> None:
     learned, _ = learned_arms(fmt, corpus_digest, seeds=(0,))
     mixture = fit_archetype_mixture(*training_deck_counts(corpus, fmt))
     beliefs: dict[str, DeckBelief] = {
-        "Uniform": FormatDeckBelief(fmt),
+        "Uniform": UniformDeckBelief(fmt),
         BASELINE: MixtureDeckBelief(mixture, fmt),
         **{f"{name}@0": models[0] for name, models in learned.items()},
     }

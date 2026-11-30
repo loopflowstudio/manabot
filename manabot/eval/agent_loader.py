@@ -1,11 +1,7 @@
-"""Etude's model-loading entry point, selecting the framework and device.
+"""Select the evaluation device and load synchronous masked policy logits.
 
-Device order is cuda -> mlx -> mps -> cpu, overridable by MANABOT_EVAL_DEVICE.
-Precision is declared explicitly (`load`, `load_tf32`, `load_bf16`) because it
-alters logits and compute identity. Each returned forward accepts Prepared
-batches of any positive batch size and returns float32 masked logits of shape
-[batch, A] in input order. Etude owns lifetime, residency, request batching
-and process allocation.
+A forward accepts host Prepared rows and returns float32 logits of shape
+[batch, actions]. Each evaluation worker owns its loaded policies.
 """
 
 from __future__ import annotations
@@ -22,7 +18,6 @@ import numpy as np
 
 from manabot.backends import resolve
 from manabot.infra.config import BF16_MIN_HIDDEN_DIM, has_aligned_head_width
-from manabot.policy.batching import concatenate
 from manabot.policy.prepare import Prepared
 from manabot.sim.registration import EvalPrecision, etude_compute_class
 
@@ -63,12 +58,32 @@ def device_available(device: EvalTarget) -> bool:
     return torch.backends.mps.is_available()
 
 
-def select_device(device: EvalTarget | None = None) -> EvalTarget:
+def cuda_total_memory_bytes() -> int:
+    """Return the total capacity of the evaluation workers' CUDA device."""
+    import torch
+
+    return torch.cuda.get_device_properties(0).total_memory
+
+
+def select_device(
+    device: EvalTarget | None = None, *, etude_device: str | None = None
+) -> EvalTarget:
     """Use the requested device, the environment override, or the first available."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
-    requested = device or os.environ.get("MANABOT_EVAL_DEVICE")
+    requested = device
+    if requested is None and etude_device is None:
+        requested = os.environ.get("MANABOT_EVAL_DEVICE")
     if not requested:
-        return next(target for target in EVAL_DEVICES if device_available(target))
+        source = "ETUDE_EVAL_DEVICE"
+        requested = etude_device or os.environ.get(source)
+        if not requested:
+            return next(target for target in EVAL_DEVICES if device_available(target))
+        if requested == "metal":
+            requested = "mlx" if mlx_available() else "mps"
+        elif requested not in ("cuda", "cpu"):
+            raise ValueError(
+                f"unknown {source} {requested!r}; expected one of: metal, cuda, cpu"
+            )
     if requested not in EVAL_DEVICES:
         accepted = ", ".join(EVAL_DEVICES)
         raise ValueError(f"unknown {source} {requested!r}; expected one of: {accepted}")
@@ -215,7 +230,7 @@ def load_with_precision(
     precision: EvalPrecision,
     *,
     device: EvalTarget | None = None,
-) -> Callable[[list[object]], list[object]]:
+) -> Logits:
     if device is None:
         device = select_device()
     path = Path(checkpoint.path)
@@ -225,36 +240,22 @@ def load_with_precision(
         else torch_logits(path, precision, device)
     )
 
-    def forward(inputs: list[object]) -> list[object]:
-        if not inputs:
-            return []
-        if any(not isinstance(row, Prepared) or row.batch < 1 for row in inputs):
-            raise TypeError("Manabot inference takes nonempty host Prepared inputs")
-        rows = cast(list[Prepared[np.ndarray]], inputs)
-        batch = rows[0] if len(rows) == 1 else concatenate(rows)
+    def forward(batch: Prepared[np.ndarray]) -> np.ndarray:
         values = logits(batch)
         values[~batch.legal] = -np.inf
-        found: list[object] = []
-        offset = 0
-        for row in rows:
-            end = offset + row.batch
-            found.append(values[offset:end].copy())
-            offset = end
-        return found
+        return values
 
     return forward
 
 
-def load(checkpoint: CheckpointRef) -> Callable[[list[object]], list[object]]:
-    """Load an Etude checkpoint under float32 precision."""
-    return load_with_precision(checkpoint, "float32")
+def clear_backend_cache(device: EvalTarget) -> None:
+    """Release unused allocator memory after a resident policy is evicted."""
+    if device == "mlx":
+        resolve("mlx").clear_allocator_cache()
+    elif device in ("cuda", "mps"):
+        import torch
 
-
-def load_tf32(checkpoint: CheckpointRef) -> Callable[[list[object]], list[object]]:
-    """Load an Etude checkpoint under declared CUDA TF32 precision."""
-    return load_with_precision(checkpoint, "tf32")
-
-
-def load_bf16(checkpoint: CheckpointRef) -> Callable[[list[object]], list[object]]:
-    """Load an Etude checkpoint under declared bfloat16 autocast precision."""
-    return load_with_precision(checkpoint, "bf16")
+        if device == "cuda":
+            torch.cuda.empty_cache()
+        else:
+            torch.mps.empty_cache()

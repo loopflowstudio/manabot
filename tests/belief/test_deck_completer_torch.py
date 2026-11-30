@@ -154,8 +154,11 @@ def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
     belief = LearnedDeckBelief(loaded, expanded)
     evidence = DeckEvidence(belief.axis.format_identity, 2, 0, {}, {})
     for sample in belief.sample(evidence, count=12, seed=3).samples:
-        assert sample.log_probability == pytest.approx(
-            belief.log_probability(evidence, sample.deck.main), abs=1e-6
+        residual = belief.axis.counts(sample.deck.main)[None, :]
+        capacities = np.full_like(residual, 2)
+        expected = loaded.log_probability(np.zeros_like(residual), residual, capacities)
+        assert belief.log_probability(evidence, sample.deck.main) == pytest.approx(
+            expected[0], abs=1e-6
         )
 
     rebound_path = tmp_path / "rebound" / path.name

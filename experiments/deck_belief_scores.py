@@ -15,11 +15,11 @@ from manabot.belief.deck_belief import (
     DeckBelief,
     DeckEvidence,
     deck_evidence,
-    log_residual_orders,
+    log_multinomial_orders,
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckSnapshotRoot, reveal, reveal_at
-from manabot.belief.deck_fit import ScorableDeckBelief
+from manabot.belief.deck_eval import ScorableDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import EmptyDeckSupport, hypothesized_worlds
 import managym
@@ -101,7 +101,7 @@ def density_tables(
     pools, pool_indexes = np.unique([row.pool_id for row in rows], return_inverse=True)
     sizes = np.array([row.evidence.remaining_main for row in rows])
     log_orders = np.array(
-        [log_residual_orders(tuple(row.residual.values())) for row in rows]
+        [log_multinomial_orders(tuple(row.residual.values())) for row in rows]
     )
     # Uniform prefixes already sit on the lower edges of the closed-game bins.
     cells = (
@@ -150,12 +150,14 @@ def density_cell(
     supported = denominators > 0
     draws = draws[supported]
     denominators = denominators[supported]
-    baseline = losses[BASELINE][:, include].mean(axis=0)
+    orders = log_orders[include]
+    baseline = losses[BASELINE][:, include].mean(axis=0) + orders
     results = {}
     for name, loss in losses.items():
-        ordered = loss[:, include]
+        multiset_loss = loss[:, include]
+        ordered = multiset_loss + orders
         total = ordered.sum(axis=1)
-        multiset = (ordered - log_orders[include]).sum(axis=1)
+        multiset = multiset_loss.sum(axis=1)
         finite = np.isfinite(total).all()
         delta = None
         if count and finite and np.isfinite(baseline).all():
