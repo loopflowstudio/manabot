@@ -1,51 +1,29 @@
 # v0.3.0
 
-Policy input v11 is required for training, checkpoint evaluation and replay.
-Use v0.2.6 for v9 and v10 checkpoints, including frontier Small u1952.
-For v1 through v8, use revision `ac601834d`. Existing v11 checkpoints and
-packed observation archives retain their input layout.
+<!-- loopflow:release-notes=narrative;gate=safe -->
 
-The Torch vector environment wrapper has been removed. Use
-`managym.recording.RecordedVectorEnv` for vector games with recording, or
-`managym.VectorEnv` for native stepping. Both expose each terminal result
-until the caller refills its slot. [Batched games](../../docs/engine.md#batched-games)
+This minor release removes all `0.2.x` deprecated compatibility layers across `managym` and `manabot`, establishing policy input v11 (`ObservationBatch`), the unified `Env.decision` / `Env.preview` / `Env.submit` decision surface, separated catalog/runtime/decision-memory vocabularies, and the unified `RolloutBatch` / `PackedActions` API as the single clean surface for the `0.3.x` release line.
 
-Observations reach a policy only as native `managym.ObservationBatch` rows.
-The dense dictionary transport deprecated in v0.2.5 has been removed:
-`encode_observation_into`, `encode_observations_into`,
-`Env.encode_observation(_into)`, `VectorEnv.set_buffers` and
-`write_observations_for_players`, `RolloutPool.set_buffers`, `encode_active`
-and `step_active`, and `ObservationLayout.allocate`, `axis_extents` and
-`object_references`. Encode observations with
-`managym.encode_observation_batch`; register vectors and rollout pools with
-`set_observation_layout`, read their rows with `observation_rows()`,
-`observations_for_players(players)`, `encode_active_batch()` and
-`step_active_batch(actions)`. Policies, admission and preparation accept only
-these batches, and offline captures store them with
-`ObservationBatch.to_bytes()`. Search receipts recorded with v9 or v10 pools
-replay at v0.2.6.
+## Policy input v11 and CSR `ObservationBatch` only
 
-Deprecated `managym` and Academy compatibility surfaces have been removed:
-`StepKind` / `StepEnum` now follow rules order (`FirstStrikeCombatDamage = 7`,
-`CombatDamage = 8`, …, `Cleanup = 12`); viewer `Observation` JSON uses named
-`phase`/`step` strings; flat `Card` and `Permanent` characteristic getters,
-`Permanent.card`, `StackObject.card`, `Card.cast_permission`, `PlayerConfig.disclosure`,
-`Env.enable_behavior_tracking`, `VectorEnv.opponent_policy`, `WORLD_VERSION`,
-`learning_catalog`, `learning_record_names`, `learning_token_value`,
-`LearningCatalog`, `managym.recording.CapturedVector`, `RecordedGame.game_trace_sha256`,
-and the top-level `academy` package shim are removed (use `managym.academy` and
-`card.characteristics` / `permanent.characteristics` / `spell`).
+`managym` and `manabot` now use packed CSR `ObservationBatch` observations at policy input v11 exclusively, removing the legacy dense observation transport and v9/v10 compatibility paths. Existing v11 checkpoints and packed observation archives retain their input layout. ([#612](https://github.com/loopflowstudio/manabot/pull/612))
 
-Deprecated `manabot` shims, aliases, and legacy training/sampler loaders have
-been removed: `manabot.sim.search.flat`, `manabot.env.replay`,
-`manabot.sim.table_bots.CheckpointVillain`, `manabot.training.export`, and
-legacy `.pt` tracked-training saves (`learner.pt`/`optimizer.pt`/`ema.pt`) and
-`.pt` belief samplers (use portable `.safetensors` saves and samplers; published
-policy `.pt` checkpoint loading remains supported).
+- **Retired policy inputs v9 and v10:** `ObservationConfig(policy_input_version=...)` and native layouts now require policy input v11 (refusing v9/v10 with a message pointing to [`v0.2.7`](https://github.com/loopflowstudio/manabot/releases/tag/v0.2.7) as the last release supporting v9/v10 checkpoints, v9/v10 search receipts, and `native_encoder=false`; use revision `ac601834d` for v1–v8).
+- **Removed dense observation transport and dict admission:** Removed `VectorEnv.set_buffers`, `VectorEnv.write_observations_for_players`, `RolloutPool.set_buffers`, `encode_active`, `step_active`, `encode_observation_into`, `encode_observations_into`, `Env.encode_observation(_into)`, `ObservationLayout.allocate` / `axis_extents` / `object_references`, `EncodedObservation`, dense `ObservationRows`, `ObservationEncoder`, `ObservationSpace.encoder` / `encode` / `allocate` / capacity shortcut attributes, `PolicyObservation` `__getattr__` aliases, and dense dict admission/bucketing. Use `managym.encode_observation_batch`, `set_observation_layout`, `observation_rows()`, `observations_for_players()`, `encode_active_batch()`, `step_active_batch()`, and `ObservationBatch.to_bytes()`.
 
-The policy vocabulary splits runtime program tokens and decision-memory names
-out of `record_vocabulary()`: `record_vocabulary()` lists hashed fact and
-shared-effect names only, `runtime_tokens()` exposes runtime program symbols
-directly, and `decision_memory_names()` lists the hashed names used by policies
-with decision memory enabled. Existing checkpoints bind learned rows by key
-through the historical rename/retirement ledger.
+## Unified `managym` decision, format and vocabulary APIs
+
+- **Unified decision surface and combat preview:** Removed `Env.structured_offers`, `Env.compound_offers`, `Env.compound_commands_json`, `Env.structured_search_offers`, `Env.step_structured`, `Env.step_legacy_submission`, `Env.combat_preview_json`, `StructuredOfferSet`, `managym.combat.preview_combat`, and `flow::combat_preview`. Callers use `Env.decision`, `Env.preview`, `Env.submit`, and `Env.decision_surface`. ([#612](https://github.com/loopflowstudio/manabot/pull/612))
+- **Rules-ordered `StepKind` and removed `0.2.x` engine/Academy shims:** Reordered `StepKind` / `StepEnum` into rules order (`FirstStrikeCombatDamage = 7`, `CombatDamage = 8`, …, `Cleanup = 12`); viewer `Observation` JSON uses named `phase`/`step` strings; removed flat `Card`/`Permanent` characteristic getters, `Permanent.card`, `StackObject.card`, `Card.cast_permission`, `PlayerConfig.disclosure` (use `GameSetup(decklists=...)`), `Env.enable_behavior_tracking`, `VectorEnv.opponent_policy`, `managym.WORLD_VERSION`, `managym.recording.CapturedVector`, `RecordedGame.game_trace_sha256`, `managym.policy.PolicyFactory` (use `managym.policy.Policy`), the top-level `academy` package shim (use `managym.academy`), and pool-first positional argument order on `managym.format.Limited.issues` / `available` / `legal` (pass `deck` first and `pool=` as keyword). ([#612](https://github.com/loopflowstudio/manabot/pull/612))
+- **Separated vocabularies:** Split `record_vocabulary()`, `runtime_tokens()`, and `decision_memory_names()` cleanly and removed `learning_catalog`, `learning_record_names`, `learning_token_value`, and `LearningCatalog`. Existing checkpoints bind learned rows by key through the historical rename/retirement ledger. ([#612](https://github.com/loopflowstudio/manabot/pull/612))
+
+## Unified `manabot` rollout, training and search APIs
+
+- **Unified `RolloutBatch` and `PackedActions`:** Removed `RecordedObservations`, `RolloutBatch.recorded`, `policy_rows`, `ordered_obs`, `trajectory_rows`, rectangular `[T, E]` observation export, deprecated `PackedActions` compatibility wrappers (`native`, `selection`, `fields`, `behavior`, `unpack`, `check`, `selected_types`, `action_columns`), `InMemorySnapshotVector`, and the Torch vector environment wrapper (use `managym.recording.RecordedVectorEnv` or `managym.VectorEnv`). Callers use `RolloutBatch.observation_selection`, `trajectory_spans`, `as_trajectories()`, `observations(indexes)`, `check_behavior()`, `selected_action_types()`, `action_columns()`, `concatenate()`, and `PackedActions.legal_counts` / `select()`. ([#612](https://github.com/loopflowstudio/manabot/pull/612))
+- **Removed deprecated `manabot` shims and legacy `.pt` tracked-training loaders:** Removed `manabot/env/card_capture.py` (use `managym.card_capture`), `manabot/infra/journal.py` (use `managym.journal`), `manabot.env.replay`, `manabot.sim.search.flat`, `manabot.training.export`, `CheckpointVillain`, `TrainingGames`, `record_games`, `manabot export-game`, `SelfPlayPoint.position`, `StepRecorder` re-export in `manabot.backends.torch.learner`, `DampedTargets` / `compute_targets`, backend-bound `manabot.backends.torch.rl` wrappers, and legacy `.pt` tracked-training saves (`learner.pt`/`optimizer.pt`/`ema.pt`) and `.pt` belief samplers (use portable `.safetensors` saves and samplers; published policy `.pt` checkpoint loading remains supported). ([#612](https://github.com/loopflowstudio/manabot/pull/612))
+
+## Upgrade and compatibility notes
+
+- **Upgrading from `0.2.x`:** If you need to load v9/v10 checkpoints, run `native_encoder=false`, or migrate off `0.2.x` shims step-by-step, stay on [`v0.2.7`](https://github.com/loopflowstudio/manabot/releases/tag/v0.2.7) — it includes all `0.3.0` replacement APIs alongside the `0.2.x` deprecation warnings.
+- **Public API contract advanced to `0.3`:** `tests/public_api.json` now enforces patch-clean compatibility on `"line": "0.3"` with zero carried breaks.
+- **Dependencies:** `manabot==0.3.0` requires `managym==0.3.0`, `torch>=2.15.0` and `etude-sdk>=0.5.0`.
