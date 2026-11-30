@@ -83,3 +83,7 @@
   The response allowance uses the remaining cut count and leaves an
   estimate of seven first-deal proofs for confirmation when draws are
   possible. Confirmation deals can take different numbers of nodes.
+- Concept review of c3128982b, headless picks for pass 8: fix f1-f4 here
+  (2a). This includes a villain-deviation walk in the shared `prove()` and
+  removes the duplicate response check outright (3a). Keep 1a for ship
+  review. f5 (mana OOM) and f6 (choice/shell cleanup) stay deferred.

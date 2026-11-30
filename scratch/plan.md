@@ -29,6 +29,36 @@ controls. Training, Rust rules, and suite admission are outside this change.
 6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
 
 7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
+8. **Next: one two-sided proof** (concept review of c3128982b, headless
+   picks 2a and 3a). In one pass:
+   - f1: `prove()` (`proof.py:219-231`) walks `win.line` once and calls
+     `adversary()` only on villain deviations from the reference reply,
+     instead of after every hero step. Review measured 5,013 -> 79 win-check
+     nodes on the 26 authored positions and a 1,163-node refutation on
+     `tla_addf8b510e1ac5f0_t6` where cuts 0-3 now time out at 8,333 each.
+     Delete `all_villain_responses()`, `response_check()`, `ResponseCheck`,
+     `Diagnostics.responses`, the response/confirmation budget math in
+     `verification.py:290-308` and the `all_responses` CLI line
+     (`ingest/__main__.py:139-154`, `turn.py:86-97`). After two-sided
+     `prove()`, their `refuted` branch is unreachable. Alternative 3b would
+     keep a branch count from `prove()`. It was passed over because no report
+     reads it. `proof.py` is shared MTG-535 code. The change keeps the same
+     theorem and digests, so it stays here. Mark it for ship review.
+   - f2: `verify_completion()` returns at once on `win_failed` rather than
+     re-proving later cuts. A later prelude could otherwise hide a
+     pre-combat refutation behind the heuristic villain's pass.
+   - f3: split authored fairness and draw probing from `deck_format` in
+     `validate()` (`validation.py:184-208`) with an explicit mode, so
+     choosing a card pool cannot silently disable `construction_errors()`.
+   - f4: in `completion()` (`turn_search.py:274-322`), skip manual
+     `Pay(card=...)` siblings after an auto `Pay()` has won. Keep manual
+     taps when auto pay fails, as for Crashing Wave.
+   Done when the focused tactics tests pass and a regression fails under
+   the old loop. The cached rerun must keep eight verified positions. It
+   should lower proof nodes and wall time against pass 7's 698 s and
+   resolve `tla_addf8b510e1ac5f0_t6` as `win_failed` on cut 0. Update the
+   report's evidence lines. Then make the ship review. Review alternative
+   2b deferred f3 and f4, and 2c published as is.
 
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
