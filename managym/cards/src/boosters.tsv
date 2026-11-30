@@ -351,6 +351,7 @@ lea.ancestral_recall	2ed lea leb vma
 lea.clone	10e 2ed 3ed 9ed fbb lea leb m10 m11 m13 m14 ons sum tla
 lea.counterspell	2ed 3ed 4ed 5ed 6ed 7ed a25 cmm dmr ema fbb fin ice lea leb me2 me4 mh2 mmq stx sum tmp tpr vma
 lea.craw_wurm	10e 2ed 3ed 4ed 5ed 8ed 9ed fbb lea leb m10 sum
+lea.dark_ritual	2ed 3ed 4ed 5ed a25 fbb fin ice lea leb me4 mir mmq stx sum tmp tpr usg vma
 lea.disenchant	2ed 3ed 4ed 5ed 6ed 7ed a25 bro cn2 fbb ice ima lea leb m20 me2 me3 mir mmq sum tmp tpr tsb usg znr
 lea.fire_elemental	2ed 3ed 4ed 6ed 7ed dom fbb lea leb m13 m19 m20 sum
 lea.forest	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
@@ -369,6 +370,7 @@ lea.serra_angel	10e 2ed 3ed 4ed 7ed 8ed 9ed dmr dom ema fbb fdn ima jmp lea leb 
 lea.shivan_dragon	10e 2ed 3ed 4ed 5ed 7ed 8ed 9ed dmr fbb fdn lea leb m10 m14 me4 sum
 lea.sol_ring	2ed 3ed cmm fbb lea leb me4 sum vma
 lea.swamp	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed 9ed afr akh akr ala avr bbd bfz blb bro chk cmm dft dmu dom dsk dtk ecl eld eoe fbb fdn fin frf hou ice iko inv isd j22 jmp kld klr ktk lci lea leb lrw ltr m10 m11 m12 m13 m14 m15 m19 m20 m21 mbs me1 me3 mh2 mh3 mid mir mkm mmq mom mrd neo nph ody one ons ori otj rav rix roe rtr shm snc soi som spm stx sum thb ths tla tmp tpr tsp usg vow war woe xln zen znr
+lea.swords_to_plowshares	2ed 3ed 4ed a25 bbd cns dmr ema fbb ice ima lea leb me2 me4 stx sum vma
 lea.unsummon	10e 2ed 3ed 4ed 5ed 6ed 7ed 8ed con fbb hou lea leb m10 m11 m12 m13 m20 sum
 lea.wall_of_stone	2ed 3ed 4ed 5ed 8ed fbb lea leb sum
 lea.war_mammoth	2ed 3ed 4ed 5ed fbb lea leb me4 sum
@@ -377,6 +379,7 @@ m10.elvish_archdruid	fdn jmp m10 m11 m12 m13
 m10.essence_scatter	akh akr dmu fdn iko m10 m13 m14 m19
 m10.mold_adder	m10
 m11.ajanis_pridemate	fdn ima j22 m11 m15 m19 tsr war
+m11.diminish	ima m11
 m11.hoarding_dragon	cmm ima m11 m15
 m11.reassembling_skeleton	cmm fdn j22 m11 m12 m19 mm2
 m12.adaptive_automaton	2xm bro m12
@@ -451,6 +454,7 @@ mir.pacifism	10e 6ed 7ed 8ed 9ed a25 bbd dmr dtk ema iko jmp m10 m11 m12 m13 m14
 mkm.make_your_move	fdn mkm
 mkm.proft_s_eidetic_memory	mkm
 mmq.bribery	8ed cmm mmq tla
+mmq.rishadan_port	a25 mmq
 mom.elspeths_smite	mom
 mom.wary_thespian	fdn mom
 mor.ballyrush_banneret	mor
@@ -460,6 +464,7 @@ mor.taurean_mauler	mor
 mrd.fireshrieker	cns m14 mrd
 mrd.gilded_lotus	bro cmm dom m13 mrd
 mrd.leonin_skyhunter	9ed mbs mrd
+mrd.seething_song	9ed mrd
 mrd.solemn_simulacrum	fdn j22 m12 m21 mrd tsr
 ncc.extravagant_replication	fdn
 nec.release_to_memory	tla
@@ -478,6 +483,7 @@ one.offer_immortality	one
 one.ovika_enigma_goliath	one
 ons.arcanis_the_omnipotent	10e dmr ema ons
 ons.glory_seeker	8ed 9ed ons roe
+ons.goblin_sharpshooter	ons
 ons.gratuitous_violence	cn2 ons
 ons.insurrection	cmm ons tla
 ori.boggart_brute	jmp m19 ori
@@ -538,6 +544,7 @@ rtr.rogues_passage	cmm cn2 fdn ori rtr uma
 rtr.selesnya_guildgate	dgm grn mm3 rtr rvr
 scg.dragon_mage	j22 m20 scg
 scg.fierce_empath	2xm a25 cmm m21 scg
+scg.stifle	cns scg
 shm.rhys_the_redeemed	2xm shm tla
 shm.wilt_leaf_liege	2x2 mm2 shm
 snc.an_offer_you_cant_refuse	fdn snc
@@ -555,6 +562,7 @@ som.genesis_wave	fdn ima som
 som.painful_quandary	bro fdn som
 som.steel_hellkite	som
 spm.supportive_parents	spm
+sth.fling	akh dka eld jmp m11 m12 sth
 sth.intruder_alarm	8ed sth tla woe
 sth.youthful_knight	10e eld mm3 sth tpr
 stx.burrog_befuddler	stx
@@ -873,10 +881,12 @@ tla.zuko_conflicted	tla
 tla.zuko_exiled_prince	tla
 tla.zuko_s_conviction	tla
 tla.zuko_s_exile	tla
+tmp.goblin_bombardment	mh2 tmp tpr woe
 tmp.overrun	10e cn2 fdn m10 m12 ody tmp tpr
 tsp.cancel	10e akh ala ktk m10 m11 m12 m14 m19 m21 rtr tsp xln zen
 tsp.mystical_teachings	mm3 tsp tsr
 tsp.think_twice	fdn inr isd tsp tsr uma
+ulg.rancor	2x2 a25 ema m13 ulg
 ulg.treetop_village	10e j22 tla ulg
 usg.blanchwood_armor	10e 7ed 8ed 9ed bro fdn m19 usg
 usg.confiscate	7ed 8ed 9ed cmr dmr usg

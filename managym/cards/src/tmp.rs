@@ -1,12 +1,42 @@
 //! Tempest.
 use managym_state::{
-    ability::{Effect, ObjectSelector},
-    card::{CardDefinition, CardType, CardTypes, Keyword, PrintedCharacteristics},
+    ability::{Effect, ObjectSelector, TargetSpec},
+    card::{
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, Keyword,
+        PrintedCharacteristics, SacrificeCost,
+    },
     mana::ManaCost,
     predicate::CardPredicate,
 };
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![overrun()]
+    vec![goblin_bombardment(), overrun()]
+}
+
+fn goblin_bombardment() -> CardDefinition {
+    CardDefinition {
+        key: "tmp.goblin_bombardment",
+        scryfall_id: "179e954f-1d90-4ef4-b800-25845cc338e2",
+        printed: PrintedCharacteristics {
+            name: "Goblin Bombardment".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                sacrifice: Some(SacrificeCost {
+                    predicate: CardPredicate::creature(),
+                    another: false,
+                    or_mana: None,
+                }),
+                effects: vec![Effect::deal_damage(
+                    1,
+                    ObjectSelector::Target(TargetSpec::AnyTarget),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Sacrifice a creature: This enchantment deals 1 damage to any target.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn overrun() -> CardDefinition {

@@ -933,8 +933,8 @@ Two scopes are available through `--subset`:
 - **Full suite (`--subset all`, default):** all admitted positions across the
   broader `managym` card catalog.
 - **Launch subset (`--subset tla`):** admitted positions built strictly from
-  *Avatar: The Last Airbender* (TLA) cards, scoreable by retained TLA-bound
-  checkpoints.
+  *Avatar: The Last Airbender* (TLA) cards, the scope of the retained launch
+  calibration.
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
@@ -951,9 +951,8 @@ uv run python -m manabot.tactics score \
   --out .runs/tactics
 ```
 
-For a checkpoint trained only on TLA cards, select the TLA launch subset so
-positions using cards outside TLA are excluded rather than failing card
-admission:
+Select the TLA launch subset to evaluate the same positions used in the
+40-position launch calibration.
 
 ```sh
 uv run python -m manabot.tactics score \

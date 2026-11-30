@@ -16,7 +16,24 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         fireshrieker(),
         leonin_skyhunter(),
         gilded_lotus(),
+        seething_song(),
     ]
+}
+
+pub(super) fn seething_song() -> CardDefinition {
+    CardDefinition {
+        key: "mrd.seething_song",
+        scryfall_id: "9213d580-7953-455f-abbe-99d3db2705cf",
+        printed: PrintedCharacteristics {
+            name: "Seething Song".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
+            text_box: "Add {R}{R}{R}{R}{R}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn gilded_lotus() -> CardDefinition {

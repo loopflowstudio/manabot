@@ -898,7 +898,7 @@ checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
 For verified win-or-lose tactical diagnostics across ten skill categories
-(and the TLA launch subset for TLA-bound checkpoints), see
+(including the TLA launch subset used in calibration), see
 [tactics suite](../docs/evaluation.md#tactics-suite).
 
 For capacity configuration, component counts, versioned architecture receipts and
