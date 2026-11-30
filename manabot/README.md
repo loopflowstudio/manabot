@@ -720,7 +720,8 @@ certification limits remain in the [Learn record](https://github.com/loopflowstu
 or a `.pt` saved by an earlier revision), or an
 Etude checkpoint-record `.json` path for each player. Checkpoint records resolve
 exact digest-bound local/S3 artifacts before normal world and architecture
-admission. Simulation results are recorded locally through Etude.
+admission. Simulation workers share each loaded policy's encoded card catalog.
+Simulation results are recorded locally through Etude.
 
 ## Architecture
 

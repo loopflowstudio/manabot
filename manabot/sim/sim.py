@@ -10,6 +10,7 @@ a model.
 import argparse
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from contextlib import ExitStack
 from dataclasses import dataclass, field
 from enum import Enum
 import logging
@@ -229,16 +230,21 @@ def simulate_models(
 ) -> list[GameRecord]:
     """Run games in parallel threads after admitting each model to the match setup.
 
-    Games are returned in completion order.
+    Games are returned in completion order. Each model's catalog is cached for
+    the lifetime of the workers.
     """
     logger = getLogger("manabot.sim.sim").getChild("simulate_parallel")
 
     # Set up hyperparameters
     sim_config = sim_config or SimulationConfig()
     player_configs = Match(sim_config.match).to_rust()
-    for player in (hero_player, villain_player):
-        if isinstance(player, ModelPlayer):
-            validate_agent_setup(player.agent, player_configs)
+    agents = {
+        id(player.agent): player.agent
+        for player in (hero_player, villain_player)
+        if isinstance(player, ModelPlayer)
+    }
+    for agent in agents.values():
+        validate_agent_setup(agent, player_configs)
     observation_config = _shared_observation_config(hero_player, villain_player)
 
     # Determine number of threads (capped by games and CPU cores)
@@ -294,7 +300,10 @@ def simulate_models(
 
                 # Simulate a single game
                 record = _simulate_game(
-                    env, hero_player, villain_player, sim_config.max_steps,
+                    env,
+                    hero_player,
+                    villain_player,
+                    sim_config.max_steps,
                     thread_id=thread_id,
                 )
 
@@ -313,47 +322,45 @@ def simulate_models(
 
         logger.info(f"Thread {thread_id} completed {thread_games} games")
 
-    # Create and start worker threads
-    threads = []
-    for thread_id in range(num_threads):
-        thread = threading.Thread(target=worker_thread, args=(thread_id,))
-        threads.append(thread)
-        thread.start()
+    with ExitStack() as scopes:
+        # Warm the shared catalog before workers call the backend's sampler.
+        for agent in agents.values():
+            scopes.enter_context(agent.inference_scope()).cache_programs()
 
-    # Monitor progress while threads are running
-    while any(thread.is_alive() for thread in threads):
-        with completed_lock:
-            current = completed_games
+        threads: list[threading.Thread] = []
+        try:
+            for thread_id in range(num_threads):
+                thread = threading.Thread(target=worker_thread, args=(thread_id,))
+                thread.start()
+                threads.append(thread)
 
-        # Progress update every 5 seconds
-        if current < sim_config.num_games:
-            elapsed = time.time() - start_time
-            rate = current / elapsed if elapsed > 0 else 0
-            remaining = sim_config.num_games - current
-            eta = remaining / rate if rate > 0 else "unknown"
+            while any(thread.is_alive() for thread in threads):
+                with completed_lock:
+                    current = completed_games
 
-            if isinstance(eta, float):
-                eta_str = f"{eta:.1f} seconds"
-            else:
-                eta_str = str(eta)
+                if current < sim_config.num_games:
+                    elapsed = time.time() - start_time
+                    rate = current / elapsed if elapsed > 0 else 0
+                    remaining = sim_config.num_games - current
+                    eta = f"{remaining / rate:.1f} seconds" if rate > 0 else "unknown"
+                    logger.info(
+                        f"Progress: {current}/{sim_config.num_games} games completed "
+                        f"({current / sim_config.num_games:.1%}) | "
+                        f"Rate: {rate:.2f} games/sec | ETA: {eta}"
+                    )
 
-            logger.info(
-                f"Progress: {current}/{sim_config.num_games} games completed "
-                f"({current / sim_config.num_games:.1%}) | "
-                f"Rate: {rate:.2f} games/sec | ETA: {eta_str}"
-            )
-
-        # Sleep to avoid busy waiting
-        time.sleep(5)
-
-    # Wait for all threads to complete
-    for thread in threads:
-        thread.join()
+                for thread in threads:
+                    if thread.is_alive():
+                        thread.join(timeout=5)
+                        break
+        finally:
+            stopped.set()
+            for thread in threads:
+                thread.join()
 
     if failures:
         raise failures[0]
 
-    # End timing
     total_time = time.time() - start_time
 
     # Log results
@@ -368,7 +375,9 @@ def simulate_models(
     logger.info(
         f"Villain wins: {summary['villain_wins']} ({summary['villain_win_rate']:.2%})"
     )
-    logger.info(f"Draws: {summary['draws']} ({summary['draws'] / summary['total_games']:.2%})")
+    logger.info(
+        f"Draws: {summary['draws']} ({summary['draws'] / summary['total_games']:.2%})"
+    )
     logger.info(
         f"Timeouts: {summary['timeouts']} ({summary['timeouts'] / summary['total_games']:.2%})"
     )
