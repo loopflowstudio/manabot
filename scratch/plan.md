@@ -8,10 +8,10 @@ the same object keeps its own reference row and writes a seven-token pointer
 (reference plus `last known in frame`) to that snapshot. A copy (departed or pending token copy) names its catalog row and copy
 exceptions instead of re-serializing the copied card's whole definition.
 
-The two MTG-540 overflows (facts 549 and 562 against `max_facts=512`, on 18-
-and 20-permanent boards) stop raising `ObservationCapacity`: roughly
-539 → ~40 execution tokens for the Uncharted Voyage position and 525 → ~125
-for the five Lost Days frames.
+The constructed reproductions of the two MTG-540 overflows (facts 549 and 562
+against `max_facts=512`, on 18- and 20-permanent boards) encode within 512
+facts. Uncharted Voyage and its child Surveil frame together emit fewer than
+100 execution tokens.
 
 ## What the code does today
 
@@ -147,15 +147,19 @@ This changes `TokenSource::Copy` streams for every pending token copy
 (raw-integer `copy` and the AST go), not only departed copies. If the
 pinned pilot or Academy fixtures carry one, declare the break with
 `scripts/pinned_pilot.py record --reason`; do not work around it.
+The vocabulary keeps the `CopyEffect` structure tokens for stored v11
+observations.
 
-Cost: one `PrintedCharacteristics` clone and compare per copy read per
-observation; rare frames, no cache.
+Matching borrows catalog values through an `Arc` and clones the characteristics
+only when applying inherited exceptions. These frames are rare enough to match
+directly.
 
 ## Acceptance check
 
 ```
 CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
-  --test-threads 2 -E 'test(last_known)'
+  -p managym -p managym-cards --lib --test cards --test-threads 2 \
+  -E 'test(last_known) | test(pending_token_copy_keeps) | test(retained_creation_precedes_allocation)'
 ```
 
 in debug, passing these new tests:
@@ -173,12 +177,12 @@ in debug, passing these new tests:
    interaction): exactly one frame carries Hama's snapshot, each other frame
    carries its own `contribution`/`paid by` and a pointer, and
    `encode_observation_batch` at `max_facts=512` succeeds.
-3. **Compact departed copy.** A departed plain token copy writes no
-   definition AST or raw `CardDefId` and its snapshot is under 40 tokens; a
-   copy with a `SetBasePt` exception keeps it in `copy exceptions`; a
+3. **Compact departed copy.** A departed plain token copy adds zero copiable
+   payload tokens. Its pre-event reference already joins the catalog row. A
+   copy with a `SetBasePt` exception keeps it in `copy exceptions`. A
    face-down departure and a single-faced copy of a DFC still write the full
-   definition; a pending Ran and Shaw token copy (Nonlegendary exception)
-   compacts.
+   definition. A pending Ran and Shaw token copy keeps its Nonlegendary
+   exception in the compact form.
 4. **Same definition, two departed objects.** Two departed tokens of one
    definition in one owning frame get ordinals 1 and 2 and a later frame's
    pointer names the right one.
@@ -248,11 +252,9 @@ repeat, the test fails and the break is declared with
 ## Passes
 
 1. **One walk, shared snapshots** — implemented in `2bfc66fbe`. Both constructed card positions encode within 512 facts before copy compaction.
-2. **One copiable encoding:** `catalog_copiable_row`,
-   `Projection::copiable_values`, both writers; test 3.
+2. **One copiable encoding** — implemented in `998c5e2e8`. Six focused engine tests and eight card tests passed.
 3. **Consumers:** rebuild the extension, pinned pilot, effect-execution
-   input and heuristic tests, Academy fixture refresh (declare any break),
-   `cargo fmt --all`.
+   input and heuristic tests, and Academy fixture refresh (declare any break).
 
 No security or privacy surface changes: the same viewer-safe references are
 written, fewer times.
