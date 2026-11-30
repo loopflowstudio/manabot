@@ -68,3 +68,7 @@ Kickoff choices made with nobody present; each is reversible.
 - **Hard to undo once Slice 3 reads `deck-completer/v1`:** binding by
   definition key across formats (2a). Alternative: refuse any other
   `format_identity` (2b).
+- Uniform training samples K from 0 through N − 1. A fully revealed
+  deck contributes zero residual and next-card supervision.
+- The EM posterior context stayed a local probe. It improved K = 12
+  slightly and worsened the pooled K = 0 and K = 12 validation loss.

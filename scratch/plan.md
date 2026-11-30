@@ -48,10 +48,10 @@ uv run python -m experiments.deck_belief demo --seed 7
 
 ## Findings that shape the design
 
-Probes ran in the parent checkout (`manabot.beee73-add-deckbelief-protocol`,
-`9bd2d78c6`, debug engine) with `PYTHONPATH=. uv run --no-sync`; scripts were
-throwaway. This checkout has no `.venv` and no extension: build first (root
-`maturin build --release`, CLAUDE.md "Commands"). No Rust change in this Task.
+Kickoff probes ran in the parent checkout (`manabot.beee73-add-deckbelief-protocol`,
+`9bd2d78c6`, debug engine) with `PYTHONPATH=. uv run --no-sync`.
+Pass 1 installed this checkout's engine with `uv sync --locked --extra artifacts`.
+No Rust change in this Task.
 
 1. **The headline target is at risk.** A counts→next-card MLP with a per-card
    input (no semantic encoder, no sorted decoder) reaches **3.63** nats per
@@ -93,8 +93,8 @@ throwaway. This checkout has no `.venv` and no extension: build first (root
    `tla_trophies_floor/tau-x2@40902` update 800 (0.824 against the heuristic),
    `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00000800-raw.safetensors`,
    SHA-256 `3456250f…2e26f`, 5.7 MB. It is both the frozen-encoder arm's
-   source and the second behavior policy. **Not verified:** that it opens on
-   this branch after #612. That is the first check of Pass 1 (R8).
+   source and the second behavior policy. Pass 1 admitted it as v11 and opened
+   a closed root with the fitted frozen-encoder completer.
 5. **Sort keys cannot come from Academy.** `managym.academy.card_faces.colors`
    is what the experiment file uses, and `manabot` never imports Academy.
    `card_definitions_json()` gives `mana_cost.cost` (seven counts) and
@@ -372,19 +372,36 @@ Open design choices exposed while writing the docs:
 
 ## Passes
 
-1. **The model, on uniform reveals — the pass that can prove the plan wrong.**
-   Build the extension. Open `TEACHER` on this branch (R8) and record the
-   result. `deck_completion.py` (protocol, belief, sort, container, token
-   helper), shared sighting loop, `DeckCompleter`, fit and their tests; then
-   one scratch fit on the fit split, reporting validation nats per draw at
-   K = 0 and K = 12 against the mixture on the same decks. Above 3.60 at
-   K = 12, levers in order: weight decay/dropout, frozen encoder, mixture
-   posterior as a context feature. The bar does not move. Teaches whether the
-   target is reachable and whether the frozen arm is available.
-2. **Snapshots.** `validation_ids`, `DeckSnapshot`, collection on the release
+1. **Uniform model and fit.** Built in `ff0f7c2e3`. The w64 checkpoint opens, and each short fit trails EM on validation.
+2. **Snapshots.** Use `validation_ids` from `manabot/belief/deck_data.py` and add `DeckSnapshot`, collection on the release
    engine (time `known_decklist` there), snapshot and mix sources,
    `training_jobs()`, `collect`; run collection and all arms.
 3. **Report.** Commit the finding paragraph, then `score` on the three
    surfaces, publish the data, write the report.
 4. **Demo and docs.** `demo --seed 7` with the open ceiling, README sections,
    smoke tests.
+
+### Uniform fit results
+
+Corpus SHA-256 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
+Seed 0, 7,073 fit pools, 786 validation pools, 64 decks per update and two
+CPU threads. Selection pooled K = 0 and K = 12. Nats per ordered draw:
+
+| Fit | Steps | Dropout | Weight decay | K = 0 | K = 12 | Fit seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| EM (64) | 80 | | | 3.780 | 3.703 | |
+| Scratch | 450 | 0.15 | 0.01 | 4.277 | 4.219 | 123.3 |
+| Scratch | 450 | 0.05 | 0.03 | 4.273 | 4.215 | 116.7 |
+| Frozen w64 | 1,500 | 0.05 | 0.03 | 4.952 | 4.823 | 12.0 |
+| Scratch with EM context | 450 | 0.05 | 0.03 | 4.311 | 4.203 | 62.0 |
+
+The EM context probe added four times the posterior-weighted card embedding
+mean to the known-card pool. It improved K = 12 by 0.012 and worsened the
+pooled validation loss. Keep the four planned arms and the original held-out
+prediction. Scratch validation was still improving at step 450. Use the
+planned full training budget before interpreting the held-out comparison.
+
+The frozen checkpoint went through save, load and closed TLA search with three
+feasible decks, 24 completed rollouts and zero exhausted worlds. The shared
+sighting loop reproduced 240 seeded mixture decks and their densities exactly.
+Pass 2 can use the admitted teacher at `.runs/deck-completion/teacher.safetensors`.
