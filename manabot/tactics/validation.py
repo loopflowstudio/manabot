@@ -7,7 +7,7 @@ from pydantic import PositiveInt
 from manabot.infra.identity import StrictModel
 from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
-from manabot.tactics.play import OpeningMainSkipped, matchup
+from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup
 from manabot.tactics.position import Position
 from manabot.tactics.proof import NODE_LIMIT, Proof, ProofCode, prove
 import managym
@@ -66,6 +66,10 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
     proofs: list[Proof] = []
     skipped: list[int] = []
     errors: list[Reason] = []
+    if issues := deck_issues(position):
+        return Validation(
+            errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
+        )
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:

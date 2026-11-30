@@ -138,8 +138,16 @@ def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None
             )
         }
     )
+    short_deck = position.model_copy(
+        update={
+            "decks": position.decks.model_copy(
+                update={"hero": {**position.decks.hero, "Mountain": 1}}
+            )
+        }
+    )
     for candidate, code in (
         (bad_hand, "build_error"),
+        (short_deck, "build_error"),
         (illegal, "illegal_choice"),
         (ambiguous, "ambiguous_choice"),
         (fails_to_win, "win_failed"),
@@ -232,16 +240,25 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     assert all(row["deals"][0]["line"] for row in result["positions"])
     assert result["families"]["lethal"]["positions"] == 2
 
-    out = tmp_path / "failed"
-    assert (
+    with pytest.raises(SystemExit):
         main(
             [
                 "score",
                 "--checkpoint",
                 str(tmp_path / "missing.safetensors"),
                 "--out",
-                str(out),
+                str(tmp_path / "missing"),
             ],
+            root=root,
+        )
+    assert not (tmp_path / "missing").exists()
+
+    out = tmp_path / "failed"
+    unreadable = tmp_path / "unreadable.safetensors"
+    unreadable.write_bytes(b"not a checkpoint")
+    assert (
+        main(
+            ["score", "--checkpoint", str(unreadable), "--out", str(out)],
             root=root,
         )
         == 1

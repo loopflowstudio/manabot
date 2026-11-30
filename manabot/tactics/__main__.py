@@ -100,17 +100,26 @@ def positive_int(value: str) -> int:
     return count
 
 
+def checkpoint_file(value: str) -> Path:
+    path = Path(value)
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"no checkpoint file at {path}")
+    return path
+
+
 def parse_solver(value: str) -> SolverSpec:
     if value in ("random", "heuristic"):
         return value
     kind, _, path = value.partition(":")
     if kind == "checkpoint" and path:
-        return Path(path)
+        return checkpoint_file(path)
     raise argparse.ArgumentTypeError("choose random, heuristic, or checkpoint:<path>")
 
 
 def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="python -m manabot.tactics", description=__doc__
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser("validate", help="Review authored positions")
@@ -121,7 +130,9 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
 
     score_parser = commands.add_parser("score", help="Score the admitted suite")
     source = score_parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--checkpoint", dest="solver", metavar="CHECKPOINT", type=Path)
+    source.add_argument(
+        "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
+    )
     source.add_argument("--solver", type=parse_solver)
     score_parser.add_argument("--out", type=Path, required=True)
     score_parser.add_argument("--workers", type=positive_int, default=4)

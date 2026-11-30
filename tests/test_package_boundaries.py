@@ -617,7 +617,7 @@ def test_only_composition_roots_choose_a_backend() -> None:
 
 
 def test_mixed_cli_does_not_make_library_functions_backend_roots() -> None:
-    path = "manabot/verify/competency.py"
+    path = "manabot/verify/decision_profile.py"
     assert (
         _backend_violations(
             path, "def main():\n    from manabot.backends import resolve\n"

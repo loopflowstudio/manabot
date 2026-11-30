@@ -50,6 +50,24 @@ class OpeningMainSkipped(PositionError):
     """The deal had no native hero priority offer at the injection point."""
 
 
+def suite_format() -> managym.format.Limited:
+    """TLA set Limited: the cards the retained checkpoints trained on, 40+ cards."""
+    return managym.format.Limited.of_boosters(["tla"])
+
+
+def deck_issues(position: Position) -> list[str]:
+    """Each way a position's decks fall outside `suite_format`, by seat."""
+    rules = suite_format()
+    return [
+        f"{side} deck: {issue.message}"
+        for side, deck in (
+            ("hero", position.decks.hero),
+            ("villain", position.decks.villain),
+        )
+        for issue in rules.issues(deck)
+    ]
+
+
 def matchup(position: Position) -> managym.GameSetup:
     return Match(
         MatchConfig(
