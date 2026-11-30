@@ -313,7 +313,6 @@ fn aang_at_the_crossroads() -> CardDefinition {
 
     CardDefinition {
         key: "tla.aang_at_the_crossroads",
-        deck_copy_limit: None,
         scryfall_id: "fea89ca0-8070-4f28-9851-994314f9d248",
         printed: PrintedCharacteristics {
             name: "Aang, at the Crossroads".into(),
@@ -498,7 +497,6 @@ fn aang_swift_savior() -> CardDefinition {
 
     CardDefinition {
         key: "tla.aang_swift_savior",
-        deck_copy_limit: None,
         scryfall_id: "82866a0e-485a-4f7e-8c49-f7d9ff3f4ad4",
         printed: PrintedCharacteristics {
             name: "Aang, Swift Savior".into(),
@@ -1115,7 +1113,6 @@ fn avatar_aang() -> CardDefinition {
 
     CardDefinition {
         key: "tla.avatar_aang",
-        deck_copy_limit: None,
         scryfall_id: "fe29e909-50e9-4f04-b1a3-2cc5d7e3efe8",
         printed: PrintedCharacteristics {
             name: "Avatar Aang".into(),
@@ -9317,7 +9314,6 @@ fn the_legend_of_kuruk() -> CardDefinition {
 
     CardDefinition {
         key: "tla.the_legend_of_kuruk",
-        deck_copy_limit: None,
         scryfall_id: "5e9a53d3-7f2f-4a9c-9516-0713da740478",
         printed: PrintedCharacteristics {
             name: "The Legend of Kuruk".into(),
@@ -9363,7 +9359,6 @@ fn the_legend_of_kyoshi() -> CardDefinition {
 
     CardDefinition {
         key: "tla.the_legend_of_kyoshi",
-        deck_copy_limit: None,
         scryfall_id: "4887ce64-7c98-4bd7-95db-0c43ab71cc6e",
         printed: PrintedCharacteristics {
             name: "The Legend of Kyoshi".into(),
@@ -9436,7 +9431,6 @@ fn the_legend_of_roku() -> CardDefinition {
 
     CardDefinition {
         key: "tla.the_legend_of_roku",
-        deck_copy_limit: None,
         scryfall_id: "95f2f5af-d405-4534-8683-5a9001f997b4",
         printed: PrintedCharacteristics {
             name: "The Legend of Roku".into(),
@@ -9496,7 +9490,6 @@ fn the_legend_of_yangchen() -> CardDefinition {
 
     CardDefinition {
         key: "tla.the_legend_of_yangchen",
-        deck_copy_limit: None,
         scryfall_id: "a60e8f23-90b2-4bc6-bd54-a95055556389",
         printed: PrintedCharacteristics {
             name: "The Legend of Yangchen".into(),
@@ -9702,7 +9695,6 @@ fn the_rise_of_sozin() -> CardDefinition {
 
     CardDefinition {
         key: "tla.the_rise_of_sozin",
-        deck_copy_limit: None,
         scryfall_id: "14eadf46-90c2-4376-8183-6a922a60174d",
         printed: PrintedCharacteristics {
             name: "The Rise of Sozin".into(),

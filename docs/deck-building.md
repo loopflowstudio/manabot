@@ -269,11 +269,10 @@ including the original key and Scryfall ID for each definition.
 It must be in `fmt.min_cards..=1000`, including for an empty batch.
 
 For a reachable deck, `available` clips each offer to the remaining slots.
-The example below uses `fmt.unlimited` and assumes every finite copy limit
-equals `fmt.max_copies`. For formats with card-specific finite limits, use the
-native `available` result. When building from a pool, use `fmt.basics` for the
-exemption mask and the pool remainder for other cards. The singleton
-dimension in `slots_left` broadcasts the remaining slots across each row.
+Use `fmt.unlimited` for cards exempt from `fmt.max_copies`. In pool-based
+Limited, use `fmt.basics` for the exemption mask and the pool remainder for
+other cards. The singleton dimension in `slots_left` broadcasts the remaining
+slots across each row.
 
 ```python
 max_cards = 60

@@ -59,6 +59,8 @@ pub(crate) enum FunctionZones {
     /// CR 614.1c, CR 614.12: self-replacement effects that apply as the object
     /// enters the battlefield, never as ambient battlefield replacements.
     EnteringBattlefield,
+    /// CR 113.6n: functions only during deck construction before the game.
+    DeckConstruction,
 }
 
 /// Traversal order for functioning replacement-effect sources.
@@ -107,7 +109,7 @@ fn ability_functions_in(
                     | ZoneType::Command
             )
         ),
-        FunctionZones::EnteringBattlefield => false,
+        FunctionZones::EnteringBattlefield | FunctionZones::DeckConstruction => false,
     }
 }
 
@@ -118,6 +120,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
             FunctionZones::AllZones
         }
         StaticAbility::CantBeCountered => FunctionZones::Stack,
+        StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
         StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
             FunctionZones::Graveyard
@@ -711,6 +714,29 @@ mod tests {
             game.state.players[1].life, 14,
             "emblem damage replacement must apply from the command zone"
         );
+    }
+
+    #[test]
+    fn deck_construction_ability_never_functions_during_play() {
+        let zones = static_ability_zones(&StaticAbility::AnyNumberInDeck);
+        for zone in [
+            None,
+            Some(ZoneType::Library),
+            Some(ZoneType::Hand),
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Stack),
+            Some(ZoneType::Exile),
+            Some(ZoneType::Command),
+        ] {
+            assert!(!ability_functions_in(ObjectKind::Card, zone, false, zones));
+        }
+        assert!(!ability_functions_in(
+            ObjectKind::Emblem,
+            Some(ZoneType::Command),
+            false,
+            zones
+        ));
     }
 
     #[test]

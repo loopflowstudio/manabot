@@ -222,7 +222,6 @@ impl Default for ContentPack {
                     label: Some(emblem.label),
                     scryfall_id: None,
                     printed: Arc::new(emblem.printed.clone()),
-                    deck_copy_limit: None,
                     kind: ObjectKind::Emblem,
                     back_face: None,
                 }),
@@ -498,7 +497,6 @@ impl ContentPack {
             label: None,
             scryfall_id: None,
             printed: card.copiable_definition(),
-            deck_copy_limit: None,
             kind: card.kind(),
             back_face: self
                 .transforming_faces(card)

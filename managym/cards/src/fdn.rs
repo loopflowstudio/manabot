@@ -7,11 +7,10 @@ use managym_state::ability::{
 };
 use managym_state::card::{
     ActivatedAbilityDefinition, ActivationZone, AdditionalCost, BlockRestriction, CardDefinition,
-    CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, DeckCopyLimit,
-    EntryChoiceKind, EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
-    PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, SourceQuality,
-    SpellCostReduction, StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope,
-    TargetCostReduction,
+    CardType, CardTypes, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
+    EntryScope, Keyword, Keywords, LayerCount, LayerValue, ManaAbility, PrintedCharacteristics,
+    ReplacementEffect, Restriction, SacrificeCost, SourceQuality, SpellCostReduction,
+    StaticAbility, StaticKeywordGrant, StaticRestriction, StaticScope, TargetCostReduction,
 };
 use managym_state::effect::{CopyException, Modification};
 use managym_state::mana::{Color, Mana, ManaCost};
@@ -1997,9 +1996,9 @@ fn hare_apparent() -> CardDefinition {
     CardDefinition {
         key: "fdn.hare_apparent",
         scryfall_id: "9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12",
-        deck_copy_limit: Some(DeckCopyLimit::Unlimited),
         printed: PrintedCharacteristics {
             name: "Hare Apparent".into(),
+            statics: vec![StaticAbility::AnyNumberInDeck],
             mana_cost: Some(ManaCost::parse("{1}{W}")),
             types: CardTypes::new([CardType::Creature]),
             subtypes: vec!["Rabbit".into(), "Noble".into()],

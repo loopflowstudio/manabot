@@ -10,7 +10,7 @@ use crate::{
         deck_admission::{DeckIssue, MAX_SETUP_CARDS},
         ContentError,
     },
-    state::{card::DeckCopyLimit, deck::Deck},
+    state::deck::Deck,
 };
 
 pub const CONSTRUCTED_MIN_CARDS: usize = 60;
@@ -50,10 +50,14 @@ impl Constructed {
         let mut limits = legal_card_mask(cards, include_basics)?
             .into_iter()
             .zip(&axis.basics)
-            .zip(&axis.deck_copy_limits)
-            .map(|((legal, &basic), &exception)| {
-                card_copy_limit(legal, basic, exception, max_copies)
-            })
+            .zip(&axis.any_number)
+            .map(
+                |((legal, &basic), &any_number)| match (legal, basic || any_number) {
+                    (false, _) => Some(0),
+                    (true, true) => None,
+                    (true, false) => Some(max_copies),
+                },
+            )
             .collect::<Vec<_>>();
         for name in unlimited {
             let id = format_card_id(name)?;
@@ -123,33 +127,10 @@ impl Constructed {
     }
 }
 
-fn card_copy_limit(
-    legal: bool,
-    basic: bool,
-    exception: Option<DeckCopyLimit>,
-    max_copies: u32,
-) -> Option<u32> {
-    match (legal, basic, exception) {
-        (false, _, _) => Some(0),
-        (true, true, _) | (true, false, Some(DeckCopyLimit::Unlimited)) => None,
-        (true, false, Some(DeckCopyLimit::Max(limit))) => Some(limit.get()),
-        (true, false, None) => Some(max_copies),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::format::{card_count, card_id};
-
-    #[test]
-    fn printed_copy_limit_applies_only_to_legal_cards() {
-        let seven = Some(DeckCopyLimit::Max(7.try_into().unwrap()));
-        for default in [1, 4] {
-            assert_eq!(card_copy_limit(true, false, seven, default), Some(7));
-            assert_eq!(card_copy_limit(false, false, seven, default), Some(0));
-        }
-    }
 
     #[test]
     fn constructed_derives_hare_apparent_copy_limit() {

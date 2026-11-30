@@ -1,4 +1,4 @@
-use std::{collections::BTreeSet, fmt, num::NonZeroU32, sync::Arc};
+use std::{collections::BTreeSet, fmt, sync::Arc};
 
 use super::{
     ability::{
@@ -1358,6 +1358,9 @@ impl SourceQuality {
 pub enum StaticAbility {
     HasChosenCreatureType,
     BeginOnBattlefield,
+    /// "A deck can have any number of cards named [this card]." Functions
+    /// only during deck construction and does not affect format legality (CR 113.6n).
+    AnyNumberInDeck,
     HexproofFrom(SourceQuality),
     Protection(SourceQuality),
     ControllerHas(Box<crate::effect::Modification>),
@@ -1748,14 +1751,6 @@ pub struct PrintedCharacteristics {
     pub toughness: Option<i32>,
 }
 
-/// A card's printed copy-limit exception, applied during deck construction
-/// (CR 100.2a, 113.6n).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DeckCopyLimit {
-    Unlimited,
-    Max(NonZeroU32),
-}
-
 /// A card (CR 108.1), as its set file writes it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CardDefinition {
@@ -1765,7 +1760,6 @@ pub struct CardDefinition {
     /// rulings and images are reachable from it. Play never reads it.
     pub scryfall_id: &'static str,
     pub printed: PrintedCharacteristics,
-    pub deck_copy_limit: Option<DeckCopyLimit>,
     /// The back face of a transforming double-faced card (CR 712.1),
     /// registered by the content pack as its own row after the front.
     pub back_face: Option<Box<PrintedCharacteristics>>,
@@ -1806,8 +1800,6 @@ pub struct ObjectDefinition {
     pub scryfall_id: Option<&'static str>,
     /// Shared with every object instantiated from this row.
     pub printed: Arc<PrintedCharacteristics>,
-    /// Deck construction metadata for a front face, outside `DefinitionWire`.
-    pub deck_copy_limit: Option<DeckCopyLimit>,
     /// The kind of object instantiated from this row.
     pub kind: crate::game_object::ObjectKind,
     /// The printed name of this front face's back face, registered as the
@@ -1834,7 +1826,6 @@ impl ObjectDefinition {
             key: card.key,
             scryfall_id: (!card.scryfall_id.is_empty()).then_some(card.scryfall_id),
             printed: Arc::new(card.printed.clone()),
-            deck_copy_limit: card.deck_copy_limit,
             kind: crate::game_object::ObjectKind::Card,
             back_face: card.back_face.as_ref().map(|face| face.name.clone()),
         }
@@ -1847,7 +1838,6 @@ impl ObjectDefinition {
             key: "",
             scryfall_id: None,
             printed: Arc::new(printed),
-            deck_copy_limit: None,
             kind: crate::game_object::ObjectKind::Card,
             back_face: None,
         }
@@ -1859,7 +1849,6 @@ impl ObjectDefinition {
             key: token.key,
             scryfall_id: token.scryfall_id,
             printed: Arc::new(token.printed.clone()),
-            deck_copy_limit: None,
             kind: crate::game_object::ObjectKind::Token,
             back_face: None,
         }
