@@ -174,12 +174,10 @@ decision latency (mean/p99/max µs) and lost-game dumps.
 `experiments/eval_throughput.py` (MTG-527's throughput benchmark) stays
 untouched.
 
-**v3 comparison without public surface.** During the build v3's selector
-moves to `heuristic/v3.rs` under `#[cfg(test)]`, and an `#[ignore]`d release
-test steps `Env` with both seats as `PlayerPolicy::Agent` to play 128
-v4-vs-v3 trophy-pool games (`cargo test --release … heuristic_v4_vs_v3 --
---ignored --nocapture`). No `PlayerPolicy` variant is added. Pass 4 records
-the final number in the report and deletes both.
+**v3 comparison without public surface.** At the scoring revision,
+`heuristic/v3.rs` and an ignored release test played 128 v4-vs-v3 games
+through externally supplied choices in `Env`. Pass 4 recorded the score
+and removed the temporary selector, profiles, test and input export.
 
 Choices made here, open to review:
 
@@ -205,13 +203,12 @@ Choices made here, open to review:
 1. **Boundary, combat and the driver.** Built and scored in `0b115455f`, with comparison progress in `58a5e9bc9`.
 2. **Knowledge and priority.** Built typed effect profiles, mana planning, combat-aware plays, and target and mode ranking in `6de28d98a`.
 3. **Finish prompts and repair decision bugs before tuning.** Fixed the six audit findings in `28eabd659` and tuned priority from replay in `aaf9c251b`.
-4. **Score and land.** 32 held-out deals, then the 160-deal acceptance run;
-   speed measurement; record v4-vs-v3 and delete `v3.rs`, its card profiles and
-   its test; review the versioning tests, docs and report. The version,
-   compute class and source glob landed in pass 1.
+4. **Score and retire the comparison code.** Completed the held-out and v3 runs, then removed the baseline in `dc5c8bc45`. See [the report](../experiments/reports/native_heuristic_v4.md).
 
-If pass 3 ends below 50%, the Task still lands the stronger heuristic with
-its measured score, and the report says the target was missed and why.
+The plan calls for landing the stronger heuristic with its measured score
+when it falls short of 50%. The held-out score was 33.0% (211W–429L, zero
+invalid). It beat v3 in 105 of 128 games. The held-out timing sample met all
+speed targets, and the training maximum still exceeded 1 ms wall time.
 
 ### Pass 1 evidence
 
@@ -313,6 +310,19 @@ its measured score, and the report says the target was missed and why.
   `choices.rs`. Pass 4 scores held-out deals and records the final
   v3 comparison and speed. Training results remain below the >50% goal.
 
+### Pass 4 verification
+
+- The 32-deal screen and the full 160-deal run agreed on all shared game
+  outcomes. All 640 games passed replay checks. Receipts are in
+  `.runs/mtg529/held-out-160/` and `.runs/mtg529/held-out-32/`.
+- Twenty-seven directed Rust tests passed before removing the test-only
+  baseline. The rebuilt cp313 wheel retained all seven heuristic source
+  files. A one-deal smoke with the rebuilt wheel completed all four legs.
+- Twenty-one focused Python tests and the public API check passed, including
+  current registration, v3 rejection and reading stored v3 tournament
+  definitions. Nine Academy tests passed. A headless Watch check selected
+  Heuristic in seat 1 and recorded its choice in Academy.
+
 ## Affected consumers
 
 - `manabot/sim/heuristic.py`: `HEURISTIC_VERSION`, and
@@ -347,7 +357,7 @@ its measured score, and the report says the target was missed and why.
   `scripts/record_heuristic_parity.py`: they pin v3's decisions to the retired
   Python heuristic.
 - The name-keyed `Knowledge` map and its five booleans.
-- `heuristic/v3.rs` and its ignored comparison test (pass 4).
+- `heuristic/v3.rs`, its card profiles, and its ignored comparison test.
 - `Heuristic.kicked`, `Heuristic.blocks` and the `recent_events` reads.
 
 Survives: batch-equals-scalar parity and reset behaviour

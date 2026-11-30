@@ -70,3 +70,14 @@ Pass 3 choices
   reran on eight deals after the 16-deal top-down capacity error.
 - Timed thread CPU separately from selector wall time on the self-play
   repeat. The wall-time maximum remains the acceptance measure.
+
+Pass 4 choices
+
+- Scored the first 32 held-out deals, then the full 160, without tuning on
+  either result. The four-leg outcomes for the first 32 matched exactly.
+- Used the same first 32 deals for v4-vs-v3 and self-play timing. All 128
+  head-to-head games finished on the original deals. Timing ran before
+  the 160-deal scorer and recorded cold, warm and thread CPU samples.
+- Removed the temporary v3 code after scoring. This changes the source
+  digest used by the arena's sampling seeds, so the report pins the
+  scoring revision for exact reproduction.
