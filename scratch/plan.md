@@ -51,21 +51,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 5 — Built in `5c6d314bb`. Seventeen cards and five tokens close the event-history ledger at 40/40. Ten directed scenarios, token key and subtype checks, and Scryfall conformance passed. The fixture also backfills 16 cards from prior slices. Mowu and Sculpture Treasure have directed native tests here and gain their card creator references in Slice 8.
 
-### Slice 6 — Composing `01_existing_composition` batch 1: W, U, B, and early R (24 cards, incl. 2 reprints)
-- **Cards (22 in `fra.rs`, 1 in `rav.rs`, 1 in `one.rs`):**
-  - **White (8):** `Fateshaper Aspirant`, `Flickering Hound`, `Generous Revival`, `Graft Surgeon`, `Memory Trap`, `Predictive Preparations`, `Shatterwing Pegasus`, `Surgical Precision`.
-  - **Blue (7):** `Cryotheory Adept`, `Divining Duelist`, `Icy Reception`, `Perfected Theory`, `Precise Redaction`, `Sphinx of False Conclusions`, `Undulating Witness`.
-  - **Black (6):** `Cast Away Doubt`, `Last Gasp` (`rav.rs` + `reprints.tsv`), `Multiply by Zero`, `Rampart Hunter`, `Rank Rat`, `Screeching Soulbreaker`.
-  - **Red (3):** `Artifist Acumen`, `Blazing Crescendo` (`one.rs` + `reprints.tsv`), `Chandra's Emberling`.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards rav::last_gasp one::blazing_crescendo fra::fateshaper_ fra::flickering_ fra::generous_revival fra::graft_surgeon fra::memory_trap fra::predictive_preparations fra::shatterwing_ fra::surgical_precision fra::cryotheory_ fra::divining_duelist fra::icy_reception fra::perfected_theory fra::precise_redaction fra::sphinx_of_false fra::undulating_witness fra::cast_away_doubt fra::multiply_by_zero fra::rampart_hunter fra::rank_rat fra::screeching_soulbreaker fra::artifist_acumen fra::chandras_emberling`
-- **Constructed interactions:**
-  - `Multiply by Zero` / `Perfected Theory` + `Graft Surgeon` (base 0/0 with +1/+1 counter survives as 1/1; when Graft Surgeon dies with +1/+1 and stun counters, `PutCountersFrom` transfers every counter kind via LKI to optional target creature).
-  - `Memory Trap` + `Flickering Hound` (flickering Memory Trap before its ETB resolves prevents linked exile; flickering a creature stolen by opponent returns it under its **owner's** control).
-  - `Sphinx of False Conclusions` dies as a nontoken → creates a token copy; when that token copy dies, `intervening_if: TriggeringMatches(token: Some(false))` does NOT trigger.
-  - `Icy Reception` mode 0 counters a legendary noncreature spell or nonlegendary creature spell unless `{3}` paid (suspends payment safely); `Blazing Crescendo` grants play permission (including playing an exiled land) through end of controller's next turn.
-- **Surfaces changed:** `managym/cards/src/{fra,rav,one}.rs`, `managym/cards/src/reprints.tsv`, `managym/cards/tests/cards/{fra,rav,one}.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 6 — Built in `0359fc633`. Added 24 FRA cards, including Last Gasp and Blazing Crescendo in their first-printing modules. All 21 directed scenarios, eight printing checks, and Scryfall conformance passed. The witness animates Memory Trap so Flickering Hound can target it, and Predictive Preparations applies its counter to every chosen legal target. The ledger is 44/93 for existing composition and 40/40 for event history. Slice 7 adds the remaining red and the selected green and multicolor cards.
 
 ### Slice 7 — Composing `01_existing_composition` batch 2: remaining R, G, and Multicolor spells/permanents (22 cards)
 - **Cards (`managym/cards/src/fra.rs`):**
