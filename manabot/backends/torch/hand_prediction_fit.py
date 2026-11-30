@@ -12,12 +12,13 @@ import torch
 from manabot.backends.torch.arrays import device_of
 from manabot.backends.torch.hand_prediction import (
     OpponentHandPredictor,
-    load_hand_predictor,
+    assemble_hand_predictor,
     save_hand_predictor,
 )
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ObjectEncoder
 from manabot.backends.torch.runtime import preserve_rng
 from manabot.backends.torch.state import capture_adam, restore_adam
+from manabot.belief.hand_checkpoint import read_hand_checkpoint
 from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
@@ -54,8 +55,11 @@ def train_steps(
         batch = sample_training_batch(
             roots, rng, batch_size=batch_size, prefixes_per_row=prefixes_per_row
         )
-        prepared = model.prepare(batch.observation)
-        counts = torch.as_tensor(batch.counts, device=device, dtype=torch.float32)
+        prepared = model.prepare(batch.observation, batch.inputs.definition_ids)
+        definition_ids = torch.as_tensor(batch.inputs.definition_ids, device=device)
+        counts = torch.as_tensor(
+            batch.inputs.features, device=device, dtype=torch.float32
+        )
         prefix = torch.as_tensor(batch.partial, device=device, dtype=torch.float32)
         remaining = torch.as_tensor(batch.unseen, device=device, dtype=torch.float32)
         indices = torch.as_tensor(batch.row_indices, device=device)
@@ -63,7 +67,7 @@ def train_steps(
         # on the sampled prefix. Gradients flow through both the viewer encoder
         # and the hand head, with no connection to any playing policy.
         optimizer.zero_grad(set_to_none=True)
-        logp = model(prepared, counts, prefix, indices)
+        logp = model(prepared, definition_ids, counts, prefix, indices)
         safe_logp = torch.where(remaining > 0, logp, 0.0)
         loss = (-(remaining * safe_logp).sum(-1) / remaining.sum(-1)).mean()
         loss.backward()
@@ -102,7 +106,7 @@ def create_hand_prediction_trainer(
     data = open_hand_training(config, space, seed=seed)
     with private_rng("cpu", seed + config.seed_offset):
         predictor = OpponentHandPredictor(
-            ActorCritic(space, config.encoder_config(model)), data.cards
+            ObjectEncoder(space, config.encoder_config(model))
         ).to(device)
     optimizer = torch.optim.AdamW(
         (p for p in predictor.parameters() if p.requires_grad),
@@ -162,7 +166,9 @@ def save_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
 def restore_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
     data, adam = read_hand_training(folder, trainer.data)
     with preserve_rng("cpu"):
-        model = load_hand_predictor(folder / HAND_WEIGHTS_FILE, data.fmt)
+        model = assemble_hand_predictor(
+            read_hand_checkpoint(folder / HAND_WEIGHTS_FILE)
+        )
     encoder = trainer.model.encoder
     if (
         model.encoder.config != encoder.config
@@ -172,5 +178,4 @@ def restore_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
         raise ValueError("saved hand predictor encoder or readings differ")
     restore_adam(trainer.optimizer, optimized_parameters(trainer.model), adam)
     trainer.model.load_state_dict(model.state_dict(), strict=True)
-    encoder.clear_cache()
     trainer.data = data

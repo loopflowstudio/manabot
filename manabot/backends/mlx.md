@@ -265,11 +265,11 @@ says to fit the sampler again or read it with manabot 0.2.5.
 
 ### Conditional opponent hands
 
-`resolve("mlx").hand_prediction.load_hand_predictor(path, fmt)` loads a
+`resolve("mlx").hand_prediction.load_hand_predictor(path, device=...)` loads a
 hand predictor trained by either backend. The predictor runs in float32 on CPU
 by default. Pass `device="mps"` to score on Metal. It encodes the viewer's
-observation and the format's card programs together, then reuses those rows
-for each deck and partial hand at that decision.
+observation using cached catalog programs, then scores each proposed deck
+and partial hand on its own card axis.
 
 Set `SelfPlay.hand_belief` with MLX self-play to fit the predictor from recorded
 closed games on the configured device. Switching between Torch and MLX on

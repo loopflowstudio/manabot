@@ -24,7 +24,6 @@ from manabot.belief.hand_prediction import (
 )
 from manabot.belief.sampling_types import sampling_digest
 from manabot.belief.state import ViewerHistory
-from manabot.env.observation import encode_policy_batch
 from manabot.sim.search.sampling_receipt import validate_hand_counts
 import managym
 
@@ -70,13 +69,13 @@ class ClosedFlatMCScores:
     cap_hits: int
     seconds: float
     native_worlds: int
+    hand_belief_identity: str | None
 
 
 @dataclass(frozen=True, slots=True)
 class HandDeal:
     constraints_json: str
     conditions: HandConditions
-    hidden_size: int
 
 
 def install_predicted_hands(
@@ -95,20 +94,18 @@ def install_predicted_hands(
         if check is not None:
             check()
         source = world.engine.hidden_hand_constraints_json(viewer)
-        conditioned = hand_conditions(hands.cards, world.sample.deck.main, source)
-        if conditioned is not None:
-            deals[index] = HandDeal(source, *conditioned)
+        conditions = hand_conditions(world.sample.deck.main, source)
+        if conditions is not None:
+            deals[index] = HandDeal(source, conditions)
     if not deals:
         return worlds, 0
 
     chooser = engine.decision_observation()
     if chooser.agent.player_index != viewer or engine.known_decklist(viewer) != known:
         raise ValueError("deck evidence does not match the viewer's current decision")
-    observation = encode_policy_batch(hands.observation_space, [chooser])
     draws = hands.sample(
-        observation,
-        HandConditions.batch([deal.conditions for deal in deals.values()]),
-        np.array([deal.hidden_size for deal in deals.values()]),
+        chooser,
+        [deal.conditions for deal in deals.values()],
         seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
         check=check,
     )
@@ -165,14 +162,9 @@ def hypothesized_worlds(
     if evidence.format_identity != format_identity(fmt):
         raise ValueError("deck evidence belongs to another format")
     if hands is not None:
-        if hands.cards.format_identity != evidence.format_identity:
-            raise ValueError("hand belief belongs to another format")
         if engine.is_game_over() or engine.current_agent_index() != known.viewer:
             raise ValueError("hand belief requires the viewer's active decision")
-        config = hands.observation_space.config
-        if (
-            config.max_decision_records or config.decision_memory_include_own
-        ) and not engine.decision_memory_enabled():
+        if hands.requires_decision_memory and not engine.decision_memory_enabled():
             raise ValueError("hand belief requires an Env with decision memory enabled")
     for sample in batch.samples:
         validate_deck(sample, evidence, fmt)
@@ -275,4 +267,5 @@ def closed_flat_mc_scores(
         cap_hits,
         time.perf_counter() - started,
         proposals.native_worlds,
+        hands.identity if hands is not None else None,
     )

@@ -14,14 +14,16 @@ from manabot.backends.torch.hand_prediction import (
     save_hand_predictor,
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.deck_belief import format_cards
 from manabot.belief.deck_gameplay import JournalCursor
 from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
 from manabot.belief.hand_prediction import (
     MAX_EXACT_STATES,
     HandBeliefTraining,
+    HandInputs,
     draw_hidden_hands,
+    hand_catalog,
     hand_conditions,
     hand_encoder_config,
     hand_likelihood,
@@ -95,7 +97,10 @@ def closed_game() -> GameInputs:
             "viewer", {"Plains": 20, "Forest": 20}, {}, world=managym.WORLD_SETUP
         ),
         managym.PlayerConfig(
-            "opponent", {"Island": 28, "Mountain": 12}, {}, world=managym.WORLD_SETUP
+            "opponent",
+            {"Island": 28, "Mountain": 10, "Swamp": 2},
+            {},
+            world=managym.WORLD_SETUP,
         ),
     ]
     env = managym.Env(seed=7, skip_trivial=True)
@@ -146,8 +151,6 @@ def test_train_and_load_predictor_through_native_rows(
     tmp_path: Path, memory: bool, reader: str
 ) -> None:
     backend = installed_backend(reader)
-    fmt = managym.format.Limited.of_boosters(["tla"])
-    cards = format_cards(fmt)
     rng = np.random.default_rng(7)
     observation = ObservationConfig(
         max_decision_records=512 if memory else 0,
@@ -161,13 +164,14 @@ def test_train_and_load_predictor_through_native_rows(
             world=managym.WORLD_SETUP,
             decision_memory="gru" if memory else "none",
             policy_film=memory,
+            stream_norm=True,
+            definition_names=memory,
         ),
         hidden_dim=32,
     )
     game = closed_game()
     trajectory = extract_hand_trajectory(
         game,
-        cards,
         space,
         game_key="test",
         rng=rng,
@@ -175,6 +179,7 @@ def test_train_and_load_predictor_through_native_rows(
         roots_per_seat=2,
     )
     assert trajectory is not None and len(trajectory.roots) == 4
+    assert {len(root.conditions.keys) for root in trajectory.roots} == {2, 3}
     data = open_hand_training(HandBeliefTraining(max_games_buffer=1), space, seed=7)
     data.buffer.append(trajectory)
     archive = tmp_path / "buffer.npz"
@@ -183,8 +188,10 @@ def test_train_and_load_predictor_through_native_rows(
     assert [game.game_key for game in restored] == [trajectory.game_key]
     for original, copy in zip(trajectory.roots, restored.roots, strict=True):
         np.testing.assert_array_equal(original.target, copy.target)
+        assert original.conditions.keys == copy.conditions.keys
+        assert original.conditions.hidden_size == copy.conditions.hidden_size
         np.testing.assert_array_equal(
-            original.conditions.features, copy.conditions.features
+            original.conditions.counts, copy.conditions.counts
         )
         assert (
             original.observation.batch.to_bytes() == copy.observation.batch.to_bytes()
@@ -200,7 +207,6 @@ def test_train_and_load_predictor_through_native_rows(
     assert (
         extract_hand_trajectory(
             incomplete,
-            cards,
             space,
             game_key="short",
             rng=rng,
@@ -211,14 +217,23 @@ def test_train_and_load_predictor_through_native_rows(
     )
     root = trajectory.roots[0]
     rows = root.observation
-    model = OpponentHandPredictor(ActorCritic(space, config), cards)
-    prepared = model.prepare(rows)
-    columns = model.encoder.semantic_cards.definition_rows[model.format_columns + 1]
+    model = OpponentHandPredictor(ObjectEncoder(space, config))
+    inputs = HandInputs.batch([root.conditions])
+    prepared = model.prepare(rows, inputs.definition_ids)
+    assert model.encoder.semantic_cards is not None
+    columns = model.encoder.semantic_cards.definition_rows[inputs.definition_ids]
     assert (
         prepared.programs is not None
         and torch.isin(columns, prepared.programs.rows).all()
     )
     assert (prepared.memory is not None) is memory
+    with torch.no_grad():
+        encoding = model.encode(prepared)
+        programs = model.encoder.semantic_cards.definitions(prepared.programs)
+        names = model.encoder.name_candidates
+        public = names.public_definitions(programs) if names is not None else programs
+        expected = model.encoder.stream_norms["definition"](public[columns])
+        torch.testing.assert_close(encoding.definitions[columns], expected)
 
     def next_logp(partial: np.ndarray) -> np.ndarray:
         with torch.no_grad():
@@ -226,7 +241,7 @@ def test_train_and_load_predictor_through_native_rows(
             return model.next_card(
                 encoded,
                 np.zeros(len(partial), dtype=np.int64),
-                root.conditions,
+                inputs,
                 partial,
             )
 
@@ -251,22 +266,44 @@ def test_train_and_load_predictor_through_native_rows(
     path = tmp_path / "hands.safetensors"
     save_hand_predictor(model, path)
     metadata = read_hand_predictor_metadata(path)
-    assert metadata.keys == cards.keys
+    assert metadata.model == config
+    assert metadata.observation == observation
     tensors, _ = read_safetensors(path)
     assert "hand.score.weight" in tensors
     assert not any(
         name.startswith(("policy_head.", "value_head.", "policy_film."))
         for name in tensors
     )
-    loaded = backend.hand_prediction.load_hand_predictor(path, fmt)
-    encoded = loaded.encode_for_sampling(rows)
-    restored_logp = loaded.next_card(
-        encoded, np.zeros(len(partial), dtype=np.int64), root.conditions, partial
+    assert any("name_candidates." in name for name in tensors) is memory
+    assert (model.encoder.name_candidates is not None) is memory
+
+    card = "Boros Guildgate"
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    assert card not in format_cards(fmt).names
+    deck = {card: 1, "Forest": 38, "Swamp": 1}
+    off_format = hand_conditions(
+        deck,
+        json.dumps({"hand_size": 7, "pool": deck, "known_hand": {}, "foretold": 0}),
     )
-    if reader == "torch":
-        np.testing.assert_array_equal(trained, restored_logp)
-    else:
-        np.testing.assert_allclose(trained, restored_logp, rtol=0, atol=3e-5)
+    assert off_format is not None
+    candidate_inputs = HandInputs.batch([root.conditions, off_format])
+    candidate_partial = np.zeros_like(candidate_inputs.definition_ids)
+    indices = np.zeros(2, dtype=np.int64)
+    loaded = backend.hand_prediction.load_hand_predictor(path)
+    encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
+    cached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
+    np.testing.assert_allclose(
+        trained[0], cached[0, : root.target.size], rtol=0, atol=3e-5
+    )
+    card_id = hand_catalog().by_name[card].definition_id
+    assert np.isfinite(cached[1, candidate_inputs.definition_ids[1] == card_id]).all()
+    assert (np.exp(cached[candidate_inputs.definition_ids == 0]) == 0).all()
+    np.testing.assert_allclose(np.exp(cached).sum(axis=1), 1, rtol=0, atol=1e-6)
+
+    loaded.encoder.clear_cache()
+    encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
+    uncached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
+    np.testing.assert_allclose(cached, uncached, rtol=0, atol=3e-5)
 
 
 @pytest.mark.parametrize("backend_name", ["torch", "mlx"])
@@ -423,6 +460,11 @@ def test_hand_trainer_continuation_crosses_backends(tmp_path: Path) -> None:
     )
 
     mlx_fit.save_trainer_state(mlx_trainer, tmp_path / "mlx")
+    torch_tensors, _ = read_safetensors(tmp_path / "torch" / HAND_WEIGHTS_FILE)
+    mlx_tensors, _ = read_safetensors(tmp_path / "mlx" / HAND_WEIGHTS_FILE)
+    assert torch_tensors.keys() == mlx_tensors.keys()
+    moments, _ = read_safetensors(tmp_path / "mlx" / HAND_OPTIMIZER_FILE)
+    assert not any("name_candidates." in name for name in (*mlx_tensors, *moments))
     torch_fit.restore_trainer_state(torch_trainer, tmp_path / "mlx")
     torch_fit.save_trainer_state(torch_trainer, tmp_path / "torch-import")
     equal_state(tmp_path / "mlx", tmp_path / "torch-import")
@@ -430,10 +472,8 @@ def test_hand_trainer_continuation_crosses_backends(tmp_path: Path) -> None:
 
 
 def test_inadmissible_observations_are_counted_and_skipped() -> None:
-    cards = format_cards(managym.format.Limited.of_boosters(["tla"]))
     trajectory = extract_hand_trajectory(
         closed_game(),
-        cards,
         ObservationSpace(ObservationConfig(max_cards_per_player=4)),
         game_key="overflow",
         rng=np.random.default_rng(7),
@@ -443,13 +483,19 @@ def test_inadmissible_observations_are_counted_and_skipped() -> None:
 
 
 def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
-    cards = format_cards(managym.format.Limited.of_boosters(["tla"]))
     space = ObservationSpace()
     players = [
         managym.PlayerConfig("viewer", {"Plains": 40}, {}, world=managym.WORLD_SETUP),
         managym.PlayerConfig("opponent", {"Island": 40}, {}, world=managym.WORLD_SETUP),
     ]
-    proposed = {"Forest": 20, "Mountain": 20}
+    name = "Ajani's Pridemate"
+    proposed = {"Forest": 19, "Mountain": 20, name: 1}
+    [card] = [
+        row
+        for row in managym.content_pool("world")["definitions"]
+        if row["registry_name"] == name and row["eligibility"] == "eligible"
+    ]
+    assert hand_catalog().by_name[name].definition_id == card["card_def_id"] + 1
     observations = []
     actual = []
     drawn = []
@@ -468,9 +514,8 @@ def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
             env.known_decklist(0), managym.Deck(proposed, {}), 11
         )
         constraints = branch.hidden_hand_constraints_json(0)
-        result = hand_conditions(cards, proposed, constraints)
-        assert result is not None
-        conditions, size = result
+        conditions = hand_conditions(proposed, constraints)
+        assert conditions is not None
 
         def physical(_: np.ndarray, partial: np.ndarray) -> np.ndarray:
             with np.errstate(divide="ignore"):
@@ -478,21 +523,16 @@ def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
 
         sample = draw_hidden_hands(
             conditions.available[None],
-            np.array([size]),
+            np.array([conditions.hidden_size]),
             physical,
             np.random.default_rng(4),
         )[0]
-        hand = {
-            name: int(count)
-            for name, count in zip(cards.names, sample, strict=True)
-            if count
-        }
+        hand = dict(conditions.hand_counts(sample + conditions.known_hand))
         materialized = branch.materialize_sampled_hand(0, constraints, hand, 11)
         assert dict(materialized.hand_snapshot(1).cards) == hand
         drawn.append(hand)
         assert (
             hand_conditions(
-                cards,
                 proposed,
                 json.dumps({**json.loads(constraints), "retained_selection": True}),
             )

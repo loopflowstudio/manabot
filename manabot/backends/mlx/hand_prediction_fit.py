@@ -14,12 +14,13 @@ import numpy as np
 from manabot.backends.mlx.checkpoint import canonical_groups
 from manabot.backends.mlx.hand_prediction import (
     OpponentHandPredictor,
-    load_hand_predictor,
+    assemble_hand_predictor,
     save_hand_predictor,
 )
 from manabot.backends.mlx.optimizer import Adam
 from manabot.backends.mlx.runtime import Runtime, preserve_rng
 from manabot.backends.mlx.state import capture_adam, restore_adam
+from manabot.belief.hand_checkpoint import read_hand_checkpoint
 from manabot.belief.hand_prediction import HandBeliefTraining
 from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
@@ -39,13 +40,14 @@ from manabot.policy.prepare import Prepared
 def hand_loss(
     model: OpponentHandPredictor,
     prepared: Prepared[np.ndarray],
+    definition_ids: mx.array,
     counts: mx.array,
     partial: mx.array,
     unseen: mx.array,
     indices: mx.array,
 ) -> mx.array:
     """Average the next-card log score over ground-truth copies for each prefix."""
-    logp = model(prepared, counts, partial, indices)
+    logp = model(prepared, definition_ids, counts, partial, indices)
     safe_logp = mx.where(unseen > 0, logp, 0.0)
     return (-(unseen * safe_logp).sum(-1) / unseen.sum(-1)).mean()
 
@@ -64,7 +66,6 @@ def train_steps(
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     model.train()
-    model.encoder.clear_cache()
     loss_and_grad = nn.value_and_grad(model, hand_loss)
     losses = []
     with mx.stream(model.encoder.inference_device):
@@ -74,8 +75,9 @@ def train_steps(
             )
             loss, gradients = loss_and_grad(
                 model,
-                model.prepare(batch.observation),
-                mx.array(batch.counts, dtype=mx.float32),
+                model.prepare(batch.observation, batch.inputs.definition_ids),
+                mx.array(batch.inputs.definition_ids),
+                mx.array(batch.inputs.features, dtype=mx.float32),
                 mx.array(batch.partial, dtype=mx.float32),
                 mx.array(batch.unseen, dtype=mx.float32),
                 mx.array(batch.row_indices),
@@ -105,8 +107,10 @@ def create_hand_prediction_trainer(
     data = open_hand_training(config, space, seed=seed)
     with preserve_rng(), mx.stream(mx.cpu):
         mx.random.seed(seed + config.seed_offset)
-        encoder = Runtime("float32").create_policy(space, config.encoder_config(model))
-        predictor = OpponentHandPredictor(encoder.to(device), data.cards)
+        encoder = Runtime("float32").create_policy(
+            space, config.encoder_config(model), object_encoder=True
+        )
+        predictor = OpponentHandPredictor(encoder.to(device))
         mx.eval(predictor.parameters())
     optimizer = Adam(config.learning_rate, eps=1e-8, weight_decay=config.weight_decay)
     return HandPredictionTrainer(data, predictor, optimizer)
@@ -167,7 +171,9 @@ def restore_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
     data, adam = read_hand_training(folder, trainer.data)
     encoder = trainer.model.encoder
     with preserve_rng():
-        model = load_hand_predictor(folder / HAND_WEIGHTS_FILE, data.fmt)
+        model = assemble_hand_predictor(
+            read_hand_checkpoint(folder / HAND_WEIGHTS_FILE), device="cpu"
+        )
     if (
         model.encoder.config != encoder.config
         or model.observation_space.config != encoder.observation_space.config
@@ -177,5 +183,4 @@ def restore_trainer_state(trainer: HandPredictionTrainer, folder: Path) -> None:
     native = dict(tree_flatten(trainer.model.trainable_parameters()))
     restore_adam(trainer.optimizer, native, checkpoint_groups(native), adam)
     trainer.model.update(model.parameters())
-    encoder.clear_cache()
     trainer.data = data

@@ -19,7 +19,7 @@ from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, replace
 from functools import partial
 from types import TracebackType
-from typing import TYPE_CHECKING, Literal, Optional, Tuple
+from typing import TYPE_CHECKING, ClassVar, Literal, Optional, Tuple
 
 import numpy as np
 import torch
@@ -47,7 +47,7 @@ from manabot.policy import admission
 from manabot.policy.buckets import (
     object_trimming,
 )
-from manabot.policy.catalog import fresh_policy_tables
+from manabot.policy.catalog import fresh_policy_tables, name_buffers
 from manabot.policy.checkpoint import Dimensions
 from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.prepare import (
@@ -91,6 +91,7 @@ class EmbeddedObservation:
     frame_context: torch.Tensor
     # Raw executable programs; object inputs separately add public name identity.
     programs: torch.Tensor | None
+    definitions: torch.Tensor | None
 
 
 def sample_rows(
@@ -135,6 +136,8 @@ class ActorCritic(nn.Module):
     Debug logging uses explicit category tags to help diagnose issues,
     such as why the model appears to always select the default action.
     """
+
+    _object_encoder: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -322,7 +325,7 @@ class ActorCritic(nn.Module):
         # start. Zero weights keep the initial function additive, and skip_init
         # draws no RNG, so earlier parameters keep their historical values.
         self.policy_film: nn.Linear | None = None
-        if config.policy_film:
+        if config.policy_film and not self._object_encoder:
             self.policy_film = torch.nn.utils.skip_init(nn.Linear, embed_dim, embed_dim)
             nn.init.zeros_(self.policy_film.weight)
             nn.init.zeros_(self.policy_film.bias)
@@ -362,18 +365,24 @@ class ActorCritic(nn.Module):
             numeric=dims.effect,
             vocabulary=record_vocabulary,
         )
-        self.name_candidates = NameCandidateEncoder(
-            tables.definitions,
-            embed_dim,
-            tables.program_rows,
-            onto_definitions=config.definition_names,
-        )
+        self.name_candidates = None
+        if (
+            not self._object_encoder
+            or config.definition_names
+            or self.decision_memory is not None
+        ):
+            self.name_candidates = NameCandidateEncoder(
+                tables.definitions,
+                embed_dim,
+                tables.program_rows,
+                onto_definitions=config.definition_names,
+            )
+            self.name_candidates.bucketed = bucketed_shapes
 
         # An execution choice of the training stage, never model state: no
         # parameter, buffer or configuration field records it.
         self.bucketed_shapes = bucketed_shapes
         self.live_tokens = live_tokens
-        self.name_candidates.bucketed = self.bucketed_shapes
 
         # Spells and abilities read the definition's program. A zero-initialized
         # source projection adds the source object's pre-attention embedding.
@@ -455,6 +464,8 @@ class ActorCritic(nn.Module):
             parent, _, field = name.rpartition(".")
             module = self.get_submodule(parent) if parent else self
             buffers[name] = to_numpy(buffer_on(module, field, torch.device("cpu")))
+        if self.name_candidates is None:
+            buffers.update(name_buffers(buffers.get("semantic_cards.definition_rows")))
         spec = admission.Spec(
             self.config,
             self.observation_space,
@@ -559,6 +570,8 @@ class ActorCritic(nn.Module):
             facts = "bucketed_live_rows"
         elif inference and device == "cpu" and not self.bucketed_shapes:
             facts = "used_columns"
+        if inference and self._program_cache is not None:
+            program_definitions = None
         full_catalog = program_definitions is None and (
             inference or (self.bucketed_shapes and device == "cuda")
         )
@@ -758,13 +771,12 @@ class ActorCritic(nn.Module):
     def encode_objects(
         self, obs: Prepared[torch.Tensor]
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
-        """Return [B,N,D] object rows, [B,N] validity and the program table.
+        """Return object rows, validity and the definitions those rows read.
 
-        The program table follows the prepared catalog coverage. A model
-        without semantic programs has no program table.
+        Semantic definitions have the prepared catalog coverage.
         """
         encoded, state = self._encode_objects(obs)
-        return encoded[:, : state.validity.shape[1]], state.validity, state.programs
+        return encoded[:, : state.validity.shape[1]], state.validity, state.definitions
 
     def _encode_objects(
         self, obs: Prepared[torch.Tensor]
@@ -798,6 +810,7 @@ class ActorCritic(nn.Module):
         summaries = None
         if self.decision_memory is not None:
             assert obs.memory is not None and self.semantic_cards is not None
+            assert self.name_candidates is not None
             summaries = self.decision_memory(
                 obs.memory,
                 self.semantic_cards.token_embedding,
@@ -831,6 +844,7 @@ class ActorCritic(nn.Module):
         if self.decision_memory is None or self.semantic_cards is None:
             raise ValueError("policy has no decision memory encoder")
         assert obs.memory is not None and obs.programs is not None
+        assert self.name_candidates is not None
         return self.decision_memory(
             obs.memory,
             self.semantic_cards.token_embedding,
@@ -1001,6 +1015,7 @@ class ActorCritic(nn.Module):
         actions = actions + linked.masked_fill(
             (obs.action_frame_mask == 0).unsqueeze(-1), 0
         )
+        assert self.name_candidates is not None
         actions = actions + self.name_candidates(obs)
         if self.semantic_cards is not None and state.programs is not None:
             actions = actions + state.programs[obs.candidate_rows]
@@ -1055,6 +1070,8 @@ class ActorCritic(nn.Module):
             # `programs` keep scoring naming candidates and decision memory.
             definitions = self._definition_table(
                 self.name_candidates.public_definitions(programs)
+                if self.name_candidates is not None
+                else programs
             )
             cards, known = self.semantic_cards(obs, definitions)
             enc_agent_player = enc_agent_player + known[:, 0, None]
@@ -1131,7 +1148,13 @@ class ActorCritic(nn.Module):
             ) * present.unsqueeze(-1).to(shared_context.dtype)
         objects = objects + shared_context.unsqueeze(1) * obs.validity.unsqueeze(-1)
         return EmbeddedObservation(
-            objects, obs.is_agent, obs.validity, shared_context, frame_context, programs
+            objects,
+            obs.is_agent,
+            obs.validity,
+            shared_context,
+            frame_context,
+            programs,
+            definitions,
         )
 
     def _join_stack_sources(
@@ -1227,6 +1250,12 @@ class ActorCritic(nn.Module):
         with torch.no_grad():
             _, value = self.forward(obs)
             return value
+
+
+class ObjectEncoder(ActorCritic):
+    """The shared object trunk for a model with its own prediction head."""
+
+    _object_encoder = True
 
 
 class PolicyInference:

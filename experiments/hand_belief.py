@@ -20,17 +20,18 @@ from manabot.backends.torch.hand_prediction import (
     save_hand_predictor,
 )
 from manabot.backends.torch.hand_prediction_fit import train_steps
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ObjectEncoder
 from manabot.belief.deck_belief import (
-    FormatCards,
     UniformDeckBelief,
     deck_evidence,
     format_cards,
 )
 from manabot.belief.deck_gameplay import JournalCursor, replay_closed_game
 from manabot.belief.hand_prediction import (
+    HandInputs,
     LearnedHandBelief,
     draw_hidden_hands,
+    hand_catalog,
     hand_encoder_config,
     hand_likelihood,
     physical_hand_nll,
@@ -73,7 +74,6 @@ def turn_bucket(turn: int) -> str:
 
 def journal_roots(
     games_dir: Path,
-    cards: FormatCards,
     space: ObservationSpace,
     rng: np.random.Generator,
 ) -> Iterator[JournalTrajectory]:
@@ -81,7 +81,7 @@ def journal_roots(
     for entry in games:
         key, game, skip_trivial = entry
         trajectory = extract_hand_trajectory(
-            game, cards, space, game_key=key, rng=rng, skip_trivial=skip_trivial
+            game, space, game_key=key, rng=rng, skip_trivial=skip_trivial
         )
         if trajectory is not None:
             yield entry, trajectory
@@ -91,12 +91,22 @@ def journal_roots(
 def encode_roots(
     model: OpponentHandPredictor, roots: list[tuple[str, HandTrajectoryRoot]]
 ) -> HandEncoding:
+    catalog = hand_catalog().by_key
+    definition_ids = np.asarray(
+        sorted(
+            {
+                catalog[key].definition_id
+                for _, root in roots
+                for key in root.conditions.keys
+            }
+        )
+    )
     parts = []
     for start in range(0, len(roots), 16):
         rows = ObservationSelection.concatenate(
             [root.observation for _, root in roots[start : start + 16]],
         )
-        parts.append(model.encode(model.prepare(rows)))
+        parts.append(model.encode_for_sampling(rows, definition_ids))
     return HandEncoding(
         torch.cat([part.context for part in parts]), parts[0].definitions
     )
@@ -135,10 +145,11 @@ def score_held_out(
     for index, (key, root) in enumerate(roots):
         conditions = root.conditions
         available = conditions.available
+        inputs = HandInputs.batch([conditions])
 
         def log_probabilities(row: int, partial: np.ndarray) -> np.ndarray:
             return model.next_card(
-                encoded, np.full(len(partial), row, dtype=np.int64), conditions, partial
+                encoded, np.full(len(partial), row, dtype=np.int64), inputs, partial
             )
 
         def likelihood(row: int, seed: int) -> tuple[float, bool]:
@@ -172,11 +183,7 @@ def score_held_out(
             )[0]
             + conditions.known_hand
         )
-        drawn[key, root.decision_index] = {
-            name: int(count)
-            for name, count in zip(model.cards.names, sampled, strict=True)
-            if count
-        }
+        drawn[key, root.decision_index] = dict(conditions.hand_counts(sampled))
     opened = materialized_count(games, drawn, rng)
     return scores, opened, len(drawn)
 
@@ -273,8 +280,6 @@ def live(
     training_seed, evaluation_seed = np.random.SeedSequence(seed).spawn(2)
     train_rng = np.random.default_rng(training_seed)
     held_rng = np.random.default_rng(evaluation_seed)
-    fmt = managym.format.Limited.of_boosters(["tla"])
-    cards = format_cards(fmt)
     space = ObservationSpace(OBSERVATION)
     train_pools, _ = training_pools(corpus)
     held_pools = [pool for pool in corpus.pools if pool.split == "held_out"]
@@ -290,20 +295,20 @@ def live(
         policy_kind=policy,
         seed=seed,
     )
-    data = list(journal_roots(train_dir, cards, space, train_rng))
+    data = list(journal_roots(train_dir, space, train_rng))
     training_roots = [root for _, game in data for root in game.roots]
     print(
         f"Fitting on {len(training_roots)} roots from {sum(bool(game.roots) for _, game in data)} games",
         flush=True,
     )
     model = OpponentHandPredictor(
-        ActorCritic(space, hand_encoder_config(frontier_model(SMALL))), cards
+        ObjectEncoder(space, hand_encoder_config(frontier_model(SMALL)))
     ).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
     loss = train_steps(model, optimizer, training_roots, train_rng, steps=steps)
     path = out / CHECKPOINT
     save_hand_predictor(model, path)
-    model = load_hand_predictor(path, fmt, device=device)
+    model = load_hand_predictor(path, device=device)
 
     print(f"Playing {held_out_games} closed TLA games for scoring", flush=True)
     held_stats = play_and_record_closed_games(
@@ -313,7 +318,7 @@ def live(
         policy_kind=policy,
         seed=int(held_rng.integers(2**63)),
     )
-    held = list(journal_roots(held_dir, cards, space, held_rng))
+    held = list(journal_roots(held_dir, space, held_rng))
     rows, opened, attempted = score_held_out(model, held, held_rng)
     table = score_table(rows, held_rng)
     print(
@@ -363,7 +368,8 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     torch.set_num_threads(2)
     fmt = managym.format.Limited.of_boosters(["tla"])
     decks = UniformDeckBelief(fmt)
-    hands = LearnedHandBelief(load_hand_predictor(checkpoint, fmt, device=device), fmt)
+    basics = format_cards(fmt).padding_basics
+    hands = LearnedHandBelief(load_hand_predictor(checkpoint, device=device))
     config = hands.observation_space.config
     engine = managym.Env(
         seed=seed,
@@ -387,11 +393,7 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     predicted_by_seed = {world.deal_seed: world for world in predicted.worlds}
     for index, world in enumerate(physical.worlds, 1):
         main = world.sample.deck.main
-        basics = {
-            name: count
-            for name, count in main.items()
-            if name in hands.cards.padding_basics
-        }
+        basics = {name: count for name, count in main.items() if name in basics}
         print(f"World {index} · {sum(main.values())} cards, {len(main)} distinct")
         print(f"  Basics     {show_counts(basics) or 'none'}")
         print(

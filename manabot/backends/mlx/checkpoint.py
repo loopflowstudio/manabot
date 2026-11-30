@@ -30,7 +30,7 @@ import numpy as np
 
 from manabot.backends.mlx import arrays, rl
 from manabot.backends.mlx.arrays import flat_numpy, precision_dtype, to_mlx
-from manabot.backends.mlx.policy import MLXActorCritic
+from manabot.backends.mlx.policy import MLXActorCritic, ObjectEncoder
 from manabot.belief.encoding import BeliefCheckpointBinding, BeliefEncodingSchema
 from manabot.env.observation import ObservationSpace
 from manabot.model.architecture import architecture_receipt
@@ -155,12 +155,14 @@ def assemble(
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
     excluded_modules: frozenset[str] = frozenset(),
+    object_encoder: bool = False,
 ) -> MLXActorCritic:
     """An MLX policy holding the checkpoint's weights; names and shapes must
     match the MLX model exactly. An omitted precision follows the model's
     width (`manabot.backends.mlx.arrays.default_precision`)."""
     parameters = mlx_parameters(checkpoint.parameters)
-    policy = MLXActorCritic(
+    policy_type = ObjectEncoder if object_encoder else MLXActorCritic
+    policy = policy_type(
         checkpoint.dimensions(),
         checkpoint.tables(),
         checkpoint.model,

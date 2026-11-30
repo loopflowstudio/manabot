@@ -689,14 +689,15 @@ hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.
 hand_meta = read_hand_predictor_metadata(hand_path)  # framework-free header read
 
 backend = resolve("torch")  # or resolve("mlx") on Apple Silicon
-hand_model = backend.hand_prediction.load_hand_predictor(hand_path, fmt)
-hands = LearnedHandBelief(hand_model, fmt)
+hand_model = backend.hand_prediction.load_hand_predictor(hand_path, device="cpu")
+hands = LearnedHandBelief(hand_model)
 
 result = closed_flat_mc_scores(
     game, belief, history, decks=8, rollouts=4, seed=7, hands=hands
 )
 assert len(result.scores) == game.action_count()
 assert all(0.0 <= score <= 1.0 for score in result.scores)
+assert result.hand_belief_identity == hands.identity
 ```
 
 `OpponentHandPredictor` pairs a compact late-fusion encoder (its own instance
@@ -709,17 +710,19 @@ proposed deck, and the partial hand already drawn; the head is zero-initialized,
 so an untrained predictor matches the physical deal. Deck pooling weights are
 unchanged.
 
-`read_hand_predictor_metadata` validates an `opponent-hand-predictor/v1`
-checkpoint header without importing Torch or MLX. `load_hand_predictor(path, fmt)`
-admits the saved observation schema, column prefixes, definition keys, and
-format card keys; a Torch-written checkpoint loads in MLX with matching
-probabilities. If the checkpoint's observation space uses decision memory,
-construct `managym.Env(..., decision_memory=True)` — scoring a memoryless `Env`
-raises `ValueError` rather than feeding blank memory. Roots with `foretold > 0`,
-`face_down_exile > 0`, or a `retained_selection` keep the branch's native deal
-in search. Proposals with publicly known copies outside the predictor's card
-format also use the native deal. Training extraction and exact likelihood
-evaluation skip these cases.
+`read_hand_predictor_metadata` reads the model and observation settings from
+an `opponent-hand-predictor/v1` header without importing Torch or MLX.
+`load_hand_predictor(path, device=...)` admits the saved observation schema,
+column prefixes and catalog definition keys and caches card programs for
+serving. A Torch-written checkpoint loads in MLX with matching probabilities.
+Each world scores the cards in its proposed deck and public constraints,
+including known copies outside the deck belief's format. Search records the
+checkpoint's SHA-256 in `result.hand_belief_identity`.
+If the checkpoint's observation space uses decision memory, construct
+`managym.Env(..., decision_memory=True)`.
+Roots with `foretold > 0`, `face_down_exile > 0` or a `retained_selection`
+keep the branch's native deal in search. Training extraction and exact
+likelihood evaluation skip those roots.
 
 Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`,
 requiring `run_settings.record_games > 0`) co-trains `OpponentHandPredictor`
@@ -731,8 +734,7 @@ under `hands/<update>.safetensors`, and saves portable continuation state that
 resumes on Torch or MLX.
 
 `HandBeliefTraining` is defined in `manabot.belief.hand_prediction`. The
-default format is TLA Limited, and the default buffer retains up to 512
-games with up to eight roots per seat. Training begins after 16 games with
+default buffer retains up to 512 closed games with up to eight roots per seat. Training begins after 16 games with
 eligible roots. Continuation saves the predictor's AdamW moments, private
 RNG, journal cursor and replay buffer, including interned decision-memory
 prefixes when enabled.
@@ -760,9 +762,10 @@ When `hands` is omitted (`None`), each `DeckWorld` keeps the native deal from
 `hypothesized_worlds` draws one hand per branch in a batch, checks the counts
 against the branch's constraints, re-deals with `materialize_sampled_hand`, and
 records the materialized counts on `world.hand` as a `HandDraw` (counts only,
-without an ordered-draw log-probability). To supply a custom hand belief or
-model, implement the Torch-free `HandBelief` or `HandPredictionModel`
-(`encode`, `next_card`) protocol in `manabot.belief.hand_prediction`.
+without an ordered-draw log-probability). `HandBelief.sample` takes the
+chooser's native `Observation` and one `HandConditions` per proposed deck.
+`LearnedHandBelief` encodes that observation and calls the Torch-free
+`HandPredictionModel` methods `encode_for_sampling` and `next_card`.
 
 - **Format scope (`Format`).** Use a scoped Limited or Constructed format.
   All three beliefs keep the observed main and sideboard sizes, even for custom
@@ -809,7 +812,7 @@ model, implement the Torch-free `HandBelief` or `HandPredictionModel`
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
 | Short known sideboard with no unlimited basic | `ValueError` requiring an unlimited basic |
-| `hands` bound to another format or observation space, `hands` on a non-acting viewer, or decision-memory predictor on a memoryless `Env` | `ValueError` before sampling or opening branches |
+| `hands` on a non-acting viewer, or decision-memory predictor on a memoryless `Env` | `ValueError` before sampling or opening branches |
 | Root with `foretold > 0`, `face_down_exile > 0`, or `retained_selection` when `hands` is given | Keeps the branch's native deal (`world.hand` is `None`); skipped in training extraction and exact NLL |
 | Sampled hand fails constraint validation or `materialize_sampled_hand` | Counts that world as `infeasible`; if all worlds fail, raises `EmptyDeckSupport` |
 

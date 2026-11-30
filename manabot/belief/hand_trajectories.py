@@ -4,12 +4,10 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from manabot.belief.deck_belief import FormatCards
 from manabot.belief.deck_gameplay import InvalidClosedGame, replay_closed_game
 from manabot.belief.hand_prediction import (
     HandConditions,
     hand_conditions,
-    validate_target,
 )
 from manabot.env.memory_store import (
     MEMORY_FIELDS,
@@ -30,7 +28,7 @@ class HandTrajectoryRoot:
     turn: int
     observation: ObservationSelection
     conditions: HandConditions
-    target: np.ndarray  # Unknown copies only, on the format axis
+    target: np.ndarray  # Unknown copies only, on the root card axis
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +40,6 @@ class HandTrajectory:
 
 def extract_hand_trajectory(
     game: GameInputs,
-    cards: FormatCards,
     space: ObservationSpace,
     *,
     game_key: str,
@@ -53,12 +50,6 @@ def extract_hand_trajectory(
     """Sample roots across a complete game and retain viewer rows before labels."""
     if roots_per_seat < 1:
         raise ValueError("roots_per_seat must be positive")
-    names = set(cards.names)
-    if any(
-        (player.decklist.keys() | player.sideboard.keys()) - names
-        for player in game.players
-    ):
-        return None
     candidates: tuple[list[HandTrajectoryRoot], list[HandTrajectoryRoot]] = ([], [])
     stride = max(1, len(game.actions) // (4 * roots_per_seat))
     offsets = rng.integers(stride, size=2)
@@ -115,19 +106,13 @@ def extract_hand_trajectory(
                 )
             except (managym.InfeasibleHypothesis, managym.SamplingExhausted):
                 continue
-            conditioned = hand_conditions(
-                cards, label.decklist, branch.hidden_hand_constraints_json(viewer)
+            conditions = hand_conditions(
+                label.decklist, branch.hidden_hand_constraints_json(viewer)
             )
-            if conditioned is None:
-                continue
-            conditions, hidden_size = conditioned
-            if hidden_size == 0:
+            if conditions is None or conditions.hidden_size == 0:
                 continue
             snapshot = env.hand_snapshot(1 - viewer)
-            target = cards.counts(dict(snapshot.cards)) - conditions.known_hand
-            validate_target(conditions.available, target)
-            if target.sum() != hidden_size:
-                raise ValueError("recorded hand has a different number of hidden cards")
+            target = conditions.target(dict(snapshot.cards))
             candidates[viewer].append(
                 HandTrajectoryRoot(
                     index, int(obs.turn.turn_number), observation, conditions, target

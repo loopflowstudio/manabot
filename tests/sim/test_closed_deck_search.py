@@ -1,6 +1,6 @@
 """Closed search uses viewer evidence and leaves the live game intact."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 import json
 import math
@@ -12,14 +12,19 @@ from manabot.belief.deck_belief import (
     DeckBatch,
     DeckBelief,
     DeckEvidence,
-    FormatCards,
     UniformDeckBelief,
     deck_counts,
     deck_evidence,
     format_cards,
 )
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
-from manabot.belief.hand_prediction import HandConditions, HandDraw, LearnedHandBelief
+from manabot.belief.hand_prediction import (
+    HandConditions,
+    HandDraw,
+    HandInputs,
+    LearnedHandBelief,
+    hand_catalog,
+)
 from manabot.belief.state import ViewerHistory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ObservationConfig
@@ -343,32 +348,36 @@ def test_flat_mc_pools_weights_from_worlds_that_finish(
     assert (result.infeasible, result.exhausted) == (0, 1)
     assert result.simulations == 4 * engine.action_count()
     assert result.native_worlds == 2
+    assert result.hand_belief_identity is None
 
 
 class RecordingHandModel:
-    def __init__(
-        self, cards: FormatCards, space: ObservationSpace | None = None
-    ) -> None:
-        self.cards = cards
+    identity = "test-physical-hand"
+
+    def __init__(self, space: ObservationSpace | None = None) -> None:
         self.observation_space = space or ObservationSpace()
         self.observations: list[bytes] = []
         self.head_batches: list[int] = []
+        self.definitions: list[np.ndarray] = []
 
-    def encode_for_sampling(self, observation: PolicyObservation) -> None:
+    def encode_for_sampling(
+        self, observation: PolicyObservation, definition_ids: np.ndarray
+    ) -> None:
         assert isinstance(observation, managym.ObservationBatch)
         self.observations.append(observation.to_bytes())
+        self.definitions.append(definition_ids)
 
     def next_card(
         self,
         encoded: None,
         row_indices: np.ndarray,
-        conditions: HandConditions,
+        inputs: HandInputs,
         partial: np.ndarray,
     ) -> np.ndarray:
         assert not row_indices.any()
         self.head_batches.append(len(partial))
         with np.errstate(divide="ignore"):
-            return np.log(conditions.available - partial)
+            return np.log(inputs.features[..., 3] - partial)
 
 
 def test_sampled_hands_use_one_viewer_row_and_reach_fixed_world_scoring(
@@ -379,8 +388,8 @@ def test_sampled_hands_use_one_viewer_row_and_reach_fixed_world_scoring(
     assert first.hand_snapshot(1).cards != second.hand_snapshot(1).cards
     root_digests = [env.state_digest() for env in (first, second)]
     belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
-    model = RecordingHandModel(format_cards(belief.format))
-    hands = LearnedHandBelief(model, belief.format)
+    model = RecordingHandModel()
+    hands = LearnedHandBelief(model)
     evidence = deck_evidence(first, _history(first, 0), belief.format)
     batch = belief.sample(evidence, count=3, seed=7)
     worlds = hypothesized_worlds(first, batch, belief.format, seed=7, hands=hands)
@@ -429,6 +438,7 @@ def test_sampled_hands_use_one_viewer_row_and_reach_fixed_world_scoring(
     ]
     assert seen == expected * 2
     assert model.observations == [model.observations[0]] * 3
+    assert all(result.hand_belief_identity == hands.identity for result in results)
     assert results[0].batch == results[1].batch
     assert results[0].scores == results[1].scores
     assert results[0].simulations == first.action_count() * 6
@@ -458,24 +468,24 @@ def test_fixed_world_playouts_keep_the_lethal_card_in_the_sampled_hand() -> None
     assert armed.flat_mc_scores_fixed_world(32, 17, 8)[0][passed] < 0.25
 
 
-def test_hand_belief_leaves_native_deal_for_unrepresented_cards() -> None:
+def test_hand_belief_scores_known_cards_outside_the_deck_format() -> None:
     engine = _root_after_reveal({"Boros Guildgate": 40})
     fmt = managym.format.Limited.of_boosters(["tla"])
     belief = UniformDeckBelief(fmt)
-    model = RecordingHandModel(format_cards(fmt))
-    assert "Boros Guildgate" not in model.cards.names
+    model = RecordingHandModel()
+    card = "Boros Guildgate"
+    assert card not in format_cards(fmt).names
     evidence = deck_evidence(engine, _history(engine, 0), fmt)
     assert evidence.known_main == {"Boros Guildgate": 1}
     batch = belief.sample(evidence, count=1, seed=7)
-    native = hypothesized_worlds(engine, batch, fmt, seed=7)
     result = hypothesized_worlds(
-        engine, batch, fmt, seed=7, hands=LearnedHandBelief(model, fmt)
+        engine, batch, fmt, seed=7, hands=LearnedHandBelief(model)
     )
     [world] = result.worlds
-    assert world.sample.deck.main["Boros Guildgate"] == 1
-    assert result.native_worlds == 1
-    assert world.engine.state_digest() == native.worlds[0].engine.state_digest()
-    assert not model.observations
+    assert world.sample.deck.main[card] == 1
+    assert result.native_worlds == 0 and world.hand is not None
+    assert hand_catalog().by_name[card].definition_id in model.definitions[0]
+    assert dict(world.hand.counts) == world.engine.hand_snapshot(1).cards
 
 
 def test_hand_belief_refuses_a_root_that_advances_during_dealing(
@@ -488,7 +498,7 @@ def test_hand_belief_refuses_a_root_that_advances_during_dealing(
     belief = UniformDeckBelief(fmt)
     evidence = deck_evidence(engine, _history(engine, viewer), fmt)
     batch = belief.sample(evidence, count=1, seed=7)
-    model = RecordingHandModel(format_cards(fmt))
+    model = RecordingHandModel()
     original = managym.Env.hypothesize_decklist
 
     def deal(
@@ -500,9 +510,7 @@ def test_hand_belief_refuses_a_root_that_advances_during_dealing(
 
     monkeypatch.setattr(managym.Env, "hypothesize_decklist", deal)
     with pytest.raises(ValueError, match="viewer.s current decision"):
-        hypothesized_worlds(
-            engine, batch, fmt, seed=7, hands=LearnedHandBelief(model, fmt)
-        )
+        hypothesized_worlds(engine, batch, fmt, seed=7, hands=LearnedHandBelief(model))
     assert not model.observations
 
 
@@ -512,20 +520,17 @@ def test_hand_belief_rejects_memoryless_roots_and_invalid_draws(
     engine = _root_after_reveal({"Mountain": 40})
     fmt = managym.format.Limited.of_boosters(["tla"])
     belief = UniformDeckBelief(fmt)
-    cards = format_cards(fmt)
     config = ObservationConfig(
         max_decision_records=8,
         max_decision_reference_details=64,
         max_decision_references=64,
         max_decision_members=64,
     )
-    model = RecordingHandModel(cards, ObservationSpace(config))
+    model = RecordingHandModel(ObservationSpace(config))
     evidence = deck_evidence(engine, _history(engine, 0), fmt)
     batch = belief.sample(evidence, count=2, seed=7)
     with pytest.raises(ValueError, match="with decision memory enabled"):
-        hypothesized_worlds(
-            engine, batch, fmt, seed=7, hands=LearnedHandBelief(model, fmt)
-        )
+        hypothesized_worlds(engine, batch, fmt, seed=7, hands=LearnedHandBelief(model))
     assert not model.observations
 
     enabled = _tla_root(decision_memory=True)
@@ -538,23 +543,22 @@ def test_hand_belief_rejects_memoryless_roots_and_invalid_draws(
         belief.sample(opening, count=1, seed=7),
         fmt,
         seed=7,
-        hands=LearnedHandBelief(model, fmt),
+        hands=LearnedHandBelief(model),
     )
     assert worlds.worlds[0].hand is not None
 
-    model = RecordingHandModel(cards)
-    hands = LearnedHandBelief(model, fmt)
+    model = RecordingHandModel()
+    hands = LearnedHandBelief(model)
     sample = hands.sample
 
     def draw_invalid(
-        observation: managym.ObservationBatch,
-        conditions: HandConditions,
-        sizes: np.ndarray,
+        observation: managym.Observation,
+        conditions: Sequence[HandConditions],
         *,
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> tuple[HandDraw, ...]:
-        _, valid = sample(observation, conditions, sizes, seed=seed, check=check)
+        _, valid = sample(observation, conditions, seed=seed, check=check)
         return HandDraw((("Forest", 999),)), valid
 
     monkeypatch.setattr(hands, "sample", draw_invalid)
@@ -577,14 +581,14 @@ def test_open_stale_and_nonacting_evidence_refused() -> None:
         closed_flat_mc_scores(engine, belief, other, decks=1, rollouts=1, seed=2)
     other_evidence = deck_evidence(engine, other, belief.format)
     other_batch = belief.sample(other_evidence, count=1, seed=2)
-    model = RecordingHandModel(format_cards(belief.format))
+    model = RecordingHandModel()
     with pytest.raises(ValueError, match="viewer.s active decision"):
         hypothesized_worlds(
             engine,
             other_batch,
             belief.format,
             seed=2,
-            hands=LearnedHandBelief(model, belief.format),
+            hands=LearnedHandBelief(model),
         )
     with pytest.raises(ValueError, match="viewer-bound"):
         hypothesized_worlds(
@@ -649,13 +653,13 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     assert len(result.worlds) == 4
     assert result.infeasible == result.exhausted == 0
 
-    model = RecordingHandModel(format_cards(deck_belief.format))
+    model = RecordingHandModel()
     with_hands = hypothesized_worlds(
         engine,
         batch,
         deck_belief.format,
         seed=0,
-        hands=LearnedHandBelief(model, deck_belief.format),
+        hands=LearnedHandBelief(model),
     )
     assert with_hands.native_worlds == 4
     assert not model.observations

@@ -2,24 +2,23 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from hashlib import sha256
 import json
 from pathlib import Path
 
 import numpy as np
 
-from manabot.belief.deck_belief import FormatCards
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.files import atomic_output
-from manabot.infra.identity import StrictModel
 from manabot.model.interface import saved_readings, world_fields
 from manabot.model.world import checkpoint_source
 from manabot.policy.checkpoint import (
     PolicyCheckpoint,
     admit_checkpoint,
     checkpoint_metadata,
+    decode_safetensors,
     read_safetensor_metadata,
-    read_safetensors,
     safetensor_parts,
 )
 from manabot.policy.readings import Readings
@@ -41,40 +40,49 @@ EXCLUDED_MODULES = frozenset(
 )
 
 
-class HandPredictorMetadata(StrictModel):
-    format_identity: str
-    keys: tuple[str, ...]
+@dataclass(frozen=True)
+class HandPredictorMetadata:
+    model: ModelConfig
+    observation: ObservationConfig
 
 
 @dataclass(frozen=True)
 class HandCheckpoint:
+    identity: str
     encoder: PolicyCheckpoint
     head: dict[str, np.ndarray]
 
 
 def parse_hand_predictor_metadata(metadata: Mapping[str, str]) -> HandPredictorMetadata:
-    if metadata.get("format") != FORMAT or "hand_predictor" not in metadata:
-        raise ValueError(f"expected a {FORMAT} checkpoint")
-    return HandPredictorMetadata.model_validate_json(metadata["hand_predictor"])
+    if metadata.get("format") != FORMAT or "hand_predictor" in metadata:
+        raise ValueError(f"expected a format-free {FORMAT} checkpoint")
+    hypers = json.loads(metadata["hypers"])
+    return HandPredictorMetadata(
+        ModelConfig.from_checkpoint(hypers["agent_hypers"]),
+        ObservationConfig.from_checkpoint(hypers["observation_hypers"]),
+    )
 
 
 def read_hand_predictor_metadata(path: Path) -> HandPredictorMetadata:
     return parse_hand_predictor_metadata(read_safetensor_metadata(path))
 
 
+def hand_encoder_exclusions(model: ModelConfig) -> frozenset[str]:
+    if model.definition_names or model.decision_memory != "none":
+        return EXCLUDED_MODULES
+    return EXCLUDED_MODULES | {"name_candidates"}
+
+
 def write_hand_checkpoint(
     path: Path,
-    cards: FormatCards,
     model: ModelConfig,
     space: ObservationSpace,
     readings: Readings,
     parameters: Mapping[str, np.ndarray],
     buffers: Mapping[str, np.ndarray],
     head: Mapping[str, np.ndarray],
-) -> HandPredictorMetadata:
-    metadata = HandPredictorMetadata(
-        format_identity=cards.format_identity, keys=cards.keys
-    )
+) -> None:
+    excluded = hand_encoder_exclusions(model)
     header = checkpoint_metadata(
         {
             **world_fields(space, readings),
@@ -85,26 +93,28 @@ def write_hand_checkpoint(
             },
         }
     )
-    header.update(format=FORMAT, hand_predictor=metadata.model_dump_json())
+    header["format"] = FORMAT
     tensors = {
         **{
             name: value
             for name, value in parameters.items()
-            if name.partition(".")[0] not in EXCLUDED_MODULES
+            if name.partition(".")[0] not in excluded
         },
-        **{f"buffer/{name}": value for name, value in buffers.items()},
+        **{
+            f"buffer/{name}": value
+            for name, value in buffers.items()
+            if name.partition(".")[0] not in excluded
+        },
         **{f"hand.{name}": value for name, value in head.items()},
     }
     with atomic_output(path) as output:
         output.writelines(safetensor_parts(tensors, header))
-    return metadata
 
 
-def read_hand_checkpoint(path: Path, cards: FormatCards) -> HandCheckpoint:
-    arrays, header = read_safetensors(path)
+def read_hand_checkpoint(path: Path) -> HandCheckpoint:
+    raw = path.read_bytes()
+    arrays, header = decode_safetensors(raw)
     metadata = parse_hand_predictor_metadata(header)
-    if metadata.format_identity != cards.format_identity or metadata.keys != cards.keys:
-        raise ValueError("hand predictor checkpoint is bound to a different format")
     record = {
         name: json.loads(header[name])
         for name in (
@@ -116,11 +126,13 @@ def read_hand_checkpoint(path: Path, cards: FormatCards) -> HandCheckpoint:
             "writer_catalog",
         )
     }
-    hypers = record["hypers"]
-    space = ObservationSpace(
-        ObservationConfig.from_checkpoint(hypers["observation_hypers"])
-    )
-    model = ModelConfig.from_checkpoint(hypers["agent_hypers"])
+    space = ObservationSpace(metadata.observation)
+    model = metadata.model
+    excluded = hand_encoder_exclusions(model)
+    if any(
+        name.removeprefix("buffer/").partition(".")[0] in excluded for name in arrays
+    ):
+        raise ValueError("hand predictor checkpoint contains unused encoder tensors")
     params = {
         key: value
         for key, value in arrays.items()
@@ -148,4 +160,4 @@ def read_hand_checkpoint(path: Path, cards: FormatCards) -> HandCheckpoint:
             readings=saved_readings(record, space),
         )
     )
-    return HandCheckpoint(encoder, head)
+    return HandCheckpoint(sha256(raw).hexdigest(), encoder, head)

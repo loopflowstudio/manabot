@@ -26,7 +26,7 @@ from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, replace
 from types import TracebackType
-from typing import Literal, cast
+from typing import ClassVar, Literal, cast
 
 import mlx.core as mx
 import mlx.nn as nn
@@ -324,6 +324,7 @@ class _EncodedObjects:
     rows: mx.array  # original object coordinates, followed by any critic token
     validity: mx.array
     programs: mx.array | None
+    definitions: mx.array | None
     shared: mx.array
     frame_context: mx.array
 
@@ -334,6 +335,8 @@ def parameter_ids(parameters: dict[str, object]) -> tuple[int, ...]:
 
 class MLXActorCritic(nn.Module):
     _cast_state: tuple[tuple[int, ...], tuple[int, ...]] | None
+
+    _object_encoder: ClassVar[bool] = False
 
     def __init__(
         self,
@@ -407,14 +410,20 @@ class MLXActorCritic(nn.Module):
         ]
         if config.value_aggregation == "value_token":
             self.value_token = mx.random.normal((1, 1, hidden)) * hidden**-0.5
-        if config.policy_film:
+        if config.policy_film and not self._object_encoder:
             self.policy_film = zero_projection(hidden)
         self.link_from_target = [nn.Linear(hidden, hidden) for _ in range(dims.links)]
         self.link_to_target = [nn.Linear(hidden, hidden) for _ in range(dims.links)]
         hashed_buckets = 0 if config.catalog_records() else tables.record_buckets
         self.facts = Facts(dims, hashed_buckets)
         self.shared_effects = SharedEffects(dims, hashed_buckets)
-        self.name_candidates = NameCandidates(dims)
+        self.name_candidates = None
+        if (
+            not self._object_encoder
+            or config.definition_names
+            or config.decision_memory != "none"
+        ):
+            self.name_candidates = NameCandidates(dims)
         if config.decision_memory != "none":
             self.decision_memory = DecisionMemory(
                 config.decision_memory, config.decision_memory_summaries, hidden
@@ -461,7 +470,7 @@ class MLXActorCritic(nn.Module):
             self.value_readout = AttentionReadout(hidden, dims.heads)
         named = (
             np.flatnonzero(tables.name_definitions)
-            if self.has_programs
+            if self.has_programs and self.name_candidates is not None
             else np.empty(0, np.int64)
         )
         # Underscore attributes outside the module tree: never parameters.
@@ -485,6 +494,10 @@ class MLXActorCritic(nn.Module):
         tables = self._static.tables
         exported: dict[str, np.ndarray] = {}
         for field_name, buffer_name in Tables.BUFFERS.items():
+            if self.name_candidates is None and buffer_name.startswith(
+                "name_candidates."
+            ):
+                continue
             value = getattr(tables, field_name)
             if value is None or (value.size == 0 and field_name != "is_agent"):
                 continue
@@ -744,6 +757,8 @@ class MLXActorCritic(nn.Module):
             facts = "used_columns"
         elif compact_learner:
             facts = "live_rows"
+        if inference and "programs" in self._static.cache:
+            program_definitions = None
         return prepare(
             obs,
             self._static.tables,
@@ -861,6 +876,7 @@ class MLXActorCritic(nn.Module):
         if not self.config.definition_names:
             return programs
         static: _Static = self._static
+        assert self.name_candidates is not None
         names = _take(self.name_candidates.embedding.weight, static.named_names)
         return programs.at[static.named_rows].add(names)
 
@@ -904,10 +920,14 @@ class MLXActorCritic(nn.Module):
     def encode_objects(
         self, batch: Prepared[np.ndarray]
     ) -> tuple[mx.array, mx.array, mx.array | None]:
-        """Return object rows [B,N,D], validity [B,N], and selected catalog programs."""
+        """Return object rows, validity and the semantic definitions those rows read."""
         with self.forward_precision():
             state = self._encode_objects(batch)
-        return state.rows[:, : state.validity.shape[1]], state.validity, state.programs
+        return (
+            state.rows[:, : state.validity.shape[1]],
+            state.validity,
+            state.definitions,
+        )
 
     def _encode_objects(self, batch: Prepared[np.ndarray]) -> _EncodedObjects:
         if not isinstance(batch, Prepared):
@@ -1073,6 +1093,7 @@ class MLXActorCritic(nn.Module):
         summaries = None
         if self.config.decision_memory != "none":
             assert batch.memory is not None and programs is not None
+            assert self.name_candidates is not None
             summaries = self.decision_memory(
                 batch.memory,
                 cards.token_embedding.weight,
@@ -1080,7 +1101,14 @@ class MLXActorCritic(nn.Module):
                 self.name_candidates.embedding.weight,
             )
         encoded = self._attend_objects(objects, validity, batch, summaries)
-        return _EncodedObjects(encoded, validity, programs, shared, frame_context)
+        return _EncodedObjects(
+            encoded,
+            validity,
+            programs,
+            definitions if cards is not None else None,
+            shared,
+            frame_context,
+        )
 
     def forward_heads(self, batch: Prepared[np.ndarray]) -> tuple[mx.array, mx.array]:
         """Inside forward_precision, expose the critic before its host-facing float32 cast."""
@@ -1102,6 +1130,7 @@ class MLXActorCritic(nn.Module):
             + _take(state.frame_context, mx.array(batch.action_frames))
             * self._floating(batch.action_frame_mask)[:, None]
         )
+        assert self.name_candidates is not None
         names = self.name_candidates.embedding.weight
         actions = (
             actions
@@ -1448,6 +1477,12 @@ def _program_number(value: mx.array) -> mx.array:
 def frozen_state(states: mx.array, index: int) -> mx.array:
     """Gather an independent state so the cache releases the full fold storage."""
     return mx.stop_gradient(mx.take(states, mx.array(index), axis=0))
+
+
+class ObjectEncoder(MLXActorCritic):
+    """The shared object trunk for a model with its own prediction head."""
+
+    _object_encoder = True
 
 
 class PolicyInference:

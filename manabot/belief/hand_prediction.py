@@ -1,22 +1,22 @@
 """Conditional hand inputs and multiset likelihood shared by the backends.
 
-Counts follow the format's card order. The hidden target subtracts copies
-already known to the viewer; the available pool also reserves known library
-copies. Probabilities are over card names, with multiplicity in every draw.
+Each root has its own axis of catalog definition keys. The hidden target
+subtracts copies already known to the viewer. The available pool also
+reserves known library copies. Every draw accounts for card multiplicity.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 from itertools import product
 import json
 import math
-from typing import Literal, Protocol
+from typing import Protocol
 
 import numpy as np
 from pydantic import Field
 
-from manabot.belief.deck_belief import Format, FormatCards, format_identity
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import ModelConfig, validate_training_model
 from manabot.infra.identity import StrictModel
 from manabot.policy.spans import PolicyObservation
@@ -28,8 +28,6 @@ MAX_EXACT_STATES = 512
 class HandBeliefTraining(StrictModel):
     """Settings for fitting a separate predictor from completed closed games."""
 
-    format_kind: Literal["limited_boosters", "constructed_sets"] = "limited_boosters"
-    format_sets: tuple[str, ...] = ("tla",)
     hidden_dim: int = Field(default=64, ge=1)
     attention_layers: int = Field(default=2, ge=1)
     num_attention_heads: int = Field(default=4, ge=1)
@@ -43,11 +41,6 @@ class HandBeliefTraining(StrictModel):
     batch_size: int = Field(default=16, ge=1)
     prefixes_per_row: int = Field(default=2, ge=1)
     seed_offset: int = 40_000
-
-    def build_format(self) -> Format:
-        if self.format_kind == "limited_boosters":
-            return managym.format.Limited.of_boosters(list(self.format_sets))
-        return managym.format.Constructed.of_sets(list(self.format_sets))
 
     def encoder_config(self, model: ModelConfig) -> ModelConfig:
         return hand_encoder_config(
@@ -76,6 +69,7 @@ def hand_encoder_config(
         "attention_feedforward_dim": None,
         "value_aggregation": "masked_mean",
         "value_kind": "scalar",
+        # ModelConfig requires FiLM for memory; only the playing policy builds it.
         "policy_film": model.decision_memory != "none",
         "focus_film": False,
         "belief_count_buckets": 0,
@@ -95,46 +89,101 @@ class PublicHandConstraints(StrictModel):
 
 
 @dataclass(frozen=True, slots=True)
-class HandConditions:
-    """Deck and branch constraints with matching [..., C] format columns."""
+class HandCard:
+    name: str
+    key: str
+    definition_id: int  # One-based transport ID, zero is batch padding.
 
-    deck: np.ndarray
-    pool: np.ndarray
-    known_hand: np.ndarray
-    known_library: np.ndarray
+
+@dataclass(frozen=True, slots=True)
+class HandCatalog:
+    by_name: dict[str, HandCard]
+    by_key: dict[str, HandCard]
+
+
+@cache
+def hand_catalog() -> HandCatalog:
+    by_name: dict[str, HandCard] = {}
+    by_key: dict[str, HandCard] = {}
+    for row in managym.content_pool("world")["definitions"]:
+        name = row["registry_name"]
+        key = row["key"] or name
+        card = HandCard(name, key, row["card_def_id"] + 1)
+        by_key[key] = card
+        # A playable deck card owns its name even if a token shares it.
+        if row["eligibility"] == "eligible":
+            by_name[name] = card
+        else:
+            by_name.setdefault(name, card)
+    return HandCatalog(by_name, by_key)
+
+
+@dataclass(frozen=True, slots=True)
+class HandConditions:
+    """One proposed deck and its public hand constraints, in definition-key order."""
+
+    keys: tuple[str, ...]
+    counts: np.ndarray  # [cards, 4]: deck, pool, known hand, known library
+    hidden_size: int
 
     @property
     def available(self) -> np.ndarray:
-        return self.pool - self.known_hand - self.known_library
+        return self.counts[:, 1] - self.known_hand - self.counts[:, 3]
 
     @property
-    def features(self) -> np.ndarray:
-        return np.stack(
-            (self.deck, self.pool, self.known_hand, self.available), axis=-1
+    def known_hand(self) -> np.ndarray:
+        return self.counts[:, 2]
+
+    def hand_counts(self, counts: np.ndarray) -> tuple[tuple[str, int], ...]:
+        catalog = hand_catalog().by_key
+        return tuple(
+            sorted(
+                (catalog[key].name, int(count))
+                for key, count in zip(self.keys, counts, strict=True)
+                if count
+            )
         )
+
+    def target(self, hand: Mapping[str, int]) -> np.ndarray:
+        catalog = hand_catalog().by_key
+        counts = np.array(
+            [hand.get(catalog[key].name, 0) for key in self.keys], dtype=np.int32
+        )
+        target = counts - self.known_hand
+        validate_target(self.available, target)
+        if counts.sum() != sum(hand.values()) or target.sum() != self.hidden_size:
+            raise ValueError("recorded hand has a different number of hidden cards")
+        return target
+
+
+@dataclass(frozen=True, slots=True)
+class HandInputs:
+    """Padded card axes for a head pass. Padding has no available copies."""
+
+    definition_ids: np.ndarray  # [rows, cards]
+    features: np.ndarray  # [rows, cards, 4]: deck, pool, known hand, available
 
     @classmethod
-    def batch(cls, rows: list["HandConditions"]) -> "HandConditions":
-        return cls(
-            np.stack([row.deck for row in rows]),
-            np.stack([row.pool for row in rows]),
-            np.stack([row.known_hand for row in rows]),
-            np.stack([row.known_library for row in rows]),
-        )
+    def batch(cls, rows: Sequence[HandConditions]) -> "HandInputs":
+        shape = (len(rows), max(len(row.keys) for row in rows))
+        ids = np.zeros(shape, dtype=np.int64)
+        features = np.zeros((*shape, 4), dtype=np.int32)
+        catalog = hand_catalog().by_key
+        for i, row in enumerate(rows):
+            width = len(row.keys)
+            ids[i, :width] = [catalog[key].definition_id for key in row.keys]
+            features[i, :width, :3] = row.counts[:, :3]
+            features[i, :width, 3] = row.available
+        return cls(ids, features)
 
-    def select(self, indices: np.ndarray) -> "HandConditions":
-        return HandConditions(
-            self.deck[indices],
-            self.pool[indices],
-            self.known_hand[indices],
-            self.known_library[indices],
-        )
+    def select(self, indices: np.ndarray) -> "HandInputs":
+        return HandInputs(self.definition_ids[indices], self.features[indices])
 
 
 def hand_conditions(
-    cards: FormatCards, deck: Mapping[str, int], constraints_json: str
-) -> tuple[HandConditions, int] | None:
-    """Read conditions and unknown hand size when the format can represent the deal."""
+    deck: Mapping[str, int], constraints_json: str
+) -> HandConditions | None:
+    """Read the branch constraints on the union of the deck and public counts."""
     raw = json.loads(constraints_json)
     constraints = PublicHandConstraints.model_validate(
         {key: raw[key] for key in PublicHandConstraints.model_fields if key in raw}
@@ -145,27 +194,28 @@ def hand_conditions(
         or constraints.retained_selection
     ):
         return None
-    conditions = HandConditions(
-        cards.counts(deck),
-        cards.counts(constraints.pool),
-        cards.counts(constraints.known_hand),
-        cards.counts(constraints.known_library),
+    sources = (
+        deck,
+        constraints.pool,
+        constraints.known_hand,
+        constraints.known_library,
     )
-    hidden_size = constraints.hand_size - sum(constraints.known_hand.values())
-    if any(
-        int(vector.sum()) != sum(counts.values())
-        for vector, counts in (
-            (conditions.deck, deck),
-            (conditions.pool, constraints.pool),
-            (conditions.known_hand, constraints.known_hand),
-            (conditions.known_library, constraints.known_library),
-        )
-    ):
-        return None
+    catalog = hand_catalog().by_name
+    names = set().union(*sources)
+    cards = sorted((catalog[name] for name in names), key=lambda card: card.key)
+    counts = np.array(
+        [[source.get(card.name, 0) for source in sources] for card in cards],
+        dtype=np.int32,
+    ).reshape(-1, 4)
+    conditions = HandConditions(
+        tuple(card.key for card in cards),
+        counts,
+        constraints.hand_size - sum(constraints.known_hand.values()),
+    )
     available = conditions.available
-    if (available < 0).any() or not 0 <= hidden_size <= available.sum():
+    if (available < 0).any() or not 0 <= conditions.hidden_size <= available.sum():
         raise ValueError("hand conditions cannot fill the unknown slots")
-    return conditions, hidden_size
+    return conditions
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,16 +229,15 @@ class HandBelief(Protocol):
     """Draw one hand per proposed deck from one viewer's root."""
 
     @property
-    def cards(self) -> FormatCards: ...
+    def identity(self) -> str: ...
 
     @property
-    def observation_space(self) -> ObservationSpace: ...
+    def requires_decision_memory(self) -> bool: ...
 
     def sample(
         self,
-        observation: managym.ObservationBatch,
-        conditions: HandConditions,
-        sizes: np.ndarray,
+        observation: managym.Observation,
+        conditions: Sequence[HandConditions],
         *,
         seed: int,
         check: Callable[[], None] | None = None,
@@ -199,18 +248,20 @@ class HandPredictionModel[Encoding](Protocol):
     """Encode policy rows and score each prefix with log probabilities over cards."""
 
     @property
-    def cards(self) -> FormatCards: ...
+    def identity(self) -> str | None: ...
 
     @property
     def observation_space(self) -> ObservationSpace: ...
 
-    def encode_for_sampling(self, observation: PolicyObservation) -> Encoding: ...
+    def encode_for_sampling(
+        self, observation: PolicyObservation, definition_ids: np.ndarray
+    ) -> Encoding: ...
 
     def next_card(
         self,
         encoded: Encoding,
         row_indices: np.ndarray,
-        conditions: HandConditions,
+        inputs: HandInputs,
         partial: np.ndarray,
     ) -> np.ndarray: ...
 
@@ -218,58 +269,49 @@ class HandPredictionModel[Encoding](Protocol):
 class LearnedHandBelief[Encoding]:
     """Encode the viewer's root once and batch draws across its proposed decks."""
 
-    def __init__(self, model: HandPredictionModel[Encoding], fmt: Format) -> None:
-        if model.cards.format_identity != format_identity(fmt):
-            raise ValueError("hand predictor belongs to another format")
+    def __init__(self, model: HandPredictionModel[Encoding]) -> None:
+        identity = model.identity
+        if identity is None:
+            raise ValueError("hand belief requires a loaded predictor checkpoint")
+        self.identity = identity
         self.model = model
 
     @property
-    def cards(self) -> FormatCards:
-        return self.model.cards
-
-    @property
-    def observation_space(self) -> ObservationSpace:
-        return self.model.observation_space
+    def requires_decision_memory(self) -> bool:
+        config = self.model.observation_space.config
+        return bool(config.max_decision_records or config.decision_memory_include_own)
 
     def sample(
         self,
-        observation: managym.ObservationBatch,
-        conditions: HandConditions,
-        sizes: np.ndarray,
+        observation: managym.Observation,
+        conditions: Sequence[HandConditions],
         *,
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> tuple[HandDraw, ...]:
-        if (
-            observation.batch_size != 1
-            or observation.layout != self.observation_space.layout
-        ):
-            raise ValueError("hand belief requires one row from its observation space")
         if check is not None:
             check()
-        encoded = self.model.encode_for_sampling(observation)
+        rows = encode_policy_batch(self.model.observation_space, [observation])
+        inputs = HandInputs.batch(conditions)
+        encoded = self.model.encode_for_sampling(rows, inputs.definition_ids)
 
         def next_card(indices: np.ndarray, partial: np.ndarray) -> np.ndarray:
             if check is not None:
                 check()
             return self.model.next_card(
-                encoded, np.zeros_like(indices), conditions.select(indices), partial
+                encoded, np.zeros_like(indices), inputs.select(indices), partial
             )
 
-        full = conditions.known_hand + draw_hidden_hands(
-            conditions.available, sizes, next_card, np.random.default_rng(seed)
+        available = inputs.features[..., 3]
+        sizes = np.array([row.hidden_size for row in conditions])
+        full = inputs.features[..., 2] + draw_hidden_hands(
+            available, sizes, next_card, np.random.default_rng(seed)
         )
         if check is not None:
             check()
         return tuple(
-            HandDraw(
-                tuple(
-                    (name, int(count))
-                    for name, count in zip(self.cards.names, row, strict=True)
-                    if count
-                )
-            )
-            for row in full
+            HandDraw(row.hand_counts(counts[: len(row.keys)]))
+            for row, counts in zip(conditions, full, strict=True)
         )
 
 

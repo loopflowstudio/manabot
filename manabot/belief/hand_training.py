@@ -14,12 +14,13 @@ from typing import Any
 import numpy as np
 from pydantic import Field
 
-from manabot.belief.deck_belief import Format, FormatCards, format_cards
 from manabot.belief.deck_gameplay import JournalCursor
 from manabot.belief.deck_hypothesis import sample_random_prefixes
 from manabot.belief.hand_prediction import (
     HandBeliefTraining,
     HandConditions,
+    HandInputs,
+    hand_catalog,
     validate_target,
 )
 from manabot.belief.hand_trajectories import (
@@ -58,8 +59,6 @@ class HandPredictionBuffer(deque[HandTrajectory]):
 @dataclass
 class HandTrainingData:
     config: HandBeliefTraining
-    fmt: Format
-    cards: FormatCards
     space: ObservationSpace
     rng: np.random.Generator
     buffer: HandPredictionBuffer
@@ -72,7 +71,7 @@ class HandTrainingData:
 class HandTrainingBatch:
     observation: ObservationSelection
     row_indices: np.ndarray
-    counts: np.ndarray  # [prefixes, cards, 4] deck and constraint features
+    inputs: HandInputs
     partial: np.ndarray  # [prefixes, cards] copies already drawn
     unseen: np.ndarray  # [prefixes, cards] remaining target copies
 
@@ -98,24 +97,21 @@ def sample_training_batch(
         for i in rng.choice(len(roots), size=min(batch_size, len(roots)), replace=False)
     ]
     rows = ObservationSelection.concatenate([root.observation for root in sampled])
-    labels = np.stack([root.target for root in sampled])
+    inputs = HandInputs.batch([root.conditions for root in sampled])
+    labels = np.zeros(inputs.definition_ids.shape, dtype=np.int32)
+    for row, root in zip(labels, sampled, strict=True):
+        row[: root.target.size] = root.target
     row_indices, partial, unseen, _ = sample_random_prefixes(
         labels, rng, prefixes_per_row=prefixes_per_row
     )
-    conditions = HandConditions.batch([root.conditions for root in sampled])
-    return HandTrainingBatch(
-        rows, row_indices, conditions.features[row_indices], partial, unseen
-    )
+    return HandTrainingBatch(rows, row_indices, inputs, partial, unseen)
 
 
 def open_hand_training(
     config: HandBeliefTraining, space: ObservationSpace, *, seed: int
 ) -> HandTrainingData:
-    fmt = config.build_format()
     return HandTrainingData(
         config,
-        fmt,
-        format_cards(fmt),
         space,
         np.random.default_rng(seed + config.seed_offset),
         HandPredictionBuffer(maxlen=config.max_games_buffer),
@@ -132,7 +128,6 @@ def ingest_games(data: HandTrainingData, games_dir: Path) -> dict[str, int]:
     for key, game, skip_trivial in games:
         trajectory = extract_hand_trajectory(
             game,
-            data.cards,
             data.space,
             game_key=key,
             skip_trivial=skip_trivial,
@@ -168,13 +163,22 @@ def save_hand_buffer(buffer: HandPredictionBuffer, path: Path) -> None:
             [(root.decision_index, root.turn) for root in game.roots], dtype=np.int64
         )
         arrays[prefix + "overflows"] = np.array(game.capacity_overflows, dtype=np.int64)
-        counts = np.empty(
-            (len(game.roots), 5, game.roots[0].target.size), dtype=np.int32
+        keys = sorted({key for root in game.roots for key in root.conditions.keys})
+        columns = {key: j for j, key in enumerate(keys)}
+        arrays[prefix + "keys"] = np.array(keys, dtype=str)
+        arrays[prefix + "offsets"] = np.cumsum(
+            [0, *(len(root.conditions.keys) for root in game.roots)], dtype=np.int64
         )
-        for j, root in enumerate(game.roots):
-            c = root.conditions
-            counts[j] = (c.deck, c.pool, c.known_hand, c.known_library, root.target)
-        arrays[prefix + "counts"] = counts
+        arrays[prefix + "columns"] = np.array(
+            [columns[key] for root in game.roots for key in root.conditions.keys],
+            dtype=np.int32,
+        )
+        arrays[prefix + "counts"] = np.concatenate(
+            [
+                np.column_stack((root.conditions.counts, root.target))
+                for root in game.roots
+            ]
+        )
     with atomic_output(path) as output:
         np.savez_compressed(output, **arrays)
 
@@ -183,6 +187,7 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> HandPredictionBuffer
     buffer = HandPredictionBuffer(maxlen=data.config.max_games_buffer)
     with np.load(path, allow_pickle=False) as archive:
         keys = archive["games"]
+        catalog = hand_catalog().by_key
         if (
             keys.dtype.kind != "U"
             or keys.ndim != 1
@@ -199,6 +204,9 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> HandPredictionBuffer
                 name.removeprefix(prefix): archive[name] for name in by_game[str(i)]
             }
             counts = arrays.pop("counts")
+            card_keys = arrays.pop("keys")
+            offsets = arrays.pop("offsets")
+            columns = arrays.pop("columns")
             positions = arrays.pop("positions")
             overflows = arrays.pop("overflows")
             rows = unpack_observation(arrays, data.space)
@@ -212,16 +220,41 @@ def load_hand_buffer(path: Path, data: HandTrainingData) -> HandPredictionBuffer
                 or overflows.shape != ()
                 or overflows.item() < 0
                 or counts.dtype != np.int32
-                or counts.shape != (n, 5, len(data.cards.keys))
+                or columns.dtype != np.int32
+                or columns.ndim != 1
+                or counts.shape != (len(columns), 5)
+                or offsets.dtype != np.int64
+                or offsets.shape != (n + 1,)
+                or offsets[0] != 0
+                or offsets[-1] != len(columns)
+                or (np.diff(offsets) <= 0).any()
+                or card_keys.dtype.kind != "U"
+                or card_keys.ndim != 1
+                or card_keys.tolist() != sorted(set(card_keys.tolist()))
+                or any(key not in catalog for key in card_keys)
+                or (columns < 0).any()
+                or (columns >= len(card_keys)).any()
                 or (counts < 0).any()
                 or (rows.memory is not None)
                 != bool(data.space.config.max_decision_records)
             ):
                 raise ValueError(f"invalid archived hand roots for game {key}")
             roots: list[HandTrajectoryRoot] = []
-            for j, (deck, pool, known_hand, known_library, target) in enumerate(counts):
-                conditions = HandConditions(deck, pool, known_hand, known_library)
+            for j, (start, stop) in enumerate(
+                zip(offsets[:-1], offsets[1:], strict=True)
+            ):
+                card_columns = columns[start:stop]
+                if (np.diff(card_columns) <= 0).any():
+                    raise ValueError(f"invalid archived hand card axis for game {key}")
+                target = counts[start:stop, 4]
+                conditions = HandConditions(
+                    tuple(card_keys[card_columns].tolist()),
+                    counts[start:stop, :4],
+                    int(target.sum()),
+                )
                 validate_target(conditions.available, target)
+                if not conditions.hidden_size:
+                    raise ValueError(f"empty archived hand target for game {key}")
                 decision, turn = positions[j]
                 roots.append(
                     HandTrajectoryRoot(

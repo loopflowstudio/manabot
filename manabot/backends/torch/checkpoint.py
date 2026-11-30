@@ -24,7 +24,7 @@ import numpy as np
 import torch
 
 from manabot.backends.torch import arrays, rl
-from manabot.backends.torch.policy import ActorCritic
+from manabot.backends.torch.policy import ActorCritic, ObjectEncoder
 from manabot.belief.encoding import (
     BeliefCheckpointBinding,
     BeliefEncodingSchema,
@@ -216,10 +216,12 @@ def assemble(
     bucketed_shapes: bool = False,
     live_tokens: bool = False,
     excluded_modules: frozenset[str] = frozenset(),
+    object_encoder: bool = False,
 ) -> ActorCritic:
     """An `ActorCritic` holding a container's parameters and buffers; binds
     no world (`load_checkpoint` validates the binding)."""
-    agent = ActorCritic(
+    policy_type = ObjectEncoder if object_encoder else ActorCritic
+    agent = policy_type(
         checkpoint.space,
         checkpoint.model,
         readings=checkpoint.readings,
