@@ -1,0 +1,21 @@
+at: 37205fcf9fefd157211572914bca4cb275d4bd2f
+first:
+  - path: docs/evaluation.md
+    why: The evaluation workflow and worker ownership
+  - path: experiments/reports/eval_throughput.md
+    why: M4 Max smoke, reference, and routing observations
+  - path: pyproject.toml
+    why: Temporary Etude source for review
+  - path: manabot/eval/agents.py
+    why: Verified checkpoint residency and scalar seating
+  - path: manabot/eval/vector.py
+    why: Deal admission, synchronous forwards, replay, and backfill
+  - path: manabot/eval/batch_play.py
+    why: Worker assignments resolve and emit paired deals
+  - path: experiments/eval_throughput.py
+    why: Device overrides and per-worker throughput receipts
+  - path: tests/eval/test_batch_play.py
+    why: Residency, forward failures, and paired replay parity
+hide:
+  - path: uv.lock
+    why: Generated from the temporary Etude branch source
