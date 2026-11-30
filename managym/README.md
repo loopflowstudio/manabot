@@ -792,11 +792,10 @@ flags and truncated flags. Each stream emits its observation and step events
 as it advances. A strict stepping error can leave streams advanced.
 
 Set `VectorEnv(..., threads=4)` to use the calling thread and up to three
-instance-owned workers that park between calls and join when the vector is
-dropped. The default is one thread, and the maximum is the number of streams.
-All workers finish before the call returns. The same seed gives the same game
-and roster draw in each slot regardless of thread count. Closing a
-`RecordedVectorEnv` also joins its workers.
+workers for each parallel call. Workers handle contiguous active slot ranges
+and finish before the call returns. The default is one thread, and the maximum
+is the number of streams. The same seed gives the same game and roster draw
+in each slot regardless of thread count.
 
 For repeated collection, call `VectorEnv.set_observation_layout(state, layout,
 action_overflow)` with separate writable arrays for `rewards` (float64),

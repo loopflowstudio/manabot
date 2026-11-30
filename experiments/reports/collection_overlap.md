@@ -427,10 +427,12 @@ active update time, with about 56 GiB of system swap in use near the end.
 The remaining repeat arms were stopped under that load, including the
 reverse-order narrow worker comparison.
 
-Return to scoped workers. The MLX pool trials saved 20 and 104 ms of native
+The collector uses scoped workers. The MLX pool trials saved 20 and 104 ms of native
 stepping, or 0.6% and 1.2% of total serial collection time at the two sizes.
 The larger throughput changes coincided with shifts in policy time and host
 load. On solo L4s the pool gave −7.9% and +0.8% serial collection throughput.
+The pipelined L4 measurements above used the pool. Pipelined throughput with
+scoped workers remains unmeasured.
 
 ### Metal GIL probe
 

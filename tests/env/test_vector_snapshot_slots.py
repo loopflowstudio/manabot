@@ -4,8 +4,6 @@ from contextlib import closing
 from dataclasses import replace
 import json
 from pathlib import Path
-import subprocess
-import sys
 from unittest.mock import patch
 
 import numpy as np
@@ -358,29 +356,6 @@ def test_detached_masked_capture_from_threaded_recording_vector() -> None:
     finally:
         vector.close()
     assert root.restore().state_digest() == root.state_digest
-
-
-def test_recording_close_joins_native_workers_with_vector_still_referenced() -> None:
-    subprocess.run(
-        [
-            sys.executable,
-            "-c",
-            """
-import psutil
-from managym.recording import RecordedVectorEnv
-
-process = psutil.Process()
-before = process.num_threads()
-vector = RecordedVectorEnv(num_envs=4, threads=4)
-assert process.num_threads() == before + 3
-vector.close()
-assert process.num_threads() == before
-assert vector.next_fresh_seeds() == [0, 1, 2, 3]
-""",
-        ],
-        check=True,
-        timeout=20,
-    )
 
 
 def test_four_workers_share_cold_root_history_and_recapture_shuffled_branches() -> None:

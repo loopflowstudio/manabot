@@ -37,7 +37,9 @@ use crate::{
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig},
+        bindings::{
+            map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig,
+        },
         convert::{info_dict_to_pydict, require_numpy_array},
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
@@ -234,10 +236,6 @@ struct BufferedCallTimings {
 #[cfg(feature = "python")]
 #[pymethods]
 impl PyVectorEnv {
-    fn _stop_workers(&mut self) {
-        self.inner.stop_workers();
-    }
-
     #[cfg(feature = "benchmark")]
     fn _benchmark_allocations_start(&self) {
         crate::allocator::start();
@@ -1084,9 +1082,7 @@ pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[cfg(feature = "python")]
-pub(crate) fn parse_player_policies(
-    values: Option<Vec<String>>,
-) -> PyResult<[PlayerPolicy; 2]> {
+pub(crate) fn parse_player_policies(values: Option<Vec<String>>) -> PyResult<[PlayerPolicy; 2]> {
     let Some(values) = values else {
         return Ok([PlayerPolicy::Agent; 2]);
     };

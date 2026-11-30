@@ -1574,7 +1574,6 @@ class RecordedVectorEnv(_Capture):
         if self._closed:
             return
         self._closed = True
-        self.native._stop_workers()
         for game in self.games:
             self._write_game(
                 game,
