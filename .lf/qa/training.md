@@ -19,9 +19,12 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   <f> --set sim.hero=<checkpoint.safetensors>
   --set sim.villain=<checkpoint.safetensors> --set sim.num_games=10 --set sim.num_threads=1`. The deck files must equal the
   checkpoint's `world_binding["setups"]`, written as `N Name` lines with a
-  `Sideboard` section, because the default sim match is refused. Fixed seeds
-  make equal win, timeout and mean-step counts a check that every sampled
-  action matched. Ten games took about two minutes on a loaded laptop. Sim
+  `Sideboard` section, because the default sim match is refused. With
+  `sim.num_threads=1`, fixed seeds make equal win, timeout and mean-step
+  counts a check that every sampled action matched; with two threads the
+  games share Torch's RNG and differ run to run. On a loaded laptop prefix
+  `OMP_NUM_THREADS=1`: one 453-decision game took 27.8 s with Torch's default
+  thread pool at load ~48 and 3.9 s with one thread. Sim
   logs a model failure as `Error getting action`, plays a random move and
   still prints win rates: count those lines before trusting a result. The
   regime's decks are `run.json` `regime.match` (`hero_deck`, `hero_sideboard`).
@@ -68,6 +71,13 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   `--until updates=1` then `--resume --until updates=3` is a quicker version of
   the same check. On `mps` two uninterrupted runs already differ in most tensors
   after one update, so only CPU can show exact recovery. To reach a collection
+  learner numerical incident, give the `.runs/` recipe a `learning` dict that
+  `model_copy`s `settings(config).learning` and pass
+  `{"learning_rate_min": 1e30, "learning_rate_max": 1e30, "epochs": 2}` with
+  exact quota: both backends fail update 1 with `nonfinite_legal_logits`,
+  write `batch/*` and `minibatch_*` evidence, report `rejected_steps: 1`, and
+  keep the incident's weights finite (the accepted first step reaches 1e30).
+  To reach a collection
   numerical incident through `etude train`, give a `.runs/` recipe a
   `pretrained` field: a NaN checkpoint is refused at load, but setting
   `value_head.5.weight` (or `policy_head.2.weight`) of an MLX-written
