@@ -16,8 +16,16 @@ const _: () = assert!(size_of::<FloatBlock>() == size_of::<[f32; FLOATS_PER_BLOC
 pub(crate) struct FloatSlab(Vec<FloatBlock>);
 
 impl FloatSlab {
-    pub fn with_capacity(elements: usize) -> Self {
-        Self(Vec::with_capacity(elements.div_ceil(FLOATS_PER_BLOCK)))
+    pub fn with_capacity(elements: usize, arrays: usize) -> Self {
+        // Each array can need up to one additional block of alignment padding.
+        Self(Vec::with_capacity(
+            elements.div_ceil(FLOATS_PER_BLOCK) + arrays,
+        ))
+    }
+
+    #[cfg(test)]
+    pub fn capacity_blocks(&self) -> usize {
+        self.0.capacity()
     }
 
     fn append(&mut self, len: usize, fill: f32) -> usize {

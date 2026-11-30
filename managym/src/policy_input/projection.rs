@@ -3,6 +3,8 @@
 mod attention;
 mod objects;
 mod records;
+#[cfg(test)]
+mod tests;
 
 use super::{
     admission::{Admission, RecordVocabulary},
@@ -229,43 +231,56 @@ impl Projection {
             original_objects,
             definitions: BTreeSet::new(),
         };
-        // Reserve the padded feature arrays together. Reallocation of the
-        // output slab would copy tens of MiB even for a short live prefix.
+        // Reserve the feature arrays and their alignment padding together.
         let turn = self.schema["player_turn_state"].numeric().width;
-        let object_floats: usize = OBJECTS
+        let object_features: usize = OBJECTS
             .iter()
             .enumerate()
-            .map(|(i, &key)| {
-                let extra = match i {
-                    0 | 1 => turn,
-                    2 | 3 => 1,
-                    _ => 0,
-                };
-                capacity(key) * (self.schema[key].numeric().width + extra + 1)
+            .map(|(i, &key)| match i {
+                0 | 1 => capacity(key) * (self.schema[key].numeric().width + turn),
+                2 | 3 => capacity(key) * (self.schema[key].numeric().width + 1),
+                // Both seats share the agent permanent shape.
+                4 => 2 * capacity(key) * self.schema[key].numeric().width,
+                5 => 0,
+                _ => capacity(key) * self.schema[key].numeric().width,
             })
             .sum();
+        let links = self.schema["agent_permanents"].links.len();
         let other_floats = capacity("relations") * (self.schema["relations"].numeric().width + 3)
-            + capacity("facts") * (self.schema["facts"].numeric().width + 5)
-            + capacity("agent_permanents") * 2 * self.schema["agent_permanents"].links.len()
+            + capacity("agent_permanents") * 2 * links
             + capacity("stack")
             + 2 * (capacity("known_hand") + capacity("known_library") + 4 * capacity("decklists"));
+        let live_facts = tables["facts"].len();
+        let fact_rows = match options.facts.as_str() {
+            "live_rows" => live_facts,
+            "bucketed_live_rows" => bucket(live_facts, usize::MAX, self.config.min_fact_bucket),
+            _ => rows * capacity("facts"),
+        };
         let live_floats = tables["actions"].len()
-            * (self.schema["actions"].numeric().width + 5 + tables["action_focus"].stride / 4)
+            * (self.schema["actions"].numeric().width + 4 + tables["action_focus"].stride / 4)
             + tables["effects"].len() * (self.schema["effects"].numeric().width + 2)
             + tables["effect_details"].len() * 2
-            + tables["facts"].len();
+            + fact_rows * (self.schema["facts"].numeric().width + 4)
+            + live_facts; // At most one program number per live fact.
         let history_floats = if self.history {
             2 * capacity("events") + 1
         } else {
             0
         };
+        // Objects, knowledge, relations, actions, facts (including program
+        // numbers), and effects. Each link and history leaf has its own padding.
+        let float_arrays = 8 + 3 + 4 + 6 + 6 + 5 + links + 3 * usize::from(self.history);
         let mut out = Prepared {
             legal_support: true,
             floats: FloatSlab::with_capacity(
-                rows * (object_floats + other_floats + history_floats) + live_floats,
+                rows * (batch.objects + object_features + other_floats + history_floats)
+                    + live_floats,
+                float_arrays,
             ),
             ..Prepared::default()
         };
+        #[cfg(test)]
+        let reserved = out.floats.capacity_blocks();
         let valid = batch.objects(&mut out)?;
         batch.knowledge(&mut out)?;
         batch.relations(&mut out)?;
@@ -279,6 +294,8 @@ impl Projection {
         if options.select_programs && admission.has_definitions() {
             out.definitions = Some(batch.definitions.into_iter().collect());
         }
+        #[cfg(test)]
+        assert_eq!(out.floats.capacity_blocks(), reserved, "{rows} policy rows");
         Ok(out)
     }
 }
