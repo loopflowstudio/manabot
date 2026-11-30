@@ -1200,8 +1200,8 @@ Token permanents use `PermanentSetup.token` — a catalog key from
   URL; Wayback offline pages, truncated gzip tails, and short CSV rows are
   skipped and counted while the run continues. Invalid extractor output and
   excerpts that fail source matching produce `extractor_invalid` rows and
-  retain the raw reply in `--cache-dir`. The source survey, measured yields,
-  and scale-up design are planned for `experiments/reports/pro_game_ingest.md`.
+  retain the raw reply in `--cache-dir`.
+  [Source survey, measured yields, and scale-up design](../experiments/reports/pro_game_ingest.md)
 
 ## Frozen-policy attacks
 
