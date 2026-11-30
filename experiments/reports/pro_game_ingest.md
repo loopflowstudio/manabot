@@ -1,11 +1,11 @@
 # Real games to verified tactical positions
 
-The prototype verified **11 positions from 921 mythic 17Lands games** in a
-cached Avatar Premier Draft sample. Three positions test spell targets and
-eight test attack choices. Nine passed suite validation, and ten held
-against all legal defenses from the tested decision on the reconstructed
-deal. Written Pro Tour coverage yielded six sourced fragments from 17
-reported games and zero verifiable positions.
+The prototype verified **eight positions from 921 mythic 17Lands games**
+in a cached Avatar Premier Draft sample. Three positions test spell targets
+and five test attack choices. All eight held against all legal defenses from
+the tested decision on the reconstructed deal. Written Pro Tour coverage
+yielded six sourced fragments from 17 reported games and zero verifiable
+positions in the earlier mixed run.
 The prototype provides a repeatable way to collect and screen strong ladder
 positions. Pro matches need more complete source state and action records.
 
@@ -46,9 +46,10 @@ excluding Forge token keys and precast scripts.
 
 | Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified | Forced on ingestion deal |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| TLA, 6,000,000-byte prefix | 921 | 109 | 35 | 12 | 11 | 10 |
-| TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 | 1 |
-| Written coverage, mixed run | 17 | 7 | 0 | 0 | 0 | 0 |
+| TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 | 8 |
+| Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 | 10 |
+| Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 | 1 |
+| Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 | 0 |
 
 The large prefix contained 10,397 complete archive rows before the rank
 filter. Another 74 same-turn finishes had positive opponent life and were
@@ -61,7 +62,12 @@ copies give a partial opponent list. Exact taps, targets, block pairs, and
 attachment hosts are absent. Reconstruction infers taps from the preceding
 attack and spent mana. Native search finds a legal ordering, payments, and
 targets using the recorded hero lands, spells, activations, and attackers.
-Recorded blockers and damage remain source evidence alongside that line.
+The search tries opposing targets, positive X, and general payment before
+manual taps. Before casting a spell with a variable creature target count, it
+tries the recorded land play and starts X near the number of untapped
+defenders absent from the recorded blocks. It prefers completions that
+reproduce the recorded blockers and final life. Damage remains source
+evidence alongside the line.
 
 The mixed command read 1,121 complete TLA archive rows from its 650,000-byte
 prefix and six cached coverage documents. It emitted 12 rows, including one
@@ -70,49 +76,65 @@ None of the six remaining coverage rows had both entry life totals. Three
 had both registered main decks. In the Chicago spot check, the cited attack
 preceded an unspecified finish. A matching excerpt establishes attribution,
 and this case shows why it cannot establish the claimed lethal line. The
-mixed run's one proof also appears in the 6 MB result.
+mixed run's source turn also appears in the 6 MB result.
 
-All eleven emitted positions use a prelude. The ingester first tries the
-whole turn, then checks eligible hero decisions in ascending order before
-blockers, within 50,000 proof nodes per turn. It records where the test
-starts, the traps from that point, and the full reconstructed winning
-line. Controls include a search for draws, with seven additional deals
-required if the first search cannot rule them out. The eleven emitted
-source turns had no recorded extra draw.
+The ingester first tries the whole turn, then checks eligible hero decisions
+in ascending order before blockers, within 50,000 proof nodes per turn. It
+records where the test starts, the traps from that point, and the full
+reconstructed winning line. The budget reserves separate room for the draw
+probe. A reachable draw or a probe timeout requires seven more deals. When
+the probe times out, the random screen checks the larger sample and the first
+deal, since the offline verifier has enough nodes to potentially rule out
+draws there.
 
 The all-response check follows the reference until a different opponent
 reply, then searches for a legal winning continuation. Different
-multi-blocks can open a combat damage assignment prompt. The earliest
-proved Uncle Iroh attack was refuted after exploring 143 terminal
-branches. The attack with Jeong Jeong's Deserters held across the search,
-which visited 30 terminal branches. The analysis applies to the
-reconstructed deal with the basic-land hidden hand.
+multi-blocks can open a combat damage assignment prompt. A refuting defense
+rules out that completion. The analysis applies to the reconstructed deal
+with the basic-land hidden hand. An exhausted response search stays visible as
+`incomplete`.
+
+All eight reference replays reproduced the recorded blocker multiset. Six
+also reproduced the final life exactly. The second Lightning Strike example
+and the Crashing Wave example both ended at −1 life in the engine. The
+archive records −2 for both.
+
+- Crashing Wave now announces X=2 and taps Cruel Administrator and Azula,
+  On the Hunt before the tested Uncle Iroh attack. The earlier X=0
+  completion was refuted. The X=2 completion held in one terminal branch.
+- Razor Rings now targets the opponent's Dragonfly Swarm. The tested
+  attack with Jeong Jeong's Deserters held across 30 terminal branches.
+- The War Balloon activation on `tla_8595d07be3822ce4_t7` now produces the
+  blocking `opponent_ability` gap. Six turns carried that gap, five
+  alongside an earlier reconstruction blocker.
+- Both 10/32 random-solve lines stayed in the funnel as `too_easy`.
+  `tla_addf8b510e1ac5f0_t6` remained replay-consistent and was refuted after
+  630 terminal branches. One more replay reached the proof limit.
+- The separated draw budget kept the Ally attack on
+  `tla_fe825bf413d3f152_t9` at cut 7. The previous run reached only
+  Earth Kingdom Jailer at cut 8.
 
 ### Suite validation
 
-All 11 emitted files went through `manabot.tactics validate`. Nine
-received `accept`, including both targeting decisions identified in the
-concept review. The other two received `modify` because their random solve
-rate exceeded 0.20. The cut is the zero-based hero move in the full
-reconstructed line. Suite random counts use the validated deal seeds.
+All eight emitted files passed `ingest verify` with exit status 0 and a
+`forced` response check. The cut is the zero-based hero move in the full
+reconstructed line. Offline random counts use the validated deal seeds.
 
 | Position | Tested choice and cut | All responses | Suite random solves | Proof deals | Suite verdict |
 | --- | --- | --- | ---: | ---: | --- |
 | `tla_0fd353e6197f1788_t6` | Target the opponent with the second Lightning Strike, 4 | Forced | 0/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_4ff5667293092119_t6` | Attack with Uncle Iroh, 7 | Refuted | 0/32 | 8 | Accept, `beyond_flat_mc` |
+| `tla_4ff5667293092119_t6` | Attack with Uncle Iroh, 12 | Forced | 3/32 | 1 | Accept, `search_solvable` |
 | `tla_61bf358b656e4ff5_t7` | Attack with Vengeful Villagers, 6 | Forced | 0/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_8595d07be3822ce4_t7` | Attack with Ozai, the Phoenix King, 2 | Forced | 1/32 | 1 | Accept, `search_solvable` |
 | `tla_9e1b14d4da8ec7a1_t10` | Attack with Jeong Jeong's Deserters, 14 | Forced | 3/32 | 1 | Accept, `beyond_flat_mc` |
 | `tla_a1d7587bc439f21e_t6` | Target the opponent with Lightning Strike, 6 | Forced | 0/32 | 8 | Accept, `search_solvable` |
 | `tla_c85210e95c82a7b6_t6` | Target Master Piandao with Sold Out, 2 | Forced | 5/32 | 1 | Accept, `beyond_flat_mc` |
 | `tla_e8edb245bc9b9e4f_t6` | Attack with Aang, the Last Airbender, 9 | Forced | 3/32 | 8 | Accept, `search_solvable` |
-| `tla_eb2c0ee3cac456b3_t7` | Attack with Fire Nation Cadets, 8 | Forced | 10/32 | 1 | Modify, `too_easy` |
-| `tla_fd4ba9917eac275e_t10` | Attack with Kyoshi Warriors, 11 | Forced | 10/32 | 8 | Modify, `too_easy` |
-| `tla_fe825bf413d3f152_t9` | Attack with Earth Kingdom Jailer, 8 | Forced | 0/32 | 1 | Accept, `search_solvable` |
+| `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | Forced | 0/32 | 1 | Accept, `search_solvable` |
 
-On the Lightning Strike example, `ingest verify` reported `accept`,
-`beyond_flat_mc`, 0/32 random solves, and a forced win on the first deal.
-The suite verdict command ran without `--admit`.
+The files retain `limited_set` for offline deck checks and hidden-deck
+sampling. In a synthetic Foundations smoke test, ingestion emitted a
+position with Burst Lightning and `ingest verify` accepted it. The strict
+TLA suite rejected the same deck.
 
 ## Highest-leverage gaps
 
@@ -131,12 +153,11 @@ The suite verdict command ran without `--admit`.
   target when moving a card onto the battlefield.
 - Canonicalizing self-references made the activation text match on 10 of the
   13 formerly unmapped turns in a separate check, including Clue and Fire
-  Nation Cadets. Two turns reached activation matching and still failed it
-  in the corrected funnel. Other candidates had earlier reconstruction
-  blockers. Of the 35 reconstructed turns, 14 had no winning completion
-  within the source constraints and nine reached the 50,000-node completion
-  limit. One more replayed and exhausted its control search. Exact action
-  order, targets, and block assignments would better constrain the search.
+  Nation Cadets. Two turns reached activation matching and still failed it.
+  Of the 34 reconstructed turns, 14 had no winning completion within the
+  source constraints and eight reached the 50,000-node completion limit.
+  Exact action order, targets, and block assignments would better constrain
+  the search.
 - TLA needs richer state before more card definitions. FDN is the next
   high-overlap sample. Its five unmatched names were Condemn, Embercleave,
   Fiend Artisan, Grim Tutor, and Temporal Manipulation. Measure their impact
@@ -153,13 +174,21 @@ The suite verdict command ran without `--admit`.
 
 ## Scaling the same TLA workload
 
-The cached 6 MB runs took 257.32 and 485.28 seconds of wall time and
-174.55 and 187.62 seconds of user CPU time. The slower run overlapped
-suite validation on the shared host. Ingestion took about 23–44 seconds
-of wall time per verified output or 29–54 seconds per output that passed
-suite validation. The separate validation of all 11 files took 474.61
-seconds of wall time and 179.57 seconds of user CPU time. The cached mixed
-runs took 13.77 and 12.34 seconds of wall time.
+The cached 6 MB run took 368.72 seconds of wall time and 197.13 seconds of
+user CPU time on the shared host, about 46 wall seconds or 25 user CPU
+seconds per verified position. Offline verification of the eight files took
+another 214.85 wall seconds and 118.13 user CPU seconds. The earlier 6 MB
+runs took 257.32 and 485.28 wall seconds and 174.55 and 187.62 user CPU
+seconds. They emitted 11 positions before the defense and difficulty gates.
+The earlier cached mixed runs took 13.77 and 12.34 wall seconds.
+
+A preliminary implementation tried the land play first on every turn. The
+Lightning Strike position `tla_a1d7587bc439f21e_t6` changed its prelude order,
+and Flat MC reached roughly 14 GB RSS in a coupled mana-payment search
+during a random playout. That check was stopped after nearly ten minutes.
+Limiting land-first ordering to spells with variable creature target counts
+recovered the earlier Lightning Strike prelude and win. Its offline check
+accepted all eight proof deals in 110.41 wall seconds.
 
 The earlier coverage run took 63.85 seconds with the HTML already cached
 and four fresh Claude Haiku 5.5 calls. The calls used 24,346 input tokens
@@ -167,29 +196,30 @@ including cache reads and writes and 8,709 output tokens. The separate
 prompt probe cost an estimated USD 0.00721140. Coverage cost per verified
 position is undefined at zero yield.
 
-The following estimates scale the observed ingestion wall times and yield
-from the 921-game prefix. Byte sizes use decimal MB. Ordering, difficulty,
-and deduplication could change yields farther into the archive. Written
-coverage and other sets need their own measurements.
+The following estimates scale the latest ingestion time and yield from
+the 921-game prefix. Byte sizes use decimal MB. Host contention affects
+wall time. Ordering, difficulty, and deduplication could change yields
+farther into the archive. Written coverage and other sets need their own
+measurements.
 
-| Mythic TLA games | Compressed prefix | Cached wall time | Candidate turns | Verified | Suite accepts at observed yield |
+| Mythic TLA games | Compressed prefix | Cached wall time | User CPU time | Candidate turns | Verified |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.65 MB | 28–53 s | ~12 | ~1 | ~1 |
-| 1,000 | 6.5 MB | 4.7–8.8 min | ~118 | ~12 | ~10 |
-| 5,000 | 32.6 MB | 23–44 min | ~592 | ~60 | ~49 |
+| 100 | 0.65 MB | 40 s | 21 s | ~12 | ~1 |
+| 1,000 | 6.5 MB | 6.7 min | 3.6 min | ~118 | ~9 |
+| 5,000 | 32.6 MB | 33 min | 18 min | ~592 | ~43 |
 
 For 100 games, run one bounded replay prefix and inspect the full funnel,
 including the recorded evidence for rejected turns. For 1,000, extend the
 prefix, fingerprint the archive and lookup tables, and deduplicate by source
-row hash before running the same controls. Run `validate` on the emitted
-positions to measure the suite yield. For 5,000, stream complete rows from
+row hash before running the same controls. Run `ingest verify` on the emitted
+positions to check their offline verdicts. For 5,000, stream complete rows from
 the cached gzip once. Partition extracted turns into bounded worker batches,
 reuse the catalog in each worker, and merge results in source order.
 Checkpoint completed batches against the input digests and proof settings so
 a retry reuses their evidence. That worker and resume design is a scale-up
 proposal. The prototype publishes each run atomically to a fresh directory.
 
-At the observed rate, 100 verified ladder positions would need about 8,400
+At the observed rate, 100 verified ladder positions would need about 11,500
 mythic games before deduplication. A corpus of verified pro matches needs
 better source records. A bounded digital VOD pilot can pair official decklists
 with frames at turn entry and the decisive choice, then compare its manually
@@ -197,14 +227,40 @@ checked action order and completeness with the structured baseline.
 
 ## Reproduction
 
-The corrected controls are in `6f47603d3`. The reruns used Python 3.13.15 and
-the installed arm64 macOS managym extension (SHA-256
+The emission controls are in `07d6c783d` and `37fd87d5e`. The runs used
+Python 3.13.15 and the installed arm64 macOS managym extension (SHA-256
 `8e9e8a1e815bcec26f4461503593a51d0f1719b993570d893756cb3a7b7776a3`).
 Use the November 30 cache with the retrieval-date sidecars, the
 `cards.csv` and `abilities.csv` lookup tables, and the coverage HTML and
 replies. The cached 6 MB archive SHA-256 is
 `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
 The source survey script and metrics are in `.runs/mtg539-survey.RkdqgI/`.
+The latest funnel, replay audit, and per-file verification logs are in
+`.runs/mtg539-faithful.AEZRGY/`.
+
+| Latest TLA output | SHA-256 |
+| --- | --- |
+| Checksum list | `49564125166e5a452428b062fe8af45397ed559ecb2c9252020dfa289e76b998` |
+| `candidates.jsonl` | `6d5536e2ca4a472255db4be2791368edbc75e2eec74167f1581cae894347f511` |
+| `gaps.json` | `8c6aed766fa477c06999444666f868b4c51c3939d0d29d39fb55a713303eb637` |
+
+```sh
+mkdir -p .runs
+run_dir=$(mktemp -d .runs/mtg539-faithful.XXXXXX)
+uv run python -m manabot.tactics.ingest run \
+  --source 17lands --set TLA --rank mythic --max-bytes 6000000 \
+  --out "$run_dir/tla"
+for file in "$run_dir"/tla/positions/*.json; do
+  uv run python -m manabot.tactics.ingest verify "$file"
+done
+```
+
+### Earlier cache repeatability
+
+At `6f47603d3`, both pairs of cached output trees matched byte for byte.
+The trees, timers, checksums, CLI probe, and full suite verdicts are in
+`.runs/mtg539-controls.liagLq/`. The mixed run's one position matched
+the same position in the 6 MB output at that revision.
 
 ```sh
 mkdir -p .runs
@@ -235,8 +291,4 @@ uv run python -m manabot.tactics validate "$run_dir"/tla-a/positions/*.json
 | `candidates.jsonl` | `bdf71ec3c303e63df5978f365659f1cc6f89395472948e44bd1da0ebd9563427` | `48813c780027072f3583afa15da89277fd4c4b7b2583daf46a225dc3fd0b8591` |
 | `gaps.json` | `1b2666aef4ca18d429131d32cbb0d7d68d70c4498dcfce7af1ae9c6e299f9c2a` | `8898d99ce13b14fe82e5c8966a9a508caa42ec88d3d3137a06e4035f01780824` |
 
-Both pairs of cached output trees matched byte for byte. The trees,
-timers, checksums, CLI probe, and full suite verdicts are in
-`.runs/mtg539-controls.liagLq/`. The mixed run's one position matches
-the same position in the 6 MB output.
 [CLI documentation](../../docs/evaluation.md#tactics-ingestion)

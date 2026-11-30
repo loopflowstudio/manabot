@@ -1088,9 +1088,9 @@ uv run python -m manabot.tactics.ingest run \
 Funnel
   games read              921
   turning points          109
-  reconstructed            35
+  reconstructed            34
   replay consistent        12
-  verified                 11
+  verified                  8
 Wrote .runs/tactics-ingest/{candidates.jsonl,positions/,gaps.json}
 ```
 
@@ -1146,12 +1146,13 @@ uv run python -m manabot.tactics.ingest verify \
   .runs/tactics-ingest/positions/tla_0fd353e6197f1788_t6.json
 ```
 
-`verify` runs offline. It prints the same suite verdict as
-`uv run python -m manabot.tactics validate <file>` and exits zero on
-`accept`. Both check the controls across eight deals if a draw is possible
-and require a random solve rate of at most 0.20. When a reference win
-replays, `verify` also reports the all-response diagnostic on its first
-winning deal.
+`verify` runs offline. It uses the suite's validation rules with the file's
+`limited_set`, saved from the replay archive. Files without a set use TLA.
+The suite's own `validate` command uses TLA. The verifier checks eight deals
+if it finds a reachable draw or exhausts the draw probe, and requires a random
+solve rate of at most 0.20. It also checks all legal opponent replies on the
+first winning deal. Exit zero requires suite `accept` and a response check
+that returns `forced` or `incomplete`.
 
 Each file under `positions/` is a tactics `Position` in the `lethal` family
 with a turn-one win goal. A token permanent uses `PermanentSetup.token` with
@@ -1168,33 +1169,37 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   counts the replayed opening choices across both seats, and `trap_lines`
   start at the tested position. Retaining every turn keeps card-overlap and
   gap counts exact.
-- **`positions/<name>.json`** contains only turns that passed `prove`.
+- **`positions/<name>.json`** contains turns that passed the proof controls
+  and the 0.20 random-solve ceiling. A refuting defense rules out the line.
 - **`gaps.json`** ranks every blocking gap by how many candidates it affects,
   across five kinds: `missing_card`, `missing_mechanic`, `injection`
   (`graveyard_spell`, `animated_permanent`, `transformed_face`, `token_copy`,
   `library_order`, `stack`, `mana_pool`, `phase`, `turn_number`),
   `ambiguous` (`token_variant`, `mid_turn_draw`, `opponent_mana`,
-  `attachment`, `counters`, `tapped`, `face_down`, `hidden_hand`),
+  `opponent_ability`, `attachment`, `counters`, `tapped`, `face_down`, `hidden_hand`),
   and `source` (`conceded`, `prose_only`, `missing_entry_snapshot`,
   `extractor_invalid`).
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
-  a legal win using the recorded lands, casts, activated abilities, and
-  attackers. Synthesized choices include mana payments and targets. Ingestion
-  tries the full turn first and then replays the opening in a `prelude`
-  to try later hero decisions with trap alternatives in order, up to
-  blockers. These attempts share 50,000 proof nodes per candidate.
-  `prove` checks the win, trap
-  controls, and any wins that bypass the tested choice against the native
-  heuristic. If it cannot rule out a draw, the remaining proof budget must
-  also cover the controls on seven more deals.
+  legal wins using the recorded lands, casts, activated abilities, and
+  attackers. It tries opposing targets, positive values of X, and general
+  payment before manual taps. It prefers wins that reproduce the recorded
+  blockers and final life.
+  For each completion, ingestion tries the full turn, then uses a `prelude`
+  to test later hero decisions in order before blockers. These attempts
+  share 50,000 proof nodes per turn. The control search checks the win,
+  traps, and any wins that bypass the tested choice against the native
+  heuristic. The draw probe has a separate allowance within the turn
+  budget. A reachable draw or an exhausted probe calls for confirmation on
+  seven more deals using the remaining turn budget.
 - **Diagnostics.** `responses.outcome` follows the reference from the tested
   decision and checks all legal villain replies on that deal. A different
   reply lets the hero adapt with any legal continuation. `forced` means
   every defense allows lethal. `refuted` means a defense prevents it.
   `incomplete` means the 50,000-node search could not decide. The number of
   terminal branches records how many endings the search reached.
-  `random_rate` (32 solver seeds) and `heuristic_solved` measure the solvers
-  on the ingestion deal. The offline verifier prints the suite's random rate.
+  The random screen uses 32 solver seeds across the deals proved during
+  ingestion. If the draw probe times out, it also screens the first deal
+  alone. `heuristic_solved` measures the first deal.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
   card names without proxy substitution. The engine proves the reconstructed
   position and the reported traps under its configured opponent. The source

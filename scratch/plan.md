@@ -24,51 +24,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 3. Cached reruns, suite verdicts and [scale-up report](../experiments/reports/pro_game_ingest.md) — `271bd604b`.
 4. Earlier tactics, honest boards, shared suite verdict, and adaptive
    defense check — `6f47603d3`. Nine corrected outputs passed suite validation.
-5. **Next: "verified" means faithful, unrefuted and suite-consistent.**
-   Concept review at `88808e48f` (`scratch/concept-review.html`) found
-   three emitted positions wrong and two contracts that disagree. One pass:
-   - **Completion search** (`turn_search.py` `completion`): order offers so
-     villain targets precede hero targets and non-zero X modes precede
-     X=0 (ordering only; legitimate self-targets and X=0 still complete).
-     Yield completions; skip one whose `all_villain_responses()` is
-     `refuted`, and prefer ones matching `recorded.blockers`/`eot_life`.
-     Repros: `tla_4ff5667293092119_t6` emits Crashing Wave mode 0 and is
-     refuted (143 branches) while X=2 is forced (1 branch);
-     `tla_8595d07be3822ce4_t7` Lightning Strike hits hero's face;
-     `tla_9e1b14d4da8ec7a1_t10` Razor Rings hits hero's own attacker.
-   - **Emission gate** (`verification.py`): never write `status="verified"`
-     when responses are `refuted`; keep `incomplete` marked, not dropped.
-     `ingest verify` exits nonzero on `refuted`.
-   - **Opponent abilities** (`reconstruct.py`): non-mana costed
-     `recorded.opponent_abilities` (War Balloon on `..._t7`) become an
-     `ambiguous: opponent_ability` gap via the existing `ability_cost()`
-     filter, like opponent casts.
-   - **One bar for run and verify**: `validate(position, deck_format=...)`
-     defaulting to `suite_format()` so `tactics validate`/`--admit` stay
-     strict TLA while `ingest verify` checks the ingested set's Limited
-     format (`--set FDN` currently passes `run` then `abandon`s in
-     `verify`). `ingest run` applies the same `RANDOM_CEILING` before
-     writing `positions/` (`tla_eb2c0ee3cac456b3_t7`,
-     `tla_fd4ba9917eac275e_t10` at 10/32 are emitted then `too_easy`);
-     reuse `validation.py`/`ladder.py` instead of verification's own
-     multi-seed loop where it duplicates them.
-   - **Draw-probe budget** (`verification.py`, `proof.py`): a `find_draw`
-     timeout must not mark a proved cut `draws_possible` from the cut's
-     control share; give the draw probe and `confirm_deals` their own
-     share of the per-turn budget. Repro: `tla_fe825bf413d3f152_t9` cut 2
-     passes controls in 10k nodes, then fails `confirm_deals` at 1,428
-     nodes/deal.
-   - Rerun the cached 6 MB TLA funnel and `ingest verify` on every emitted
-     file; update the funnel, verdicts and failure modes in
-     `experiments/reports/pro_game_ingest.md` and `docs/evaluation.md`.
-   Teaches: how many of the 11 survive faithfulness and refutation, and
-   whether earlier cuts beyond attacker toggles prove once budgets split.
-
-   For review (headless choices, reversible): review Q1 took 1a (reorder +
-   gate) over 1b (gate only, loses `..._t6`) and 1c (heuristic-only
-   contract); Q2 took 2a (parameterized format, same ceiling at emission)
-   over 2b (TLA-only ingestion, which blocks the FDN scale path) and 2c
-   (unscreened outputs); Q3 took 3a (gap) over 3b (passive evidence).
+5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
 
 ## Deferred findings
 
@@ -92,8 +48,16 @@ controls. Training, Rust rules, and suite admission are outside this change.
 
 ## Evidence
 
+- Pass 5 reran the 6 MB cache in `.runs/mtg539-faithful.AEZRGY/`.
+  It kept 109 turns from 921 games, reconstructed 34, replayed 12 and
+  emitted eight. All eight passed offline verification and held against
+  the searched defenses. All eight replays matched the recorded blockers
+  and six matched final life.
+  Crashing Wave used X=2 and Razor Rings hit Dragonfly Swarm. The recorded
+  War Balloon activation blocked one former output. The two 10/32
+  random-solve lines stayed in the funnel as `too_easy`.
 - The 6 MB cached TLA prefix contained 10,397 complete rows and 921 mythic
-  games. The corrected funnel was 109 lethal turns, 35 reconstructed, 12
+  games. The pass 4 funnel was 109 lethal turns, 35 reconstructed, 12
   replay consistent, and 11 verified. There were 74 same-turn concessions
   and one truncated gzip tail. The archive SHA-256 is
   `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
@@ -105,7 +69,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 - The rules-type animation check blocked 48 candidates, including the two
   earlier corrupted boards `tla_b94f3d2f1f65a170_t9` and
   `tla_a5ce3d085b4505bf_t7`. The previous Earthbending Lesson verdict was
-  withdrawn. All 11 emitted files were validated and nine passed, including
+  withdrawn. All 11 pass 4 files were validated and nine passed, including
   the second Lightning Strike target at move 4 and Sold Out's target at
   move 2. See [the report](../experiments/reports/pro_game_ingest.md).
 - The two cached mixed runs read 95 mythic ladder games and 17 games in
