@@ -519,9 +519,11 @@ including the unresolved near-singleton latency target.
 In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
 decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
 isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
-rates per offered root action. Everything in this path is NumPy-only (no Torch
-import) and establishes no playing-strength claim. Registered search players
-(`make_player`, `LocalUpdatePlayer`) still require open decklists.
+rates per offered root action. The baseline beliefs, `LearnedDeckBelief`, and
+search materialization are Torch-free (NumPy-only); loading or fitting a
+`DeckCompleter` uses the Torch backend. None of these beliefs establishes a
+playing-strength claim. Registered search players (`make_player`,
+`LocalUpdatePlayer`) still require open decklists.
 
 Score a closed TLA root with the format-uniform baseline:
 
@@ -608,6 +610,59 @@ known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
 root's known cards, three sampled decks per belief (land count and nonland
 copies by printed color), and per-action scores with ESS and feasibility counts.
 
+### Learned opponent deck hypothesizer
+
+`LearnedDeckBelief` wraps any `DeckHypothesisModel` on a format's card axis,
+applying the format's copy capacities, hidden-slot requirements and sideboard
+fill while keeping `manabot.belief.deck_hypothesis` and
+`manabot.belief.deck_gameplay` Torch-free. The Torch backend's
+`OpponentDeckHypothesizer` generates complete opponent main decks sequentially
+over arbitrary draw orders with zero parametric distributional assumptions,
+trained with Rao-Blackwellized random-order cross-entropy. Per-card residuals
+and online empirical `CardFrequency` counts bind strictly by definition key and
+use whole-card dropout so unseen cards fall back cleanly to
+`SemanticCardEncoder` and its semantic frequency prior. A self-contained
+`GameplayContextEncoder` summarizes viewer-safe board state and public
+commitment history with null-context dropout so the same weights operate in both
+live gameplay and counts-only mode.
+
+Inside `self_play`, setting `SelfPlay.deck_belief` (`DeckBeliefTraining`)
+co-trains `OpponentDeckHypothesizer` from recorded closed-decklist games
+(`games/*.jsonl`) in a decoupled step after each policy update, leaving policy
+weights, EMA and RL RNG bit-identical and saving sibling checkpoints under
+`beliefs/<update>.safetensors`.
+
+Load an `opponent-deck-hypothesizer/v1` safetensors checkpoint in a composition
+root, bind it to the format, and score a closed root:
+
+```python
+from pathlib import Path
+
+from manabot.backends import resolve
+from manabot.belief.deck_hypothesis import (
+    LearnedDeckBelief,
+    read_deck_hypothesizer_metadata,
+)
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
+meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
+
+backend = resolve("torch")
+model = backend.deck_hypothesis.load_deck_hypothesizer(path, fmt)
+belief = LearnedDeckBelief(model, fmt)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+```
+
+`read_deck_hypothesizer_metadata` inspects a checkpoint's header without
+importing Torch. `load_deck_hypothesizer(path, fmt)` binds keyed parameters,
+empirical frequency buffers and program token tables by definition key so unseen
+format cards encode from catalog programs cleanly.
+
+To run the live closed-game benchmark or compare proposals with the
+open-decklist ceiling at one decision, follow the
+[experiment commands](../experiments/README.md#closed-decklist-belief-experiment).
+
 ### Evidence, protocols, and limits
 
 To sample decks or open branches directly without flat Monte Carlo:
@@ -622,40 +677,46 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 ```
 
 - **Format scope (`Format`).** Use a scoped Limited or Constructed format.
-  Both beliefs keep the observed main and sideboard sizes, even for custom
+  All three beliefs keep the observed main and sideboard sizes, even for custom
   rosters. They retain every known copy, including off-format cards and copies
   over the limit. Every known in-format main-deck copy informs the mixture
-  posterior. Additional picks obey the shared limit across both sections.
+  posterior and learned completer context. Additional picks obey the shared
+  limit across both sections.
 - **Hidden-slot requirements.** `deck_evidence` reads
   `Env.hidden_slot_classes(viewer)` directly from the engine, filters each
   class's candidates to the scoped format, and records each requirement as a
   `HiddenSlot(kind="foretold", candidates=..., count=...)`. The engine credits
   unlocated copies already remembered in `known_main` and ignores non-foretold
   face-down exile cards, so beliefs only draw the additional bearers the
-  hypothesis actually needs and update the mixture posterior between draws.
+  hypothesis actually needs. The mixture updates its posterior between draws.
+  The learned belief adds each bearer to the context for the next draw.
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
-  (`kind`, `identity`, `format`, `log_probability(evidence, residual)`,
-  `sample(evidence, *, count, seed, check=None)`). Each `DeckSample` carries
+  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
+  Exact-density baselines additionally implement `ExactDeckDensity`
+  (`log_probability`, `log_probabilities`). Each `DeckSample` carries
   its proposed `deck` and positive pooling `weight`. `hypothesized_worlds`
   checks the bound `KnownDecklist` and validates every sample before opening
   branches. Missing sideboard slots are padded with the format's first
-  unlimited basic by name.
-- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
-  `DeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.known = None`, which returns the multiset log probability
-  `log P(residual | evidence)`. `score_deck_arm` converts multiset NLL to
-  ordered-draw nats per unknown card by adding `log(R! / ∏ r_c!)`. Both
-  baselines score uncapped main-deck draws without hidden slots, and a fully
-  known main deck has log probability `0.0`. Pass a positive `samples` count to
-  estimate inclusion calibration as well.
+  unlimited basic by name. To supply a learned model, implement the Torch-free
+  `DeckHypothesisModel` protocol and pass it to `LearnedDeckBelief`.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls an
+  `ExactDeckDensity`'s `log_probability(evidence, residual)` with
+  `evidence.known = None`, converting multiset NLL to ordered-draw nats per
+  unknown card by adding `log(R! / ∏ r_c!)`. Sequential learned models are
+  scored on the exact same ordered-draw scale via `LearnedDeckBelief.order_bound_nll`
+  (a provably conservative multi-permutation upper bound) alongside sample-based
+  calibration (land-count spread, curve, color-pair coverage, and inclusion Brier).
 
 | Condition | Result |
 | --- | --- |
 | `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
-| Evidence belongs to another format | `ValueError` from `sample` |
+| Evidence belongs to another format | `ValueError` from `sample` or `log_probability` |
+| Checkpoint trained on another format | Bound by definition key; unseen format cards encode from catalog programs and insert by sort key |
+| Nonempty residual with hidden slots passed to `log_probability` | `ValueError` |
+| Format cannot fill the remaining main deck | `ValueError` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
-| All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
+| All main-deck cards already known (`K = N`) | Every sample matches `known_main`; `log_probability` is `0.0` |
 | `game` is over or `current_agent_index() != history.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
@@ -707,6 +768,13 @@ model.
 Omitted, the field serializes as the historical additive policy, so frozen
 recipes, presets (`ataraxos-mtg-v1`, `baseline-v1` receipts) and checkpoints
 keep their meaning.
+
+`ModelConfig(attention_qk_norm=True)` (with optional `attention_qk_norm_scale`,
+default `1.3`) applies parameter-free headwise QK-RMSNorm inside
+`GameObjectAttention`, and `ModelConfig(attention_exclusive=True)` applies
+exclusive self-attention (XSA) before `out_proj`
+([attention stabilization](../docs/observation-and-model.md#attention-stabilization));
+both default off and omit their fields when off.
 
 Elemental combat,
 [sacrifice/landfall](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-sacrifice.md) and [Temur](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-temur.md) compiled admission is implemented;
@@ -1150,8 +1218,10 @@ with those packages blocked.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
   scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
-  `deck_mixture.py`, `deck_data.py` and `deck_eval.py` own closed-decklist deck
-  beliefs, EM archetype mixtures and offline deck-belief scoring.
+  `deck_mixture.py`, `deck_hypothesis.py`, `deck_gameplay.py`, `deck_data.py`
+  and `deck_eval.py` own closed-decklist deck beliefs, EM archetype mixtures,
+  Torch-free learned hypothesizer wrapping and gameplay replay extraction,
+  snapshot data and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the

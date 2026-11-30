@@ -15,13 +15,16 @@ bit for bit.
 """
 
 from collections.abc import Mapping
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
 from manabot.policy import returns
+
+if TYPE_CHECKING:
+    from manabot.training.updates.health import NumericalHealth
 
 # -- Numerical refusals --------------------------------------------------------
 
@@ -32,7 +35,7 @@ class NumericalError(ValueError):
     def __init__(self, invariant: str, tensors: Mapping[str, mx.array]) -> None:
         super().__init__(invariant)
         self.invariant = invariant
-        self.health: dict[str, int | float] = {}
+        self.health: "NumericalHealth" = {}
         self.tensors = {key: mx.stop_gradient(value) for key, value in tensors.items()}
 
 
@@ -81,6 +84,13 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
     Padding is -inf and legal logs must be finite. Promote before normalization,
     so recorded behavior logs do not retain half-rounded log-softmax values.
     """
+    return policy_logs_and_partition(logits, valid)[0]
+
+
+def policy_logs_and_partition(
+    logits: mx.array, valid: mx.array
+) -> tuple[mx.array, mx.array]:
+    """Return float32 legal logs [*,A] and their legal log-partition [*]."""
     logits = logits.astype(mx.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
@@ -93,7 +103,9 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
         valid=valid,
     )
     masked = mx.where(valid, logits, -mx.inf)
-    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+    partition = mx.logsumexp(masked, axis=-1, keepdims=True)
+    logs = masked - partition
+    # With nonempty legal support, finite logs also certify a finite partition.
     require(
         mx.isfinite(logs) | illegal,
         "nonfinite_legal_logs",
@@ -101,7 +113,7 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
         logits=logits,
         valid=valid,
     )
-    return logs
+    return logs, partition.squeeze(-1)
 
 
 def action_logs(logs: mx.array, actions: mx.array) -> mx.array:

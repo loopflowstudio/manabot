@@ -125,6 +125,41 @@ def test_closed_tla_search_repeats_without_mutating_root(
     assert result.simulations == engine.action_count() * 4 * 2
 
 
+def test_learned_proposals_open_closed_search_worlds() -> None:
+    from manabot.backends.torch.deck_hypothesis import OpponentDeckHypothesizer
+    from manabot.belief.deck_hypothesis import LearnedDeckBelief
+
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    model = OpponentDeckHypothesizer(
+        fmt, sem_dim=8, card_dim=16, hidden_dim=32, context_dim=16
+    ).eval()
+    belief = LearnedDeckBelief(model, fmt)
+    engine = _tla_root()
+    viewer = engine.current_agent_index()
+    assert viewer is not None
+    digest = engine.state_digest()
+    result = closed_flat_mc_scores(
+        engine,
+        belief,
+        _history(engine, viewer),
+        decks=3,
+        rollouts=1,
+        seed=7,
+        max_steps=15,
+    )
+    assert engine.state_digest() == digest
+    assert result.infeasible == result.exhausted == 0
+    assert result.simulations == len(result.scores) * 3
+
+    engine = _root_with_hidden_foretell()
+    evidence = deck_evidence(engine, _history(engine, 0), fmt)
+    assert evidence.hidden_slots[0].candidates == ("Sozin's Comet",)
+    batch = belief.sample(evidence, count=3, seed=7)
+    worlds = hypothesized_worlds(engine, batch, fmt, seed=7)
+    assert len(worlds.worlds) == 3
+    assert worlds.infeasible == worlds.exhausted == 0
+
+
 def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
     deck_belief: DeckBelief,
 ) -> None:
@@ -321,7 +356,7 @@ def test_open_stale_and_nonacting_evidence_refused() -> None:
         deck_evidence(opened, _history(opened, viewer), belief.format)
 
 
-def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
+def _root_with_hidden_foretell() -> managym.Env:
     engine, obs = _land_root({"Mountain": 30, "Sozin's Comet": 10}, seed=7)
     for _ in range(30):
         foretell = next(
@@ -338,7 +373,11 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
         obs = _play_land_or_pass(engine, obs)
     else:
         pytest.fail("opponent never foretold a card")
+    return engine
 
+
+def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
+    engine = _root_with_hidden_foretell()
     [slot_class] = engine.hidden_slot_classes(0)
     assert slot_class.kind == "foretold"
     assert slot_class.count == 1

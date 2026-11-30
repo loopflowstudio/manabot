@@ -2,10 +2,25 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
+from tempfile import mkstemp
+from typing import BinaryIO
+
+
+@contextmanager
+def atomic_output(path: Path) -> Iterator[BinaryIO]:
+    """Replace the destination only after the complete sibling file closes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, name = mkstemp(dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(descriptor, "wb") as output:
+            yield output
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def atomic_json(path: str | Path, value: object) -> None:
@@ -20,6 +35,8 @@ def atomic_json(path: str | Path, value: object) -> None:
 @contextmanager
 def exclusive_file_lock(path: Path) -> Iterator[None]:
     """Fence local filesystem writers; fail immediately if another owner is active."""
+    import fcntl
+
     with path.open("a+b") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

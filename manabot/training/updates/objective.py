@@ -6,6 +6,7 @@ logical minibatch. Both operate directly on the learner's differentiable arrays.
 This module can also be used independently of game, rollout and model code.
 """
 
+import math
 from typing import Any, Protocol
 
 from manabot.training.updates.decision_weights import actor_term, critic_term
@@ -24,6 +25,10 @@ class LossTerms(Protocol):
     def legal_mask(self, mask: Array) -> Array: ...
 
     def policy_logs(self, logits: Array, valid: Array) -> Array: ...
+
+    def policy_logs_and_partition(
+        self, logits: Array, valid: Array
+    ) -> tuple[Array, Array]: ...
 
     def action_logs(self, logs: Array, actions: Array) -> Array: ...
 
@@ -67,12 +72,14 @@ def damped_policy_loss(
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
+    logit_z_loss: float = 0.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
 ) -> Array:
     """The damped policy objective, equation (6), per row [B] over offers [B,A].
 
     An optional forward KL keeps a restoring gradient on rare legal offers.
+    Optional z-loss penalizes the squared log-partition of legal policy logits.
     An optional decaying kickstarting term (`teacher_policy_weight *
     KL(pi_teacher || pi_student)`) distills from a frozen teacher policy
     (Schmitt et al., 2018).
@@ -93,6 +100,8 @@ def damped_policy_loss(
         or collection_kl < 0
         or tau < 0
         or reference_forward_kl < 0
+        or logit_z_loss < 0
+        or not math.isfinite(logit_z_loss)
         or teacher_policy_weight < 0
     ):
         raise ValueError("invalid damping coefficients")
@@ -111,7 +120,11 @@ def damped_policy_loss(
     chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
     if not (chosen_behavior > -float("inf")).all():
         raise ValueError("sampled action is not legal")
-    logs = rl.policy_logs(logits, valid)
+    if logit_z_loss:
+        logs, log_partition = rl.policy_logs_and_partition(logits, valid)
+    else:
+        logs = rl.policy_logs(logits, valid)
+        log_partition = None
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
     magnet_logs = rl.reference_logs(reference, valid)
@@ -124,6 +137,8 @@ def damped_policy_loss(
         loss = loss + reference_forward_kl * rl.float64_operand(
             rl.forward_kl(logs, magnet_logs, valid)
         )
+    if log_partition is not None:
+        loss = loss + logit_z_loss * rl.float64_operand(log_partition * log_partition)
     if teacher_policy_weight:
         if teacher_logs is None:
             raise ValueError("teacher policy weight requires teacher_logs")
@@ -151,6 +166,7 @@ def minibatch_objective(
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
+    logit_z_loss: float = 0.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     teacher_value_targets: Array | None = None,
@@ -186,6 +202,7 @@ def minibatch_objective(
             collection_kl=collection_kl,
             tau=tau,
             reference_forward_kl=reference_forward_kl,
+            logit_z_loss=logit_z_loss,
             teacher_logs=teacher_logs,
             teacher_policy_weight=teacher_policy_weight,
         ),

@@ -53,6 +53,7 @@ class Settings:
     tau: float
     max_grad_norm: float
     reference_forward_kl: float = 0.0
+    logit_z_loss: float = 0.0
 
 
 @dataclass(frozen=True)

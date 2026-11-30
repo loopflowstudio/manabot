@@ -24,13 +24,14 @@ if TYPE_CHECKING:
     from manabot.training.rollout.numerics import CollectionSession
     from manabot.training.rollout.selection_data import SelectionPredictor
     from manabot.training.state.optimizer import AdamState
+    from manabot.training.updates.health import NumericalHealth
     from managym import PlayerConfig
 
 
 class NumericalIncident(Protocol):
     invariant: str
     tensors: dict[str, Any]
-    health: dict[str, int | float]
+    health: NumericalHealth
 
 
 @dataclass(frozen=True)
