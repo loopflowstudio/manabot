@@ -349,6 +349,8 @@ All four CUDA combat probes completed.
 
 **7. Deferred MLX collection readback** completed in `113abc376`. Both M4 Max model sizes now read each group once. Pooled collection gained 3.9% and 3.0% at `w160l8` and `w384l8`, with active training at −1.0% and +8.7%. The wide reverse-order pair was flat in collection and its training rates reflect different host loads. Exact scalar and WDL draws, numerical evidence and RNG recovery passed on Metal. [M4 Max results](../experiments/reports/collection_overlap.md#2026-11-30-deferred-mlx-collection-readback-mtg-526)
 
+Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-review-notes.md`): +3.9% / +3.0% collection on the M4 Max, below MTG-496's +15% gate, kept because it is fewer syncs with identical draws. No implementation work remains; ship-review questions 1–3 (`collection_pipeline` keep, F1–F3 reading, irreversible contract choices) await Jack Heart's call.
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
@@ -378,6 +380,8 @@ All four CUDA combat probes completed.
   `w160l8` L4 comparison (scoped vs the pool commit) under `--max-usd 2`
   would show whether scoped spawns cost anything there. If they do, the fix
   is a non-spinning condvar pool with a real `VectorEnv.close()`.
+
+- **Report cites scratch scripts** (`experiments/reports/collection_overlap.md:370,461`): `scratch/bench_collection_mlx.py` and `scratch/probe_mlx_eval_gil.py` disappear when `scratch/` is deleted before landing. Either move the bench into `scripts/` or cite them at their commit (`4b08afbbf`, `42523f906`). Ship-review choice; the latter is a two-line edit.
 
 ## User-facing docs
 
