@@ -86,6 +86,14 @@ def test_capped_scoring_preserves_off_format_known_and_excuses_public_main_size(
     assert (
         belief.log_probability(evidence, {"Sozin's Comet": 1, "Forest": 1}) == -math.inf
     )
+    batched = belief.log_probabilities(
+        [
+            (evidence, {"Forest": 2}),
+            (evidence, {"Sozin's Comet": 1, "Forest": 1}),
+            (evidence, {"Forest": 1, "Island": 1}),
+        ]
+    )
+    np.testing.assert_allclose(batched, [0.0, -math.inf, -math.log(2)])
     with pytest.raises(ValueError, match="another format"):
         belief.sample(replace(evidence, format_identity="foreign"), count=1, seed=11)
     complete = replace(evidence, main_size=1)

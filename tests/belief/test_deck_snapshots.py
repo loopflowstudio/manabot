@@ -1,8 +1,10 @@
+from collections.abc import Sequence
 from pathlib import Path
 
 from experiments.deck_belief import heuristic_snapshot_players, snapshot_pairs
 from manabot.belief.deck_data import (
     DeckSnapshotPair,
+    DeckSnapshotRoot,
     collect_deck_snapshots,
     read_deck_snapshots,
     write_deck_snapshots,
@@ -53,11 +55,18 @@ def test_closed_snapshots_keep_both_viewers_and_proven_sideboard(
     assert path.read_bytes() == first
     assert tuple(read_deck_snapshots(path)) == result.snapshots
 
+    roots: list[DeckSnapshotRoot] = []
     capped = collect_deck_snapshots(
-        [pair], heuristic_snapshot_players, seed=0, max_steps=1
+        [pair],
+        heuristic_snapshot_players,
+        seed=0,
+        max_steps=1,
+        root_bands=(0,),
+        inspect=roots.append,
     )
     assert capped.capped == 1
     assert capped.snapshots == ()
+    assert roots == []
 
 
 def test_odd_target_gets_its_own_game_in_the_same_split() -> None:
@@ -75,3 +84,37 @@ def test_odd_target_gets_its_own_game_in_the_same_split() -> None:
         for row in result.snapshots
         if row.seed == 8
     } == {("0", "2")}
+
+
+def test_batched_snapshots_keep_pair_order_and_live_evidence() -> None:
+    players = (
+        managym.authored_deck_setup("ur-lessons-vs-gw-allies", "ur_lessons"),
+        managym.authored_deck_setup("ur-lessons-vs-gw-allies", "gw_allies"),
+    )
+    pairs = [
+        DeckSnapshotPair((f"lessons-{i}", f"allies-{i}"), players) for i in range(2)
+    ]
+    expected = collect_deck_snapshots(pairs, heuristic_snapshot_players, seed=2)
+    heuristic = managym.Heuristic(max_actions=64)
+
+    def batch_policy(obs: Sequence[managym.Observation]) -> list[int]:
+        return [heuristic.select_action(row) for row in obs]
+
+    roots: list[DeckSnapshotRoot] = []
+    result = collect_deck_snapshots(
+        pairs,
+        None,
+        seed=2,
+        batch_size=2,
+        batch_policy=batch_policy,
+        root_bands=(0, 4, 12, 20),
+        inspect=roots.append,
+    )
+    assert result.snapshots == expected.snapshots
+    assert roots
+    for row, saved in roots:
+        engine = saved.restore()
+        known = engine.known_decklist(row.viewer_seat)
+        assert engine.current_agent_index() == row.viewer_seat
+        assert known.known_main == row.known_main
+        assert known.known_sideboard == row.known_sideboard
