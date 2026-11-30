@@ -1,11 +1,11 @@
-at: 6c9198b727a6a39e7fe0a6de201e037e46a66cc6
+at: 050a693b890fbd23c1d21b7c2329cc7f45d3757a
 first:
   - path: experiments/reports/deck_belief.md
     why: Precommitted prediction, held-out findings and evidence
   - path: experiments/README.md
-    why: Commands for collection, fitting and held-out scoring
+    why: Commands for collection, fitting, scoring and the demo
   - path: experiments/deck_belief.py
-    why: Frozen splits, checkpoint admission and evaluation surfaces
+    why: Checkpoint admission, evaluation surfaces and matched demo
   - path: experiments/deck_belief_scores.py
     why: Paired density, calibration and native feasibility measures
   - path: manabot/belief/deck_data.py
@@ -19,7 +19,7 @@ first:
   - path: manabot/backends/torch/deck_completion_fit.py
     why: Uniform and trajectory supervision with shared copy capacities
   - path: tests/belief/test_deck_belief_demo.py
-    why: Scoring command and held-out artifact contract
+    why: Scoring artifacts and closed versus open demo
   - path: tests/belief/test_deck_snapshots.py
     why: Batched evidence, native roots and odd-pool coverage
   - path: tests/belief/test_deck_completer_torch.py

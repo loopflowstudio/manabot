@@ -346,18 +346,10 @@ names and CLI behavior match what shipped docs promise):
 - `experiments/README.md` (`## Etude experiment files`, `### Closed-decklist belief experiment`)
 - `README.md` (`## Beside the loop` — one-line mention of `LearnedDeckBelief`)
 
-Open design choices exposed while writing the docs:
-
-- **Checkpoint lookup for `score` and `demo`.** `uv run etude train experiments/deck_belief.py`
-  writes checkpoints to the local Etude store (`~/.etude/track`), whereas
-  `manabot.data fetch` populates `experiments/data/deck_belief/`. Decide whether
-  `score` and `demo` check local Etude runs first and fall back to
-  `experiments/data/deck_belief/` (or vice versa / via an optional `--checkpoints`
-  path) so both train-then-score and fetch-then-demo work without manual copying.
-- **Which learned arm(s) `demo --seed 7` displays.** Decide whether `demo`
-  loads seed 0 of every available trained arm beside Uniform, EM (64), and the
-  open-decklist ceiling, or selects one checkpoint (e.g. best validation arm or
-  an optional `--checkpoint`).
+- `score` and `demo` prefer manifest-verified installed checkpoints and otherwise
+  admit the corresponding local Etude receipts.
+- `demo --seed 7` displays seed 0 of all four learned arms beside Uniform,
+  EM (64), and the open-decklist ceiling.
 - **Checkpoint API names settled by the docs.** `read_deck_completer_metadata(path)`
   in `manabot.belief.deck_completion` (Torch-free), and
   `load_deck_completer(path, fmt)` / `save_deck_completer(completer, path)` in
@@ -375,8 +367,7 @@ Open design choices exposed while writing the docs:
 1. **Uniform model and fit.** Built in `ff0f7c2e3`. The w64 checkpoint opens, and each short fit trails EM on validation.
 2. **Snapshots and training.** Built in `7d95be3d1`; 97,872 snapshots and all 12 fitted checkpoints verified.
 3. **Report.** Built in `6c9198b72`. All 873 pools scored on all three surfaces, and EM (64) won all 21 surface and K cells.
-4. **Demo and docs.** `demo --seed 7` with the open ceiling, README sections,
-   smoke tests.
+4. **Demo and docs.** Built in `050a693b8`. The seed-7 command used all four published seed-0 checkpoints and completed 18 closed deck proposals and 24 rollouts per comparison across two actions, with zero capped rollouts. Three CLI tests passed.
 
 ### Uniform fit results
 
@@ -429,6 +420,4 @@ scratch runs scored 3.870–3.902 nats per draw and the frozen runs scored
 4.809–4.821. Scratch fits took 531–560 s with concurrent local jobs, and the
 frozen fits took 26.5–26.9 s. Seed 0 of every arm loaded and completed all 24
 closed-root rollouts with no infeasible, exhausted or capped worlds.
-The [held-out report](../experiments/reports/deck_belief.md) compares these
-fits. Pass 4 should load seed 0 of each published arm beside the format floor
-and EM (64), then score the same authored root with the open-decklist ceiling.
+The [held-out report](../experiments/reports/deck_belief.md) compares these fits.

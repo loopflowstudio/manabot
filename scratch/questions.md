@@ -96,3 +96,12 @@ Report choices made before scoring:
 - A deck's colour pair consists of its two most represented printed colours
   among nonland copies. Ties use WUBRG order. The categorical 80% set
   includes tied categories at its cutoff.
+
+Demo choices:
+
+- Replay the existing authored matchup at game seed 42 under both decklist
+  settings. `--seed` seeds deck proposals and rollouts. The four learned
+  checkpoints use fit seed 0.
+- Score the open decklist with three determinizations and four random
+  rollouts per determination, matching the 12 rollouts per action budget
+  of each closed belief.
