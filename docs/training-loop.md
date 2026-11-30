@@ -169,12 +169,6 @@ without `recover_capacity=True`; with `learning_seats="both"` it also rejects
 `observation_space.config.policy_history_version == 1` (set by `SelfPlay` for
 `model.recent_events=True`).
 
-To pipeline the example above, add `collection_pipeline=True` to
-`open_collector`. Two-seat exact-quota self-play requires an even number of
-native streams (`root=None`, `num_envs >= 2`) for overlap and a Torch
-`CollectionSession` on CPU or CUDA. The calling thread steps one cohort
-while the worker samples the other. See [sampling and snapshot restore](training.md#overlapping-two-seat-exact-quota).
-
 Collection never changes weights. A native game failure raises unless the
 collector is given a `GameErrorPolicy`
 ([game failures](training.md#game-failures)).

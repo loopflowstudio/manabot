@@ -7,7 +7,7 @@ is opaque recovery data, serialized by the framework.
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Protocol
 
 import numpy as np
 
@@ -25,12 +25,6 @@ class SampledRows:
     log_probabilities: np.ndarray
     outcomes: np.ndarray | None
     needs: np.ndarray | None
-
-
-@dataclass(frozen=True)
-class InferredChunk:
-    seconds: float
-    sampled: SampledRows | None  # Only the last chunk samples the group.
 
 
 def prepared_chunks[T](
@@ -71,18 +65,6 @@ class CollectionScope(Protocol):
         *,
         execution_rows: int | None = None,
     ) -> np.ndarray: ...
-
-
-@runtime_checkable
-class PipelinedScope(CollectionScope, Protocol):
-    def prepare_step(
-        self,
-        observation: ObservationSelection,
-        profiler: Profiler,
-        *,
-        cohort: int,
-        execution_rows: int | None,
-    ) -> Iterator[Callable[[], InferredChunk]]: ...
 
 
 class CollectionSession(ActionValidator, Protocol):

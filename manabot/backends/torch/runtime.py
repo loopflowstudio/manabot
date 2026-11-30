@@ -20,19 +20,9 @@ from manabot.training.learning import Precision
 from manabot.training.mps import mps_torch_error
 
 
-def supports_collection_pipeline(device: torch.device) -> bool:
-    return device.type in ("cpu", "cuda")
-
-
-def admit_execution(
-    device: str, *, live_tokens: bool, collection_pipeline: bool = False
-) -> None:
+def admit_execution(device: str, *, live_tokens: bool) -> None:
     if live_tokens and device != "cuda":
         raise ValueError("live tokens require CUDA on the torch backend")
-    if collection_pipeline and not supports_collection_pipeline(torch.device(device)):
-        raise ValueError(
-            "collection pipeline requires CPU or CUDA on the torch backend"
-        )
 
 
 def require_device(device: str) -> None:

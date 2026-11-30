@@ -1326,26 +1326,15 @@ class PolicyInference:
 
     @torch.no_grad()
     def prepare(self, obs: PolicyObservation) -> Prepared[torch.Tensor]:
-        chunk = prepare_inference_host(self, obs, self.memory)
-        return move_inference_prepared(self, chunk)
+        return prepare_inference(self, obs, self.memory)
 
 
-@dataclass(frozen=True)
-class HostInferenceChunk:
-    """Keep GRU roots paired with the observation and cache that selected them."""
-
-    observation: PolicyObservation
-    prepared: Prepared[np.ndarray]
-    memory: CollectionMemory[torch.Tensor]
-    roots: dict[str, int] | None
-
-
-def prepare_inference_host(
+def prepare_inference(
     inference: PolicyInference,
     obs: PolicyObservation,
     memory: CollectionMemory[torch.Tensor],
-) -> HostInferenceChunk:
-    """Project host rows against the frozen policy and that cohort's cache."""
+) -> Prepared[torch.Tensor]:
+    """Prepare frozen policy rows with the supplied GRU state cache."""
     inference.check(inference.agent)
     if type(obs) not in (managym.ObservationBatch, ObservationSelection):
         raise TypeError(
@@ -1362,17 +1351,11 @@ def prepare_inference_host(
         memory_roots=roots,
         include_programs=not inference.cache_catalog,
     )
-    return HostInferenceChunk(obs, batch, memory, roots)
-
-
-def move_inference_prepared(
-    inference: PolicyInference, chunk: HostInferenceChunk
-) -> Prepared[torch.Tensor]:
     moved, inference.transfer_bytes, inference.transfers = transfer(
-        chunk.prepared, inference.device
+        batch, inference.device
     )
-    if chunk.roots is not None:
-        moved = chunk.memory.bind(moved, chunk.observation, chunk.roots)
+    if roots is not None:
+        moved = memory.bind(moved, obs, roots)
     return replace(moved, guard=inference._forward_check)
 
 

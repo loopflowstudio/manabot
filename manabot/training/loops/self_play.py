@@ -165,9 +165,6 @@ class SelfPlay(BaseModel):
     games_per_stream: int | None = Field(default=None, ge=1)
     learning_seats: Literal["one", "both"] = "both"
     batch_closure: BatchClosure = "complete-games"
-    collection_pipeline: bool = Field(
-        default=False, exclude_if=lambda enabled: not enabled
-    )
     matchup_curriculum: Literal[
         "fixed", "cross-balanced", "mirrors-balanced", "elemental-uniform"
     ] = "fixed"
@@ -254,14 +251,6 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     "exact quota with game_errors requires recover_capacity=True"
                 )
-        if self.collection_pipeline and (
-            self.streams % 2
-            or self.batch_closure != "exact-quota"
-            or self.learning_seats != "both"
-        ):
-            raise ValueError(
-                "collection pipeline requires even streams and both-seat exact quota"
-            )
         if self.behavior == "ema-self" and self.learning.ema is None:
             raise ValueError("ema-self behavior requires an EMA rate")
         if self.matchup_curriculum == "elemental-uniform":
@@ -358,7 +347,6 @@ def learner_digest(settings: SelfPlay) -> str:
                 "workers",
                 "threads",
                 "run_settings",
-                "collection_pipeline",
                 "collection_rows",
                 "bootstrap_rows",
                 "learner_rows",
@@ -443,7 +431,6 @@ def self_play_collector(
         opponent_mode="random" if settings.behavior == "random" else "self",
         learning_seats=settings.learning_seats,
         batch_closure=settings.batch_closure,
-        collection_pipeline=settings.collection_pipeline,
         games_per_stream=settings.games_per_stream,
         game_errors=settings.game_errors,
         record_attempt=record_attempt,
@@ -1230,11 +1217,7 @@ def self_play(
     backend = backend or default_backend()
     state = require_continuation(backend)
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(
-        settings.device,
-        live_tokens=settings.live_tokens,
-        collection_pipeline=settings.collection_pipeline,
-    )
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     if updates < 1:
         raise ValueError("updates must be positive")
     with device_settings(settings, backend=backend):
@@ -1353,11 +1336,7 @@ def fresh_iteration(
 ) -> FreshIteration:
     """Run one ordinary collect/update iteration and export it into a new directory."""
     settings = SelfPlay.model_validate(settings.model_dump())
-    backend.runtime.admit_execution(
-        settings.device,
-        live_tokens=settings.live_tokens,
-        collection_pipeline=settings.collection_pipeline,
-    )
+    backend.runtime.admit_execution(settings.device, live_tokens=settings.live_tokens)
     out.mkdir(parents=True, exist_ok=False)
     run = FreshRun(out, seed)
     counts = Counts()

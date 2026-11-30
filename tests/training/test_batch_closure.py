@@ -1,28 +1,22 @@
 """The collector closes a batch at the exact quota or at complete games."""
 
-from collections.abc import Callable, Iterator
 from copy import deepcopy
-from functools import wraps
 import json
 from pathlib import Path
 import subprocess
 import sys
-from threading import Event, get_ident
 from typing import Any, Literal
 
 import numpy as np
 import pytest
 import torch
 
-from manabot.backends import resolve
 import manabot.backends.torch as torch_backend
 from manabot.backends.torch.collection import (
-    CollectionScope as TorchCollectionScope,
     CollectionSession as TorchCollectionSession,
 )
 from manabot.backends.torch.learner import Learner
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
-from manabot.backends.torch.rl import policy_logs
+from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
@@ -31,8 +25,6 @@ from manabot.infra.config import (
     ObservationConfig,
     RewardConfig,
 )
-from manabot.infra.profiler import Profiler
-from manabot.policy.spans import ObservationSelection
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.learning import BatchClosure, DampedPolicyLearning, Learning
 from manabot.training.loops import self_play as self_play_loop
@@ -46,7 +38,6 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
-from manabot.training.rollout.numerics import InferredChunk
 from manabot.training.state.game_errors import (
     GameAttempt,
     GameErrorPolicy,
@@ -58,7 +49,6 @@ from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
 from manabot.verify.games import INTERACTIVE_DECK
 from tests.fixtures.rollout_arrays import trajectory_field
-from tests.training.test_memory_self_play import MEMORY, model as memory_model
 from tests.training.test_two_seat_learning import ScriptedGames, _agent
 
 
@@ -213,8 +203,6 @@ def _two_seat_exact_collector(
     num_envs: int = 4,
     seed: int = 11,
     workers: int = 1,
-    collection_pipeline: bool = False,
-    execution_rows: int | None = None,
     match: Match | None = None,
     space: ObservationSpace | None = None,
     game_errors: GameErrorPolicy | None = None,
@@ -228,11 +216,9 @@ def _two_seat_exact_collector(
         num_envs=num_envs,
         seed=seed,
         workers=workers,
-        execution_rows=execution_rows,
         opponent_mode="self",
         learning_seats="both",
         batch_closure="exact-quota",
-        collection_pipeline=collection_pipeline,
         game_errors=game_errors,
         record_attempt=record_attempt,
         snapshot=snapshot,
@@ -330,7 +316,6 @@ def _capacity_overflow_collector(
     num_envs: int,
     seed: int,
     threshold: float,
-    collection_pipeline: bool = False,
 ) -> tuple[Collector, ActorCritic, Path]:
     space = ObservationSpace(ObservationConfig(max_permanents_per_player=1))
     match = Match(MatchConfig(hero_deck={"Forest": 12}, villain_deck={"Forest": 12}))
@@ -341,7 +326,6 @@ def _capacity_overflow_collector(
         agent,
         num_envs=num_envs,
         seed=seed,
-        collection_pipeline=collection_pipeline,
         match=match,
         space=space,
         game_errors=policy,
@@ -350,17 +334,14 @@ def _capacity_overflow_collector(
     return collector, agent, ledger.path
 
 
-@pytest.mark.parametrize("collection_pipeline", [False, True])
 def test_two_seat_exact_quota_cross_update_failure_receipt_replays_and_keeps_learned(
     tmp_path: Path,
-    collection_pipeline: bool,
 ) -> None:
     collector, agent, ledger_path = _capacity_overflow_collector(
         tmp_path,
         num_envs=2,
         seed=7,
         threshold=0.5,
-        collection_pipeline=collection_pipeline,
     )
     try:
         # First update cuts mid-game before permanent capacity overflows.
@@ -582,180 +563,6 @@ def test_self_play_step_logs_throughput_for_every_seat_mode(
     assert rows[1]["coordinates/learner_transitions"] == 48
     if seats == "both":
         assert rows[1]["coordinates/idle_stream_steps"] == 0
-
-
-@pytest.mark.parametrize("decision_memory", ["none", "gru"])
-def test_two_seat_pipeline_exact_quota_and_zero_policy_lag(
-    decision_memory: str,
-) -> None:
-    agent = (
-        ActorCritic(ObservationSpace(MEMORY), memory_model(decision_memory))
-        if decision_memory == "gru"
-        else _agent("scalar")
-    )
-    reference = None
-    for workers in (1, 4):
-        collector = _two_seat_exact_collector(
-            agent, workers=workers, collection_pipeline=True, execution_rows=1
-        )
-        try:
-            batch = collect(collector, agent, 7)
-            assert batch.actions.shape == (28, 1)
-            assert collector.stats.idle_stream_steps == 0
-            assert collector.stats.micro_steps == 28
-            with torch.no_grad(), PolicyInference(agent) as inference:
-                obs = inference.prepare(batch.observation_selection)
-                logits, values = agent.forward_distribution(obs)
-                logs = policy_logs(logits, obs.legal)
-                selected = logs[np.arange(28), batch.actions.ravel()]
-            np.testing.assert_allclose(
-                batch.logprobs.ravel(), selected.numpy(), atol=2e-6
-            )
-            np.testing.assert_allclose(
-                batch.values.ravel(), values.numpy().reshape(-1), atol=2e-6
-            )
-            digests = collector._env.state_digests()
-            if reference is None:
-                reference = batch.actions.copy(), digests
-            else:
-                np.testing.assert_array_equal(batch.actions, reference[0])
-                assert digests == reference[1]
-        finally:
-            close_collector(collector)
-
-
-@pytest.mark.parametrize("start_pipelined", [False, True])
-def test_two_seat_pipeline_can_toggle_after_snapshot(start_pipelined: bool) -> None:
-    agent = _agent("scalar")
-    original = _two_seat_exact_collector(agent, collection_pipeline=start_pipelined)
-    try:
-        collect(original, agent, 3)
-        snapshot = capture_collector(original)
-        digests = original._env.state_digests()
-        rng = original.numerics.snapshot_rng()
-    finally:
-        close_collector(original)
-    saved = CollectorSnapshot.model_validate_json(snapshot.model_dump_json())
-    restored = _two_seat_exact_collector(
-        agent, snapshot=saved, collection_pipeline=not start_pipelined
-    )
-    try:
-        restored.numerics.restore_rng(rng)
-        assert restored._env.state_digests() == digests
-        assert capture_collector(restored) == saved
-        assert collect(restored, agent, 5).actions.shape == (20, 1)
-        assert restored.stats.idle_stream_steps == 0
-    finally:
-        close_collector(restored)
-
-
-def test_two_seat_pipeline_is_execution_only_in_self_play_settings() -> None:
-    serial = SelfPlay.model_validate(
-        gray_ogre_self_play(horizon=2).model_dump() | {"batch_closure": "exact-quota"}
-    )
-    fields = serial.model_dump()
-    assert "collection_pipeline" not in fields
-    pipeline = SelfPlay.model_validate(fields | {"collection_pipeline": True})
-    assert pipeline.model_dump()["collection_pipeline"] is True
-    assert self_play_loop.learner_digest(serial) == self_play_loop.learner_digest(
-        pipeline
-    )
-    for incompatible in (
-        {"streams": 3},
-        {"learning_seats": "one"},
-        {"batch_closure": "complete-games"},
-    ):
-        with pytest.raises(ValueError, match="collection pipeline requires"):
-            SelfPlay.model_validate(pipeline.model_dump() | incompatible)
-
-
-@pytest.mark.parametrize(("name", "device"), [("torch", "mps"), ("mlx", "cpu")])
-def test_two_seat_pipeline_refuses_unsupported_execution_before_policy_creation(
-    name: Literal["torch", "mlx"],
-    device: Literal["cpu", "mps"],
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    if name == "mlx":
-        pytest.importorskip("mlx.core")
-    backend = resolve(name)
-    settings = SelfPlay.model_validate(
-        gray_ogre_self_play(horizon=2).model_dump()
-        | {
-            "device": device,
-            "batch_closure": "exact-quota",
-            "collection_pipeline": True,
-        }
-    )
-
-    def unexpected(*args: object, **kwargs: object) -> None:
-        pytest.fail("admit execution before creating or resuming the learner")
-
-    monkeypatch.setattr(self_play_loop, "create", unexpected)
-    monkeypatch.setattr(self_play_loop, "resume_training", unexpected)
-    with pytest.raises(ValueError, match="collection pipeline requires"):
-        self_play_loop.self_play(
-            settings, FreshRun(tmp_path, 17), updates=1, backend=backend
-        )
-    with pytest.raises(ValueError, match="collection pipeline requires"):
-        self_play_loop.fresh_iteration(
-            settings, backend=backend, seed=17, out=tmp_path / "fresh"
-        )
-    assert not (tmp_path / "fresh").exists()
-
-
-def test_two_seat_pipeline_joins_inference_after_native_failure(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    agent = _agent("scalar")
-    collector = _two_seat_exact_collector(agent, num_envs=2, collection_pipeline=True)
-    started, stepping, finished = Event(), Event(), Event()
-    prepare_step = TorchCollectionScope.prepare_step
-    caller = get_ident()
-
-    @wraps(prepare_step)
-    def synchronize(
-        scope: TorchCollectionScope,
-        observation: ObservationSelection,
-        profiler: Profiler,
-        *,
-        cohort: int,
-        execution_rows: int | None,
-    ) -> Iterator[Callable[[], InferredChunk]]:
-        work = prepare_step(
-            scope, observation, profiler, cohort=cohort, execution_rows=execution_rows
-        )
-        if cohort == 0:
-            yield from work
-            return
-        infer = next(work)
-
-        def infer_during_step() -> InferredChunk:
-            assert get_ident() != caller
-            started.set()
-            assert stepping.wait(10)
-            result = infer()
-            finished.set()
-            return result
-
-        yield infer_during_step
-        yield from work
-
-    def fail_step(actions: list[int], active: list[bool]) -> None:
-        assert get_ident() == caller
-        assert active == [True, False]
-        assert started.wait(10)
-        stepping.set()
-        raise RuntimeError("native step failed")
-
-    monkeypatch.setattr(TorchCollectionScope, "prepare_step", synchronize)
-    monkeypatch.setattr(collector._env, "step_into_buffers", fail_step)
-    try:
-        with pytest.raises(RuntimeError, match="native step failed"):
-            collect(collector, agent, 3)
-        assert finished.is_set()
-    finally:
-        close_collector(collector)
 
 
 def test_two_seat_exact_quota_handles_all_terminal_boundary_with_zero_cuts() -> None:

@@ -705,32 +705,6 @@ Saved regimes' stages never declared their closure: one seat with neither
 `games_per_stream` nor `game_errors` ran as exact quota, anything else as
 complete games. `SelfPlay` always states its closure.
 
-#### Overlapping two-seat exact quota
-
-Set `SelfPlay.collection_pipeline=True` for two-seat exact-quota self-play
-with an even number of native streams (at least two). Training checks for a
-Torch CPU or CUDA device before creating or restoring the policy.
-
-```python
-settings = settings.model_copy(
-    update={
-        "learning_seats": "both",
-        "batch_closure": "exact-quota",
-        "collection_pipeline": True,
-    }
-)
-```
-
-Even and odd streams take turns. While one cohort runs inference and samples
-actions, the collector steps games and prepares observations for the other.
-Weights stay fixed throughout collection. Each cohort samples its rows in one
-call, so the same seed gives a different action stream from serial collection.
-
-Serial collection is the default. Saved settings omit the switch when it is
-off. You can switch modes at `etude continue` or collector snapshot restore.
-Both modes refill failed games across the pool. If inference fails, the
-collector joins the worker and propagates the numerical error and its tensors.
-
 ### Costs and counters
 
 Each update logs collection and optimization time separately from

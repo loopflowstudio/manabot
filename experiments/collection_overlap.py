@@ -13,11 +13,6 @@ Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 MTG-526's `--serial` names paired exact-quota arms at their respective
 revisions. `native` and `forward` count synchronization warnings on the first
 collection call. Later updates measure throughput without the probe.
-`--compare-cohorts` runs both sizes with and without overlap at one revision.
-Use `--cohort-size` to select one size and `--first-seed` and `--seeds` to
-repeat both modes at consecutive seeds. The learning comparison uses
-`--cohort-size w160l8 --first-seed 40903 --seeds 2 --updates 30
---checkpoint-every 10` and scores all four runs against the trophy heuristic.
 """
 
 from __future__ import annotations
@@ -32,7 +27,7 @@ from typing import TYPE_CHECKING, Literal
 from unittest.mock import patch
 import warnings
 
-from etude.jobs import EvalJob, ExperimentState, TrainingJob
+from etude.jobs import TrainingJob
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Variable
 from etude.train.tracking import track
@@ -57,9 +52,6 @@ if TYPE_CHECKING:
 SEED = 40902
 UPDATES = 5
 EXACT_TRANSITIONS = 186
-LEARNING_SEEDS = (40903, 40904)
-LEARNING_UPDATES = (10, 20, 30)
-LEARNING_MODES = ("w160l8-serial", "w160l8-pipelined")
 LEARNING_BENCHMARK = f"mtg526-collection-held-out-{HEURISTIC_VERSION}"
 
 type BenchSize = Literal["w160l8", "w384l8"]
@@ -87,9 +79,6 @@ class Config(trophies.Config):
     transitions: int = Field(ge=1)
     workers: Literal[1, 2, 4] = 4
     sync_probe: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
-    collection_pipeline: bool = Field(
-        default=False, exclude_if=lambda enabled: not enabled
-    )
 
 
 def _model_config(size: BenchSize) -> ModelConfig:
@@ -109,7 +98,6 @@ def _arm_config(
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
     sync_probe: bool = False,
-    collection_pipeline: bool = False,
     checkpoint_every: int | None = None,
 ) -> Config:
     return Config(
@@ -124,7 +112,6 @@ def _arm_config(
         checkpoint_every=updates if checkpoint_every is None else checkpoint_every,
         device="cuda",
         sync_probe=sync_probe,
-        collection_pipeline=collection_pipeline,
     )
 
 
@@ -135,7 +122,6 @@ def settings(config: Config) -> SelfPlay:
             "workers": config.workers,
             "transitions": config.transitions,
             "batch_closure": config.batch_closure,
-            "collection_pipeline": config.collection_pipeline,
             "model": _model_config(config.size),
             "learning": learning("w64").model_copy(
                 update={
@@ -237,8 +223,6 @@ def training_jobs(
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
     serial: Literal["reference", "native", "forward", "scoped", "pool"] | None = None,
-    compare_cohorts: bool = False,
-    cohort_size: Literal["w160l8", "w384l8"] | None = None,
     first_seed: int = SEED,
     seeds: int = 1,
     checkpoint_every: int | None = None,
@@ -247,26 +231,15 @@ def training_jobs(
         raise ValueError("seeds must be positive")
     if checkpoint_every is not None and checkpoint_every < 1:
         raise ValueError("checkpoint_every must be positive")
-    if cohort_size is not None and not compare_cohorts:
-        raise ValueError("cohort_size requires the cohort comparison")
-    if compare_cohorts:
-        if serial is not None:
-            raise ValueError("select either the cohort comparison or a serial revision")
-        arms = {
-            f"{arm.size}-{mode}": (arm, mode == "pipelined")
-            for arm in ARMS.values()
-            if arm.batch_closure == "exact-quota"
-            and (cohort_size is None or arm.size == cohort_size)
-            for mode in ("serial", "pipelined")
-        }
-    elif serial is None:
-        arms = {name: (arm, False) for name, arm in ARMS.items()}
-    else:
-        arms = {
-            f"{arm.size}-{serial}": (arm, False)
+    arms = (
+        ARMS
+        if serial is None
+        else {
+            f"{arm.size}-{serial}": arm
             for arm in ARMS.values()
             if arm.batch_closure == "exact-quota"
         }
+    )
     return [
         TrainingJob(
             name=name,
@@ -278,7 +251,6 @@ def training_jobs(
                 workers=workers,
                 streams=streams,
                 sync_probe=serial in ("native", "forward"),
-                collection_pipeline=pipelined,
                 checkpoint_every=checkpoint_every,
             ),
             smoke=Config(
@@ -292,7 +264,6 @@ def training_jobs(
                 rows=64,
                 checkpoint_every=2,
                 device="cpu",
-                collection_pipeline=pipelined,
             ),
             environment=tuple(
                 Variable(name=var, value=str(threads))
@@ -304,7 +275,7 @@ def training_jobs(
             setup=(
                 machine_setup(" --extra artifacts --extra dev")
                 + "uv run --no-sync pytest -q -ra tests/training/test_collection_readback.py\n"
-                if arm.size == "w160l8" and (serial == "forward" or pipelined)
+                if arm.size == "w160l8" and serial == "forward"
                 else machine_setup(" --extra artifacts")
             ),
             inputs=(trophies.corpus_input(),),
@@ -313,43 +284,7 @@ def training_jobs(
             max_usd=Decimal(str(usd_per_run)),
             max_attempts=1,
         )
-        for name, (arm, pipelined) in arms.items()
-    ]
-
-
-def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    runs = {
-        (run.launch, run.seed): run
-        for run in state.runs
-        if run.launch in LEARNING_MODES and run.seed in LEARNING_SEEDS
-    }
-    if len(runs) != len(LEARNING_MODES) * len(LEARNING_SEEDS):
-        return []
-    if any(
-        not set(LEARNING_UPDATES).issubset(
-            checkpoint.at.get("updates") for checkpoint in run.checkpoints
-        )
-        for run in runs.values()
-    ):
-        return []
-    (job,) = trophies.held_out_jobs(
-        tuple(runs.values()), heuristic_version=HEURISTIC_VERSION
-    )
-    checkpoints = tuple(
-        checkpoint
-        for checkpoint in job.checkpoints
-        if checkpoint.at.get("updates") in LEARNING_UPDATES
-    )
-    return [
-        job.model_copy(
-            update={
-                "name": LEARNING_BENCHMARK,
-                "tournament": job.tournament.model_copy(
-                    update={"name": LEARNING_BENCHMARK}
-                ),
-                "checkpoints": checkpoints,
-            }
-        )
+        for name, arm in arms.items()
     ]
 
 

@@ -502,3 +502,13 @@ sizes. The wide-model second pair was effectively flat in total collection, and
 the deferred runs at that size had lower host load in both pairs. Most of the
 wide-model training gain occurred during learning. WDL and chunked throughput
 were outside the timed workload.
+
+## 2026-11-30: two-cohort overlap removed before shipping
+
+Scoped Rust stepping and native observation preparation reduced host work to
+about 4.5–5.3 seconds per update on the L4. Ship review estimated that the
+whole-update benefit of overlap would shrink toward 3% as model size grows on
+that GPU. The collector ships one serial path, with deferred numerical
+readback on Torch and MLX. The measurements above describe the tested
+revisions. The [frozen cohort recipe at `c5e453ae8`](https://github.com/loopflowstudio/manabot/blob/c5e453ae83f2add4d2458453d28a937d552e9d1f/experiments/collection_overlap.py)
+defines the paired runs and their held-out evaluation.

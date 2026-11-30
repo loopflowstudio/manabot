@@ -4,11 +4,9 @@ The same generator samples both learning rows and current-self opponents.
 Scopes retain the established inference preparation and forward modes.
 """
 
-from collections.abc import Callable, Iterator
-from contextlib import ExitStack, contextmanager, nullcontext
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
-from functools import partial
-from time import perf_counter
 from typing import cast
 
 import numpy as np
@@ -24,11 +22,9 @@ from manabot.backends.torch.arrays import (
 from manabot.backends.torch.learner import forward_precision
 from manabot.backends.torch.policy import (
     ActorCritic,
-    HostInferenceChunk,
     PolicyInference,
     collection_memory,
-    move_inference_prepared,
-    prepare_inference_host,
+    prepare_inference,
 )
 from manabot.backends.torch.rl import (
     NumericalError,
@@ -40,15 +36,12 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
-from manabot.backends.torch.runtime import supports_collection_pipeline
 from manabot.infra.profiler import Profiler
-from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import (
-    InferredChunk,
     SampledRows,
     prepared_chunks,
 )
@@ -74,10 +67,6 @@ class CollectionSession:
     def device_name(self) -> str:
         return str(self.device)
 
-    @property
-    def _supports_pipeline(self) -> bool:
-        return supports_collection_pipeline(self.device)
-
     def snapshot_rng(self) -> torch.Tensor:
         return self.rng.get_state().clone()
 
@@ -99,9 +88,7 @@ class CollectionSession:
             # Keep the cached catalog in the same precision as collection forwards.
             with forward_precision(self.precision, self.device):
                 stack.enter_context(inference)
-            second_cohort_memory = collection_memory()
-            stack.callback(second_cohort_memory.clear)
-            yield CollectionScope(self, policy, inference, second_cohort_memory)
+            yield CollectionScope(self, policy, inference)
 
 
 @dataclass(frozen=True)
@@ -119,12 +106,8 @@ class CollectionScope:
         session: CollectionSession,
         agent: ActorCritic,
         inference: PolicyInference,
-        second_cohort_memory: CollectionMemory[torch.Tensor],
     ) -> None:
         self.session, self.agent, self.inference = session, agent, inference
-        # The producer reads cache roots while the other cohort's forward may
-        # advance its own cache. Even identical early prefixes have separate lives.
-        self._cohort_memory = (inference.memory, second_cohort_memory)
 
     def opponent_actions(
         self,
@@ -178,57 +161,6 @@ class CollectionScope:
         with profiler.track("Policy inference and action selection"):
             return self._sample_rows(observation, parts)
 
-    def prepare_step(
-        self,
-        observation: ObservationSelection,
-        profiler: Profiler,
-        *,
-        cohort: int,
-        execution_rows: int | None,
-    ) -> Iterator[Callable[[], InferredChunk]]:
-        """Prepare one host chunk at a time for the worker to transfer and run."""
-        memory = self._cohort_memory[cohort]
-        stream = (
-            torch.cuda.current_stream(self.inference.device)
-            if self.inference.device.type == "cuda"
-            else None
-        )
-
-        prepare = partial(prepare_inference_host, self.inference, memory=memory)
-        remaining = len(observation.coordinates)
-        parts: list[ForwardRows] = []
-        for chunk in prepared_chunks(observation, execution_rows, prepare, profiler):
-            remaining -= chunk.prepared.batch
-            yield partial(
-                self._infer_chunk,
-                chunk,
-                stream,
-                parts,
-                observation if remaining == 0 else None,
-            )
-            del chunk
-
-    @torch.no_grad()
-    def _infer_chunk(
-        self,
-        chunk: HostInferenceChunk,
-        stream: torch.cuda.Stream | None,
-        parts: list[ForwardRows],
-        observation: ObservationSelection | None,
-    ) -> InferredChunk:
-        start = perf_counter()
-        # Catalog programs and cached memory states are ordered on the caller's stream.
-        with torch.cuda.stream(stream) if stream is not None else nullcontext():
-            parts.append(
-                self._forward_rows(move_inference_prepared(self.inference, chunk))
-            )
-            sampled = (
-                self._sample_rows(observation, parts)
-                if observation is not None
-                else None
-            )
-        return InferredChunk(perf_counter() - start, sampled)
-
     def _forward_rows(self, obs: Prepared[torch.Tensor]) -> ForwardRows:
         logits, values, outcomes = self._forward(obs)
         if logits.shape != obs.legal.shape or logits.ndim < 2:
@@ -279,10 +211,7 @@ class CollectionScope:
                 else observation.select(slice(start, stop))
             )
             # The rejected forward can have retained invalid GRU states.
-            diagnostic = prepare_inference_host(
-                self.inference, rows, collection_memory()
-            )
-            obs = move_inference_prepared(self.inference, diagnostic)
+            obs = prepare_inference(self.inference, rows, collection_memory())
             logits, value, _ = self._forward(obs)
             self._policy_logs(logits, obs)
             require(

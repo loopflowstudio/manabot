@@ -30,11 +30,9 @@ Collection never updates model weights; the calling loop owns learning.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from copy import deepcopy
 from dataclasses import asdict, dataclass, field, replace
-from itertools import chain
 from pathlib import Path
 import time
 from typing import Any, Literal, Protocol, TypedDict
@@ -92,9 +90,6 @@ from manabot.training.rollout.matchups import (
 from manabot.training.rollout.numerics import (
     CollectionScope,
     CollectionSession,
-    InferredChunk,
-    PipelinedScope,
-    SampledRows,
 )
 from manabot.training.rollout.self_play import GameSetting, SelfPlayCounter
 from manabot.training.rollout.snapshot_vector import (
@@ -849,7 +844,6 @@ class Collector:
     opponent_agent: BackendPolicy | None
     learning_seats: Literal["one", "both"]
     batch_closure: BatchClosure
-    collection_pipeline: bool
     games_per_stream: int | None
     # The backend session owns the device, precision and private sampling RNG.
     numerics: CollectionSession
@@ -1109,7 +1103,6 @@ def open_collector(
     opponent_agent: BackendPolicy | None = None,
     learning_seats: Literal["one", "both"] | None = None,
     batch_closure: BatchClosure = "complete-games",
-    collection_pipeline: bool = False,
     games_per_stream: int | None = None,
     root: str | None = None,
     matchup_curriculum: Curriculum = "fixed",
@@ -1243,21 +1236,6 @@ def open_collector(
             )
     if game_errors is not None and (record_attempt is None or root is not None):
         raise ValueError("game error recovery needs durable receipts and native games")
-    if collection_pipeline:
-        if (
-            num_envs < 2
-            or num_envs % 2
-            or root is not None
-            or learning_seats != "both"
-            or opponent_mode != "self"
-            or batch_closure != "exact-quota"
-        ):
-            raise ValueError(
-                "collection pipeline requires even native streams and both-seat exact-quota self-play"
-            )
-        if not getattr(numerics, "_supports_pipeline", False):
-            raise ValueError("collection pipeline requires a Torch CPU or CUDA session")
-
     if execution_rows is not None and execution_rows < 1:
         raise ValueError("execution_rows must be positive")
     env: Any
@@ -1312,7 +1290,6 @@ def open_collector(
             opponent_agent=opponent_agent,
             learning_seats=learning_seats,
             batch_closure=batch_closure,
-            collection_pipeline=collection_pipeline,
             games_per_stream=games_per_stream,
             numerics=numerics,
             game_errors=game_errors,
@@ -1579,11 +1556,8 @@ def _count_action_types(
     counter: dict[str, int],
     rows: np.ndarray,
     actions: np.ndarray,
-    *,
-    live: ObservationSelection | None = None,
 ) -> None:
-    if live is None:
-        live = live_observations(collector)
+    live = live_observations(collector)
     chosen = live.action_columns(rows, actions, range(ACTION_TYPE_DIM))
     type_indices = chosen.argmax(axis=1)
     # At priority all additional mana abilities, fixed and choice-output,
@@ -1735,103 +1709,95 @@ def _collect(
         )
     elif snapshot_starts is not None:
         raise ValueError("snapshot starts require a snapshot vector")
-    if collector.collection_pipeline:
-        assert isinstance(inference, PipelinedScope)
-        _collect_cohorts(
-            collector, num_steps, inference, games, completed, deadline_monotonic, check
-        )
-    else:
-        while True:
-            _check_collection_stop(collector, deadline_monotonic, check)
-            with collector.profiler.track("Stream bookkeeping"):
-                if snapshots is not None and snapshots.ready:
-                    if _start_episodes(
-                        collector, snapshots, games, completed, num_steps
-                    ):
+    while True:
+        _check_collection_stop(collector, deadline_monotonic, check)
+        with collector.profiler.track("Stream bookkeeping"):
+            if snapshots is not None and snapshots.ready:
+                if _start_episodes(collector, snapshots, games, completed, num_steps):
+                    continue
+            acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
+            if two_seat_exact:
+                # Pick active streams before finalizing so paused streams keep
+                # their pending decisions for `_freeze_cut_bootstraps`.
+                active = _pool_quota_active(collector, num_steps)
+                if not active.any():
+                    break
+                _finalize_active(collector, active, acting)
+            else:
+                for row in range(num_envs):
+                    if completed[row] or acting[row] < 0:
                         continue
-                acting = np.asarray(env.current_agent_indices(), dtype=np.int64)
-                if two_seat_exact:
-                    # Pick active streams before finalizing so paused streams keep
-                    # their pending decisions for `_freeze_cut_bootstraps`.
-                    active = _pool_quota_active(collector, num_steps)
-                    if not active.any():
-                        break
-                    _finalize_active(collector, active, acting)
-                else:
-                    for row in range(num_envs):
-                        if completed[row] or acting[row] < 0:
-                            continue
-                        slot = 2 * row + int(acting[row]) if both else row
-                        if (both or acting[row] == collector.learner_seat[row]) and (
-                            collector._pending[slot] is not None
-                        ):
-                            _finalize(collector, slot, reward=0.0, done=False)
-                    active = (
-                        ~completed
-                        if complete_games
-                        else np.array(
-                            [len(stream) < num_steps for stream in collector._streams]
-                        )
+                    slot = 2 * row + int(acting[row]) if both else row
+                    if (both or acting[row] == collector.learner_seat[row]) and (
+                        collector._pending[slot] is not None
+                    ):
+                        _finalize(collector, slot, reward=0.0, done=False)
+                active = (
+                    ~completed
+                    if complete_games
+                    else np.array(
+                        [len(stream) < num_steps for stream in collector._streams]
                     )
-                    if not active.any():
-                        break
-                acting = _refill_active(collector, active, acting)
-            collector.stats.idle_stream_steps += num_envs - int(active.sum())
-            collector._record_annotations = [None] * num_envs
-            actions = np.zeros(num_envs, dtype=np.int64)
-            learner_rows = np.flatnonzero(active & (acting == collector.learner_seat))
-            opp_rows = np.flatnonzero(active & (acting != collector.learner_seat))
-
-            if both and collector.opponent_mode == "self":
-                learner_rows = np.flatnonzero(active)
-                opp_rows = np.array([], dtype=np.int64)
-            if len(learner_rows):
-                actions[learner_rows] = _sample_learning_rows(
-                    collector, learner_rows, acting, inference
                 )
-                _count_action_types(
-                    collector,
-                    collector.stats.learner_action_types,
-                    learner_rows,
-                    actions[learner_rows],
-                )
+                if not active.any():
+                    break
+            acting = _refill_active(collector, active, acting)
+        collector.stats.idle_stream_steps += num_envs - int(active.sum())
+        collector._record_annotations = [None] * num_envs
+        actions = np.zeros(num_envs, dtype=np.int64)
+        learner_rows = np.flatnonzero(active & (acting == collector.learner_seat))
+        opp_rows = np.flatnonzero(active & (acting != collector.learner_seat))
 
-            if len(opp_rows):
-                with collector.profiler.track("Opponent policy"):
-                    if collector.opponent_mode == "learning":
-                        assert opponent_inference is not None
-                        opp_acts = _sample_learning_rows(
-                            collector,
-                            opp_rows,
-                            acting,
-                            opponent_inference,
-                            "opponent_inference",
-                        )
-                    else:
-                        opp_acts = _opponent_actions(collector, opp_rows, inference)
-                actions[opp_rows] = opp_acts
-                if not both:
-                    collector.stats.opponent_decisions += len(opp_rows)
-                _count_action_types(
-                    collector, collector.stats.opponent_action_types, opp_rows, opp_acts
-                )
-
-            if snapshot_plan is not None:
-                snapshot_plan.capture(
-                    _capture_decisions(collector, learner_rows, acting),
-                    collector.capture_predicate,
-                )
-
-            _advance_step(
-                collector,
-                actions,
-                active,
-                acting,
-                games,
-                completed,
-                num_steps,
-                snapshots,
+        if both and collector.opponent_mode == "self":
+            learner_rows = np.flatnonzero(active)
+            opp_rows = np.array([], dtype=np.int64)
+        if len(learner_rows):
+            actions[learner_rows] = _sample_learning_rows(
+                collector, learner_rows, acting, inference
             )
+            _count_action_types(
+                collector,
+                collector.stats.learner_action_types,
+                learner_rows,
+                actions[learner_rows],
+            )
+
+        if len(opp_rows):
+            with collector.profiler.track("Opponent policy"):
+                if collector.opponent_mode == "learning":
+                    assert opponent_inference is not None
+                    opp_acts = _sample_learning_rows(
+                        collector,
+                        opp_rows,
+                        acting,
+                        opponent_inference,
+                        "opponent_inference",
+                    )
+                else:
+                    opp_acts = _opponent_actions(collector, opp_rows, inference)
+            actions[opp_rows] = opp_acts
+            if not both:
+                collector.stats.opponent_decisions += len(opp_rows)
+            _count_action_types(
+                collector, collector.stats.opponent_action_types, opp_rows, opp_acts
+            )
+
+        if snapshot_plan is not None:
+            snapshot_plan.capture(
+                _capture_decisions(collector, learner_rows, acting),
+                collector.capture_predicate,
+            )
+
+        _advance_step(
+            collector,
+            actions,
+            active,
+            acting,
+            games,
+            completed,
+            num_steps,
+            snapshots,
+        )
 
     frozen_cuts: RecordedSpans | None = None
     if two_seat_exact:
@@ -1982,158 +1948,6 @@ def _advance_step(
             num_steps,
             snapshots,
         )
-
-
-@dataclass(frozen=True)
-class CohortDecision:
-    cohort: int
-    active: np.ndarray
-    acting: np.ndarray
-    rows: np.ndarray
-    observation: ObservationSelection
-    work: Iterator[Callable[[], InferredChunk]]
-
-
-def _prepare_cohort(
-    collector: Collector,
-    num_steps: int,
-    inference: PipelinedScope,
-    masks: tuple[np.ndarray, np.ndarray],
-    running: CohortDecision | None,
-) -> CohortDecision | None:
-    with collector.profiler.track("Stream bookkeeping"):
-        active = _pool_quota_active(
-            collector, num_steps, reserved=running.active if running else None
-        )
-        if running is None:
-            cohort = 0 if (active & masks[0]).any() else 1
-        else:
-            cohort = 1 - running.cohort
-        active &= masks[cohort]
-        rows = np.flatnonzero(active)
-        if not len(rows):
-            return None
-        acting = np.asarray(collector._env.current_agent_indices(), dtype=np.int64)
-        _finalize_active(collector, active, acting)
-        acting = _refill_active(collector, active, acting)
-    observation = _retain_obs_rows(collector, rows)
-    work = inference.prepare_step(
-        observation,
-        collector.profiler,
-        cohort=cohort,
-        execution_rows=collector.execution_rows,
-    )
-    # Run the first host projection now, while the other cohort is on the worker.
-    return CohortDecision(
-        cohort, active, acting, rows, observation, chain((next(work),), work)
-    )
-
-
-def _finish_inference(
-    worker: ThreadPoolExecutor,
-    future: Future[InferredChunk],
-    work: Iterator[Callable[[], InferredChunk]],
-    profiler: Profiler,
-) -> SampledRows:
-    while True:
-        with profiler.track("Inference wait"):
-            result = future.result()
-        del future
-        profiler.record("Policy inference and action selection", result.seconds)
-        if result.sampled is not None:
-            # Resume the generator to release its final Prepared reference.
-            extra = next(work, None)
-            assert extra is None
-            return result.sampled
-        future = worker.submit(next(work))
-
-
-def _commit_cohort(
-    collector: Collector,
-    decision: CohortDecision,
-    sampled: SampledRows,
-    games: np.ndarray,
-    completed: np.ndarray,
-    num_steps: int,
-) -> None:
-    collector._record_annotations = [None] * collector.num_envs
-    actions = np.zeros(collector.num_envs, dtype=np.int64)
-    actions[decision.rows] = _record_learning_rows(
-        collector,
-        decision.rows,
-        decision.acting,
-        decision.observation,
-        sampled,
-    )
-    _count_action_types(
-        collector,
-        collector.stats.learner_action_types,
-        np.arange(len(decision.rows)),
-        sampled.actions,
-        live=decision.observation,
-    )
-    _advance_step(
-        collector,
-        actions,
-        decision.active,
-        decision.acting,
-        games,
-        completed,
-        num_steps,
-        None,
-    )
-
-
-def _collect_cohorts(
-    collector: Collector,
-    num_steps: int,
-    inference: PipelinedScope,
-    games: np.ndarray,
-    completed: np.ndarray,
-    deadline_monotonic: float | None,
-    check: Callable[[], None] | None,
-) -> None:
-    """Commit and prepare one set of native slots while the other infers."""
-    even = np.arange(collector.num_envs) % 2 == 0
-    masks = even, ~even
-    rounds = [0, 0]
-    previous: tuple[CohortDecision, SampledRows] | None = None
-    _check_collection_stop(collector, deadline_monotonic, check)
-    # Join the worker before the frozen policy scope exits, including on error.
-    with ThreadPoolExecutor(
-        max_workers=1, thread_name_prefix="manabot-inference"
-    ) as worker:
-        with collector.operation("learner_inference", per_step=True):
-            decision = _prepare_cohort(collector, num_steps, inference, masks, None)
-        while decision is not None or previous is not None:
-            _check_collection_stop(collector, deadline_monotonic, check)
-            with collector.operation("learner_inference", per_step=True):
-                future = (
-                    worker.submit(next(decision.work)) if decision is not None else None
-                )
-                if previous is not None:
-                    finished, sampled = previous
-                    rounds[finished.cohort] += 1
-                    collector.stats.idle_stream_steps += collector.num_envs // 2 - len(
-                        finished.rows
-                    )
-                    _commit_cohort(
-                        collector, finished, sampled, games, completed, num_steps
-                    )
-                following = _prepare_cohort(
-                    collector, num_steps, inference, masks, decision
-                )
-                previous = None
-                if decision is not None:
-                    assert future is not None
-                    sampled = _finish_inference(
-                        worker, future, decision.work, collector.profiler
-                    )
-                    previous = decision, sampled
-                decision = following
-    collector.stats.idle_stream_steps += abs(rounds[0] - rounds[1]) * (
-        collector.num_envs // 2
-    )
 
 
 def _record_assignment(collector: Collector, row: int) -> None:
@@ -2493,9 +2307,7 @@ def _refill_active(
     return acting
 
 
-def _pool_quota_active(
-    collector: Collector, num_steps: int, *, reserved: np.ndarray | None = None
-) -> np.ndarray:
+def _pool_quota_active(collector: Collector, num_steps: int) -> np.ndarray:
     """Streams that step next under two-seat exact quota's pool-total row target.
 
     The batch target is `num_envs * num_steps` surviving rows (finished plus
@@ -2504,31 +2316,25 @@ def _pool_quota_active(
     only the `remaining` streams with the fewest rows (ties by stream index).
     A failure discards rows from the pool, not from one stream, so the rest of
     the pool keeps stepping at full width rather than one stream stepping alone.
-    An in-flight group can retain one new row per slot, so reserve that room
-    and withhold those slots until their sampled actions have been committed.
     """
     num_envs = collector.num_envs
     remaining = num_envs * num_steps - (
         sum(map(len, collector._streams))
         + sum(p is not None for p in collector._pending)
     )
-    eligible = np.ones(num_envs, dtype=bool) if reserved is None else ~reserved
     if remaining >= num_envs:
-        return eligible
-    if reserved is not None:
-        remaining -= int(reserved.sum())
+        return np.ones(num_envs, dtype=bool)
     if remaining <= 0:
         return np.zeros(num_envs, dtype=bool)
-    slots = np.flatnonzero(eligible)
     rows = [
         sum(
             len(collector._streams[slot]) + (collector._pending[slot] is not None)
             for slot in _game_slots(collector, row)
         )
-        for row in slots
+        for row in range(num_envs)
     ]
     active = np.zeros(num_envs, dtype=bool)
-    active[slots[np.argsort(rows, kind="stable")[:remaining]]] = True
+    active[np.argsort(rows, kind="stable")[:remaining]] = True
     return active
 
 
@@ -2930,16 +2736,6 @@ def _sample_learning_rows(
         sampled = inference.sample(
             observation, collector.profiler, execution_rows=collector.execution_rows
         )
-    return _record_learning_rows(collector, rows, acting, observation, sampled)
-
-
-def _record_learning_rows(
-    collector: Collector,
-    rows: np.ndarray,
-    acting: np.ndarray,
-    observation: ObservationSelection,
-    sampled: SampledRows,
-) -> np.ndarray:
     acts, logprobs, values = sampled.actions, sampled.logprobs, sampled.values
     outcomes, needs = sampled.outcomes, sampled.needs
     with collector.profiler.track("Rollout recording"):
