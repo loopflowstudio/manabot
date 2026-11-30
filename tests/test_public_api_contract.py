@@ -32,6 +32,17 @@ def test_public_api_matches_snapshot() -> None:
     )
 
 
+def test_native_format_requires_published_methods_at_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    limited = import_module("managym.format").Limited
+    monkeypatch.delattr(limited, "available")
+    with pytest.raises(
+        ValueError, match=r"managym\.format\.Limited\.available .*missing"
+    ):
+        native_exports("managym.format")
+
+
 def test_match_config_publishes_fields_and_methods_without_validator_hooks() -> None:
     members = python_class(MatchConfig).members
     assert members["decklists"].kind == "field"
@@ -82,9 +93,7 @@ def test_stub_comments_mark_only_the_deprecated_declaration() -> None:
     assert not exports["KeepType"].members["active"].deprecated
 
     live = native_exports()
-    assert {name for name, symbol in live.items() if symbol.deprecated} <= {
-        "StructuredOfferSet"
-    }
+    assert {name for name, symbol in live.items() if symbol.deprecated} == set()
     assert not live["PlayerConfig"].members["deck"].deprecated
     assert not live["Observation"].members["validate"].deprecated
 

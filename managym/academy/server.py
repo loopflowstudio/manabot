@@ -2237,7 +2237,8 @@ class GameSession:
         raw_command: dict[str, Any],
         *,
         source: str,
-        native_command: str | None = None,
+        native_command: SemanticCommand | None = None,
+        native_random: bool = False,
     ) -> None:
         """Validate, capture, and lower one deliberate authority command."""
         command = Command.model_validate(raw_command)
@@ -2262,6 +2263,7 @@ class GameSession:
             command=command.model_dump(mode="json"),
             source=source,
             native_command=native_command,
+            native_random=native_random,
         )
 
     def _step_and_record(
@@ -2273,7 +2275,8 @@ class GameSession:
         context: DecisionContext | None = None,
         command: dict[str, Any] | None = None,
         source: str | None = None,
-        native_command: str | None = None,
+        native_command: SemanticCommand | None = None,
+        native_random: bool = False,
     ) -> None:
         if self.env is None or self.obs is None or self.trace is None:
             raise RuntimeError("Cannot step without an active game.")
@@ -2323,6 +2326,9 @@ class GameSession:
         selected_offer = next(
             offer for offer in context.offers if int(offer["id"]) == offer_id
         )
+        recorded_command = (
+            native_command.to_json() if native_command is not None else None
+        )
         if not auto:
             row = ReplayDecision.model_validate(
                 {
@@ -2339,7 +2345,7 @@ class GameSession:
                     "frame": context.frame,
                     "offer": selected_offer,
                     "command": command,
-                    "native_command": native_command,
+                    "native_command": recorded_command,
                 }
             )
             retained_root = self.env.clone_env()
@@ -2371,18 +2377,18 @@ class GameSession:
             != int(command["offer_id"])
         ):
             raise RuntimeError("Academy decision drifted from semantic authority.")
-        semantic_command = (
-            SemanticCommand(**json.loads(native_command))
-            if native_command is not None
-            else SemanticCommand(
-                command_id=str(command["command_id"]),
-                expected_revision=int(semantic_frame["revision"]),
-                offer_id=int(command["offer_id"]),
-                answers=tuple(command["answers"]),
-            )
+        semantic_command = native_command or SemanticCommand(
+            command_id=str(command["command_id"]),
+            expected_revision=int(semantic_frame["revision"]),
+            offer_id=int(command["offer_id"]),
+            answers=tuple(command["answers"]),
         )
+        # A recorded native random choice consumed the rules RNG. Keep the
+        # Study root before that draw, at the decision shown to the viewer.
+        if native_random and self.env.random_action_index() != action_index:
+            raise ValueError("recorded native random action differs")
         transition_json, next_obs, reward, _, _, _ = self.env.step_semantic_command(
-            semantic_command.to_json()
+            recorded_command or semantic_command.to_json()
         )
         semantic_transition = SemanticTransition.from_json(transition_json)
         if semantic_transition.receipt.command_id != str(command["command_id"]):

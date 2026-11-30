@@ -1,28 +1,53 @@
 //! Detached slot reads and transactional loading of fresh games and branches.
-use super::{ObservationWriteError, SlotState, VectorEnv};
+use super::{map_chunks, ObservationWriteError, RootRoster, SlotState, VectorEnv};
 use crate::{
     agent::{
         action::AgentError,
         env::{Env, GameRecording, GameSnapshot, RestoreOptions, SnapshotMetadata},
         observation::Observation,
+        player_policy::PlayerPolicy,
     },
+    flow::search::DeterminizeError,
     infra::profiler::{InfoDict, InfoValue},
     state::player::GameSetup,
 };
 use std::{collections::HashSet, sync::Arc};
 
 /// Loading a branch never spends a fresh seed. A fresh load uses the slot's
-/// next scheduled seed and the vector's ordinary roster sampler.
+/// next scheduled seed (or an explicit seed when supplied) and the vector's
+/// ordinary roster sampler.
 #[derive(Clone)]
 pub enum SlotLoad {
-    Fresh(usize, Option<GameSetup>),
+    Fresh(
+        usize,
+        Option<GameSetup>,
+        Option<u64>,
+        Option<[PlayerPolicy; 2]>,
+    ),
     Snapshot(usize, Arc<GameSnapshot>, RestoreOptions),
+}
+
+#[derive(Debug)]
+pub(crate) enum SlotLoadError {
+    Write(ObservationWriteError),
+    Restore(DeterminizeError),
+}
+
+impl From<SlotLoadError> for ObservationWriteError {
+    fn from(error: SlotLoadError) -> Self {
+        match error {
+            SlotLoadError::Write(error) => error,
+            SlotLoadError::Restore(error) => AgentError::from(error).into(),
+        }
+    }
 }
 
 impl SlotLoad {
     pub fn with_slot(&self, slot: usize) -> Self {
         match self {
-            Self::Fresh(_, setup) => Self::Fresh(slot, setup.clone()),
+            Self::Fresh(_, setup, seed, policies) => {
+                Self::Fresh(slot, setup.clone(), *seed, *policies)
+            }
             Self::Snapshot(_, source, options) => {
                 Self::Snapshot(slot, source.clone(), options.clone())
             }
@@ -31,7 +56,7 @@ impl SlotLoad {
 
     pub fn slot(&self) -> usize {
         match self {
-            Self::Fresh(slot, _) | Self::Snapshot(slot, ..) => *slot,
+            Self::Fresh(slot, ..) | Self::Snapshot(slot, ..) => *slot,
         }
     }
 }
@@ -51,11 +76,29 @@ pub(crate) struct SlotReplacement {
     setup: Option<GameSetup>,
     result: SlotLoadResult,
     env: Env,
-    obs: Observation,
+    obs: Option<Observation>,
     info: InfoDict,
     state: SlotState,
     next_seed: u64,
     recording: GameRecording,
+}
+
+#[cfg(feature = "python")]
+impl SlotReplacement {
+    pub(crate) fn slot(&self) -> usize {
+        self.result.slot
+    }
+}
+
+struct SlotLoadContext<'a> {
+    player_configs: &'a [GameSetup],
+    player_policies: [PlayerPolicy; 2],
+    next_seeds: &'a [u64],
+    seed_stride: u64,
+    roster: &'a RootRoster,
+    skip_trivial: bool,
+    memory: bool,
+    memory_include_own: bool,
 }
 
 impl VectorEnv {
@@ -77,6 +120,23 @@ impl VectorEnv {
             .collect()
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn read_slots_parallel<T: Send>(
+        &mut self,
+        mask: &[bool],
+        read: impl Fn(&Env) -> Result<T, AgentError> + Sync,
+    ) -> Result<Vec<Option<T>>, AgentError> {
+        self.validate_actions_len(mask.len())?;
+        self.map_active_slots(
+            Some(mask),
+            || None,
+            |_, env, state| {
+                state.readable()?;
+                read(env).map(Some)
+            },
+        )
+    }
+
     pub fn snapshot_slots(
         &self,
         mask: &[bool],
@@ -96,47 +156,113 @@ impl VectorEnv {
     pub fn load_slots_into(
         &mut self,
         requests: &[SlotLoad],
-        validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
-        write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
+        mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
+        mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
-        let prepared = self.prepare_slots(requests, validate)?;
-        self.publish_slots(prepared, write)
+        let prepared = self.prepare_slots(requests, false, |slot, obs| {
+            validate(slot, obs.expect("strict slot load"))
+        })?;
+        self.publish_slots(prepared, |slot, obs, terminal| {
+            write(slot, obs.expect("strict slot load"), terminal)
+        })
     }
 
     pub(crate) fn prepare_slots(
-        &self,
+        &mut self,
         requests: &[SlotLoad],
-        mut validate: impl FnMut(usize, &Observation) -> Result<(), ObservationWriteError>,
-    ) -> Result<Vec<SlotReplacement>, ObservationWriteError> {
+        isolated: bool,
+        mut validate: impl FnMut(usize, Option<&Observation>) -> Result<(), ObservationWriteError>,
+    ) -> Result<Vec<SlotReplacement>, SlotLoadError> {
         if requests.is_empty() {
             return Ok(Vec::new());
         }
-        self.validate_ready_for_step()?;
+        self.validate_ready_for_step()
+            .map_err(|error| SlotLoadError::Write(error.into()))?;
         let mut seen = HashSet::with_capacity(requests.len());
         for request in requests {
             let slot = request.slot();
             if slot >= self.len() || !seen.insert(slot) {
-                return Err(AgentError(format!("invalid or duplicate slot {slot}")).into());
+                return Err(SlotLoadError::Write(
+                    AgentError(format!("invalid or duplicate slot {slot}")).into(),
+                ));
             }
         }
-        let mut prepared = Vec::with_capacity(requests.len());
-        for request in requests {
-            let next = self.prepare_slot(request)?;
-            validate(request.slot(), &next.obs)?;
-            prepared.push(next);
+        let context = SlotLoadContext {
+            player_configs: &self.player_configs,
+            player_policies: self.player_policies,
+            next_seeds: &self.next_seeds,
+            seed_stride: self.seed_stride,
+            roster: &self.uniform_roster,
+            skip_trivial: self.skip_trivial,
+            memory: self.decision_memory_enabled,
+            memory_include_own: self.decision_memory_include_own,
+        };
+        let states = &self.slots;
+        let mut admit = |request: &SlotLoad, next: Result<SlotReplacement, DeterminizeError>| {
+            next.map_err(SlotLoadError::Restore).and_then(|next| {
+                validate(request.slot(), next.obs.as_ref()).map_err(SlotLoadError::Write)?;
+                Ok(next)
+            })
+        };
+        if self.threads == 1 || requests.len() == 1 {
+            return requests
+                .iter()
+                .map(|request| {
+                    let slot = request.slot();
+                    admit(
+                        request,
+                        context.prepare(&self.envs[slot], states[slot], request, isolated),
+                    )
+                })
+                .collect();
         }
-        Ok(prepared)
+
+        // Prepare disjoint games concurrently, then validate in caller order.
+        // Any rejection still leaves every slot and its registered row untouched.
+        let ranges = self.slot_ranges();
+        let mut by_slot: Vec<_> = requests.iter().enumerate().collect();
+        by_slot.sort_unstable_by_key(|(_, request)| request.slot());
+        let chunks = ranges
+            .split(&mut self.envs)
+            .enumerate()
+            .filter_map(|(chunk, envs)| {
+                let start = ranges.start(chunk);
+                let left = by_slot.partition_point(|(_, request)| request.slot() < start);
+                let right =
+                    by_slot.partition_point(|(_, request)| request.slot() < start + envs.len());
+                (left < right).then_some((start, envs, &by_slot[left..right]))
+            });
+        let mut prepared: Vec<_> = map_chunks(chunks, |(start, envs, requests)| {
+            requests
+                .iter()
+                .map(|&(index, request)| {
+                    let slot = request.slot();
+                    (
+                        index,
+                        context.prepare(&envs[slot - start], states[slot], request, isolated),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .into_iter()
+        .flatten()
+        .collect();
+        prepared.sort_unstable_by_key(|(index, _)| *index);
+        prepared
+            .into_iter()
+            .map(|(index, next)| admit(&requests[index], next))
+            .collect()
     }
 
     pub(crate) fn publish_slots(
         &mut self,
         prepared: Vec<SlotReplacement>,
-        mut write: impl FnMut(usize, &Observation, bool) -> Result<(), ObservationWriteError>,
+        mut write: impl FnMut(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
     ) -> Result<Vec<(SlotLoadResult, InfoDict)>, ObservationWriteError> {
         let mut results = Vec::with_capacity(prepared.len());
         for next in prepared {
             let slot = next.result.slot;
-            write(slot, &next.obs, next.result.terminal)?;
+            write(slot, next.obs.as_ref(), next.result.terminal)?;
             self.envs[slot].replace_slot(next.env, next.recording);
             if let Some(setup) = next.setup {
                 self.player_configs[slot] = setup;
@@ -147,69 +273,97 @@ impl VectorEnv {
         }
         Ok(results)
     }
+}
 
-    fn prepare_slot(&self, request: &SlotLoad) -> Result<SlotReplacement, AgentError> {
+impl SlotLoadContext<'_> {
+    fn prepare(
+        &self,
+        previous: &Env,
+        state: SlotState,
+        request: &SlotLoad,
+        isolated: bool,
+    ) -> Result<SlotReplacement, DeterminizeError> {
         let slot = request.slot();
-        let previous = &self.envs[slot];
-        let rewind = matches!(request, SlotLoad::Snapshot(..))
-            && self.slots[slot] == SlotState::FreshOpening;
+        let replaces_opening = matches!(request, SlotLoad::Snapshot(..))
+            && matches!(state, SlotState::FreshOpening { .. });
+        let rewind = replaces_opening
+            && matches!(
+                state,
+                SlotState::FreshOpening {
+                    automatic_seed: true
+                }
+            );
         let mut next_seed = self.next_seeds[slot];
         let (env, obs, mut info, state, source_digest) = match request {
-            SlotLoad::Fresh(_, setup) => {
+            SlotLoad::Fresh(_, setup, explicit_seed, policies) => {
                 if let Some(setup) = setup {
-                    if !self.uniform_roster.is_empty() {
+                    if !self.roster.is_empty() {
                         return Err(AgentError(
                             "per-slot setup conflicts with configured roster".into(),
-                        ));
+                        )
+                        .into());
                     }
-                    Self::validate_player_configs(setup.len())?;
+                    VectorEnv::validate_player_configs(setup.len())?;
                 }
-                let mut env = previous.replacement_root(next_seed);
-                let (obs, info) = Self::deal_fresh_game(
-                    &self.uniform_roster,
+                let mut dealt_seed = explicit_seed.unwrap_or(next_seed);
+                let policies = policies.unwrap_or(self.player_policies);
+                let mut env = previous.replacement_root(dealt_seed, policies);
+                let (obs, info) = VectorEnv::deal_fresh_game(
+                    self.roster,
                     &mut env,
-                    &mut next_seed,
+                    &mut dealt_seed,
                     self.seed_stride,
                     setup.as_ref().unwrap_or(&self.player_configs[slot]),
+                    policies,
+                    isolated,
                 )?;
-                (env, obs, info, SlotState::FreshOpening, None)
+                let automatic_seed = explicit_seed.is_none();
+                if automatic_seed {
+                    next_seed = dealt_seed;
+                }
+                (
+                    env,
+                    obs,
+                    info,
+                    SlotState::FreshOpening { automatic_seed },
+                    None,
+                )
             }
             SlotLoad::Snapshot(_, source, options) => {
                 if !source.compatible(
                     options,
-                    self.player_policies,
                     self.skip_trivial,
-                    self.decision_memory_enabled,
-                    self.decision_memory_include_own,
+                    self.memory,
+                    self.memory_include_own,
                 ) {
                     return Err(AgentError(
-                        "snapshot policies, skip_trivial or decision memory differ from vector"
-                            .into(),
-                    ));
+                        "snapshot skip_trivial or decision memory differ from vector".into(),
+                    )
+                    .into());
                 }
-                let env = source.restore(options.clone())?;
+                let env = source.restore_checked(options.clone())?;
                 let obs = env.observation_for_player(env.current_agent_index().unwrap_or(0))?;
                 if rewind {
                     next_seed = previous.reset_seed();
                 }
                 (
                     env,
-                    obs,
+                    Some(obs),
                     InfoDict::new(),
                     SlotState::Playing,
                     Some(source.state_digest().to_owned()),
                 )
             }
         };
-        let terminal = env.is_game_over();
-        if let Some(winner) = env.winner_index() {
+        let terminal = obs.is_some() && env.is_game_over();
+        if let Some(winner) = terminal.then(|| env.winner_index()).flatten() {
             info.insert("winner_index".into(), InfoValue::Int(winner as i64));
         }
         let result = SlotLoadResult {
             slot,
             generation: env.capture_generation,
             seed: env.reset_seed(),
-            acting_player: if terminal {
+            acting_player: if terminal || obs.is_none() {
                 None
             } else {
                 env.current_agent_index()
@@ -217,21 +371,27 @@ impl VectorEnv {
             terminal,
             source_digest,
         };
-        let recording = if rewind || self.slots[slot] == SlotState::Poisoned {
+        let recording = if replaces_opening || state == SlotState::Poisoned {
             Default::default()
         } else {
             previous.current_recording()?
         };
         Ok(SlotReplacement {
             setup: match request {
-                SlotLoad::Fresh(_, setup) => setup.clone(),
+                SlotLoad::Fresh(_, setup, ..) => setup.clone(),
                 SlotLoad::Snapshot(..) => None,
             },
             result,
             env,
+            state: if obs.is_none() {
+                SlotState::Poisoned
+            } else if terminal {
+                SlotState::Terminal
+            } else {
+                state
+            },
             obs,
             info,
-            state: if terminal { SlotState::Terminal } else { state },
             next_seed,
             recording,
         })

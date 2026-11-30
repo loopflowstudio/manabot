@@ -95,7 +95,7 @@ def validate(directory: Path, complete: bool) -> None:
         f"managym=={bot.version}",
         "torch>=2.15.0;sys_platform=='linux'",
         "torch>=2.15.0;sys_platform!='linux'",
-        "etude-sdk<0.5,>=0.4.7",
+        "etude-sdk>=0.5.0",
     }.issubset(requirements):
         raise ValueError(
             "manabot must declare Torch/Etude minimums and its exact managym version"

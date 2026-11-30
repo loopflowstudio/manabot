@@ -3045,32 +3045,33 @@ def test_discard_payment_replays_both_militant_replacement_commands() -> None:
         )
 
 
-def test_sampled_opponent_can_finish_a_discard_payment_with_either_spell_type() -> None:
+def test_discard_payment_refuses_opponent_sampling_and_keeps_caster_sampling() -> None:
     env = _pending_militant_discard()
+    with pytest.raises(
+        managym.AgentError,
+        match="cannot sample while the opponent is casting or activating",
+    ):
+        env.clone_env().determinize(0, 1)
+    with pytest.raises(
+        managym.AgentError,
+        match="cannot sample while the opponent is casting or activating",
+    ):
+        env.possible_world_space_json(1)
     sample = env.clone_env()
-    sample.determinize(0, 1)
-    space = json.loads(env.possible_world_space_json(1))
-    assert len(space["worlds"]) == 2
-    branches = [sample] + [
-        env.materialize_possible_world(1, space["identity"], index, 0, True)
-        for index in range(len(space["worlds"]))
+    sample.determinize(0, 0)
+    decision = capture_text_decision(sample)
+    assert len(decision.actions) == 2
+    submit_response(sample, decision, decision.actions[0].reference)
+    observation = sample.observation_for_player(0)
+    [spell] = observation.stack_objects
+    assert spell.characteristics is not None
+    assert spell.characteristics.name == "Seize the Spoils"
+    [exiled] = [
+        card
+        for card in observation.agent_cards
+        if card.zone == managym.ZoneEnum.EXILE
     ]
-    discarded = set()
-    for index, sample in enumerate(branches):
-        decision = capture_text_decision(sample)
-        assert len(decision.actions) == 2
-        submit_response(sample, decision, decision.actions[index % 2].reference)
-        observation = sample.observation_for_player(0)
-        [spell] = observation.stack_objects
-        assert spell.characteristics is not None
-        assert spell.characteristics.name == "Seize the Spoils"
-        [exiled] = [
-            card
-            for card in observation.agent_cards
-            if card.zone == managym.ZoneEnum.EXILE
-        ]
-        discarded.add(exiled.characteristics.name)
-    assert discarded == {"Lightning Bolt", "Seize the Spoils"}
+    assert exiled.characteristics.name == "Lightning Bolt"
 
 
 def test_banner_replays_the_type_group_and_leaf_before_entry() -> None:

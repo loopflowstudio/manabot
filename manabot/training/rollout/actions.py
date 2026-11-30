@@ -31,6 +31,8 @@ class ActionValidator(Protocol):
         packed: "PackedActions",
         actions: NDArray[np.generic],
         selected_logs: NDArray[np.generic],
+        *,
+        action_counts: NDArray[np.int32] | None = None,
     ) -> None: ...
 
 
@@ -47,8 +49,6 @@ class PackedActions:
     slots: NDArray[np.int32]
     capacity: int
     log_probabilities: NDArray[np.generic]
-    # References to the same native owners as RecordedObservations, in trajectory order.
-    selection: ObservationSelection
 
     @classmethod
     def pack(
@@ -71,18 +71,16 @@ class PackedActions:
             np.nonzero(valid)[1].astype(np.int32),
             valid.shape[1],
             log_probabilities[valid],
-            ObservationSelection(observation.space, observation.coordinates),
         )
 
     def row(self, index: int) -> "PackedActions":
-        """One packed row as views of this block, for collection to hold per seat."""
+        """One packed row as views of this block."""
         start, stop = self.offsets[index : index + 2]
         return PackedActions(
             np.array([0, stop - start], dtype=np.int64),
             self.slots[start:stop],
             self.capacity,
             self.log_probabilities[start:stop],
-            self.selection.select(slice(index, index + 1)),
         )
 
     @classmethod
@@ -92,14 +90,55 @@ class PackedActions:
         first = rows[0]
         if any(row.capacity != first.capacity for row in rows):
             raise ValueError("incompatible packed action rows")
-        counts = np.concatenate([np.diff(row.offsets) for row in rows])
+        counts = np.concatenate([row.legal_counts for row in rows])
         return cls(
             np.concatenate(([0], counts.cumsum())),
             np.concatenate([row.slots for row in rows]),
             first.capacity,
             np.concatenate([row.log_probabilities for row in rows]),
-            ObservationSelection.concatenate([row.selection for row in rows]),
         )
+
+    @classmethod
+    def _gather(
+        cls,
+        steps: Sequence["PackedActions"],
+        indexes: NDArray[np.int64],
+    ) -> "PackedActions":
+        """Copy each retained offer once, from collection blocks to batch order."""
+        first = steps[0]
+        counts = np.concatenate([step.legal_counts for step in steps])[indexes]
+        offsets = np.concatenate(([0], counts.cumsum()))
+        total = int(offsets[-1])
+        slots = np.empty(total, first.slots.dtype)
+        logs = np.empty(total, first.log_probabilities.dtype)
+        # Group requests by source step so no legal fields are copied through a
+        # temporary joined store. Only the destination rows are allocated.
+        order = np.argsort(indexes, kind="stable")
+        step_starts = np.cumsum([0, *(len(step.offsets) - 1 for step in steps)])
+        boundaries = np.searchsorted(indexes[order], step_starts)
+        for step, base, start, stop in zip(
+            steps, step_starts[:-1], boundaries[:-1], boundaries[1:], strict=True
+        ):
+            if start == stop:
+                continue
+            rows = order[start:stop]
+            ends = counts[rows].cumsum()
+            local = np.arange(ends[-1]) - np.repeat(ends - counts[rows], counts[rows])
+            source = np.repeat(step.offsets[indexes[rows] - base], counts[rows]) + local
+            dest = np.repeat(offsets[rows], counts[rows]) + local
+            slots[dest] = step.slots[source]
+            logs[dest] = step.log_probabilities[source]
+        return cls(offsets, slots, first.capacity, logs)
+
+    def select(self, indexes: NDArray[np.int64]) -> "PackedActions":
+        """Copy a selection of behavior rows, preserving the original action slots."""
+        indexes = np.arange(len(self.offsets) - 1)[indexes]
+        return self._gather([self], indexes)
+
+    @property
+    def legal_counts(self) -> NDArray[np.int64]:
+        """Number of retained legal offers per decision."""
+        return np.diff(self.offsets)
 
     def unpack_logs(self, indexes: NDArray[np.int64]) -> NDArray[np.generic]:
         logs = np.full(
@@ -110,39 +149,27 @@ class PackedActions:
             logs[dest, self.slots[start:stop]] = self.log_probabilities[start:stop]
         return logs
 
-    def behavior(self, indexes: NDArray[np.int64]) -> ActionRows:
-        """The original legal support and log probabilities for numerical checks."""
-        mask = np.arange(self.capacity) < self.selection.action_counts[indexes, None]
+    def _behavior(
+        self, indexes: NDArray[np.int64], action_counts: NDArray[np.int32] | None = None
+    ) -> ActionRows:
+        if action_counts is not None:
+            mask = np.arange(self.capacity) < action_counts[indexes, None]
+        else:
+            mask = np.zeros((len(indexes), self.capacity), dtype=bool)
+            for dest, row in enumerate(indexes):
+                start, stop = self.offsets[row : row + 2]
+                mask[dest, self.slots[start:stop]] = True
         return ActionRows({"actions_valid": mask}, self.unpack_logs(indexes))
 
-    def check(
-        self,
-        actions: NDArray[np.generic],
-        selected_logs: NDArray[np.generic],
-        *,
-        validator: ActionValidator,
-    ) -> None:
-        """Admit behavior evidence before learning through the chosen backend."""
-        validator.check_packed(self, actions, selected_logs)
-
-    def selected_types(
-        self, actions: NDArray[np.generic], type_width: int
-    ) -> NDArray[np.generic]:
-        rows = np.repeat(np.arange(actions.size), np.diff(self.offsets))
+    def _selected_positions(self, actions: NDArray[np.generic]) -> np.ndarray:
+        rows = np.repeat(np.arange(actions.size), self.legal_counts)
         chosen = self.slots == actions.reshape(-1)[rows]
         if not np.array_equal(rows[chosen], np.arange(actions.size)):
             raise ValueError("selected action absent from packed support")
-        result = self.action_columns(np.flatnonzero(chosen), range(type_width)).argmax(
-            -1
-        )
-        return result.reshape(actions.shape)
+        return np.flatnonzero(chosen)
 
-    def action_columns(
-        self, positions: np.ndarray, columns: Sequence[int]
-    ) -> np.ndarray:
-        """Project only requested legal offers and columns, in packed behavior order."""
-        rows = np.searchsorted(self.offsets, positions, side="right") - 1
-        return self.selection.action_columns(rows, self.slots[positions], columns)
+    def _decision_rows(self, positions: np.ndarray) -> np.ndarray:
+        return np.searchsorted(self.offsets, positions, side="right") - 1
 
     @property
     def nbytes(self) -> int:

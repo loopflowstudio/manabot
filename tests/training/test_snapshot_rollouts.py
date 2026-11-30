@@ -66,7 +66,6 @@ from manabot.training.rollout.collection import (
     collect,
     open_collector,
 )
-from manabot.training.rollout.producers import ShardedVectorEnv
 from manabot.training.rollout.snapshot_vector import (
     CapturedSnapshot,
     SlotInstall,
@@ -480,16 +479,17 @@ def test_snapshot_bootstraps_retain_both_viewers_memory_at_the_cut() -> None:
     assert [p.identity.viewer for p in memory.prefixes] == [0, 1]
 
 
-def test_sharded_fixed_view_reads_use_global_stream_order() -> None:
+def test_threaded_fixed_view_reads_use_global_stream_order() -> None:
     space = ObservationSpace()
     setup = Match().to_rust()
-    vector = ShardedVectorEnv(3, 42, 2)
+    vector = RecordedVectorEnv(num_envs=3, seed=42, threads=2)
     try:
         vector.set_observation_layout(
             step_buffers(3), space.config.action_overflow, layout=space.layout
         )
         seeds = [701, 49, 33]
         vector.reset_each_into_buffers([setup] * 3, seeds=seeds)
+        assert vector.current_player_policies() == [("agent", "agent")] * 3
         generations = vector.current_game_generations()
         with pytest.raises(ValueError, match="native seed must fit uint64"):
             vector.reset_each_into_buffers([setup] * 3, seeds=[800, 900, -1])

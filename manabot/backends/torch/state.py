@@ -155,15 +155,13 @@ def capture_incident(
             batch_tensors[f"batch/{name}"] = torch.as_tensor(
                 getattr(batch, name).reshape(-1)[selected]
             )
-        packed = type(batch.action_data).concatenate(
-            [batch.action_data.row(int(row)) for row in selected]
-        )
+        packed = batch.action_data.select(selected)
         for name in ("offsets", "slots", "log_probabilities"):
             batch_tensors[f"packed_actions/{name}"] = torch.as_tensor(
                 getattr(packed, name)
             )
         batch_tensors["packed_actions/capacity"] = torch.tensor(packed.capacity)
-        gathered = batch.recorded.gather(selected)
+        gathered = batch.observation_selection.select(selected)
         for group, source in (
             ("observation", gathered),
             ("next_observation", batch.next_obs.select(slice(0, max_rows))),

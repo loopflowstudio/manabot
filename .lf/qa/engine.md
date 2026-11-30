@@ -151,6 +151,45 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   activating a waterbend ability is named by the payment, and a spell on the
   stack names its target. To explain one, cast Bolt on an `env.clone_env()` at
   each step and watch when the copy stops sharing a target offer's aliases.
+- Manual mana payment (`mana_payment=("manual", "manual")`): a fresh
+  `uv venv --python 3.13 .runs/venv`, `uv pip install maturin numpy`, then a
+  debug `maturin build -m managym/Cargo.toml -o .runs/wheels` with
+  `CARGO_TARGET_DIR=.runs/target` (about a minute warm) installed into that
+  venv; run scripts from `.runs/` with `-I` so the checkout's `managym/` (no
+  `.so`) does not shadow the wheel. Build constructed positions as
+  `scratch/repro_mana_payment.py` does and walk every payment order on
+  `env.clone_env()` children until `Priority` with a stack object or game over.
+  Space kinds print as `ActionSpaceEnum.Priority` / `PayOrNot` / `Modal`
+  (CamelCase): an upper-case comparison never matches and the walk plays the
+  whole game. With skipping on, a finished payment can run through forced
+  passes into the opponent's turn, so read the payer's result through
+  `env.observation_for_player(0)`. For collection, `VectorEnv` with
+  `set_observation_layout({"rewards", "terminated", "truncated"} buffers,
+  managym.ObservationLayout())`, `reset_all_into_buffers(setup)`, random
+  actions from `current_action_summaries()`, `step_isolated_into_buffers`,
+  slot errors from `get_last_info()[i]["game_error_class"]`, and
+  `load_slots_into_buffers([SlotLoad.fresh(i)])` for finished or errored
+  slots (plain `VectorEnv.step` does not reset and raises on a terminal slot).
+  Run it in a child process whose parent `sample`s and kills it if no step
+  finishes within a minute. The authored `ur-lessons-vs-gw-allies` decks with two
+  basics swapped for Tarnished Citadel, Sunbaked Canyon, Fabled Passage and
+  Airship Engine Room or Treetop Village, plus Heartbeat of Spring and The
+  Great Henge, gave about 30 games a minute at 32 slots in debug.
+  Coupled boards from real cards (MTG-508): force Tarnished Citadel ×2 /
+  The Great Henge / Sunbaked Canyon + Island beside Raucous Audience and
+  Angel of Vitality at 28/27, 22/21 and 25 life, cast Solemn Simulacrum and
+  walk every order; Citadel + Airship Engine Room or Sunbaked Canyon +
+  Heartbeat of Spring with Sokka is the original report. At 2-3 life the only
+  orders kill the payer (`game_over`, legal), not an empty decision. Fixed taps
+  that open a bonus choice and grants that end mid-payment have no real card;
+  only the Rust fixtures reach them. Under a shared load average near 27 a
+  debug run of 150 games took 7 minutes instead of 30 s with a 5.8 s outlier
+  step; check `uptime` and rerun before calling a step slow. The slowest real
+  step seen (two Heartbeats, Henge, Citadel, Angel, 18 lands) was ~300 ms in
+  debug.
+  Snapshots from the 0.2.6 wheel are refused with `card_digest mismatch` on
+  any later main (card definitions moved); a cross-version replay check needs
+  a replay written by the base revision.
 - Counterfactual state edits (`GameStateEdit`, `Env.edit_game_state`,
   `RestoreOptions(game_state_edits=)`): play an authored game
   (`authored_deck_setup("elemental-world-v2", "elemental_gr")` vs `_gw`, seed 7,
@@ -158,8 +197,113 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   (38 steps), then run each edit on `env.clone_env()` and step 30 random
   actions after it; the original `state_digest()` must not move. Gray Ogre /
   Hill Giant mirrors (seed 11, always attack) reach `DeclareBlocker` by turn 7.
+  At `DeclareAttacker`, batch `create_token("token.spirit", seat)` with a
+  tapped creature via `move_to_battlefield(seat, name, "hand", tapped=True)`
+  and an unready creature via
+  `move_to_battlefield(opponent, name, "library", controller=seat, ready=False)`.
+  Decline each attack to see the Spirit offered in the remaining prompts.
+  The tapped and unready creatures should stay out of those prompts.
+  If an Aura is in hand, move it with `attached_to` set to a surviving
+  host's `Permanent.id`. Try `zone="graveyard"` and `zone="exile"` at Priority.
+  Confirm a batch that requests more copies than the zone holds leaves the
+  replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
+  in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
+  after the same action. With the only copy in the opponent's hidden hand,
+  omitting the zone moves it to the board before determinizing, preserving
+  hand size by taking a random remaining pre-batch library card. Cold replay
+  should reproduce the same digest, with a quiet library-to-hand movement in
+  capture. In a batch, take the last library card with a second edit and
+  confirm the hand refill yields to that edit.
+  To reach a hand-only copy in a real game, give each deck one off-color
+  singleton (Lotus Cobra in a Forest-free hero deck and in a mono-Mountain
+  villain deck): a land/cast/pass policy reached both Cobras in hand at a
+  turn-15 hero Priority at seed 12. `move_to_battlefield(0, "Lotus Cobra")`
+  then keeps hand size, drops the library by one and journals `"zone":null`;
+  `determinize(0, s, game_state_edits=[move_to_battlefield(1, "Lotus Cobra")])`
+  does the same for the villain's hidden hand, while `zone="library"` is
+  refused against the original snapshot. To empty a library, compute what is
+  left from the decklist minus `agent_cards` and non-token `agent_permanents`
+  (battlefield cards are not in `agent_cards`) and move each with
+  `zone="library"`; instants cannot move, so the refill lands on one.
+  Marked exile from a real card: 12 Plains / 12 Mountain / 12 Charming Prince /
+  12 Gray Ogre against Mountains, random mode and target choices, reached a
+  Prince-exiled Ogre at a hero Priority at seed 24. `move_permanent` another
+  Ogre to exile, then `move_to_battlefield(0, "Gray Ogre", "exile")` takes
+  that plain copy and the Prince's copy still returns at end step.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel
   shows **Branch · game state edited**. Only the branch kind reaches the
   browser, never edit ids or destinations.
+  For battlefield-adding edits, a hero deck with Pacifism, Lotus Cobra, Leaves
+  from the Vine (Saga), Lightning Bolt and Liliana, Dreadhorde General against
+  Mountain/Gray Ogre/Hill Giant reached a turn-9 hero `DeclareAttacker` with
+  Pacifism in hand at seed 6 (play land, cast, pass; decline other attacks).
+  Read new permanents by ids absent before the edit: `controller_id`,
+  `is_token`, `is_summoning_sick`, `attached_to`, `counters` (`loyalty`,
+  `lore`). A battlefield card's `Card.id` is its `Permanent.object_id`;
+  `Permanent.card` is a `Card` object. Mana abilities are never standalone
+  Priority offers, so an added Treasure shows up as newly castable spells.
+  A random-batch sweep (1–4 edits at 8% of supported decisions, cold
+  `from_replay_json` after each accepted batch) ran 200 games in about 15 min
+  on the debug wheel, mostly in those replays; 10 games take about 10 s.
+  Run these scripts from `.runs/<dir>` as `PYTHONPATH=site:. ../../.venv/bin/python -P x.py`:
+  `-I` ignores `PYTHONPATH` and silently loads the checkout's editable `managym`
+  (print `managym.__file__`). `managym.token_definitions()` lists token keys
+  with their names and printed characteristics. A 30-game sweep took about 22 s.
+  For the Academy view, `npm --prefix academy/ui ci` and the static build
+  take about a minute; a Playwright script must sit inside `academy/ui` to
+  resolve `@playwright/test`.
+- Hidden-zone sampling (`determinize`, `materialize_possible_world`, the
+  prepared materializer, `RestoreOptions.determinize`): play a seeded game
+  where seat 1 (`30 Mountain / 15 Sozin's Comet / 15 Gray Ogre`) takes any
+  offer labelled `Foretell …` and otherwise plays lands and passes; seed 3
+  reaches two foretold Comets by turn 7. Offer labels come from
+  `semantic_decision_frame_json()["offers"]` (index = action); casts are
+  verb `cast` with an unnamed label. `possible_world_space_json(0)` is the
+  exact reference: its weighted `worlds` give the hand distribution, and the
+  library's top card is uniform over what remains. Read seat 1's sampled
+  hand with `hand_snapshot(1).cards`, the next draw by passing until that
+  hand grows, and face-down permanents (whose names read blank) by
+  `registry_key` joined to `agent_cards`. For manifests, seat 1
+  (`20 Mountain / 16 Forest / 12 Manifest Dread / 12 Sozin's Comet`) casts
+  whatever it can; seed 0 reaches four manifests and a foretold Comet. In
+  MTG-512, 3000 debug determinizations per arm took about a minute; the base
+  put 0.33 Comets in hand against 1.18 exact. A prepared materializer
+  refuses a new batch until the previous batch's envs are released (`del`
+  the list and the loop variable). For seed-for-seed claims, hash
+  `state_digest()` per seed on roots without hidden slots against a base
+  wheel at `.runs/<dir>/base-site`.
+- Closed-decklist identity (card `PublicId`/slot allocation, what a viewer
+  can infer from ids): give seat 1 `{Forest: 20, X: 20}` with `X` sorting
+  before ("Evolving Wilds") and after ("Island") Forest, seat 0 40 Forest,
+  `GameSetup(players, decklists="closed")`, and play 40 random seeds per case,
+  collecting `observation_for_player(0).opponent_permanents[].object_id` and
+  `opponent_cards[].id` for Forests. Subtract the opponent block start
+  (`2 + seat-0 deck size`). Open games give lower-half shares of 0.00 / 1.00
+  (the leak); closed games should give about 0.50 for both. 160 debug games
+  took about 55 s. The checkout's venv has an editable `managym`, so a script run
+  with `-I` from `.runs/` still loads the checkout's `managym/` and its `.so`
+  and ignores `PYTHONPATH`. Replace that `.so` atomically before you run the script.
+  Default `managym academy play` (no `--deck`) uses TLA Trophy pools with
+  closed decklists against a non-search opponent. Restarting the server and
+  reopening `/?game=<id>` or "Review this game" rebuilds the closed game
+  from its record.
+- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`).
+  Build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`,
+  extract it to `.runs/qa/site` and run scripts from `/tmp` with that site on
+  `PYTHONPATH`. Play closed `ur-lessons-vs-gw-allies` games with random actions.
+  At every step for both seats, assert that each `known_main[name]` stays at
+  or below the opponent's true `PlayerConfig.deck.main` count and never
+  decreases. `known_sideboard` fills when the UR seat learns (Firebending
+  Lesson, Accumulate Wisdom, It'll Quench Ya!). Every 25 steps branch with the
+  true deck and with "known cards + Island filler". Check the viewer state
+  hash and, when the viewer is choosing, the decision frame. Check that the
+  opponent's hand draws only from the proposal (including sideboard cards
+  brought into the game), then exercise `flat_mc_scores`, `rollout_pool` and
+  `possible_world_space_json` for the seat that supplied the hypothesis.
+  Verify that either seat gets an error when proposing a deck on the branch.
+  Twenty games took about 50 s in debug. About 10% of roots refuse sampling
+  while the opponent is casting or activating. Rust tests in
+  `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
+  and `SamplingExhausted` with foretell and retained selections.

@@ -78,7 +78,7 @@ def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
     flat_valid = obs["actions_valid"].reshape(-1, obs["actions_valid"].shape[-1])
     assert (flat_valid[np.concatenate([groups, names])].sum(-1) <= 64).all()
     # Every naming transition retains complete behavior evidence.
-    batch.action_data.check(batch.actions, batch.logprobs, validator=torch_rollout)
+    batch.check_behavior(torch_rollout)
 
     learner = Learner(agent, "cpu", minibatch_rows=batch.actions.size)
     assert agent.name_candidates is not None

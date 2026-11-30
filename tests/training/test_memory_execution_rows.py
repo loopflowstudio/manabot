@@ -29,10 +29,7 @@ from manabot.policy.spans import ObservationSelection
 from manabot.sim.rollout import BatchedSampler
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import PackedActions
-from manabot.training.rollout.collection import (
-    RecordedObservations,
-    RolloutBatch,
-)
+from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.bootstrap import bootstrap_predictions
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
@@ -105,7 +102,7 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
         rows, actual.log_probabilities, validator=backend.rollout
     )
     batch = RolloutBatch(
-        RecordedObservations(rows, np.arange(5)),
+        rows,
         actual.actions[None],
         actual.logprobs[None],
         np.array([[1.0, -1.0, 0.0, -1.0, 0.0]]),

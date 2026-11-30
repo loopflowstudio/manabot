@@ -12,6 +12,7 @@ from functools import cache
 import hashlib
 from itertools import chain
 import json
+import operator
 import os
 from pathlib import Path
 import platform
@@ -43,6 +44,7 @@ class RecordingOptions(TypedDict, total=False):
     games_path: Path | None
     statistics_path: Path | None
     record_fraction: float
+    record_in_memory: bool
     journal_path: Path | None
     context: dict[str, object] | None
     context_provider: Callable[[], dict[str, object]]
@@ -125,12 +127,23 @@ class DecisionAnnotation(BaseModel):
     extra: dict[str, object] = {}
 
 
+class GameFailure(BaseModel):
+    """A native error owned by one game in a vector snapshot or journal."""
+
+    operation: Literal["reset", "step"]
+    error_class: str
+    traceback: str | None = None
+
+
 class GameEnd(BaseModel):
     status: Literal["complete", "interrupted", "failed"]
     winner: int | None = None
     winner_retained: bool = True
     reason: str | None = None
     digest: str | None = None
+    failure: GameFailure | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class BoundaryIntervention(BaseModel):
@@ -196,8 +209,33 @@ class SetLife(StateEditFields):
     life: int
 
 
+class CreateToken(StateEditFields):
+    kind: Literal["create_token"]
+    key: str
+    controller: int = Field(ge=0, le=1)
+    ready: bool
+    tapped: bool
+
+
+class MoveToBattlefield(StateEditFields):
+    kind: Literal["move_to_battlefield"]
+    player: int = Field(ge=0, le=1)
+    name: str
+    zone: Literal["library", "hand", "graveyard", "exile"] | None = None
+    controller: int | None = Field(default=None, ge=0, le=1)
+    ready: bool
+    tapped: bool
+    attached_to: int | None = None
+
+
 GameStateEdit = Annotated[
-    MovePermanent | SetTapped | SetDamage | SetCounters | SetLife,
+    MovePermanent
+    | SetTapped
+    | SetDamage
+    | SetCounters
+    | SetLife
+    | CreateToken
+    | MoveToBattlefield,
     Field(discriminator="kind"),
 ]
 
@@ -222,6 +260,9 @@ class GameInputs(BaseModel):
     )
     seed: int
     players: list[PlayerSetup]
+    player_policies: tuple[str, str] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     actions: list[int | str] = []
     interventions: list[Intervention] = Field(
         default_factory=list, exclude_if=lambda v: not v
@@ -239,6 +280,10 @@ class GameInputs(BaseModel):
     end: GameEnd | None = None
     actor: int | None = None
     frame: str | None = None
+
+    @property
+    def failure(self) -> GameFailure | None:
+        return self.end.failure if self.end is not None else None
 
     @model_validator(mode="after")
     def validate_boundaries(self) -> "GameInputs":
@@ -359,6 +404,7 @@ class GameRecord(BaseModel):
             or self.error_class is not None
             or self.execution_outcome == "failed"
             or self.mode == "search"
+            or any(game.failure is not None for game in self.games)
             or (self.boundary is not None and self.boundary.phase != "ready")
             or (
                 self.boundary is None
@@ -387,6 +433,45 @@ class GameRecord(BaseModel):
             "agent",
             "agent" if self.opponent_policy in (None, "none") else self.opponent_policy,
         )
+
+    def policies_for(self, game: GameInputs) -> tuple[str, str]:
+        return game.player_policies or self.resolved_player_policies
+
+    def failed_opening(self, game: GameInputs) -> bool:
+        if (failure := game.failure) is not None:
+            return failure.operation == "reset"
+        return (
+            self.operation == "reset"
+            and self.execution_outcome == "failed"
+            and not game.actions
+            and (
+                self.mode == "scalar"
+                or (game.end is not None and game.end.status == "failed")
+            )
+        )
+
+    def for_game(
+        self, game: GameInputs, boundary: NativeBoundary | None = None
+    ) -> "GameRecord":
+        fields: dict[str, object] = {"boundary": boundary}
+        game_fields: dict[str, object] = {}
+        if game.player_policies is not None:
+            fields["player_policies"] = game.player_policies
+            game_fields["player_policies"] = None
+        if game.end is not None and (failure := game.end.failure) is not None:
+            # This slot's observed failure owns its call, even after the
+            # vector journal advances to a different batch boundary.
+            fields.update(
+                boundary=None,
+                operation=failure.operation,
+                execution_outcome="failed",
+                error=game.end.reason,
+                error_class=failure.error_class,
+                traceback=failure.traceback,
+            )
+            game_fields["end"] = game.end.model_copy(update={"failure": None})
+        fields["games"] = [game.model_copy(update=game_fields) if game_fields else game]
+        return self.model_copy(update=fields)
 
 
 class GameChange(BaseModel):
@@ -516,7 +601,8 @@ class _GameJournal:
             )
             if not executing:
                 for game in retained.games:
-                    game.frame = None
+                    if game.failure is None:
+                        game.frame = None
             self.sequence = 0
             row = JournalCheckpoint(sequence=0, evidence=retained)
             self.checkpoint_bytes = self.writer.replace(
@@ -530,7 +616,7 @@ class _GameJournal:
             zip(evidence.games, self.evidence.games, strict=True)
         ):
             count = len(game.actions) if counts is None else counts[index]
-            frame = game.frame if executing else None
+            frame = game.frame if executing or game.failure is not None else None
             if (
                 self.actions[index] is not game.actions
                 or game.seed != old.seed
@@ -647,6 +733,7 @@ class _Capture:
         games_path: Path | None = None,
         statistics_path: Path | None = None,
         record_fraction: float = 1.0,
+        record_in_memory: bool = False,
         journal_path: Path | None = None,
         context: dict[str, object] | None = None,
         context_provider: Callable[[], dict[str, object]] = dict,
@@ -658,6 +745,7 @@ class _Capture:
         self.producer = "capture"
         self.games_path = games_path
         self.record_fraction = record_fraction
+        self.record_in_memory = record_in_memory
         self.statistics_path = statistics_path
         self._outputs: dict[Path, BinaryIO] = {}
         self._statistics_generations: dict[int, int] = {}
@@ -705,7 +793,8 @@ class _Capture:
     @property
     def _recording(self) -> bool:
         return self.record_fraction > 0 and (
-            self.games_path is not None
+            self.record_in_memory
+            or self.games_path is not None
             or (self._game_journal is not None and not self._automatic_journal)
         )
 
@@ -1033,10 +1122,12 @@ class ScalarCapture(_Capture):
                 self._publish(self._snapshot("reset"), "ready")
             return result
 
-    def _snapshot(self, operation: Literal["reset", "step"] = "step") -> GameRecord:
+    def _snapshot(
+        self, operation: Literal["reset", "step"] | None = None
+    ) -> GameRecord:
         return self._evidence(
             mode="scalar",
-            operation=operation,
+            operation=operation or (self._raised.operation if self._raised else "step"),
             games=[self.inputs],
             skip_trivial=self.skip_trivial,
         )
@@ -1235,6 +1326,7 @@ _VECTOR_READS = frozenset(
         "current_game_generations",
         "decision_memory_counts",
         "decision_memory_cursors",
+        "decision_observations",
         "current_game_seeds",
         "next_fresh_seeds",
         "snapshot_slots",
@@ -1242,6 +1334,7 @@ _VECTOR_READS = frozenset(
         "observation_rows",
         "current_matchup_indices",
         "current_player_configs",
+        "current_player_policies",
         "get_last_info",
         "semantic_decision_frames_json",
         "skip_trivial_counts",
@@ -1281,6 +1374,8 @@ class RecordedVectorEnv(_Capture):
         stream_offset: int = 0,
         decision_memory_include_own: bool = False,
         decision_memory: bool = False,
+        decision_events: bool = False,
+        threads: int = 1,
         reducers: list[Reducer[Any]] | None = None,
         **recording: Unpack[RecordingOptions],
     ) -> None:
@@ -1303,11 +1398,13 @@ class RecordedVectorEnv(_Capture):
         self.native = managym.VectorEnv(
             num_envs=num_envs,
             decision_memory=self.decision_memory,
+            decision_events=decision_events or bool(reducers),
             decision_memory_include_own=decision_memory_include_own,
             seed=seed,
             skip_trivial=skip_trivial,
             player_policies=self.player_policies,
             seed_stride=self.stride,
+            threads=threads,
         )
         if self.statistics_path is not None:
             self.native.enable_statistics()
@@ -1495,7 +1592,34 @@ class RecordedVectorEnv(_Capture):
         return self._branch_roots[slot] is None and super()._selected(game)
 
     def _record_of(self, game: GameInputs) -> GameRecord:
-        return self._evidence_for([game], "step")
+        record = self._evidence_for([game], "step")
+        return record.for_game(record.games[0])
+
+    def take_slot_record(
+        self,
+        slot: int,
+        *,
+        end: GameEnd | None = None,
+    ) -> GameRecord:
+        """Detach an in-memory game's record before reusing its slot.
+
+        A runner may supply an ending for its own stop. Native failures
+        already carry their ending and attempted inputs.
+        """
+        game = self.games[slot]
+        record = self._record_of(game)
+        if record.execution_outcome != "failed":
+            if end is not None:
+                record.games[0].end = end
+            record.execution_outcome = "last_command_succeeded"
+        self.games[slot] = GameInputs(
+            stream=game.stream,
+            seed=game.seed,
+            players=[],
+            decision_memory=game.decision_memory,
+            decision_memory_include_own=game.decision_memory_include_own,
+        )
+        return record
 
     def game_inputs(self, slot: int) -> GameInputs:
         """Join a detached branch's native replay prefix to its attempted suffix."""
@@ -1576,12 +1700,25 @@ class RecordedVectorEnv(_Capture):
         self.reset_each_into_buffers([players for _ in self.games])
 
     def reset_each_into_buffers(
-        self, players: list[managym.GameSetup], *, seeds: list[int] | None = None
+        self,
+        players: list[managym.GameSetup],
+        *,
+        seeds: list[int] | None = None,
+        player_policies: list[tuple[str, str]] | None = None,
+        isolated: bool = False,
     ) -> None:
+        if seeds is not None:
+            seeds = list(map(operator.index, seeds))
+            if any(not 0 <= seed < 2**64 for seed in seeds):
+                raise ValueError("native seed must fit uint64")
         self._reset_each(
             players,
             self.next_seeds if seeds is None else seeds,
-            lambda: self.native.reset_each_into_buffers(players, seeds=seeds),
+            lambda: self.native.reset_each_into_buffers(
+                players, seeds=seeds, player_policies=player_policies, isolated=isolated
+            ),
+            player_policies=player_policies,
+            isolated=isolated,
         )
 
     def reset_all(self, players: managym.GameSetup) -> Any:
@@ -1596,9 +1733,19 @@ class RecordedVectorEnv(_Capture):
         players: list[managym.GameSetup],
         seeds: list[int],
         call: Callable[[], Any],
+        *,
+        player_policies: list[tuple[str, str]] | None = None,
+        isolated: bool = False,
     ) -> Any:
         if len(players) != len(self.games) or len(seeds) != len(self.games):
             raise ValueError("expected one setup and seed per stream")
+        policies = (
+            player_policies
+            if player_policies is not None
+            else [self.player_policies] * len(self.games)
+        )
+        if len(policies) != len(self.games):
+            raise ValueError("expected one policy pair per stream")
         retained = [
             _retain_players(setup, seed)
             for setup, seed in zip(players, seeds, strict=True)
@@ -1612,15 +1759,18 @@ class RecordedVectorEnv(_Capture):
                 seeds=seeds,
                 players=retained,
             )
-        for game, seats, seed in zip(self.games, retained, seeds, strict=True):
+        for game, seats, seed, pair in zip(
+            self.games, retained, seeds, policies, strict=True
+        ):
             self._write_game(game, GameEnd(status="interrupted", reason="reset"))
             game.players = seats
+            game.player_policies = pair if pair != self.player_policies else None
             game.restart(seed)
         with self._guard(lambda: self._snapshot("reset")):
             self._executing()
             result = call()
         self._returned()
-        self._record_roots(dict.fromkeys(range(len(players))))
+        self._record_roots(dict.fromkeys(range(len(players))), isolated=isolated)
         return result
 
     def reset_seeds_into_buffers(self, seeds: list[int]) -> None:
@@ -1636,6 +1786,7 @@ class RecordedVectorEnv(_Capture):
         for game, seed in zip(self.games, seeds, strict=True):
             self._write_game(game, GameEnd(status="interrupted", reason="reset"))
             game.restart(seed)
+            game.player_policies = None
         with self._guard(lambda: self._snapshot("reset")):
             self._executing()
             self.native.reset_seeds_into_buffers(seeds)
@@ -1643,12 +1794,48 @@ class RecordedVectorEnv(_Capture):
         self._record_roots(dict.fromkeys(range(len(seeds))))
 
     def load_slots_into_buffers(
-        self, requests: Sequence[managym.SlotLoad]
+        self, requests: Sequence[managym.SlotLoad], *, isolated: bool = False
     ) -> list[managym.SlotLoadResult]:
         """Publish recording roots only after native admission of the whole batch."""
         if not requests:
             return []
-        return load_recorded_slots([(self, requests)])[0]
+        self._activate_journal(self.native)
+        if self._game_journal is not None:
+            self._begin_boundary(
+                self._snapshot("reset"), "load_slots", setup_known=False
+            )
+        self._executing()
+        try:
+            results = self.native.load_slots_into_buffers(requests, isolated=isolated)
+        except (managym.AgentError, ValueError, TypeError, RuntimeError) as error:
+            # Admission left the previous games in place. Settle the durable
+            # cursor at those roots.
+            if self._game_journal is not None:
+                evidence = self._call_evidence
+                boundary = self._boundary
+                assert boundary is not None and evidence is not None
+                boundary.setup_known = all(game.players for game in evidence.games)
+                try:
+                    self._publish(evidence, "ready")
+                except OSError as journal_error:
+                    error.add_note(
+                        f"Could not settle the rejected slot load: {journal_error}"
+                    )
+            raise
+        self._returned()
+        roots = {
+            result.slot: request.branch_root
+            for result, request in zip(results, requests, strict=True)
+        }
+        for slot, root in roots.items():
+            game = self.games[slot]
+            # An untouched opening replaced with a branch returns its seed.
+            if game.actions or root is None:
+                self._write_game(
+                    game, GameEnd(status="interrupted", reason="root replaced")
+                )
+        self._record_roots(roots, isolated=isolated)
+        return results
 
     def _finish_games(
         self, finished: set[int], infos: Sequence[dict[str, Any]]
@@ -1675,7 +1862,9 @@ class RecordedVectorEnv(_Capture):
             ]
             self._end_current_analysis(mask, infos)
 
-    def _record_roots(self, roots: dict[int, BranchRoot | None]) -> None:
+    def _record_roots(
+        self, roots: dict[int, BranchRoot | None], *, isolated: bool = False
+    ) -> None:
         """Bind replay inputs and reducers to admitted replacement games."""
         self._flush_statistics()
         self.next_seeds = self.native.next_fresh_seeds()
@@ -1687,10 +1876,15 @@ class RecordedVectorEnv(_Capture):
         # when a fresh root is installed.
         players = self.native.current_player_configs() if None in roots.values() else []
         seeds = self.native.current_game_seeds()
+        policies = self.native.current_player_policies()
+        infos = self.native.get_last_info() if isolated else []
         for index, root in sorted(roots.items()):
             game = self.games[index]
             self._branch_roots[index] = root
             game.restart(seeds[index])
+            game.player_policies = (
+                policies[index] if policies[index] != self.player_policies else None
+            )
             if self._reductions:
                 self._analysis_active[index] = False
             if root is not None:
@@ -1700,6 +1894,9 @@ class RecordedVectorEnv(_Capture):
                 continue
             game.decision_memory = self.decision_memory
             game.players = _retain_players(players[index], seeds[index])
+            if infos and infos[index].get("game_error"):
+                self._record_game_failure(game, "reset", infos[index])
+                continue
             if self._reductions and self._reduction.error is None:
                 self._analysis_indices[index] = 0
                 self._analysis_active[index] = True
@@ -1707,6 +1904,25 @@ class RecordedVectorEnv(_Capture):
                 if self._reductions[index].error is not None:
                     self._reduction.fail(self._reductions[index].error)
         self._publish_ready()
+
+    def _record_game_failure(
+        self,
+        game: GameInputs,
+        operation: Literal["reset", "step"],
+        info: dict[str, Any],
+    ) -> None:
+        end = GameEnd(
+            status="failed",
+            reason=info["game_error"],
+            failure=GameFailure(
+                operation=operation,
+                error_class=info["game_error_class"],
+                traceback=info.get("game_error_trace"),
+            ),
+        )
+        self._write_game(game, end)
+        # Diagnostic snapshots retain failed slots even without game sampling.
+        game.end = end
 
     def _publish_ready(self) -> None:
         if self._game_journal is not None:
@@ -1792,6 +2008,17 @@ class RecordedVectorEnv(_Capture):
             on and self._selected(game)
             for on, game in zip(enabled, self.games, strict=True)
         ]
+        reducing = bool(self._reductions) and self._reduction.error is None
+        retained_annotations = (
+            [None] * len(self.games)
+            if annotations is None
+            else [
+                DecisionAnnotation.model_validate(annotation)
+                if annotation is not None and (reducing or selected_games[index])
+                else None
+                for index, annotation in enumerate(annotations)
+            ]
+        )
         if self._recording:
             self.native.record_games(selected_games)
         digests = (
@@ -1800,18 +2027,23 @@ class RecordedVectorEnv(_Capture):
             else [None] * len(self.games)
         )
         actors = self.native.current_agent_indices()
-        frames = self.native.semantic_decision_frames_json(active)
+        # Isolated native failures return the attempted frame in their receipt.
+        needs_frames = (
+            not isolated
+            or self._game_journal is not None
+            or any(
+                annotation is not None and annotation.probabilities is not None
+                for annotation in retained_annotations
+            )
+        )
+        frames = (
+            self.native.semantic_decision_frames_json(active)
+            if needs_frames
+            else [None] * len(self.games)
+        )
         summaries = (
             self.native.current_action_summaries() if self._action_cutoff else []
         )
-        hook_annotations: list[DecisionAnnotation | None] = []
-        if self._reductions and self._reduction.error is None:
-            hook_annotations = [
-                None
-                if annotation is None
-                else DecisionAnnotation.model_validate(annotation)
-                for annotation in (annotations or [None] * len(self.games))
-            ]
         hook_observations = (
             self.native.decision_observations(
                 [
@@ -1819,7 +2051,7 @@ class RecordedVectorEnv(_Capture):
                     for on, active in zip(enabled, self._analysis_active, strict=True)
                 ]
             )
-            if hook_annotations
+            if reducing
             else []
         )
         attempted = []
@@ -1836,12 +2068,7 @@ class RecordedVectorEnv(_Capture):
                     digest = digests[index]
                     assert digest is not None
                     game.digests.append(digest)
-                    annotation = annotations[index] if annotations is not None else None
-                    retained = (
-                        None
-                        if annotation is None
-                        else DecisionAnnotation.model_validate(annotation)
-                    )
+                    retained = retained_annotations[index]
                     if retained is not None:
                         if retained.probabilities is not None and frame is not None:
                             offers = json.loads(frame)["offers"]
@@ -1906,11 +2133,11 @@ class RecordedVectorEnv(_Capture):
             if not on:
                 continue
             if infos and infos[index].get("game_error"):
+                if not needs_frames:
+                    game.frame = infos[index].get("game_error_frame")
                 if self._reductions:
                     self._analysis_active[index] = False
-                self._write_game(
-                    game, GameEnd(status="failed", reason=infos[index]["game_error"])
-                )
+                self._record_game_failure(game, "step", infos[index])
                 if self._branch_roots[index] is not None:
                     self.games[index] = self.game_inputs(index)
                 continue
@@ -1936,7 +2163,7 @@ class RecordedVectorEnv(_Capture):
                             self._analysis_indices[index],
                             observation,
                             int(actions[index]),
-                            hook_annotations[index],
+                            retained_annotations[index],
                         )
                     )
                     self._analysis_indices[index] += 1
@@ -1946,58 +2173,6 @@ class RecordedVectorEnv(_Capture):
             self._finish_games(finished, infos)
         self._publish_ready()
         return result
-
-
-def load_recorded_slots(
-    batches: Sequence[tuple[RecordedVectorEnv, Sequence[managym.SlotLoad]]],
-) -> list[list[managym.SlotLoadResult]]:
-    """Admit every vector's replacements before changing games or their replay roots."""
-    for vector, _ in batches:
-        vector._activate_journal(vector.native)
-        if vector._game_journal is not None:
-            vector._begin_boundary(
-                vector._snapshot("reset"), "load_slots", setup_known=False
-            )
-        vector._executing()
-    try:
-        if len(batches) == 1:
-            vector, requests = batches[0]
-            loaded = [vector.native.load_slots_into_buffers(requests)]
-        else:
-            loaded = managym.VectorEnv._load_shard_buffers(
-                [(vector.native, requests) for vector, requests in batches]
-            )
-    except (managym.AgentError, ValueError, TypeError, RuntimeError) as error:
-        # Admission rejected the batch. The durable cursor still owns the
-        # pre-call roots and can acknowledge that no mutation is pending.
-        for vector, _ in batches:
-            if vector._game_journal is not None:
-                evidence = vector._call_evidence
-                boundary = vector._boundary
-                assert boundary is not None and evidence is not None
-                boundary.setup_known = all(game.players for game in evidence.games)
-                try:
-                    vector._publish(evidence, "ready")
-                except OSError as journal_error:
-                    error.add_note(
-                        f"Could not settle the rejected slot load: {journal_error}"
-                    )
-        raise
-    for (vector, requests), results in zip(batches, loaded, strict=True):
-        vector._returned()
-        roots = {
-            result.slot: request.branch_root
-            for result, request in zip(results, requests, strict=True)
-        }
-        for slot, root in roots.items():
-            game = vector.games[slot]
-            # An untouched opening replaced with a branch returns its seed.
-            if game.actions or root is None:
-                vector._write_game(
-                    game, GameEnd(status="interrupted", reason="root replaced")
-                )
-        vector._record_roots(roots)
-    return loaded
 
 
 class CapturedSearch(_Capture):
@@ -2231,7 +2406,7 @@ def _games_from_snapshot(record: GameRecord) -> Iterator[GameRecord]:
                 if (values := getattr(boundary, name))
             }
             boundary = boundary.model_copy(update=fields)
-        yield record.model_copy(update={"games": [game], "boundary": boundary})
+        yield record.for_game(game, boundary)
 
 
 def read_records(path: Path) -> Iterator[GameRecord]:

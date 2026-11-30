@@ -214,6 +214,16 @@ def test_compact_attention_places_live_objects_and_masks_shorter_boards() -> Non
     prepared = prepare(spans, tables, attention="live_tokens", value_token=True)
     compact = prepared.compact_attention
     assert compact is not None and prepared.live_index is not None
+    assert all(
+        array.flags.c_contiguous
+        for array in (
+            prepared.relation_rows,
+            prepared.name_rows,
+            prepared.group_last,
+            compact.batches,
+            compact.slots,
+        )
+    )
 
     # A value token follows the last object slot, even on the shorter board.
     present = np.pad(prepared.validity, ((0, 0), (0, 1)), constant_values=1)

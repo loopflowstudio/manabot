@@ -18,7 +18,7 @@ from manabot.policy.prepare import reference_distribution
 from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import Learning, Schedule
 from manabot.training.rollout.actions import ActionRows, PackedActions
-from manabot.training.rollout.collection import RecordedObservations, RolloutBatch
+from manabot.training.rollout.collection import RolloutBatch
 from manabot.training.updates.ppo import update_iteration
 from manabot.verify.choice_inputs import reorder_offers
 from tests.fixtures.rollout_arrays import trajectory_rows
@@ -109,7 +109,7 @@ def fixture() -> tuple[Learner, RolloutBatch]:
         logs = logits.log_softmax(-1).numpy()
     actions = np.array([[0], [1], [2], [0]])
     batch = RolloutBatch(
-        recorded=RecordedObservations(rows, np.arange(4)),
+        observation_selection=rows,
         actions=actions,
         logprobs=logs[np.arange(4), actions[:, 0]][:, None],
         rewards=np.array([[0], [1], [0], [-1]], dtype=np.float32),
@@ -158,7 +158,7 @@ def test_nonzero_values_adjacent_episodes_and_exact_tail():
 
 def test_reference_and_filter_support_order_and_threshold():
     _, batch = fixture()
-    rows = batch.recorded.rows
+    rows = batch.observation_selection
     root = three_offer_root()
     for kind, expected in [
         ("uniform", [1 / 3, 1 / 3, 1 / 3, 0]),

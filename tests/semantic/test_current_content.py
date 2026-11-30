@@ -100,15 +100,26 @@ def test_defined_cards_are_eligible_in_the_world_pool(name: str) -> None:
     assert entry["reason"] is None
 
 
-def test_set_filter_narrows_the_world_pool_by_key_prefix() -> None:
-    tla = {row["registry_name"] for row in managym.set_cards(["tla"])}
-    with_basics = {row["registry_name"] for row in managym.set_cards(["tla", "lea"])}
-    assert "Avatar Enthusiasts" in tla and "Forest" not in tla
-    assert "Forest" in with_basics and "Pop Quiz" not in with_basics
-    assert all(
-        row["key"].startswith(("tla.", "lea."))
-        for row in managym.set_cards(["tla", "lea"])
-    )
+def test_set_filter_includes_reprints_with_the_same_catalog_identity() -> None:
+    tla = {row["registry_name"]: row for row in managym.set_cards(("tla",))}
+    pool = {
+        row["registry_name"]: row
+        for row in managym.content_pool("world")["definitions"]
+    }
+    for name in ("Avatar Enthusiasts", "Lightning Strike", "Epic Downfall", "Forest"):
+        assert tla[name] == pool[name]
+    assert tla["Lightning Strike"]["key"] == "ths.lightning_strike"
+    assert "Pop Quiz" not in tla
+    assert "Bloodchief Ascension" not in tla
+
+    combined = managym.set_cards(["tla", "tle", "lea", "tla", "zzz"])
+    names = [row["registry_name"] for row in combined]
+    assert names == sorted(set(names))
+    assert "Bloodchief Ascension" in names
+    assert "Forest" in names
+    assert managym.set_cards(["zzz"]) == []
+    with pytest.raises(TypeError, match="sets must be a sequence of set codes"):
+        managym.set_cards("tla")
 
 
 def test_baseline_card_executes_shared_commands_and_forks_with_learning_and_academy_views() -> (

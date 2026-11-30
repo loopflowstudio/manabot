@@ -36,7 +36,7 @@ launch, track and evaluate it, or bring your own.
 A recipe is a file with a `train(config)` function, and
 [Etude](https://github.com/loopflowstudio/etude) runs it. Everything a run
 records is ordinary files in a directory you own. Use the checkout environment
-from [development](development.md#environment-and-commands), with Etude SDK 0.4.7 or newer.
+from [development](development.md#environment-and-commands).
 
 ```bash
 uv run etude train manabot/recipes/local.py  # a two-update smoke on CPU
@@ -172,8 +172,10 @@ message naming both versions. An unavailable device fails explicitly. Float64
 loss and diagnostic arithmetic runs on the host with gradients preserved; no
 automatic operator fallback is enabled. Precision follows the
 [one rule for every GPU backend](#reduced-precision); TF32 is CUDA-only. Belief
-inputs and frozen opponents are unsupported on MPS. Evaluation and search stay
-on CPU. On Apple Silicon, the local, baseline, Elemental, `belief_policy` and
+inputs and frozen opponents are unsupported on MPS. Training monitoring and
+search use CPU. Managed Etude evaluation selects its own
+[inference device](evaluation.md#etude-agents). On Apple Silicon, the local,
+baseline, Elemental, `belief_policy` and
 `belief_sampler` recipes accept `backend="mlx"` for tracked damped and PPO
 self-play and belief sampler fitting. They read and write the same portable
 policy (`.safetensors`) and belief sampler (`belief.safetensors`) containers,
@@ -550,6 +552,12 @@ installed native runtime fails validation. `elemental_self_play()`,
 return the settings our recipes use. A variant is a training function that
 changes a copy's fields (`settings.model_copy(update={...})`) in its body and
 adds a config field only for what its runs vary.
+
+Call `manabot.infra.config.validate_training_model(model)` when declaring a
+new training architecture. The current recipe builders check that each
+attention head has a width divisible by 8. For width 160, five heads give
+32 channels per head. Checkpoint readers and frozen recipes also admit older
+head widths, such as 20 for the eight-head `w160l8`.
 
 `workers` accepts 1 (default) or any positive count up to `streams` CPU
 observation producers: persistent
@@ -1000,8 +1008,9 @@ what a run has published, oldest first, the same records evaluation reads.
 Checkpoints are evaluated by Etude, in their own jobs whose compute is
 counted apart from training. An experiment file's `eval_jobs(state)` returns the
 benchmarks it wants for the checkpoints its runs have recorded, played by
-manabot's `play(match, agents)` function (`manabot.eval.monitor.play`), and
-each pass plays only the matches that are new. The file's eval jobs that can
+an async `play(match, agents)` callback or the streaming
+`play_many(matches)` callback used for TLA trophies. Each pass plays only
+the matches that are new. The file's eval jobs that can
 share a machine play together as one run, `EXPERIMENT/evals-DIGEST`
 ([experiments](experiments.md#what-an-experiment-is)):
 
@@ -1134,16 +1143,19 @@ precision they ran with, and a checkpoint keeps what its run recorded.
 | `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. |
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
-Managed checkpoint evaluation uses CUDA when available, otherwise CPU, in
-float32; standalone evaluation and search use CPU. TF32 requires CUDA;
-BF16 requires CUDA or MPS. The field is serialized in every
-`SelfPlay`, so a run's recorded config names the precision it trained under,
-and a reduced-precision run is a declared recipe variant, never an edit of a
-float32 recipe. Precision changes no `ModelConfig` field, checkpoint or world
+Managed checkpoint evaluations declare their precision. The automatic evaluation
+probe and unconfigured MLX policies use a bfloat16 width floor of 160, with
+an additional head-width check for CUDA evaluation.
+([Evaluation precision](evaluation.md#etude-agents))
+
+Self-play TF32 requires CUDA. Self-play BF16 requires CUDA or MPS. The field
+is serialized in every `SelfPlay`, so a run's recorded config names the
+precision it trained under. Declare reduced-precision variants as new recipes.
+Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
 
-The measured speed crossover is width 256. On an L4 with bucketed shapes,
-BF16 is slower than float32 at w160l8, 1.66× faster per learner step at w256l8,
+On an L4 with bucketed shapes, BF16 training was slower than float32 at
+w160l8, 1.66× faster per learner step at w256l8,
 and 2–2.7× faster at w384l8 ([measurement](../experiments/reports/cuda_precision.md)).
 On an M4 Max at w384l8 with 256 streams, a whole update took 261 s in bfloat16
 against 277 s in float32 on MPS, and 208 s against 263 s on MLX ([measurement](../experiments/reports/mps_retest.md)).

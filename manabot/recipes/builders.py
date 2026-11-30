@@ -8,6 +8,7 @@ from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
     ObservationConfig,
+    validate_training_model,
 )
 from manabot.infra.run_settings import RunSettings
 from manabot.policy.protocol import BackendName
@@ -91,7 +92,7 @@ def sampled_self_play(
         deck_source=deck_source,
         match=match,
         observation=observation,
-        model=agent,
+        model=validate_training_model(agent),
         streams=256,
         transitions=64,
         matchup_curriculum="elemental-uniform" if elemental_uniform else "fixed",
@@ -125,6 +126,15 @@ def elemental_self_play() -> SelfPlay:
     """
     pack = "elemental-world-v2"
     first, second = managym.authored_deck_keys(pack)[:2]
+    model = ModelConfig(
+        semantic_pack=pack,
+        hidden_dim=64,
+        attention_layers=2,
+        num_attention_heads=4,
+        value_aggregation="masked_mean",
+        focus_film=True,
+        stream_norm=True,
+    )
     return SelfPlay(
         match=MatchConfig.authored(pack, first, second).model_copy(
             update={"content_pack": pack}
@@ -136,15 +146,7 @@ def elemental_self_play() -> SelfPlay:
             max_focus_objects=2,
             max_events=32,
         ),
-        model=ModelConfig(
-            semantic_pack=pack,
-            hidden_dim=64,
-            attention_layers=2,
-            num_attention_heads=4,
-            value_aggregation="masked_mean",
-            focus_film=True,
-            stream_norm=True,
-        ),
+        model=validate_training_model(model),
         learning=move_learning(),
         behavior="current-self",
         streams=256,
@@ -160,9 +162,10 @@ def elemental_self_play() -> SelfPlay:
 
 def gray_ogre_self_play(*, horizon: int) -> SelfPlay:
     """A tiny PPO self-play policy on the Gray Ogre matchup, for belief pilots."""
+    model = ModelConfig(hidden_dim=16, num_attention_heads=2)
     return SelfPlay(
         match=gray_ogre_match(),
-        model=ModelConfig(hidden_dim=16, num_attention_heads=2),
+        model=validate_training_model(model),
         learning=Learning(horizon=horizon, epochs=1, minibatches=1),
         streams=2,
         transitions=16,

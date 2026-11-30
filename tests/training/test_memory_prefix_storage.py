@@ -35,13 +35,12 @@ from manabot.policy.spans import ObservationSelection
 from manabot.training.learning import BatchClosure
 from manabot.training.rollout.collection import (
     Collector,
-    RecordedObservations,
     close_collector,
     collect,
     open_collector,
 )
-from manabot.training.rollout.producers import ShardedVectorEnv
 import managym
+from managym.recording import RecordedVectorEnv
 from tests.model.test_decision_memory import memory_root, policy
 from tests.training.memory_chunks import (
     capacities,
@@ -89,20 +88,17 @@ def test_memory_prefix_tail_fork_reset_and_duplicate_gather() -> None:
     empty = store.capture(
         single(space, batches[3]), 0, PrefixIdentity("game-2", 1, "root")
     )
-    recorded = RecordedObservations(
-        ObservationSelection(
-            space,
-            tuple((batch, 0) for batch in batches),
-            RetainedMemory((before, after, fork, empty), CAPACITIES),
-        ),
-        np.array([0, 1, 2, 3]),
+    selection = ObservationSelection(
+        space,
+        tuple((batch, 0) for batch in batches),
+        RetainedMemory((before, after, fork, empty), CAPACITIES),
     )
-    selected = recorded.gather(np.array([2, 0, 2, 3, 1]))
+    selected = selection.select(np.array([2, 0, 2, 3, 1]))
     assert selected.memory is not None
     rows = gather_memory(selected.memory.prefixes)
     np.testing.assert_array_equal(rows["decision_records"][:, 0, 3], [2, 1, 2, 0, 2])
     np.testing.assert_array_equal(rows["decision_records"][:, 0, 21], [9, 20, 9, 0, 20])
-    assert "decision_records" not in recorded.rows.fields
+    assert "decision_records" not in selection.fields
     archive = archive_memory(selected.memory.prefixes, CAPACITIES)
     restored = gather_memory(restore_memory(archive))
     for key in MEMORY_FIELDS:
@@ -370,8 +366,8 @@ def test_memory_frozen_opponent_uses_the_compact_raw_contract() -> None:
         assert batch.actions.size == 4
         assert retained_memory(batch.next_obs) is not None
         assert not set(MEMORY_FIELDS).intersection(batch.next_obs.fields)
-        assert len(batch.recorded.rows.memory.prefixes) == 4
-        assert not set(MEMORY_FIELDS).intersection(batch.recorded.rows.fields)
+        assert len(batch.observation_selection.memory.prefixes) == 4
+        assert not set(MEMORY_FIELDS).intersection(batch.observation_selection.fields)
     finally:
         close_collector(collector)
 
@@ -467,7 +463,7 @@ def test_native_live_suffix_counts_and_viewers_match_full_capture() -> None:
     assert observed == {0, 1}
 
 
-def test_sharded_native_suffix_metadata_tracks_each_stream() -> None:
+def test_threaded_native_suffix_metadata_tracks_each_stream() -> None:
     capacities_ = (512, 16384, 256, 8192)
     space = ObservationSpace(
         ObservationConfig(
@@ -477,7 +473,7 @@ def test_sharded_native_suffix_metadata_tracks_each_stream() -> None:
             max_decision_members=8192,
         )
     )
-    env = ShardedVectorEnv(2, 11, workers=2, decision_memory=True)
+    env = RecordedVectorEnv(num_envs=2, seed=11, threads=2, decision_memory=True)
     try:
         env.set_observation_layout(step_buffers(2), "error", layout=space.layout)
         env.reset_all_into_buffers(Match().to_rust())
@@ -657,7 +653,8 @@ def test_terminal_bootstrap_retains_empty_memory(closure: BatchClosure) -> None:
             assert batch.next_done.all() and memory is not None
             assert all(prefix.counts == (0, 0, 0, 0) for prefix in memory.prefixes)
             assert any(
-                prefix.counts[0] > 0 for prefix in batch.recorded.rows.memory.prefixes
+                prefix.counts[0] > 0
+                for prefix in batch.observation_selection.memory.prefixes
             )
     finally:
         close_collector(collector)

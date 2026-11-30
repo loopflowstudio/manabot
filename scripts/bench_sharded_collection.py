@@ -1,4 +1,4 @@
-"""Time four-worker steps and refills. Hash packed legal offers, choices and outcomes."""
+"""Time native vector steps and slot refills, hashing each batch's outcomes."""
 
 import argparse
 from contextlib import closing
@@ -10,14 +10,19 @@ from time import perf_counter
 import numpy as np
 
 from manabot.env.observation import ObservationSpace, step_buffers
-from manabot.training.rollout.producers import ShardedVectorEnv
+from manabot.policy.spans import ObservationSelection
 import managym
+from managym.recording import RecordedVectorEnv
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expect-allocator", choices=("system", "mimalloc"))
+    parser.add_argument("--streams", type=int, default=16)
+    parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
+    if not 1 <= args.threads <= args.streams:
+        parser.error("threads must be between 1 and streams")
     if managym.ALLOCATION_COUNTING:
         parser.error(
             "allocation counting is enabled; rebuild without the benchmark feature"
@@ -27,7 +32,7 @@ def main() -> None:
             f"expected allocator {args.expect_allocator}, loaded {managym.NATIVE_ALLOCATOR}"
         )
 
-    streams = 16
+    streams = args.streams
     batches = 128
     seed = 24
     rng = random.Random(seed)
@@ -41,10 +46,10 @@ def main() -> None:
     )
     digest = hashlib.sha256()
     seconds = 0.0
-    with closing(ShardedVectorEnv(streams, seed, workers=4)) as env:
-        env.set_observation_layout(
-            buffers, action_overflow=space.config.action_overflow, layout=space.layout
-        )
+    with closing(
+        RecordedVectorEnv(num_envs=streams, seed=seed, threads=args.threads)
+    ) as env:
+        env.set_observation_layout(buffers, layout=space.layout)
         env.reset_all_into_buffers(setup)
         for _ in range(batches):
             done = np.flatnonzero(
@@ -56,12 +61,10 @@ def main() -> None:
                     [managym.SlotLoad.fresh(int(s)) for s in done]
                 )
                 seconds += perf_counter() - start
-            rows = env.observation_rows()
-            batch = rows[0][0].gather(rows)
-            actions = [rng.randrange(count) for count in batch.action_counts]
-            _, offsets, values = batch.tables()["actions"]
-            digest.update(offsets)
-            digest.update(values)
+            rows = ObservationSelection(space, tuple(env.observation_rows()))
+            action_counts = rows.action_counts
+            actions = [rng.randrange(count) for count in action_counts]
+            digest.update(np.asarray(action_counts, dtype="<u4"))
             digest.update(np.asarray(actions, dtype="<u4"))
             start = perf_counter()
             env.step_into_buffers(actions)
@@ -73,6 +76,8 @@ def main() -> None:
         json.dumps(
             {
                 "allocator": managym.NATIVE_ALLOCATOR,
+                "streams": streams,
+                "threads": args.threads,
                 "steps": steps,
                 "seconds": seconds,
                 "steps_per_s": steps / seconds,

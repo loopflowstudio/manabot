@@ -12,8 +12,9 @@ those checks. The [MPS retest](../../experiments/reports/mps_retest.md) explicit
 measures approximate half-precision arms too; it reports failing tolerances
 alongside timing and does not treat execution as numerical equivalence. Local
 evaluation and baseline verification can also run through MLX in explicit CPU
-float32 without importing PyTorch; PyTorch remains the default for evaluation
-and the numerical parity reference.
+float32 without importing PyTorch. The shared evaluation loader selects MLX on
+Apple Silicon when the extra and Metal are available.
+[Etude agents](../../docs/evaluation.md#etude-agents)
 
 ```python
 from manabot.backends import resolve
@@ -230,10 +231,10 @@ report = evaluate(
 print(report.learning.verdict, report.learning.gain)
 ```
 
-Both resolve MLX with explicit `precision="float32"` on CPU so width ≥ 256
-checkpoints do not switch to `bfloat16` during CPU verification. `backend_name`
-is execution-only and does not enter `EvaluationRequest` or `EvaluationKey`, so
-registration digests and existing evaluation directories stay unchanged.
+Both resolve MLX with explicit `precision="float32"` for CPU verification
+at every checkpoint width. `backend_name` is execution-only and does not enter
+`EvaluationRequest` or `EvaluationKey`, so registration digests and existing
+evaluation directories stay unchanged.
 
 ### PPO and belief sampling
 
@@ -287,7 +288,10 @@ anywhere in the batch. It restores the
 bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
-Inference can cache the full catalog while the weights are fixed.
+For fixed-weight inference, `policy.prepare_inference()` casts weights once to
+the selected compute dtype and caches the full encoded catalog. Attention runs
+eagerly. `clear_cache()`, a device change via `to(device)`, and a precision
+change via `set_precision(...)` invalidate the cached catalog encodings.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ
@@ -395,11 +399,13 @@ Results, machine and cost are in
 
 ## Compute precision
 
-A policy built without a precision follows the
-[one width rule](../../docs/training.md#reduced-precision) every GPU backend
-shares: bfloat16 at `hidden_dim` 256 or more (`BF16_MIN_HIDDEN_DIM`), float32
-below it (`manabot.backends.mlx.arrays.default_precision`). An explicit
-precision always wins. Fresh and tracked self-play use `SelfPlay.precision`,
+A policy built without a precision uses bfloat16 at `hidden_dim >= 160` and
+float32 below it (`manabot.backends.mlx.arrays.default_precision`). The
+automatic evaluation probe uses the same width floor and checks Metal support.
+Managed evaluations declare a precision in the experiment.
+([Etude agents](../../docs/evaluation.md#etude-agents))
+
+Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on
 `resolve("mlx", precision=...)` must agree with the recipe. Resuming any tracked
 run requires the precision recorded in `learner.safetensors`.
@@ -419,7 +425,8 @@ learner = Learner(policy, minibatch_rows=64)  # inherits the policy's precision
 `runtime.create_policy` also accepts the training spelling `bf16`. The parity command always names its precision (float32 unless
 `--precision` says otherwise). It is an execution option, not a change
 to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes
-both inference and learning and invalidates cached catalog encodings.
+the compute dtype for inference and learning. It raises after an in-place
+bfloat16 `prepare_inference()`.
 
 Weights and floating activations use the selected compute dtype inside the
 forward; gradients return through those casts to float32 master weights.

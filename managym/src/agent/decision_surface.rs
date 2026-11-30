@@ -652,11 +652,6 @@ impl Game {
         }
     }
 
-    /// Deprecated compatibility alias for [`Self::decision_candidate_surface`] (removed in 0.3.0).
-    pub fn structured_offers(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
-        self.decision_candidate_surface()
-    }
-
     /// Project one stable action-aligned decision option for every action in
     /// the current authoritative policy surface.
     pub fn decision_surface(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
@@ -742,11 +737,6 @@ impl Game {
             binding: DecisionBinding(self.decision_epoch),
             internal,
         })
-    }
-
-    /// Deprecated compatibility alias for [`Self::decision_surface`] (removed in 0.3.0).
-    pub fn structured_search_offers(&self) -> Result<DecisionSurface, DecisionSurfaceError> {
-        self.decision_surface()
     }
 
     /// Complete legal policy surface. Only engine-owned atomic choices group;
@@ -1018,7 +1008,7 @@ impl Game {
         {
             return Ok(None);
         }
-        let legal_taps = self.help_tap_candidates(player, &payment.operation);
+        let legal_taps = self.help_tap_candidates(player, payment);
         if legal_taps.iter().any(|id| {
             self.state.permanents[*id]
                 .as_ref()
@@ -1732,22 +1722,22 @@ impl Game {
     /// Decode one structured submission, then execute the same semantic
     /// choice through the preserved positional action ABI.
     ///
-    /// This is an experiment-only differential oracle. It deliberately walks
-    /// the public legacy prompts instead of sharing the atomic executor.
+    /// Experiments use the positional path as a differential oracle for search Commands.
     pub fn apply_legacy_offer_submission(
         &mut self,
         offers: &DecisionSurface,
         submission: &DecisionSubmission,
     ) -> Result<(bool, usize), DecisionSurfaceError> {
-        let command = offers.decode(submission)?;
+        self.apply_legacy_command(&offers.decode(submission)?)
+    }
+
+    fn apply_legacy_command(
+        &mut self,
+        command: &AtomicCommand,
+    ) -> Result<(bool, usize), DecisionSurfaceError> {
         let checkpoint = self.rollback_snapshot();
-        match self.apply_legacy_command_inner(&command, &mut None) {
-            Ok(result) => Ok(result),
-            Err(error) => {
-                *self = checkpoint;
-                Err(error)
-            }
-        }
+        self.apply_legacy_command_inner(command, &mut None)
+            .inspect_err(|_| *self = checkpoint)
     }
 
     fn apply_legacy_command_inner(
@@ -1953,45 +1943,26 @@ impl Game {
         &mut self,
         command: &AtomicCommand,
     ) -> Result<bool, DecisionSurfaceError> {
-        if matches!(command, AtomicCommand::SearchAction { .. }) {
-            return self.apply_search_action(command);
+        if let AtomicCommand::SearchAction { binding, action } = command {
+            return self.apply_search_action(*binding, action);
         }
-        let checkpoint = self.rollback_snapshot();
-        if matches!(command, AtomicCommand::DeclarationSequence { .. }) {
-            return match self.apply_legacy_command_inner(command, &mut None) {
-                Ok((done, _)) => Ok(done),
-                Err(error) => {
-                    *self = checkpoint;
-                    Err(error)
-                }
-            };
-        }
-        match self.apply_atomic_command_inner(command) {
-            Ok(game_over) => Ok(game_over),
-            Err(error) => {
-                *self = checkpoint;
-                Err(error)
-            }
-        }
+        self.apply_legacy_command(command).map(|(done, _)| done)
     }
 
     /// Commit one action-aligned search Command after every fallible check.
     ///
     /// `structured_search_offers` stores an exact clone of a currently legal
-    /// action. Binding and equality are revalidated before `current_action_space`
-    /// is touched, so no rollback snapshot is needed on this hot path. A legal
-    /// action becoming unexecutable without a new decision epoch is an engine
-    /// invariant failure, not a recoverable Command error.
+    /// action. Check the binding and action before taking the published decision.
+    /// If that action cannot execute in the same epoch, the engine has broken
+    /// its legality invariant.
     fn apply_search_action(
         &mut self,
-        command: &AtomicCommand,
+        binding: DecisionBinding,
+        action: &Action,
     ) -> Result<bool, DecisionSurfaceError> {
         #[cfg(feature = "benchmark")]
         let validation_timer = crate::benchmark_search::Timer::new("command_validation");
-        let AtomicCommand::SearchAction { binding, action } = command else {
-            return Err(DecisionSurfaceError::WrongDecision);
-        };
-        if *binding != DecisionBinding(self.decision_epoch) {
+        if binding != DecisionBinding(self.decision_epoch) {
             return Err(DecisionSurfaceError::StaleOrIllegal(
                 "offer set no longer names the current decision".to_string(),
             ));
@@ -1999,44 +1970,26 @@ impl Game {
         if self.is_game_over() {
             return Err(DecisionSurfaceError::GameOver);
         }
-        let offered = self
+        let space = self
             .action_space()
-            .ok_or(DecisionSurfaceError::NoActiveActionSpace)?
-            .actions
-            .iter()
-            .any(|legal| legal == action);
-        if !offered {
+            .ok_or(DecisionSurfaceError::NoActiveActionSpace)?;
+        let Some(index) = space.actions.iter().position(|legal| legal == action) else {
             return Err(DecisionSurfaceError::StaleOrIllegal(
                 "search action is no longer offered".to_string(),
             ));
-        }
+        };
 
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
         #[cfg(feature = "benchmark")]
         let _rules_timer = crate::benchmark_search::Timer::new("rules_execution");
-        let pending_memory =
-            crate::agent::decision_memory::capture(self, self.action_space().unwrap(), action);
-        let action = action.clone();
-        let exposure = self.exposure_for_action(&action);
-        self.clear_published_decision();
-        self.execute_action(&action).unwrap_or_else(|error| {
-            panic!("structured search offer admitted an unexecutable action: {error}")
-        });
-        crate::agent::decision_memory::commit(self, pending_memory);
-        if let Some(choice) = exposure {
-            self.commit_capture_choice(choice);
-        }
-        Ok(self.finish_action_step())
-    }
-
-    fn apply_atomic_command_inner(
-        &mut self,
-        command: &AtomicCommand,
-    ) -> Result<bool, DecisionSurfaceError> {
-        // One canonical choice sequence for ordinary and compound commits.
-        self.apply_legacy_command_inner(command, &mut None)
-            .map(|(done, _)| done)
+        let decision = self.published_decision.take().expect("validated offer");
+        self.execute_published_choice(&decision.space, index)
+            .unwrap_or_else(|error| {
+                panic!("structured search offer admitted an unexecutable action: {error}")
+            });
+        self.finish_published_choice(decision.space.player, index)
+            .map_err(|error| DecisionSurfaceError::Invariant(error.0))
     }
 
     fn lower_attacker_sequence(

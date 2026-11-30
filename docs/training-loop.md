@@ -84,17 +84,17 @@ of rows and `A` for padded legal offers.
 | Piece | What it does |
 | --- | --- |
 | `open_collector` (`manabot.training.rollout.collection`) | Opens native game streams as a `Collector`; the required `numerics` session (`backend.collection.CollectionSession(device=..., seed=..., precision=...)`) owns the device, precision and private sampling RNG. `collect(collector, agent, decisions)` plays with `agent` and returns a `RolloutBatch`; `collect_pair(collector, agent, decisions)` returns one batch per model when `opponent_mode="learning"` and `opponent_agent` is a second learner. `close_collector(collector)` stops the streams. |
-| `RolloutBatch` | One update's rows, `[T,E]`. Complete games are packed into one column separated by end flags. `rewards`, `dones` (real game terminals only), `values` (critic at collection), `actions`, `logprobs` (behavior log likelihood of the chosen action), `next_obs` (`ObservationSelection`) for bootstrapping unfinished tails, and `outcome_probabilities` `[T,E,3]` for a categorical critic. Optional `trajectories` (`TrajectorySpan` table) and aligned provenance fields (`episode_source`, `snapshot_id`, `branch_group_id`, `is_root_decision`, `sample_weight`) separate horizon cuts from terminals and carry snapshot metadata without mutating the batch. `observations(indexes)` returns `ActionRows` pairing the selected `ObservationSelection` with the full behavior distribution. `RolloutBatch.concatenate(batches)` merges packed `[rows, 1]` batches without densifying native spans. |
+| `RolloutBatch` | Call `as_trajectories()` for one packed `[rows, 1]` column across collection modes. Each `TrajectorySpan` names contiguous rows, their seat and an optional frozen bootstrap in `next_obs`. `observation_selection` retains native observations in `actions.ravel()` order (with retained decision memory when enabled). `actions`, `logprobs`, `rewards`, `values`, `dones` and optional outcome probabilities and snapshot provenance follow that order. `dones` marks real terminals. `observations(indexes)` returns `ActionRows` pairing the selected `ObservationSelection` with behavior log probabilities. |
 | `AdmittedRollout(agent, batch)` (`backend.rollout`) | Checks a batch's policy input against `agent` once, so the model's forward does no validation. `admit_rows(indexes, chunk_rows)` admits the rows an update will train; `rows(indexes, device)` prepares learner rows on the host, independently of autograd mode, and returns the `Prepared` batch on `device` with an `ActionRows` whose `log_probabilities` `[B,A]` (NumPy) are the behavior log likelihoods a KL or ratio term reads, and raises `ValueError` for a row not admitted. `legal(prepared)` is those rows' legal-action input `[B,A]`. `minibatches(order, size, device)` returns the same learner preparation with one host batch prefetched via shared `AdmittedRows.prefetch_minibatches`. `next_observation(device)` returns inference-prepared bootstrap rows — one per column for legacy batches, or the indexed frozen viewer observations when `trajectories` is set (`None` when there are no bootstrap observations) — independently of autograd mode. The batch must not change afterwards. |
 
-The collector retains immutable native `ObservationBatch` spans. Legal offers,
-focus and naming joins live in those spans. Behavior probabilities refer to
-the original legal slots. Learner minibatches gather the selected rows across
-shards in training order, including repeats. At a snapshot horizon the collector
-freezes each contributing seat's view before assigning that stream another
-root; at a two-seat `exact-quota` cut it freezes each open seat's view while
-leaving the game running for the next batch. Decision-memory rows share their
-captured prefixes (`RetainedMemory`) across the rollout. Use
+`batch.observation_selection` retains immutable native `ObservationBatch` spans
+in `batch.actions.ravel()` order, including decision-memory prefixes (`RetainedMemory`)
+when enabled. Legal offers, focus and naming joins live in these spans.
+Behavior probabilities refer to the original legal slots. Learner minibatches
+gather selected rows in training order, including repeats. At a snapshot horizon
+the collector freezes each contributing seat's view before assigning that stream
+another root; at a two-seat `exact-quota` cut it freezes each open seat's view
+while leaving the game running for the next batch. Use
 `batch.observations(indexes).observation.project(key)` to inspect a table as a
 NumPy array.
 
@@ -106,8 +106,8 @@ or learning:
 ```python
 from manabot.training.rollout.collection import RolloutBatch
 
-# Each spawn worker sends its packed [rows, 1] batch over a queue:
-#   queue.put(collect(collector, agent, decisions))
+# Each spawn worker sends its batch over a queue:
+#   queue.put(collect(collector, agent, decisions).as_trajectories())
 
 batches = [queue.get() for _ in range(num_workers)]
 batch = RolloutBatch.concatenate(batches)
@@ -125,20 +125,13 @@ Restoring malformed table boundaries, a disconnected memory chain or a prefix
 over its declared capacity raises `ValueError`.
 
 `RolloutBatch.concatenate(batches)` merges one or more packed `[rows, 1]`
-batches — either complete-game batches (`trajectories=None`, every part ending
-on a terminal row with `next_done` all true, keeping the last part's `next_obs`
-and `next_done`) or explicit-trajectory batches (`trajectories` present on
-every part). For explicit trajectories, it shifts span `start`/`stop` and
-bootstrap indexes, joins `next_obs` across parts that carry bootstrap rows
-(skipping terminal-only parts whose `next_obs` is empty), and re-offsets
-non-negative `branch_group_id` values across parts so sibling groups from
-different workers do not collide in RLOO baselines. `RecordedObservations.concatenate`
-and `PackedActions.concatenate` provide the matching piece-level merges.
-Recorded indexes advance by the full size of each worker’s observation store.
-A paired collector can retain both learners’ observations in that store even
-when the worker returns one learner’s batch.
-Empty inputs, multi-column `[T, E]` batches (even in a one-element list),
-differing `ObservationConfig`s or memory
+batches, shifting span row ranges and bootstrap indexes and joining the frozen
+viewer observations from each worker. Complete-game batches with
+`trajectories=None` can be concatenated with explicit trajectories. It also
+offsets nonnegative `branch_group_id` values so sibling groups from different
+workers keep distinct RLOO baselines. Each worker batch contains only its
+surviving learner rows. Empty inputs, multi-column `[T, E]` batches (call
+`as_trajectories()` first), differing observation configurations or memory
 capacities, and mismatched optional fields raise `ValueError`.
 
 The opponent is `opponent_mode`: `"self"` (one model, both seats learn by
@@ -200,7 +193,7 @@ in the layout simulation uses
 | `policy_logs(logits, valid)` | `backend.rl` | Log likelihoods `[B,A]`, `-inf` off the legal mask; every policy term reads these. |
 | `action_logs(logs, actions)` | `backend.rl` | Each row's entry at its sampled action `[B]`. |
 | `reference_distribution(obs, kind)` | `manabot.policy.prepare` | The magnet a reverse KL pulls toward, in NumPy `[B,A]` float32. Native batches supply legal counts and packed action types for `"uniform"` over legal offers or `"action_type_uniform"`. `reference_logs(reference, valid)` (`backend.rl`) is its log, zero off the legal mask. |
-| `damped_policy_loss(rl, logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)). |
+| `damped_policy_loss(rl, logits, actions, advantages, behavior_logs, reference, valid, *, clip, collection_kl, tau, reference_forward_kl=0.0, teacher_logs=None, teacher_policy_weight=0.0)` | `manabot.training.updates.objective` | The damped policy objective per row: the clipped surrogate plus both reverse KL penalties, plus the forward-KL floor when `reference_forward_kl` is nonzero ([why](learning.md#why-the-floor-is-a-forward-kl)) and decaying teacher forward KL when `teacher_policy_weight` is nonzero ([kickstarting](learning.md#kickstarting-with-a-decaying-teacher-loss)). |
 | `forward_kl(logs, target_logs, valid)` | `backend.rl` | KL(target ‖ π) per row `[B]`, summed over legal offers and zero on padding; the floor reads it against the magnet. |
 
 `backend.rl` is `manabot.backends.torch.rl` for the PyTorch model.
@@ -220,7 +213,7 @@ None of these change the update; call them when you want the numbers.
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
 | `OptimizerHealth(health, iteration, profiler=None, *, backend)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to torch's `gradient_step`) to count completed and rejected steps. Both Torch and MLX learners supply gradient norms, including the critic readout's and optional `value_token`, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `backend.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
-| `selection_diagnostics(advantages, residuals, selected, ends, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). Every argument is `[T,E]` host rows (NumPy, or CPU tensors): `ends` is `batch.dones` and `action_types` is `batch.action_data.selected_types(batch.actions, ACTION_TYPE_DIM)` (`manabot.env.observation`). |
+| `selection_diagnostics(advantages, residuals, selected, ends, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). Every argument is `[T,E]` host rows (NumPy, or CPU tensors): `ends` is `batch.dones` and `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
 | `combat_probe(policy, batch, *, limit=256, execution_rows=None)` | `manabot.training.combat_probe` | Attack and block declare/decline log-odds (`gap`) and board-edit `shift` metrics on evenly spaced two-offer decisions from `batch`, through `policy.prepare` and `policy.evaluate` ([combat probe](experiment-metrics.md#combat-probe)). |
 
 ## Standard methods, kept local
@@ -289,8 +282,11 @@ A `SnapshotBank` stores decisions that self-play can revisit. Use both learning
 seats, complete-game closure and a self-play behavior policy. Snapshot collection
 and adaptive matchup sampling each own the episode schedule.
 
-Save this recipe as `snapshot_recipe.py`. Plain and snapshot collection support
-`1 <= workers <= streams`. Adaptive collection uses one worker. Single-worker
+Save this recipe as `snapshot_recipe.py`. Plain, snapshot and adaptive collection support
+`1 <= workers <= streams`. The collector uses one recorded native vector.
+Rust workers step contiguous ranges in parallel and return observations in slot
+order for a single policy batch. Stream seeds and recording selection are
+independent of the worker count. Single-worker
 snapshot collection also accepts a buffered `SnapshotVector` or a factory taking
 `(observation_space, match, num_envs, seed)`.
 
@@ -364,8 +360,8 @@ At a terminal, each seat that acted receives its own result. At a horizon cut,
 each contributing seat receives a frozen viewer observation at the same game
 revision. For example, choosers 0, 0, 1 yield two spans of lengths two and one.
 Each span indexes its viewer in `next_obs`. Real terminals alone set `dones`.
-Credit and the batch inspector follow these spans. `batch.trajectory_rows()`
-also handles strided rows in rectangular batches.
+Credit and the batch inspector follow these spans. For a rectangular batch,
+call `batch.as_trajectories()` first; it reorders the batch into explicit spans.
 
 For a direct start, use `SnapshotRecipe.from_replay_json(raw, chooser)` with a
 `managym-snapshot-v1` export. It preserves semantic Commands and interventions.
@@ -468,10 +464,10 @@ ending once. `groups_completed`, `groups_discarded` and
 
 Each successful update commits its scores, allocation counters and RNG together.
 A stale or reused receipt is rejected. Live captures store detached native
-`GameSnapshot` handles in `SnapshotBank` and fan them out across all producer
-workers without replaying the prefix; with `decision_memory`, siblings restored
-at the same boundary share their immutable pre-fork `MemoryStore` chunks while
-diverging independently afterwards.
+`GameSnapshot` handles in `SnapshotBank` and load them into multiple slots of
+the native vector without replaying the prefix. With `decision_memory`, siblings
+restored at the same boundary share their immutable pre-fork `MemoryStore`
+chunks while diverging independently afterwards.
 
 Etude saves the generation and cold recipes as `Counts.snapshot_bank` in
 `out/state/save-*/state.json`, beside `learner.safetensors`. New captures store

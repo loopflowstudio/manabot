@@ -9,7 +9,7 @@ import importlib.util
 import pytest
 
 from manabot.env.observation import ObservationConfig, ObservationSpace, step_buffers
-from manabot.training.rollout.producers import BufferedStreams
+from manabot.training.rollout.snapshot_vector import SnapshotVector
 import managym
 from managym.recording import RecordedVectorEnv
 
@@ -25,7 +25,7 @@ REMOVED = {
     managym.RolloutPool: ("set_buffers", "encode_active", "step_active"),
     managym.ObservationLayout: ("allocate", "axis_extents", "object_references"),
     RecordedVectorEnv: ("set_buffers", "write_observations_for_players"),
-    BufferedStreams: ("write_observations_for_players",),
+    SnapshotVector: ("write_observations_for_players",),
 }
 
 
@@ -53,7 +53,7 @@ def test_removed_dense_module_is_absent(module: str) -> None:
 def test_recorded_vector_reads_fixed_seats_as_one_native_batch() -> None:
     """Fixed-seat reads are methods, so protocol checks find them by static lookup."""
     assert "observations_for_players" in vars(RecordedVectorEnv)
-    assert "observations_for_players" in vars(BufferedStreams)
+    assert "observations_for_players" in vars(SnapshotVector)
     space = ObservationSpace(ObservationConfig())
     vector = RecordedVectorEnv(num_envs=2, seed=7)
     vector.set_observation_layout(step_buffers(2), layout=space.layout)

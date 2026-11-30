@@ -215,8 +215,11 @@ def test_behavior_logs_admit_subnormal_and_underflowed_alternatives(gap: float) 
     # exponentials differed by one subnormal spacing (5046 vs 5047).
     logits = torch.tensor([[0.0, -6.0, -15.0, -93.0, -gap]])
     logs = policy_logs(logits, torch.ones_like(logits, dtype=torch.bool)).numpy()
-    packed = PackedActions.pack(five_offers(), logs, validator=torch_rollout)
-    packed.check(np.array([0]), logs[:, 0], validator=torch_rollout)
+    obs = five_offers()
+    packed = PackedActions.pack(obs, logs, validator=torch_rollout)
+    torch_rollout.check_packed(
+        packed, np.array([0]), logs[:, 0], action_counts=obs.action_counts
+    )
     health = batch_health(packed, np.ones(1), np.ones(1, dtype=bool), actor_only=False)
     weights = np.exp(logs)
     assert health["legal_probability_min"] == float(weights.min())

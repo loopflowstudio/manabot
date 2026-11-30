@@ -108,7 +108,7 @@ def test_played_combat_distinguishes_lock_from_board_dependence(
         ("block", columns.declare_blocker),
     ):
         prefix = f"combat/{kind}/"
-        probed = len(combat_rows(batch.action_data, column, columns.declared, 16))
+        probed = len(combat_rows(batch, column, columns.declared, 16))
         assert probed > 0
         assert blind[prefix + "decisions"] == probed
         assert blind[prefix + "gap"] == 3
@@ -133,15 +133,18 @@ def test_no_combat_omits_metrics(
     cols = combat_columns(space)
     # Two-offer decisions that are neither an attack nor a block declaration.
     two = np.flatnonzero(np.diff(packed.offsets) == 2)
-    kinds = packed.action_columns(
+    kinds = batch.action_columns(
         np.concatenate([packed.offsets[two], packed.offsets[two] + 1]),
         (cols.declare_attacker, cols.declare_blocker),
     ).reshape(2, len(two), 2)
     [candidates] = np.nonzero((kinds == 0).all(axis=(0, 2)))
     assert len(candidates)
-    row = packed.row(int(two[candidates[0]]))
-    noncombat = type(packed).concatenate([row] * len(np.diff(packed.offsets)))
-    empty = replace(batch, action_data=noncombat)
+    chosen = int(two[candidates[0]])
+    n = len(np.diff(packed.offsets))
+    row = packed.row(chosen)
+    noncombat = type(packed).concatenate([row] * n)
+    selection = batch.observation_selection.select(np.full(n, chosen, dtype=np.intp))
+    empty = replace(batch, observation_selection=selection, action_data=noncombat)
     assert combat_probe(Mock(observation_space=space), empty) == {}
 
 
@@ -152,7 +155,7 @@ def test_prepared_edits_match_reencoding_with_saved_readings(
 ) -> None:
     batch, space = rollout
     cols = combat_columns(space)
-    indexes = combat_rows(batch.action_data, cols.declare_attacker, cols.declared, 4)
+    indexes = combat_rows(batch, cols.declare_attacker, cols.declared, 2)
     rows = batch.observations(indexes).observation
     model = ActorCritic(
         space,

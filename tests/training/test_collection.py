@@ -259,9 +259,8 @@ def test_repeated_rollout_indexes_preserve_offers_behavior_and_native_owners() -
         selection = rows.observation
         assert isinstance(selection, ObservationSelection)
         assert not isinstance(selection, Mapping)
-        recorded = rollout.recorded
         assert selection.coordinates == tuple(
-            recorded.rows.coordinates[i] for i in recorded.index[indexes]
+            rollout.observation_selection.coordinates[i] for i in indexes
         )
         legal = selection.project("actions_valid")
         np.testing.assert_array_equal(legal > 0, np.isfinite(rows.log_probabilities))

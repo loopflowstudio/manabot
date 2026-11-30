@@ -1994,7 +1994,7 @@ fn power_batch_ashroot_and_partners_read_live_or_departed_source() {
         s.force_card_in_hand(0, "Lightning Bolt");
         s.game_mut().scenario_refresh_priority().unwrap();
         let main = s.game().semantic_decision_frame().unwrap();
-        let compound = s.game().structured_offers().unwrap();
+        let compound = s.game().decision_candidate_surface().unwrap();
         let cast = compound
             .projection()
             .offers

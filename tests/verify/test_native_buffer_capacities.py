@@ -20,7 +20,6 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ObservationConfig
 from manabot.policy.spans import ObservationSelection
-from manabot.training.rollout.producers import ShardedVectorEnv
 import managym
 from managym.recording import GameInputs
 from tests.current_capacity import capacity_position
@@ -125,11 +124,7 @@ def test_permanent_overflow_isolates_only_its_stream(workers: int) -> None:
             action_overflow="first-legal",
         )
     )
-    vector = (
-        RecordedVectorEnv(num_envs=2, seed=game.seed, skip_trivial=True)
-        if workers == 1
-        else ShardedVectorEnv(num_envs=2, seed=game.seed, workers=workers)
-    )
+    vector = RecordedVectorEnv(num_envs=2, seed=game.seed, threads=workers)
     try:
         buffers = step_buffers(2)
         vector.set_observation_layout(
@@ -142,8 +137,7 @@ def test_permanent_overflow_isolates_only_its_stream(workers: int) -> None:
             scalar.step(action)
             vector.step_into_buffers([action, 0], [True, False])
         frame = scalar.semantic_decision_frame_json()
-        if isinstance(vector, RecordedVectorEnv):
-            assert vector.semantic_decision_frames_json()[0] == frame
+        assert vector.semantic_decision_frames_json()[0] == frame
         control = managym.Env(seed=game.seed + 1, skip_trivial=True)
         control.reset(_players())
         obs, *_ = control.step(0)

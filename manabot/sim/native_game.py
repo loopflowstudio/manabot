@@ -11,7 +11,8 @@ recreate their root.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import asdict
 from multiprocessing.connection import Connection
 from pathlib import Path
@@ -24,25 +25,27 @@ from manabot.backends import local_cpu_backend
 from manabot.env.failures import ScalarCapture
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig
+from manabot.infra.identity import canonical_sha256
 from manabot.infra.provenance import (
     RECORDED_ASSET_MANIFEST_HASH,
+    arena_source_sha256,
     runtime_fingerprints,
-    source_bundle_sha256,
 )
 from manabot.policy.protocol import BackendName, SimulationBackend
 from manabot.sim.agent import GamePlayer
 from manabot.sim.evaluation_records import (
+    DecisionIdentity,
     bind_record,
-    decision_annotation,
     evaluation_metadata,
     finalize_game,
 )
-from manabot.sim.frames import build_viewer_frame, decision_row
+from manabot.sim.frames import build_viewer_frame, command_for_offer, offer_evidence
 from manabot.sim.performance import EvalPerformance
 from manabot.sim.players import CODE_PLAYER_KINDS, build_code_player
 from manabot.sim.registration import PlayerRegistration, require_open_decklists
 from manabot.sim.replay import replay_environment
 from manabot.sim.supervision import failure_record, is_game_error
+import managym
 from managym.bots import BeliefSummary
 from managym.decision import Command, DecisionFrame
 from managym.experience import UNVERSIONED_CONTENT_HASH
@@ -107,6 +110,71 @@ class _InChildPlayers:
         self._backend.seed(seed)
 
 
+def resolve_game_match(
+    game: dict[str, Any],
+    match: MatchConfig,
+    registrations: Sequence[PlayerRegistration],
+    spaces: Mapping[str, ObservationSpace | None],
+) -> MatchConfig:
+    """Record and return the leg's seat-specific native mana settings."""
+    defaults = ObservationConfig()
+    trained = {
+        registration.player_id: space.config
+        for registration in registrations
+        if registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
+        and (space := spaces[registration.player_id]) is not None
+    }
+    seats = [trained.get(player_id, defaults) for player_id in game["seat_players"]]
+    resolved = match.model_copy(
+        update={
+            "mana_payment": tuple(seat.mana_payment for seat in seats),
+            "mana_floats": tuple(seat.mana_floats for seat in seats),
+        }
+    )
+    # Include both seats' settings even when they match the defaults.
+    game["match_hypers"] = resolved.model_dump(mode="json") | {
+        "mana_payment": list(resolved.mana_payment),
+        "mana_floats": list(resolved.mana_floats),
+    }
+    return resolved
+
+
+def game_runtime_identities(
+    match: MatchConfig | None, space: ObservationSpace
+) -> dict[str, Any]:
+    return runtime_fingerprints(match_config=match, observation_space=space) | {
+        "arena_source_sha256": arena_source_sha256(),
+    }
+
+
+def arena_frame(
+    game: dict[str, Any],
+    raw: managym.Observation,
+    revision: int,
+) -> dict[str, Any]:
+    frame = build_viewer_frame(
+        raw,
+        match_id=game["match_id"],
+        revision=revision,
+        content_hash=UNVERSIONED_CONTENT_HASH,
+        asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
+    )
+    if frame["projection"]["opponent"].get("hand"):
+        game["integrity"]["private_exposures"] += 1
+        raise RuntimeError("viewer frame exposes a private hand")
+    return frame
+
+
+def chosen_offer(
+    game: dict[str, Any], frame: dict[str, Any], action: int
+) -> dict[str, Any]:
+    for offer in frame["offers"]:
+        if int(offer["id"]) == action:
+            return offer
+    game["integrity"]["illegal_actions"] += 1
+    raise RuntimeError(f"illegal offer {action}")
+
+
 def execute_game(
     game: dict[str, Any],
     registrations: list[PlayerRegistration],
@@ -134,9 +202,6 @@ def execute_game(
     )
     try:
         built = {}
-        # A checkpoint plays with the decision settings it trained under;
-        # every other player keeps manual payment and no floats.
-        trained: dict[str, ObservationConfig] = {}
         in_child = _InChildPlayers(backend_factory)
         match = (
             MatchConfig.model_validate(game["match_hypers"])
@@ -148,24 +213,19 @@ def execute_game(
         for registration in registrations:
             responsible = registration.player_id
             send(("phase", responsible))
+            player_seed = game["player_seeds"][responsible]
             if agents is not None:
                 player = agents[responsible]
                 assert match is not None
                 player.admit(match)
-                built[responsible] = (player, player.space)
+                built[responsible] = (player.open_game(player_seed), player.space)
             else:
                 with perf.span("player_startup"):
                     built[responsible] = in_child.build(
                         registration,
-                        seed=game["player_seeds"][responsible],
+                        seed=player_seed,
                         checkpoint_path=checkpoint_paths.get(responsible),
                     )
-            player_space = built[responsible][1]
-            if (
-                registration.player_spec["kind"] in {"checkpoint", "etude_checkpoint"}
-                and player_space is not None
-            ):
-                trained[responsible] = player_space.config
         responsible = None
         send(("phase", None))
         spaces = [space for _, space in built.values() if space is not None]
@@ -173,31 +233,18 @@ def execute_game(
             raise ValueError("players have different observation ABIs")
         space = spaces[0] if spaces else ObservationSpace()
         if match is not None:
-            seats = [trained.get(p, ObservationConfig()) for p in game["seat_players"]]
-            match = match.model_copy(
-                update={
-                    "mana_payment": tuple(seat.mana_payment for seat in seats),
-                    "mana_floats": tuple(seat.mana_floats for seat in seats),
-                }
+            previous = game["match_hypers"]
+            match = resolve_game_match(
+                game,
+                match,
+                registrations,
+                {name: item[1] for name, item in built.items()},
             )
-            # Record both seats' settings, defaults included.
-            resolved = match.model_dump(mode="json") | {
-                "mana_payment": list(match.mana_payment),
-                "mana_floats": list(match.mana_floats),
-            }
-            if resolved != game["match_hypers"]:
-                game["match_hypers"] = resolved
-                send(("match", resolved))
+            if game["match_hypers"] != previous:
+                send(("match", game["match_hypers"]))
         game["observation_hypers"] = space.config.model_dump()
         send(("observation", game["observation_hypers"]))
-        game["runtime_identities"] = runtime_fingerprints(
-            game["deal_seed"],
-            match_config=match,
-            observation_space=space,
-        )
-        game["runtime_identities"]["arena_source_sha256"] = source_bundle_sha256(
-            sorted(Path(__file__).resolve().parents[1].rglob("*.py"))
-        )
+        game["runtime_identities"] = game_runtime_identities(match, space)
         send(("identities", game["runtime_identities"]))
         with perf.span("native_reset_and_encoding"):
             memory = space.config
@@ -205,16 +252,21 @@ def execute_game(
                 capture_path = Path(
                     game.get("capture_path", Path(temporary.name) / "journal.jsonl")
                 )
+
+                def capture_context() -> dict[str, object]:
+                    return {"evaluation": deepcopy(evaluation_metadata(game))}
+
                 capture = ScalarCapture(
                     game["deal_seed"],
                     journal_path=capture_path,
                     context={"source_kind": "evaluation"},
-                    context_provider=lambda: {"evaluation": evaluation_metadata(game)},
+                    context_provider=capture_context,
                     failure_directory=capture_path.parent,
                     # The journal must replay the log the players observe.
                     decision_memory=memory.max_decision_records > 0,
                     decision_memory_include_own=memory.decision_memory_include_own,
                 )
+                capture.frozen_context = capture_context()
             env, obs = replay_environment(game, space, capture=capture)
         if capture is None:
             game["initial_state_digest"] = env._engine.state_digest()
@@ -235,29 +287,20 @@ def execute_game(
                 break
             raw = env.last_raw_obs
             actor = int(raw.agent.player_index)
-            player_id = game["seat_players"][actor]
             frame_started = time.monotonic()
-            frame = build_viewer_frame(
-                raw,
-                match_id=game["match_id"],
-                revision=revision,
-                content_hash=UNVERSIONED_CONTENT_HASH,
-                asset_manifest_hash=RECORDED_ASSET_MANIFEST_HASH,
-            )
+            frame = arena_frame(game, raw, revision)
+            turn = DecisionIdentity.for_actor(game, actor, revision, decision_counts)
+            player_id = turn.player_id
             perf.record("frame_projection", frame_started)
-            if frame["projection"]["opponent"].get("hand"):
-                game["integrity"]["private_exposures"] += 1
-                raise RuntimeError("viewer frame exposes a private hand")
             pre_digest = env._engine.state_digest()
             responsible = player_id
             send(("phase", player_id))
-            ordinal = decision_counts[player_id]
-            policy_seed = (game["player_seeds"][player_id] + ordinal) % (2**63)
+            policy_seed = turn.policy_seed
             if agents is None and registrations[actor].runner_kind == "checkpoint":
                 in_child.seed(policy_seed)
             started = time.perf_counter()
             if agents is not None:
-                action = agents[player_id].choose(env, obs, policy_seed)
+                action = built[player_id][0](env, obs, policy_seed)
             else:
                 with perf.span("scalar_policy"):
                     action = int(built[player_id][0].act(env, obs))
@@ -266,33 +309,21 @@ def execute_game(
             if env._engine.state_digest() != pre_digest:
                 game["integrity"]["root_mutations"] += 1
                 raise RuntimeError("player mutated the authoritative root")
-            offers = {int(offer["id"]): offer for offer in frame["offers"]}
-            if action not in offers:
-                game["integrity"]["illegal_actions"] += 1
-                raise RuntimeError(f"illegal offer {action}")
+            offer = chosen_offer(game, frame, action)
             perf.record("command_validation", validation_started)
             responsible = None
             send(("phase", None))
-            decision = {
-                **decision_row(env, frame, action, retain_digest=capture is None),
-                "revision": revision,
-                "player_id": player_id,
-                "player_seed": game["player_seeds"][player_id],
-                "player_decision_ordinal": ordinal,
-                "policy_rng_seed": policy_seed,
-                "latency_seconds": elapsed,
-            }
+            evidence = turn.evidence(elapsed) | offer_evidence(frame, offer)
+            annotation: dict[str, Any] = {"extra": {"evaluation": evidence}}
             player = built[player_id][0]
             if in_child.observes_steps(player) and player.last_receipt is not None:
                 # Arena traces are private. Advice uses the explicit public projection.
-                decision["local_update_receipt"] = player.last_receipt.to_json()
-                decision["latency_seconds"] += player.last_receipt.belief_seconds
-                decision["belief_model_mismatch"] = (
+                receipt = player.last_receipt
+                evidence["local_update_receipt"] = receipt.to_json()
+                evidence["latency_seconds"] += receipt.belief_seconds
+                evidence["belief_model_mismatch"] = (
                     "opponent_behavior_not_assumed_equal_to_frozen_policy"
                 )
-            annotation = decision_annotation(decision)
-            if in_child.observes_steps(player) and player.last_receipt is not None:
-                receipt = player.last_receipt
                 annotation.update(
                     probabilities=list(receipt.target),
                     search_scores=list(receipt.values),
@@ -312,6 +343,12 @@ def execute_game(
                 )
             # Scenarios use the parent's acknowledged Command journal. Ordinary
             # games fsync their capture journal immediately before native execution.
+            command = command_for_offer(frame, offer)
+            decision = dict(
+                evidence, command=command, command_sha256=canonical_sha256(command)
+            )
+            if capture is None:
+                decision["pre_state_digest"] = pre_digest
             game["pending_decision"] = decision
             with perf.span("command_durable_acknowledgement"):
                 send(("pending", decision))
@@ -368,6 +405,8 @@ def execute_game(
         else:
             failure_record(game, "command_cap", "game exceeded its Command cap", None)
     except BaseException as exc:
+        if capture is not None:
+            capture.frozen_context = None
         if not is_game_error(exc):
             if env is not None:
                 env.close()
@@ -380,7 +419,11 @@ def execute_game(
             f"{type(exc).__name__}: {exc}",
             responsible,
         )
+    record = None
     if env is not None:
+        if capture is not None:
+            # Capture the settled metadata in the cutoff report and close journal.
+            capture.frozen_context = None
         if env.obs_space.config.action_overflow == "first-legal":
             game["policy_action_cutoff"] = env._capture.policy_action_report()
         env.close(reason=game["termination_reason"])
@@ -391,10 +434,12 @@ def execute_game(
                 if game.get("pending_decision")
                 else capture.snapshot()
             )
-            bind_record(game, record)
     temporary.cleanup()
     game["worker_performance"] = perf.snapshot()
-    finalize_game(game)
+    if record is None:
+        finalize_game(game)
+    else:
+        bind_record(game, record)
     send(("result", game))
 
 

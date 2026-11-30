@@ -239,9 +239,7 @@ def capture_incident(
             selected = getattr(batch, name).reshape(-1)[rows]
             retain(f"batch/{name}", selected, selected)
         if len(rows):
-            packed = type(batch.action_data).concatenate(
-                [batch.action_data.row(int(row)) for row in rows]
-            )
+            packed = batch.action_data.select(rows)
             for name, value in {
                 "offsets": packed.offsets,
                 "slots": packed.slots,
@@ -249,8 +247,8 @@ def capture_incident(
                 "log_probabilities": packed.log_probabilities,
             }.items():
                 retain(f"packed_actions/{name}", value, value)
-        source = batch.recorded.rows
-        selected_obs = source.select(batch.recorded.index[rows])
+        source = batch.observation_selection
+        selected_obs = source.select(rows)
         for name in source.fields:
             size = (
                 np.prod(source.space.shapes[name])

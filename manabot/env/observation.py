@@ -22,7 +22,6 @@ native default.
 
 from collections.abc import Sequence
 from typing import Any, ItemsView, KeysView, ValuesView
-import warnings
 
 import gymnasium as gym
 import numpy as np
@@ -49,9 +48,6 @@ __all__ = [
     "width",
     "encode_policy_batch",
 ]
-
-# Release that removes the `PolicyObservation` alias here.
-REMOVAL_RELEASE = "0.3.0"
 
 # Input v11 with public history and decision memory: every array a v11
 # reader can meet.
@@ -284,16 +280,3 @@ def encode_policy_batch(
         observations, space.layout, space.config.action_overflow
     )
     return batch.blank_decision_memory() if blank_decision_memory else batch
-
-
-def __getattr__(name: str) -> Any:
-    if name == "PolicyObservation":
-        from manabot.policy.spans import PolicyObservation
-
-        warnings.warn(
-            f"PolicyObservation moved to manabot.policy.spans; removal in {REMOVAL_RELEASE}",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return PolicyObservation
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -2,7 +2,14 @@
 #![allow(unexpected_cfgs)]
 
 #[cfg(feature = "python")]
-use std::{cell::Cell, slice, sync::Mutex, time::Instant};
+use std::{
+    slice,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::Instant,
+};
 
 #[cfg(feature = "python")]
 use pyo3::{
@@ -18,18 +25,19 @@ use crate::agent::observation_rows::PackedRows;
 use crate::{
     agent::{
         action::AgentError,
-        env::HandSnapshot,
+        env::{Env, HandSnapshot},
         observation::Observation,
         observation_encoder::ObservationEncoderConfig,
+        player_policy::PlayerPolicy,
         rollout_pool::RolloutPool,
         vector_env::{
-            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadResult, SlotReplacement,
-            VectorEnv,
+            ObservationRead, ObservationWriteError, SlotLoad, SlotLoadError, SlotLoadResult,
+            SlotRanges, SlotReplacement, VectorEnv,
         },
     },
     infra::profiler::InfoDict,
     python::{
-        bindings::{map_agent_err, map_encode_err, PyObservation, PyPlayerConfig},
+        bindings::{map_agent_err, map_determinize_err, map_encode_err, PyObservation, PyPlayerConfig},
         convert::{info_dict_to_pydict, require_numpy_array},
         layout_bindings::ObservationLayout,
         snapshot_bindings::{PyGameSnapshot, PyRestoreOptions, PySnapshotMetadata},
@@ -67,6 +75,52 @@ struct PackedVector {
     layout: Py<ObservationLayout>,
     state: StepStateBuffers,
     slots: Vec<Option<(Py<ObservationBatch>, usize)>>,
+}
+
+struct PackedWriters {
+    ranges: SlotRanges,
+    chunks: Vec<Mutex<PackedWrites>>,
+}
+
+impl PackedWriters {
+    fn new(layout: &ObservationLayout, ranges: SlotRanges) -> Self {
+        Self {
+            ranges,
+            chunks: (0..ranges.len())
+                .map(|_| Mutex::new(PackedWrites::new(layout)))
+                .collect(),
+        }
+    }
+
+    fn append(
+        &self,
+        slot: usize,
+        obs: &Observation,
+        config: &ObservationEncoderConfig,
+    ) -> Result<(), ObservationWriteError> {
+        self.chunks[self.ranges.owner(slot)]
+            .lock()
+            .unwrap()
+            .append(slot, obs, config)
+    }
+
+    fn finish(self) -> Result<PackedWrites, ObservationWriteError> {
+        let mut chunks = self
+            .chunks
+            .into_iter()
+            .map(|chunk| chunk.into_inner().unwrap());
+        let mut first = chunks.next().expect("vector has at least one writer");
+        if chunks.len() > 0 {
+            let rest = chunks
+                .map(|mut chunk| {
+                    first.slots.append(&mut chunk.slots);
+                    chunk.rows
+                })
+                .collect();
+            first.rows = PackedRows::concatenate(first.rows, rest)?;
+        }
+        Ok(first)
+    }
 }
 
 struct PackedWrites {
@@ -112,7 +166,7 @@ impl PySlotLoad {
     /// A fresh game using the setup already configured for this slot.
     #[getter]
     fn uses_slot_setup(&self) -> bool {
-        matches!(self.0, SlotLoad::Fresh(_, None))
+        matches!(self.0, SlotLoad::Fresh(_, None, ..))
     }
 
     /// Detached replay authority for a recording wrapper, including the intervention.
@@ -128,13 +182,19 @@ impl PySlotLoad {
     }
 
     #[staticmethod]
-    #[pyo3(signature = (slot, player_configs=None))]
-    fn fresh(slot: usize, player_configs: Option<Bound<'_, PyAny>>) -> PyResult<Self> {
+    #[pyo3(signature = (slot, player_configs=None, *, seed=None, player_policies=None))]
+    fn fresh(
+        slot: usize,
+        player_configs: Option<Bound<'_, PyAny>>,
+        seed: Option<u64>,
+        player_policies: Option<Vec<String>>,
+    ) -> PyResult<Self> {
         let setup = player_configs
             .as_ref()
             .map(super::bindings::game_setup)
             .transpose()?;
-        Ok(Self(SlotLoad::Fresh(slot, setup)))
+        let policies = player_policies.map(parse_policy_pair).transpose()?;
+        Ok(Self(SlotLoad::Fresh(slot, setup, seed, policies)))
     }
 
     #[staticmethod]
@@ -171,13 +231,6 @@ struct BufferedCallTimings {
     encoding_nanos: u64,
 }
 
-// A buffered call stays on its calling thread while the GIL is released, and each
-// stream's row is encoded inside it, so a thread-local counter needs no locks.
-#[cfg(feature = "python")]
-thread_local! {
-    static ENCODING_NANOS: Cell<u64> = const { Cell::new(0) };
-}
-
 #[cfg(feature = "python")]
 #[pymethods]
 impl PyVectorEnv {
@@ -192,7 +245,7 @@ impl PyVectorEnv {
     }
 
     #[new]
-    #[pyo3(signature = (num_envs, seed=0, skip_trivial=true, seed_stride=None, *, player_policies=None, decision_memory_include_own=false, decision_memory=false))]
+    #[pyo3(signature = (num_envs, seed=0, skip_trivial=true, seed_stride=None, *, player_policies=None, decision_memory_include_own=false, decision_memory=false, decision_events=false, threads=1))]
     fn new(
         num_envs: usize,
         seed: u64,
@@ -201,11 +254,18 @@ impl PyVectorEnv {
         player_policies: Option<Vec<String>>,
         decision_memory_include_own: bool,
         decision_memory: bool,
+        decision_events: bool,
+        threads: i64,
     ) -> PyResult<Self> {
         let policies = parse_player_policies(player_policies)?;
         let mut inner = VectorEnv::new(num_envs, seed, skip_trivial, policies)
+            .with_threads(usize::try_from(threads).unwrap_or(0))
+            .map_err(|err| PyValueError::new_err(err.to_string()))?
             .with_decision_memory(decision_memory)
             .with_decision_memory_include_own(decision_memory_include_own);
+        if decision_events {
+            inner.enable_decision_events();
+        }
         if let Some(stride) = seed_stride {
             inner = inner.with_seed_stride(stride).map_err(map_agent_err)?;
         }
@@ -226,7 +286,9 @@ impl PyVectorEnv {
         player_configs: Bound<'_, PyAny>,
     ) -> PyResult<Vec<PyResetResult>> {
         let configs = super::bindings::game_setup(&player_configs)?;
-        let results = self.inner.reset_all(configs).map_err(map_agent_err)?;
+        let results = py
+            .allow_threads(|| self.inner.reset_all(configs))
+            .map_err(map_agent_err)?;
         self.last_info = results.iter().map(|(_, info)| info.clone()).collect();
 
         Ok(results
@@ -239,7 +301,9 @@ impl PyVectorEnv {
     }
 
     fn step(&mut self, py: Python<'_>, actions: Vec<i64>) -> PyResult<Vec<PyStepResult>> {
-        let results = self.inner.step(&actions).map_err(map_agent_err)?;
+        let results = py
+            .allow_threads(|| self.inner.step(&actions))
+            .map_err(map_agent_err)?;
         self.last_info = results.iter().map(|result| result.info.clone()).collect();
 
         Ok(results
@@ -273,21 +337,27 @@ impl PyVectorEnv {
         Vec<bool>,
     )> {
         let config = super::observation_batch::config(&layout.borrow(py), action_overflow)?;
-        let mut rows = PackedRows::new(&layout.borrow(py).arrays);
-        let (mut rewards, mut terminated, mut truncated) = (Vec::new(), Vec::new(), Vec::new());
-        self.last_info = py
+        let writer = PackedWriters::new(&layout.borrow(py), self.inner.slot_ranges());
+        let (infos, outcomes, writes) = py
             .allow_threads(|| {
-                self.inner
-                    .step_with_writer(&actions, None, |_, obs, reward, done, cut| {
-                        rows.append(obs, &config)?;
-                        rewards.push(reward);
-                        terminated.push(done);
-                        truncated.push(cut);
-                        Ok(())
-                    })
+                let (infos, outcomes) = self.inner.step_with_writer(
+                    &actions,
+                    None,
+                    |slot, obs, reward, done, cut| {
+                        writer.append(slot, obs, &config)?;
+                        Ok::<_, ObservationWriteError>((reward, done, cut))
+                    },
+                )?;
+                Ok((infos, outcomes, writer.finish()?))
             })
             .map_err(map_write_error)?;
-        let batch = observation_batch::freeze(py, layout, rows, rewards.len());
+        self.last_info = infos;
+        let (rewards, flags): (Vec<_>, Vec<_>) = outcomes
+            .into_iter()
+            .map(|(reward, done, cut)| (reward, (done, cut)))
+            .unzip();
+        let (terminated, truncated) = flags.into_iter().unzip();
+        let batch = observation_batch::freeze(py, layout, writes.rows, writes.slots.len());
         Ok((batch, rewards, terminated, truncated))
     }
 
@@ -304,10 +374,13 @@ impl PyVectorEnv {
         if state.len() != 3 {
             return Err(PyValueError::new_err("expected three step outcome buffers"));
         }
-        let state = read_step_state(&state, &[self.num_envs])?;
+        let outcomes = read_step_state(&state, &[self.num_envs])?;
+        if self.inner.slot_ranges().len() > 1 {
+            validate_disjoint_buffers(&state)?;
+        }
         self.packed = Some(PackedVector {
             layout,
-            state,
+            state: outcomes,
             slots: (0..self.num_envs).map(|_| None).collect(),
         });
         self.config = config;
@@ -337,22 +410,25 @@ impl PyVectorEnv {
             .packed
             .as_ref()
             .ok_or_else(|| PyValueError::new_err("no registered observation layout"))?;
-        let mut rows = PackedRows::new(&packed.layout.borrow(py).arrays);
+        let writer = PackedWriters::new(&packed.layout.borrow(py), self.inner.slot_ranges());
         let config = self.config;
-        let reads = self
-            .inner
-            .read_observations_for_players(&players, |_, obs| {
-                rows.append(obs, &config)
-                    .map_err(ObservationWriteError::from)
+        let inner = &mut self.inner;
+        let (reads, writes) = py
+            .allow_threads(move || {
+                let reads = inner.read_observations_for_players(&players, |slot, obs| {
+                    writer.append(slot, obs, &config)
+                })?;
+                Ok((reads, writer.finish()?))
             })
             .map_err(map_write_error)?;
-        let batch = observation_batch::freeze(py, packed.layout.clone_ref(py), rows, reads.len());
+        let batch =
+            observation_batch::freeze(py, packed.layout.clone_ref(py), writes.rows, reads.len());
         Ok((reads, batch))
     }
 
     /// Scenario harness only; does not change deck admission or future resets.
     fn scenario_naming_vocabulary_into_buffers(&mut self, py: Python<'_>) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.scenario_naming_vocabulary_into(|index, obs| {
                 write_buffers
                     .write_encoded_row(index, obs, 0.0, false, false, &config)
@@ -368,38 +444,42 @@ impl PyVectorEnv {
         player_configs: Bound<'_, PyAny>,
     ) -> PyResult<()> {
         let configs = super::bindings::game_setup(&player_configs)?;
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_with_writer(
                 vec![configs; inner.len()],
                 None,
-                |env_index, obs, reward, terminated, truncated| {
-                    write_buffers
-                        .write_encoded_row(env_index, obs, reward, terminated, truncated, &config)
-                },
+                None,
+                false,
+                |slot, obs, terminal| write_buffers.write_opening(slot, obs, terminal, &config),
             )
         })
     }
 
-    #[pyo3(signature = (player_configs, *, seeds=None))]
+    #[pyo3(signature = (player_configs, *, seeds=None, player_policies=None, isolated=false))]
     fn reset_each_into_buffers(
         &mut self,
         py: Python<'_>,
         player_configs: Vec<Bound<'_, PyAny>>,
         seeds: Option<Vec<u64>>,
+        player_policies: Option<Vec<Vec<String>>>,
+        isolated: bool,
     ) -> PyResult<()> {
         let configs = player_configs
             .into_iter()
             .map(|row| super::bindings::game_setup(&row))
             .collect::<PyResult<Vec<_>>>()?;
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
-            inner.reset_with_writer(
-                configs,
-                seeds,
-                |env_index, obs, reward, terminated, truncated| {
-                    write_buffers
-                        .write_encoded_row(env_index, obs, reward, terminated, truncated, &config)
-                },
-            )
+        let policies = player_policies
+            .map(|pairs| {
+                pairs
+                    .into_iter()
+                    .map(parse_policy_pair)
+                    .collect::<PyResult<Vec<_>>>()
+            })
+            .transpose()?;
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
+            inner.reset_with_writer(configs, seeds, policies, isolated, |slot, obs, terminal| {
+                write_buffers.write_opening(slot, obs, terminal, &config)
+            })
         })
     }
 
@@ -413,13 +493,15 @@ impl PyVectorEnv {
         mask: Vec<bool>,
     ) -> PyResult<Vec<Option<PyGameSnapshot>>> {
         let inner = &mut self.inner;
-        py.allow_threads(move || inner.snapshot_slots(&mask))
-            .map(|rows| {
-                rows.into_iter()
-                    .map(|row| row.map(PyGameSnapshot))
-                    .collect()
-            })
-            .map_err(map_agent_err)
+        py.allow_threads(move || {
+            inner.read_slots_parallel(&mask, |env| env.snapshot().map(Arc::new))
+        })
+        .map(|rows| {
+            rows.into_iter()
+                .map(|row| row.map(PyGameSnapshot))
+                .collect()
+        })
+        .map_err(map_agent_err)
     }
 
     fn slot_metadata(
@@ -428,7 +510,7 @@ impl PyVectorEnv {
         mask: Vec<bool>,
     ) -> PyResult<Vec<Option<PySnapshotMetadata>>> {
         let inner = &mut self.inner;
-        py.allow_threads(move || inner.slot_metadata(&mask))
+        py.allow_threads(move || inner.read_slots_parallel(&mask, Env::snapshot_metadata))
             .map(|rows| {
                 rows.into_iter()
                     .map(|row| row.map(PySnapshotMetadata))
@@ -437,30 +519,15 @@ impl PyVectorEnv {
             .map_err(map_agent_err)
     }
 
+    #[pyo3(signature = (requests, *, isolated=false))]
     fn load_slots_into_buffers(
         &mut self,
         py: Python<'_>,
         requests: Vec<PySlotLoad>,
+        isolated: bool,
     ) -> PyResult<Vec<SlotLoadResult>> {
-        let prepared = self.prepare_slot_buffers(py, requests)?;
+        let prepared = self.prepare_slot_buffers(py, requests, isolated)?;
         self.publish_slot_buffers(py, prepared)
-    }
-
-    /// Keep every vector exclusively borrowed across both phases of a sharded load.
-    #[staticmethod]
-    fn _load_shard_buffers(
-        py: Python<'_>,
-        batches: Vec<(PyRefMut<'_, PyVectorEnv>, Vec<PySlotLoad>)>,
-    ) -> PyResult<Vec<Vec<SlotLoadResult>>> {
-        let mut admitted = Vec::with_capacity(batches.len());
-        for (mut vector, requests) in batches {
-            let replacements = vector.prepare_slot_buffers(py, requests)?;
-            admitted.push((vector, replacements));
-        }
-        admitted
-            .into_iter()
-            .map(|(mut vector, replacements)| vector.publish_slot_buffers(py, replacements))
-            .collect()
     }
 
     #[pyo3(signature = (actions, active=None))]
@@ -470,20 +537,15 @@ impl PyVectorEnv {
         actions: Vec<i64>,
         active: Option<Vec<bool>>,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
-            if let Some(mask) = &active {
-                if mask.len() != inner.len() {
-                    return Err(
-                        AgentError("active mask length must match environments".into()).into(),
-                    );
-                }
+        self.run_into_buffers(py, active.as_deref(), |inner, write_buffers, config| {
+            if let Some(mask) = active.as_deref() {
                 for (index, enabled) in mask.iter().enumerate() {
                     if !enabled {
                         write_buffers.write_step_state(index, 0.0, false, false)?;
                     }
                 }
             }
-            let infos = inner.step_with_writer(
+            let (infos, _) = inner.step_with_writer(
                 &actions,
                 active.as_deref(),
                 |env_index, obs, reward, terminated, truncated| {
@@ -533,6 +595,15 @@ impl PyVectorEnv {
             .map(|(((players, disclosure), taps), payment)| {
                 super::bindings::python_game_setup(py, players, disclosure, taps, payment)
             })
+            .collect()
+    }
+
+    /// Each game's native policies, in seat order.
+    fn current_player_policies(&self) -> Vec<(String, String)> {
+        self.inner
+            .current_player_policies()
+            .into_iter()
+            .map(|[a, b]| (a.to_string(), b.to_string()))
             .collect()
     }
 
@@ -597,7 +668,7 @@ impl PyVectorEnv {
         active: Vec<bool>,
         recover_capacity: bool,
     ) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, buffers, config| {
+        self.run_into_buffers(py, Some(&active), |inner, buffers, config| {
             // Never leave a preceding terminal flag on a failed/inactive row.
             for index in 0..inner.len() {
                 buffers.write_step_state(index, 0.0, false, false)?;
@@ -615,7 +686,7 @@ impl PyVectorEnv {
     }
 
     fn reset_seeds_into_buffers(&mut self, py: Python<'_>, seeds: Vec<u64>) -> PyResult<()> {
-        self.run_into_buffers(py, move |inner, write_buffers, config| {
+        self.run_into_buffers(py, None, move |inner, write_buffers, config| {
             inner.reset_seeds_with_writer(seeds, |index, obs, reward, terminated, truncated| {
                 write_buffers.write_encoded_row(index, obs, reward, terminated, truncated, &config)
             })
@@ -685,6 +756,39 @@ fn read_step_state(buffers: &Bound<'_, PyDict>, shape: &[usize]) -> PyResult<Ste
     })
 }
 
+/// Threaded writers may enter different fields and slots concurrently.
+fn validate_disjoint_buffers(buffers: &Bound<'_, PyDict>) -> PyResult<()> {
+    fn extent<T: Element>(array: &Bound<'_, PyAny>) -> PyResult<(usize, usize)> {
+        let buffer = PyBuffer::<T>::get_bound(array)?;
+        let start = buffer.buf_ptr() as usize;
+        Ok((start, start + buffer.len_bytes()))
+    }
+
+    let mut ranges = Vec::with_capacity(buffers.len());
+    for (key, array) in buffers.iter() {
+        let name = key.extract::<String>()?;
+        let (start, end) = match name.as_str() {
+            "terminated" | "truncated" => extent::<u8>(&array)?,
+            "rewards" => extent::<f64>(&array)?,
+            "action_focus" => extent::<i32>(&array)?,
+            _ => extent::<f32>(&array)?,
+        };
+        if start != end {
+            ranges.push((start, end, name));
+        }
+    }
+    ranges.sort_unstable_by_key(|(start, _, _)| *start);
+    for pair in ranges.windows(2) {
+        if pair[1].0 < pair[0].1 {
+            return Err(PyValueError::new_err(format!(
+                "buffers '{}' and '{}' overlap",
+                pair[0].2, pair[1].2
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn map_write_error(error: ObservationWriteError) -> PyErr {
     match error {
         ObservationWriteError::Encoding(error) => map_encode_err(error),
@@ -698,22 +802,28 @@ impl PyVectorEnv {
         &mut self,
         py: Python<'_>,
         requests: Vec<PySlotLoad>,
+        isolated: bool,
     ) -> PyResult<Vec<SlotReplacement>> {
         let requests: Vec<_> = requests.into_iter().map(|request| request.0).collect();
-        self.with_buffers(py, move |inner, buffers, config, layout| {
+        self.with_buffers(py, 1, move |inner, buffers, config, layout| {
             // Admit every replacement into scratch rows before publishing any of
             // them, so a rejected load (including a sibling shard's) leaves no
             // frozen batch. Owners may have resized step outcome arrays between calls.
             let mut admission = PackedRows::new(&layout.arrays);
             inner
-                .prepare_slots(&requests, |slot, obs| {
+                .prepare_slots(&requests, isolated, |slot, obs| {
                     buffers.rewards.element_ptr(slot)?;
                     buffers.terminated.element_ptr(slot)?;
                     buffers.truncated.element_ptr(slot)?;
-                    admission.append(obs, &config)?;
+                    if let Some(obs) = obs {
+                        admission.append(obs, &config)?;
+                    }
                     Ok(())
                 })
-                .map_err(map_write_error)
+                .map_err(|error| match error {
+                    SlotLoadError::Write(error) => map_write_error(error),
+                    SlotLoadError::Restore(error) => map_determinize_err(error),
+                })
         })
     }
 
@@ -722,17 +832,22 @@ impl PyVectorEnv {
         py: Python<'_>,
         replacements: Vec<SlotReplacement>,
     ) -> PyResult<Vec<SlotLoadResult>> {
-        let loaded = self.with_buffers(py, move |inner, buffers, config, _| {
+        let mut by_slot: Vec<_> = replacements.into_iter().enumerate().collect();
+        by_slot.sort_unstable_by_key(|(_, replacement)| replacement.slot());
+        let (order, replacements): (Vec<_>, Vec<_>) = by_slot.into_iter().unzip();
+        let loaded = self.with_buffers(py, 1, move |inner, buffers, config, _| {
             inner
                 .publish_slots(replacements, |slot, obs, terminal| {
-                    buffers.write_encoded_row(slot, obs, 0.0, terminal, false, &config)
+                    buffers.write_opening(slot, obs, terminal, &config)
                 })
                 .map_err(map_write_error)
         })?;
+        let mut loaded: Vec<_> = order.into_iter().zip(loaded).collect();
+        loaded.sort_unstable_by_key(|(index, _)| *index);
         self.last_info.resize_with(self.num_envs, InfoDict::new);
         Ok(loaded
             .into_iter()
-            .map(|(result, info)| {
+            .map(|(_, (result, info))| {
                 self.last_info[result.slot] = info;
                 result
             })
@@ -742,6 +857,7 @@ impl PyVectorEnv {
     fn run_into_buffers(
         &mut self,
         py: Python<'_>,
+        active: Option<&[bool]>,
         run: impl FnOnce(
                 &mut VectorEnv,
                 SendWriteBuffers,
@@ -749,17 +865,25 @@ impl PyVectorEnv {
             ) -> Result<Vec<InfoDict>, ObservationWriteError>
             + Send,
     ) -> PyResult<()> {
-        self.last_info = self.with_buffers(py, |inner, buffers, config, _| {
+        if active.is_some_and(|mask| mask.len() != self.num_envs) {
+            return Err(map_agent_err(AgentError(
+                "active mask length must match environments".into(),
+            )));
+        }
+        let ranges = self.inner.slot_ranges();
+        let writers = active.map_or_else(|| ranges.len(), |mask| ranges.active_count(mask));
+        self.last_info = self.with_buffers(py, writers, |inner, buffers, config, _| {
             run(inner, buffers, config).map_err(map_write_error)
         })?;
         Ok(())
     }
 
-    /// Run with the registered step outcome arrays and one packed writer, then
+    /// Run with the registered step outcome arrays and packed writers, then
     /// publish every written slot's row in a single frozen batch.
     fn with_buffers<R: Send>(
         &mut self,
         py: Python<'_>,
+        writers: usize,
         run: impl FnOnce(
                 &mut VectorEnv,
                 SendWriteBuffers,
@@ -774,30 +898,36 @@ impl PyVectorEnv {
             PyRuntimeError::new_err("set_observation_layout() must be called first")
         })?;
         let started = Instant::now();
-        ENCODING_NANOS.set(0);
+        let ranges = inner.slot_ranges();
+        let encoding_nanos = AtomicU64::new(0);
+        let clock = &encoding_nanos;
         let borrowed = packed.layout.borrow(py);
         let layout: &ObservationLayout = &borrowed;
-        let writer = Mutex::new(PackedWrites::new(layout));
-        let result = with_step_writer(py, &packed.state, &writer, |buffers| {
+        let writer = PackedWriters::new(layout, ranges);
+        let result = with_step_writer(py, &packed.state, &writer, Some(clock), |buffers| {
             py.allow_threads(|| run(inner, buffers, config, layout))
         });
         drop(borrowed);
-        let writes = writer.into_inner().unwrap();
-        if result.is_ok() && !writes.slots.is_empty() {
-            let batch = Py::new(
-                py,
-                observation_batch::freeze(
+        if result.is_ok() {
+            let writes = py
+                .allow_threads(move || writer.finish())
+                .map_err(map_write_error)?;
+            if !writes.slots.is_empty() {
+                let batch = Py::new(
                     py,
-                    packed.layout.clone_ref(py),
-                    writes.rows,
-                    writes.slots.len(),
-                ),
-            )?;
-            for (index, slot) in writes.slots.into_iter().enumerate() {
-                packed.slots[slot] = Some((batch.clone_ref(py), index));
+                    observation_batch::freeze(
+                        py,
+                        packed.layout.clone_ref(py),
+                        writes.rows,
+                        writes.slots.len(),
+                    ),
+                )?;
+                for (index, slot) in writes.slots.into_iter().enumerate() {
+                    packed.slots[slot] = Some((batch.clone_ref(py), index));
+                }
             }
         }
-        let encoding = ENCODING_NANOS.get();
+        let encoding = encoding_nanos.into_inner() / writers.max(1) as u64;
         self.timings.encoding_nanos += encoding;
         self.timings.stepping_nanos +=
             (started.elapsed().as_nanos() as u64).saturating_sub(encoding);
@@ -952,25 +1082,22 @@ pub fn register_vector_env_bindings(m: &Bound<'_, PyModule>) -> PyResult<()> {
 #[cfg(feature = "python")]
 pub(crate) fn parse_player_policies(
     values: Option<Vec<String>>,
-) -> PyResult<[crate::agent::player_policy::PlayerPolicy; 2]> {
-    use crate::agent::player_policy::PlayerPolicy;
+) -> PyResult<[PlayerPolicy; 2]> {
     let Some(values) = values else {
         return Ok([PlayerPolicy::Agent; 2]);
     };
-    if values.len() != 2 {
-        return Err(PyValueError::new_err(
-            "player_policies requires exactly two seats",
-        ));
-    }
-    let parse = |value: &str| match value {
-        "agent" => Ok(PlayerPolicy::Agent),
-        "random" => Ok(PlayerPolicy::Random),
-        "heuristic" => Ok(PlayerPolicy::Heuristic),
-        _ => Err(PyValueError::new_err(format!(
-            "unsupported player policy: {value}"
-        ))),
+    parse_policy_pair(values)
+}
+
+fn parse_policy_pair(values: Vec<String>) -> PyResult<[PlayerPolicy; 2]> {
+    let [a, b]: [String; 2] = values
+        .try_into()
+        .map_err(|_| PyValueError::new_err("player_policies requires exactly two seats"))?;
+    let parse = |name: String| {
+        name.parse()
+            .map_err(|error: AgentError| PyValueError::new_err(error.0))
     };
-    Ok([parse(&values[0])?, parse(&values[1])?])
+    Ok([parse(a)?, parse(b)?])
 }
 
 #[cfg(feature = "python")]
@@ -1046,7 +1173,8 @@ impl<T> SendSlice<T> {
 }
 
 struct SendWriteBuffers<'a> {
-    rows: &'a Mutex<PackedWrites>,
+    rows: &'a PackedWriters,
+    encoding_nanos: Option<&'a AtomicU64>,
     rewards: SendSlice<f64>,
     terminated: SendSlice<u8>,
     truncated: SendSlice<u8>,
@@ -1054,6 +1182,21 @@ struct SendWriteBuffers<'a> {
 
 #[cfg(feature = "python")]
 impl SendWriteBuffers<'_> {
+    fn write_opening(
+        &self,
+        slot: usize,
+        obs: Option<&Observation>,
+        terminal: bool,
+        config: &ObservationEncoderConfig,
+    ) -> Result<(), ObservationWriteError> {
+        match obs {
+            Some(obs) => self.write_encoded_row(slot, obs, 0.0, terminal, false, config),
+            None => self
+                .write_step_state(slot, 0.0, false, false)
+                .map_err(ObservationWriteError::from),
+        }
+    }
+
     fn write_step_state(
         &self,
         env_index: usize,
@@ -1083,14 +1226,14 @@ impl SendWriteBuffers<'_> {
         truncated: bool,
         config: &ObservationEncoderConfig,
     ) -> Result<(), ObservationWriteError> {
-        let started = Instant::now();
-        let encoded = self
-            .rows
-            .lock()
-            .unwrap()
-            .append(env_index, observation, config);
-        ENCODING_NANOS.set(ENCODING_NANOS.get() + started.elapsed().as_nanos() as u64);
-        encoded?;
+        if let Some(clock) = self.encoding_nanos {
+            let started = Instant::now();
+            let encoded = self.rows.append(env_index, observation, config);
+            clock.fetch_add(started.elapsed().as_nanos() as u64, Ordering::Relaxed);
+            encoded?;
+        } else {
+            self.rows.append(env_index, observation, config)?;
+        }
         self.write_step_state(env_index, reward, terminated, truncated)
             .map_err(ObservationWriteError::from)
     }
@@ -1099,7 +1242,8 @@ impl SendWriteBuffers<'_> {
 fn with_step_writer<'a, R>(
     py: Python<'_>,
     step_state: &StepStateBuffers,
-    rows: &'a Mutex<PackedWrites>,
+    rows: &'a PackedWriters,
+    encoding_nanos: Option<&'a AtomicU64>,
     run: impl FnOnce(SendWriteBuffers<'a>) -> PyResult<R>,
 ) -> PyResult<R> {
     let rewards_buffer = typed_numpy_buffer::<f64>(py, &step_state.rewards, "rewards")?;
@@ -1119,6 +1263,7 @@ fn with_step_writer<'a, R>(
     }
     run(SendWriteBuffers {
         rows,
+        encoding_nanos,
         rewards: send_slice_from_buffer(py, &rewards_buffer, "rewards")?,
         terminated: send_slice_from_buffer(py, &terminated_buffer, "terminated")?,
         truncated: send_slice_from_buffer(py, &truncated_buffer, "truncated")?,

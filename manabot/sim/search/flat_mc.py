@@ -153,6 +153,7 @@ class AgentMatchupPlayer:
         self.deterministic = deterministic
         self.blank_decision_memory = blank_decision_memory
         agent.eval()
+        agent.cache_programs()
 
     def act(self, env: Env, obs: managym.Observation) -> int:
         from manabot.model.world import validate_agent_setup
@@ -237,7 +238,7 @@ def make_player(
 
         if spec.get("native_encoder") is False:
             raise ValueError(
-                "run local-update specs with native_encoder=false from v0.2.6"
+                "run local-update specs with native_encoder=false from v0.2.7"
             )
         teacher = LocalUpdateTeacher(
             Path(spec["checkpoint"]),

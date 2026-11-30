@@ -52,6 +52,21 @@ impl DeckIssue {
             message: message.into(),
         }
     }
+
+    pub(crate) fn positive_count(name: &str, section: DeckSection) -> Self {
+        Self {
+            section: Some(section),
+            card_name: Some(name.to_owned()),
+            code: "count".into(),
+            ..Self::format("quantity must be positive")
+        }
+    }
+
+    pub(crate) fn setup_limit() -> Self {
+        Self::format(format!(
+            "setup exceeds the {MAX_SETUP_CARDS}-card resource limit (main plus sideboard)"
+        ))
+    }
 }
 
 /// The world's construction rules ([`DEVELOPMENT_RULESET`]).
@@ -70,21 +85,13 @@ fn construction_issues(deck: &Deck) -> Vec<DeckIssue> {
     ] {
         for (name, count) in objects {
             if *count == 0 {
-                issues.push(DeckIssue {
-                    line: None,
-                    section: Some(section),
-                    card_name: Some(name.clone()),
-                    code: "count".into(),
-                    message: "quantity must be positive".into(),
-                });
+                issues.push(DeckIssue::positive_count(name, section));
             }
             total = total.saturating_add(*count);
         }
     }
     if total > MAX_SETUP_CARDS {
-        issues.push(DeckIssue::format(format!(
-            "setup exceeds the {MAX_SETUP_CARDS}-card resource limit (main plus sideboard)"
-        )));
+        issues.push(DeckIssue::setup_limit());
     }
     issues
 }
@@ -115,32 +122,41 @@ pub(crate) fn admit_in_world(pool: &ContentPool, deck: &Deck) -> Vec<DeckIssue> 
         (DeckSection::Sideboard, &deck.sideboard),
     ] {
         for name in objects.keys() {
-            let rows: Vec<_> = pool
-                .definitions
-                .iter()
-                .filter(|row| &row.registry_name == name)
-                .collect();
-            let (code, reason) = match (rows.as_slice(), named_definition(&rows)) {
-                ([], _) => ("unknown", "card is not defined in this world"),
-                (_, None) => ("ambiguous", "card name identifies multiple definitions"),
-                (_, Some(row)) if row.eligibility == Eligibility::Eligible => continue,
-                (_, Some(row)) => (
-                    "unsupported",
-                    row.reason
-                        .as_deref()
-                        .unwrap_or("card is not supported in this world"),
-                ),
-            };
-            issues.push(DeckIssue {
-                line: None,
-                section: Some(section),
-                card_name: Some(name.clone()),
-                code: code.into(),
-                message: format!("{name}: {reason}"),
-            });
+            if let Err(mut issue) = deck_definition(pool, name) {
+                issue.section = Some(section);
+                issues.push(issue);
+            }
         }
     }
     issues
+}
+
+/// Resolve a single deck entry independently of any construction limits.
+pub(crate) fn deck_definition<'a>(
+    pool: &'a ContentPool,
+    name: &str,
+) -> Result<&'a PoolDefinition, DeckIssue> {
+    let rows: Vec<_> = pool
+        .definitions
+        .iter()
+        .filter(|row| row.registry_name == name)
+        .collect();
+    let (code, reason) = match (rows.as_slice(), named_definition(&rows)) {
+        ([], _) => ("unknown", "card is not defined in this world"),
+        (_, None) => ("ambiguous", "card name identifies multiple definitions"),
+        (_, Some(row)) if row.eligibility == Eligibility::Eligible => return Ok(row),
+        (_, Some(row)) => (
+            "unsupported",
+            row.reason
+                .as_deref()
+                .unwrap_or("card is not supported in this world"),
+        ),
+    };
+    Err(DeckIssue {
+        card_name: Some(name.to_owned()),
+        code: code.into(),
+        ..DeckIssue::format(format!("{name}: {reason}"))
+    })
 }
 
 /// The definition a deck entry names among the rows sharing its name. A deck

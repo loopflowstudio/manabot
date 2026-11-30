@@ -125,14 +125,29 @@ class ContentPool(TypedDict):
 def content_pool(name: str) -> ContentPool:
     """The world pool (``"world"``, the only pool): every catalog card and its support."""
 
+class TokenDefinition(TypedDict):
+    key: str
+    name: str
+    power: int | None
+    toughness: int | None
+    colors: list[str]
+    types: list[str]
+    supertypes: list[str]
+    subtypes: list[str]
+    keywords: list[str]
+    text_box: str
+
+def token_definitions() -> list[TokenDefinition]:
+    """Catalog token keys and their printed characteristics. Colors use W/U/B/R/G."""
+
 class WorldIdentity(TypedDict):
     card_digest: str
 
 def world_identity() -> WorldIdentity:
     """The digest of the installed world's cards."""
 
-def set_cards(sets: list[str]) -> list[PoolDefinition]:
-    """World pool rows for cards whose key prefix is in ``sets``."""
+def set_cards(sets: Sequence[str]) -> list[PoolDefinition]:
+    """World pool rows for cards printed in ``sets``, including reprints."""
 
 def unsupported_cards(names: list[str]) -> list[str]:
     """Distinct names the current world does not support for deck entry."""
@@ -204,6 +219,21 @@ class DecisionCapture:
     def to_json(self) -> str: ...
 
 class GameStateEdit:
+    @staticmethod
+    def create_token(
+        key: str, controller: int, *, ready: bool = True, tapped: bool = False
+    ) -> GameStateEdit: ...
+    @staticmethod
+    def move_to_battlefield(
+        player: int,
+        name: str,
+        zone: Literal["library", "hand", "graveyard", "exile"] | None = None,
+        *,
+        controller: int | None = None,
+        ready: bool = True,
+        tapped: bool = False,
+        attached_to: int | None = None,
+    ) -> GameStateEdit: ...
     @staticmethod
     def move_permanent(
         permanent: int,
@@ -296,11 +326,7 @@ class Env:
         *,
         decision_memory_include_own: bool = False,
         decision_memory: bool = False,
-        player_policies: tuple[
-            Literal["agent", "random", "heuristic"],
-            Literal["agent", "random", "heuristic"],
-        ]
-        | None = None,
+        player_policies: tuple[str, str] | None = None,
     ) -> None: ...
     def reset(
         self, player_configs: GameSetup | list[PlayerConfig]
@@ -312,38 +338,18 @@ class Env:
     def enable_exposure_capture(self) -> None: ...
     def enable_card_capture(self) -> None: ...
     def card_capture_json(self) -> str: ...
+    def enable_choice_capture(self) -> None: ...
+    def committed_choices(self) -> list[tuple[int, int]]: ...
     def set_seed(self, seed: int) -> None: ...
     def step(
         self, action: int | None = None
     ) -> Tuple[Observation, float, bool, bool, Dict[str, Any]]: ...
     def decision_surface(self) -> DecisionSurface: ...
-    @deprecated("use Env.decision / Env.preview / Env.submit; removed in 0.3.0")
-    def compound_offers(self) -> DecisionSurface: ...
-    @deprecated("use Env.decision / Env.preview / Env.submit; removed in 0.3.0")
-    def compound_commands_json(
-        self, offers: DecisionSurface, submission_json: str
-    ) -> str: ...
-    @deprecated("use Env.decision / Env.preview / Env.submit; removed in 0.3.0")
-    def structured_offers(self) -> DecisionSurface: ...
-    @deprecated("use Env.decision_surface or Env.decision; removed in 0.3.0")
-    def structured_search_offers(self) -> DecisionSurface: ...
     def search_context_json(self, include_witness: bool = True) -> str: ...
     def search_witness_json(self) -> str: ...
-    @deprecated("use Env.decision / Env.preview / Env.submit; removed in 0.3.0")
-    def step_structured(
-        self, offers: DecisionSurface, submission_json: str
-    ) -> Tuple[Observation, float, bool, bool, Dict[str, Any], int]: ...
-    @deprecated("use Env.submit; removed in 0.3.0")
-    def step_legacy_submission(
-        self, offers: DecisionSurface, submission_json: str
-    ) -> Tuple[Observation, float, bool, bool, Dict[str, Any], int]: ...
     # Read-only automatic payment plan (managym.payment).
     def payment_preview_json(
         self, viewer: int, revision: int, fingerprint: str, action_index: int
-    ) -> str: ...
-    @deprecated("use Env.preview; removed in 0.3.0")
-    def combat_preview_json(
-        self, viewer: int, revision: int, fingerprint: str, plan_json: str
     ) -> str: ...
     # Unified interactive decision surface over sequential Actions (managym.decision_group).
     def decision(self, viewer: int | None = None) -> Decision | None: ...
@@ -377,6 +383,10 @@ class Env:
         """Detached authoritative hand contents for a native seat; requires reset."""
     def observation_for_player(self, player_index: int) -> Observation: ...
     def execute_semantic_command_json(self, command_json: str) -> str: ...
+    def known_decklist(self, viewer: int) -> KnownDecklist:
+        """Return the opponent deck facts proven to this viewer at the current position."""
+    def hypothesize_decklist(self, known: KnownDecklist, deck: Deck, seed: int) -> Env:
+        """Deal an isolated branch from the viewer's proposed opponent deck."""
     def hidden_hand_constraints_json(self, viewer: int) -> str: ...
     def rollout_pool(
         self, worlds: int, rollouts: int, seed: int, max_steps: int = 2000
@@ -454,9 +464,6 @@ class Env:
 
 class DecisionSurface:
     def projection_json(self) -> str: ...
-
-@deprecated("use DecisionSurface; removed in 0.3.0")
-class StructuredOfferSet(DecisionSurface): ...
 
 class SelectedBranchRuntime:
     def __init__(self, match_id: str, audit: bool = False) -> None: ...
@@ -554,7 +561,11 @@ class SlotLoad:
     def branch_root(self) -> tuple[GameSnapshot, RestoreOptions] | None: ...
     @staticmethod
     def fresh(
-        slot: int, player_configs: GameSetup | list[PlayerConfig] | None = None
+        slot: int,
+        player_configs: GameSetup | list[PlayerConfig] | None = None,
+        *,
+        seed: int | None = None,
+        player_policies: tuple[str, str] | None = None,
     ) -> SlotLoad: ...
     @staticmethod
     def snapshot(
@@ -589,11 +600,9 @@ class VectorEnv:
         *,
         decision_memory_include_own: bool = False,
         decision_memory: bool = False,
-        player_policies: tuple[
-            Literal["agent", "random", "heuristic"],
-            Literal["agent", "random", "heuristic"],
-        ]
-        | None = None,
+        decision_events: bool = False,
+        player_policies: tuple[str, str] | None = None,
+        threads: int = 1,
     ) -> None: ...
     def reset_all(
         self, player_configs: GameSetup | list[PlayerConfig]
@@ -626,6 +635,8 @@ class VectorEnv:
         player_configs: list[GameSetup | list[PlayerConfig]],
         *,
         seeds: list[int] | None = None,
+        player_policies: list[tuple[str, str]] | None = None,
+        isolated: bool = False,
     ) -> None:
         """Deal each setup at its supplied seed, or at the stream's next seed."""
         ...
@@ -643,17 +654,14 @@ class VectorEnv:
     def record_games(self, active: list[bool]) -> None: ...
     def state_digests(self, active: list[bool] | None = None) -> list[str | None]: ...
     def decision_observations(self, active: list[bool]) -> list[Observation | None]:
-        """Detached chooser views for active rows; does not advance games."""
+        """Detached chooser views. Opt into last-step events with decision_events."""
     def next_fresh_seeds(self) -> list[int]: ...
     def snapshot_slots(self, mask: Sequence[bool]) -> list[GameSnapshot | None]: ...
     def slot_metadata(self, mask: Sequence[bool]) -> list[SnapshotMetadata | None]: ...
-    @staticmethod
-    def _load_shard_buffers(
-        batches: Sequence[tuple[VectorEnv, Sequence[SlotLoad]]],
-    ) -> list[list[SlotLoadResult]]: ...
     def load_slots_into_buffers(
-        self, requests: Sequence[SlotLoad]
+        self, requests: Sequence[SlotLoad], *, isolated: bool = False
     ) -> list[SlotLoadResult]: ...
+    def current_player_policies(self) -> list[tuple[str, str]]: ...
     def current_game_seeds(self) -> list[int]: ...
     def decision_memory_cursors(self) -> list[list[list[int]]]:
         """Per-viewer record/detail/reference/member counts and tail revision."""
@@ -725,6 +733,27 @@ class Deck:
     @staticmethod
     def from_dict(value: Any) -> Deck: ...
     def __hash__(self) -> int: ...
+
+class KnownDecklist:
+    """Proven opponent deck counts bound to one viewer and observation."""
+
+    @property
+    def viewer(self) -> int: ...
+    @property
+    def opponent(self) -> int: ...
+    @property
+    def main_size(self) -> int: ...
+    @property
+    def sideboard_size(self) -> int: ...
+    @property
+    def known_main(self) -> dict[str, int]: ...
+    @property
+    def known_sideboard(self) -> dict[str, int]: ...
+    @property
+    def complete(self) -> bool: ...
+    def to_dict(self) -> dict[str, Any]: ...
+    @staticmethod
+    def from_dict(value: Any) -> KnownDecklist: ...
 
 class DeckIssue:
     @property
@@ -1327,6 +1356,12 @@ class Observation:
     def toJSON(self) -> str: ...
 
 class AgentError(RuntimeError): ...
+
+class InfeasibleHypothesis(AgentError):
+    """No deal of the proposed deck fits the known cards and hidden slots."""
+
+class SamplingExhausted(AgentError):
+    """The sampler exhausted its attempts to satisfy retained commitments."""
 
 class ObservationCapacity(ValueError):
     """An observation does not fit its buffers (message

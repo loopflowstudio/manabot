@@ -1480,7 +1480,8 @@ impl Game {
             .map(|object| ObjectBinding {
                 object,
                 selection: None,
-                known_to: [true, true],
+                known_to: [PlayerId(0), PlayerId(1)]
+                    .map(|viewer| self.sees_printing(object, viewer)),
             })
             .collect()
     }

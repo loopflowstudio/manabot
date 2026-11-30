@@ -73,12 +73,7 @@ from manabot.env.observation import (
     ObservationSpace,
     encode_policy_batch,
 )
-from manabot.infra.config import (
-    BF16_MIN_HIDDEN_DIM,
-    MatchConfig,
-    ModelConfig,
-    ObservationConfig,
-)
+from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.policy.checkpoint import (
     ParameterArrays,
     canonical_parameters,
@@ -1142,6 +1137,34 @@ def test_mlx_seeded_diagnostics_restore_outer_random_stream(exceptional: bool) -
     assert mx.random.uniform().item() == expected
 
 
+def test_mlx_inference_catalog_cache_follows_device_and_precision() -> None:
+    space = ObservationSpace()
+    source = ActorCritic(
+        space,
+        ModelConfig(
+            hidden_dim=8,
+            num_attention_heads=2,
+            world=managym.WORLD_SETUP,
+        ),
+    )
+    policy = assemble(policy_weights(source), precision="float32").to("gpu").eval()
+    policy.prepare_inference()
+    programs = policy._static.cache["programs"]
+    policy.to("gpu")
+    assert policy._static.cache["programs"] is programs
+
+    policy.clear_cache()
+    assert not policy._static.cache
+    policy.prepare_inference()
+    policy.to("cpu")
+    assert not policy._static.cache
+    policy.to("gpu").prepare_inference()
+    policy.set_precision("bfloat16")
+    assert not policy._static.cache
+    policy.prepare_inference()
+    assert "programs" in policy._static.cache
+    with pytest.raises(ValueError, match="change precision outside"):
+        policy.set_precision("float32")
 def test_prepared_batch_refuses_another_configuration(tmp_path: Path) -> None:
     _, target, _ = _converted(tmp_path)
     policy, space = resolve("mlx").load_policy(str(target))
@@ -1504,8 +1527,8 @@ def test_mixed_precision_preserves_master_updates(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("width", "expected"),
     [
-        (BF16_MIN_HIDDEN_DIM - 8, "float32"),
-        (BF16_MIN_HIDDEN_DIM, "bfloat16"),
+        (152, "float32"),
+        (160, "bfloat16"),
         (384, "bfloat16"),
     ],
 )

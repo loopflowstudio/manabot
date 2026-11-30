@@ -163,3 +163,43 @@ hashed-v6 speedup.
   name and seed into one run, so one-run-per-seed checks still hold.
 - A no-supply quote refusal (A40 at USD0.59/h, none available) is a result to
   record, not a reason to queue.
+
+## Stacking performance wins (MTG-506, 2026-11-28)
+
+In MTG-506 ship-review, Jack Heart noted: "we need to make sure we are stacking
+wins, and wins need to be on by default" (after both MTG-497 and MTG-506
+benchmarked Apple Silicon evaluation in `float32` rather than `bf16` and left
+`eval_throughput.py --precision` defaulting to `float32`).
+
+The rule for evaluation benchmarks and defaults lives in the
+[repository guide](../../../AGENTS.md#experiments).
+
+## Managed evaluation batching (MTG-514, 2026-11-29)
+
+Etude SDK 0.5.0 merged requests up to its configured row limit and passed
+through larger prepared requests from individual workers. With a 32-row
+limit the L4 reference reached 44 rows. Increasing the limit to 128 raised
+the row-weighted mean from 33.72 to 103.53 and left warm wall time near 65
+seconds. The 64-slot arms filled and drained each worker's assigned legs.
+Only the eight-slot arm exercised backfill. Queue wait remained under 5%.
+Repeating the reference after checkpoint loading warmed up resolved an
+apparent gain above 2%. The [128-deal panel](../../../experiments/reports/eval_throughput.md#managed-batching-mtg-514)
+keeps the run procedure, replay evidence, and defaults.
+
+## Independent evaluation workers (MTG-523, 2026-11-29)
+
+On the M4 Max release engine, the throughput CLI's two-worker MLX bf16 default
+raised end-to-end throughput from 23,078 to 27,181 games/hour on trained
+`w160l8` and from 18,302 to 25,294 on seeded `w384l8`. Explicit two-worker
+runs reached 27,584 and 20,895. Each arm played and Command-replayed all 512
+games. Seeded actions, state digests and endings agreed across MLX arms.
+Trained trajectories varied even between the two-worker runs. Record both
+replay verification and cross-run trajectory agreement when comparing these
+recipes.
+
+Process the same checkpoint bytes and deals at 64 slots and two replay
+threads per worker. Keep end-to-end wall time separate from the slowest
+worker's play time, and retain load averages alongside the rates. Mini and
+seeded L4 recipes still cite independent-process measurements from
+`cbf310414`. The trained L4 multi-worker rate remains unmeasured.
+[Paired evaluation throughput](../../../experiments/reports/eval_throughput.md#maximum-throughput-evaluation-recipes)

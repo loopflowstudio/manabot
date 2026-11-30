@@ -53,11 +53,11 @@ class AdmittedRows:
             self._admitted[chunk] = True
             if needs is None:
                 continue
-            recorded = self.batch.recorded.gather_needs(chunk)
+            recorded = self.batch._observation_needs(chunk)
             if recorded is not None:
                 needs = np.maximum(needs, recorded)
             if self._needs is None:
-                # As in RecordedObservations, an unmeasured row has negative needs.
+                # Collection uses negative needs for unmeasured rows.
                 self._needs = np.full(
                     (len(self._admitted), needs.shape[1]), -1, np.int64
                 )

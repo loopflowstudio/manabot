@@ -200,7 +200,8 @@ def test_collection_records_each_rows_measured_needs() -> None:
     case = _policy(history=True, bucketed_shapes=True)
     batch = collect(case.collector, case.agent, 12)
     rows = np.arange(batch.actions.size)
-    recorded = batch.recorded.gather_needs(rows)
+    assert batch.observation_needs is not None
+    recorded = batch.observation_needs[rows]
     assert recorded is not None
     expected = _needs(
         batch.observations(rows).observation, case.agent.observation_space

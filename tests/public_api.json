@@ -10,40 +10,22 @@
         "DEPRECATED_REMOVED manabot.env.observation.encode_observation: removed",
         "BREAKING manabot.training.rollout.actions.PackedActions.__init__: parameter fields removed",
         "BREAKING manabot.training.rollout.actions.PackedActions.__init__: parameter native removed",
-        "BREAKING manabot.training.rollout.actions.PackedActions.__init__: required parameter selection added",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.action_columns: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.behavior: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.check: removed",
         "BREAKING manabot.training.rollout.actions.PackedActions.fields: removed",
-        "BREAKING manabot.training.rollout.actions.PackedActions.native: removed",
-        "BREAKING manabot.training.rollout.actions.PackedActions.selection: field added",
-        "BREAKING manabot.training.rollout.actions.PackedActions.unpack: removed",
-        "BREAKING manabot.training.rollout.collection.RecordedObservations.__init__: parameter memory removed",
-        "BREAKING manabot.training.rollout.collection.RecordedObservations.__init__: parameter memory_capacities removed",
-        "BREAKING manabot.training.rollout.collection.RecordedObservations.memory: removed",
-        "BREAKING manabot.training.rollout.collection.RecordedObservations.memory_capacities: removed",
-        "BREAKING manabot.training.rollout.collection.RecordedObservations.ordered: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.native: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.selected_types: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.actions.PackedActions.unpack: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.collection.RecordedObservations: removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.__init__: parameter recorded removed",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.__init__: required parameter observation_selection added",
+        "BREAKING manabot.training.rollout.collection.RolloutBatch.observation_selection: property changed to field",
         "BREAKING manabot.training.rollout.collection.RolloutBatch.observations: parameter indexes became required",
-        "BREAKING manabot.training.rollout.collection.RolloutBatch.ordered_obs: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.collection.RolloutBatch.ordered_obs: removed",
         "BREAKING manabot.training.rollout.collection.RolloutBatch.policy_rows: removed",
-        "DEPRECATED_REMOVED managym.Env.encode_observation: removed",
-        "DEPRECATED_REMOVED managym.Env.encode_observation_into: removed",
-        "DEPRECATED_REMOVED managym.Observation.legacy_card_lists: removed",
-        "BREAKING managym.ObservationLayout.allocate: removed",
-        "DEPRECATED_REMOVED managym.ObservationLayout.axis_extents: removed",
-        "DEPRECATED_REMOVED managym.ObservationLayout.object_references: removed",
-        "BREAKING managym.RolloutPool.encode_active: removed",
-        "DEPRECATED_REMOVED managym.RolloutPool.set_buffers: removed",
-        "BREAKING managym.RolloutPool.step_active: removed",
-        "DEPRECATED_REMOVED managym.VectorEnv.set_buffers: removed",
-        "BREAKING managym.VectorEnv.write_observations_for_players: removed",
-        "DEPRECATED_REMOVED managym.encode_observation_into: removed",
-        "DEPRECATED_REMOVED managym.encode_observations_into: removed",
-        "BREAKING managym.input_v10_state: removed",
-        "BREAKING managym.observation_layout: parameter legacy removed",
-        "BREAKING managym.observation_layout: parameter turn_state removed"
-      ],
-      "reason": "MTG-433: 0.3.0 removal of policy inputs v9/v10 and the dense observation transport; hold for the 0.3.0 cut"
-    },
-    {
-      "changes": [
+        "DEPRECATED_REMOVED manabot.training.rollout.collection.RolloutBatch.recorded: removed",
+        "DEPRECATED_REMOVED manabot.training.rollout.collection.RolloutBatch.trajectory_rows: removed",
         "BREAKING managym.Card.card_types: removed",
         "BREAKING managym.Card.cast_permission: removed",
         "BREAKING managym.Card.is_ally: removed",
@@ -58,13 +40,29 @@
         "BREAKING managym.Card.toughness: removed",
         "BREAKING managym.Card.ward_cost: removed",
         "BREAKING managym.Env.__init__: parameter enable_behavior_tracking removed",
+        "DEPRECATED_REMOVED managym.Env.combat_preview_json: removed",
+        "DEPRECATED_REMOVED managym.Env.compound_commands_json: removed",
+        "DEPRECATED_REMOVED managym.Env.compound_offers: removed",
+        "DEPRECATED_REMOVED managym.Env.encode_observation: removed",
+        "DEPRECATED_REMOVED managym.Env.encode_observation_into: removed",
+        "DEPRECATED_REMOVED managym.Env.step_legacy_submission: removed",
+        "DEPRECATED_REMOVED managym.Env.step_structured: removed",
+        "DEPRECATED_REMOVED managym.Env.structured_offers: removed",
+        "DEPRECATED_REMOVED managym.Env.structured_search_offers: removed",
         "DEPRECATED_REMOVED managym.LearningCatalog: removed",
+        "DEPRECATED_REMOVED managym.Observation.legacy_card_lists: removed",
+        "BREAKING managym.ObservationLayout.allocate: removed",
+        "DEPRECATED_REMOVED managym.ObservationLayout.axis_extents: removed",
+        "DEPRECATED_REMOVED managym.ObservationLayout.object_references: removed",
         "DEPRECATED_REMOVED managym.Permanent.card: removed",
         "BREAKING managym.Permanent.keywords: removed",
         "BREAKING managym.Permanent.power: removed",
         "BREAKING managym.Permanent.toughness: removed",
         "BREAKING managym.PlayerConfig.__init__: parameter disclosure removed",
         "DEPRECATED_REMOVED managym.PlayerConfig.disclosure: removed",
+        "BREAKING managym.RolloutPool.encode_active: removed",
+        "DEPRECATED_REMOVED managym.RolloutPool.set_buffers: removed",
+        "BREAKING managym.RolloutPool.step_active: removed",
         "DEPRECATED_REMOVED managym.StackObject.card: removed",
         "BREAKING managym.StepEnum.COMBAT_DAMAGE: enum value 7 changed to 8",
         "BREAKING managym.StepEnum.COMBAT_END: enum value 8 changed to 9",
@@ -72,13 +70,30 @@
         "BREAKING managym.StepEnum.ENDING_CLEANUP: enum value 11 changed to 12",
         "BREAKING managym.StepEnum.ENDING_END: enum value 10 changed to 11",
         "BREAKING managym.StepEnum.POSTCOMBAT_MAIN_STEP: enum value 9 changed to 10",
+        "DEPRECATED_REMOVED managym.StructuredOfferSet: removed",
         "BREAKING managym.VectorEnv.__init__: parameter opponent_policy removed",
+        "DEPRECATED_REMOVED managym.VectorEnv.set_buffers: removed",
+        "BREAKING managym.VectorEnv.write_observations_for_players: removed",
         "DEPRECATED_REMOVED managym.WORLD_VERSION: removed",
+        "DEPRECATED_REMOVED managym.encode_observation_into: removed",
+        "DEPRECATED_REMOVED managym.encode_observations_into: removed",
+        "BREAKING managym.input_v10_state: removed",
         "DEPRECATED_REMOVED managym.learning_catalog: removed",
         "DEPRECATED_REMOVED managym.learning_record_names: removed",
-        "DEPRECATED_REMOVED managym.learning_token_value: removed"
+        "DEPRECATED_REMOVED managym.learning_token_value: removed",
+        "BREAKING managym.observation_layout: parameter legacy removed",
+        "BREAKING managym.observation_layout: parameter turn_state removed",
+        "BREAKING managym.format.Limited.available: parameter rows removed",
+        "BREAKING managym.format.Limited.available: parameter self kind changed",
+        "BREAKING managym.format.Limited.available: parameter decks became required",
+        "BREAKING managym.format.Limited.issues: parameter entry removed",
+        "BREAKING managym.format.Limited.issues: parameter self kind changed",
+        "BREAKING managym.format.Limited.issues: parameter deck became required",
+        "BREAKING managym.format.Limited.legal: parameter rows removed",
+        "BREAKING managym.format.Limited.legal: parameter self kind changed",
+        "BREAKING managym.format.Limited.legal: parameter decks became required"
       ],
-      "reason": "Remove 0.3.0-deprecated managym, manabot, and v9/v10 dense observation transport APIs"
+      "reason": "0.3.0 breaking cleanup: remove 0.3.0-deprecated APIs, policy inputs v9/v10, and dense observation transport"
     }
   ],
   "line": "0.2",
@@ -115,7 +130,7 @@
           },
           "check_packed": {
             "kind": "staticmethod",
-            "signature": "(packed, actions, selected_logs)"
+            "signature": "(packed, actions, selected_logs, *, action_counts=...)"
           },
           "device_name": {
             "kind": "property"
@@ -847,27 +862,18 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, offsets, slots, capacity, log_probabilities, selection)"
-          },
-          "action_columns": {
-            "kind": "method",
-            "signature": "(self, positions, columns)"
-          },
-          "behavior": {
-            "kind": "method",
-            "signature": "(self, indexes)"
+            "signature": "(self, offsets, slots, capacity, log_probabilities)"
           },
           "capacity": {
             "kind": "field",
             "required": true
           },
-          "check": {
-            "kind": "method",
-            "signature": "(self, actions, selected_logs, *, validator)"
-          },
           "concatenate": {
             "kind": "classmethod",
             "signature": "(cls, rows)"
+          },
+          "legal_counts": {
+            "kind": "property"
           },
           "log_probabilities": {
             "kind": "field",
@@ -888,13 +894,9 @@
             "kind": "method",
             "signature": "(self, index)"
           },
-          "selected_types": {
+          "select": {
             "kind": "method",
-            "signature": "(self, actions, type_width)"
-          },
-          "selection": {
-            "kind": "field",
-            "required": true
+            "signature": "(self, indexes)"
           },
           "slots": {
             "kind": "field",
@@ -911,45 +913,16 @@
       "Collector": {
         "kind": "opaque"
       },
-      "RecordedObservations": {
-        "kind": "class",
-        "members": {
-          "__init__": {
-            "kind": "method",
-            "signature": "(self, rows, index, needs=...)"
-          },
-          "concatenate": {
-            "kind": "classmethod",
-            "signature": "(cls, parts)"
-          },
-          "gather": {
-            "kind": "method",
-            "signature": "(self, indexes)"
-          },
-          "gather_needs": {
-            "kind": "method",
-            "signature": "(self, indexes)"
-          },
-          "index": {
-            "kind": "field",
-            "required": true
-          },
-          "needs": {
-            "kind": "field",
-            "required": false
-          },
-          "rows": {
-            "kind": "field",
-            "required": true
-          }
-        }
-      },
       "RolloutBatch": {
         "kind": "class",
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, recorded, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=...)"
+            "signature": "(self, observation_selection, actions, logprobs, rewards, dones, values, next_obs, next_done, action_data, outcome_probabilities=..., assignments=..., target_residuals=..., trajectories=..., episode_source=..., snapshot_id=..., branch_group_id=..., is_root_decision=..., sample_weight=..., observation_needs=...)"
+          },
+          "action_columns": {
+            "kind": "method",
+            "signature": "(self, positions, columns)"
           },
           "action_data": {
             "kind": "field",
@@ -958,6 +931,10 @@
           "actions": {
             "kind": "field",
             "required": true
+          },
+          "as_trajectories": {
+            "kind": "method",
+            "signature": "(self)"
           },
           "assignments": {
             "kind": "field",
@@ -974,6 +951,10 @@
           "branch_group_id": {
             "kind": "field",
             "required": false
+          },
+          "check_behavior": {
+            "kind": "method",
+            "signature": "(self, validator)"
           },
           "concatenate": {
             "kind": "classmethod",
@@ -1003,6 +984,14 @@
             "kind": "field",
             "required": true
           },
+          "observation_needs": {
+            "kind": "field",
+            "required": false
+          },
+          "observation_selection": {
+            "kind": "field",
+            "required": true
+          },
           "observations": {
             "kind": "method",
             "signature": "(self, indexes)"
@@ -1010,10 +999,6 @@
           "outcome_probabilities": {
             "kind": "field",
             "required": false
-          },
-          "recorded": {
-            "kind": "field",
-            "required": true
           },
           "rewards": {
             "kind": "field",
@@ -1027,6 +1012,10 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "selected_action_types": {
+            "kind": "method",
+            "signature": "(self, type_width)"
+          },
           "snapshot_id": {
             "kind": "field",
             "required": false
@@ -1039,11 +1028,35 @@
             "kind": "field",
             "required": false
           },
-          "trajectory_rows": {
-            "kind": "method",
-            "signature": "(self)"
+          "trajectory_spans": {
+            "kind": "property"
           },
           "values": {
+            "kind": "field",
+            "required": true
+          }
+        }
+      },
+      "TrajectorySpan": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, start, stop, seat, bootstrap_index=...)"
+          },
+          "bootstrap_index": {
+            "kind": "field",
+            "required": false
+          },
+          "seat": {
+            "kind": "field",
+            "required": true
+          },
+          "start": {
+            "kind": "field",
+            "required": true
+          },
+          "stop": {
             "kind": "field",
             "required": true
           }
@@ -2078,24 +2091,13 @@
             "kind": "method",
             "signature": "(self)"
           },
-          "combat_preview_json": {
-            "deprecated": true,
+          "committed_choices": {
             "kind": "method",
-            "signature": "(self, viewer, revision, fingerprint, plan_json)"
+            "signature": "(self)"
           },
           "compare_profile": {
             "kind": "method",
             "signature": "(self, baseline)"
-          },
-          "compound_commands_json": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, offers, submission_json)"
-          },
-          "compound_offers": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
           },
           "content_pack_manifest": {
             "kind": "method",
@@ -2134,6 +2136,10 @@
             "signature": "(self, edits)"
           },
           "enable_card_capture": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "enable_choice_capture": {
             "kind": "method",
             "signature": "(self)"
           },
@@ -2181,6 +2187,10 @@
             "kind": "method",
             "signature": "(self, viewer)"
           },
+          "hypothesize_decklist": {
+            "kind": "method",
+            "signature": "(self, known, deck, seed)"
+          },
           "info": {
             "kind": "method",
             "signature": "(self)"
@@ -2188,6 +2198,10 @@
           "is_game_over": {
             "kind": "method",
             "signature": "(self)"
+          },
+          "known_decklist": {
+            "kind": "method",
+            "signature": "(self, viewer)"
           },
           "materialize_possible_world": {
             "kind": "method",
@@ -2332,26 +2346,6 @@
           "step": {
             "kind": "method",
             "signature": "(self, action=...)"
-          },
-          "step_legacy_submission": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, offers, submission_json)"
-          },
-          "step_structured": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self, offers, submission_json)"
-          },
-          "structured_offers": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
-          },
-          "structured_search_offers": {
-            "deprecated": true,
-            "kind": "method",
-            "signature": "(self)"
           },
           "submit": {
             "kind": "method",
@@ -2541,9 +2535,17 @@
       "GameStateEdit": {
         "kind": "class",
         "members": {
+          "create_token": {
+            "kind": "staticmethod",
+            "signature": "(key, controller, *, ready=..., tapped=...)"
+          },
           "move_permanent": {
             "kind": "staticmethod",
             "signature": "(permanent, to=...)"
+          },
+          "move_to_battlefield": {
+            "kind": "staticmethod",
+            "signature": "(player, name, zone=..., *, controller=..., ready=..., tapped=..., attached_to=...)"
           },
           "set_counters": {
             "kind": "staticmethod",
@@ -2600,6 +2602,9 @@
           }
         }
       },
+      "InfeasibleHypothesis": {
+        "kind": "class"
+      },
       "Keywords": {
         "kind": "class",
         "members": {
@@ -2647,6 +2652,40 @@
           },
           "vigilance": {
             "kind": "attribute"
+          }
+        }
+      },
+      "KnownDecklist": {
+        "kind": "class",
+        "members": {
+          "complete": {
+            "kind": "property"
+          },
+          "from_dict": {
+            "kind": "staticmethod",
+            "signature": "(value)"
+          },
+          "known_main": {
+            "kind": "property"
+          },
+          "known_sideboard": {
+            "kind": "property"
+          },
+          "main_size": {
+            "kind": "property"
+          },
+          "opponent": {
+            "kind": "property"
+          },
+          "sideboard_size": {
+            "kind": "property"
+          },
+          "to_dict": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "viewer": {
+            "kind": "property"
           }
         }
       },
@@ -3521,6 +3560,9 @@
           }
         }
       },
+      "SamplingExhausted": {
+        "kind": "class"
+      },
       "SelectedBranchRuntime": {
         "kind": "class",
         "members": {
@@ -3603,7 +3645,7 @@
           },
           "fresh": {
             "kind": "staticmethod",
-            "signature": "(slot, player_configs=...)"
+            "signature": "(slot, player_configs=..., *, seed=..., player_policies=...)"
           },
           "slot": {
             "kind": "property"
@@ -3881,13 +3923,48 @@
           }
         }
       },
-      "StructuredOfferSet": {
-        "deprecated": true,
-        "kind": "class",
+      "TokenDefinition": {
+        "kind": "typed_dict",
         "members": {
-          "projection_json": {
-            "kind": "method",
-            "signature": "(self)"
+          "colors": {
+            "kind": "field",
+            "required": true
+          },
+          "key": {
+            "kind": "field",
+            "required": true
+          },
+          "keywords": {
+            "kind": "field",
+            "required": true
+          },
+          "name": {
+            "kind": "field",
+            "required": true
+          },
+          "power": {
+            "kind": "field",
+            "required": true
+          },
+          "subtypes": {
+            "kind": "field",
+            "required": true
+          },
+          "supertypes": {
+            "kind": "field",
+            "required": true
+          },
+          "text_box": {
+            "kind": "field",
+            "required": true
+          },
+          "toughness": {
+            "kind": "field",
+            "required": true
+          },
+          "types": {
+            "kind": "field",
+            "required": true
           }
         }
       },
@@ -3919,7 +3996,7 @@
         "members": {
           "__init__": {
             "kind": "method",
-            "signature": "(self, num_envs, seed=..., skip_trivial=..., seed_stride=..., *, decision_memory_include_own=..., decision_memory=..., player_policies=...)"
+            "signature": "(self, num_envs, seed=..., skip_trivial=..., seed_stride=..., *, decision_memory_include_own=..., decision_memory=..., decision_events=..., player_policies=..., threads=...)"
           },
           "buffered_call_timings": {
             "kind": "method",
@@ -3950,6 +4027,10 @@
             "signature": "(self)"
           },
           "current_player_configs": {
+            "kind": "method",
+            "signature": "(self)"
+          },
+          "current_player_policies": {
             "kind": "method",
             "signature": "(self)"
           },
@@ -3987,7 +4068,7 @@
           },
           "load_slots_into_buffers": {
             "kind": "method",
-            "signature": "(self, requests)"
+            "signature": "(self, requests, *, isolated=...)"
           },
           "next_fresh_seeds": {
             "kind": "method",
@@ -4015,7 +4096,7 @@
           },
           "reset_each_into_buffers": {
             "kind": "method",
-            "signature": "(self, player_configs, *, seeds=...)"
+            "signature": "(self, player_configs, *, seeds=..., player_policies=..., isolated=...)"
           },
           "reset_seeds_into_buffers": {
             "kind": "method",
@@ -4228,6 +4309,10 @@
         "kind": "function",
         "signature": "(sets)"
       },
+      "token_definitions": {
+        "kind": "function",
+        "signature": "()"
+      },
       "unrepresentable_state": {
         "kind": "function",
         "signature": "(obs)"
@@ -4243,6 +4328,124 @@
       "world_identity": {
         "kind": "function",
         "signature": "()"
+      }
+    },
+    "managym.format": {
+      "Constructed": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, decks, max_cards=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, deck)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, decks)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "of_sets": {
+            "kind": "staticmethod",
+            "signature": "(sets, *, min_cards=..., max_copies=..., max_sideboard=..., unlimited=..., include_basics=...)"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      },
+      "Limited": {
+        "kind": "class",
+        "members": {
+          "__init__": {
+            "kind": "method",
+            "signature": "(self, cards=...)"
+          },
+          "available": {
+            "kind": "method",
+            "signature": "(self, decks, max_cards=..., *, pools=...)"
+          },
+          "basic_cards": {
+            "kind": "staticmethod",
+            "signature": "()"
+          },
+          "basics": {
+            "kind": "property"
+          },
+          "build": {
+            "kind": "method",
+            "signature": "(self, pool, max_cards=...)"
+          },
+          "cards": {
+            "kind": "property"
+          },
+          "issues": {
+            "kind": "method",
+            "signature": "(self, deck, *, pool=...)"
+          },
+          "legal": {
+            "kind": "method",
+            "signature": "(self, decks, *, pools=...)"
+          },
+          "max_copies": {
+            "kind": "property"
+          },
+          "max_sideboard": {
+            "kind": "property"
+          },
+          "min_cards": {
+            "kind": "property"
+          },
+          "of_boosters": {
+            "kind": "staticmethod",
+            "signature": "(sets)"
+          },
+          "unlimited": {
+            "kind": "property"
+          }
+        }
+      },
+      "LimitedBuild": {
+        "kind": "class",
+        "members": {
+          "available": {
+            "kind": "property"
+          },
+          "can_stop": {
+            "kind": "property"
+          },
+          "deck": {
+            "kind": "property"
+          },
+          "select": {
+            "kind": "method",
+            "signature": "(self, card)"
+          }
+        }
       }
     }
   }

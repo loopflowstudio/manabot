@@ -4,9 +4,11 @@
 use crate::state::card::SpellProfile;
 use crate::state::player::{ManaFloats, ManaPayment};
 use std::{
+    borrow::Borrow,
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
     ops::{Deref, DerefMut},
+    sync::Arc,
 };
 
 use rand_chacha::ChaCha8Rng;
@@ -26,6 +28,7 @@ use crate::{
         turn::{DamageHistory, TurnState},
     },
     state::{
+        ability::{GrantKey, TargetRequirement},
         card::{ActivatedAbilityDefinition, CardDefId},
         game_object::{
             CardId, CardVec, IdGenerator, ObjectId, ObjectLkiLog, ObjectLookupError, ObjectVec,
@@ -398,13 +401,18 @@ pub struct CastChoices {
     pub resolving: bool,
 }
 
-/// An activation between announcement and payment. Its controller and X
-/// stay fixed while either player chooses targets for successive clauses.
+/// An activation between announcement and payment. Its finalized ability,
+/// controller and X stay fixed while targets are chosen for each clause.
 #[derive(Clone, Debug, serde::Serialize)]
-pub struct ActivatedTargeting {
+pub struct ActivatedTargeting<A = Box<ActivatedAbilityDefinition>> {
     pub player: PlayerId,
     pub source: ActivationSource,
     pub ability_index: usize,
+    #[serde(
+        serialize_with = "serialize_announced_ability",
+        bound(serialize = "A: Borrow<ActivatedAbilityDefinition>")
+    )]
+    pub ability: A,
     pub chosen: Vec<Target>,
     /// The clause of each chosen target; empty while every target is clause
     /// 0. Clauses are chosen in order, but an optional clause can be left
@@ -501,7 +509,24 @@ impl DivisionParent {
     }
 }
 
-impl ActivatedTargeting {
+impl<A: Borrow<ActivatedAbilityDefinition>> ActivatedTargeting<A> {
+    pub(crate) fn target_requirement(&self) -> Option<TargetRequirement> {
+        self.ability
+            .borrow()
+            .target_requirements()
+            .into_iter()
+            .nth(self.requirement)
+    }
+
+    /// Who chooses this clause of the activation (CR 602.2b).
+    pub(crate) fn chooser(&self, clause: &TargetRequirement) -> PlayerId {
+        if clause.opponent_chooses {
+            PlayerId(1 - self.player.0)
+        } else {
+            self.player
+        }
+    }
+
     /// Add `target` to clause `requirement`, the clause now being chosen.
     pub fn choose(&mut self, target: Target, requirement: usize) {
         self.chosen.push(target);
@@ -523,6 +548,28 @@ impl ActivatedTargeting {
     pub fn clause_targets(&self, requirement: usize) -> impl Iterator<Item = Target> + Clone + '_ {
         self.clause_slots(requirement).map(|slot| self.chosen[slot])
     }
+}
+
+/// The catalog definition omits its acquired grant key. A live announcement
+/// keeps it because it identifies which linked abilities resolve together.
+pub(super) fn serialize_announced_ability<S: serde::Serializer>(
+    ability: &impl Borrow<ActivatedAbilityDefinition>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(serde::Serialize)]
+    struct AnnouncedAbility<'a> {
+        definition: &'a ActivatedAbilityDefinition,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        acquired: Option<GrantKey>,
+    }
+    let definition = ability.borrow();
+    serde::Serialize::serialize(
+        &AnnouncedAbility {
+            definition,
+            acquired: definition.acquired,
+        },
+        serializer,
+    )
 }
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
@@ -555,11 +602,13 @@ pub enum PendingChoice {
         cast: CastChoices,
     },
     /// Announcing the value of X for an activated ability (CR 602.2b,
-    /// 601.2b) before its waterbend cost is paid.
+    /// 601.2b), with the finalized ability already fixed.
     ActivationX {
         player: PlayerId,
         permanent: PermanentId,
         ability_index: usize,
+        #[serde(serialize_with = "serialize_announced_ability")]
+        ability: Box<ActivatedAbilityDefinition>,
     },
     SpellMode {
         player: PlayerId,
@@ -593,6 +642,22 @@ pub enum PendingChoice {
         remaining: i32,
         parent: Box<DivisionParent>,
     },
+}
+
+impl PendingChoice {
+    pub(crate) fn player(&self) -> PlayerId {
+        match self {
+            Self::Pay { player, .. }
+            | Self::AnnounceX { player, .. }
+            | Self::KickerChoice { player, .. }
+            | Self::ActivationX { player, .. }
+            | Self::SpellMode { player, .. }
+            | Self::DivideAmongTargets { player, .. }
+            | Self::DivideAmount { player, .. } => *player,
+            Self::ActivatedTarget(targeting) => targeting.player,
+            Self::ChooseTargets { targeting, .. } => targeting.player,
+        }
+    }
 }
 
 /// Counters for the data `Game` derives from state and caches in
@@ -1082,13 +1147,14 @@ impl Game {
 
 #[derive(Debug)]
 pub struct Game {
-    /// Optional private counters and facts. Search clones omit them; rollback
-    /// snapshots preserve them. Never hashed or exposed to policies.
-    pub(crate) statistics: Option<crate::flow::statistics::Statistics>,
+    /// Private counters allocated only when enabled. Search clones omit them;
+    /// rollback snapshots preserve them. Never hashed or exposed to policies.
+    pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
     pub(crate) capture_originals:
         std::collections::BTreeMap<usize, crate::flow::card_capture::CardSnapshot>,
     pub(crate) capture_drawing: Option<ObjectId>,
     pub(crate) card_capture: Option<crate::flow::card_capture::CardCapture>,
+    pub(crate) committed_choices: Option<std::sync::Arc<Vec<(usize, usize)>>>,
     /// Academy's told facts; like `statistics`, omitted by search clones,
     /// kept by rollback snapshots, never hashed.
     pub(crate) presentation: Option<Box<crate::flow::presentation::PresentationSink>>,
@@ -1106,6 +1172,10 @@ pub struct Game {
     /// hashing like other projections. Ordinary observation reads share it.
     pub(crate) decision_memory_enabled: bool,
     pub(crate) decision_memory_include_own: bool,
+    /// Viewer who supplied the opponent deck for this hypothesized branch.
+    pub(crate) hypothesized_for: crate::known_decklist::HypothesisSeat,
+    /// Monotone opponent deck evidence indexed by `viewer.0` (copy-on-write).
+    pub(crate) seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     pub(crate) decision_memory: [crate::agent::decision_memory::DecisionLog; 2],
     pub(crate) policy_history: crate::agent::policy_history::HistoryWindow,
     pub skip_trivial: bool,
@@ -1162,6 +1232,8 @@ impl Clone for Game {
             // Search branches retain past facts but never record hypothetical choices.
             decision_memory_enabled: false,
             decision_memory_include_own: self.decision_memory_include_own,
+            hypothesized_for: self.hypothesized_for,
+            seen: self.seen.clone(),
             skip_trivial: self.skip_trivial,
             mana_floats: self.mana_floats,
             mana_payment: self.mana_payment,
@@ -1172,6 +1244,7 @@ impl Clone for Game {
             skip_trivial_count: self.skip_trivial_count,
             skipped_priority_passes: self.skipped_priority_passes,
             card_capture: None,
+            committed_choices: None,
             statistics: None,
             presentation: None,
             capture_drawing: None,

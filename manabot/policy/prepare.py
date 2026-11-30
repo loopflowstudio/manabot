@@ -880,12 +880,13 @@ def prepare(
     focus = obs.tables["action_focus"].integers
     action_features = read_numeric(action_rows, layout.readings["actions"])
     frames = action_span.records["continuation"].astype(np.int64, copy=False)
-    candidates = names.astype(np.int64)
+    name_rows = names[:, _NAME].astype(np.int64)
     focus = focus.astype(np.int64)
-    if candidates.shape[-1] > max(_GROUP_FIRST, _GROUP_LAST):
-        first, last = candidates[:, _GROUP_FIRST], candidates[:, _GROUP_LAST]
+    if names.shape[-1] > max(_GROUP_FIRST, _GROUP_LAST):
+        first = names[:, _GROUP_FIRST].astype(np.int64)
+        last = names[:, _GROUP_LAST].astype(np.int64)
     else:
-        first = last = np.zeros(len(candidates), np.int64)
+        first = last = np.zeros(len(names), np.int64)
 
     turn_state = object_features("player_turn_state")
     card_state = integers("card_turn_state")
@@ -932,7 +933,11 @@ def prepare(
         live_keys = np.arange(lengths.max(initial=0)) < lengths[:, None]
         batches, slots = np.nonzero(live_keys)
         mask = np.where(live_keys, f32(0), f32(-np.inf))
-        compact_attention = CompactAttention(batches, slots, mask[:, None, None, :])
+        compact_attention = CompactAttention(
+            np.ascontiguousarray(batches),
+            np.ascontiguousarray(slots),
+            mask[:, None, None, :],
+        )
     return Prepared(
         batch=batch,
         legal_support=bool(legal.any(-1).all()),
@@ -975,7 +980,9 @@ def prepare(
         effects=_effects(obs, tables, objects, object_remap),
         relation_features=relation_features,
         relation_valid=relation_valid.astype(f32),
-        relation_rows=tables.rows(relations[..., _RELATION_DEFINITIONS]),
+        relation_rows=np.ascontiguousarray(
+            tables.rows(relations[..., _RELATION_DEFINITIONS])
+        ),
         relation_objects=tuple(relation_objects),
         relation_object_masks=tuple(relation_masks),
         frame_indexes=frame_indexes,
@@ -986,13 +993,13 @@ def prepare(
         action_features=action_features.astype(f32),
         action_frames=legal_batches * relation_count + (frames - 1).clip(min=0),
         action_frame_mask=(frames != 0).astype(f32),
-        name_rows=candidates[:, _NAME],
-        name_mask=(candidates[:, _NAME] > 0).astype(f32),
+        name_rows=name_rows,
+        name_mask=(name_rows > 0).astype(f32),
         group_first=(first - 1).clip(min=0),
         group_last=last,
         group_mask=(first > 0).astype(f32),
         group_counts=(last - first + 1).clip(min=1).astype(f32),
-        candidate_rows=tables.rows(candidates[:, _NAME_DEFINITION]),
+        candidate_rows=tables.rows(names[:, _NAME_DEFINITION]),
         focus=legal_batches[:, None] * objects
         + object_slots(focus, object_remap, base=0),
         focus_mask=(focus != -1).astype(f32),
@@ -1233,8 +1240,7 @@ def _effects(
     links = live[:, EFFECT_LINKS]
     _, counts, member_offsets, member_counts = live[:, EFFECT_SPANS].T
     detail_values = obs.tables["effect_details"].integers
-    detail_host = detail_values.astype(np.int64)
-    kinds = detail_host[:, DETAIL_KIND]
+    kinds = detail_values[:, DETAIL_KIND].astype(np.int64)
     records, member_rows = effect_span_rows(member_offsets, member_counts)
     member_batches = live_batches[records]
     targets = obs.tables["effect_members"].integers[:, MEMBER_OBJECT].astype(np.int64)

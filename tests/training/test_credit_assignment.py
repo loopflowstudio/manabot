@@ -494,10 +494,8 @@ def test_damped_learning_materializes_only_selected_rows(
     original = RolloutBatch.observations
     seen: list[int] = []
 
-    def materialize(
-        self: RolloutBatch, indexes: np.ndarray | None = None
-    ) -> ActionRows:
-        assert indexes is not None and len(indexes) <= 2
+    def materialize(self: RolloutBatch, indexes: np.ndarray) -> ActionRows:
+        assert len(indexes) <= 2
         seen.append(len(indexes))
         return original(self, indexes)
 
