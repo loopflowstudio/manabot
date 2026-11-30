@@ -203,3 +203,28 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
   opponent; the warm call reports `load_seconds == 0` per worker. Driver:
   `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).
+- Synchronous Etude pool as an experiment author (MTG-527): train
+  `manabot/recipes/local.py --until updates=2` under a `.runs/` `ETUDE_HOME`,
+  then put two modules on `PYTHONPATH`: callbacks (`play(match)` returning
+  `play_pairing(match, spec(match))`, `play_batch(matches, emit)` calling
+  `play_deals(matches, emit, spec)`) and an experiment whose `eval_jobs`
+  returns `EvalJob(play=...)` and `EvalJob(play_batch=...)` over the last one
+  to three checkpoints. `etude eval FILE --source "$ETUDE_HOME/track"` played
+  3 matches in 15 s and 18 three-checkpoint vector matches in 9 s on MLX; a
+  rerun prints `nothing to play`. Seatings with equal environment, players and
+  config share a match key across tournaments, so a second job over the same
+  deals plays nothing new. A seating whose config breaks the spec fails alone
+  (`match_failed`, counted once per checkpoint) while its batch peers play.
+  Driver: `.runs/eval-throughput/mtg527/qa/author/lib/`.
+- Plan checks against R2 from this branch's Etude: the shared
+  `~/.etude/launcher.sqlite` reports `needs etude database upgrade (missing:
+  experiment_limits)`. Do not upgrade the shared database from a branch; set
+  `ETUDE_HOME` to an empty `.runs/` directory. Also set `PYTHONPATH=$PWD`, or
+  `heuristic_source_paths()` resolves site-packages `managym` and fails with
+  `identity_path_without_files`. With that cold cache,
+  `tla_frontier_snapshots` planned in under 90 s (every tournament `nothing to
+  play`), but `tla_trophies_floor` (217 eval runs) and
+  `tla_trophies_colab_500k_v2` (200) were still in Etude's R2 cache reads after
+  5 and 30 minutes (2026-11-29). Add
+  `faulthandler.dump_traceback_later(300, exit=True)` to the driver so a stall
+  shows its stack instead of hanging.

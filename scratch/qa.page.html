@@ -1,0 +1,59 @@
+<h1>MTG-527 QA: evals on Etude's synchronous pool</h1>
+<p>2026-11-29, M4 Max, loaded host (load average 6–15). Every game was played by the real CLI with the checkout's engine and replay-verified. Drivers and outputs are under <code>.runs/eval-throughput/mtg527/qa/</code>. Nothing needed fixing.</p>
+
+<h2>1. The documented demo</h2>
+<p>I ran the plan's command exactly as written, with no <code>--device</code>.</p>
+<pre>uv run --no-sync python -m experiments.eval_throughput --runner managed --precision bf16 --deals 128 \
+  --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors --output-dir .runs/.../qa/demo
+etude: eval: 2 workers on metal ... 1 bucket, 128 matches
+"device": "mlx", "runner": "managed", "workers": 2, "games": 512,
+"games_per_hour": 22607, "play_games_per_hour": 23987,
+"replay": {"games": 512, "decisions": 44440, "passed": true},
+"process_peak_rss_bytes": [976666624, 977895424], "policy_load_seconds": 0.96</pre>
+<p>MLX was picked from the Metal lane alone. <code>workers/</code> holds the two per-worker <code>BatchReport</code> files the summary folds. The rate is below the 31,000 target on this loaded host, as in the earlier report. <code>summary.json</code> reports <code>"etude": "0.5.0"</code>, because the git branch resolves to that version until the 0.5.1 pin flip.</p>
+
+<h2>2. Device flags and wrong input</h2>
+<pre>--runner managed --device cpu     → error: --device cpu is outside Etude's metal lane (expected mlx or mps); no output dir
+--runner managed --device mps     → 1 worker on metal; "device": "mps", "precision": "float32", passed
+reused --output-dir               → error: ... exists; each arm needs a fresh directory
+MANABOT_EVAL_DEVICE=cpu, no flag  → "device": "mlx" (the ambient override is removed), passed</pre>
+
+<h2>3. The other runners</h2>
+<pre>--runner scalar --deals 2  → mlx, 8 games, replay passed, 32 s end to end
+--runner vector --deals 2  → mlx, 1 worker, 8 games, replay passed, 9 s</pre>
+
+<h2>4. Experiment author: <code>etude eval</code> with <code>play</code> and <code>play_batch</code></h2>
+<p>I trained <code>manabot/recipes/local.py --until updates=2</code> (29 s). Then I wrote an experiment with two jobs: <code>EvalJob(play=…)</code> calls <code>play_pairing(match, spec(match))</code>, and <code>EvalJob(play_batch=…)</code> calls <code>play_deals(matches, emit, spec)</code>, both seating the tracked checkpoints against the native-v3 heuristic.</p>
+<pre>pass 1: etude: eval: 2 workers on metal for scalar, vector (default), 2 buckets, 3 matches
+        eval scalar: 2 new, 0 running, 0 failed, 2 played        (15 s, 3 arena dirs, all replay passed)
+pass 2: eval scalar: nothing to play / eval vector: nothing to play
+pass 3: vector over 3 checkpoints × 6 new deals
+        eval vector: 18 new, 0 running, 0 failed, 18 played      (9 s; 72 games, 18/18 replay passed)
+pass 4: + a seating with config {"deal": "bad"} and one good deal
+        etude: match_failed: ValueError: invalid literal for int() with base 10: 'bad'
+        3 good matches played; next pass: eval vector: 0 new, 0 running, 3 failed; exit 0</pre>
+<p>In pass 1 the vector job played only one of its three deals. Its deals 0–1 have the same environment, players and config as the scalar job's, so Etude gives them one match key and plays them once. That is Etude's design, not a defect. A bad spec fails only its own match, once per checkpoint, and the other matches in the batch still play. Resume works.</p>
+
+<h2>5. Ctrl-C on the managed runner</h2>
+<p>With SIGINT restored, the CLI exited 3 s after the interrupt with a single <code>KeyboardInterrupt</code> traceback. Both worker PIDs were gone.</p>
+
+<h2>6. Returning user: stored tournaments plan without replaying</h2>
+<p>I ran a planning pass against R2 with <code>_play_here</code> stubbed out, so no games could be played.</p>
+<pre>tla_frontier_snapshots: 5 training runs, 10 eval runs
+  7 tournaments: nothing to play   (stub never fired)
+tla_trophies: tournament_conflict  (already conflicts on main, per .lf/qa/evaluation.md)
+tla_trophies_floor (217 eval runs), tla_trophies_colab_500k_v2 (200):
+  still reading R2 in etude/storage.py after 5 min (30 min for floor on the first try); no result</pre>
+<p>Two environment problems came up while setting this up. The branch's Etude refuses the shared <code>~/.etude/launcher.sqlite</code> (<code>needs etude database upgrade (missing: experiment_limits)</code>). I did not upgrade the shared database: other checkouts use it. Instead I used an empty <code>ETUDE_HOME</code>, which starts with a cold cache. Without <code>PYTHONPATH=$PWD</code>, the heuristic source paths resolve to site-packages <code>managym</code> and fail with <code>identity_path_without_files</code>.</p>
+
+<h2>What works, what wasn't reached, what's still wrong</h2>
+<ul>
+<li><b>Works:</b> the managed demo on MLX with per-worker reports; device validation; scalar, vector and managed runners; author-side <code>play</code>/<code>play_batch</code> through <code>etude eval</code> with resume, several checkpoints and a failure that stays in its own match; Ctrl-C cleanup; the snapshots experiment plans without replaying.</li>
+<li><b>Not reached:</b> planning passes for <code>tla_trophies_floor</code> and <code>tla_trophies_colab_500k_v2</code>, which stalled on cold-cache R2 reads (network-bound, in Etude's storage). No CUDA host.</li>
+<li><b>Still wrong / for review, worst first:</b>
+  <ol>
+  <li>Etude 0.5.1 will require a launcher-DB migration (<code>experiment_limits</code>) on every machine that runs it. Plan that for the pin flip.</li>
+  <li>Throughput is 22.6k games/hour on a loaded host, still below the 31,000 target (already reported).</li>
+  <li>A cold-cache planning pass over 200+ stored eval runs takes many minutes or stalls. This is a question for Etude.</li>
+  </ol></li>
+</ul>
