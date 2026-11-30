@@ -40,6 +40,10 @@ Choices made with nobody present; each is reversible unless marked.
   the batch and its memory. The warmup counts games with usable hand targets
   across the run. The saved cursor visits older backlog before a new attempt's
   journal, regardless of shard filenames.
+- **Use float32 for the MLX hand predictor.** The hand trainer shares the
+  policy learner's Adam implementation and configures decoupled weight decay
+  and epsilon to match Torch AdamW. The existing canonical map packs the
+  encoder's projections for both weights and moments.
 
 On the authored TLA root at seed 7, the local debug extension completed all
 96 playouts in each arm (8 decks × 4 rollouts × 3 offers). The native deal arm
@@ -49,3 +53,10 @@ different sets of playouts on one root.
 The default TLA replay buffer held 7,908 roots from 512 pilot games without
 decision memory. Journal replay took 259.56 s on the local debug extension.
 The 3.32 MiB archive took 0.67 s to write and 0.35 s to restore.
+
+On the local Metal device, the Torch-written TLA pilot matched Torch CPU to
+4.77e-7 maximum absolute log-probability error over 16 replayed roots. With
+250 roots from the first 16 pilot games retained, two default-size fitting steps
+(16 roots, two prefixes per root) took 0.26 s after replay and reported mean
+cross-entropy 2.798296. A separate Etude CPU smoke resumed the same self-play
+run on Torch, MLX, and Torch, saving one hand optimizer step per update.

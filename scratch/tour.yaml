@@ -1,7 +1,9 @@
-at: f4e5a01a562ea50309479bddeee5f914087e0261
+at: f33d401b4068136897da3fa0fbc1101fc7454e75
 first:
   - path: manabot/README.md
     why: Closed search and self-play co-training usage
+  - path: manabot/backends/mlx.md
+    why: Hand predictor loading and cross-backend continuation
   - path: experiments/README.md
     why: Commands for fitting and comparing closed TLA hands
   - path: experiments/reports/hand_belief.md
@@ -19,11 +21,21 @@ first:
   - path: manabot/belief/deck_gameplay.py
     why: Verified replay shared by both belief trainers
   - path: manabot/backends/torch/policy.py
-    why: Object encoding shared with the unchanged policy forward
+    why: Object encoding shared with policy inference
+  - path: manabot/backends/mlx/policy.py
+    why: MLX object encoding and selected format programs
   - path: manabot/backends/torch/hand_prediction.py
     why: Separate object encoder and conditional card scorer
+  - path: manabot/backends/mlx/hand_prediction.py
+    why: MLX scorer and portable checkpoint admission
   - path: manabot/backends/torch/hand_prediction_fit.py
     why: Random-prefix updates, private RNG, and canonical Adam state
+  - path: manabot/backends/mlx/hand_prediction_fit.py
+    why: MLX training and canonical optimizer groups
+  - path: manabot/backends/mlx/state.py
+    why: Portable Adam moments and update counts
+  - path: manabot/backends/mlx/optimizer.py
+    why: Shared Adam update with decoupled weight decay
   - path: manabot/training/loops/self_play.py
     why: Journal co-training and hand milestones in the loop
   - path: manabot/training/state/continuation.py
@@ -33,7 +45,7 @@ first:
   - path: experiments/hand_belief.py
     why: Held-out scoring and a fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
-    why: Likelihood, viewer safety, and deterministic self-play resume
+    why: Likelihood, viewer safety, probability parity, and portable continuation
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer safety and sampled hands reaching actual playouts
 hide: []
