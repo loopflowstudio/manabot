@@ -1,5 +1,7 @@
+from collections import Counter
 import json
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
@@ -20,7 +22,7 @@ from manabot.tactics.play import (
     play_line,
     solved,
 )
-from manabot.tactics.position import CardChoice, Decks, Target, read_position
+from manabot.tactics.position import CardChoice, Decks, Family, Target, read_position
 from manabot.tactics.proof import Proof, ProofFailure, prove
 from manabot.tactics.validation import Validation, review, validate
 
@@ -254,7 +256,11 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
 
 
 def test_checked_in_admissions_bind_current_positions_and_replay_controls() -> None:
-    for entry in load_suite(SUITE_ROOT).positions:
+    suite = load_suite(SUITE_ROOT)
+    counts = Counter(entry.position.family for entry in suite.positions)
+    assert sum(counts.values()) >= 36
+    assert all(counts[family] >= 4 for family in get_args(Family))
+    for entry in suite.positions:
         position = entry.position
         assert entry.admission.digest == position_digest(position)
         setup = matchup(position)

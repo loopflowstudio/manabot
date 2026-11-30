@@ -1,0 +1,38 @@
+{
+  "name": "hold_pump_until_blocks",
+  "family": "holding_instants",
+  "note": "Keep the power boost for the creature that gets through the assigned blockers.",
+  "decks": {
+    "hero": {"Cunning Maneuver": 1, "Mountain": 37, "Turtle-Duck": 1, "Water Tribe Rallier": 1},
+    "villain": {"Plains": 39, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Cunning Maneuver"],
+      "battlefield": [
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Turtle-Duck", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 1}}
+      ]
+    },
+    "villain": {
+      "battlefield": [{"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}],
+      "life": 5
+    }
+  },
+  "prelude": [
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "attack", "card": "Turtle-Duck"}
+  ],
+  "win": [
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Cunning Maneuver"},
+    {"kind": "target", "side": "hero", "card": "Turtle-Duck"}
+  ],
+  "traps": [[{"kind": "cast", "card": "Cunning Maneuver"}]],
+  "goal": {"kind": "win_by", "turn": 1},
+  "horizon_turns": 1
+}

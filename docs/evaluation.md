@@ -904,13 +904,12 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 
 ## Tactics suite
 
-The tactics suite (`manabot.tactics`) gives a two-minute CPU competency readout
-across six tactical families — `combat_math`, `lethal`, `holding_instants`,
-`sequencing`, `blocking`, and `resource_timing` — built from *Avatar: The Last
-Airbender* cards. Scores measure local tactical play against a scripted opening
-and native-heuristic continuation, not full-game strength; they give fast
-training feedback and competency diagnosis, never replace paired tournaments on
-release or promotion decisions, and must not be pooled with full-game ratings.
+The tactics suite (`manabot.tactics`) gives a CPU competency readout on 36
+positions and 120 deals built from *Avatar: The Last Airbender* cards. Family
+scores cover `combat_math`, `lethal`, `holding_instants`, `sequencing`,
+`blocking`, and `resource_timing`. Each position tests a local decision
+against a fixed opponent strategy. Use the suite for training feedback and
+competency diagnosis. Use paired tournaments for release and promotion decisions.
 
 ### Score a checkpoint
 
@@ -920,26 +919,21 @@ uv run python -m manabot.tactics score \
   --out .runs/tactics
 ```
 
-```text
-Tactics suite (36 positions, identity 7a9c1e... — fast feedback only, not a tournament substitute)
-Solver: checkpoint:path/to/policy.safetensors (greedy, closed decklists, 4 CPU workers)
+The report prints a table for the families, a table for the difficulty bands,
+and one row per position. For example, `w160l8` at update 2000 produced:
 
-Family            Solved   Rate
-blocking             5/6   83.3%
-combat_math          4/6   66.7%
-holding_instants     3/6   50.0%
-lethal               6/6  100.0%
-resource_timing      4/6   66.7%
-sequencing           5/6   83.3%
----------------------------------
-Overall            27/36   75.0%  (search_solvable 86.4%, beyond_flat_mc 57.1%)
+| Family | Solved | Rate |
+| --- | ---: | ---: |
+| blocking | 2/6 | 33.3% |
+| combat_math | 3/7 | 42.9% |
+| holding_instants | 0/6 | 0.0% |
+| lethal | 4/6 | 66.7% |
+| resource_timing | 2/4 | 50.0% |
+| sequencing | 5/7 | 71.4% |
+| **Overall** | **16/36** | **44.4%** |
 
-Position                              Family            Band             Rate
-lethal/burn_the_flyer                 lethal            search_solvable  100.0%
-holding_instants/wait_for_the_bomb    holding_instants  beyond_flat_mc     0.0%
-...
-Wrote .runs/tactics/results.json and .runs/tactics/report.md
-```
+The four-worker CPU run took 4.62 seconds, including loading the checkpoint.
+The command writes the Markdown report and action-level JSON under `--out`.
 
 Pass `--solver random`, `--solver heuristic`, or `--solver checkpoint:<path>`
 in place of `--checkpoint` to score a built-in baseline with the same command.
