@@ -11,7 +11,9 @@
 (`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
 and supplied Emrakul's ward payment. All five card passes are complete. The
 as-built concept review (`420fbad93`, `scratch/concept-review.page.html`)
-confirmed F2–F4, F9 and F10 and found five second spellings, which Pass 6 fixes.
+confirmed F2–F4, F9 and F10 and found five second spellings, fixed in Pass 6.
+The re-review (`8345f1f16`) confirmed those fixes; Pass 7 removes the last
+second spelling of the draw verb.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
@@ -187,6 +189,30 @@ states are added in the pass that introduces the primitive.
 ### Pass 6 — Complete in `5b1e86bb8`. Draws use one player selector, Ancestral Recall targets either player, Hexhaven Invigorator uses the shared modal choice, resolution and layers aggregate typed property values, replacement tokens retain their catalog join, and Yuriko compares actual combat destinations.
 
 The 247 focused FRA, LEA, Earthen Ally and observability checks passed, including the corrected variant-count guard. The rebuilt extension passed the pinned pilot, effect vocabulary, public API and 27 Academy checks. The catalog comparison found five changed definitions and identical numeric definition IDs across 1,288 entries. The catalog and match identities changed, so `809533655` refreshes the Academy hashes. All four demos and five navigation positions replayed with their recorded offers. See `scratch/questions.md` for the corrected Hexhaven attribution and property-set width.
+
+### Pass 7 — next: one draw spelling (re-review `8345f1f16`, f1)
+
+The re-review confirmed all Pass 6 fixes and found one residue: "that player
+draws" is still spelled two ways. Seven cards wrap a lone `DrawCards{You}` in
+`ForPlayer`: `fdn.rs:1820` (EachPlayer, 1), `fra.rs:4296` Prophesied End
+(TargetController, 1), `fut.rs:57` and `jou.rs:53` (TriggeringPlayer, 1),
+`ody.rs:59` (TriggeringPlayersOpponents, 3), `scg.rs:46` (EachPlayer, 7),
+`vis.rs:55` (EachOpponent, X). Convert each to `DrawCards{who, count}` and
+rewrite the `Effect::ForPlayer` doc (`state/src/ability.rs`) to use a body that
+needs a different "you" (a search or choice), not "each player draws".
+`EachPlayer` draws keep APNAP order via `selected_players`. **[review]**
+Converting all seven (headless default); alternative: only Prophesied End,
+filing the six older cards with the deferred cleanups — passed over because
+the old six stay as precedent for the next author. Checks: rebuilt extension,
+touched set suites (fra, fdn, fut, jou, ody, scg, vis) in debug, observability,
+pinned pilot (record with `--reason` only if digests move without behavior
+change), effect vocabulary, public API, Academy fixture refresh and its
+replay. Not proposed: `agent/heuristic/knowledge.rs` scores `EachPlayer` /
+`EachOpponent` draws as zero (neutral, unchanged).
+
+Open questions carried to ship-review (no code change unless answered):
+Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
+`managym.Keywords.split_second` stays published.
 
 ## Deferred findings
 

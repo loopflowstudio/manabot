@@ -60,3 +60,6 @@
   covers colors and basic land types, but creature types exceed 32.
 - The Rust replacement field is `token`. Its serialized field remains
   `token_name`, matching `CreateToken` and the catalog's token-definition join.
+- Re-review f1 (headless default): convert all seven `ForPlayer{[DrawCards{You}]}`
+  wrappers to `DrawCards{who}` in this Task. Alternative: only Prophesied End,
+  file the six older cards separately.
