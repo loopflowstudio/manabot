@@ -1,13 +1,13 @@
-at: d8a54ae5caed49d817a6722e83d88012532f0bff
+at: 93fdbcf63fddb15b2dd4b8a6c96f184756c776e9
 first:
   - path: docs/engine.md
     why: Proposed events and who chooses replacement order
   - path: managym/src/flow/proposed_event.rs
-    why: Active-player-first scheduling before committing the batch
+    why: Shared question queue and board-wipe regression
   - path: managym/src/flow/functioning_abilities.rs
     why: Canonical traversal of battlefield and command-zone sources
   - path: managym/src/flow/decision.rs
-    why: Manifest Dread resumes its entry before milling
+    why: Resuming entry questions and Manifest Dread
   - path: managym/src/agent/observation.rs
     why: Public focus for each replacement offer
   - path: managym/academy/recording.py

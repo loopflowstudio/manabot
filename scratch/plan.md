@@ -4,24 +4,7 @@ Slice 1 (`08b5b0307`): native source traversal, active-player-first simultaneous
 
 Slice 2 (`d8a54ae5c`): replacement offers share public object references with continuation records; live permanent/emblem and Lightning Bolt witnesses pass across native skipping, LLM text, Academy modal/narration and Command replay. Pinned pilot, public API, frozen semantic receipts and frontend prompt test passed on the rebuilt cp313 extension.
 
-## Slice 3 — one member-question queue (next pass)
-
-From the concept review (`08685b711`, `scratch/concept-review.page.html`). `prepare_event_members` in `managym/src/flow/proposed_event.rs` schedules a batch's choices through three channels: early returns for meld order (`flow/zones.rs` `meld_order_choice`) and enter-attacking, a `Vec<EntryDecision>`, and a single `replacement: Option<(usize, Decision)>` slot merged by two branches. Only the latter two follow CR 101.4, so a non-active owner's meld order (CR 712.4) on a lower member is asked before a later member's active-player replacement choice (plausible, untested).
-
-Do:
-
-1. Generalize `EntryDecision` to one member question with `object: Option<ObjectId>` (review recommendation: one type, not a sibling). Push meld order and enter-attacking onto the queue instead of returning early.
-2. One `next_question(questions, active)`: keep the active player's questions if any (CR 101.4); a single question needing an entrant pick begins directly; several entry questions become `OrderEntryChoices`; otherwise begin the lowest-member question. Keep the preference that a local replacement order skips the entrant pick. Delete the `replacement` slot, both merge branches and the same-player tie rule (drop it from `scratch/questions.md`).
-3. Name the sampling guard predicate in `flow/search.rs` (`EventBatch::evaluated_movers`), e.g. `PendingEvent::retains_choice_state` = `applied`, `copy_chosen` or `entry.chosen`; keep the cursor term only for the paused member. No behavior change.
-4. Directed test beside `entry_and_other_replacement_choices_share_apnap_order`: a board wipe with a non-active-owned melded permanent as the lower member and an active-player creature with two competing die replacements; the active player is asked first. Keep the existing test as the control.
-
-Validate: the 16 focused lib tests (`cargo nextest run --lib -E 'test(/replacement|manifest_dread|apnap/)'`, debug, `CARGO_BUILD_JOBS=2 --test-threads 2`) plus the new test; rebuild the extension and rerun the live witness and pinned pilot only if offer order changed for existing fixtures.
-
-Teaches: whether meld/attacking choices interleave cleanly with replacement choices under one rule, closing the scheduler.
-
-Review choice (reversible): non-entry replacements stay out of `OrderEntryChoices`. The alternative adds a "which event first" offer that reveals nothing and changes Academy-pinned offer counts.
-
-Not changing: `Decision::OrderReplacement` keeps its name (picks one, then re-checks per CR 616.1e); renaming touches hashed tokens, frozen stage strings and narration keys.
+Slice 3 (`93fdbcf63`): one active-player-first queue for meld, entry and replacement choices, with hidden-move sampling guarded by the paused member and retained replacement or entry state. All 17 focused debug tests passed, including the board wipe that commits after both players choose. The live Bolt witness has a single affected member and the pinned pilot decks cannot reach mixed member questions, so the Python checks were carried forward from Slice 2.
 
 ## Deferred findings
 
