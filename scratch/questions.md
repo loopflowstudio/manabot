@@ -105,3 +105,10 @@ Demo choices:
 - Score the open decklist with three determinizations and four random
   rollouts per determination, matching the 12 rollouts per action budget
   of each closed belief.
+
+Post-implementation concept review (7584f7c0e) options taken: explicit
+`save_deck_completer(completer, path, metadata)` with file-SHA identity kept
+for unmodified loads (1a — **hard to undo once Slice 3 calls it**; alternative
+1b keeps mutable `model.metadata`), `log_probabilities` on
+`ScorableDeckBelief` (2a), one collection policy callable (3a), `basics` on
+`DeckAxis` and `max_basics` defaulting to `fmt.min_cards` (4a).
