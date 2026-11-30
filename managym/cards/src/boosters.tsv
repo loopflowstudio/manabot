@@ -267,6 +267,7 @@ frf.humble_defector	a25 cmr frf tla
 frf.valorous_stance	2xm dbl frf inr j22 jmp vow
 fut.rites_of_flourishing	fut m12 tla
 fut.scout_s_warning	fut tla
+fut.tarmogoyf	fut mm2 mm3 mma tsr uma
 fut.thornweald_archer	ema fut tsr
 gpt.mortify	cns gpt rna tsr
 gpt.shattering_spree	gpt tla

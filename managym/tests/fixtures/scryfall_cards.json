@@ -15296,5 +15296,341 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact — Equipment"
+  },
+  "Theoretical Necromancer": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Theoretical Necromancer",
+    "oracle_text": "{3}{B}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand.",
+    "power": "4",
+    "toughness": "1",
+    "type_line": "Creature — Vampire Warlock"
+  },
+  "Ajani's Anguish": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{R}",
+    "name": "Ajani's Anguish",
+    "oracle_text": "When this enchantment enters, it deals X damage to any target.\nCreatures you control have trample.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Stingcaster Mage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Stingcaster Mage",
+    "oracle_text": "Haste\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Sphinx's Approach": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Sphinx's Approach",
+    "oracle_text": "Draw two cards. Then you may exile this spell and four cards named Sphinx's Approach from your graveyard. If you do, search your library for a Sphinx creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Sphinx's Approach.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Tenured Tethermage": {
+    "colors": [
+      "G",
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}{G}",
+    "name": "Tenured Tethermage",
+    "oracle_text": "When this creature enters, you may sacrifice a land. If you do, create two tapped Heartwood tokens. (They're red and green artifacts with \"{T}: Add {R} or {G}.\")\nTap two untapped artifacts you control: Put two +1/+1 counters on this creature.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Human Artificer"
+  },
+  "The Echoverse Fulcrum": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "{2}",
+    "name": "The Echoverse Fulcrum",
+    "oracle_text": "When The Echoverse Fulcrum enters, draw a card, then discard a card.\n{5}, {T}, Exile The Echoverse Fulcrum: Destroy all creatures. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Legendary Artifact"
+  },
+  "Traxos, Academy Guardian": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Prowess",
+      "Vigilance"
+    ],
+    "mana_cost": "{3}{U}",
+    "name": "Traxos, Academy Guardian",
+    "oracle_text": "This spell costs {2} less to cast if you've cast a noncreature spell this turn.\nFlying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)",
+    "power": "1",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Dragon Construct"
+  },
+  "Marwyn, the Clearcutter": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Marwyn, the Clearcutter",
+    "oracle_text": "{2}, {T}, Sacrifice an artifact or land: Draw a card.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Elf Warrior"
+  },
+  "Winter, Team Player": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Convoke"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Winter, Team Player",
+    "oracle_text": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhenever you cast a noncreature spell, creatures you control get +1/+0 until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Ghalta the Unstoppable": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Trample"
+    ],
+    "mana_cost": "{8}{G}",
+    "name": "Ghalta the Unstoppable",
+    "oracle_text": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nTrample\nOther creatures you control have trample.",
+    "power": "8",
+    "toughness": "8",
+    "type_line": "Legendary Creature — Elder Dinosaur"
+  },
+  "Tether Technician": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Tether Technician",
+    "oracle_text": "Reach\nWhen this creature enters, you may discard a card. When you do, this creature deals 2 damage to any target.",
+    "power": "4",
+    "toughness": "5",
+    "type_line": "Creature — Minotaur Artificer"
+  },
+  "Hungering Puppetbeast": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Hungering Puppetbeast",
+    "oracle_text": "When this creature enters, create a Heartwood token. (It's a red and green artifact with \"{T}: Add {R} or {G}.\")\n{1}, Sacrifice another artifact: Put a +1/+1 counter on this creature. It gains your choice of trample, hexproof, or haste until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Artifact Creature — Beast Construct"
+  },
+  "Something Worth Saving": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Something Worth Saving",
+    "oracle_text": "Mill four cards. You may put a permanent card from among them into your hand. You gain 1 life. (To mill four cards, put the top four cards of your library into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Primal Witchstalker": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [
+      "Menace",
+      "Mill"
+    ],
+    "mana_cost": "{1}{B}{G}",
+    "name": "Primal Witchstalker",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped. (To mill four cards, put the top four cards of your library into your graveyard.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Wolf"
+  },
+  "Eye of Jace": {
+    "colors": [],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{1}",
+    "name": "Eye of Jace",
+    "oracle_text": "At the beginning of your upkeep, surveil 1. Then if there are seven or more cards in your graveyard, sacrifice this artifact, it deals 2 damage to each opponent, and you gain 2 life. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact"
+  },
+  "Room of Refuge": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Room of Refuge",
+    "oracle_text": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{5}, {T}, Sacrifice this land: Put two +1/+1 counters on target creature. Activate only as a sorcery.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Yuriko, Hope from the Shadows": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil",
+      "Flash"
+    ],
+    "mana_cost": "{U}",
+    "name": "Yuriko, Hope from the Shadows",
+    "oracle_text": "Flash\nWhen Yuriko enters, choose one —\n• Target creature gets -X/-0 until end of turn, where X is the number of cards in your graveyard.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Ninja"
+  },
+  "Pia, Aether Ascetic": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Pia, Aether Ascetic",
+    "oracle_text": "When Pia enters, you may discard a card. If you do, search your library for an enchantment card, reveal it, put it into your hand, then shuffle.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Druid"
+  },
+  "Yoshimaru, Beloved Companion": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Yoshimaru, Beloved Companion",
+    "oracle_text": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.\n{6}: Put a +1/+1 counter on target legendary creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Dog"
+  },
+  "Tomik, Izzet Sparkmage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Tomik, Izzet Sparkmage",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Wizard"
+  },
+  "Hunter's Axe": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{G}",
+    "name": "Hunter's Axe",
+    "oracle_text": "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Puppet Crafting": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Enchant"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Puppet Crafting",
+    "oracle_text": "Enchant artifact or non-Aura enchantment\nEnchanted permanent is a Construct creature with base power and toughness 5/5 in addition to its other types.\n{4}{G}: Return this card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment — Aura"
+  },
+  "Verdant Kraken": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{G}{G}{G}",
+    "name": "Verdant Kraken",
+    "oracle_text": "At the beginning of each player's upkeep, you create a 3/3 green Forest Tentacle land creature token. (It has \"{T}: Add {G}.\" It's affected by summoning sickness until your next turn.)",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Creature — Plant Kraken"
+  },
+  "Medic's Kitesail": {
+    "colors": [],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}",
+    "name": "Medic's Kitesail",
+    "oracle_text": "Equipped creature gets +1/+0 and has flying and \"Whenever this creature attacks, you gain 1 life.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
+  },
+  "Tarmogoyf": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}",
+    "name": "Tarmogoyf",
+    "oracle_text": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+    "power": "*",
+    "toughness": "1+*",
+    "type_line": "Creature — Lhurgoyf"
+  },
+  "Fblthp, Impossibly Lost": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Fblthp, Impossibly Lost",
+    "oracle_text": "When one or more of your opponents are dealt combat damage during your turn, draw two cards. If your library has no cards in it, you win the game. Fblthp's owner shuffles him into their library. (If you draw from an empty library this way, you still win the game.)",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Homunculus"
   }
 }

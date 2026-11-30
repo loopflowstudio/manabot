@@ -5,7 +5,7 @@ use managym_state::{
         TurnStep,
     },
     card::{
-        CardDefinition, CardType, CardTypes, Keyword, Keywords, PrintedCharacteristics,
+        CardDefinition, CardType, CardTypes, Keyword, Keywords, LayerValue, PrintedCharacteristics,
         StaticAbility,
     },
     effect::Modification,
@@ -17,6 +17,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         thornweald_archer(),
         rites_of_flourishing(),
         scout_s_warning(),
+        tarmogoyf(),
     ]
 }
 
@@ -84,6 +85,27 @@ fn thornweald_archer() -> CardDefinition {
             toughness: Some(1),
             keywords: Keywords::of(&[Keyword::Reach, Keyword::Deathtouch]),
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tarmogoyf() -> CardDefinition {
+    let text_box = "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.";
+    CardDefinition {
+        key: "fut.tarmogoyf",
+        scryfall_id: "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
+        printed: PrintedCharacteristics {
+            name: "Tarmogoyf".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Lhurgoyf".into()],
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::cda(vec![Modification::SetBasePt {
+                power: Some(LayerValue::GraveyardCardTypes { offset: 0 }),
+                toughness: Some(LayerValue::GraveyardCardTypes { offset: 1 }),
+            }])],
             ..Default::default()
         },
         ..Default::default()

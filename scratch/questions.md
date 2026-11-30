@@ -43,3 +43,8 @@
 - Constant distinct-name searches serialize their existing integer count.
   Fblthp evaluates its announced X. Platypus-Bear uses the scoped combat
   rule and its old standalone variant token is retired.
+- Sphinx's Approach uses one optional four-card selection and moves its exact
+  source with the selected objects in one batch. No composite payment path is
+  needed for the printed resolution instruction.
+- Fblthp uses the existing exact-source move. When that appearance is gone,
+  the owner's shuffle still runs even though there is no object left to move.

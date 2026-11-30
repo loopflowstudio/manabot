@@ -2054,6 +2054,22 @@ contract ([what a checkpoint is bound to](observation-and-model.md#what-a-checkp
 keep frozen runs on their recorded revision. New card support does not expand
 saved training corpora or change their split assignments.
 
+## Resolution from the stack
+
+Sphinx's Approach draws two cards before offering its optional exile. With at
+least four other copies in your graveyard, you can select exactly four. They
+stay in the graveyard and the resolving spell stays on the stack until the
+selection commits. All five move together, then you may find a Sphinx creature
+in your library. The printed copy-limit exception applies to Constructed
+deck submission. Limited pools retain their supplied copy counts.
+
+If opponents take combat damage during your turn, Fblthp, Impossibly Lost
+triggers once per damage step. It draws two cards and checks for an empty
+library before the game checks for a loss from an attempted empty draw.
+If the game continues, its owner shuffles that battlefield appearance into
+their library. If Fblthp left before the ability resolved, its owner still
+shuffles.
+
 ## What we know
 
 - **Replay holds.** Evaluation cohorts replay exactly in practice. In the

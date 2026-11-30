@@ -1502,6 +1502,23 @@ impl Game {
                 frame.moved.clear();
                 frame.moved_from.clear();
                 let source = frame.source_ref();
+                // The owner still shuffles when the specific object
+                // to be shuffled has left its original zone.
+                if selected.is_empty()
+                    && *to == ZoneType::Library
+                    && library_end.is_none()
+                    && *what == ObjectSelector::ExactSource
+                {
+                    let owner = source.and_then(|object| {
+                        self.state
+                            .live(object)
+                            .map(|object| self.state[object].owner)
+                            .or_else(|| self.object_lki(object).map(|lki| lki.owner))
+                    });
+                    if let Some(owner) = owner {
+                        self.shuffle_library(owner);
+                    }
+                }
                 // "Until this leaves the battlefield" (CR 603.6e pragmatics,
                 // Banisher Priest ruling): the exact source must still be on
                 // the battlefield; a later incarnation of the same card does

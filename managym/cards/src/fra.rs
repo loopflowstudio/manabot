@@ -10,11 +10,12 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, CombatRule, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword,
-        Keywords, LayerCount, LayerValue, LoyaltyCost, ManaAbility, PrintedCharacteristics,
-        ProhibitedAction, ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction,
-        StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
-        StaticScope, TargetCostReduction,
+        CardTypes, CombatRule, DamageRecipient, DamageSource, DamageTransform, EntryChoiceKind,
+        EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
+        LoyaltyCost, ManaAbility, PrintedCharacteristics, ProhibitedAction, ReplacementEffect,
+        Restriction, SacrificeCost, SpellCostReduction, StateBasedAction, StaticAbility,
+        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope, TapCost,
+        TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -26,6 +27,31 @@ use managym_state::{
 
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
+        theoretical_necromancer(),
+        fblthp_impossibly_lost(),
+        ajanis_anguish(),
+        stingcaster_mage(),
+        sphinxs_approach(),
+        tenured_tethermage(),
+        the_echoverse_fulcrum(),
+        traxos_academy_guardian(),
+        marwyn_the_clearcutter(),
+        winter_team_player(),
+        ghalta_the_unstoppable(),
+        tether_technician(),
+        hungering_puppetbeast(),
+        something_worth_saving(),
+        primal_witchstalker(),
+        eye_of_jace(),
+        room_of_refuge(),
+        yuriko_hope_from_the_shadows(),
+        pia_aether_ascetic(),
+        yoshimaru_beloved_companion(),
+        tomik_izzet_sparkmage(),
+        hunters_axe(),
+        puppet_crafting(),
+        verdant_kraken(),
+        medics_kitesail(),
         tam_the_possibility(),
         hall_of_echoes(),
         ghalta_the_immovable(),
@@ -4908,6 +4934,916 @@ fn recursive_recruitment() -> CardDefinition {
                 },
             ],
             text_box: "Create two 2/2 colorless Wizard Soldier creature tokens named Cadet. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard.\nFlashback {6}{U}{B}".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn theoretical_necromancer() -> CardDefinition {
+    let text_box = "{3}{B}, Exile this card from your graveyard: Return another target creature card from your graveyard to your hand.";
+    let grave_creature = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate::creature(),
+    };
+    CardDefinition {
+        key: "fra.theoretical_necromancer",
+        scryfall_id: "e36a7908-1e22-494b-adb4-e72ac0974d62",
+        printed: PrintedCharacteristics {
+            name: "Theoretical Necromancer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Warlock".into()],
+            power: Some(4),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{3}{B}"),
+                exile_source: true,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        another: true,
+                        ..TargetRequirement::one(grave_creature.clone())
+                    },
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Target(
+                        grave_creature,
+                    ))],
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ajanis_anguish() -> CardDefinition {
+    let text_box = "When this enchantment enters, it deals X damage to any target.\nCreatures you control have trample.";
+    CardDefinition {
+        key: "fra.ajanis_anguish",
+        scryfall_id: "d9039a58-2f17-4b8a-b714-3a2f0b46f057",
+        printed: PrintedCharacteristics {
+            name: "Ajani's Anguish".into(),
+            mana_cost: Some(ManaCost::parse("{X}{R}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![Effect::deal_damage(
+                EffectValue::X,
+                ObjectSelector::Target(TargetSpec::AnyTarget),
+            )])],
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::YouControl(CardPredicate::creature()),
+                keywords: Keywords::of(&[Keyword::Trample]),
+                condition: None,
+            })],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn stingcaster_mage() -> CardDefinition {
+    let text_box = "Haste\nWhen this creature enters, target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost. (You may cast that card from your graveyard for its flashback cost. Then exile it.)";
+    CardDefinition {
+        key: "fra.stingcaster_mage",
+        scryfall_id: "2d8e8e5f-3bf5-490d-aa9c-9df2b26f1460",
+        printed: PrintedCharacteristics {
+            name: "Stingcaster Mage".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::enters(vec![Effect::GrantPlay {
+                what: ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                    predicate: CardPredicate::instant_or_sorcery(),
+                }),
+                until: PlayWindow::ThisTurn,
+                play_lands: false,
+                flashback: true,
+                face_down: false,
+                condition: None,
+            }])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sphinxs_approach() -> CardDefinition {
+    let text_box = "Draw two cards. Then you may exile this spell and four cards named Sphinx's Approach from your graveyard. If you do, search your library for a Sphinx creature card, put it onto the battlefield, then shuffle.\nA deck can have any number of cards named Sphinx's Approach.";
+    CardDefinition {
+        key: "fra.sphinxs_approach",
+        scryfall_id: "f49be090-c745-40e5-bc1c-605b8d98acdf",
+        printed: PrintedCharacteristics {
+            name: "Sphinx's Approach".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::AnyNumberInDeck],
+            spell_effects: vec![
+                Effect::DrawCards { count: 2.into() },
+                Effect::SelectCards {
+                    from: ObjectSelector::Zone(ZoneType::Graveyard),
+                    predicate: CardPredicate {
+                        named: Some("Sphinx's Approach".into()),
+                        ..Default::default()
+                    },
+                    min: 4,
+                    max: 4.into(),
+                    max_mana_value: None,
+                    may: true,
+                    distinct_names: false,
+                    effects: vec![
+                        Effect::Remember {
+                            what: ObjectSelector::ExactSource,
+                        },
+                        Effect::Remember {
+                            what: ObjectSelector::Selected,
+                        },
+                        Effect::exile(ObjectSelector::Remembered),
+                        Effect::If {
+                            condition: Condition::Compare {
+                                left: Box::new(EffectValue::Objects {
+                                    of: Box::new(ObjectSelector::Moved),
+                                    predicate: None,
+                                    in_zone: Some(ZoneType::Exile),
+                                }),
+                                op: CompareOp::Eq,
+                                right: Box::new(5.into()),
+                            },
+                            then: vec![Effect::search_library(
+                                CardPredicate {
+                                    subtype: Some("Sphinx".into()),
+                                    ..CardPredicate::creature()
+                                },
+                                1.into(),
+                                vec![Effect::return_to_battlefield(
+                                    ObjectSelector::Selected,
+                                    false,
+                                )],
+                            )],
+                            otherwise: vec![],
+                        },
+                    ],
+                    if_declined: vec![],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tenured_tethermage() -> CardDefinition {
+    let text_box = "When this creature enters, you may sacrifice a land. If you do, create two tapped Heartwood tokens. (They're red and green artifacts with \"{T}: Add {R} or {G}.\")\nTap two untapped artifacts you control: Put two +1/+1 counters on this creature.";
+    CardDefinition {
+        key: "fra.tenured_tethermage",
+        scryfall_id: "1703306d-6a3d-4ab8-bf58-a9992236ef0f",
+        printed: PrintedCharacteristics {
+            name: "Tenured Tethermage".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Artificer".into()],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![
+                Effect::may_sacrifice(CardPredicate::card_type(CardType::Land), false),
+                Effect::if_you_do(vec![Effect::CreateToken {
+                    token: "token.heartwood".into(),
+                    count: 2.into(),
+                    tapped: true,
+                    tapped_and_attacking: false,
+                }]),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_cost: Some(TapCost {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    count: 2,
+                }),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::ExactSource,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn the_echoverse_fulcrum() -> CardDefinition {
+    let text_box = "When The Echoverse Fulcrum enters, draw a card, then discard a card.\n{5}, {T}, Exile The Echoverse Fulcrum: Destroy all creatures. Activate only as a sorcery.";
+    CardDefinition {
+        key: "fra.the_echoverse_fulcrum",
+        scryfall_id: "d71d250f-c0e0-44b2-877c-76f3bcab4f34",
+        printed: PrintedCharacteristics {
+            name: "The Echoverse Fulcrum".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![
+                Effect::DrawCards { count: 1.into() },
+                Effect::discard(),
+            ])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                tap_source: true,
+                exile_source: true,
+                sorcery_timing: true,
+                effects: vec![Effect::destroy(ObjectSelector::each(
+                    Scope::Battlefield,
+                    CardPredicate::creature(),
+                ))],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn traxos_academy_guardian() -> CardDefinition {
+    let text_box = "This spell costs {2} less to cast if you've cast a noncreature spell this turn.\nFlying, vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)";
+    CardDefinition {
+        key: "fra.traxos_academy_guardian",
+        scryfall_id: "a349800f-b634-4e74-a9d9-185df37ad909",
+        printed: PrintedCharacteristics {
+            name: "Traxos, Academy Guardian".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Dragon".into(), "Construct".into()],
+            power: Some(1),
+            toughness: Some(5),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance]),
+            abilities: vec![Ability::prowess()],
+            statics: vec![StaticAbility::CostsLess {
+                amount: 2.into(),
+                condition: Some(Condition::CastThisTurn(CardPredicate::noncreature())),
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn marwyn_the_clearcutter() -> CardDefinition {
+    let text_box = "{2}, {T}, Sacrifice an artifact or land: Draw a card.";
+    CardDefinition {
+        key: "fra.marwyn_the_clearcutter",
+        scryfall_id: "f93da73c-ca8b-438e-8387-6109dac3fc1a",
+        printed: PrintedCharacteristics {
+            name: "Marwyn, the Clearcutter".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elf".into(), "Warrior".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{2}"),
+                tap_source: true,
+                sacrifice: Some(SacrificeCost {
+                    predicate: CardPredicate {
+                        card_types_any: vec![CardType::Artifact, CardType::Land],
+                        ..Default::default()
+                    },
+                    count: 1,
+                    another: false,
+                    or_mana: None,
+                }),
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn winter_team_player() -> CardDefinition {
+    let text_box = "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhenever you cast a noncreature spell, creatures you control get +1/+0 until end of turn.";
+    CardDefinition {
+        key: "fra.winter_team_player",
+        scryfall_id: "df8713cd-3f4b-43ef-adbd-e37c2617c617",
+        printed: PrintedCharacteristics {
+            name: "Winter, Team Player".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Warrior".into()],
+            power: Some(3),
+            toughness: Some(3),
+            text_box: text_box.into(),
+            additional_costs: vec![AdditionalCost::Convoke],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 0),
+                )],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ghalta_the_unstoppable() -> CardDefinition {
+    let text_box = "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\nTrample\nOther creatures you control have trample.";
+    CardDefinition {
+        key: "fra.ghalta_the_unstoppable",
+        scryfall_id: "1d535b5f-c916-4f16-89a7-9477578826d2",
+        printed: PrintedCharacteristics {
+            name: "Ghalta the Unstoppable".into(),
+            mana_cost: Some(ManaCost::parse("{8}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Dinosaur".into()],
+            power: Some(8),
+            toughness: Some(8),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Trample]),
+            statics: vec![
+                StaticAbility::CostsLessByGreatestPower(CardPredicate::creature()),
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::OtherYouControl(CardPredicate::creature()),
+                    keywords: Keywords::of(&[Keyword::Trample]),
+                    condition: None,
+                }),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tether_technician() -> CardDefinition {
+    let text_box = "Reach\nWhen this creature enters, you may discard a card. When you do, this creature deals 2 damage to any target.";
+    CardDefinition {
+        key: "fra.tether_technician",
+        scryfall_id: "b75bbf46-a421-467a-9433-6cf22398a3a5",
+        printed: PrintedCharacteristics {
+            name: "Tether Technician".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Minotaur".into(), "Artificer".into()],
+            power: Some(4),
+            toughness: Some(5),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::enters(vec![Effect::may_discard(
+                1,
+                vec![Effect::WhenYouDo {
+                    x: None,
+                    effects: vec![Effect::deal_damage(
+                        2,
+                        ObjectSelector::Target(TargetSpec::AnyTarget),
+                    )],
+                }],
+            )])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hungering_puppetbeast() -> CardDefinition {
+    let text_box = "When this creature enters, create a Heartwood token. (It's a red and green artifact with \"{T}: Add {R} or {G}.\")\n{1}, Sacrifice another artifact: Put a +1/+1 counter on this creature. It gains your choice of trample, hexproof, or haste until end of turn.";
+    CardDefinition {
+        key: "fra.hungering_puppetbeast",
+        scryfall_id: "3db2da7a-8088-4117-916b-f9c905d1b45b",
+        printed: PrintedCharacteristics {
+            name: "Hungering Puppetbeast".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            subtypes: vec!["Beast".into(), "Construct".into()],
+            power: Some(5),
+            toughness: Some(5),
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![Effect::create_tokens(
+                "token.heartwood",
+                1,
+            )])],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                sacrifice: Some(SacrificeCost {
+                    predicate: CardPredicate::card_type(CardType::Artifact),
+                    count: 1,
+                    another: true,
+                    or_mana: None,
+                }),
+                effects: vec![
+                    Effect::put_counters(
+                        ObjectSelector::ExactSource,
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    ),
+                    Effect::Modal {
+                        modes: [Keyword::Trample, Keyword::Hexproof, Keyword::Haste]
+                            .into_iter()
+                            .map(|keyword| {
+                                vec![Effect::until_end_of_turn(
+                                    ObjectSelector::ExactSource,
+                                    Modification::AddKeywords(Keywords::of(&[keyword])),
+                                )]
+                            })
+                            .collect(),
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn something_worth_saving() -> CardDefinition {
+    let text_box = "Mill four cards. You may put a permanent card from among them into your hand. You gain 1 life. (To mill four cards, put the top four cards of your library into your graveyard.)";
+    CardDefinition {
+        key: "fra.something_worth_saving",
+        scryfall_id: "02ee7817-40af-4fcf-a2df-eb218b669281",
+        printed: PrintedCharacteristics {
+            name: "Something Worth Saving".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Instant]),
+            text_box: text_box.into(),
+            spell_effects: vec![
+                Effect::MillCards {
+                    count: 4.into(),
+                    target: None,
+                    player: None,
+                },
+                Effect::SelectCards {
+                    from: ObjectSelector::CardsThisWay,
+                    predicate: CardPredicate::permanent(),
+                    max_mana_value: None,
+                    min: 0,
+                    max: 1.into(),
+                    may: false,
+                    distinct_names: false,
+                    effects: vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                    if_declined: vec![],
+                },
+                Effect::gain_life(1),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn primal_witchstalker() -> CardDefinition {
+    let text_box = "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, mill four cards. When you do, return target land card from your graveyard to the battlefield tapped. (To mill four cards, put the top four cards of your library into your graveyard.)";
+    CardDefinition {
+        key: "fra.primal_witchstalker",
+        scryfall_id: "04e64af7-cca1-499e-8951-f386e84c8b5b",
+        printed: PrintedCharacteristics {
+            name: "Primal Witchstalker".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wolf".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::enters(vec![
+                Effect::MillCards {
+                    count: 4.into(),
+                    target: None,
+                    player: None,
+                },
+                Effect::If {
+                    condition: Condition::CardsThisWayMatch(CardPredicate::default()),
+                    then: vec![Effect::WhenYouDo {
+                        x: None,
+                        effects: vec![Effect::return_to_battlefield(
+                            ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                                predicate: CardPredicate::card_type(CardType::Land),
+                            }),
+                            true,
+                        )],
+                    }],
+                    otherwise: vec![],
+                },
+            ])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn eye_of_jace() -> CardDefinition {
+    let text_box = "At the beginning of your upkeep, surveil 1. Then if there are seven or more cards in your graveyard, sacrifice this artifact, it deals 2 damage to each opponent, and you gain 2 life. (To surveil 1, look at the top card of your library. You may put it into your graveyard.)";
+    CardDefinition {
+        key: "fra.eye_of_jace",
+        scryfall_id: "0edba64a-39cf-4a8d-ba20-4f7da10b6c3d",
+        printed: PrintedCharacteristics {
+            name: "Eye of Jace".into(),
+            mana_cost: Some(ManaCost::parse("{1}")),
+            types: CardTypes::new([CardType::Artifact]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
+                intervening_if: None,
+                effects: vec![
+                    Effect::Surveil { count: 1 },
+                    Effect::If {
+                        condition: Condition::GraveyardAtLeast {
+                            count: 7,
+                            predicate: CardPredicate::default(),
+                        },
+                        then: vec![
+                            Effect::sacrifice_this(),
+                            Effect::DealDamageToPlayer {
+                                player: PlayerSelector::EachOpponent,
+                                amount: 2.into(),
+                            },
+                            Effect::gain_life(2),
+                        ],
+                        otherwise: vec![],
+                    },
+                ],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn room_of_refuge() -> CardDefinition {
+    let text_box = "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{5}, {T}, Sacrifice this land: Put two +1/+1 counters on target creature. Activate only as a sorcery.";
+    CardDefinition {
+        key: "fra.room_of_refuge",
+        scryfall_id: "9a467560-6676-4fc2-9400-768a79650aa4",
+        printed: PrintedCharacteristics {
+            name: "Room of Refuge".into(),
+            types: CardTypes::new([CardType::Land]),
+            text_box: text_box.into(),
+            replacement_effects: vec![
+                ReplacementEffect::EntersTapped,
+                ReplacementEffect::AsEntersChoose {
+                    kind: EntryChoiceKind::Color,
+                    look_at_opponent_hand: false,
+                },
+            ],
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    tap_source: true,
+                    effects: vec![Effect::AddOneColorManaValue {
+                        amount: 1.into(),
+                        chosen_color: true,
+                        creature_purposes: vec![],
+                    }],
+                    ..Default::default()
+                },
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{5}"),
+                    tap_source: true,
+                    sacrifice_source: true,
+                    sorcery_timing: true,
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        CounterKind::PlusOnePlusOne,
+                        2,
+                    )],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yuriko_hope_from_the_shadows() -> CardDefinition {
+    let text_box = "Flash\nWhen Yuriko enters, choose one —\n• Target creature gets -X/-0 until end of turn, where X is the number of cards in your graveyard.\n• Surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)";
+    CardDefinition {
+        key: "fra.yuriko_hope_from_the_shadows",
+        scryfall_id: "45e81487-8b8c-480b-922a-eaa9edc7201d",
+        printed: PrintedCharacteristics {
+            name: "Yuriko, Hope from the Shadows".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Ninja".into()],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+                modes: vec![
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        Modification::ModifyPt {
+                            power: EffectValue::Scaled {
+                                factor: -1,
+                                divisor: None,
+                                value: Box::new(ObjectSelector::Zone(ZoneType::Graveyard).count()),
+                            },
+                            toughness: 0.into(),
+                        },
+                    )],
+                    vec![Effect::Surveil { count: 2 }],
+                ],
+                min: 0,
+                up_to: None,
+                unchosen: false,
+            }])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pia_aether_ascetic() -> CardDefinition {
+    let text_box = "When Pia enters, you may discard a card. If you do, search your library for an enchantment card, reveal it, put it into your hand, then shuffle.";
+    CardDefinition {
+        key: "fra.pia_aether_ascetic",
+        scryfall_id: "ff0bc30f-9d20-458e-808f-bdc2825905a5",
+        printed: PrintedCharacteristics {
+            name: "Pia, Aether Ascetic".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Druid".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: text_box.into(),
+            abilities: vec![Ability::enters(vec![Effect::may_discard(
+                1,
+                vec![Effect::search_library(
+                    CardPredicate::card_type(CardType::Enchantment),
+                    1.into(),
+                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
+                )],
+            )])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yoshimaru_beloved_companion() -> CardDefinition {
+    let text_box = "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on it instead.\n{6}: Put a +1/+1 counter on target legendary creature.";
+    CardDefinition {
+        key: "fra.yoshimaru_beloved_companion",
+        scryfall_id: "384f3b7d-8d7f-41bf-bebd-64e8babe7fca",
+        printed: PrintedCharacteristics {
+            name: "Yoshimaru, Beloved Companion".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Dog".into()],
+            power: Some(2),
+            toughness: Some(2),
+            text_box: text_box.into(),
+            replacement_effects: vec![ReplacementEffect::ModifyCounters {
+                effects_only: false,
+                kind: Some(CounterKind::PlusOnePlusOne),
+                predicate: CardPredicate::creature(),
+                multiplier: 1,
+                additional: 1,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{6}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::Target(TargetSpec::Permanent {
+                        predicate: CardPredicate {
+                            supertype: Some("Legendary".into()),
+                            ..CardPredicate::creature()
+                        },
+                    }),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tomik_izzet_sparkmage() -> CardDefinition {
+    let text_box = "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 1 instead.";
+    CardDefinition {
+        key: "fra.tomik_izzet_sparkmage",
+        scryfall_id: "5c5afd5f-6f37-4c3e-83f0-68fdcea98810",
+        printed: PrintedCharacteristics {
+            name: "Tomik, Izzet Sparkmage".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(1),
+            toughness: Some(2),
+            text_box: text_box.into(),
+            abilities: vec![Ability::prowess()],
+            replacement_effects: vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::You),
+                recipient: DamageRecipient::any(Actor::Opponent),
+                combat: Some(false),
+                transform: DamageTransform::add(1.into()),
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hunters_axe() -> CardDefinition {
+    let text_box = "Equipped creature gets +2/+0 and has \"Whenever this creature attacks, it gains your choice of trample or deathtouch until end of turn.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)";
+    let on_attack = Ability::Triggered {
+        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+        intervening_if: None,
+        effects: vec![Effect::Modal {
+            modes: [Keyword::Trample, Keyword::Deathtouch]
+                .into_iter()
+                .map(|keyword| {
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::ExactSource,
+                        Modification::AddKeywords(Keywords::of(&[keyword])),
+                    )]
+                })
+                .collect(),
+        }],
+    };
+    CardDefinition {
+        key: "fra.hunters_axe",
+        scryfall_id: "a2cc5d0e-9643-4ee2-81de-fa2c3bd1ab09",
+        printed: PrintedCharacteristics {
+            name: "Hunter's Axe".into(),
+            mana_cost: Some(ManaCost::parse("{G}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(2, 0),
+                    Modification::GrantTriggered(Box::new(on_attack)),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn puppet_crafting() -> CardDefinition {
+    let text_box = "Enchant artifact or non-Aura enchantment\nEnchanted permanent is a Construct creature with base power and toughness 5/5 in addition to its other types.\n{4}{G}: Return this card from your graveyard to your hand.";
+    CardDefinition {
+        key: "fra.puppet_crafting",
+        scryfall_id: "6b8789a6-3b63-4198-af5f-c2f2f49fafd9",
+        printed: PrintedCharacteristics {
+            name: "Puppet Crafting".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            subtypes: vec!["Aura".into()],
+            text_box: text_box.into(),
+            spell_effects: vec![Effect::enchant(TargetSpec::Permanent {
+                predicate: CardPredicate {
+                    any_of: vec![
+                        CardPredicate::card_type(CardType::Artifact),
+                        CardPredicate {
+                            not_subtypes: vec!["Aura".into()],
+                            ..CardPredicate::card_type(CardType::Enchantment)
+                        },
+                    ],
+                    ..Default::default()
+                },
+            })],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::BecomeCreature,
+                    Modification::AddSubtypes(vec!["Construct".into()]),
+                    Modification::SetBasePt {
+                        power: Some(5.into()),
+                        toughness: Some(5.into()),
+                    },
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{4}{G}"),
+                effects: vec![Effect::return_to_hand(ObjectSelector::ExactSource)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn verdant_kraken() -> CardDefinition {
+    let text_box = "At the beginning of each player's upkeep, you create a 3/3 green Forest Tentacle land creature token. (It has \"{T}: Add {G}.\" It's affected by summoning sickness until your next turn.)";
+    CardDefinition {
+        key: "fra.verdant_kraken",
+        scryfall_id: "2bb7a8eb-227f-410b-859f-750ef0aea2f0",
+        printed: PrintedCharacteristics {
+            name: "Verdant Kraken".into(),
+            mana_cost: Some(ManaCost::parse("{4}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Plant".into(), "Kraken".into()],
+            power: Some(6),
+            toughness: Some(6),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer),
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.forest_tentacle", 1)],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn medics_kitesail() -> CardDefinition {
+    let text_box = "Equipped creature gets +1/+0 and has flying and \"Whenever this creature attacks, you gain 1 life.\"\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)";
+    CardDefinition {
+        key: "fra.medics_kitesail",
+        scryfall_id: "8b07409a-1dce-461d-95e4-1130521ff4c4",
+        printed: PrintedCharacteristics {
+            name: "Medic's Kitesail".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            text_box: text_box.into(),
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![
+                    Modification::pump(1, 0),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Flying])),
+                    Modification::GrantTriggered(Box::new(Ability::Triggered {
+                        condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                        intervening_if: None,
+                        effects: vec![Effect::gain_life(1)],
+                    })),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition::equip(ManaCost::parse("{2}"))],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fblthp_impossibly_lost() -> CardDefinition {
+    let text_box = "When one or more of your opponents are dealt combat damage during your turn, draw two cards. If your library has no cards in it, you win the game. Fblthp's owner shuffles him into their library. (If you draw from an empty library this way, you still win the game.)";
+    CardDefinition {
+        key: "fra.fblthp_impossibly_lost",
+        scryfall_id: "a3a2edbb-d144-4670-acad-17316cea98d2",
+        printed: PrintedCharacteristics {
+            name: "Fblthp, Impossibly Lost".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Homunculus".into()],
+            power: Some(1),
+            toughness: Some(1),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::ActiveIf {
+                    active_if: Condition::YourTurn,
+                    condition: Box::new(TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::any(CardPredicate::default()),
+                        to: Some(Actor::Opponent),
+                        per: Per::Batch,
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::DrawCards { count: 2.into() },
+                    Effect::If {
+                        condition: Condition::Compare {
+                            left: Box::new(ObjectSelector::Zone(ZoneType::Library).count()),
+                            op: CompareOp::Eq,
+                            right: Box::new(0.into()),
+                        },
+                        then: vec![Effect::WinGame],
+                        otherwise: vec![],
+                    },
+                    Effect::move_to(ObjectSelector::ExactSource, ZoneType::Library),
+                ],
+            }],
             ..Default::default()
         },
         ..Default::default()
