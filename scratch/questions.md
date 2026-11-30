@@ -34,3 +34,12 @@ Assumptions taken in the plan; each is reversible.
   candidate seeds. Head-to-head and anchors use fixed checkpoint pairs with
   one play per deal. Etude applies every slot seating to every held checkpoint,
   which would cross the intended pairs.
+- Review 3 choices taken (irreversible once a trial runs: seating names,
+  tags, player names and environment files enter stored eval records):
+  unplaced controls named `{experiment}/{run}-u{N}`; `head_to_head` over
+  per-deal seatings `{family}-deal-{i}`; family-only tags; per-family caps
+  split across jobs; `batch_play.py` in the environment digest. Alternative:
+  wait for an Etude change letting tag-selected curves render varying
+  opponents as seated points.
+- `tla-v1` keeps `ModelConfig(world="world")`; renaming that field to a
+  boolean is a separate 0.4.0 Task.

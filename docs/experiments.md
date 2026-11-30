@@ -405,9 +405,15 @@ pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    For `tla-v1`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-Every seating plays every deal on every candidate seed, and each family
-carries a fixed tag (`{version}-{name}-equal-time` and so on) beside its
-update and time tags, so the report selects each curve without state.
+Every seating plays every deal on every candidate seed. Control and anchor
+checkpoints are unplaced opponents: they never draw a learner line of their own.
+Equal updates and equal time are drawn with `head_to_head` over fixed per-deal
+seating names (`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each
+candidate checkpoint's score is pooled across its paired controls. Each family
+carries one fixed tag (`{version}-{name}-equal-time` and so on) and no update or
+time tags; the pairing's updates and seconds are in the tournament name and the
+cohort pins. While a run has not reached its endpoint, Etude notes the unheld
+endpoint deals; the plotted points are exact.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 the control runs' training panels (combat saturation, RSS, pace, loss) with

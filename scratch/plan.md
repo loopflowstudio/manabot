@@ -59,9 +59,12 @@ the `medium` caps (22 h, USD 3.00 each) and no control run. The tests show:
   `eval_jobs(state)` sees only the candidate's runs, so equal-time pairing
   must know control `training_seconds` offline; a cohort can span experiments;
   digests freeze it.
-- **The incumbent model carries the retired `world="world"` label**
-  (`experiments/tla_frontier.py:279`). The recipe writes none; settings
-  equality compares with that field removed.
+- **`ModelConfig(world="world")` is not the retired label.** It is
+  `managym.WORLD_SETUP`, the live toggle for card-program tables
+  (`fresh_policy_tables`, `manabot/policy/catalog.py:202`), catalog record
+  embeddings and deck-source self-play (`self_play.py:276`); fresh recipes write
+  it (`manabot/infra/config.py:351`). Only the `"w17"` version label was removed
+  (`742656232`). Pass 2's `world=None` assumption was wrong (concept review 3).
 - **`manabot` never imports `experiments`.** Today the incumbent is assembled
   from `experiments/tla_trophies.py` (pools, base `SelfPlay`),
   `experiments/tla_frontier.py` (`model`, `learning`) and
@@ -97,7 +100,8 @@ version. Everything else (template, helper, docs, ledger) reads those two.
 - The incumbent written out as plain values, with the report that justified
   each non-default beside it: observation (policy input v11, 512 facts,
   128 cards, 96 permanents, 64 actions with `first-legal`, 2 focus objects,
-  32 events); `w160l8` model (8 heads × width 20) with `focus_film=True`,
+  32 events); `w160l8` model (8 heads × width 20,
+  `world=managym.WORLD_SETUP`) with `focus_film=True`,
   `stream_norm=True`, built as an ordinary `ModelConfig` and **not** passed
   through `validate_training_model` (it gates newly chosen architectures,
   `docs/training.md:559`; the 8×20 incumbent raises there, pass 1); damped-policy learning with
@@ -150,8 +154,9 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   `ControlRun(experiment, run, seed, commit, machine, slots, checkpoints)`
   (`slots`: runs sharing the machine, 2 for the medium controls; the large
   control is recorded as packed with a note that w64 stopped at u1643) with
-  `player(updates) -> CheckpointPlayer`, `record(updates) -> CheckpointRecord`
-  and `uri`.
+  `player(updates) -> CheckpointPlayer` and `uri`. The player is **unplaced**
+  (`CheckpointRef(address, artifact)`, no `at`) and named
+  `f"{experiment}/{run}-u{updates}"`; there is no `record()`.
 - `Cohort(version, medium, large, anchors, teacher, saturation_ceiling,
   heuristic_version, heuristic_tournaments)`: `anchors` are frozen checkpoints
   only (the heuristic is family 1); `teacher` is `anchors[-1]` (default
@@ -227,13 +232,23 @@ For a candidate job `name` it returns, with tournament names prefixed
    candidate wanting full control time continues with `--until updates=N`.
 4. **Anchors**: candidate endpoint against each anchor checkpoint, 32 deals.
 
+**Seatings and report (review 3, fixed once a trial runs).** Equal updates:
+one `Benchmark` per `(control, update)`; equal time: one per
+`(candidate, control)` pair. Both use fixed per-deal seating names
+`f"{family_tag}-deal-{i}"` (1..160), carry only the family tag (no
+`*-seconds-*` or update tags), and are drawn with `head_to_head`
+(`Matches(seating=...)`). Anchors stay `Curve(matches=Matches(tag=anchor_tag))`
+over unplaced anchor players. Each family's hour/USD cap is divided across its
+split jobs, since `etude.jobs.group_evaluations` sums them.
+`Environment.files` adds `manabot/eval/batch_play.py`. An in-progress run gets
+Etude notes for unheld endpoint deals 33..160 (as in `tla_learning_utilization`).
+
 Seatings use `seeds="every"` with `games=len({r.seed for r in runs})`
 (`experiments/tla_trophies.py:277`); `seeds="one", games=1` as in
 `tla_learning_utilization.py` drops about half the deals per seed (review
-verified `Seating.resolve` hashing on Etude). Every family carries a fixed tag
-(`{version}-{name}-heuristic|equal-updates|equal-time|anchors`) beside its
-whitespace-free update/time tags, so stateless `control_report` selects each
-curve. Seating/tag shapes enter stored eval records: fixed once a trial runs.
+verified `Seating.resolve` hashing on Etude). Every family carries one fixed tag
+(`{version}-{name}-heuristic|equal-updates|equal-time|anchors`).
+Seating/tag shapes enter stored eval records: fixed once a trial runs.
 
 `control_report` returns the trial's report: matching curves plus
 `Report.include(experiment=..., jobs=...)` of the control runs' training
@@ -335,6 +350,12 @@ run ID, so the table and the pins cannot drift.
   attack/block ceilings from the published summary (passed over: scalar or
   `None`).
 - **Ledger as Markdown beside the recipe**, pins in code.
+- **Concept review 3 (11:33) recommendations taken, headless:** 1a
+  `world=managym.WORLD_SETUP`, no `ModelConfig` change (passed over 1b:
+  redesigning a published field on 0.3.x); 2a unplaced controls + `head_to_head`
+  per-deal seatings + split budgets + `etude.page.build` test (passed over 2b:
+  waiting on an Etude change); 3a delete `record()`, qualified player names,
+  `batch_play.py` in the environment digest.
 
 ## Absent and error states
 
@@ -392,64 +413,44 @@ Design details settled while writing the docs:
 
 ## Passes
 
-Concept review (2026-11-30, `scratch/concept-review.html`) is folded in above;
-its recipe settings still depend on settling the model's vocabulary contract.
+- Pass 1 (`19ab8e0b3`): no code; 8×20 head conflict settled by review 2.
+- Pass 2 (`e5c46c30e`): presets, shared pools, 36 pins, pin reader, helper,
+  scheduler test (1.8× fixture pairs u400 with control u250). Recipe training
+  entry point and template withheld on the false `world=None` blocker
+  (`8a18063f0`). Concept review 3 (`scratch/concept-review.html`) reproduced
+  the helper's report through `etude.page.build`: phantom 0.25 control lines,
+  anchor at u2000 stretching the medium chart, only u100 visible once controls
+  are unplaced under `Matches(tag=...)`, 74 selections from float tags.
+  Docs updated in this realign (`docs/experiments.md`: unplaced controls,
+  `head_to_head`, family-only tags).
 
-Pass 1 (`19ab8e0b3`) wrote no code: `validate_training_model` refused the
-8×20 incumbent. Resolved by review 2 (above); the R2 saturation probe is no
-longer needed. Docs were corrected for review 2 in this realign
-(`docs/experiments.md` template, anchors, report overlay, ceilings,
-architecture rule; `manabot/recipes/tla_trophy.md` anchors, ceilings, notes).
-
-Pass 2 (`e5c46c30e`) landed the presets, shared pools, 36 trained checkpoint
-pins, and evaluation helper. The scheduler test lowers explicit head-to-head
-pairs into verified Etude worker inputs. The 1.8× faster fixture pairs u400
-with control u250. The pin reader replaces the two scratch files.
-
-**The label-free recipe assumption failed.** With a two-deck fixture and the
-planned ordinary `ModelConfig(world=None)`, both medium and large raise
-`ValueError: a deck source requires the complete world policy vocabulary`
-while constructing `SelfPlay` (`manabot/training/loops/self_play.py:276`).
-Deleting that check alone would change the model. `fresh_policy_tables`
-in `manabot/policy/catalog.py:202` skips card-program tables when
-`model.world is None`, and `ModelConfig.catalog_records` disables catalog
-record embeddings. Checkpoint export currently serializes the model field
-through `ModelConfig.checkpoint_payload`. The template passed static
-`etude check`, which does not construct these settings. The training entry
-point and template were withheld.
-
-Review must decide how the complete program vocabulary is selected in
-`ModelConfig`, and how to represent that choice in fresh checkpoints while
-preserving frozen readers and the incumbent's model. Once that is settled,
-finish the recipe and template and test both settings admission and program
-tables before relying on the template's declaration check.
-
-1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`
-   (subclassing `SelfPlayRecipe`, preset validation, `seeds`),
-   `tla_trophy_cohort.py` (slots, `record`, checkpoint-only anchors,
-   `teacher`, pinned `CombatSaturationCeiling`, `heuristic_version`),
-   `train_settings`, pool helpers moved, and
-   `tests/training/test_tla_trophy_recipe.py`: settings equality with both
-   incumbents minus the retired `world` field (pool reading patched with a
-   small fixture), preset values and the mismatch `ValueError`. The cohort
-   pins and `small` refusal are covered by
-   `tests/training/test_tla_trophy_cohort.py`. The model settings parity
-   depends on the vocabulary decision above.
-2. **Helper and template.** `manabot/eval/tla_control.py` (moved `Deal` and
-   pairing, own `play_batch`, symmetric `equal_time_pairs`,
-   `seeds="every"` seatings, fixed family tags, `control_report` with the
-   version-gated heuristic overlay), `experiments/tla_trial_template.py`,
-   `tests/eval/test_tla_control.py` with a 1.8× faster candidate (bf16 shape:
-   u400 at 5.8 h pairs with control ~u200–u250, never u400 at 10.5 h), a 1.5×
-   slower one (epochs-2), a crashed one, and a running one; discovery lists
-   updated; package-boundary test; `etude check` on the template and on each
-   existing `tla_*` experiment (outputs unchanged).
-3. **Rules and ledger.** `docs/experiments.md` section, `tla_trophy.md`,
-   ledger-consistency test, a pointer from `manabot/README.md` or
-   `docs/training.md` where recipes are listed, wave `MEMORY.md` entry,
-   `scripts/public_api.py check`, scratch removed.
+**Pass 3 (next): finish recipe and template, fix the eval contract.**
+1. `tla_trophy.py`: `Config(SelfPlayRecipe)`, model with
+   `world=managym.WORLD_SETUP`, `settings`, `train_settings`, `train`,
+   `training_job`, `preset_config`, `smoke_config`, `report`; boundary
+   registration. `tests/training/test_tla_trophy_recipe.py`: settings equal both
+   incumbents on every field (no stripping), `SelfPlay` constructs with a
+   two-deck fixture, `fresh_policy_tables(...).catalog is not None`,
+   `catalog_records()`, preset mismatch `ValueError`.
+2. Cohort/helper per review 3 (unplaced players, qualified names, no
+   `record()`, per-pair benchmarks with per-deal seatings, split caps, no float
+   tags, `batch_play.py` digested, `head_to_head` curves).
+   `tests/eval/test_tla_control.py` adds an offline `etude.page.build` test on
+   MEDIUM and LARGE: no phantom players, pooled scores, bounded selections.
+3. `experiments/tla_trial_template.py`, discovery lists, `etude check` on it
+   and each existing `tla_*` experiment (outputs unchanged).
+4. Ledger-consistency test, wave `MEMORY.md` entry, `public_api.py check`,
+   scratch removed.
+Teaches: whether the template constructs real settings and the report compiles
+cleanly; that is the acceptance check above.
 
 ## Deferred findings
+
+- **`ModelConfig.world` names three things** (retired label, deck admission,
+  card-program toggle), which caused Pass 2's stall. A 0.4.0 Task would replace
+  it with a boolean (e.g. `card_programs`), keeping `"world"`/`"semantic_pack"`
+  as checkpoint read aliases across `ModelConfig`, `SelfPlay`,
+  `fresh_policy_tables`, `model_interface`, `validate_policy_input`.
 
 - **No VRAM series in training panels.** A separate Task would log
   `coordinates/vram_peak_bytes` per update from the backend runtime in
