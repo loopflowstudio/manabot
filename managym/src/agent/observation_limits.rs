@@ -11,7 +11,7 @@ macro_rules! observation_limits {
     ($declare:ident) => {
         $declare! {
             cards_per_player: 60, ObjectStride, ["card", "definition"];
-            permanents_per_player: 40, ObjectStride, ["permanent"];
+            permanents_per_player: 256, ObjectStride, ["permanent"];
             stack_objects: 32, ObjectStride, ["stack"];
             actions: 512, RowLimit, ["action"];
             events: 32, RowLimit, ["event"];

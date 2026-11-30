@@ -235,17 +235,15 @@ def test_invalid_turn_fields_are_rejected(
 class TestObservationSpace:
     """The space's capacities, keys and shapes."""
 
-    def test_default_padding_targets_202_objects(self):
-        # 2 players + 60 cards x 2 + 40 permanents x 2 (permanent capacity
-        # raised 30 -> 40: token-heavy GW games exceeded 30 battlefield
-        # entries and truncated).
-        default_space = ObservationSpace(ObservationConfig())
+    def test_default_padding_targets_666_objects(self) -> None:
+        limits = ObservationSpace().layout.limits
         total_objects = (
             2
-            + default_space.config.max_cards_per_player * 2
-            + default_space.config.max_permanents_per_player * 2
+            + limits.cards_per_player * 2
+            + limits.permanents_per_player * 2
+            + limits.stack_objects
         )
-        assert total_objects == 202
+        assert total_objects == 666
 
     def get_expected_keys(self) -> set[str]:
         """Get the complete set of expected keys in an encoded observation."""

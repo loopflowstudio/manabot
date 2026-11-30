@@ -64,7 +64,7 @@ def seal(header: bytes, body: bytes) -> bytes:
 
 
 def test_format_one_archive_without_new_limits() -> None:
-    limits = managym.ObservationLimits(relations=64)
+    limits = managym.ObservationLimits(permanents_per_player=40, relations=64)
     layout = managym.ObservationLayout(limits=limits)
     obs, _ = managym.Env(seed=17).reset(Match().to_rust())
     batch = managym.encode_observation_batch([obs], layout)

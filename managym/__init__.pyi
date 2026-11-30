@@ -72,7 +72,7 @@ class ObservationLimits:
         self,
         *,
         cards_per_player: int = 60,
-        permanents_per_player: int = 40,
+        permanents_per_player: int = 256,
         stack_objects: int = 32,
         actions: int = 512,
         events: int = 32,

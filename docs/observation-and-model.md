@@ -779,21 +779,24 @@ forward does: `SelfPlay.bucketed_shapes` defaults to `False`, and
 `ModelConfig.value_aggregation` defaults to `"historical_mean"`, which keeps
 object padding even when bucketed.
 
-Measured per forward with preparation (CPU, one thread, width 64, 2 layers, 64
-rows of one mid-game position, 64 action slots):
+The table gives median milliseconds for preparation and forward, in
+**learner / inference** order. Both use one CPU thread, width 64, two
+attention layers, and 64 rows of the same mid-game position. Action and
+relation limits stay at 64 and 256. The learner measurement uses learner
+preparation with gradients disabled.
 
 | `max_permanents_per_player` | Padded (either aggregation) | Bucketed `historical_mean` | Bucketed `masked_mean` |
 | --- | --- | --- | --- |
-| 40 | 48–50 ms | 39 ms | 34 ms |
-| 96 | 64–69 ms | 59 ms | 29 ms |
-| 256 | 104 ms | 82 ms | 31 ms |
+| 40 | 118–128 / 24–27 | 83 / 15 | 9.5 / 5.0 |
+| 96 | 220–236 / 28–30 | 170 / 26 | 9.2 / 4.9 |
+| 256 | 666–753 / 77–80 | 621 / 58 | 9.3 / 5.7 |
 
-An all-defaults padded forward costs about 2.1× at 256 what it costs at 40 (and
-1.5× what it costs at 96); a bucketed `masked_mean` run pays nothing. Padded
-runs that want the smaller board cost should set an explicit smaller
-`max_permanents_per_player` (for example, `elemental_self_play()` keeps `40` to
-match frozen `elemental-long-183-v1` on the padded path), or enable
-`bucketed_shapes=True` with `value_aggregation="masked_mean"`.
+In this fixture, raising the limit from 40 to 256 makes the padded learner
+forward roughly six times as expensive and padded inference roughly three
+times as expensive. Bucketed `masked_mean` keeps the object table close to
+the live board. An explicit lower `max_permanents_per_player` also reduces
+padding at the cost of rejecting boards that exceed it. For example,
+`elemental_self_play()` keeps `40` to match frozen `elemental-long-183-v1`.
 
 In `actions`, column 22 (`pays_directly`, zero-based) marks taps that directly
 pay a cost through convoke, improvise or waterbend.

@@ -177,6 +177,12 @@ class ObservationConfig(BaseConfig):
             raise UnsupportedPolicyInput(version)
         super().__init__(**data)
 
+    @model_validator(mode="after")
+    def _validate_limits(self) -> "ObservationConfig":
+        # The native value also checks that decision-memory capacities are complete.
+        _ = self.limits
+        return self
+
     @property
     def limits(self) -> ObservationLimits:
         """Native capacities corresponding to the serialized max_* fields."""
