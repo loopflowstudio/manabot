@@ -20,5 +20,10 @@ Assumptions taken in the plan; each is reversible.
 - The control cohort's large run (`82c5d1d1b7cf`) and medium runs
   (`c7209b4711a0`) wrote different checkpoint sizes for `w160l8`. Not
   investigated; H2H loads each by its own recorded contract.
+- Review 2 choices taken (reversible until a trial runs): tla-v1 keeps 8×20
+  heads outside `validate_training_model`; control heuristic curves (v3) are
+  not overlaid on v4 trials; anchors are checkpoints only; ceilings attack
+  15.1% / block 11.1%. Alternative for the overlay: a one-off v4 heuristic
+  pass on the pinned controls.
 - No VRAM time series exists in the training panels; the VRAM guard is read
   from a bench (deferred finding in the plan).

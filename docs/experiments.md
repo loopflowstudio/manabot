@@ -274,7 +274,6 @@ from typing import TYPE_CHECKING
 
 from etude.jobs import EvalJob, ExperimentState, TrainingJob
 from etude.report import Report
-from etude.train.tracking import track
 from pydantic import Field
 
 from manabot.eval.tla_control import control_evaluations, control_report
@@ -285,7 +284,7 @@ if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
 
 NAME = "epochs-2"
-VERSION = "tla-v1"
+VERSION = tla_trophy.RECIPE_VERSION  # a copied trial freezes this, e.g. "tla-v1"
 PRESET = MEDIUM
 
 
@@ -301,10 +300,7 @@ def settings(config: Config) -> "SelfPlay":
 
 
 def train(config: Config) -> None:
-    from manabot.training.loops.self_play import CLOCKS, self_play
-
-    with track(clocks=CLOCKS, config=config) as run:
-        self_play(settings(config), run, updates=config.updates)
+    tla_trophy.train_settings(settings(config), config)
 
 
 def training_jobs(revision: str | None = None) -> list[TrainingJob]:
@@ -342,6 +338,12 @@ training  2 runs, up to 44 machine-hours, $6.00
   tla_trial_template/epochs-2@40902  max_hours 22  max_usd 3.00
 next: etude launch experiments/tla_trial_template.py --quote
 ```
+
+`epochs=2` is only the template's example factor. A copied trial replaces it
+with its own one change and freezes `VERSION` to the literal it was scored
+against, so the file still declares the same evaluation after a promotion.
+`tla_trophy.train_settings` resolves `config.backend`, admits the execution
+shape and runs self-play, so a trial's `train` is one line.
 
 Only the candidate runs appear—no control run is trained. Then launch, evaluate
 against the pinned controls, and draw the report:
@@ -399,12 +401,20 @@ pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    never extrapolated. A much faster candidate that wants full control hours
    continues with `--until updates=N`.
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
-   (32 deals). For `tla-v1`, the anchors are the v4 heuristic and the champion
+   (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
+   For `tla-v1`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
-`control_report(name, preset, version=version)` draws those curves alongside
-`Report.include` overlays of the control runs' heuristic, combat-saturation,
-and RSS panels.
+Every seating plays every deal on every candidate seed, and each family
+carries a fixed tag (`{version}-{name}-equal-time` and so on) beside its
+update and time tags, so the report selects each curve without state.
+
+`control_report(name, preset, version=version)` draws those curves and overlays
+the control runs' training panels (combat saturation, RSS, pace, loss) with
+`Report.include`. It overlays the controls' heuristic curves only when the
+cohort was scored against the current heuristic version: the `tla-v1` controls
+were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
+the candidate alone.
 
 ### Objective and guards
 
@@ -418,10 +428,10 @@ and RSS panels.
   regardless of playing strength:
   - `numerical/rejected_steps == 0` and `numerical/nonfinite_count == 0` over
     the full run.
-  - Combat-probe saturation (`combat/attack/saturated`,
-    `combat/block/saturated`) averaged over the final 50 updates no higher than
-    the cohort's `combat_saturation_ceiling` (the worst control seed's mean over
-    its final 50 updates).
+  - Combat-probe saturation averaged over the final 50 updates no higher than
+    the cohort's ceiling, read separately for `combat/attack/saturated` and
+    `combat/block/saturated` (the worst control seed's mean of each over its
+    final 50 updates; `tla-v1`: attack 15.1%, block 11.1%).
   - Memory fits two concurrent processes on one Colab L4: per-process
     `coordinates/rss_bytes` at most 24 GiB, and peak VRAM at most 11 GiB (read
     from an L4 bench until a per-update VRAM series is logged).
@@ -456,6 +466,10 @@ and RSS panels.
   cohort, superseded champion appended to `anchors` and set as `teacher`), and
   [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
   ledger row). Nothing else.
+- **Architecture.** `tla-v1` keeps the incumbent's eight 20-wide attention
+  heads so its settings equal the pinned controls'. A trial or promotion that
+  chooses a new architecture passes its model through
+  `validate_training_model` ([training](training.md)).
 - **Never:** edit a preset, guard, tolerance, deal set, or
   `manabot/eval/tla_control.py` while a trial against it is running or to make
   one pass; claim learning from `SMALL`; change `manabot/recipes/tla_trophy.py`

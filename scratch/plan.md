@@ -97,8 +97,10 @@ version. Everything else (template, helper, docs, ledger) reads those two.
 - The incumbent written out as plain values, with the report that justified
   each non-default beside it: observation (policy input v11, 512 facts,
   128 cards, 96 permanents, 64 actions with `first-legal`, 2 focus objects,
-  32 events); `w160l8` model with `focus_film=True`, `stream_norm=True`,
-  through `validate_training_model`; damped-policy learning with
+  32 events); `w160l8` model (8 heads × width 20) with `focus_film=True`,
+  `stream_norm=True`, built as an ordinary `ModelConfig` and **not** passed
+  through `validate_training_model` (it gates newly chosen architectures,
+  `docs/training.md:559`; the 8×20 incumbent raises there, pass 1); damped-policy learning with
   `tau_scale=0.1`, `advantage_quantile=0.75`, `min_advantage=0.01`, one epoch,
   and `IterationSchedule(steps=2000, reference_steps=10_000)`; `streams=256`,
   `transitions=64`, `rows=512`, `workers=4`, `threads=2`, float32, bucketed
@@ -123,7 +125,11 @@ version. Everything else (template, helper, docs, ledger) reads those two.
 - `Config(builders.SelfPlayRecipe)`; learning built with
   `builders.move_learning(IterationSchedule(steps=2000,
   reference_steps=REFERENCE_UPDATES))` plus the three damped-policy fields.
-  `settings(config) -> SelfPlay` (pure). `train(config)`. `report()`.
+  `settings(config) -> SelfPlay` (pure).
+  `train_settings(settings, config) -> None`: resolves `config.backend`, calls
+  `backend.runtime.admit_execution`, opens `track`, runs `self_play` (copy
+  `manabot/recipes/elemental.py`); `train(config)` and every trial's `train`
+  are one call to it. `report()`.
 - `training_job(name, *, preset, train, config, smoke, revision, seeds=None)
   -> TrainingJob`: fills seeds (the preset's unless `seeds` is given — the
   3-seed rc verification), caps, thread variables, corpus input, setup and
@@ -146,11 +152,14 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   control is recorded as packed with a note that w64 stopped at u1643) with
   `player(updates) -> CheckpointPlayer`, `record(updates) -> CheckpointRecord`
   and `uri`.
-- `Cohort(version, medium, large, anchors, teacher, combat_saturation_ceiling)`:
-  `teacher` is the champion's `CheckpointRecord` (default kickstart teacher);
-  `combat_saturation_ceiling` is the worst control seed's mean attack/block
-  saturation over its final 50 updates, read once from R2 at build time (if
-  the series is unreadable, `None` and the ledger lists the guard as pending).
+- `Cohort(version, medium, large, anchors, teacher, saturation_ceiling,
+  heuristic_version, heuristic_tournaments)`: `anchors` are frozen checkpoints
+  only (the heuristic is family 1); `teacher` is `anchors[-1]` (default
+  kickstart teacher); `saturation_ceiling: CombatSaturationCeiling(attack,
+  block)`, for `tla-v1` `0.151` / `0.111` from the published `u351–400` means
+  (`experiments/reports/tla_learning_utilization.md:236`), no R2 read;
+  `heuristic_version` is what the controls were scored against (`tla-v1`:
+  `"native-v3"`).
   `COHORTS = {"tla-v1": ...}`; `cohort(version=RECIPE_VERSION)`;
   `controls(preset)` raises `ValueError` for `small` ("small has no controls
   and supports no learning claim").
@@ -158,8 +167,7 @@ version. Everything else (template, helper, docs, ledger) reads those two.
   `control@40902` (commit `c7209b4711a0`); large =
   `tla_trophies_colab_500k_v2/w160l8@40902` (commit `82c5d1d1b7cf`). Pins are
   transcribed from `scratch/control-pins.json`, trained checkpoints only.
-- Anchors for `tla-v1`: the heuristic (through the held-out benchmark) and the
-  champion `w160l8@40902` u2000. Each later version appends its superseded
+- Anchors for `tla-v1`: the champion `w160l8@40902` u2000 only. Each later version appends its superseded
   champion; none is ever removed here outside a pruning pass.
 - A `__main__` entry prints a run's pin rows from a storage address
   (`uv run --extra artifacts python -m manabot.recipes.tla_trophy_cohort
@@ -219,15 +227,30 @@ For a candidate job `name` it returns, with tournament names prefixed
    candidate wanting full control time continues with `--until updates=N`.
 4. **Anchors**: candidate endpoint against each anchor checkpoint, 32 deals.
 
+Seatings use `seeds="every"` with `games=len({r.seed for r in runs})`
+(`experiments/tla_trophies.py:277`); `seeds="one", games=1` as in
+`tla_learning_utilization.py` drops about half the deals per seed (review
+verified `Seating.resolve` hashing on Etude). Every family carries a fixed tag
+(`{version}-{name}-heuristic|equal-updates|equal-time|anchors`) beside its
+whitespace-free update/time tags, so stateless `control_report` selects each
+curve. Seating/tag shapes enter stored eval records: fixed once a trial runs.
+
 `control_report` returns the trial's report: matching curves plus
-`Report.include` of the control runs' heuristic, combat-saturation and RSS
-panels. `small` is refused at declaration (`ValueError`); a small bench
+`Report.include(experiment=..., jobs=...)` of the control runs' training
+panels (combat saturation, RSS, pace, loss). Control heuristic tournaments are
+included only when `cohort.heuristic_version == HEURISTIC_VERSION`; `tla-v1`
+controls ran against `native-v3` (`w160l8@u2000`: 89.0% vs v3, 66.1% vs v4),
+so overlaying them would show a ~15–20 pp false deficit. `small` is refused at declaration (`ValueError`); a small bench
 declares no `eval_jobs` and uses `tla_trophy.report()`.
 
 ### `experiments/tla_trial_template.py`
 
-About 60 lines: `Config(tla_trophy.Config)` with one field (`epochs: int = 2`,
-MTG-509's candidate, so the template is the file that Task copies);
+About 50 lines: `Config(tla_trophy.Config)` with one example field
+(`epochs: int = 2`, a placeholder single factor; it is already a rejected
+float32 screen, and MTG-509's own change is aligned heads + bf16);
+`VERSION = tla_trophy.RECIPE_VERSION` with a comment that a copied trial
+freezes it to a literal; `train` = `tla_trophy.train_settings(settings(config),
+config)`;
 `settings` = `tla_trophy.settings(config)` with that one learning field
 replaced; `train`; `training_jobs()` = one `tla_trophy.training_job("epochs-2",
 preset=MEDIUM, ...)`; `eval_jobs(state)` = `control_evaluations(...)`;
@@ -304,7 +327,13 @@ run ID, so the table and the pins cannot drift.
 - **Guard thresholds** (saturation ceiling from the cohort; 24 GiB RSS, 11 GiB
   VRAM per process) are new numbers.
 - **The rc's verification runs are the next cohort.**
-- **The template's example factor is `epochs=2`**, a real pending candidate.
+- **The template's example factor is `epochs=2`**, a placeholder.
+- **Concept review 2 (11:05) recommendations taken, headless:** 1a ordinary
+  `ModelConfig` for 8×20 (passed over 1b: 5×32 now breaks control parity);
+  2a heuristic overlay only on matching version (passed over 2b: a one-off v4
+  pass on the controls, a spend); 3a checkpoint-only anchors; 4a separate
+  attack/block ceilings from the published summary (passed over: scalar or
+  `None`).
 - **Ledger as Markdown beside the recipe**, pins in code.
 
 ## Absent and error states
@@ -366,37 +395,17 @@ Design details settled while writing the docs:
 Concept review (2026-11-30, `scratch/concept-review.html`) is folded in above;
 no code exists yet.
 
-### Pass 1 finding — exact incumbent fails the planned validator
-
-The design calls for exact settings equality with the retained float32 Colab
-incumbents and puts their model through `validate_training_model`. Those
-requirements conflict. The `w160l8` job from
-`experiments/tla_trophies_colab.py` uses width 160, eight layers and eight
-heads, also used by the medium control in `tla_learning_utilization.py`.
-The resulting head width is 20. With the retired world label cleared and
-both FiLM and stream norm enabled as in the incumbent (`focus_film=True`,
-`stream_norm=True`), a local call to `validate_training_model` raised
-`ValueError: training attention head width must be divisible by 8
-(hidden_dim=160, num_attention_heads=8)`. The retained learning-utilization
-declaration still passes `uv run --no-sync etude check`.
-
-Recipe implementation and the dependent helper and template are paused at
-this finding. Review should revise the recipe's model construction to retain
-the proven 20-wide heads via the ordinary `ModelConfig` path and keep the
-alignment validator for newly chosen architectures, as the agent guide
-specifies. Choosing another head count changes the incumbent and would
-invalidate settings parity with the pinned controls. The earlier pass left
-docs and checkpoint pins, with no recipe implementation or passing settings
-parity test to carry forward.
-
-The saturation probe was stopped while Etude was listing R2 object versions.
-It produced no new readings. The previous checkpoint pins remain available
-in `scratch/control-pins.json`.
+Pass 1 (`19ab8e0b3`) wrote no code: `validate_training_model` refused the
+8×20 incumbent. Resolved by review 2 (above); the R2 saturation probe is no
+longer needed. Docs were corrected for review 2 in this realign
+(`docs/experiments.md` template, anchors, report overlay, ceilings,
+architecture rule; `manabot/recipes/tla_trophy.md` anchors, ceilings, notes).
 
 1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`
    (subclassing `SelfPlayRecipe`, preset validation, `seeds`),
-   `tla_trophy_cohort.py` (slots, `record`, `teacher`, saturation ceiling read
-   once from R2), pool helpers moved, and
+   `tla_trophy_cohort.py` (slots, `record`, checkpoint-only anchors,
+   `teacher`, pinned `CombatSaturationCeiling`, `heuristic_version`),
+   `train_settings`, pool helpers moved, and
    `tests/training/test_tla_trophy_recipe.py`: settings equality with both
    incumbents minus the retired `world` field (pool reading patched with a
    small fixture), preset values and the mismatch `ValueError`, cohort pins
@@ -405,7 +414,8 @@ in `scratch/control-pins.json`.
    experiment imports.
 2. **Helper and template.** `manabot/eval/tla_control.py` (moved `Deal` and
    pairing, own `play_batch`, symmetric `equal_time_pairs`,
-   `control_report` with `Report.include`), `experiments/tla_trial_template.py`,
+   `seeds="every"` seatings, fixed family tags, `control_report` with the
+   version-gated heuristic overlay), `experiments/tla_trial_template.py`,
    `tests/eval/test_tla_control.py` with a 1.8× faster candidate (bf16 shape:
    u400 at 5.8 h pairs with control ~u200–u250, never u400 at 10.5 h), a 1.5×
    slower one (epochs-2), a crashed one, and a running one; discovery lists
