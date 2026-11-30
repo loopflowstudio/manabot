@@ -1,0 +1,25 @@
+at: 90bfbee21bbab04248322a473f6dc1f9c4d1c045
+first:
+  - path: experiments/README.md
+    why: Commands for fitting and scoring closed TLA games
+  - path: experiments/reports/hand_belief.md
+    why: Held-out results and materialization checks
+  - path: manabot/belief/hand_prediction.py
+    why: Public count constraints, sampling, and exact likelihood
+  - path: manabot/belief/hand_trajectories.py
+    why: Viewer rows paired with labels from closed journals
+  - path: manabot/belief/deck_gameplay.py
+    why: Verified replay shared by both belief trainers
+  - path: manabot/backends/torch/policy.py
+    why: Object encoding shared with the unchanged policy forward
+  - path: manabot/backends/torch/hand_prediction.py
+    why: Separate object encoder and conditional card scorer
+  - path: manabot/backends/torch/hand_prediction_fit.py
+    why: Random-prefix update and gradient path
+  - path: manabot/belief/hand_checkpoint.py
+    why: Portable encoder and hand parameter binding
+  - path: experiments/hand_belief.py
+    why: Game splits, held-out scoring, and materialization
+  - path: tests/belief/test_hand_prediction.py
+    why: Likelihood, viewer safety, and checkpoint regressions
+hide: []
