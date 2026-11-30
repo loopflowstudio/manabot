@@ -137,13 +137,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 
 ## Passes
 
-1. **Two-sided proof and win-only record.** AND-OR proof, construction rules,
-   shrunk `Position`, category slugs, refuting-villain scoring, one deal seed.
-   Re-prove all 36 positions; record how many survive universal villain blocks
-   and the node count per horizon (1, 2, 3 turns). Tests: a trap the heuristic
-   misplays but a refutation exists → rejected; a lethal the heuristic blocks
-   badly but a correct block survives → rejected. Teaches: which horizons the
-   proof can afford, which sets the ambition of later puzzles.
+1. **Two-sided proof and win-only record.** Built and admitted 26 TLA positions in `6e1f4179f`.
 2. **Puzzle catalog** (can start beside pass 1; no code). Read the named
    sources; write `manabot/tactics/CATALOG.md`: per category ≥14 candidate
    puzzles (spare for rejection), each with the idea, source, horizon, and the
@@ -179,16 +173,33 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - **Calibration thresholds kept** (ρ ≥ 0.8 predicted, < 0.6 refutes, update 0
   last), new report file because the suite is a new question.
 
-## Risks and open checks
+## Pass 1 findings and open checks
 
-- Proof cost on 2–3 turn horizons with many villain blockers is unmeasured;
-  pass 1 decides whether deep `race`/`blocking` puzzles fit 200k nodes or need
-  transpositions.
-- Universal villain blocks may reject many of the 26 existing lethal puzzles
-  (they were proved against heuristic blocks).
-- TLA may not express `stack` and `mana` well; the launch target allows 2
-  categories short.
-- "MTG: The Puzzling" is unverified as a source; pass 2 confirms or drops it.
+- All 25 convertible one-turn positions passed on the synced card catalog.
+  One of the ten board-predicate positions became the three-turn
+  `blocking/dont_block_inspector`. Its two traps end in villain wins on turn
+  two. The other nine board-predicate positions and one with an initially
+  hidden villain spell were removed. The current corpus has 13 lethal, seven
+  sequencing, four mana, one combat tricks and one blocking position.
+- The one-turn admissions visited 16–8,254 nodes. Extending
+  `burn_the_blocker` and `hold_pump_until_blocks` to turn two took 120 and 42
+  nodes. At turn three they took 147 and 752 nodes and exposed winning traps
+  and alternate openings. The admitted turn-three blocking puzzle took 263
+  nodes. Wide two- and three-turn trees remain unmeasured.
+- The heuristic misassigned a reach blocker in a regression fixture and let
+  lethal through. The two-sided proof found the legal split block and rejected
+  the reference win. The proof uses mixed-seat variations and tests cooks at
+  hero choices on the authored prefixes.
+- Four-worker scoring of retained w160l8 update 2000 took 17.24 s and 13.43 s
+  on the synced engine. Both runs solved 15 of 26 with zero technical failures
+  and wrote byte-identical JSON and Markdown under
+  `.runs/tactics-win-or-lose/score-1` and `score-2`. This was a scoring smoke.
+- Pass 2 should check each candidate against the eligible world pool and TLA
+  Limited membership. Favor tactical depth through narrow reply trees and
+  timely crackbacks. The decision proof assumes deterministic effects through
+  the deadline, so leave chance-dependent designs outside the initial corpus.
+- TLA may not express `stack` and `mana` well. The launch target allows two
+  categories short. “MTG: The Puzzling” remains unverified.
 
 ## Deferred findings
 

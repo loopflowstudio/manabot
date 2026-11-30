@@ -1,39 +1,21 @@
-at: 6fd97ca525c631fa93f1936ec2f7d5241923cfcc
+at: 6e1f4179ffbbd1ee47043997a94c9981c94f7b2d
 first:
   - path: docs/evaluation.md
-    why: Score a checkpoint and author a position
-  - path: experiments/reports/tactics_calibration.md
-    why: How sixteen checkpoint rankings compared with tournaments
-  - path: manabot/tactics/positions/lethal/burn_the_blocker.json
-    why: One complete example with a winning line and trap
+    why: Commands, authoring contract, and report interpretation
   - path: manabot/tactics/position.py
-    why: Contracts for positions, choices, and goals
-  - path: manabot/tactics/__main__.py
-    why: Validation, scoring, and calibration entry points
-  - path: manabot/tactics/choices.py
-    why: Resolve authored choices against visible native offers
+    why: Categories, win deadline, and authored decision lines
   - path: manabot/tactics/play.py
-    why: Shared hero moves, villain replies, forks, and goal checks
+    why: Native setup injection and exact decision replay
   - path: manabot/tactics/proof.py
-    why: Search for trap escapes and unintended winning lines
+    why: Two-sided win, trap, and alternate opening search
   - path: manabot/tactics/validation.py
-    why: Select deals, collect evidence, and review the candidate
-  - path: manabot/tactics/ladder.py
-    why: Measure random, heuristic, and search solve rates
-  - path: manabot/tactics/admission.py
-    why: Bind accepted evidence to the scored positions
+    why: Construction checks, solver controls, and verdicts
   - path: manabot/tactics/score.py
-    why: Play each admitted deal with the chosen solver
-  - path: manabot/tactics/run.py
-    why: Distribute positions and report their scores
-  - path: manabot/tactics/calibration.py
-    why: Compare model groups with held-out rankings
-  - path: manabot/sim/native_game.py
-    why: Ordinary evaluation records after removing scenario roots
-  - path: tests/tactics/
-    why: Witnesses, admission verdicts, repeatable scores, and calibration failures
+    why: Shared proof adversary scores actual policy conversion
+  - path: manabot/tactics/positions/blocking/dont_block_inspector.json
+    why: Turn-three crackback and two terminal traps
+  - path: tests/tactics/test_tactics_position_proof.py
+    why: Regressions for refuting blocks, deadlines, and conversion
   - path: manabot/tactics/admitted.json
-    why: Frozen deal seeds, proof counts, and difficulty bands
-  - path: experiments/data.manifest.json
-    why: Digests of calibration inputs and action-level results
+    why: Generated suite admission evidence
 hide: []
