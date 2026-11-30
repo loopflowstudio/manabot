@@ -13,6 +13,8 @@ for the operations they support; the gradient step and EMA live in
 `manabot.backends.torch.learner`.
 """
 
+from __future__ import annotations
+
 from collections.abc import Mapping
 import math
 from typing import TYPE_CHECKING, Literal
@@ -25,7 +27,7 @@ from manabot.backends.torch.arrays import from_numpy, to_numpy
 import manabot.policy.returns as returns
 
 if TYPE_CHECKING:
-    from manabot.training.updates.health import NumericalHealth
+    from manabot.training.updates.health import NumericalHealth, Require
 
 # -- Numerical refusals --------------------------------------------------------
 # Named numerical refusals, and the host boundary for float64 arithmetic.
@@ -94,20 +96,14 @@ def legal_mask(mask: Tensor) -> Tensor:
 
 
 def masked_policy_logits(logits: Tensor, valid: Tensor) -> Tensor:
-    """Admit the legal support and set every other logit to negative infinity."""
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
-    require(
-        torch.isfinite(logits) | ~valid,
-        "nonfinite_legal_logits",
-        logits=logits,
-        valid=valid,
-    )
     return logits.masked_fill(~valid, -torch.inf)
 
 
-def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
+def policy_logs(
+    logits: Tensor, valid: Tensor, *, check_numerics: bool = True
+) -> Tensor:
     """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
 
     log_softmax subtracts the maximum before reduction, avoiding cancellation
@@ -115,30 +111,44 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
     fail explicitly even when the original logits were finite.
     """
     logs = masked_policy_logits(logits, valid).log_softmax(-1)
-    require(
-        torch.isfinite(logs) | ~valid,
-        "nonfinite_legal_logs",
-        logs=logs,
-        logits=logits,
-        valid=valid,
-    )
+    if check_numerics:
+        check_policy(logits, valid, logs, check=require)
     return logs
 
 
-def policy_logs_and_partition(logits: Tensor, valid: Tensor) -> tuple[Tensor, Tensor]:
+def check_policy(
+    logits: Tensor,
+    valid: Tensor,
+    logs: Tensor,
+    *,
+    check: Require[Tensor],
+    log_partition: Tensor | None = None,
+) -> None:
+    check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
+    check(
+        torch.isfinite(logits) | ~valid,
+        "nonfinite_legal_logits",
+        logits=logits,
+        valid=valid,
+    )
+    finite = torch.isfinite(logs) | ~valid
+    evidence = dict(logs=logs, logits=logits, valid=valid)
+    if log_partition is not None:
+        finite = finite & torch.isfinite(log_partition)[..., None]
+        evidence["partition"] = log_partition
+    check(finite, "nonfinite_legal_logs", **evidence)
+
+
+def policy_logs_and_partition(
+    logits: Tensor, valid: Tensor, *, check_numerics: bool = True
+) -> tuple[Tensor, Tensor]:
     """Return normalized legal logs [*,A] and the legal log-partition [*]."""
     masked = masked_policy_logits(logits, valid)
     # Keep log_softmax's stable normalization for large absolute logit shifts.
     logs = masked.log_softmax(-1)
     partition = masked.logsumexp(-1)
-    require(
-        (torch.isfinite(logs) | ~valid) & torch.isfinite(partition)[..., None],
-        "nonfinite_legal_logs",
-        logs=logs,
-        logits=logits,
-        valid=valid,
-        partition=partition,
-    )
+    if check_numerics:
+        check_policy(logits, valid, logs, check=require, log_partition=partition)
     return logs, partition
 
 
@@ -153,20 +163,24 @@ def reference_logs(reference: Tensor, valid: Tensor) -> Tensor:
 
 
 def check_probabilities(
-    probabilities: Tensor, valid: Tensor, *, positive: bool
+    probabilities: Tensor,
+    valid: Tensor,
+    *,
+    positive: bool,
+    check: Require[Tensor] = require,
 ) -> None:
     if probabilities.shape != valid.shape or probabilities.ndim < 2:
         raise NumericalError(
             "distribution_shape", {"probabilities": probabilities, "valid": valid}
         )
     tensors = {"probabilities": probabilities, "valid": valid}
-    require(valid.any(-1), "empty_legal_support", **tensors)
-    require(torch.isfinite(probabilities), "nonfinite_probabilities", **tensors)
-    require(probabilities >= 0, "negative_probabilities", **tensors)
+    check(valid.any(-1), "empty_legal_support", **tensors)
+    check(torch.isfinite(probabilities), "nonfinite_probabilities", **tensors)
+    check(probabilities >= 0, "negative_probabilities", **tensors)
     if positive:
-        require((probabilities > 0) | ~valid, "nonpositive_legal_support", **tensors)
-    require((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
-    require(
+        check((probabilities > 0) | ~valid, "nonpositive_legal_support", **tensors)
+    check((probabilities == 0) | valid, "illegal_probability_mass", **tensors)
+    check(
         torch.isclose(
             probabilities.sum(-1),
             torch.ones_like(probabilities[..., 0]),
@@ -178,15 +192,17 @@ def check_probabilities(
     )
 
 
-def check_logs(logs: Tensor, valid: Tensor) -> None:
+def check_logs(
+    logs: Tensor, valid: Tensor, *, check: Require[Tensor] = require
+) -> None:
     if logs.shape != valid.shape:
         raise NumericalError("log_shape", {"logs": logs, "valid": valid})
-    require(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
-    require(
+    check(valid.any(-1), "empty_legal_support", logs=logs, valid=valid)
+    check(
         torch.isfinite(logs) | ~valid, "nonfinite_behavior_logs", logs=logs, valid=valid
     )
-    require(torch.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
-    require(
+    check(torch.isneginf(logs) | valid, "illegal_log_mass", logs=logs, valid=valid)
+    check(
         torch.isclose(
             logs.logsumexp(-1), torch.zeros_like(logs[..., 0]), atol=1e-5, rtol=0
         ),
@@ -387,14 +403,12 @@ def entropy(logs: Tensor, valid: Tensor) -> Tensor:
 
 
 @torch.no_grad()
-def clip_fraction(log_ratio: Tensor, clip: float) -> float:
+def clip_fraction(log_ratio: Tensor, clip: float) -> Tensor:
     """Fraction of rows whose likelihood ratio lies outside `1 ± clip`.
 
     The ratio is exponentiated in float64 so large log ratios do not overflow.
     """
-    return float(
-        ((float64_operand(log_ratio).double().exp() - 1).abs() > clip).float().mean()
-    )
+    return ((float64_operand(log_ratio).double().exp() - 1).abs() > clip).float().mean()
 
 
 # -- Selection -----------------------------------------------------------------
@@ -467,4 +481,5 @@ def weighted_sum(values: Tensor, weights: Tensor) -> Tensor:
 def selected_mean(values: Tensor, selected: Tensor) -> Tensor:
     """Selected mean, on the host for MPS; empty support has zero gradient."""
     values, selected = float64_operand(values), float64_operand(selected)
-    return values[selected].sum() / selected.sum().clamp_min(1)
+    # A fixed-size reduction avoids reading a CUDA mask's population on the host.
+    return values.masked_fill(~selected, 0).sum() / selected.sum().clamp_min(1)

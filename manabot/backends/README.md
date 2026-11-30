@@ -306,10 +306,13 @@ Protocols in `manabot/training/updates/backend.py` state one uniform surface
 categorical critics), and `tests/training/test_update_backend_protocols.py`
 checks every installed backend against it:
 
-- `backend.arrays`: moving host rows in and out (`from_numpy`, `to_numpy`)
-  and `float32` for a forward output.
+- `backend.arrays`: moving host rows in and out (`from_numpy`, `to_numpy`),
+  `float32` for a forward output, and a minibatch's single readback
+  (`all_flags` folds device check flags, `read_scalars` reads them with the
+  step's metrics in one host transfer).
 - `backend.rl`: the policy terms (`legal_mask`, `policy_logs`,
-  `action_logs`, `reference_logs`), the losses
+  `action_logs`, `reference_logs`, and `check_policy` for a deferred policy
+  check), the losses
   (`clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`,
   `categorical_value_loss`, `entropy`, `clip_fraction`), returns
   (`transition_gae`, `standardized_advantages`, `categorical_lambda_returns`,
@@ -319,8 +322,9 @@ checks every installed backend against it:
   `NumericalError`).
 - `backend.learner`: its `Learner` holds the policy and optimizer, sets the
   learning rate (`set_learning_rate`), differentiates a loss (`loss`) and
-  steps (`step`); `forward_precision` is the context a forward runs in,
-  `no_grad` the one for constants and `check_objective` the loss's refusal.
+  steps (`step`, validating the minibatch's readback before Adam moves);
+  `forward_precision` is the context a forward runs in and `no_grad` the one
+  for constants.
 - `backend.rollout`: `AdmittedRollout(agent, batch)` returns a batch's rows as
   `Prepared` batches on the learner's device (`rows`, `next_observation`),
   their legal mask (`legal`) and the arrays a rejected step retains
@@ -389,10 +393,10 @@ and replay historical dense captures at the revision that recorded them.
 | --- | --- |
 | `manabot.backends.torch.policy` | `ActorCritic`, `PolicyInference` |
 | `manabot.backends.torch.capture` | bounded real-call and learner-input capture for backend comparisons |
-| `manabot.backends.torch.rl` | `legal_mask`, `policy_logs`, `action_logs`, `reference_logs`, `transition_gae`, `standardized_advantages`, `outcome_probabilities`, `expected_outcome`, `categorical_lambda_returns`, `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss`, `entropy`, `clip_fraction`, `selected_magnitudes`, `selected_rows`, `selection_mask`, `selected_mean`, `weighted_sum`, `constant`, `require`, `require_finite`, `float64_operand`, `NumericalError` |
+| `manabot.backends.torch.rl` | `legal_mask`, `policy_logs`, `check_policy`, `action_logs`, `reference_logs`, `transition_gae`, `standardized_advantages`, `outcome_probabilities`, `expected_outcome`, `categorical_lambda_returns`, `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss`, `entropy`, `clip_fraction`, `selected_magnitudes`, `selected_rows`, `selection_mask`, `selected_mean`, `weighted_sum`, `constant`, `require`, `require_finite`, `float64_operand`, `NumericalError` |
 | `manabot.backends.torch.learner` | `Learner`, `gradient_step`, `update_ema`, `check_objective`, `forward_precision`, `no_grad`, `apply_matmul_precision` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
-| `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `float32`, `device_of`, `on_device` |
+| `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `all_flags`, `read_scalars`, `float32`, `device_of`, `on_device` |
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
 | `manabot.backends.torch.deck_hypothesis` | `OpponentDeckHypothesizer`, `load_deck_hypothesizer`, `save_deck_hypothesizer` |
 | `manabot.backends.torch.deck_hypothesis_fit` | `DeckHypothesisTrainer`, `create_deck_hypothesis_trainer`, `step_from_games`, `train_steps` |

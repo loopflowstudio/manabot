@@ -16,13 +16,11 @@ from manabot.env.observation import (
 )
 from manabot.infra.config import ObservationConfig
 from manabot.policy import admission
-from manabot.policy.readings import PROGRAM_KINDS
-from manabot.policy.spans import ObservationSelection
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import priority_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
-from tests.model.prepared_routes import record_vocabulary
+from tests.model.prepared_routes import record_spec
 
 
 def test_sire_of_seven_deaths_ward_is_life_in_columns_facts_json_and_text() -> None:
@@ -35,7 +33,7 @@ def test_sire_of_seven_deaths_ward_is_life_in_columns_facts_json_and_text() -> N
     columns = managym.observation_layout()["agent_permanents"]["columns"]
     has_ward = columns["has_ward"]["index"]
     ward_cost = columns["ward_cost"]["index"]
-    vocabulary = record_vocabulary(SemanticCardEncoder("world", 4, records=True))
+    spec = record_spec(space, SemanticCardEncoder("world", 4, records=True))
     for viewer in (owner, 1 - owner):
         obs = env.observation_for_player(viewer)
         permanents = (
@@ -73,16 +71,7 @@ def test_sire_of_seven_deaths_ward_is_life_in_columns_facts_json_and_text() -> N
 
         # The policy admits the rows: "Ward" and the program's tokens are
         # in the record vocabulary.
-        assert vocabulary is not None
-        live = (
-            ObservationSelection(space, ((encode_policy_batch(space, [obs]), 0),))
-            .spans.tables["facts"]
-            .integers
-        )
-        kinds = live[:, FACT_KIND_INDEX]
-        admission.fact_vocabulary(
-            live, kinds, np.isin(kinds, PROGRAM_KINDS), vocabulary
-        )
+        admission.admit(encode_policy_batch(space, [obs]), spec, bucketed=False)
 
         # The JSON boundary keeps the price.
         restored = managym.Observation.from_json(obs.toJSON())

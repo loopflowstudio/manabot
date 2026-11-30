@@ -54,7 +54,7 @@ from manabot.training.updates.health import (
     OptimizerHealth,
     batch_health,
 )
-from manabot.training.updates.objective import damped_policy_loss
+from manabot.training.updates.objective import damped_policy_loss, minibatch_objective
 from manabot.training.updates.selection import value_scale
 from manabot.verify.text_observation import priority_root
 from tests.model.prepared_routes import device_input
@@ -556,8 +556,10 @@ def test_mask_corruption_is_not_reinterpreted_as_legality(bad: float) -> None:
         legal_mask(_tensor([[1.0, bad]]))
 
 
-def test_nonfinite_learner_logits_use_incident_error() -> None:
+@pytest.mark.parametrize("precompute", [False, True])
+def test_nonfinite_learner_logits_use_incident_error(precompute: bool) -> None:
     valid = torch.tensor([[True, True]], device=DEVICE)
+    logs = policy_logs(_tensor([[0.0, 0.0]]), valid) if precompute else None
     with pytest.raises(NumericalError, match="nonfinite_legal_logits"):
         damped_policy_loss(
             rl,
@@ -570,6 +572,31 @@ def test_nonfinite_learner_logits_use_incident_error() -> None:
             clip=0.2,
             collection_kl=0.1,
             tau=0.1,
+            logs=logs,
+        )
+
+
+def test_precomputed_policy_logs_do_not_skip_sampled_action_check() -> None:
+    logits = _tensor([[0.0, 0.0]])
+    valid = torch.tensor([[True, False]], device=DEVICE)
+    logs = policy_logs(logits, valid)
+    with pytest.raises(ValueError, match="sampled action is not legal"):
+        minibatch_objective(
+            rl,
+            logits,
+            _tensor([[0.0]]),
+            valid,
+            actions=torch.tensor([1], device=DEVICE),
+            advantages=_tensor([[1.0]]).flatten(),
+            value_targets=_tensor([[0.0]]).flatten(),
+            behavior_logs=logs,
+            reference=_tensor([[1.0, 0.0]]),
+            actor_mask=valid[:, 0],
+            categorical=False,
+            clip=0.2,
+            collection_kl=0.1,
+            tau=0.1,
+            logs=logs,
         )
 
 

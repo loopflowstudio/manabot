@@ -70,7 +70,11 @@ Read when the change touches Academy (`managym/academy`, `academy/ui`): the tabl
   etude train run>`; `GET /api/opponents` lists what the picker shows (an
   unreadable file is omitted, not listed; a refused one is listed with
   `available: false` and its reason). The list is read at launch: restart
-  the server after adding checkpoints. No action raises a confirm dialog:
+  the server after adding checkpoints. Without a server,
+  `managym academy --policy <alias>.json opponents` (or `opponents --policy
+  ...`) lists an explicit policy under its file stem; a missing artifact or
+  malformed JSON exits 2 with `ACADEMY_PLAY_ERROR` `policy.unavailable`.
+  No action raises a confirm dialog:
   "New game" opens setup in place and the game left stays unfinished in
   History. Check the header names the
   chosen policy before reading the opponent's plays. When this checkout has no

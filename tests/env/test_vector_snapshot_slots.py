@@ -597,6 +597,7 @@ def test_empty_vector_keeps_serial_construction_and_reset() -> None:
     with pytest.raises(ValueError, match="threads must be between 1 and num_envs"):
         managym.VectorEnv(0, threads=2)
 
+
 def test_vector_supports_uneven_thread_ranges() -> None:
     space = ObservationSpace()
     for threads in (-1, 0, 7):
