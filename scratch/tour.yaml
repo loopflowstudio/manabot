@@ -1,93 +1,67 @@
-at: 8e24af2e62440edb0f486a98f651209a428e8461
+at: 8aa9f9119474b4a20a872925b08ecd93ebf16a3c
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Records the serial decision and learner throughput measurements.
-  - path: docs/training.md
-    why: Explains quota, game recovery and continuation.
+    why: Records throughput measurements and the serial collection decision.
+  - path: manabot/policy/README.md
+    why: Describes checkpoint-bound preparation and slab transfers.
   - path: docs/training-loop.md
     why: Explains serial collection and pre-Adam numerical rejection.
-  - path: manabot/backends/mlx.md
-    why: Explains chunk limits and sampling key recovery.
   - path: manabot/backends/README.md
-    why: Describes the backend contracts for learner readback.
-  - path: manabot/policy/README.md
-    why: Describes the checkpoint-bound input and device transfers.
+    why: Describes the shared learner and readback contracts.
+  - path: manabot/backends/mlx.md
+    why: Explains Metal chunk limits and sampling key recovery.
   - path: docs/academy.md
-    why: Shows how to list explicitly registered opponents.
-  - path: manabot/README.md
-    why: Describes shared card catalogs in scalar simulation.
+    why: Shows how to list explicit opponents.
   - path: manabot/policy/admission.py
-    why: Binds each checkpoint and checks optional host inputs.
+    why: Binds each checkpoint to its preparation plan.
   - path: manabot/policy/prepare.py
     why: Assembles typed policy inputs from native slab views.
-  - path: manabot/policy/spans.py
-    why: Measures row extents and defers inspection views.
   - path: managym/src/python/policy_input_bindings.rs
     why: Releases the GIL and owns slab storage.
   - path: managym/src/policy_input/
     why: Checks vocabularies and projects packed observation rows.
-  - path: manabot/policy/readings.py
-    why: Defines checkpoint reading widths and diagnostic projections.
-  - path: manabot/backends/torch/arrays.py
-    why: Queues CUDA slab and learner input copies.
   - path: manabot/backends/torch/policy.py
-    why: Pairs prepared chunks with frozen policy memory.
-  - path: manabot/backends/mlx/policy.py
-    why: Uses the bound plan for MLX preparation.
-  - path: manabot/training/loops/self_play.py
-    why: Validates self-play settings and admits execution early.
+    why: Guards the frozen policy and its inference cache.
   - path: manabot/training/rollout/collection.py
-    why: Steps serial groups and refills failures across streams.
+    why: Finalizes pending decisions and selects the next active seats.
+  - path: manabot/backends/torch/rl.py
+    why: Normalizes logits for collection and learning.
   - path: manabot/backends/torch/collection.py
-    why: Samples once per group and diagnoses failed chunks.
+    why: Samples each group once and diagnoses failed chunks.
   - path: manabot/backends/mlx/collection.py
-    why: Bounds Metal forwards and commits each successful draw.
-  - path: manabot/backends/mlx/rl.py
-    why: Normalizes legal logits and provides strict numerical diagnostics.
-  - path: manabot/training/updates/backend.py
-    why: Defines the backend operations shared by both updates.
-  - path: manabot/training/updates/objective.py
-    why: Keeps strict checks with precomputed policy logs.
+    why: Bounds Metal forwards and commits successful draws.
   - path: manabot/training/updates/health.py
-    why: Packs learner checks and preserves original failure tensors.
+    why: Reads chunk flags together and diagnoses the first failure.
+  - path: manabot/backends/torch/arrays.py
+    why: Groups transfers and reads mixed-device metrics at original precision.
+  - path: manabot/training/updates/objective.py
+    why: Validates the distributions used in the damped objective.
   - path: manabot/training/updates/damped_policy.py
-    why: Folds student and teacher checks across execution chunks.
+    why: Registers student and teacher checks before Adam.
   - path: manabot/training/updates/ppo.py
-    why: Uses the same checked optimizer boundary for PPO.
+    why: Applies the shared readback to PPO minibatches.
   - path: manabot/sim/sim.py
-    why: Holds one catalog cache through all simulation workers.
+    why: Keeps catalogs alive until all simulation workers finish.
   - path: managym/academy/cli.py
-    why: Reads the same policy options for listing and launch.
+    why: Combines policy options across command positions.
   - path: managym/academy/opponent.py
-    why: Shares policy registration between CLI and server.
-  - path: managym/academy/launch.py
-    why: Installs the populated registry for a server lifetime.
-  - path: tests/training/test_learner_readback.py
-    why: Guards CUDA chunks, teacher evidence, and optimizer rollback.
-  - path: tests/training/test_numerical_health.py
-    why: Checks precomputed logs for invalid actions and logits.
-  - path: tests/training/test_update_backend_protocols.py
-    why: Checks both backends and verifies conformance diagnostics.
+    why: Shares policy registration between listing and launch.
   - path: tests/model/test_prepare_rows.py
     why: Verifies joins, readings, layouts and device copies.
-  - path: tests/model/test_admission.py
-    why: Counts checkpoint admissions per trained row.
-  - path: tests/eval/test_evaluation_policy_inputs.py
-    why: Counts transfer bytes and allocations across layouts.
   - path: tests/training/test_batch_closure.py
-    why: Checks quota, failure recovery and snapshot restoration.
+    why: Checks quota cuts, failure recovery and snapshot restoration.
   - path: tests/training/test_collection_readback.py
-    why: Checks readback, numerical diagnostics and RNG recovery.
+    why: Checks Torch failure evidence and sampling RNG recovery.
   - path: tests/training/test_mlx_collection_readback.py
     why: Checks chunk scheduling, exact draws and rejected keys.
+  - path: tests/training/test_learner_readback.py
+    why: Verifies readback counts, eager parity and optimizer rollback.
   - path: tests/sim/test_tracking.py
-    why: Verifies catalog reuse and cleanup across simulation workers.
+    why: Tests shared catalog lifetime through worker success and failure.
   - path: tests/academy/test_mtg388_seat_table.py
-    why: Verifies opponent listing with explicit policy files.
+    why: Exercises explicit policies in the opponents listing.
   - path: scripts/bench_policy_input.py
     why: Measures preparation time across thread counts.
-  - path: experiments/collection_overlap.py
-    why: Defines serial workloads and shows historical evaluation results.
 hide:
   - path: tests/public_api.json
     why: Generated public API signatures.
