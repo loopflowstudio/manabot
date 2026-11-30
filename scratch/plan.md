@@ -319,14 +319,16 @@ is deferred to CI. Formatting passed for touched Rust files.
 
 **2. Deferred CUDA readback** completed in `7e8cb18de`. Both sizes went from eight waits per call to one and all nine L4 regressions passed. Readback improved serial collection by 7.4% at `w160l8` over one matched update and 6.6% at `w384l8` over two. [Serial L4 results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-cuda-result-readback-mtg-526)
 
-**3. Two cohorts and the persistent pool.** Restore the prototype on
+**3a. Persistent `VectorEnv` workers** completed in `ba6ceb95c` and `f364102ba`. The serial pool measured −7.9% at `w160l8` and +0.8% at `w384l8`. All 34 focused Rust checks, six Python slot checks and five exact-quota checks passed. The u5 combat probe exposed a slab-transfer error fixed by `25f5921a3` and verified on MPS. [L4 results](../experiments/reports/collection_overlap.md#2026-11-29-persistent-workers-in-serial-collection-mtg-526)
+
+**3b. Two cohorts.** Restore the prototype on
 interleaved even/odd active-slot masks, pool quota minus in-flight rows, no
 `cohorts` snapshot field (decisions 9–12), with its tests plus the zero-lag
-recomputation test and a toggle-across-resume snapshot test. Pool
-change measured on serial collection first, then the paired pipelined runs at
-both sizes, then a 30-update `w160l8` learning comparison, pipelined against
-serial, two seeds each, read against seed spread. Apply the keep rule; write
-the dated report section either way.
+recomputation test and a toggle-across-resume snapshot test. Run the paired
+pipelined comparison against serial collection with the pool at both sizes.
+If both clear +15%, run a 30-update `w160l8` learning comparison, pipelined
+against serial, two seeds each, read against seed spread. Apply the keep
+rule and write the dated report section either way.
 
 ## Done when
 
@@ -371,12 +373,14 @@ Open question from writing the docs:
 
 ## Next
 
-Begin pass 3 with the serial pool change in `managym/src/agent/vector_env.rs`
-and `vector_env/slots.rs`, then restore the collector split in
-`manabot/training/rollout/collection.py` and `training/loops/self_play.py`.
-Use the `mtg526-collection` workload in `experiments/collection_overlap.py`.
-Measure a fresh serial reference on the packed-only branch so PR #612's
-changes are shared by both arms of the pool comparison. Compare the cohorts
-against the serial pool arm at both sizes. Keep quota, zero-lag likelihood
-and snapshot-toggle checks, then apply the paired L4 keep rule within the
-same spending cap.
+Restore the collector split in `manabot/training/rollout/collection.py`,
+`manabot/training/rollout/numerics.py`, `manabot/backends/torch/collection.py`
+and `manabot/training/loops/self_play.py`. Use the existing masked
+`RecordedVectorEnv` calls for both cohorts. The prototype's vector-sharding
+module was removed, so its producer wrapper is unnecessary. Keep the
+current deferred-readback sampler for both modes and reserve in-flight rows
+before selecting the next active mask. Verify quota, zero-lag likelihood
+and snapshot toggling. Compare the cohorts against the `--serial pool` arm
+of `experiments/collection_overlap.py` at both sizes under the same cap.
+Run both arms from the repaired revision to exercise the CUDA combat probe
+at u5 and share the edited-array transfer fix.

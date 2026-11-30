@@ -196,3 +196,34 @@ revision and workload with that field omitted.
 Each of the three successful `w160l8` runs cost about $0.06 and each successful
 `w384l8` run about $0.10, as reported by the launcher. The rejected attempt
 cost about $0.02. The launches shared the $10 experiment cap.
+
+## 2026-11-29: persistent workers in serial collection (MTG-526)
+
+The `--serial scoped` runs used `eb96cc30b` and the `--serial pool` runs used
+`ba6ceb95c`. Both revisions use packed-only v11 observations, native policy
+preparation and deferred CUDA readback. The workload stayed at 256 streams,
+four native threads, two Torch threads and seed 40902 on separate solo L4s.
+Each arm kept 47,616 learner rows per measured update. The comparison includes
+updates u2–u4 where both runs made exactly 47,616 environment decisions.
+
+| Size | Paired updates | Scoped dec/s | Pool dec/s | Change |
+| --- | --- | ---: | ---: | ---: |
+| `w160l8` | u2–u4 | 3,508 | 3,232 | −7.9% |
+| `w384l8` | u3 | 1,337 | 1,348 | +0.8% |
+
+At `w160l8`, mean native stepping time rose from 1.68 to 2.48 s per update,
+and mean encoding time rose from 0.36 to 0.62 s. At `w384l8`, both arms
+refilled discarded rows in u2, and the scoped arm also refilled in u4. The
+measurements use one rental per arm, so they include differences between
+hosts. They show no consistent serial collection gain from the pool.
+
+All four runs returned exit 1 in the u5 combat probe. The probe replaced a
+prepared permanents array, and the CUDA transfer looked for that array in
+the original slabs. The failure came after the measured updates. Commit
+`25f5921a3` transfers edited arrays alongside the surviving slab views.
+The transfer regression and the full probe passed on MPS. The corrected
+probe still needs to run on CUDA in the next paired L4 jobs.
+
+Etude reported about $0.06 for each `w160l8` run and $0.10 for each `w384l8`
+run under the shared $10 cap. This comparison measures serial collection.
+The two-cohort throughput and learning comparisons are pending.

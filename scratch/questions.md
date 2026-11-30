@@ -34,3 +34,7 @@
 
 - Use a fresh serial L4 baseline after #612 for measuring the persistent
   worker pool. The earlier forward-stage runs predate the packed-only sync.
+
+- Use Rayon Core for scoped, borrowed jobs on the persistent workers. Keep
+  the first active range on the caller and retain join handles so dropping
+  the vector reaps every worker.
