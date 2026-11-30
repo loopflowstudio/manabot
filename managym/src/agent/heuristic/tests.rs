@@ -3,7 +3,7 @@ use crate::{
     agent::{
         action::ActionSpaceKind as Space,
         continuation::{kind, obligation, opening, ContinuationFrame},
-        effect_execution::project_decision,
+        effect_execution::{project_decision, LastKnown, Projection},
         env::Env,
         observation::CharacteristicsData,
     },
@@ -944,7 +944,13 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
             ..Default::default()
         };
         project_decision(
-            env.fixture_game_mut(),
+            Projection::new(
+                env.fixture_game_mut(),
+                player,
+                false,
+                &mut LastKnown::default(),
+                1,
+            ),
             &Decision::ChooseObject {
                 player,
                 predicate: predicate.clone(),
@@ -952,9 +958,7 @@ fn heuristic_untaps_the_best_tapped_creature_and_sacrifices_the_cheapest() {
                 optional: false,
                 effect: Box::new(effect),
             },
-            player,
             &mut frame,
-            false,
         );
         obs.continuation = vec![frame];
         assert_eq!(choose(&obs), expected);

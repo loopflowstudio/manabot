@@ -1753,6 +1753,85 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
     assert_eq!(current_object(&s, strike).owner, PlayerId(1));
 }
 
+#[test]
+fn lost_days_copies_share_the_last_known_waterbend_payer() {
+    use managym::agent::observation_rows::InputRows;
+
+    let viewer = PlayerId(0);
+    let mut s = five_color_setup(&[
+        "Hama, the Bloodbender",
+        "Lost Days",
+        "Mirrorwing Dragon",
+        "Gray Ogre",
+    ]);
+    let lost_days = library_card(&s, 1, "Lost Days");
+    put_on_top(&mut s, lost_days);
+    let dragon = s.force_permanent_on_battlefield(1, "Mirrorwing Dragon");
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "UUUUU");
+    cast(&mut s, "Hama, the Bloodbender");
+    advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, lost_days);
+    settle(&mut s);
+
+    let hama = permanent_named(&s, "Hama, the Bloodbender");
+    let payer = card_of(&s, hama);
+    let definition = s.game().state[payer].definition_id.0;
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, lost_days);
+    assert!(s.choose_target(Target::Permanent(dragon)));
+    assert!(s.choose_waterbend_tap(hama));
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "Lost Days and Mirrorwing's trigger"
+    );
+    move_card(&mut s, payer, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        5,
+        "original and four copies"
+    );
+
+    let observation = Observation::for_player(s.game(), viewer);
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert!(rows.count("facts") < 512);
+    let label = |name| (TokenKind::Text as u16, name_value(name));
+    let integer = |value| (TokenKind::Integer as u16, value);
+    assert_eq!(observation.continuation.len(), 5);
+    for (index, frame) in observation.continuation.iter().enumerate() {
+        let tokens = &frame.effect_execution;
+        assert!(tokens.contains(&label("contribution")));
+        let paid = tokens
+            .iter()
+            .position(|&token| token == label("paid by"))
+            .unwrap();
+        let slot = tokens[paid + 1].1;
+        assert_eq!(
+            frame.effect_execution_references[slot as usize - 1].definition,
+            Some(definition)
+        );
+        assert_eq!(
+            tokens.contains(&label("last known characteristics")),
+            index == 0
+        );
+        let pointer = tokens
+            .iter()
+            .position(|&token| token == label("last known in frame"));
+        if index == 0 {
+            assert!(pointer.is_none());
+        } else {
+            let pointer = pointer.expect("copy points to first stack frame's snapshot");
+            assert_eq!(tokens[pointer + 2..pointer + 4], [integer(1), integer(1)]);
+        }
+    }
+}
+
 /// Hama's waterbend {4} for Appeal to Eirdu keeps Appeal's convoke: an
 /// artifact that cannot convoke can still waterbend, and a creature may pay
 /// {1} by either, which the receipt keeps apart.

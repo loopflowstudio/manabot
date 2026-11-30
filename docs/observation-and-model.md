@@ -986,21 +986,21 @@ prog = rows[rows["kind"] == kind]
 # Frame 1 holds the departed object's snapshot; frame 2 holds its own
 # `pre-event object` slot and `last known in frame` pointing at (1, 1).
 
-# Decision context renders the pointer as `F<frame>#<ordinal>` and emits one
-# "Last known ..." line in `pending` for the whole observation:
-context = json.loads(game.decision_context_json(viewer))
-# context["pending"] -> ["Last known Ran and Shaw: power 4, toughness 4; counters Counters([])."]
+# Decision capture describes the pointer as `F<frame>#<ordinal>`.
+# Decision context emits one "Last known ..." line in `pending`:
+context = json.loads(env.decision_context_json(viewer))
+# One line in context["pending"] starts with "Last known Ran and Shaw:".
 ```
 
-Frames are projected in frame order (public stack frames top-down, then the
-acting viewer's private announcement, resolution and obligation frames, with
-trigger-placement frames last), so an owner always precedes every pointer to
-it and nonacting viewers share only across public stack frames. An object that
-is still current on the battlefield keeps `snapshot: current characteristics`
+The public stack frames are projected top-down, followed by the acting
+viewer's private continuation in caller order, with trigger-placement frames
+last. An owner always precedes every pointer to it, and nonacting viewers
+share across public stack frames. An object that is still current on the
+battlefield keeps `snapshot: current characteristics`
 and is not indexed as a departed snapshot. Adding `last known in frame` to the
-runtime execution vocabulary is backward-compatible for v11 checkpoints
-(existing checkpoints initialize the new token at the table mean, and
-single-frame snapshots stay byte-identical).
+runtime execution vocabulary is backward-compatible for v11 checkpoints.
+Existing checkpoints initialize the new token at the table mean. Sharing
+only changes the token stream of frames that refer to an earlier snapshot.
 
 When a departed object's last-known copiable values or a pending token copy
 (`TokenSource::Copy`) match a catalog row—either the shown definition, the
