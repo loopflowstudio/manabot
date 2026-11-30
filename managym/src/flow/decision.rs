@@ -627,7 +627,7 @@ impl KeepLimit {
 pub enum Decision {
     OrderEntryChoices {
         player: PlayerId,
-        questions: Vec<super::proposed_event::EntryDecision>,
+        questions: Vec<super::proposed_event::MemberQuestion>,
     },
     ChooseEntryValue {
         player: PlayerId,
@@ -2394,7 +2394,7 @@ impl Game {
                 player: Some(*player),
                 focus: questions
                     .iter()
-                    .map(|q| self.state.entry_object(q.object).id)
+                    .map(|q| self.state.entry_object(q.entrant()).id)
                     .collect(),
                 actions: (0..questions.len())
                     .map(|mode| Action::ChooseMode {
@@ -2730,7 +2730,7 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("unknown entering object".into()));
                 }
-                suspended.decision = self.begin_entry_decision(
+                suspended.decision = self.begin_member_question(
                     suspended.frame.batch.as_mut().expect("entry batch"),
                     questions.swap_remove(*mode),
                 );

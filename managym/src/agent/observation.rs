@@ -2750,7 +2750,7 @@ impl Observation {
                     ) => {
                         return questions
                             .get(*mode)
-                            .map(|q| game.state.entry_object(q.object).id)
+                            .map(|q| game.state.entry_object(q.entrant()).id)
                             .into_iter()
                             .collect()
                     }

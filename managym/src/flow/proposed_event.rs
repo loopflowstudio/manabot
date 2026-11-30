@@ -585,6 +585,14 @@ pub(crate) struct PendingEvent {
     pub(crate) second_card_first: Option<bool>,
 }
 
+impl PendingEvent {
+    fn retains_choice_state(&self) -> bool {
+        !self.applied.is_empty()
+            || self.copy_chosen
+            || matches!(&self.event, ProposedEvent::ZoneMove { entry, .. } if entry.chosen.is_some())
+    }
+}
+
 /// A logical simultaneous event: its current proposals in their original order,
 /// the cursor of the proposal awaiting a choice, and how the owning
 /// instruction consumes the committed results. No proposal is committed while
@@ -606,13 +614,21 @@ pub struct EntryQuestion {
     pub kind: crate::state::card::EntryChoiceKind,
 }
 
-/// A replacement requiring input on one member of a simultaneous entry.
+/// A question on one member of a simultaneous event.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
-pub struct EntryDecision {
-    pub member: usize,
-    pub object: ObjectId,
-    pub decision: Decision,
-    pub look_at_opponent_hand: bool,
+pub struct MemberQuestion {
+    member: usize,
+    /// Entrants can be offered in OrderEntryChoices.
+    object: Option<ObjectId>,
+    pub(crate) decision: Decision,
+    look_at_opponent_hand: bool,
+}
+
+impl MemberQuestion {
+    pub(crate) fn entrant(&self) -> ObjectId {
+        self.object
+            .expect("OrderEntryChoices contains only entrants")
+    }
 }
 
 impl EventBatch {
@@ -631,8 +647,7 @@ impl EventBatch {
         Self::zone_movers(self.events.iter())
     }
 
-    /// Moves through the current choice, plus any later moves that already
-    /// retain a replacement applied while looking for the active player's choice.
+    /// Moves paused on a choice or retaining state from replacement evaluation.
     pub(crate) fn evaluated_movers(
         &self,
     ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
@@ -640,7 +655,7 @@ impl EventBatch {
             self.events
                 .iter()
                 .enumerate()
-                .filter(|(index, pending)| *index <= self.cursor || !pending.applied.is_empty())
+                .filter(|(index, pending)| *index == self.cursor || pending.retains_choice_state())
                 .map(|(_, pending)| pending),
         )
     }
@@ -864,19 +879,16 @@ impl Game {
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
     ) -> Option<Decision> {
-        let active = self.active_player();
         let mut questions = Vec::new();
-        let mut replacement: Option<(usize, Decision)> = None;
         while batch.cursor < batch.events.len() {
             let member = batch.cursor;
             let pending = &mut batch.events[member];
-            if let Some(decision) = self.entry_copy_choice(pending) {
-                let Decision::EnterAsCopy { object_id, .. } = decision else {
-                    unreachable!()
-                };
-                questions.push(EntryDecision {
+            if let Some(decision @ Decision::EnterAsCopy { object_id, .. }) =
+                self.entry_copy_choice(pending)
+            {
+                questions.push(MemberQuestion {
                     member,
-                    object: object_id,
+                    object: Some(object_id),
                     decision,
                     look_at_opponent_hand: false,
                 });
@@ -893,7 +905,7 @@ impl Game {
                 .into_iter()
                 .filter(|c| !pending.applied.contains(&c.identity))
                 .collect();
-            match candidates.as_slice() {
+            let decision = match candidates.as_slice() {
                 [] if matches!(pending.event, ProposedEvent::CreateTokens { .. }) => {
                     // CR 616.1g: finish replacing creation before allocating
                     // its entries. Splicing here leaves earlier indices stable.
@@ -918,79 +930,72 @@ impl Game {
                             .into_iter()
                             .filter_map(|event| self.pending_event(ordinal, event)),
                     );
+                    continue;
                 }
-                [] => {
-                    if let Some(decision) = self.meld_order_choice(pending, effect_controller) {
-                        return Some(decision);
-                    }
-                    if let Some(choice) =
-                        self.enter_attacking_choice(&batch.binding, &mut batch.events[batch.cursor])
-                    {
-                        return Some(choice);
-                    }
-                    batch.cursor += 1;
+                [] => self
+                    .meld_order_choice(pending, effect_controller)
+                    .or_else(|| self.enter_attacking_choice(&batch.binding, pending)),
+                [candidate] => {
+                    self.apply_replacement(pending, candidate);
+                    continue;
                 }
-                [candidate] => self.apply_replacement(pending, candidate),
-                _ => {
-                    let decision = Decision::OrderReplacement {
-                        player: self.affected_player(&pending.event),
-                        candidates,
-                    };
-                    if let ProposedEvent::ZoneMove {
+                _ => Some(Decision::OrderReplacement {
+                    player: self.affected_player(&pending.event),
+                    candidates,
+                }),
+            };
+            if let Some(decision) = decision {
+                let object = match pending.event {
+                    ProposedEvent::ZoneMove {
                         object_id,
                         to: ZoneType::Battlefield,
                         ..
-                    } = pending.event
-                    {
-                        questions.push(EntryDecision {
-                            member,
-                            object: object_id,
-                            decision,
-                            look_at_opponent_hand: false,
-                        });
-                    } else if replacement.as_ref().is_none_or(|(_, current)| {
-                        current.player() != active && decision.player() == active
-                    }) {
-                        replacement = Some((member, decision));
-                    }
-                    batch.cursor += 1;
-                }
+                    } => Some(object_id),
+                    _ => None,
+                };
+                questions.push(MemberQuestion {
+                    member,
+                    object,
+                    decision,
+                    look_at_opponent_hand: false,
+                });
             }
+            batch.cursor += 1;
         }
 
-        // CR 616.1: when both players must choose, the active player goes first.
-        // Entry questions can require choosing an entrant; other replacements
-        // stay on their original member and never enter OrderEntryChoices.
-        let active_entry = questions.iter().any(|q| q.decision.player() == active);
-        if let Some((member, decision)) = replacement {
-            if decision.player() == active || !active_entry {
-                batch.cursor = member;
-                return Some(decision);
-            }
-        }
+        self.next_question(batch, questions, self.active_player())
+    }
+
+    fn next_question(
+        &mut self,
+        batch: &mut EventBatch,
+        mut questions: Vec<MemberQuestion>,
+        active: PlayerId,
+    ) -> Option<Decision> {
         if questions.is_empty() {
             return None;
         }
-        if active_entry {
+        // CR 101.4: the active player makes their choices first.
+        if questions.iter().any(|q| q.decision.player() == active) {
             questions.retain(|q| q.decision.player() == active);
         }
-        // Local replacement ordering neither reveals hidden information nor
-        // changes another simultaneous entrant's options, so skip entrant
-        // selection when every remaining question is OrderReplacement.
-        Some(
-            if questions.len() == 1
-                || questions
-                    .iter()
-                    .all(|q| matches!(q.decision, Decision::OrderReplacement { .. }))
-            {
-                self.begin_entry_decision(batch, questions.remove(0))
-            } else {
-                Decision::OrderEntryChoices {
+
+        // Local replacement ordering neither reveals information nor changes
+        // another entrant's options. Offer an entrant pick only when another
+        // kind of entry question is also pending.
+        if questions
+            .iter()
+            .any(|q| q.object.is_some() && !matches!(q.decision, Decision::OrderReplacement { .. }))
+        {
+            questions.retain(|q| q.object.is_some());
+            if questions.len() > 1 {
+                return Some(Decision::OrderEntryChoices {
                     player: questions[0].decision.player(),
                     questions,
-                }
-            },
-        )
+                });
+            }
+        }
+        Some(self.begin_member_question(batch, questions.remove(0)))
     }
 
     pub(crate) fn advance_event_batch(
@@ -1279,10 +1284,10 @@ impl Game {
     }
 
     /// CR 101.4c: a look belongs to the selected entry instruction.
-    pub(crate) fn begin_entry_decision(
+    pub(crate) fn begin_member_question(
         &mut self,
         batch: &mut EventBatch,
-        q: EntryDecision,
+        q: MemberQuestion,
     ) -> Decision {
         batch.cursor = q.member;
         if q.look_at_opponent_hand {
@@ -1291,7 +1296,11 @@ impl Game {
         q.decision
     }
 
-    fn entry_value_question(&self, member: usize, pending: &PendingEvent) -> Option<EntryDecision> {
+    fn entry_value_question(
+        &self,
+        member: usize,
+        pending: &PendingEvent,
+    ) -> Option<MemberQuestion> {
         use crate::{
             cards::{content_pack::default_content_pack, names::NameScope},
             state::card::EntryChoiceKind,
@@ -1348,9 +1357,9 @@ impl Game {
                 },
             },
         };
-        Some(EntryDecision {
+        Some(MemberQuestion {
             member,
-            object: *object,
+            object: Some(*object),
             decision,
             look_at_opponent_hand,
         })
@@ -2794,6 +2803,114 @@ mod tests {
                 BatchProgress::Complete { .. }
             ));
         }
+    }
+
+    #[test]
+    fn meld_and_replacement_choices_share_apnap_order() {
+        use super::{Actor, Decision, EntryFace, ReplacementEffect};
+        use crate::{
+            cards::content_pack::default_content_pack, flow::decision::EffectFrame,
+            state::predicate::CardPredicate,
+        };
+
+        const FIRST: &str = "Vanille, Cheerful l'Cie";
+        const SECOND: &str = "Fang, Fearless l'Cie";
+        let deck = BTreeMap::from([
+            (FIRST.into(), 1),
+            (SECOND.into(), 1),
+            ("Gray Ogre".into(), 18),
+        ]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("p0", deck.clone()),
+                PlayerConfig::new("p1", deck),
+            ],
+            614_901,
+            true,
+        );
+        game.keep_opening_hands();
+        let active = game.active_player();
+        let other = game.next_player(active);
+        let mut exile = |name| {
+            let object = game.state.players[other.0]
+                .deck
+                .iter()
+                .map(|&card| game.state.object_of(card))
+                .find(|&object| game.state[object].name == name)
+                .unwrap();
+            game.move_object(object, ZoneType::Exile)
+        };
+        let first = exile(FIRST);
+        let second = exile(SECOND);
+        let primary = game.state.card_of(first).unwrap();
+        let partner = game.state.card_of(second).unwrap();
+        let result = default_content_pack()
+            .definition_id("Ragnarok, Divine Deliverance")
+            .unwrap();
+        let melded = game.move_object_with_entry(
+            first,
+            ZoneType::Battlefield,
+            ZoneEntry {
+                face: EntryFace::Melded { partner, result },
+                ..Default::default()
+            },
+        );
+        let ogre = game
+            .scenario_force_battlefield(active, "Gray Ogre", true)
+            .unwrap();
+        let creature = game.permanent_object(ogre).unwrap();
+        game.state[creature].replacement_effects = vec![
+            ReplacementEffect::ExileIfWouldDie {
+                controlled_by: Actor::You,
+                predicate: CardPredicate::creature(),
+            };
+            2
+        ];
+        let mut frame = EffectFrame::new(active, vec![]);
+        frame.batch = Some(game.event_batch(
+            EventBinding::Destroyed,
+            [melded, creature].map(|target| ProposedEvent::Destroy { target }),
+        ));
+        game.run_frame(frame);
+        game.tick().unwrap();
+
+        let suspended = game.state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(
+            &suspended.decision,
+            Decision::OrderReplacement { player, candidates }
+                if *player == active && candidates.len() == 2
+        ));
+        assert_eq!(game.action_space().unwrap().player, Some(active));
+        game.step(0).unwrap();
+
+        let suspended = game.state.suspended_decision.as_ref().unwrap();
+        assert!(matches!(
+            &suspended.decision,
+            Decision::OrderMeldedCards { player, cards }
+                if *player == other && *cards == [primary, partner]
+        ));
+        assert_eq!(game.action_space().unwrap().player, Some(other));
+        for object in [melded, creature] {
+            assert_eq!(
+                game.state.zones.zone_of(object),
+                Some(ZoneType::Battlefield)
+            );
+        }
+        game.step(1).unwrap();
+
+        assert_eq!(
+            game.state
+                .zones
+                .zone_of(game.state.zones.successor(creature).unwrap()),
+            Some(ZoneType::Exile)
+        );
+        assert_eq!(
+            game.state
+                .zones
+                .zone_objects(ZoneType::Graveyard, other)
+                .to_vec(),
+            [game.state.object_of(primary), game.state.object_of(partner)]
+        );
     }
 
     #[test]

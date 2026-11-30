@@ -1901,9 +1901,12 @@ movement are submitted as a typed `ProposedEvent` before any state mutates.
 The affected player or object's controller chooses among competing applicable
 replacements (CR 616.1). The engine retains the batch and its caller through
 each choice, rechecks applicability, then commits the results together. When
-both players have replacement choices for the same batch, the active player
-chooses first (CR 101.4). Manifest Dread finishes the face-down entry and its
-replacement choices before processing the other card's graveyard move.
+both players have choices for the same batch, the active player chooses first
+(CR 101.4). If a board wipe also sends a nonactive player's melded permanent to
+the graveyard, that player orders its two cards (CR 713.8a) after the active
+player finishes choosing replacements. Manifest Dread finishes the face-down
+entry and its replacement choices before processing the other card's
+graveyard move.
 Triggers and observations see the committed events. For example, a player
 chooses whether Crystal Barricade prevents a Bolt on another of their creatures
 before a damage doubler applies. Lifelink uses the damage actually dealt by
