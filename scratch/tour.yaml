@@ -1,7 +1,9 @@
-at: 6e1f4179ffbbd1ee47043997a94c9981c94f7b2d
+at: 568c3b5578619f1f7bcf91dd35f740bba7aba565
 first:
   - path: docs/evaluation.md
     why: Commands, authoring contract, and report interpretation
+  - path: manabot/tactics/CATALOG.md
+    why: Launch candidates, source ideas, and ranked card needs
   - path: manabot/tactics/position.py
     why: Categories, win deadline, and authored decision lines
   - path: manabot/tactics/play.py

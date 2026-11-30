@@ -45,8 +45,9 @@ Assumptions taken with nobody present; each is reversible.
 
 ## Replan (2026-11-30, win-or-lose direction)
 
-- Category slugs and their literature mapping are the plan's; pass 2 may
-  rename once sources are read. "MTG: The Puzzling" is unverified.
+- Pass 2 kept the ten category slugs. The catalog uses the original
+  *Magic: The Puzzling* column in *The Duelist* #2 and Rosewater's later
+  accounts. The concepts adapt mechanics to the current engine and rules.
 - Launch subset target (≥40 TLA positions over ≥8 categories) and full-suite
   score budget (≤300 s) are the plan's numbers.
 - Villain hand empty and uniform basic libraries are construction rules taken
@@ -74,3 +75,7 @@ Assumptions taken with nobody present; each is reversible.
   on decisions and does not enumerate chance events. The existing native search
   witness exposes RNG changes but takes about 3 ms per boundary on the checked
   build, too costly for checking each of the 200,000 proof nodes.
+- Catalog card scope uses the suite's Limited checks, including eligible Source
+  Material reprints. Missing-definition priority counts every candidate that
+  requires a card, with sole-dependency count as the first tiebreaker. Pass 3
+  can substitute cards or reject a concept based on the proof.

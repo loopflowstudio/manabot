@@ -138,12 +138,7 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 ## Passes
 
 1. **Two-sided proof and win-only record.** Built and admitted 26 TLA positions in `6e1f4179f`.
-2. **Puzzle catalog** (can start beside pass 1; no code). Read the named
-   sources; write `manabot/tactics/CATALOG.md`: per category ≥14 candidate
-   puzzles (spare for rejection), each with the idea, source, horizon, and the
-   cards needed — marked TLA / existing card / new card. Output: the new-card
-   list (≤100), ordered by how many puzzles each unlocks. Teaches: how far TLA
-   reaches and the true card bill.
+2. **Puzzle catalog.** Built in `568c3b557` with 140 sourced candidates, 102 TLA-only, and 28 missing definitions ranked by coverage.
 3. **Launch subset and calibration.** Author and admit ≥40 TLA-only positions
    over ≥8 categories; freeze in `admitted.json`; write the committed
    paragraph (question, prediction, refutation, USD 0 cap) in
@@ -198,8 +193,28 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   Limited membership. Favor tactical depth through narrow reply trees and
   timely crackbacks. The decision proof assumes deterministic effects through
   the deadline, so leave chance-dependent designs outside the initial corpus.
-- TLA may not express `stack` and `mana` well. The launch target allows two
-  categories short. “MTG: The Puzzling” remains unverified.
+
+## Pass 2 findings and authoring handoff
+
+- All ten categories have 14 concepts. The engine's suite deck checks give
+  102 TLA-only, two with existing non-TLA cards, and 36 needing at least one
+  new definition. All 118 definition keys used by TLA-only rows appear in
+  each of the 16 retained checkpoint writer catalogs. No new position was
+  admitted or scored in this pass.
+- Start pass 3 in `manabot/tactics/CATALOG.md#launch-targets`. The current
+  corpus needs at least 14 additions and three more categories. Race, alpha
+  strike, holding up, and threat assessment each have ten TLA concepts.
+  The catalog gives a starting candidate for each. Keep boards narrow and
+  prefer terminal villain refutations on turn two.
+- Keep mana traps within native manual payment offers. A particular stack
+  ability can be targeted by the engine, but `choices.subjects` names spells
+  on the stack. Prefer other candidates when an authored line cannot rely
+  on a skipped singleton target. Split second and Master Warcraft also
+  entail rules work. Start the later card pass with the highest-coverage
+  definitions for rows actually selected.
+- Rosewater's *Magic: The Puzzling* is verified in *The Duelist* #2. Its
+  published solution uses life gain to fund a self-damaging ability and two
+  damage sources to clear a blocker. Both patterns informed TLA candidates.
 
 ## Deferred findings
 
