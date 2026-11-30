@@ -202,8 +202,7 @@ different action stream from a serial run with the same seed.
 stays on the main thread; an inference-thread error joins the executor before
 propagating.
 
-`VectorEnv` keeps `std::thread::scope` slot threads (pass 5, F1, unless pass 4
-shows the persistent pool paying on MLX).
+`VectorEnv` returns to `std::thread::scope` slot threads in pass 5 (F1).
 
 ## Acceptance check
 
@@ -336,40 +335,19 @@ All four CUDA combat probes completed.
 
 **3e. Learning comparison and keep decision** recorded in `4b26949f2`. Four 30-update L4 runs and 384 paired matches put the pipelined curve 0.39 points below serial, within the 0.52-point serial seed spread. Keep the option opt-in. [Learning results](../experiments/reports/collection_overlap.md#two-cohort-learning-comparison-mtg-526)
 
-**4. MLX impact, measured on the M4 Max (next).** Jack Heart's steer after
-3e: "measure the impact on both cuda and mlx". No MLX end-to-end number exists
-yet. Local only, no rental. Deliver a dated
-`experiments/reports/collection_overlap.md` section beside the CUDA tables,
-with MLX serial exact-quota collection and training throughput (decisions/s,
-prepare/forward/stepping split, update wall time) at `w160l8` and `w384l8`
-for each change separately:
-- checkout base `cbd5e9b40` (Python preparation, scoped threads);
-- native preparation `a531894b6`;
-- persistent pool `f364102ba` vs scoped threads at the same code, so the
-  F1 decision below has an MLX reading as well as the L4 −7.9 %/+0.8 %;
-- cohorts: MLX is refused (`MLXCollection.supports_pipeline = False`). Give
-  the numbers that justify the exclusion or show it is worth lifting: the
-  share of collection in host work beside the MLX forward, and whether
-  `mx.eval` releases the GIL (a two-thread probe like the kickoff's). If
-  the headroom is real, record it in Deferred findings; do not build MLX
-  cohorts here.
-Build each revision in its own `lf wt create` checkout; never replace this
-checkout's extension with another revision's. Teaches whether native
-preparation pays on MLX and whether the pool pays anywhere.
+**4. MLX impact** recorded in `4b08afbbf`. Preparation fell 59% and 64%. Pool stepping saved 0.6% and 1.2% of serial collection time, so F1 returns to scoped threads. `mx.eval` releases the GIL and fully hiding the measured host work would add about 12% and 8%, so MLX stays serial. [MLX results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-persistent-workers-on-mlx-mtg-526)
 
-**5. Concept-review fixes F1–F4 (after 4).** One pass, from
+**5. Concept-review fixes F1–F4 (next).** One pass, from
 `scratch/concept-review.html` (2026-11-29, at `cb84f49d9`):
 - **F1** *(review)*: return `VectorEnv` to `std::thread::scope`. Delete
   `managym/src/agent/vector_env/workers.rs`, `PyVectorEnv._stop_workers`,
   `RecordedVectorEnv.close`'s call to it, and `rayon-core` from
   `managym/Cargo.toml`/`Cargo.lock`; rewrite `managym/README.md:795`'s
   instance-owned-worker paragraph. Reason: no public `close()`, silent
-  one-thread degradation after `_stop_workers`, a new dependency, and the
-  only L4 reading is −7.9 % at `w160l8`. Passed over: keeping the pool with
-  a public `close()` that rejects later steps. If pass 4 shows the pool
-  clearly paying on MLX, keep it instead and add that `close()`; say which in
-  the report. Keep slot-order results, sparse-mask skipping and the
-  `threads=1` serial path; the Python slot tests and cohort tests stay.
+  one-thread degradation after `_stop_workers`, a new dependency, and small
+  or inconsistent gains in the MLX and L4 trials. Keep slot-order results,
+  sparse-mask skipping and the `threads=1` serial path. Keep the Python slot
+  behavior and cohort tests and delete the pool-specific shutdown test.
 - **F2**: a GRU numerical failure must not poison recovery.
   `DecisionMemory.forward` calls `rows.fold.retain` before
   `CollectionScope._sample_rows` checks health

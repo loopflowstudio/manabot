@@ -1,7 +1,7 @@
-at: 4b26949f238ebec6286d5c7d5ba504b40b68dd16
+at: 4b08afbbf8eef2fe9d5ab4926fd65fce5161629d
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Records L4 throughput, held-out learning and the keep decision.
+    why: Compares CUDA and MLX throughput and records held-out learning.
   - path: docs/training.md
     why: Describes two-cohort self-play and continuation.
   - path: experiments/collection_overlap.py
@@ -42,3 +42,7 @@ first:
     why: Checks packed slot order and explicit worker shutdown.
   - path: scripts/bench_policy_input.py
     why: Measures preparation and overlap on mid-game TLA rows.
+  - path: scratch/bench_collection_mlx.py
+    why: Runs the local exact-quota MLX recipe.
+  - path: scratch/probe_mlx_eval_gil.py
+    why: Checks whether Python runs beside a Metal forward.

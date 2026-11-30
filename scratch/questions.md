@@ -71,3 +71,7 @@
   Compare `cbd5e9b40`
   with `eb96cc30b` for native preparation on packed-only v11 and use
   `a531894b6` as a separate historical reading across the transport cleanup.
+- Use the first run's completed MLX rows recovered from the session log after
+  the restart. For the four-arm wide comparison, all arms have u2 and the
+  Python baseline has no u3. Stop the repeat after the baseline completed
+  under heavy swapping. Keep MLX serial and use scoped workers in pass 5.
