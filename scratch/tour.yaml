@@ -1,23 +1,21 @@
-at: 6de28d98a9684b29c7389282bb55957812588ffc
+at: 739f4bbff8093cdf6761620c763a5f59e725fdbe
 first:
+  - path: scratch/plan.md
+    why: Training results, latency measurements, and held-out checks
   - path: docs/engine.md
-    why: Describes selector timing and viewer safety
+    why: How callers use the selector
   - path: managym/src/agent/heuristic/mod.rs
-    why: Dispatches native prompts and owns declaration memory
+    why: The selector boundary and combat decision state
+  - path: managym/src/agent/heuristic/prompt.rs
+    why: Routes from native decisions to selection rules
   - path: managym/src/agent/heuristic/knowledge.rs
-    why: Builds typed profiles for spells and abilities
+    why: Roles compiled from public card definitions
   - path: managym/src/agent/heuristic/priority.rs
-    why: Ranks legal plays and scores targets and modes
+    why: Costs, timing, and target ranking
   - path: managym/src/agent/heuristic/combat.rs
-    why: Evaluates declarations and changes to live combat
-  - path: managym/src/agent/heuristic/value.rs
-    why: Values cards, board material and life
+    why: Attack, block, and damage assignment decisions
+  - path: managym/src/agent/heuristic/choices.rs
+    why: Scry, surveil, and other card selections
   - path: managym/src/agent/heuristic/tests.rs
-    why: Exercises planning, equipment, removal, tricks and mode selection
-  - path: experiments/native_heuristic_v4.py
-    why: Scores crossed trophy deals and retains losses
-hide:
-  - path: managym/src/agent/heuristic/v3.rs
-    why: Previous selector copied for baseline scoring
-  - path: managym/src/agent/heuristic/v3/
-    why: Previous selector's copied card knowledge
+    why: Directed tests for reported decision failures
+hide: []
