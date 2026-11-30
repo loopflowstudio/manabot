@@ -24,11 +24,7 @@ def heuristic_source_paths() -> list[Path]:
     rules = root / "src/agent/heuristic"
     return [
         Path(__file__).resolve(),
-        *(
-            path
-            for path in sorted(rules.glob("*.rs"))
-            if path.name not in {"tests.rs", "v3.rs"}
-        ),
+        *(path for path in sorted(rules.glob("*.rs")) if path.name != "tests.rs"),
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]

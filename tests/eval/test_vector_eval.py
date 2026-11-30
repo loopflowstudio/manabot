@@ -728,7 +728,8 @@ def test_heuristic_build_and_pairing_require_the_current_version(
 ) -> None:
     config = {} if version is None else {"version": version}
     heuristic = Code(name="heuristic", config=config)
-    with pytest.raises(ValueError, match="requires version 'native-v4'"):
+    error = "requires version 'native-v4'.*Use a new tournament"
+    with pytest.raises(ValueError, match=error):
         build(heuristic, {})
 
     ref = _fixture_checkpoint(tmp_path, 19, ObservationSpace())
@@ -740,7 +741,7 @@ def test_heuristic_build_and_pairing_require_the_current_version(
         game_seconds=60,
         arena="version",
     )
-    with pytest.raises(ValueError, match="requires version 'native-v4'"):
+    with pytest.raises(ValueError, match=error):
         admit_pairing(match, [None, None], spec)
 
 

@@ -74,21 +74,6 @@ def setups(specs: Sequence[PairingSpec]) -> list[tuple[int, managym.GameSetup]]:
     ]
 
 
-def comparison_inputs(
-    out: Path, games: Sequence[tuple[int, managym.GameSetup]]
-) -> None:
-    atomic_json(
-        out / "baseline-games.json",
-        [
-            (
-                seed,
-                [{"name": p.name, "world": p.world, **p.deck.to_dict()} for p in setup],
-            )
-            for seed, setup in games
-        ],
-    )
-
-
 def latency(games: Sequence[tuple[int, managym.GameSetup]]) -> dict[str, float | int]:
     samples: list[int] = []
     started = perf_counter()
@@ -233,7 +218,6 @@ def main() -> None:
         matches.append(match)
         specs[match.key] = spec
 
-    comparison_inputs(out, setups(list(specs.values())[:32]))
     device = select_device(args.device)
     failures: dict[str, str] = {}
 

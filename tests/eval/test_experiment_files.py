@@ -18,7 +18,7 @@ from types import ModuleType
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
-from etude.eval.records import Match, Tournament
+from etude.eval.records import TOURNAMENT_FILE, Match, Tournament, TournamentRun
 from etude.eval.tournament import evaluating
 from etude.experiment_file import defined_functions
 from etude.jobs import (
@@ -381,17 +381,18 @@ def test_trophy_job_omitted_precision_keeps_float32_identity(
     assert default.agents == explicit.agents
 
 
+@pytest.mark.parametrize("heuristic_version", ["native-v2", "native-v3"])
 def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
     tmp_path: Path,
+    heuristic_version: str,
 ) -> None:
     raw = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
-    heuristic_version = "native-v2"
     (float32,) = tla_trophies.held_out_jobs([raw], heuristic_version=heuristic_version)
     (bf16,) = tla_trophies.held_out_jobs(
         [raw], precision="bf16", heuristic_version=heuristic_version
     )
-    assert float32.name == "tla-trophies-held-out-32-native-v2"
-    assert bf16.name == "tla-trophies-held-out-32-native-v2-bf16"
+    assert float32.name == f"tla-trophies-held-out-32-{heuristic_version}"
+    assert bf16.name == f"tla-trophies-held-out-32-{heuristic_version}-bf16"
     assert "precision" not in float32.tournament.environment.config
     assert bf16.agents == AGENTS_BF16
     assert bf16.tournament.environment.config["precision"] == "bf16"
@@ -408,10 +409,6 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             experiment="fixture",
             directory=directory,
         ) as active:
-            assert (
-                job.tournament.environment.config["heuristic_version"]
-                == heuristic_version
-            )
             assert all(
                 match.players[1].config["version"] == heuristic_version
                 for match in active.matches
@@ -420,6 +417,13 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             assert sorted(deals, key=lambda deal: deal.seed) == [
                 tla_trophies.held_out_deal(i, precision) for i in range(32)
             ]
+    stored = [
+        TournamentRun.model_validate_json(path.read_bytes())
+        for path in directory.rglob(TOURNAMENT_FILE)
+    ]
+    assert {run.tournament.name: run.tournament.environment for run in stored} == {
+        job.tournament.name: job.tournament.environment for job in (float32, bf16)
+    }
 
 
 @pytest.mark.parametrize(

@@ -214,5 +214,3 @@ fn fallback(b: &Board<'_>) -> usize {
 
 #[cfg(test)]
 mod tests;
-#[cfg(test)]
-mod v3;
