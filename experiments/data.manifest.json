@@ -3254,6 +3254,10 @@
    "sha256": "e296035be107786b86bb3e651f542e68c24e7b1c1c664811c022651a2ebd894e",
    "bytes": 504
   },
+  "experiments/data/deck_belief/scores.json": {
+   "sha256": "022a95e2661c5d1b236e4951536b1f794747752876f9922b379881afae67c855",
+   "bytes": 264134
+  },
   "experiments/data/deck_belief/snapshots.jsonl.gz": {
    "sha256": "adb01a9e48538a6cf4016acbdbe7966e75e62b8437b81de35914e0a61ef22680",
    "bytes": 2618665
