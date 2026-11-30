@@ -5,3 +5,5 @@
 - For attribution, the diagnostic control removes only Hare's printed static in the same release binary. The separate base and candidate builds establish the actual branch difference.
 - Build battlefield source membership from the final layered characteristics. Every consumer of this index reads the completed board, so recording each intermediate grant would duplicate the final view.
 - Keep a catalog-wide Constructed exemption mask alongside the basic-land mask. A format intersects exemptions with its legal list, while Limited needs the basic-land mask for pool accounting.
+- The shared trigger-visit finding belongs with MTG-490. The Hare benchmark is a stress witness for any changes to entry-event dispatch.
+- MTG-549 tracks both inherited payment benchmark failures in the engine-performance Wave. Leave it unstarted until its priority is set.

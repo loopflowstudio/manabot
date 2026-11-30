@@ -53,10 +53,11 @@ the primitive up automatically.
 
 ## Edge cases the tests already pin (keep passing)
 
-`of_sets(["fdn"])` accepts 36+15 Hare Apparent; Llanowar Elves still capped at
-4; `max_copies=1, include_basics=False` keeps Hare Apparent unlimited; non-FDN
-formats keep it illegal and `unlimited=["Hare Apparent"]` raises; Limited pool
-of 2 caps at 2.
+`of_sets(["fdn"])` accepts 32 main-deck and 15 sideboard copies of Hare Apparent.
+The native explicit-list test accepts 36 and 15. Llanowar Elves stays capped at
+four. `max_copies=1, include_basics=False` keeps Hare Apparent unlimited.
+Formats that exclude it reject `unlimited=["Hare Apparent"]`. A Limited pool
+of two Hares supplies two copies.
 
 ## Card performance
 
@@ -222,7 +223,6 @@ index membership across grants, ability loss and phasing.
   convoke recipe offers one `WaterbendTap` where the test expects four.
   Both assertions produced the same values on `cef3a3206`, using only the
   vector callback mutex needed to compile the base harness.
-- Engine Budget remains for CI.
 
 ## Performance review decision
 
@@ -257,3 +257,24 @@ The focused debug run passed all 15 selected tests across `format::`,
 Constructed exemption mask and the shared traversal of effective statics,
 including source order and the Hare's granted ability at slot 1. The release
 instruction counts above were collected before this compression pass.
+
+## Ship review
+
+The paired Linux Engine Budget on published head `ba1d33a8d` passed against
+reference `b612847b7`. Steps per second changed from 32,838 to 31,575
+(−3.85%), total Search-64 time from 62.930 to 66.066 s (+4.98%), and worst
+reply from 1.681 to 1.765 s (+4.97%). Step and full search score digests,
+per-seed action and simulation counts, and the slowest decision per seed
+matched. The per-simulation time increase was consistent across seeds and
+sample order. The stored reference predates mana, search, and heuristic
+changes on the branch base.
+
+Academy CI found two stale active authored-match receipts. The regenerated
+authority and parity receipts retain the same 174 Commands, presentation,
+ordered consequences, and stale rejection proofs. Only catalog-bound state
+hashes and recording identifiers changed. Earlier receipts are retained.
+Both focused Academy receipt suites passed locally on `997d4ef5f`.
+
+MTG-490 now carries the Hare trigger stress witness. MTG-549 tracks the two
+inherited payment benchmark failures. The reading page is
+`scratch/ship-review.html`.
