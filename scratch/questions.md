@@ -112,3 +112,11 @@ for unmodified loads (1a — **hard to undo once Slice 3 calls it**; alternative
 1b keeps mutable `model.metadata`), `log_probabilities` on
 `ScorableDeckBelief` (2a), one collection policy callable (3a), `basics` on
 `DeckAxis` and `max_basics` defaulting to `fmt.min_cards` (4a).
+
+## Pass 5 choices
+
+- Writing a checkpoint preserves the live model's identity. The file digest
+  becomes the model's identity when the checkpoint is loaded.
+- The sequential native heuristic keeps independent state for each seat and
+  resets through the collection callback before each game. The first four fit
+  games reproduced all 104 published snapshot rows.

@@ -1,21 +1,25 @@
-at: 050a693b890fbd23c1d21b7c2329cc7f45d3757a
+at: af31e4963417737c5f084cbd21534fede4d9faa7
 first:
   - path: experiments/reports/deck_belief.md
     why: Precommitted prediction, held-out findings and evidence
   - path: experiments/README.md
     why: Commands for collection, fitting, scoring and the demo
+  - path: manabot/README.md
+    why: Deck belief usage and checkpoint lifecycle
+  - path: manabot/belief/deck_belief.py
+    why: Shared format axis, residual validation and class sightings
+  - path: manabot/belief/deck_fit.py
+    why: Ordered residual scoring protocol and calibration
+  - path: manabot/belief/deck_completion.py
+    why: Viewer evidence, format capacities and checkpoint contract
+  - path: manabot/backends/torch/deck_completion.py
+    why: Exact decoding, weight identity and checkpoint rebinding
+  - path: manabot/belief/deck_data.py
+    why: Distinct viewer evidence and batched closed games
   - path: experiments/deck_belief.py
     why: Checkpoint admission, evaluation surfaces and matched demo
   - path: experiments/deck_belief_scores.py
     why: Paired density, calibration and native feasibility measures
-  - path: manabot/belief/deck_data.py
-    why: Distinct viewer evidence and batched closed games
-  - path: manabot/belief/deck_completion.py
-    why: Viewer evidence, format capacities and checkpoint contract
-  - path: manabot/belief/deck_belief.py
-    why: Class sightings shared with the baseline beliefs
-  - path: manabot/backends/torch/deck_completion.py
-    why: Exact sorted decoding and binding by definition key
   - path: manabot/backends/torch/deck_completion_fit.py
     why: Uniform and trajectory supervision with shared copy capacities
   - path: tests/belief/test_deck_belief_demo.py

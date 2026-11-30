@@ -123,46 +123,14 @@ reads v1), R3 Torch-free `deck_completion.py`, R4 sighting density
 state, soft next-card targets at 0.1, R6 `DeckSnapshot` rows read every
 decision, R7 hybrid in the sort key, R8 w64 open check first. All built.
 
-**Post-implementation (7584f7c0e), queued for Pass 5.** Verdict: capacities,
-exact multiset mass, `draw_sightings`, `bind_program_tokens` and the report
-are sound. Four leaks, each checked against the code and taken at the
-recommended option (headless; marked for review):
-
-- **C1 module vs checkpoint record (1a; hard to undo once Slice 3 calls
-  `save_deck_completer`).** `DeckCompleter` holds `metadata` and
-  `checkpoint_identity` (`backends/torch/deck_completion.py:126`); `.identity`
-  serializes a checkpoint and raises without metadata, so tests fabricate
-  `corpus_digest="a" * 64` (`tests/sim/test_closed_deck_search.py:139`,
-  `tests/belief/test_deck_completer_torch.py:96`). `train(); eval()` on a
-  rebound load changes identity; re-saving writes stale `keys`/`sort_keys`
-  through unvalidated `model_copy`; `load_state_dict` leaves `embedding_cache`
-  and identity stale. Fix: `save_deck_completer(completer, path, metadata)`
-  validates metadata against the live axis and creates `path.parent`; a fresh
-  model's identity hashes live weights, order and bound programs; an
-  unmodified loaded checkpoint keeps `sha256(file bytes)` so the 12 published
-  checkpoints keep bit-identical seeded streams; a `load_state_dict` hook
-  clears the cache and identity. On-disk `deck-completer/v1` unchanged.
-  Passed over: mutable `model.metadata` plus a fallback hash (1b), a separate
-  `LoadedDeckCompleter` wrapper.
-- **C2 batched scoring on the protocol (2a).** `ScorableDeckBelief` declares
-  only scalar `log_probability`, so `experiments/deck_belief_scores.py:88`
-  branches on `isinstance(belief, LearnedDeckBelief)`. Add
-  `log_probabilities(rows)` to the protocol for Format, Mixture and Learned
-  beliefs, delete the branch, and return 0.0 when `remaining_main == 0` even
-  with class sightings (matching `residual_counts`, `deck_belief.py:432`).
-- **C3 one collection policy (3a).** `collect_deck_snapshots`
-  (`belief/deck_data.py:84`) takes XOR-guarded `players` and `batch_policy`.
-  Keep one `policy(observations) -> actions` with `batch_size=1`, delete
-  `DeckSnapshotPlayer`, check `target_seats` before `known_decklist`, validate
-  strictly increasing `root_bands` and drop K below the first band (today
-  `bisect_right - 1` stores band −1), and exclude `inspect` time from
-  `seconds` (removes the subtraction at `experiments/deck_belief.py:584`).
-- **C4 one basics owner (4a).** Store frozen `basics` on `DeckAxis` and drop
-  the four re-slicing sites; `DeckCompleter(max_basics=None)` defaults to
-  `fmt.min_cards` (today 40 at `deck_completion.py:84` and `:457`, which
-  assigns −inf to a legal 60-card Constructed deck with more basics).
-
-Deferred: the shared printed-colour helper (below).
+**Post-implementation (7584f7c0e), settled.** C1 explicit checkpoint metadata
+and content identity for live weights, with the file SHA-256 on unmodified
+loads. The writer signature is hard to change once Slice 3 calls it. C2
+batched ordered density on `ScorableDeckBelief`, with log density `0.0` for
+empty residuals. C3 one batch policy, early target-seat filtering, valid root
+bands and collection-only timing. C4 read-only `DeckAxis.basics` and a residual
+basic-land limit sized to the format by default. The shared printed-colour
+helper remains deferred.
 
 ## Design
 
@@ -178,8 +146,8 @@ Deferred: the shared printed-colour helper (below).
 
 `LearnedDeckBelief(completion, fmt, sideboard=pad_sideboard)` owns evidence
 encoding, capacities, virtual sightings, the sideboard, `validate_deck` and
-the density space (R4). `log_probability` scores capped formats; it still
-raises on evidence with class sightings. It refuses evidence of another
+the density space (R4). `log_probability` scores capped formats and raises on
+nonempty residuals with class sightings. It refuses evidence of another
 format at call time. Identity: completion identity, format identity,
 sideboard fill. The module also holds the sort order and the `deck-completer/v1`
 safetensors reader/writer and metadata inspection.
@@ -229,9 +197,10 @@ path and on uniform reveals; selection uses its own path.
 - `DeckSnapshot(target_pool_id, viewer_pool_id, seed, viewer_seat, turn,
   known_main, known_sideboard, hidden_exile)`; the true deck is looked up by
   pool id.
-- `collect_deck_snapshots(pairs, players, *, seed, check)`: plays each pair
-  once, reads `known_decklist` at every decision, keeps distinct states,
-  returns wall-clock seconds. Pairs are drawn inside one split.
+- `collect_deck_snapshots(pairs, policy, *, seed, check, batch_size=1)` plays
+  each pair once, reads `known_decklist` at each decision for the requested
+  targets and keeps distinct states. Timing excludes root inspection. Pairs
+  are drawn inside one split.
 
 ### Experiment — `experiments/deck_belief.py`
 
@@ -285,7 +254,7 @@ before `score` first runs on held-out pools:
 | Checkpoint trained on another format | bound by definition key; training identity kept as provenance |
 | Evidence for another format | `ValueError` at call time |
 | Format card absent from the checkpoint | encoded from its program, inserted by sort key |
-| Evidence with class sightings, in `log_probability` | `ValueError` |
+| Evidence with class sightings and a nonempty residual in `log_probability` | `ValueError` |
 | Format cannot fill the main deck | `ValueError`, as the mixture raises |
 | K = N | every sample is the known main; log probability 0.0 |
 | No published checkpoint or snapshot file | CLI error naming the `manabot.data fetch` command |
@@ -359,7 +328,8 @@ names and CLI behavior match what shipped docs promise):
   EM (64), and the open-decklist ceiling.
 - **Checkpoint API names settled by the docs.** `read_deck_completer_metadata(path)`
   in `manabot.belief.deck_completion` (Torch-free), and
-  `load_deck_completer(path, fmt)` / `save_deck_completer(completer, path)` in
+  `load_deck_completer(path, fmt)` and
+  `save_deck_completer(completer, path, metadata)` in
   `manabot.backends.torch.deck_completion`.
 
 ## Deferred findings
@@ -375,19 +345,7 @@ names and CLI behavior match what shipped docs promise):
 2. **Snapshots and training.** `7d95be3d1`; 97,872 snapshots, 12 checkpoints verified.
 3. **Report.** `6c9198b72`. 873 pools on all three surfaces; EM (64) won all 21 surface × K cells.
 4. **Demo and docs.** `050a693b8`. `demo --seed 7` ran all four seed-0 checkpoints, 18 proposals, 24 rollouts per comparison, zero capped; three CLI tests passed.
-5. **Concept fixes C1–C4 (next).** Delivers the four fixes above in one pass,
-   with tests that fail on the old code: fresh `DeckCompleter` in
-   `LearnedDeckBelief` without metadata; `train(); eval()` keeps a loaded
-   identity; re-save after rebinding reloads; `load_state_dict` refreshes the
-   cache; `log_probabilities` on all three beliefs with the `remaining_main == 0`
-   sighting row; `root_bands=(4, 12, 20)` keeps no K = 0 root; a 60-card
-   format with more than 40 basics scores finitely. Teaches whether the
-   published checkpoints still load with the same identity: verify one seed-0
-   checkpoint's `identity` equals its file SHA-256 and rerun `demo --seed 7`
-   (or its CLI tests) and `tests/sim/test_closed_deck_search.py`. Update
-   `manabot/README.md` and `manabot/backends/README.md` where they name
-   `save_deck_completer` or `collect_deck_snapshots` signatures. No rescore:
-   scores and checkpoints must not move.
+5. **Concept fixes C1–C4.** `af31e4963`. 41 focused tests passed. All 15 published files matched the manifest, all four seed-0 loaded identities matched their file SHA-256 through `train().eval()`, the demo completed, and four fit games reproduced their 104 published snapshots. The held-out report was carried forward as published.
 
 ### Uniform fit results
 
