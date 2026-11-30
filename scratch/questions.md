@@ -16,3 +16,7 @@
   doubling 1.0× games); stop equal-time past the control end (passed over:
   drop tails only when ended, not prefix-monotone); preset name in tags
   (passed over: drop the in-place continuation claim).
+- Review 7 (reversible), taken headless as 1a/2a: extend MEDIUM → LARGE in
+  place via `training_job(..., budget=LARGE)` and `--resume --seed`
+  (passed over 1b: drop continuation, run LARGE fresh, ~USD 1 more); move
+  heuristic tournaments onto `ControlRun`; size eval caps by total deals.

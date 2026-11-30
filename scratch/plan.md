@@ -45,6 +45,39 @@ uv run python scripts/public_api.py check
   113 passes and one MLX skip. The 0.95× MEDIUM fixture stops at `u350` and
   retains its comparisons across running prefixes. No GPU jobs launched.
 
+## Pass 7 (next) — concept review 7 fixes, all reversible
+
+Review 7 (on `9350fabf3`) found pass 6 resolved review 6; three smaller
+mismatches remain. One pass, then the acceptance check:
+
+1. **MEDIUM → LARGE continuation is unrunnable** (taken headless: support it).
+   `tla_trophy.training_job()` ties launch caps to `preset`, so a resumed MEDIUM
+   run hits the 22 h / USD 3.00 / 4-attempt cumulative cap; `preset=LARGE`
+   raises its own `ValueError` or Etude's run-identity conflict. The
+   documented command (`docs/experiments.md:452-457`) also omits `--seed`
+   (Etude requires one run for `--resume` on 2-seed MEDIUM), and passing all
+   MEDIUM runs to `control_evaluations(..., preset=LARGE)` schedules a
+   spurious 160-deal LARGE endpoint for an unextended `u400` seed.
+   Fix: optional `budget: Preset | None = None` on `training_job()` (caps
+   from `budget or preset`); in `control_evaluations` for LARGE, keep only
+   runs that reached LARGE's end (or are still running past MEDIUM's end) and
+   keep heuristic checkpoints on `preset.checkpoint_every`; docs give the
+   exact command (`--resume --seed <s> --until updates=2000`, `budget=LARGE`).
+   Test: a MEDIUM-config run at u400 is excluded from LARGE endpoints.
+   *For review:* passed over dropping in-place continuation (run LARGE fresh,
+   ~USD 1 extra for u0–u400), which would be smaller; recommended direction kept.
+2. **`Cohort.heuristic_tournaments` keyed by experiment** breaks a single-file
+   `tla-v2-rc` promotion (MEDIUM and LARGE share `experiment`; the dict in
+   `tla_control.py:388-397` overwrites one). Move
+   `heuristic_tournaments: tuple[str, ...] = ()` onto `ControlRun`, derive
+   includes from `selected.controls(preset)`, delete the `Cohort` field and
+   `from etude.report import Include` in `tla_trophy_cohort.py`.
+3. **Inverted eval cap** (`tla_control.py:242`): `extended = len(seatings) >
+   DEALS` ignores `len(held)`, giving the 576–864-deal `heuristic` job
+   0.5 h / USD 0.65. Use total deals (`len(seatings) * len(held) > 4 * DEALS`
+   or seatings > DEALS). Expected two-seed MEDIUM totals USD 23.55 / 24.20
+   (<25); re-record in docs/experiments.md.
+
 ## Choices for ship-review
 
 - Helper in `manabot/eval/tla_control.py` (callback path fixed once a trial runs).
@@ -58,6 +91,8 @@ uv run python scripts/public_api.py check
   approval every trial); candidate-anchored pairing (passed over: per-control
   mutual-nearest, which splits endpoints at 0.95× and 1.50×). Confirm before
   MTG-509's first evaluation.
+- Review 7: support MEDIUM → LARGE continuation with a `budget` preset
+  (passed over: drop it and run LARGE fresh).
 - Confirm review 6's four defaults in `scratch/questions.md` before
   MTG-509's first evaluation.
 - Pooled interval: docs note now, Etude fix later (passed over: a manabot
