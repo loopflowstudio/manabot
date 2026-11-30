@@ -256,7 +256,10 @@ transitions, exposures or dollars.
 
 TLA trophy trials test one change at a time against one versioned incumbent
 ([`manabot/recipes/tla_trophy.py`](../manabot/recipes/tla_trophy.py), starting
-at `tla-v1`) without re-training a baseline. The frozen control checkpoints and
+at `tla-v1`) without re-training a baseline. Its version, presets and trophy
+pools live in the training-free
+[`manabot/recipes/tla_trophy_spec.py`](../manabot/recipes/tla_trophy_spec.py),
+which evaluation workers import without the training stack. The frozen control checkpoints and
 anchors live in
 [`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
 the head-to-head evaluator in
@@ -389,32 +392,40 @@ pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    every 200 for `LARGE`), every candidate checkpoint against every pinned
    control seed (32 deals × 4 crossed deck/seat legs; 160 deals at the
    endpoint).
-3. **Equal active time (the objective).** Symmetric over the overlap
-   `T = min(T_candidate_max, T_control_max)`. For each pinned control checkpoint
-   at or below `T`, pairs the nearest candidate checkpoint of the same seed (or
-   the first control seed when the candidate seed has no matching control seed),
-   dropping pairs whose two `training_seconds` differ by more than 15%. At the
-   endpoint (160 deals), a slower or equal candidate pairs the control's final
-   checkpoint with its nearest candidate checkpoint, while a faster candidate
-   pairs its own final checkpoint with the nearest control checkpoint by time.
-   A running candidate gets a pair only once it passes that time; pairs are
-   never extrapolated. A much faster candidate that wants full control hours
-   continues with `--until updates=N`.
+3. **Equal active time (the objective).** Every candidate seed plays every
+   pinned control run, as in equal updates. Over the overlap
+   `T = min(T_candidate_max, T_control_max)`, a candidate checkpoint and a
+   control checkpoint pair only when each is the other's nearest by
+   `training_seconds` and the two times differ by at most 15%, so each
+   candidate checkpoint meets at most one checkpoint of each control run. Once
+   the candidate has ended, the last mutual pair at the overlap is the endpoint
+   (160 deals). A running candidate gets a pair only once it passes that time;
+   pairs are never extrapolated, and a pair once played is never replaced by a
+   later one. A much faster candidate that wants full control hours continues
+   with `--until updates=N`.
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
    For `tla-v1`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
 Each candidate seed plays every deal for its scheduled comparisons. Control and
-anchor checkpoints are unplaced opponents. Each fixed checkpoint pair has its
-own tournament because the per-deal seating names must be unique within it.
-Equal updates and equal time are drawn with `head_to_head` over fixed per-deal
-seating names (`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each
-candidate checkpoint's score is pooled across its paired controls. Each family
-carries one fixed tag (`{version}-{name}-equal-time` and so on). The tournament
-name records which updates played, and the checkpoint records and cohort pins
-give their training times. Etude notes endpoint deals until a comparison holds
-them.
+anchor checkpoints are unplaced opponents. Equal updates (one tournament per
+control checkpoint) and anchors (one per anchor) seat the candidate through a
+`CheckpointSlot()`, so every candidate seed joins the same tournament; equal
+time keeps one tournament per mutual checkpoint pair, because its candidate
+checkpoints differ by seed. Equal updates and equal time are drawn with
+`head_to_head` over fixed per-deal seating names
+(`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each candidate
+checkpoint's score is pooled across its paired controls. Each family carries one
+fixed tag (`{version}-{name}-equal-time` and so on). The tournament name records
+which updates played, and the checkpoint records and cohort pins give their
+training times. Etude notes endpoint deals until a comparison holds them.
+
+Each evaluation job gets its own cap sized by its deal count (0.5 h / USD 0.65
+per 32-deal job, 1.0 h / USD 1.30 per 160-deal job), large enough to cover a
+machine's startup, so an incremental pass or `etude eval --retry-failed` of one
+tournament can run. A full pass reserves the sum of those caps, since Etude adds
+the caps of grouped jobs.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 the control runs' training panels (combat saturation, RSS, pace, loss) with
@@ -468,8 +479,9 @@ the candidate alone.
     r2://manabot/jobs EXPERIMENT RUN
   ```
 
-- **A promotion PR** updates only `manabot/recipes/tla_trophy.py` (new settings
-  and bumped `RECIPE_VERSION`), `manabot/recipes/tla_trophy_cohort.py` (new
+- **A promotion PR** updates only `manabot/recipes/tla_trophy.py` (new
+  settings), `manabot/recipes/tla_trophy_spec.py` (bumped `RECIPE_VERSION`),
+  `manabot/recipes/tla_trophy_cohort.py` (new
   cohort, superseded champion appended to `anchors` and set as `teacher`), and
   [`manabot/recipes/tla_trophy.md`](../manabot/recipes/tla_trophy.md) (new
   ledger row). Nothing else.
@@ -480,7 +492,7 @@ the candidate alone.
 - **Never:** edit a preset, guard, tolerance, deal set, or
   `manabot/eval/tla_control.py` while a trial against it is running or to make
   one pass; claim learning from `SMALL`; change `manabot/recipes/tla_trophy.py`
-  outside a promotion PR; or drop a seed or checkpoint after seeing scores.
+  or `manabot/recipes/tla_trophy_spec.py` outside a promotion PR; or drop a seed or checkpoint after seeing scores.
 - **Pruning.** Every 3–5 versions, run a `MEDIUM` leave-one-out pass removing
   each accumulated change in turn from the current recipe. Any change whose
   removal does not lose is dropped in its own promotion PR.
