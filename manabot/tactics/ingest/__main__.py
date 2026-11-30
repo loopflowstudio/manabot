@@ -14,8 +14,10 @@ from manabot.tactics.ingest.coverage import coverage_turns
 from manabot.tactics.ingest.reconstruct import catalog, observed_names
 from manabot.tactics.ingest.replay_archive import seventeen_lands
 from manabot.tactics.ingest.turn import ExtractedTurn
-from manabot.tactics.ingest.verification import verify_position, verify_turn
+from manabot.tactics.ingest.verification import response_check, verify_turn
+from manabot.tactics.play import matchup
 from manabot.tactics.position import read_position
+from manabot.tactics.validation import review, validate
 import managym
 
 
@@ -116,22 +118,27 @@ def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> No
 
 def verify(path: Path) -> int:
     position = read_position(path)
-    proof, stats = verify_position(position)
-    print(f"Position {position.key} (seed {proof.seed})")
-    if proof.failures:
-        for failure in proof.failures:
-            print(f"  prove FAIL ({failure.code})")
-        return 1
-    print(f"  prove PASS ({len(position.traps)} traps refuted, {proof.nodes} nodes)")
-    assert stats is not None
-    print(
-        f"  forced_all_responses = {stats.forced_all_responses} ({stats.villain_responses} terminal branches)"
-    )
-    print(
-        f"  random_rate = {stats.random_rate} ({stats.random_wins}/{stats.random_trials})"
-    )
-    print(f"  heuristic_solved = {stats.heuristic_solved}")
-    return 0
+    validation = validate(position)
+    verdict = review(validation)
+    print(f"Position {position.key}")
+    print(f"  suite = {verdict.decision} ({len(validation.proofs)} proof deals)")
+    for reason in verdict.reasons:
+        detail = f": {reason.message}" if reason.message else ""
+        print(f"  {reason.code}{detail}")
+    if (ladder := validation.ladder) is not None:
+        print(f"  band = {ladder.band}")
+        random = ladder.random
+        print(f"  random_rate = {random.rate} ({random.solved}/{random.trials})")
+    for proof in validation.proofs:
+        if any(failure.code == "win_failed" for failure in proof.failures):
+            continue
+        response = response_check(position, proof, matchup(position))
+        print(
+            f"  all_responses = {response.outcome} "
+            f"(seed {proof.seed}, {response.terminal_branches} terminal branches)"
+        )
+        break
+    return int(verdict.decision != "accept")
 
 
 def main() -> int:

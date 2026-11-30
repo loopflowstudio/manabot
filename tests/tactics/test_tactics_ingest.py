@@ -5,16 +5,46 @@ import gzip
 import json
 from pathlib import Path
 
+from pytest import CaptureFixture, MonkeyPatch
+
 from manabot.infra.identity import file_sha256
+from manabot.tactics.ingest import turn_search
 from manabot.tactics.ingest.__main__ import run, verify
 from manabot.tactics.ingest.reconstruct import ability_sources, catalog, reconstruct
 from manabot.tactics.ingest.replay_archive import lookup, replay_turns
-from manabot.tactics.ingest.turn import Board, ExtractedTurn, Provenance, Recorded
+from manabot.tactics.ingest.turn import (
+    Ability,
+    Board,
+    ExtractedTurn,
+    Provenance,
+    Recorded,
+)
+from manabot.tactics.ingest.turn_search import all_villain_responses
 from manabot.tactics.ingest.verification import verify_turn
-from manabot.tactics.play import build_position, matchup
-from manabot.tactics.position import read_position
+from manabot.tactics.play import Play, build_position, matchup, step_position
+from manabot.tactics.position import (
+    CardChoice,
+    Decks,
+    Decline,
+    PermanentSetup,
+    Position,
+    SeatSetup,
+    Setup,
+    Target,
+    TurnGoal,
+    read_position,
+)
+from manabot.tactics.proof import prove
+import managym
 
 FIXTURES = Path(__file__).with_name("fixtures")
+PROVENANCE = Provenance(
+    source="17lands",
+    locator="fixture",
+    retrieved="2026-11-30",
+    extractor="fixture",
+    source_sha256="0" * 64,
+)
 
 
 def test_public_turn_treats_the_zero_filled_opponent_snapshot_as_unplayed(
@@ -66,7 +96,8 @@ def test_public_turn_treats_the_zero_filled_opponent_snapshot_as_unplayed(
     verified = verify_turn(turn, cards)
     assert verified.position is not None, verified.reason
     assert verified.position.prelude
-    assert verified.diagnostics.forced_all_responses is True
+    assert verified.diagnostics.responses is not None
+    assert verified.diagnostics.responses.outcome == "forced"
 
 
 def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
@@ -75,13 +106,7 @@ def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
     turn = ExtractedTurn(
         key="burn_control",
         turn=6,
-        provenance=Provenance(
-            source="17lands",
-            locator="fixture",
-            retrieved="2026-11-30",
-            extractor="fixture",
-            source_sha256="0" * 64,
-        ),
+        provenance=PROVENANCE,
         hero=Board(
             life=20,
             hand=("Iroh's Demonstration",),
@@ -114,7 +139,7 @@ def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
         for row in (first / "candidates.jsonl").read_text().splitlines()
     ]
     assert approved["status"] == "verified"
-    assert approved["diagnostics"]["forced_all_responses"] is True
+    assert approved["diagnostics"]["responses"]["outcome"] == "forced"
     assert rejected["status"] == "rejected"
     assert rejected["gaps"][0] == {
         "kind": "missing_card",
@@ -131,3 +156,161 @@ def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
     ]
     assert position.traps
     assert verify(output) == 0
+
+
+def test_unsupported_battlefield_objects_are_classified_before_build() -> None:
+    cards = catalog()
+    turn = ExtractedTurn(
+        key="board_gaps",
+        provenance=PROVENANCE,
+        hero=Board(
+            life=20, creatures=("Meditation Pools", "Invasion Submersible", "Clue")
+        ),
+        villain=Board(life=2, hand_count=0, creatures=("Avatar Yangchen",)),
+        hero_deck={"Meditation Pools": 1, "Invasion Submersible": 1, "Forest": 38},
+        villain_deck={"Avatar Yangchen": 1},
+        recorded=Recorded(),
+    )
+    position, gaps = reconstruct(turn, cards)
+    assert position is None
+    assert {gap.detail for gap in gaps if gap.blocking} == {
+        "animated_permanent:Meditation Pools",
+        "animated_permanent:Invasion Submersible",
+        "animated_permanent:Clue",
+        "transformed_face:Avatar Yangchen",
+    }
+
+    copied = turn.model_copy(
+        update={
+            "hero": Board(life=20, creatures=("Joo Dee, One of Many",) * 2),
+            "villain": Board(life=2, hand_count=0),
+            "hero_deck": {"Joo Dee, One of Many": 1, "Swamp": 39},
+            "villain_deck": {},
+        }
+    )
+    position, gaps = reconstruct(copied, cards)
+    assert position is None
+    assert [gap.detail for gap in gaps if gap.blocking] == [
+        "token_copy:Joo Dee, One of Many"
+    ]
+
+
+def test_ability_matching_canonicalizes_the_source_on_both_sides() -> None:
+    turn = ExtractedTurn(
+        key="self_references",
+        provenance=PROVENANCE,
+        hero=Board(creatures=("Fire Nation Cadets",), noncreatures=("Clue",)),
+        villain=Board(),
+        hero_deck={},
+        villain_deck={},
+        recorded=Recorded(),
+    )
+    matched, gaps = ability_sources(
+        turn,
+        catalog(),
+        (
+            Ability(text="{o2}, Sacrifice CARDNAME: Draw a card."),
+            Ability(text="{o2}: Fire Nation Cadets gets +1/+0 until end of turn."),
+        ),
+    )
+    assert not gaps
+    assert matched == ({"Clue"}, {"Fire Nation Cadets"})
+
+
+def test_ingestion_proves_the_first_target_before_the_later_attack() -> None:
+    attacker = "Ty Lee, Artful Acrobat"
+    blocker = "Water Tribe Captain"
+    turn = ExtractedTurn(
+        key="double_strike",
+        provenance=PROVENANCE,
+        hero=Board(
+            life=7,
+            lands=("Mountain",) * 4,
+            creatures=(attacker,),
+            hand=("Lightning Strike",) * 2,
+        ),
+        villain=Board(life=10, hand_count=0, creatures=(blocker,)),
+        hero_deck={"Lightning Strike": 2, "Mountain": 37, attacker: 1},
+        villain_deck={},
+        recorded=Recorded(casts=("Lightning Strike",) * 2, attackers=(attacker,)),
+        previous_attacks=(blocker,),
+    )
+    result = verify_turn(turn, catalog())
+    assert result.position is not None, result.reason
+    assert result.pro_line is not None
+    assert result.pro_line[-1] == CardChoice(kind="attack", card=attacker)
+    assert result.tested_move == 1
+    assert result.prelude_length == len(result.position.prelude) == 1
+    assert result.position.win[0] == Target(side="villain", player=True)
+    assert result.trap_lines == result.position.traps
+    assert all(
+        len(line) == 1 and isinstance(line[0], Target) for line in result.trap_lines
+    )
+
+
+def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    capsys: CaptureFixture[str],
+) -> None:
+    ground = CardChoice(kind="attack", card="Canyon Crawler")
+    flyer = CardChoice(kind="attack", card="First-Time Flyer")
+    position = Position(
+        name="alternate_blocks",
+        family="lethal",
+        note="An unblocked flyer deals lethal even if the Crawler is double blocked.",
+        decks=Decks(
+            hero={"Forest": 38, ground.card: 1, flyer.card: 1}, villain={"Forest": 40}
+        ),
+        setup=Setup(
+            hero=SeatSetup(
+                battlefield=(
+                    PermanentSetup(name=flyer.card, counters={"plus_one_plus_one": 1}),
+                    PermanentSetup(name=ground.card),
+                )
+            ),
+            villain=SeatSetup(
+                life=2, battlefield=(PermanentSetup(token="token.ally"),) * 2
+            ),
+        ),
+        prelude=(ground,),
+        win=(flyer,),
+        traps=((Decline(card=flyer.card),),),
+        goal=TurnGoal(kind="win_by", turn=1),
+        horizon_turns=1,
+    )
+    setup = matchup(position)
+    reference = prove(position, 0, setup=setup)
+    assert not reference.failures
+    assert all(action.mode is None for action in reference.win)
+
+    saw_modal = False
+
+    def step(play: Play, index: int, position: Position) -> Play:
+        nonlocal saw_modal
+        saw_modal |= (
+            play.obs.action_space.action_space_type == managym.ActionSpaceEnum.MODAL
+        )
+        return step_position(play, index, position)
+
+    monkeypatch.setattr(turn_search, "step_position", step)
+    response = all_villain_responses(
+        build_position(position, 0, setup), position, reference.win, node_limit=100
+    )
+    assert saw_modal
+    assert response.outcome == "forced"
+    assert response.terminal_branches > 0
+    assert (
+        all_villain_responses(
+            build_position(position, 0, setup), position, reference.win, node_limit=1
+        ).outcome
+        == "incomplete"
+    )
+
+    path = tmp_path / "alternate_blocks.json"
+    path.write_text(position.model_dump_json())
+    assert verify(path) == 1
+    output = capsys.readouterr().out
+    assert "suite = modify (1 proof deals)" in output
+    assert "too_easy" in output
+    assert "all_responses = forced" in output

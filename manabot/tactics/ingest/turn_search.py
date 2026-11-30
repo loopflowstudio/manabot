@@ -9,10 +9,17 @@ from manabot.tactics.choices import (
     PlayedAction,
     Subject,
     matches,
-    resolve_choice,
     subjects,
 )
-from manabot.tactics.play import Play, commit, finished, play_hero_action, solved
+from manabot.tactics.ingest.turn import ResponseCheck
+from manabot.tactics.play import (
+    Play,
+    commit,
+    finished,
+    play_hero_action,
+    solved,
+    step_position,
+)
 from manabot.tactics.position import (
     Block,
     CardChoice,
@@ -241,38 +248,44 @@ def trap_alternative(
 
 
 def all_villain_responses(
-    root: Play, position: Position, *, node_limit: int
-) -> tuple[bool | None, int]:
-    """Replay the reference across the exhausted tree of villain choices."""
+    root: Play,
+    position: Position,
+    reference: tuple[PlayedAction, ...],
+    *,
+    node_limit: int,
+) -> ResponseCheck:
+    """Keep the reference until the villain deviates, then let the hero adapt."""
     nodes = 0
-    responses = 0
+    terminals = 0
 
-    def visit(play: Play, hero_decisions: int) -> bool:
-        nonlocal nodes, responses
+    def visit(play: Play, reference_step: int | None) -> bool:
+        nonlocal nodes, terminals
         nodes += 1
         if nodes > node_limit:
             raise NodeLimit(node_limit)
         if finished(play, position):
-            responses += 1
+            terminals += 1
             return solved(play, position)
-        obs = play.obs
-        if obs.agent.player_index == HERO:
-            choice = (
-                position.win[hero_decisions]
-                if hero_decisions < len(position.win)
-                else Pass()
-            )
-            try:
-                index = resolve_choice(obs, choice)
-            except ValueError:
-                return False
-            return visit(commit(play, index, position), hero_decisions + 1)
-        for index in range(len(obs.action_space.actions)):
-            if not visit(commit(play.fork(), index, position), hero_decisions):
-                return False
-        return True
+
+        hero = play.obs.agent.player_index == HERO
+        if reference_step is not None and hero:
+            index = reference[reference_step].index
+            return visit(step_position(play, index, position), reference_step + 1)
+
+        def branches() -> Iterator[bool]:
+            for index in range(len(play.obs.action_space.actions)):
+                following = (
+                    reference_step + 1
+                    if reference_step is not None
+                    and index == reference[reference_step].index
+                    else None
+                )
+                yield visit(step_position(play.fork(), index, position), following)
+
+        return any(branches()) if hero else all(branches())
 
     try:
-        return visit(root, 0), responses
+        outcome = "forced" if visit(root, 0) else "refuted"
     except (NodeLimit, RecursionError):
-        return None, responses
+        outcome = "incomplete"
+    return ResponseCheck(outcome=outcome, terminal_branches=terminals)

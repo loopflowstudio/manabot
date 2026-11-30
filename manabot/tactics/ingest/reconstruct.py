@@ -37,7 +37,8 @@ class PrintedCard(BaseModel):
 class Catalog:
     cards: Mapping[str, PrintedCard]
     tokens: Mapping[str, tuple[str, ...]]
-    token_text: Mapping[str, str]
+    token_definitions: Mapping[str, "managym.TokenDefinition"]
+    back_faces: frozenset[str]
 
 
 def catalog() -> Catalog:
@@ -45,14 +46,19 @@ def catalog() -> Catalog:
         managym.card_definitions_json()
     )
     tokens: dict[str, list[str]] = defaultdict(list)
-    token_text: dict[str, str] = {}
-    for row in managym.token_definitions():
-        tokens[row["name"]].append(row["key"])
-        token_text[row["name"]] = row["text_box"] or ""
+    definitions = {row["key"]: row for row in managym.token_definitions()}
+    for key, row in definitions.items():
+        tokens[row["name"]].append(key)
+    back_faces = frozenset(
+        row["registry_name"]
+        for row in managym.content_pool(managym.WORLD_SETUP)["definitions"]
+        if row["reason"] == "The back face of a double-faced card; not a deck entry"
+    )
     return Catalog(
         {card.name: card for card in cards if not card.is_token},
         {name: tuple(keys) for name, keys in tokens.items()},
-        token_text,
+        definitions,
+        back_faces,
     )
 
 
@@ -108,18 +114,44 @@ def ability_cost(text: str) -> str | None:
     return normalize(cost)
 
 
+def self_references(name: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?<!\w)(?:{re.escape(name)}|CARDNAME|"
+        r"this (?:token|creature|artifact|land|permanent|enchantment|vehicle|card|spell))(?!\w)",
+        re.IGNORECASE,
+    )
+
+
 def ability_sources(
     turn: ExtractedTurn, cards: Catalog, abilities: tuple[Ability, ...]
 ) -> tuple[tuple[frozenset[str], ...], tuple[Gap, ...]]:
     """Map costed activations to possible sources using published rules text."""
-    names = sorted(
+    signatures: dict[str, tuple[re.Pattern[str], tuple[str, ...]]] = {}
+    for name in sorted(
         {
             *board_cards(turn.hero),
             *turn.hero.hand,
             *turn.recorded.casts,
             *turn.recorded.lands,
         }
-    )
+    ):
+        card = cards.cards.get(name)
+        keys = cards.tokens.get(name, ())
+        if card:
+            rules = card.text_box or ""
+        elif len(keys) == 1:
+            rules = cards.token_definitions[keys[0]]["text_box"] or ""
+        else:
+            continue
+        pattern = self_references(name)
+        signatures[name] = (
+            pattern,
+            tuple(
+                normalize(pattern.sub("CARDNAME", line))
+                for line in rules.splitlines()
+                if ability_cost(line) is not None
+            ),
+        )
     matches: list[frozenset[str]] = []
     gaps: list[Gap] = []
     for ability in abilities:
@@ -137,21 +169,13 @@ def ability_sources(
                 )
             )
             continue
-        cost = ability_cost(ability.text)
-        if cost is None:
+        if ability_cost(ability.text) is None:
             continue
         sources = set()
-        for name in names:
-            card = cards.cards.get(name)
-            rules = (card.text_box or "") if card else cards.token_text.get(name, "")
-            expected = ability.text.replace("CARDNAME", name)
-            signature = normalize(expected)
-            for line in rules.splitlines():
-                if ability_cost(line) is not None and normalize(line).startswith(
-                    signature
-                ):
-                    sources.add(name)
-                    break
+        for name, (pattern, lines) in signatures.items():
+            signature = normalize(pattern.sub("CARDNAME", ability.text))
+            if any(line.startswith(signature) for line in lines):
+                sources.add(name)
         if not sources:
             gaps.append(
                 Gap(
@@ -172,18 +196,32 @@ def reconstruct(
     for name in sorted(observed_names(turn)):
         if name == "[Face-Down Card]":
             gaps.append(Gap(kind="ambiguous", detail="face_down", blocking=True))
+        elif name in cards.back_faces:
+            gaps.append(
+                Gap(kind="injection", detail=f"transformed_face:{name}", blocking=True)
+            )
         elif name not in cards.cards and name not in cards.tokens:
             gaps.append(Gap(kind="missing_card", detail=name, blocking=True))
 
     def battlefield(board: Board, *, villain: bool) -> tuple[PermanentSetup, ...]:
         lands = board.lands
-        creatures = Counter(board.creatures)
-        for name in sorted(creatures.keys() & set(lands)):
-            gaps.append(
-                Gap(
-                    kind="injection", detail=f"animated_permanent:{name}", blocking=True
+        for name in sorted(set(board.creatures) - cards.back_faces):
+            card = cards.cards.get(name)
+            keys = cards.tokens.get(name, ())
+            if card is not None:
+                types = card.types.types
+            elif len(keys) == 1:
+                types = cards.token_definitions[keys[0]]["types"]
+            else:
+                continue
+            if "Creature" not in types:
+                gaps.append(
+                    Gap(
+                        kind="injection",
+                        detail=f"animated_permanent:{name}",
+                        blocking=True,
+                    )
                 )
-            )
         attacks = Counter(turn.previous_attacks) if villain else Counter()
         tapped_lands = min(len(lands), turn.previous_mana_spent or 0) if villain else 0
         if villain and lands and (turn.previous_mana_spent or attacks):
@@ -245,12 +283,23 @@ def reconstruct(
             Gap(kind="source", detail="missing_entry_snapshot", blocking=True),
         )
 
-    hero_required = Counter((*turn.hero.hand, *(p.name for p in hero if p.name)))
-    if hero_required - Counter(turn.hero_deck):
-        return None, (
-            *gaps,
-            Gap(kind="source", detail="hero_cards_outside_deck", blocking=True),
-        )
+    hero_board = Counter(p.name for p in hero if p.name)
+    missing = (hero_board + Counter(turn.hero.hand)) - Counter(turn.hero_deck)
+    for name in sorted(missing):
+        card = cards.cards.get(name)
+        printed = (card.text_box or "") if card else ""
+        if hero_board[name] and "a token that's a copy of cardname" in (
+            self_references(name).sub("CARDNAME", printed).lower()
+        ):
+            gaps.append(
+                Gap(kind="injection", detail=f"token_copy:{name}", blocking=True)
+            )
+        else:
+            gaps.append(
+                Gap(kind="source", detail="hero_cards_outside_deck", blocking=True)
+            )
+    if missing:
+        return None, tuple(gaps)
     villain_deck = Counter(
         {
             name: count

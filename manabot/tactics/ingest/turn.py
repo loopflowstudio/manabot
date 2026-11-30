@@ -80,9 +80,13 @@ class ExtractedTurn(StrictModel):
     gaps: tuple[Gap, ...] = ()
 
 
+class ResponseCheck(StrictModel):
+    outcome: Literal["forced", "refuted", "incomplete"]
+    terminal_branches: NonNegativeInt
+
+
 class Diagnostics(StrictModel):
-    forced_all_responses: bool | None = None
-    villain_responses: int | None = None
+    responses: ResponseCheck | None = None
     random_wins: int | None = None
     random_trials: int | None = None
     random_rate: float | None = None
@@ -97,6 +101,8 @@ class Verification(StrictModel):
     gaps: tuple[Gap, ...] = ()
     seed: int | None = None
     pro_line: Line | None = None
+    tested_move: NonNegativeInt | None = None
+    prelude_length: NonNegativeInt | None = None
     trap_lines: tuple[Line, ...] = ()
     position: Position | None = None
     diagnostics: Diagnostics = Diagnostics()
