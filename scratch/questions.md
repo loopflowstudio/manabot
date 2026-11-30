@@ -27,3 +27,10 @@ Assumptions taken in the plan; each is reversible.
   pass on the pinned controls.
 - No VRAM time series exists in the training panels; the VRAM guard is read
   from a bench (deferred finding in the plan).
+- Equal-time tolerance is 15% of the larger observed time, so it is symmetric.
+  Ties choose the earlier checkpoint. A finished candidate can use the closest
+  saved control checkpoint just beyond the overlap when within tolerance.
+- The heuristic uses a checkpoint slot and divides its deal count over the
+  candidate seeds. Head-to-head and anchors use fixed checkpoint pairs with
+  one play per deal. Etude applies every slot seating to every held checkpoint,
+  which would cross the intended pairs.

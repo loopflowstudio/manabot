@@ -393,13 +393,36 @@ Design details settled while writing the docs:
 ## Passes
 
 Concept review (2026-11-30, `scratch/concept-review.html`) is folded in above;
-no code exists yet.
+its recipe settings still depend on settling the model's vocabulary contract.
 
 Pass 1 (`19ab8e0b3`) wrote no code: `validate_training_model` refused the
 8×20 incumbent. Resolved by review 2 (above); the R2 saturation probe is no
 longer needed. Docs were corrected for review 2 in this realign
 (`docs/experiments.md` template, anchors, report overlay, ceilings,
 architecture rule; `manabot/recipes/tla_trophy.md` anchors, ceilings, notes).
+
+Pass 2 (`e5c46c30e`) landed the presets, shared pools, 36 trained checkpoint
+pins, and evaluation helper. The scheduler test lowers explicit head-to-head
+pairs into verified Etude worker inputs. The 1.8× faster fixture pairs u400
+with control u250. The pin reader replaces the two scratch files.
+
+**The label-free recipe assumption failed.** With a two-deck fixture and the
+planned ordinary `ModelConfig(world=None)`, both medium and large raise
+`ValueError: a deck source requires the complete world policy vocabulary`
+while constructing `SelfPlay` (`manabot/training/loops/self_play.py:276`).
+Deleting that check alone would change the model. `fresh_policy_tables`
+in `manabot/policy/catalog.py:202` skips card-program tables when
+`model.world is None`, and `ModelConfig.catalog_records` disables catalog
+record embeddings. Checkpoint export currently serializes the model field
+through `ModelConfig.checkpoint_payload`. The template passed static
+`etude check`, which does not construct these settings. The training entry
+point and template were withheld.
+
+Review must decide how the complete program vocabulary is selected in
+`ModelConfig`, and how to represent that choice in fresh checkpoints while
+preserving frozen readers and the incumbent's model. Once that is settled,
+finish the recipe and template and test both settings admission and program
+tables before relying on the template's declaration check.
 
 1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`
    (subclassing `SelfPlayRecipe`, preset validation, `seeds`),
@@ -408,10 +431,10 @@ architecture rule; `manabot/recipes/tla_trophy.md` anchors, ceilings, notes).
    `train_settings`, pool helpers moved, and
    `tests/training/test_tla_trophy_recipe.py`: settings equality with both
    incumbents minus the retired `world` field (pool reading patched with a
-   small fixture), preset values and the mismatch `ValueError`, cohort pins
-   well-formed (`r2://` uri, 64-hex digest, increasing `training_seconds`),
-   `small` refuses controls. Could prove the plan wrong if equality needs
-   experiment imports.
+   small fixture), preset values and the mismatch `ValueError`. The cohort
+   pins and `small` refusal are covered by
+   `tests/training/test_tla_trophy_cohort.py`. The model settings parity
+   depends on the vocabulary decision above.
 2. **Helper and template.** `manabot/eval/tla_control.py` (moved `Deal` and
    pairing, own `play_batch`, symmetric `equal_time_pairs`,
    `seeds="every"` seatings, fixed family tags, `control_report` with the
