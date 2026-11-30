@@ -21,12 +21,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 
 1. 17Lands lethal turns to verified positions — `4df6f11cf`.
 2. Cached Pro Tour coverage, mixed-source run and catalog survey — `bb89d8f90`.
-3. Evidence and report. Publish `experiments/reports/pro_game_ingest.md` with
-   source rankings, state completeness, measured catalog overlap, cost per
-   position, reachable volume, failure modes, highest-leverage gaps and the
-   design for 100, 1,000 and 5,000 games. Check two fresh output directories
-   for identical digests using cached sources, and retain results of the
-   separate suite-admission checks.
+3. Cached reruns, suite verdicts and [scale-up report](../experiments/reports/pro_game_ingest.md) — `271bd604b`.
 
 ## Pass 1 evidence
 
@@ -119,10 +114,17 @@ controls. Training, Rust rules, and suite admission are outside this change.
   had 24/262. These are samples of availability, and a name hit does not
   establish the rules state needed to replay its card.
 - The cached coverage CLI, pacing, public replay and deterministic controls
-  passed four focused tests. Pass 3 should write
-  `experiments/reports/pro_game_ingest.md`, check the 6 MB funnel in two
-  fresh output directories with cached sources, and carry the all-response
-  and suite-admission evidence from pass 1 into the report.
+  passed four focused tests.
+
+## Pass 3 evidence
+
+- Two fresh cached directories under `.runs/mtg539-evidence.khZ3tV/` had
+  identical outputs and checksum lists. The earlier gap report and ten
+  positions matched too. The newer candidate serialization adds `message`
+  and restores the reference prefix on verified trap lines.
+- The report records four default suite accepts and a fifth full-turn
+  variant. Its reconstruction command produced the exact earlier position.
+  The documented Katara verify command and the Torch-free import check passed.
 
 ## Survey baseline (fetched 2026-11-30)
 

@@ -27,3 +27,6 @@
   attribution, while a source can still omit the lethal action or entry
   state. Skip an unavailable archive document and preserve file bytes and
   replies for offline reruns of available documents.
+- Use both fresh cached wall times for scale estimates. Recreate the earlier
+  full-turn Earthbending Lesson file from the emitted position and the exact
+  retained controls in the report.

@@ -1,9 +1,15 @@
-at: bb89d8f90d4a38b9f66b942c1cd8692453e94352
+at: 271bd604b757947cc79f1e6331d35255bc8044e3
 first:
+  - path: experiments/reports/pro_game_ingest.md
+    why: Measured yields, suite verdicts, and reproducibility.
   - path: docs/evaluation.md
     why: Run the ingester and read its evidence.
   - path: manabot/tactics/ingest/turn.py
     why: Shared turn observations and verification records.
+  - path: manabot/tactics/position.py
+    why: Shared position schema for permanents and tokens.
+  - path: manabot/tactics/play.py
+    why: Native injection and replay of the tested decision.
   - path: manabot/tactics/ingest/coverage.py
     why: Archived reports, cached extraction, and incomplete evidence.
   - path: manabot/tactics/ingest/coverage_html.py
@@ -22,4 +28,6 @@ first:
     why: Cached CLI outputs, invalid evidence, and Wayback pacing.
   - path: tests/tactics/test_tactics_ingest.py
     why: Real replay and deterministic output tests.
+  - path: tests/test_package_boundaries.py
+    why: Ingestion imports with Torch blocked.
 hide: []
