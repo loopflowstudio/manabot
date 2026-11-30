@@ -1,0 +1,33 @@
+{
+  "type": "result",
+  "is_error": false,
+  "usage": {
+    "input_tokens": 30,
+    "cache_creation_input_tokens": 5,
+    "cache_read_input_tokens": 7,
+    "output_tokens": 20
+  },
+  "modelUsage": {"claude-haiku-example": {}},
+  "structured_output": {
+    "games": [
+      {
+        "game": 1,
+        "finish": {
+          "hero_player": "Alice Example",
+          "villain": {"life": 2},
+          "recorded": {"casts": ["Shock"], "damage": 2},
+          "state_facts": ["counters"],
+          "excerpt": "Alice cast Shock, dealing the last two points."
+        }
+      },
+      {"game": 2, "finish": null},
+      {
+        "game": 3,
+        "finish": {
+          "hero_player": "Alice Example",
+          "excerpt": "Alice used Lightning Bolt to finish the game."
+        }
+      }
+    ]
+  }
+}

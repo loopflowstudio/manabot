@@ -123,11 +123,16 @@ def ability_sources(
     matches: list[frozenset[str]] = []
     gaps: list[Gap] = []
     for ability in abilities:
+        detail = (
+            f"arena_ability:{ability.arena_id}"
+            if ability.arena_id is not None
+            else f"reported_ability:{ability.text}"
+        )
         if ability.text is None:
             gaps.append(
                 Gap(
                     kind="missing_mechanic",
-                    detail=f"arena_ability:{ability.arena_id}",
+                    detail=detail,
                     blocking=True,
                 )
             )
@@ -151,7 +156,7 @@ def ability_sources(
             gaps.append(
                 Gap(
                     kind="missing_mechanic",
-                    detail=f"arena_ability:{ability.arena_id}",
+                    detail=detail,
                     blocking=True,
                 )
             )

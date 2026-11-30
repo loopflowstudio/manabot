@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import NonNegativeInt
+from pydantic import Field, NonNegativeInt, PositiveInt
 
 from manabot.infra.identity import StrictModel
 from manabot.tactics.position import Line, Position
@@ -39,7 +39,7 @@ class Board(StrictModel):
 
 
 class Ability(StrictModel):
-    arena_id: str
+    arena_id: str | None = Field(default=None, exclude_if=lambda value: value is None)
     text: str | None = None
 
 
@@ -55,6 +55,14 @@ class Recorded(StrictModel):
     eot_life: int | None = None
 
 
+class CoverageEvidence(StrictModel):
+    game: PositiveInt
+    hero: str
+    villain: str
+    excerpt: str
+    decklists: str | None = None
+
+
 class ExtractedTurn(StrictModel):
     key: str
     provenance: Provenance
@@ -66,6 +74,9 @@ class ExtractedTurn(StrictModel):
     recorded: Recorded
     previous_attacks: tuple[str, ...] = ()
     previous_mana_spent: NonNegativeInt | None = None
+    coverage: CoverageEvidence | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     gaps: tuple[Gap, ...] = ()
 
 

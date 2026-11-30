@@ -1108,8 +1108,6 @@ under CC BY 4.0. [17Lands public datasets](https://www.17lands.com/public_datase
 
 ### Ingest from written Pro Tour coverage
 
-The written coverage source is planned.
-
 ```sh
 uv run python -m manabot.tactics.ingest run \
   --source coverage \
@@ -1118,17 +1116,26 @@ uv run python -m manabot.tactics.ingest run \
 ```
 
 `--source coverage` fetches archived Wizards of the Coast Pro Tour match
-reports and Top 8 decklists from the Wayback Machine (`web.archive.org`) and
-extracts prose turn fields via the `claude` CLI (`claude -p --model haiku
---output-format json`), requiring `claude` on `PATH` when a source is not
-already cached. Fetched sources and model replies are cached outside `--out` in
-`--cache-dir` (default `.runs/tactics-ingest-cache`) — model replies keyed by
-source digest, prompt digest, and model — so re-running to a fresh `--out`
-reproduces identical outputs without repeating downloads or model calls.
-Because prose coverage omits full board states and older formats fall outside
-the card catalog, coverage runs primarily populate `candidates.jsonl` and
-`gaps.json` (with resolved model ids and token usage receipts) rather than
-verified positions.
+reports and available decklists from the Wayback Machine. The prototype reads
+the Kyoto 2009 final, Honolulu 2006 semifinal, Dragons of Tarkir 2015 final,
+and Chicago 2000 quarterfinal. It extracts reported lethal sequences with the
+`claude` CLI (`claude -p --model haiku --output-format json`). A missing reply
+requires an authenticated `claude` on `PATH`.
+
+The cache under `--cache-dir` retains the original HTML and raw replies. Reply
+keys include the source digest, prompt digest, and model selector. With a
+full cache, a fresh `--out` reproduces the same outputs without more downloads
+or model calls. Candidate provenance records the resolved model ID and token
+usage. `gaps.json` counts tokens once per extracted report.
+
+The extracted rows carry a short excerpt, the player names, and the cards and
+actions reported for the turn. An empty zone list means the extractor found
+no named cards there. Registered main decks provide card counts for the
+matchup. The prose omits enough of the turn-entry state to block proof, so
+these rows produce source and catalog gaps.
+
+Use `--source mixed` to write both sources to the same output. The 17Lands
+sample obeys `--set`, `--event`, `--rank`, and `--max-bytes`.
 
 ### Verify an emitted position offline
 
@@ -1169,7 +1176,7 @@ Token permanents use `PermanentSetup.token` — a catalog key from
   `mana_pool`, `phase`, `turn_number`), `ambiguous` (`token_variant`,
   `mid_turn_draw`, `opponent_mana`, `attachment`, `counters`, `tapped`,
   `face_down`, `hidden_hand`), and `source` (`conceded`, `prose_only`,
-  `inconsistent`).
+  `missing_entry_snapshot`, `extractor_invalid`).
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
   a legal win using the recorded lands, casts, activated abilities, and
   attackers. Synthesized choices include mana payments and targets. Ingestion
@@ -1191,10 +1198,10 @@ Token permanents use `PermanentSetup.token` — a catalog key from
   leaves the actual opponent hand, exact taps, and many mid-turn choices
   unknown. Network failure during `run` on an uncached source fails naming the
   URL; Wayback offline pages, truncated gzip tails, and short CSV rows are
-  skipped and counted while the run continues, and invalid extractor JSON marks
-  that turn `rejected` (`extractor_invalid`) while keeping the raw reply in
-  `--cache-dir`. Source rankings, measured catalog overlap, yield numbers, and
-  the scale-up design live in `experiments/reports/pro_game_ingest.md`.
+  skipped and counted while the run continues. Invalid extractor output and
+  excerpts that fail source matching produce `extractor_invalid` rows and
+  retain the raw reply in `--cache-dir`. The source survey, measured yields,
+  and scale-up design are planned for `experiments/reports/pro_game_ingest.md`.
 
 ## Frozen-policy attacks
 

@@ -3,12 +3,14 @@
 import argparse
 from collections import Counter
 from collections.abc import Iterator
+from itertools import chain
 import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 from manabot.infra.files import atomic_json
+from manabot.tactics.ingest.coverage import coverage_turns
 from manabot.tactics.ingest.reconstruct import catalog, observed_names
 from manabot.tactics.ingest.replay_archive import seventeen_lands
 from manabot.tactics.ingest.turn import ExtractedTurn
@@ -136,7 +138,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     ingest = commands.add_parser("run")
-    ingest.add_argument("--source", required=True, choices=["17lands"])
+    ingest.add_argument(
+        "--source", required=True, choices=["17lands", "coverage", "mixed"]
+    )
     ingest.add_argument("--set", dest="set_code", default="TLA")
     ingest.add_argument("--event", default="PremierDraft")
     ingest.add_argument("--rank", default="mythic")
@@ -152,7 +156,10 @@ def main() -> int:
         if args.command == "verify":
             return verify(args.path)
         counters: Counter[str] = Counter()
-        run(
+        turns = chain(
+            coverage_turns(args.cache_dir, counters)
+            if args.source != "17lands"
+            else (),
             seventeen_lands(
                 args.set_code,
                 args.event,
@@ -160,10 +167,11 @@ def main() -> int:
                 args.max_bytes,
                 args.cache_dir,
                 counters,
-            ),
-            counters,
-            args.out,
+            )
+            if args.source != "coverage"
+            else (),
         )
+        run(turns, counters, args.out)
         return 0
     except (ValueError, OSError, managym.AgentError) as error:
         print(str(error), file=sys.stderr)
