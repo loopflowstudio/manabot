@@ -384,6 +384,8 @@ fn modification_seen<N>(modification: &Modification<N>) -> (&'static str, Seen) 
             "Modification::ModeChosen",
             Seen::Actions("a chosen mode is no longer offered"),
         ),
+        Modification::Copy(_) => ("Modification::Copy", Seen::Via("shared-effect row and copiable face")),
+        Modification::StateBasedActionDoesntApply(_) => ("Modification::StateBasedActionDoesntApply", Seen::Via("shared player effect")),
         Modification::HasAbilitiesOfSource => (
             "Modification::HasAbilitiesOfSource",
             Seen::Via("its shared-effect row"),
@@ -441,8 +443,23 @@ fn resolved(modification: &Modification<EffectValue>) -> Modification {
 /// One value of every `Modification` variant, with whether it affects a
 /// player.
 fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
+    let pack = default_content_pack();
+    let definition_id = pack.definition_id("Gray Ogre").unwrap();
+    let copy = std::sync::Arc::new(managym::state::game_object::CopiableValues {
+        definition_id: Some(definition_id),
+        definition: pack.definition(definition_id).unwrap().clone(),
+        faces: None,
+        copy: None,
+    });
     let permanent = |modification| (false, modification);
     vec![
+        permanent(Modification::Copy(copy)),
+        (
+            true,
+            Modification::StateBasedActionDoesntApply(
+                managym::state::card::StateBasedAction::LegendRule,
+            ),
+        ),
         permanent(Modification::SetCreatureTypes(vec!["Bear".into()])),
         permanent(Modification::AddTypes(vec![CardType::Artifact])),
         permanent(Modification::SetTypes {
@@ -694,6 +711,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
+        was_dealt_noncombat_damage: _,
 
         life_lost: _,
     } = history[0];
@@ -831,6 +849,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::MayExileTriggeringWithSource => "Effect::MayExileTriggeringWithSource",
         Effect::ChooseExiledWithSource { .. } => "Effect::ChooseExiledWithSource",
         Effect::HaveAbilitiesOf { .. } => "Effect::HaveAbilitiesOf",
+        Effect::BecomeCopy { .. } => "Effect::BecomeCopy",
         Effect::ApplyContinuous { .. } => "Effect::ApplyContinuous",
         Effect::OptionalPayment { .. } => "Effect::OptionalPayment",
         Effect::Sacrifice { .. } => "Effect::Sacrifice",
@@ -934,7 +953,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 112;
+const EFFECT_VARIANTS: usize = 113;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -947,6 +966,11 @@ fn effect_witnesses() -> Vec<Effect> {
         }]
     };
     vec![
+        Effect::BecomeCopy {
+            what: ObjectSelector::This,
+            of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+            duration: EffectDuration::EndOfTurn,
+        },
         Effect::CreateTokenCopy {
             count: 1.into(),
             of: ObjectSelector::Target(TargetSpec::Creature),
@@ -1208,7 +1232,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::SearchDistinctNames {
             predicate: CardPredicate::subtype("Aura"),
-            count: 3,
+            count: Box::new(EffectValue::Fixed(3)),
             end: DistinctSearchEnd::Hand,
         },
         Effect::PlaceTargetInLibrary {
@@ -1527,6 +1551,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::LifeAtLeast { .. } => "Condition::LifeAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::AttackedThisTurn => "Condition::AttackedThisTurn",
+        Condition::WasDealtNoncombatDamageThisTurn(_) => {
+            "Condition::WasDealtNoncombatDamageThisTurn"
+        }
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::LandEnteredThisTurn => "Condition::LandEnteredThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
@@ -1590,6 +1617,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::LifeAtLeast { amount: 25 },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::AttackedThisTurn,
+        Condition::WasDealtNoncombatDamageThisTurn(Actor::Opponent),
         Condition::LandEnteredThisTurn,
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
@@ -1976,6 +2004,9 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "benders_waterskin_untaps_during_the_other_players_untap_step",
         ),
+        StaticAbility::SuppressEntersTriggers(_) => witnessed(
+            "StaticAbility::SuppressEntersTriggers", Seen::Via("affected entry triggers never reach the stack"),
+            "Karn, Argent Defender", "fra", "karn_suppresses_simultaneous_creature_entry_triggers"),
         StaticAbility::TypeGrant(_) => witnessed(
             "StaticAbility::TypeGrant",
             Seen::Via("the granted permanents' card type columns"),
@@ -1983,8 +2014,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "toph_makes_your_nontoken_artifacts_lands_and_earthbends_at_your_end_step",
         ),
-        StaticAbility::AttacksDespiteDefender(_) => witnessed(
-            "StaticAbility::AttacksDespiteDefender",
+        StaticAbility::CombatRule { .. } => witnessed(
+            "StaticAbility::CombatRule",
             Seen::Actions("the defender is offered as an attacker while it holds"),
             "Platypus-Bear",
             "tla",
@@ -2269,7 +2300,12 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 count: 3,
             }),
         }),
-        StaticAbility::AttacksDespiteDefender(Condition::YourTurn),
+        StaticAbility::CombatRule {
+            scope: StaticScope::This,
+            rule: managym::state::card::CombatRule::AttacksDespiteDefender,
+            condition: Some(Condition::YourTurn),
+        },
+        StaticAbility::SuppressEntersTriggers(CardPredicate::creature()),
         StaticAbility::TriggersAdditionalTime(CardPredicate::subtype("Ally")),
         StaticAbility::OpponentsEnterTapped(CardPredicate::creature()),
         StaticAbility::EntersTapped(CardPredicate::creature()),
@@ -2714,6 +2750,14 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         "one witness per observed modification"
     );
     for (on_player, modification) in witnesses {
+        let name = modification_seen(&modification).0;
+        if matches!(modification, Modification::Copy(_)) {
+            // The resolved snapshot is a shared effect, not a card program.
+            assert!(managym::agent::record_vocabulary::runtime_tokens()
+                .iter()
+                .any(|token| token.name == name));
+            continue;
+        }
         let affected = if on_player {
             ObjectSelector::You
         } else {
@@ -2725,7 +2769,6 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             duration: EffectDuration::EndOfTurn,
         };
         let tokens = tokens_of(&spell(vec![effect]));
-        let name = modification_seen(&modification).0;
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
             "{name}"
@@ -3691,6 +3734,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         permanents_left => [column(PlayerTurnState, turn_state::PERMANENTS_LEFT)],
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
+        was_dealt_noncombat_damage => [column(PlayerTurnState, turn_state::WAS_DEALT_NONCOMBAT_DAMAGE)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],

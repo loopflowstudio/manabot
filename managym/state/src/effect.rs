@@ -14,9 +14,8 @@
 // applies both by layer, then by timestamp. Expiry is one function per
 // boundary in `flow/effects.rs`.
 //
-// A copy effect (CR 707, layer 1) is not a record: it is `CopyEffect` on
-// the copy's `Object`. Each `CopyException` changes its copiable definition
-// and retains the corresponding modification's serialized meaning.
+// Entry copies are part of an object's form. Duration-limited copies are
+// layer-1 records. Both retain the root and exceptions of the copied form.
 
 use std::collections::BTreeMap;
 
@@ -35,6 +34,10 @@ use super::{
 /// and `i32` for the resulting record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Modification<N = i32> {
+    /// Layer 1 copy values fixed when the effect resolves (CR 707.2).
+    Copy(std::sync::Arc<super::game_object::CopiableValues>),
+    /// A state-based action is ignored for permanents the affected player controls.
+    StateBasedActionDoesntApply(super::card::StateBasedAction),
     /// Layer 1 name replacement (CR 613.1a, 201.2): "named [name]". The
     /// permanent loses every other name.
     SetName(String),
@@ -197,6 +200,10 @@ impl<N> Modification<N> {
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {
         match self {
+            Self::Copy(values) => Modification::Copy(values.clone()),
+            Self::StateBasedActionDoesntApply(action) => {
+                Modification::StateBasedActionDoesntApply(*action)
+            }
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::SetCreatureTypes(types) => Modification::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => Modification::AddTypes(types.clone()),

@@ -12,7 +12,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, ObjectProperty, PaymentCost},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
@@ -353,6 +353,8 @@ pub(super) struct LayerBoard {
     /// Filtered functioning static generators (`O(|generators|)` downstream
     /// gathers across the battlefield and command zone).
     pub(super) static_sources: StaticSources,
+    pub(super) has_combat_rules: bool,
+    pub(super) has_entry_trigger_suppression: bool,
     pub(super) land_type_overwrites: Vec<CardPredicate>,
     /// State revisions that invalidate this board. Per-node field reads only
     /// order dependencies during layer evaluation.
@@ -485,6 +487,8 @@ impl Game {
             let mut land_plays_each_player = 0;
             let mut play_permissions: [StaticPlayPermissions; 2] = Default::default();
             let mut dynamic_activations = false;
+            let mut has_combat_rules = false;
+            let mut has_entry_trigger_suppression = false;
             let mut has_activated_cost_reduction = [false; 2];
             let mut arithmetic = BoardArithmeticProfile::default();
             for effect in self.state.effects.as_slice() {
@@ -549,7 +553,7 @@ impl Game {
                         dynamic_activations || entry.view.has_dynamic_activations();
                     arithmetic.merge(BoardArithmeticProfile::of(
                         &entry.view,
-                        &self.state[permanent.object].replacement_effects,
+                        &self.copiable_printed(permanent.object).replacement_effects,
                     ));
                 }
                 if !entry.view.static_abilities.is_empty() {
@@ -563,6 +567,9 @@ impl Game {
                         &entry.view.static_abilities,
                     ) {
                         has_static = true;
+                        has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
+                        has_entry_trigger_suppression |=
+                            matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                         if let StaticAbility::Restriction(rule) = ability {
                             restrictions.push((id, controller, rule.clone()));
                         } else {
@@ -594,6 +601,9 @@ impl Game {
                 let record_id = self.state[object].id;
                 for ability in self.functioning_object_statics(object) {
                     arithmetic.add_static(ability);
+                    has_combat_rules |= matches!(ability, StaticAbility::CombatRule { .. });
+                    has_entry_trigger_suppression |=
+                        matches!(ability, StaticAbility::SuppressEntersTriggers(_));
                     apply_play_static(
                         ability,
                         object,
@@ -650,6 +660,8 @@ impl Game {
                 arithmetic,
                 restrictions,
                 static_sources,
+                has_combat_rules,
+                has_entry_trigger_suppression,
                 land_type_overwrites: evaluated.land_type_overwrites,
                 objects,
                 play_permissions,
@@ -1390,7 +1402,31 @@ impl Game {
                     .map_or(0, |cost| cost.mana_value),
             ),
             LayerValue::GraveyardCardTypes { offset } => self.graveyard_card_types() + offset,
+            LayerValue::Scaled {
+                factor,
+                divisor,
+                value,
+            } => EffectValue::scale(
+                self.off_battlefield_layer_value(value, printing, controller),
+                *factor,
+                *divisor,
+            ),
             LayerValue::Count(count) => match count.as_ref() {
+                LayerCount::Distinct {
+                    predicate,
+                    property: ObjectProperty::Subtypes(category),
+                } => Aggregate::Distinct.subtypes(
+                    *category,
+                    controlled(predicate).map(|(_, view)| view.subtypes.clone()),
+                ),
+                LayerCount::Distinct {
+                    predicate,
+                    property,
+                } => Aggregate::Distinct.properties(
+                    *property,
+                    controlled(predicate)
+                        .map(|(id, _)| self.live_property(id, *property, Aggregate::Distinct)),
+                ),
                 LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
                     .map(PlayerId)
@@ -1791,6 +1827,15 @@ impl Game {
             Condition::UnspentManaAtLeast { count } => {
                 u32::from(self.pooled_mana(controller).total()) >= *count
             }
+            Condition::WasDealtNoncombatDamageThisTurn(who) => self
+                .state
+                .turn
+                .history
+                .iter()
+                .enumerate()
+                .any(|(seat, history)| {
+                    who.includes(controller, PlayerId(seat)) && history.was_dealt_noncombat_damage
+                }),
             Condition::AttackedThisTurn => self.state.turn.history[controller.0].attacked,
             Condition::CastThisTurn(predicate) => self.state.turn.spells_cast[controller.0]
                 .iter()

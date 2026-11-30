@@ -17,12 +17,14 @@ use crate::state::{
     },
 };
 use crate::{
+    cards::content_pack::default_content_pack,
     flow::{event::GameEvent, game::Game},
     state::{
         card::{CardDefId, Keyword, ReplacementEffect, StaticAbility},
         effect::{ContinuousEffect, Modification},
-        game_object::{CardId, ObjectId, ObjectLki, PermanentId, PlayerId, PublicId},
+        game_object::{CardId, ObjectId, ObjectKind, ObjectLki, PermanentId, PlayerId, PublicId},
         permanent::{CounterKind, Counters, SpellEntry},
+        predicate::CardPredicate,
         zone::ZoneType,
     },
 };
@@ -293,6 +295,27 @@ pub(crate) enum TokenSource {
         values: crate::state::game_object::CopiableValues,
         exceptions: Vec<crate::state::effect::CopyException>,
     },
+}
+
+impl TokenSource {
+    fn matches(&self, predicate: &CardPredicate) -> bool {
+        let pack = default_content_pack();
+        match self {
+            Self::Registered(key) => pack
+                .token_id(key)
+                .and_then(|id| pack.definition(id))
+                .is_some_and(|row| {
+                    predicate.matches_printed_spell(&row.printed, ObjectKind::Token)
+                }),
+            Self::Copy { values, exceptions } => {
+                let mut face = std::borrow::Cow::Borrowed(&*values.definition.printed);
+                for exception in exceptions {
+                    exception.apply(face.to_mut());
+                }
+                predicate.matches_printed_spell(&face, ObjectKind::Token)
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -585,6 +608,14 @@ impl ReplacementCandidate {
                 format!("Enter with {count} {} counters", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
+            ReplacementEffect::ReplaceTokenCreation { token_name, .. } => {
+                let pack = default_content_pack();
+                let name = pack
+                    .token_id(token_name)
+                    .and_then(|id| pack.definition(id))
+                    .map_or(token_name.as_str(), |row| row.registry_name());
+                format!("Create {name} tokens instead")
+            }
             ReplacementEffect::MultiplyTokens { multiplier } => {
                 format!("Create {multiplier} times as many tokens")
             }
@@ -1611,7 +1642,7 @@ impl Game {
         let Some(source) = of.and_then(|id| self.state.permanents[id].as_ref()) else {
             return;
         };
-        let source = self.state[source.object].clone();
+        let source = self.copiable_values(source.object);
         let Some((_, _, exceptions)) =
             Self::entry_copy_terms(self.printed_entry_replacements(*object, entry))
         else {
@@ -1620,7 +1651,7 @@ impl Game {
         let exceptions = exceptions.to_vec();
         self.state
             .entry_object_mut(*object)
-            .become_copy_of(&source, &exceptions);
+            .become_copy_of_values(&source, &exceptions);
         entry.face = EntryFace::Front;
         entry.entry_copy = true;
     }
@@ -1995,10 +2026,17 @@ impl Game {
                 .collect()
             }
             ProposedEvent::CreateTokens {
-                controller, count, ..
+                controller,
+                count,
+                definition,
+                ..
             } if *count > 0 => self
-                .matching_replacements(Some(*controller), |_, _, effect| {
-                    matches!(effect, ReplacementEffect::MultiplyTokens { .. })
+                .matching_replacements(Some(*controller), |_, _, effect| match effect {
+                    ReplacementEffect::MultiplyTokens { .. } => true,
+                    ReplacementEffect::ReplaceTokenCreation { predicate, .. } => {
+                        definition.matches(predicate)
+                    }
+                    _ => false,
                 })
                 .collect(),
             ProposedEvent::Damage {
@@ -2424,6 +2462,12 @@ impl Game {
                 }
                 DamageTransform::Add(_) => {}
             },
+            (
+                ProposedEvent::CreateTokens { definition, .. },
+                ReplacementEffect::ReplaceTokenCreation { token_name, .. },
+            ) => {
+                **definition = TokenSource::Registered(token_name.clone());
+            }
             (
                 ProposedEvent::CreateTokens { count, .. },
                 ReplacementEffect::MultiplyTokens { multiplier },

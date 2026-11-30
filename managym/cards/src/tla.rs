@@ -3430,7 +3430,7 @@ fn elemental_teachings() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 },
-                count: 4,
+                count: Box::new(EffectValue::Fixed(4)),
                 end: DistinctSearchEnd::OpponentSplits { picks: 2 },
             }],
             text_box: text_box.into(),
@@ -7389,15 +7389,17 @@ fn platypus_bear() -> CardDefinition {
                     player: None,
                 }],
             }],
-            statics: vec![StaticAbility::AttacksDespiteDefender(
-                Condition::GraveyardAtLeast {
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: managym_state::card::CombatRule::AttacksDespiteDefender,
+                condition: Some(Condition::GraveyardAtLeast {
                     count: 1,
                     predicate: CardPredicate {
                         subtype: Some("Lesson".into()),
                         ..Default::default()
                     },
-                },
-            )],
+                }),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

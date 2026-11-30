@@ -209,7 +209,8 @@ impl Game {
                 (
                     permanent.id.0,
                     PermanentDetails {
-                        attacks_despite_defender: self.attacks_despite_defender(&view, controller),
+                        attacks_despite_defender: self
+                            .attacks_despite_defender(id, &view, controller),
                         keyword_abilities,
                         keyword_grants: (view.keywords != Keywords::default()).then(|| {
                             view.keyword_grants

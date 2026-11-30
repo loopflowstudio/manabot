@@ -3,18 +3,18 @@ use super::enters_prepared;
 use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
-        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
-        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
-        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency,
+        DistinctSearchEnd, Effect, EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser,
+        LinkedGrant, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector,
+        Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords,
-        LayerCount, LayerValue, LoyaltyCost, PrintedCharacteristics, ProhibitedAction,
-        ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction, StateBasedAction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
-        TargetCostReduction,
+        CardTypes, CombatRule, EntryChoiceKind, EntryScope, EntryUnless, InsetSpell, Keyword,
+        Keywords, LayerCount, LayerValue, LoyaltyCost, ManaAbility, PrintedCharacteristics,
+        ProhibitedAction, ReplacementEffect, Restriction, SacrificeCost, SpellCostReduction,
+        StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction,
+        StaticScope, TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
@@ -27,6 +27,17 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         tam_the_possibility(),
+        hall_of_echoes(),
+        ghalta_the_immovable(),
+        loot_the_anomaly(),
+        dark_matter_manipulator(),
+        fblthp_knows_the_way(),
+        draconic_visitor(),
+        karn_argent_defender(),
+        bloodline_recollector(),
+        whiplash_wordsmith(),
+        hexhaven_dueling_arena(),
+        recursive_recruitment(),
         chandra_chill_of_compliance(),
         enlightened_confidant(),
         seasoned_cryomancer(),
@@ -4538,6 +4549,365 @@ fn hapatra_the_desert_fang() -> CardDefinition {
                     ObjectSelector::Zone(ZoneType::Graveyard).property(ObjectProperty::ManaValue, Aggregate::Max),
                 )],
             }])],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn hall_of_echoes() -> CardDefinition {
+    CardDefinition {
+        key: "fra.hall_of_echoes",
+        scryfall_id: "4a771010-b397-4849-ac9b-08e4dd5d6a72",
+        printed: PrintedCharacteristics {
+            name: "Hall of Echoes".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("C") }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{5}"),
+                effects: vec![
+                    Effect::BecomeCopy {
+                        what: ObjectSelector::This,
+                        of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
+                        duration: EffectDuration::EndOfTurn,
+                    },
+                    Effect::until_end_of_turn(
+                        ObjectSelector::You,
+                        Modification::StateBasedActionDoesntApply(StateBasedAction::LegendRule),
+                    ),
+                ],
+                ..Default::default()
+            }],
+            text_box: "{T}: Add {C}.\n{5}: This land becomes a copy of target creature you control until end of turn. The \"legend rule\" doesn't apply to permanents you control this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ghalta_the_immovable() -> CardDefinition {
+    CardDefinition {
+        key: "fra.ghalta_the_immovable",
+        scryfall_id: "a9f3aa55-908f-42db-8135-4201433df850",
+        printed: PrintedCharacteristics {
+            name: "Ghalta the Immovable".into(),
+            mana_cost: Some(ManaCost::parse("{8}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Dinosaur".into()],
+            power: Some(0),
+            toughness: Some(7),
+            statics: vec![
+                StaticAbility::CostsLess {
+                    amount: ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Toughness, Aggregate::Max),
+                    condition: None,
+                },
+                StaticAbility::CombatRule {
+                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    rule: CombatRule::AttacksDespiteDefender,
+                    condition: None,
+                },
+                StaticAbility::CombatRule {
+                    scope: StaticScope::YouControl(CardPredicate::creature()),
+                    rule: CombatRule::AssignDamageWithToughnessWhenGreater,
+                    condition: None,
+                },
+            ],
+            text_box: "This spell costs {X} less to cast, where X is the greatest toughness among creatures you control.\nCreatures you control can attack as though they didn't have defender.\nEach creature you control with toughness greater than its power assigns combat damage equal to its toughness rather than its power.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn loot_the_anomaly() -> CardDefinition {
+    CardDefinition {
+        key: "fra.loot_the_anomaly",
+        scryfall_id: "4f6fd2fa-8bc8-4743-bbc8-b56475d64eff",
+        printed: PrintedCharacteristics {
+            name: "Loot, the Anomaly".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Beast".into(), "Horror".into()],
+            power: Some(-2),
+            toughness: Some(4),
+            statics: vec![StaticAbility::CombatRule {
+                scope: StaticScope::This,
+                rule: CombatRule::AssignDamageWithAbsolutePower,
+                condition: None,
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                condition: Some(Condition::GraveyardAtLeast {
+                    count: 7,
+                    predicate: CardPredicate::default(),
+                }),
+                sacrifice: Some(SacrificeCost {
+                    count: 1, another: true, or_mana: None,
+                    predicate: CardPredicate::creature_or_planeswalker(),
+                }),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::This,
+                    Modification::pump(-2, 0),
+                )],
+                ..Default::default()
+            }],
+            text_box: "If Loot's power is negative, he assigns combat damage as though his power were positive.\nThreshold — Sacrifice another creature or planeswalker: Loot gets -2/-0 until end of turn. Activate only if there are seven or more cards in your graveyard.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn dark_matter_manipulator() -> CardDefinition {
+    CardDefinition {
+        key: "fra.dark_matter_manipulator",
+        scryfall_id: "4ec912d5-cbe7-4d07-9ece-b03ac02d3055",
+        printed: PrintedCharacteristics {
+            name: "Dark Matter Manipulator".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Warlock".into()],
+            power: Some(1),
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::MillCards {
+                count: 3.into(), player: None, target: None,
+            }])],
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::This,
+                condition: None,
+                characteristic_defining: false,
+                modifications: vec![Modification::ModifyPt {
+                    power: LayerValue::Scaled {
+                        factor: 2,
+                        divisor: None,
+                        value: Box::new(LayerValue::Scaled {
+                            factor: 1,
+                            divisor: std::num::NonZeroU16::new(7),
+                            value: Box::new(LayerValue::count(LayerCount::Graveyard {
+                                who: Actor::You,
+                                predicate: CardPredicate::default(),
+                            })),
+                        }),
+                    },
+                    toughness: 0.into(),
+                }],
+            })],
+            text_box: "When this creature enters, mill three cards.\nThis creature gets +2/+0 for every seven cards in your graveyard.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fblthp_knows_the_way() -> CardDefinition {
+    CardDefinition {
+        key: "fra.fblthp_knows_the_way",
+        scryfall_id: "28fbb55a-5c9d-45ee-bf42-a84b1048f5d2",
+        printed: PrintedCharacteristics {
+            name: "Fblthp, Knows the Way".into(),
+            mana_cost: Some(ManaCost::parse("{X}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Homunculus".into(), "Scout".into()],
+            toughness: Some(2),
+            abilities: vec![Ability::when_enters(TriggerSubject::This, vec![Effect::SearchDistinctNames {
+                predicate: CardPredicate::basic_land(),
+                count: Box::new(EffectValue::X),
+                end: DistinctSearchEnd::Hand,
+            }])],
+            statics: vec![StaticAbility::Continuous(StaticContinuous {
+                scope: StaticScope::This,
+                condition: None,
+                characteristic_defining: true,
+                modifications: vec![Modification::SetBasePt {
+                    power: Some(LayerValue::count(LayerCount::Distinct {
+                        predicate: CardPredicate::card_type(CardType::Land),
+                        property: ObjectProperty::BasicLandTypes,
+                    })),
+                    toughness: None,
+                }],
+            })],
+            text_box: "Domain — Fblthp's power is equal to the number of basic land types among lands you control.\nWhen Fblthp enters, search your library for up to X basic land cards with different names, reveal them, put them into your hand, then shuffle.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn draconic_visitor() -> CardDefinition {
+    CardDefinition {
+        key: "fra.draconic_visitor",
+        scryfall_id: "112f8478-bd89-4a14-9721-8ab750613129",
+        printed: PrintedCharacteristics {
+            name: "Draconic Visitor".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dragon".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            replacement_effects: vec![ReplacementEffect::ReplaceTokenCreation {
+                predicate: CardPredicate::card_type(CardType::Artifact),
+                token_name: "token.dragon_5_5_r_flying".into(),
+            }],
+            text_box: "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn karn_argent_defender() -> CardDefinition {
+    CardDefinition {
+        key: "fra.karn_argent_defender",
+        scryfall_id: "1ebbbddb-2dc3-4194-b72b-13bcebe2ab89",
+        printed: PrintedCharacteristics {
+            name: "Karn, Argent Defender".into(),
+            mana_cost: Some(ManaCost::parse("{2}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Golem".into()],
+            power: Some(1),
+            toughness: Some(3),
+            statics: vec![StaticAbility::SuppressEntersTriggers(CardPredicate {
+                card_types_any: vec![CardType::Artifact, CardType::Creature],
+                ..Default::default()
+            })],
+            text_box:
+                "Artifacts and creatures entering the battlefield don't cause abilities to trigger."
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloodline_recollector() -> CardDefinition {
+    let target = PlayerSelector::Target(Box::new(TargetSpec::Player));
+    let ancestral_craving = PrintedCharacteristics {
+        name: "Ancestral Craving".into(),
+        mana_cost: Some(ManaCost::parse("{B}")),
+        types: CardTypes::new([CardType::Instant]),
+        text_box: "Target player draws three cards and loses 3 life.".into(),
+        spell_effects: vec![
+            Effect::DrawCardsFor {
+                player: target.clone(),
+                count: 3.into(),
+            },
+            Effect::LoseLife {
+                player: target,
+                amount: 3.into(),
+            },
+        ],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fra.bloodline_recollector",
+        scryfall_id: "4fcc913e-f736-460a-b24b-022fa2e861b9",
+        printed: PrintedCharacteristics {
+            name: "Bloodline Recollector".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Vampire".into(), "Warlock".into()],
+            power: Some(2),
+            toughness: Some(2),
+            inset: Some(InsetSpell::Prepared(std::sync::Arc::new(ancestral_craving))),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                intervening_if: Some(Condition::Compare {
+                    left: Box::new(EffectValue::CreaturesDiedThisTurn),
+                    op: CompareOp::Ge,
+                    right: Box::new(3.into()),
+                }),
+                effects: vec![Effect::Prepare { what: ObjectSelector::This }],
+            }],
+            text_box: "At the beginning of each end step, if three or more creatures died this turn, this creature becomes prepared.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn whiplash_wordsmith() -> CardDefinition {
+    CardDefinition {
+        key: "fra.whiplash_wordsmith",
+        scryfall_id: "8096bc9a-a610-448f-bef2-7230e17e9777",
+        printed: PrintedCharacteristics {
+            name: "Whiplash Wordsmith".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B/R}")),
+            subtypes: vec!["Vampire".into(), "Sorcerer".into()],
+            power: Some(3),
+            toughness: Some(3),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::This,
+                keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+                condition: Some(Condition::WasDealtNoncombatDamageThisTurn(Actor::Opponent)),
+            })],
+            text_box: "This creature enters prepared.\nAs long as an opponent was dealt noncombat damage this turn, this creature has flying and haste.".into(),
+            ..enters_prepared(vicious_verse())
+        },
+        ..Default::default()
+    }
+}
+
+fn hexhaven_dueling_arena() -> CardDefinition {
+    let prepare = |generic: &str, attacked_this_turn| ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse(generic),
+        tap_source: true,
+        sorcery_timing: attacked_this_turn,
+        effects: vec![Effect::Prepare {
+            what: ObjectSelector::Target(TargetSpec::Permanent {
+                predicate: CardPredicate {
+                    attacked_this_turn,
+                    ..CardPredicate::creature()
+                },
+            }),
+        }],
+        ..Default::default()
+    };
+    CardDefinition {
+        key: "fra.hexhaven_dueling_arena",
+        scryfall_id: "9128ce00-6744-4d36-bfbe-ef75d78110b0",
+        printed: PrintedCharacteristics {
+            name: "Hexhaven Dueling Arena".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility { mana: Mana::parse("C") }],
+            activated_abilities: vec![prepare("{2}", true), prepare("{4}", false)],
+            text_box: "{T}: Add {C}.\n{2}, {T}: Target creature that attacked this turn becomes prepared. Activate only as a sorcery.\n{4}, {T}: Target creature becomes prepared.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn recursive_recruitment() -> CardDefinition {
+    CardDefinition {
+        key: "fra.recursive_recruitment",
+        scryfall_id: "68fddb6a-86d4-4ebb-907d-fdcaadebc4b3",
+        printed: PrintedCharacteristics {
+            name: "Recursive Recruitment".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{6}{U}{B}"), extra: vec![] }],
+            spell_effects: vec![
+                Effect::create_tokens("token.cadet", 2),
+                Effect::If {
+                    condition: Condition::CastFrom { zone: Some(ZoneType::Graveyard), owner: None },
+                    then: vec![Effect::put_counters(
+                        ObjectSelector::CreatedThisWay, CounterKind::PlusOnePlusOne,
+                        EffectValue::Scaled {
+                            factor: 1, divisor: std::num::NonZeroU16::new(3),
+                            value: Box::new(EffectValue::GraveyardMatching {
+                                base: 0, predicate: CardPredicate::default(),
+                            }),
+                        },
+                    )],
+                    otherwise: vec![],
+                },
+            ],
+            text_box: "Create two 2/2 colorless Wizard Soldier creature tokens named Cadet. If this spell was cast from a graveyard, put a +1/+1 counter on each of them for every three cards in your graveyard.\nFlashback {6}{U}{B}".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -5047,3 +5047,356 @@ fn chandra_uses_announced_x_and_her_emblem_draws_after_she_leaves() {
     assert_eq!(hand(&s, 0).len(), 1);
     settle(&mut s);
 }
+
+#[test]
+fn hall_of_echoes_copies_only_copiable_values_and_cleanup_restores_legend_rule() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        play::{activate, cast_clone_as, pay_rest, settle},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    let mut s = five_color_setup(&["Hall of Echoes", "Loot, the Anomaly", "Clone"]);
+    let hall = enter_battlefield(&mut s, "Hall of Echoes");
+    let object = s.game().permanent_object(hall).unwrap();
+    let loot = enter_battlefield(&mut s, "Loot, the Anomaly");
+    set_counters(&mut s, loot, CounterKind::PlusOnePlusOne, 2);
+    activate(&mut s, hall, 0);
+    assert!(s.choose_target(Target::Permanent(loot)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    let view = s.game().characteristics(hall);
+    assert_eq!(
+        (view.name.as_str(), view.power, view.toughness),
+        ("Loot, the Anomaly", -2, 4)
+    );
+    assert!(view.is_legendary && !view.is_land());
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let observation = Observation::for_player(s.game(), viewer);
+        let hall_row = observation
+            .agent_permanents
+            .iter()
+            .chain(&observation.opponent_permanents)
+            .find(|row| row.object_id == Some(s.game().state[object].id.0 as i32))
+            .unwrap();
+        assert!(hall_row.copy.is_some());
+        assert_eq!(hall_row.characteristics.name, "Loot, the Anomaly");
+    }
+
+    let clone = cast_clone_as(&mut s, hall);
+    let clone = crate::support::inspect::now(&s, clone);
+    let clone = s.game().state.permanent_of(clone).unwrap();
+    let view = s.game().characteristics(clone);
+    assert_eq!(
+        (view.name.as_str(), view.power, view.toughness),
+        ("Loot, the Anomaly", -2, 4)
+    );
+    assert!(view.is_legendary);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LegendRule);
+    assert_eq!(s.game().characteristics(hall).name, "Hall of Echoes");
+    assert_eq!(s.game().permanent_object(hall), Some(object));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Loot, the Anomaly").len(),
+        1
+    );
+}
+
+#[test]
+fn signed_power_controls_blocking_and_combat_assignment_uses_the_active_rule() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_unfunded_setup, move_to_hand,
+        },
+        play::{attack_with_group, cast_card, castable, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    for ghalta in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Ghalta the Immovable",
+            "Loot, the Anomaly",
+            "Tetsuko Umezawa, Fugitive",
+            "Rune-Sealed Wall",
+        ]);
+        let loot = enter_battlefield(&mut s, "Loot, the Anomaly");
+        let wall = enter_battlefield(&mut s, "Rune-Sealed Wall");
+        enter_battlefield(&mut s, "Tetsuko Umezawa, Fugitive");
+        settle(&mut s);
+        if ghalta {
+            let spell = move_to_hand(&mut s, "Ghalta the Immovable");
+            s.set_player_mana_pool(0, "CCW");
+            assert!(castable(&mut s, spell));
+            cast_card(&mut s, spell);
+            settle(&mut s);
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        }
+        clear_summoning_sickness(&mut s, loot);
+        clear_summoning_sickness(&mut s, wall);
+        assert!(s
+            .game()
+            .characteristics(wall)
+            .keywords
+            .has(Keyword::Defender));
+        assert_eq!(s.game().characteristics(loot).power, -2);
+        assert!(s.game().cant_be_blocked(loot));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let life = s.life(1);
+        let attackers = [loot, wall];
+        attack_with_group(&mut s, &attackers[..if ghalta { 2 } else { 1 }]);
+        s.advance_to_active_step(0, StepKind::End);
+        s.assert_life(1, life - if ghalta { 10 } else { 2 });
+        assert_eq!(s.game().characteristics(loot).power, -2);
+    }
+}
+
+#[test]
+fn dark_matter_counts_complete_groups_of_seven() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::library_top,
+        play::settle,
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Dark Matter Manipulator"]);
+    let creature = enter_battlefield(&mut s, "Dark Matter Manipulator");
+    settle(&mut s);
+    for (count, power) in [(3, 1), (6, 1), (7, 3), (13, 3), (14, 5)] {
+        let player = managym::state::game_object::PlayerId(0);
+        while s.game().state.zones.size(ZoneType::Graveyard, player) < count {
+            let card = library_top(&s, 0);
+            s.game_mut().move_object(card, ZoneType::Graveyard);
+        }
+        assert_eq!(s.game().characteristics(creature).power, power);
+    }
+}
+
+#[test]
+fn fblthp_domain_unions_basic_land_types_and_search_uses_announced_x() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_unfunded_setup, move_to_hand},
+        inspect::{hand, library_card},
+        play::{cast_card, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Fblthp, Knows the Way",
+        "Forest",
+        "Forest",
+        "Island",
+        "Plains",
+        "Mountain",
+    ]);
+    enter_battlefield(&mut s, "Forest");
+    enter_battlefield(&mut s, "Forest");
+    enter_battlefield(&mut s, "Island");
+    let spell = move_to_hand(&mut s, "Fblthp, Knows the Way");
+    s.set_player_mana_pool(0, "GGCC");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    let creature = s.battlefield_permanents_named(0, "Fblthp, Knows the Way")[0];
+    assert_eq!(s.game().characteristics(creature).power, 2);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let plains = library_card(&s, 0, "Plains");
+    select_card(&mut s, plains);
+    let mountain = library_card(&s, 0, "Mountain");
+    select_card(&mut s, mountain);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 2);
+}
+
+#[test]
+fn draconic_visitor_replaces_treasures_in_either_order_with_doubling_season() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{choose_mode, resolve_top, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    for first in [0, 1] {
+        let mut s = five_color_setup(&["Draconic Visitor", "Doubling Season", "Rapacious Dragon"]);
+        enter_battlefield(&mut s, "Doubling Season");
+        enter_battlefield(&mut s, "Draconic Visitor");
+        enter_battlefield(&mut s, "Rapacious Dragon");
+        if !s.game().state.pending_triggers.is_empty() {
+            s.pass_priority();
+        }
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().actions.len(), 2);
+        choose_mode(&mut s, first);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Dragon").len(), 4);
+        assert!(s.battlefield_permanents_named(0, "Treasure").is_empty());
+    }
+}
+
+#[test]
+fn karn_suppresses_simultaneous_creature_entry_triggers() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::counters_of,
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Karn, Argent Defender",
+        "Dark Matter Manipulator",
+        "Mossborn Hydra",
+        "Return to the Light Realms",
+    ]);
+    for name in [
+        "Karn, Argent Defender",
+        "Dark Matter Manipulator",
+        "Mossborn Hydra",
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    let spell = move_to_hand(&mut s, "Return to the Light Realms");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    let library = crate::support::inspect::library(&s, 0).len();
+    settle(&mut s);
+    let hydra = s.battlefield_permanents_named(0, "Mossborn Hydra")[0];
+    assert_eq!(counters_of(&s, hydra, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(crate::support::inspect::library(&s, 0).len(), library);
+}
+
+#[test]
+fn wordsmith_reads_actual_noncombat_damage_and_arena_can_prepare_it_again() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::find_owned_card_off_battlefield,
+        play::{activate, attack_with, cast_card, offers_ability, settle},
+    };
+    use managym::state::{
+        card::Keyword,
+        game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Whiplash Wordsmith", "Hexhaven Dueling Arena"]);
+    let smith = enter_battlefield(&mut s, "Whiplash Wordsmith");
+    let arena = enter_battlefield(&mut s, "Hexhaven Dueling Arena");
+    assert!(!s.game().characteristics(smith).keywords.has(Keyword::Haste));
+    let verse = find_owned_card_off_battlefield(&s, 0, "Vicious Verse");
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, verse);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let view = s.game().characteristics(smith);
+    assert!(view.keywords.has(Keyword::Flying) && view.keywords.has(Keyword::Haste));
+    s.set_player_mana_pool(0, "CCCC");
+    assert!(!offers_ability(&mut s, arena, 0));
+    let mut after_combat = s.clone();
+    activate(&mut s, arena, 1);
+    assert!(s.choose_target(Target::Permanent(smith)));
+    settle(&mut s);
+    let again = find_owned_card_off_battlefield(&s, 0, "Vicious Verse");
+    assert_ne!(again, verse);
+
+    use managym::flow::turn::StepKind;
+    after_combat.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut after_combat, smith);
+    after_combat.advance_to_active_step(0, StepKind::PostcombatMain);
+    after_combat.set_player_mana_pool(0, "CC");
+    assert!(offers_ability(&mut after_combat, arena, 0));
+    activate(&mut after_combat, arena, 0);
+    assert!(after_combat.choose_target(Target::Permanent(smith)));
+    settle(&mut after_combat);
+    assert_ne!(
+        find_owned_card_off_battlefield(&after_combat, 0, "Vicious Verse"),
+        verse
+    );
+    after_combat.advance_to_active_step(1, StepKind::Main);
+    assert!(!after_combat
+        .game()
+        .characteristics(smith)
+        .keywords
+        .has(Keyword::Flying));
+}
+
+#[test]
+fn bloodline_recollector_prepares_after_three_creature_deaths() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::find_owned_card_off_battlefield,
+        play::{cast_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Bloodline Recollector", "Gray Ogre"]);
+    enter_battlefield(&mut s, "Bloodline Recollector");
+    for player in [0, 1, 1] {
+        let dead = s.force_permanent_on_battlefield(player, "Gray Ogre");
+        let object = s.game().permanent_object(dead).unwrap();
+        s.game_mut().move_object(object, ZoneType::Graveyard);
+    }
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    let craving = find_owned_card_off_battlefield(&s, 0, "Ancestral Craving");
+    let life = s.life(1);
+    let cards = crate::support::inspect::hand(&s, 1).len();
+    s.set_player_mana_pool(0, "B");
+    cast_card(&mut s, craving);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 3);
+    assert_eq!(crate::support::inspect::hand(&s, 1).len(), cards + 3);
+}
+
+#[test]
+fn recursive_recruitment_counts_graveyard_cards_after_flashback_announcement() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{counters_of, library_top, now},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Recursive Recruitment"]);
+    let spell = move_to_hand(&mut s, "Recursive Recruitment");
+    for _ in 0..5 {
+        let filler = library_top(&s, 0);
+        s.game_mut().move_object(filler, ZoneType::Graveyard);
+    }
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let normal = s.battlefield_permanents_named(0, "Cadet");
+    assert_eq!(normal.len(), 2);
+    let flashback = now(&s, spell);
+    s.set_player_mana_pool(0, "UUUUBBBBCCCCCC");
+    cast_card(&mut s, flashback);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let all = s.battlefield_permanents_named(0, "Cadet");
+    assert_eq!(all.len(), 4);
+    for id in all {
+        assert_eq!(
+            counters_of(&s, id, CounterKind::PlusOnePlusOne),
+            i32::from(!normal.contains(&id))
+        );
+    }
+    assert_eq!(
+        s.game().state.zones.zone_of(now(&s, spell)),
+        Some(ZoneType::Exile)
+    );
+}

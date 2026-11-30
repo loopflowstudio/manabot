@@ -672,6 +672,10 @@ pub enum ReplacementEffect {
     MultiplyTokens {
         multiplier: i32,
     },
+    ReplaceTokenCreation {
+        predicate: CardPredicate,
+        token_name: String,
+    },
     /// "You may have this creature enter as a copy of [a creature in
     /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
     /// controller chooses before the move commits, and the copy's own entry
@@ -1238,6 +1242,10 @@ fn fixed_as_number<S: serde::Serializer>(
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LayerCount {
+    Distinct {
+        predicate: CardPredicate,
+        property: crate::ability::ObjectProperty,
+    },
     YouControl(CardPredicate),
     Graveyard {
         who: crate::ability::Actor,
@@ -1266,6 +1274,12 @@ pub enum LayerValue {
     },
     /// A battlefield, graveyard or counter count read in the current layer context.
     Count(Box<LayerCount>),
+    Scaled {
+        factor: i32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        divisor: Option<std::num::NonZeroU16>,
+        value: Box<LayerValue>,
+    },
 }
 
 impl LayerValue {
@@ -1369,6 +1383,13 @@ impl SourceQuality {
             Self::CardType(card_type) => types.types.contains(&card_type),
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum CombatRule {
+    AttacksDespiteDefender,
+    AssignDamageWithToughnessWhenGreater,
+    AssignDamageWithAbsolutePower,
 }
 
 /// A static ability (CR 604), interpreted by the rules engine.
@@ -1515,9 +1536,15 @@ pub enum StaticAbility {
     /// ("as long as this has three or more fire counters on it, it's an
     /// artifact creature") or on what its scope covers.
     TypeGrant(StaticTypeGrant),
-    /// "This creature can attack as though it didn't have defender" while
-    /// the condition holds for its controller (Platypus-Bear).
-    AttacksDespiteDefender(Condition),
+    /// An exception to attack declaration or combat damage assignment.
+    CombatRule {
+        scope: StaticScope,
+        rule: CombatRule,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
+    /// Matching objects entering the battlefield don't cause abilities to trigger (CR 603.6a).
+    SuppressEntersTriggers(CardPredicate),
     /// "[predicate] permanents enter tapped" (Zhao, the Moon Slayer's
     /// nonbasic lands), for every player (CR 614.1c).
     EntersTapped(CardPredicate),

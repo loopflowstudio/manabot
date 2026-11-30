@@ -447,6 +447,7 @@ pub enum Condition {
     AttackedThisTurn,
     /// "if a land entered the battlefield under your control this turn".
     LandEnteredThisTurn,
+    WasDealtNoncombatDamageThisTurn(Actor),
     /// "if a [nonland] permanent [who] controlled left the battlefield this
     /// turn" (disappear, void): read from each matching player's turn
     /// history, counted under the controller it last had.
@@ -746,6 +747,7 @@ impl Condition {
             | Condition::LifeAtLeast { .. }
             | Condition::UnspentManaAtLeast { .. }
             | Condition::CreatureDiedThisTurn
+            | Condition::WasDealtNoncombatDamageThisTurn(_)
             | Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
             | Condition::PermanentLeftThisTurn { .. }
@@ -989,6 +991,7 @@ pub enum ObjectProperty {
     ManaValue,
     /// How many of the five colors it is (CR 105.2), `0..=5`.
     Colors,
+    BasicLandTypes,
     Subtypes(crate::subtype::SubtypeCategory),
     /// How many counters of this kind are on it ("the number of soul
     /// counters on this artifact").
@@ -1011,8 +1014,29 @@ impl Aggregate {
         }
     }
 
+    pub fn basic_land_types(self, subtypes: &[String]) -> i32 {
+        let bits = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .iter()
+            .enumerate()
+            .filter(|(_, name)| {
+                subtypes
+                    .iter()
+                    .any(|subtype| subtype.eq_ignore_ascii_case(name))
+            })
+            .fold(0u32, |bits, (index, _)| bits | (1 << index));
+        match self {
+            Self::Distinct => bits as i32,
+            _ => bits.count_ones() as i32,
+        }
+    }
+
     pub fn properties(self, property: ObjectProperty, values: impl Iterator<Item = i32>) -> i32 {
-        if self == Self::Distinct && property == ObjectProperty::Colors {
+        if self == Self::Distinct
+            && matches!(
+                property,
+                ObjectProperty::Colors | ObjectProperty::BasicLandTypes
+            )
+        {
             values.fold(0, |union, colors| union | colors).count_ones() as i32
         } else {
             self.evaluate(values)
@@ -1119,6 +1143,7 @@ pub enum EffectValue {
     PermanentsSacrificedThisTurn,
     /// "The number of spells you've cast this turn."
     SpellsCastThisTurn,
+    CreaturesDiedThisTurn,
     /// Matching casts by the controller strictly before the triggering spell.
     SpellsCastBeforeTriggering(CardPredicate),
     /// The total power of the creatures tapped to pay the resolving
@@ -1700,6 +1725,12 @@ pub enum Effect {
     RemoveAllCounters {
         from: ObjectSelector,
     },
+    /// Copy the values of one object onto each affected permanent for a duration.
+    BecomeCopy {
+        what: ObjectSelector,
+        of: ObjectSelector,
+        duration: EffectDuration,
+    },
     /// Create a token that's a copy of each object `of` names (CR 707.2,
     /// 111.1): the source (`This`), the target, or every permanent of an
     /// `Each` ("for each creature target player controls, create a token
@@ -2003,7 +2034,8 @@ pub enum Effect {
     /// Teachings, Three Dreams).
     SearchDistinctNames {
         predicate: CardPredicate,
-        count: usize,
+        #[serde(serialize_with = "serialize_search_count")]
+        count: Box<EffectValue>,
         end: DistinctSearchEnd,
     },
     /// Put the primary target into its owner's library, second from the top
@@ -2652,6 +2684,17 @@ impl Default for Effect {
     }
 }
 
+// Existing fixed searches keep their serialized integer and learning tokens.
+fn serialize_search_count<S: serde::Serializer>(
+    count: &EffectValue,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    match count {
+        EffectValue::Fixed(count) => serializer.serialize_i32(*count),
+        count => serde::Serialize::serialize(count, serializer),
+    }
+}
+
 impl Effect {
     pub fn reads_source_power(&self) -> bool {
         self.reads(ContextRead::SourcePower)
@@ -2826,6 +2869,7 @@ impl Effect {
     ) -> Option<T> {
         match self {
             Effect::CreateDelayedTrigger { remember, .. } => remember.iter().find_map(f),
+            Effect::BecomeCopy { what, of, .. } => f(what).or_else(|| f(of)),
             Effect::PutCountersFrom { from, on }
             | Effect::Fight {
                 first: from,
@@ -2999,7 +3043,8 @@ impl Effect {
             | Effect::ChooseValue { effects: then, .. } => {
                 then.iter().find_map(|effect| effect.target_spec())
             }
-            Effect::CreateTokenCopy { .. }
+            Effect::BecomeCopy { .. }
+            | Effect::CreateTokenCopy { .. }
             | Effect::PutCounters { .. }
             | Effect::PutCountersFrom { .. }
             | Effect::Sacrifice { .. }

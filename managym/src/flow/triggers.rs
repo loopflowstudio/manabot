@@ -1257,6 +1257,25 @@ impl Game {
     }
 
     fn check_triggers_for_event(&mut self, event: &GameEvent, sources: &[TriggerSourceSnapshot]) {
+        if let GameEvent::CardMoved {
+            object_id,
+            to: ZoneType::Battlefield,
+            ..
+        } = event
+        {
+            if self.layer_board().has_entry_trigger_suppression && self
+                .lookup_current_permanent(*object_id)
+                .ok()
+                .is_some_and(|id| {
+                    self.has_functioning_static(None, |ability| {
+                        matches!(ability, crate::state::card::StaticAbility::SuppressEntersTriggers(predicate)
+                        if self.permanent_matches_predicate(id, predicate))
+                    })
+                })
+            {
+                return;
+            }
+        }
         #[cfg(feature = "benchmark")]
         crate::benchmark_layers::record(|m| m.trigger_sources += sources.len() as u64);
         self.graveyard_triggers(event);

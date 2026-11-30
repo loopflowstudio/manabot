@@ -640,8 +640,9 @@ Each player's `turn_history.mana_spent_casting` totals the mana they paid to cas
 spells during the current turn, including spells later countered. Both viewers
 see the total in text and in that seat’s v11 `player_turn_state` row. The row
 also gives separate counts for life-gain events and life gained, creature deaths,
-and permanent and nonland departures under that player’s control. A spell on the
-stack shows its own actual mana expenditure in `stack.mana_spent`.
+permanent and nonland departures under that player’s control, and whether the
+player was dealt noncombat damage. A spell on the stack shows its actual mana
+expenditure in `stack.mana_spent`.
 
 The published observation exposes `card.characteristics` and
 `permanent.characteristics` as `ObservationCharacteristics`. Effective P/T,

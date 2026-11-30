@@ -626,6 +626,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::UnspentManaAtLeast { count } => {
             format!("you have {count} or more unspent mana")
         }
+        Condition::WasDealtNoncombatDamageThisTurn(who) => {
+            format!("{} was dealt noncombat damage this turn", actor_noun(*who))
+        }
         Condition::AttackedThisTurn => "you attacked this turn".into(),
         Condition::CastThisTurn(predicate) => {
             let spell = predicate_description(predicate, "spell");
@@ -805,6 +808,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         not_card_types,
         subtype,
         max_power,
+        max_toughness,
+        attacked_this_turn,
         min_mana_value,
         max_mana_value,
     } = p;
@@ -894,6 +899,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = max_power {
         terms.push(format!("with power at most {n}"));
+    }
+    if let Some(n) = max_toughness {
+        terms.push(format!("with toughness {n} or less"));
+    }
+    if *attacked_this_turn {
+        terms.push("that attacked this turn".into());
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
@@ -1247,6 +1258,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ObjectProperty::Toughness => "toughness".into(),
                 ObjectProperty::ManaValue => "mana value".into(),
                 ObjectProperty::Colors => "number of colors".into(),
+                ObjectProperty::BasicLandTypes => "basic land types".into(),
                 ObjectProperty::Subtypes(category) => format!("{category:?} types"),
                 ObjectProperty::Counters(kind) => {
                     format!("number of {} counters", counter_description(*kind))
@@ -1383,6 +1395,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 player_description(who)
             )
         }
+        EffectValue::CreaturesDiedThisTurn => "the number of creatures that died this turn".into(),
         EffectValue::LifeLostThisTurn(who) => {
             format!("life lost this turn by {}", player_description(who))
         }
@@ -1631,6 +1644,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
     use Effect::*;
     Some(match effect {
         SelectTargetRequirement { .. } => return None,
+        BecomeCopy { what, of, duration } => format!("{} becomes a copy of {}{}",
+            selector_subject(triggering, what), selector_description(triggering, of), duration_text(*duration)),
         CreateTokenCopy { of, count, exceptions } => copy_description(triggering, of, count, exceptions),
         PutCounters { on, kind, amount } => format!("Put {} {} counters on {}", value_description(triggering, amount), counter_description(*kind), selector_description(triggering, on)),
         PutCountersFrom { from, on } => format!("Put the counters of {} on {}", selector_description(triggering, from), selector_description(triggering, on)),
@@ -1817,7 +1832,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         RevealHandDiscardChosen { target, predicate } => format!("{} reveals their hand. You choose a {} from it; that player discards it", target_description(target), predicate_description(predicate, "card")),
         SearchDistinctNames { predicate, count, end } => {
-            let search = format!("Search your library for up to {count} {} with different names and reveal them", predicate_description(predicate, "card"));
+            let search = format!("Search your library for up to {} {} with different names and reveal them", value_description(triggering, count), predicate_description(predicate, "card"));
             match end {
                 DistinctSearchEnd::OpponentSplits { picks } => format!("{search}. An opponent chooses {picks}; put those into your graveyard and the rest onto the battlefield tapped, then shuffle"),
                 DistinctSearchEnd::Hand => format!("{search}, put them into your hand, then shuffle"),
@@ -1943,6 +1958,16 @@ pub(super) fn continuous_description(
     )
 }
 
+fn duration_text(duration: EffectDuration) -> &'static str {
+    match duration {
+        EffectDuration::EndOfTurn => " until end of turn",
+        EffectDuration::Indefinite => "",
+        EffectDuration::WhileYouControlSource => " for as long as you control this",
+        EffectDuration::UntilYourNextTurn => " until your next turn",
+        EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
+    }
+}
+
 fn continuous_description_in(
     triggering: TriggerText,
     affected: &ObjectSelector,
@@ -1951,13 +1976,7 @@ fn continuous_description_in(
 ) -> String {
     let subject = selector_subject(triggering, affected);
 
-    let until = match duration {
-        EffectDuration::EndOfTurn => " until end of turn",
-        EffectDuration::Indefinite => "",
-        EffectDuration::WhileYouControlSource => " for as long as you control this",
-        EffectDuration::UntilYourNextTurn => " until your next turn",
-        EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
-    };
+    let until = duration_text(duration);
     let amount = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => format!("{n:+}"),
         other => format!("+({})", value_description(triggering, other)),
@@ -1968,6 +1987,13 @@ fn continuous_description_in(
         None => "unchanged".to_string(),
     };
     match modification {
+        Modification::Copy(values) => format!(
+            "{subject} becomes a copy of {}{until}",
+            values.definition.name
+        ),
+        Modification::StateBasedActionDoesntApply(action) => {
+            format!("{action:?} does not apply to permanents {subject} controls{until}")
+        }
         Modification::SetName(name) => format!("{subject} is named {name}{until}"),
         Modification::SetCreatureTypes(types) => {
             format!("{subject} becomes {}{until}", types.join(" "))

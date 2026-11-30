@@ -631,6 +631,7 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::LIFE_GAINED] = Integer(i64::from(history.life_gained));
     row[turn_state::MANA_SPENT_CASTING] = Integer(i64::from(history.mana_spent_casting));
     row[turn_state::CREATURES_DIED] = Integer(i64::from(history.creatures_died));
+    row[turn_state::WAS_DEALT_NONCOMBAT_DAMAGE] = flag(history.was_dealt_noncombat_damage);
     row[turn_state::PERMANENTS_LEFT] = Integer(i64::from(history.permanents_left));
     row[turn_state::NONLAND_PERMANENTS_LEFT] = Integer(i64::from(history.nonland_permanents_left));
     row[turn_state::WARPED_THIS_TURN] = flag(history.warped_this_turn);

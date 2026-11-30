@@ -8,7 +8,7 @@ use crate::{
     },
     state::{
         ability::{
-            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect,
+            DelayedEvent, DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue,
             ObjectSelector, PlayerControlDuration,
         },
         binding::ZoneSelection,
@@ -220,7 +220,7 @@ fn hypothesize_decklist_keeps_revealed_distinct_search_results_in_the_library() 
                 card_type: Some(CardType::Land),
                 ..Default::default()
             },
-            count: 2,
+            count: Box::new(EffectValue::Fixed(2)),
             end: DistinctSearchEnd::OpponentSplits { picks: 1 },
         }],
     ));

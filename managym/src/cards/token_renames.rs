@@ -19,6 +19,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         None,
     ),
     (Variant, "EffectValue::DistinctManaValues", None),
+    (Variant, "StaticAbility::AttacksDespiteDefender", None),
+    (Structure, "/StaticAbility::AttacksDespiteDefender", None),
     (Structure, "/EffectValue::DistinctManaValues", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),

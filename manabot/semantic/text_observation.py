@@ -382,6 +382,8 @@ def _turn_history(player: managym.Player) -> str:
         parts.append(f"activated {count} loyalty abilit{'y' if count == 1 else 'ies'}")
     if amount := history.life_lost:
         parts.append(f"lost {amount} life")
+    if history.was_dealt_noncombat_damage:
+        parts.append("was dealt noncombat damage")
     if amount := history.mana_spent_casting:
         parts.append(f"spent {amount} mana casting spells")
     if count := player.spells_cast:

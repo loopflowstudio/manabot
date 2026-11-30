@@ -263,6 +263,7 @@ impl Game {
                     ObjectProperty::ManaValue => i32::from(spell.mana_value),
                     ObjectProperty::Colors => aggregate.color_value(&spell.colors),
                     ObjectProperty::Power
+                    | ObjectProperty::BasicLandTypes
                     | ObjectProperty::Toughness
                     | ObjectProperty::Subtypes(_)
                     | ObjectProperty::Counters(_) => 0,
@@ -272,7 +273,7 @@ impl Game {
         }
     }
 
-    fn live_property(
+    pub(super) fn live_property(
         &self,
         id: PermanentId,
         property: ObjectProperty,
@@ -283,6 +284,9 @@ impl Game {
             ObjectProperty::Toughness => self.layer_view(id).toughness,
             ObjectProperty::ManaValue => self.permanent_mana_value(id),
             ObjectProperty::Colors => aggregate.color_value(&self.layer_view(id).colors),
+            ObjectProperty::BasicLandTypes => {
+                aggregate.basic_land_types(&self.layer_view(id).subtypes)
+            }
             ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
             ObjectProperty::Counters(kind) => self.state.permanents[id]
                 .as_ref()
@@ -301,6 +305,7 @@ impl Game {
             ObjectProperty::Toughness => lki.toughness,
             ObjectProperty::ManaValue => i32::from(lki.battlefield.mana_value),
             ObjectProperty::Colors => aggregate.color_value(&lki.battlefield.colors),
+            ObjectProperty::BasicLandTypes => aggregate.basic_land_types(&lki.battlefield.subtypes),
             ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
             ObjectProperty::Counters(kind) => lki.counters.get(kind),
         }
@@ -405,6 +410,9 @@ impl Game {
                                     }
                                     ObjectProperty::Colors => {
                                         aggregate.color_value(&self.state[object].colors())
+                                    }
+                                    ObjectProperty::BasicLandTypes => {
+                                        aggregate.basic_land_types(&self.state[object].subtypes)
                                     }
                                     ObjectProperty::Power => self.object_pt(object).0,
                                     ObjectProperty::Toughness => self.object_pt(object).1,
@@ -555,6 +563,13 @@ impl Game {
                 *divisor,
             ),
             EffectValue::Fixed(value) => *value,
+            EffectValue::CreaturesDiedThisTurn => self
+                .state
+                .turn
+                .history
+                .iter()
+                .map(|history| history.creatures_died as i32)
+                .sum(),
             EffectValue::CreaturesWithCounters => self
                 .layer_views(self.iter_battlefield_permanents(controller))
                 .filter(|(id, view)| {
@@ -811,6 +826,11 @@ impl Game {
         face: CardDefId,
     ) -> Option<&std::sync::Arc<PrintedCharacteristics>> {
         if let Ok(current) = self.state.object(object) {
+            if let Some((values, _)) = self.copy_record(object) {
+                if values.definition_id == face.catalog_id() {
+                    return Some(&values.definition.printed);
+                }
+            }
             if current.definition_id == face {
                 return Some(current.copiable_face());
             }
@@ -1249,6 +1269,45 @@ impl Game {
             .filter(|target| self.target_is_present(*target))
     }
 
+    fn apply_continuous_in_frame(
+        &mut self,
+        frame: &EffectFrame,
+        mut affected: Vec<Affected>,
+        modification: Modification,
+        duration: EffectDuration,
+    ) {
+        if modification == Modification::PhasedOut {
+            affected = self.phase_out_set(affected);
+        }
+        let source_object = match duration {
+            EffectDuration::UntilSourceCastFromExile => frame
+                .source_ref()
+                .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile)),
+            // An effect that follows control has no duration if its source has
+            // already left or is already controlled by another player (CR 611.2b).
+            EffectDuration::WhileYouControlSource => {
+                let Some(source) = frame.source_ref().filter(|source| {
+                    self.lookup_current_permanent(*source)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_some_and(|permanent| permanent.controller == frame.controller)
+                }) else {
+                    return;
+                };
+                Some(source)
+            }
+            _ => None,
+        };
+        self.record_continuous(
+            frame.source(),
+            source_object,
+            frame.controller,
+            affected,
+            modification,
+            duration,
+        );
+    }
+
     /// The players and battlefield permanents a selector names, fixed now
     /// (CR 611.2c): `You` the resolving player, a `Target` selector the
     /// chosen player when the clause targets one, else the objects
@@ -1330,40 +1389,13 @@ impl Game {
                 modification,
                 duration,
             } => {
-                let mut affected = if *affected == ObjectSelector::NextSpellYouCast {
+                let affected = if *affected == ObjectSelector::NextSpellYouCast {
                     vec![Affected::NextSpell(frame.controller)]
                 } else {
                     self.resolve_affected(affected, frame)
                 };
                 let modification = modification.resolve(|value| self.effect_value(value, frame));
-                if modification == Modification::PhasedOut {
-                    affected = self.phase_out_set(affected);
-                }
-                // "For as long as you control [this]" with this gone or
-                // already someone else's lasts no time at all.
-                let source_object = if *duration == EffectDuration::UntilSourceCastFromExile {
-                    frame
-                        .source_ref()
-                        .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile))
-                } else {
-                    frame.source_ref().filter(|source| {
-                        self.lookup_current_permanent(*source)
-                            .ok()
-                            .and_then(|id| self.state.permanents[id].as_ref())
-                            .is_some_and(|permanent| permanent.controller == frame.controller)
-                    })
-                };
-                if *duration == EffectDuration::WhileYouControlSource && source_object.is_none() {
-                    return None;
-                }
-                self.record_continuous(
-                    frame.source(),
-                    source_object,
-                    frame.controller,
-                    affected,
-                    modification,
-                    *duration,
-                );
+                self.apply_continuous_in_frame(frame, affected, modification, *duration);
                 None
             }
             Effect::PutCounters { on, kind, amount } => {
@@ -2371,13 +2403,18 @@ impl Game {
                 count,
                 end,
             } => {
+                let remaining = self.effect_value(count, frame).max(0) as usize;
                 self.emit(GameEvent::LibrarySearched {
                     player: frame.controller,
                 });
+                if remaining == 0 {
+                    self.shuffle_library(frame.controller);
+                    return None;
+                }
                 Some(Decision::SearchDistinctNames {
                     player: frame.controller,
                     predicate: predicate.clone(),
-                    remaining: *count,
+                    remaining,
                     selected: Vec::new(),
                     end: *end,
                 })
@@ -2621,6 +2658,23 @@ impl Game {
                 if let Target::StackAbility(ability) = self.present_primary_target(frame)? {
                     self.counter_ability(ability, frame.source());
                 }
+                None
+            }
+            Effect::BecomeCopy { what, of, duration } => {
+                let copied = self.select(of, frame).into_iter().next()?;
+                let values = std::sync::Arc::new(self.copiable_values(copied));
+                let affected: Vec<_> = self
+                    .select(what, frame)
+                    .into_iter()
+                    .filter(|&object| self.lookup_current_permanent(object).is_ok())
+                    .map(Affected::Object)
+                    .collect();
+                self.apply_continuous_in_frame(
+                    frame,
+                    affected,
+                    Modification::Copy(values),
+                    *duration,
+                );
                 None
             }
             Effect::CreateTokenCopy {
@@ -3870,8 +3924,8 @@ impl Game {
     /// Read the current form or the exact appearance's final values (CR 608.2h).
     fn copy_source(&self, copied: ObjectId, exceptions: Vec<CopyException>) -> TokenSource {
         let content = default_content_pack();
-        let values = if let Ok(object) = self.state.object(copied) {
-            content.copiable_values(object)
+        let values = if self.state.object(copied).is_ok() {
+            self.copiable_values(copied)
         } else {
             let lki = self.object_lki(copied).expect("departed copy source");
             content.departed_copiable_values(lki)
@@ -4093,7 +4147,8 @@ impl Game {
             let first = self.state.card_of(object).expect("melded primary card");
             return self.meld_mana_value(first, second);
         }
-        let Some(cost) = self.state[object].mana_value_cost() else {
+        let face = self.copiable_object(object);
+        let Some(cost) = face.mana_value_cost() else {
             return 0;
         };
         if cost.x == 0 {

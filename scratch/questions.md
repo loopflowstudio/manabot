@@ -33,3 +33,13 @@
 - Return to the Light Realms answers independent Aura attachments in a
   stable order within each player. All entrants wait for the batch to
   commit, so they cannot be chosen as one another’s attachments.
+- Hall keeps a fixed copy snapshot in an ordinary duration record. Forms,
+  entry copies, token copies and departure snapshots read the same layer-1
+  values. The legend exception belongs to the activating player.
+- Dark Matter Manipulator divides the graveyard size into whole groups of
+  seven before applying +2 per group. Hexhaven's target may be any creature
+  satisfying the printed attack restriction. The prepare instruction checks
+  whether it has a prepare spell on resolution.
+- Constant distinct-name searches serialize their existing integer count.
+  Fblthp evaluates its announced X. Platypus-Bear uses the scoped combat
+  rule and its old standalone variant token is retired.

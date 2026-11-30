@@ -5426,7 +5426,7 @@ fn hidden_knowledge_search_reveals_do_not_displace_a_known_top() {
             owner,
             vec![Effect::SearchDistinctNames {
                 predicate: CardPredicate::default(),
-                count: 2,
+                count: Box::new(EffectValue::Fixed(2)),
                 end: DistinctSearchEnd::Hand,
             }],
         ));
@@ -5828,7 +5828,7 @@ fn snapshot_shuffle_holds_the_searched_library_and_releases_private_facts_in_a_n
         viewer,
         vec![Effect::SearchDistinctNames {
             predicate: CardPredicate::default(),
-            count: 2,
+            count: Box::new(EffectValue::Fixed(2)),
             end: DistinctSearchEnd::Hand,
         }],
     ));

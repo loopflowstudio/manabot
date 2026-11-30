@@ -158,7 +158,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::KeywordGrant(_)
         | StaticAbility::Restriction(_)
         | StaticAbility::TypeGrant(_)
-        | StaticAbility::AttacksDespiteDefender(_)
+        | StaticAbility::CombatRule { .. }
+        | StaticAbility::SuppressEntersTriggers(_)
         | StaticAbility::EntersTapped(_)
         | StaticAbility::OpponentsEnterTapped(_)
         | StaticAbility::SetsLandType(_)
@@ -250,6 +251,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::ModifyDamage { .. }
         | ReplacementEffect::UnspentManaBecomesRed
         | ReplacementEffect::ModifyCounters { .. }
+        | ReplacementEffect::ReplaceTokenCreation { .. }
         | ReplacementEffect::MultiplyTokens { .. } => FunctionZones::Default,
     }
 }
@@ -457,7 +459,10 @@ impl Game {
             .flat_map(|&seat| self.iter_battlefield_permanents(seat))
             .filter_map(move |id| {
                 let permanent = self.state.permanents[id].as_ref()?;
-                if self.state[permanent.object].replacement_effects.is_empty()
+                if self
+                    .copiable_printed(permanent.object)
+                    .replacement_effects
+                    .is_empty()
                     || board.get(id)?.abilities_lost
                 {
                     return None;
@@ -468,7 +473,7 @@ impl Game {
             .chain(self.functioning_command_objects(controller))
             .flat_map(|(seat, object)| {
                 let context = self.object_function_context(object);
-                self.state[object]
+                self.copiable_printed(object)
                     .replacement_effects
                     .iter()
                     .enumerate()

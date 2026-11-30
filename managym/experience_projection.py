@@ -269,6 +269,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "mana_spent_casting": history.mana_spent_casting,
         "life_gained": history.life_gained,
         "creatures_died": history.creatures_died,
+        "was_dealt_noncombat_damage": history.was_dealt_noncombat_damage,
         "permanents_left": history.permanents_left,
         "nonland_permanents_left": history.nonland_permanents_left,
         "warped_this_turn": history.warped_this_turn,

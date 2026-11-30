@@ -64,6 +64,8 @@ const STATES: &[(&str, &str)] = &[
     ("thalia-omnipresence", "N cards in hand, Omnipresence and an opposing Thalia; free routes still owe a spell tax"),
     ("tam-proliferate", "Tam, two planeswalker types and N creatures with two counter kinds"),
     ("extrapolate-sideboard", "Extrapolate choosing two distinct names from the sideboard and handing the reveal to the opponent"),
+    ("hall-of-echoes", "Hall of Echoes chooses among N creatures, then becomes a legendary copy without opening a legend choice"),
+    ("karn-batch-entry", "Return to the Light Realms returns Karn with N entry-trigger creatures and counter replacements"),
     ("return-auras", "Return to the Light Realms bringing back N Auras with legal attachments on the existing battlefield"),
     ("behold-hand-board", "Theorist's Sanctum entering with one Jace in hand, one already on the board and N creatures in hand and on the board"),
     ("warrior-equip-counters", "Warrior's Blades targeting N creatures with mixed +1/+1 counts and one available mana"),
@@ -488,6 +490,24 @@ fn recipe(name: &str, size: usize) -> Recipe {
                     .map(|&name| name.into()),
             );
         }
+        "hall-of-echoes" => {
+            seats[0].add("Hall of Echoes", 1);
+            seats[0].add("Loot, the Anomaly", 1);
+            seats[0].add("Plains", 5);
+            seats[0].cycle(CREATURES, size);
+        }
+        "karn-batch-entry" => {
+            seats[0].add("Plains", 9);
+            seats[0].hand.push("Return to the Light Realms".into());
+            seats[0].graveyard.push("Karn, Argent Defender".into());
+            seats[0].graveyard.extend(
+                ["Dark Matter Manipulator", "Mossborn Hydra"]
+                    .into_iter()
+                    .cycle()
+                    .take(size)
+                    .map(String::from),
+            );
+        }
         "return-auras" => {
             seats[0].add("Plains", 9);
             seats[0].hand.push("Return to the Light Realms".into());
@@ -863,6 +883,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "tam-proliferate"
             | "extrapolate-sideboard"
             | "return-auras"
+            | "hall-of-echoes"
+            | "karn-batch-entry"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -1462,6 +1484,43 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 Some(ActionSpaceKind::ChooseTarget)
             );
             result.push(("graveyard-targets".into(), targets));
+            return result;
+        }
+        "hall-of-echoes" => {
+            let mut targets = follow(root, &[("activate", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            let loot = {
+                let game = targets.fixture_game_mut();
+                game.state
+                    .zones
+                    .zone_objects(ZoneType::Battlefield, PlayerId(0))
+                    .iter()
+                    .filter_map(|&object| game.state.permanent_of(object))
+                    .find(|&id| game.characteristics(id).name == "Loot, the Anomaly")
+                    .unwrap()
+            };
+            let index = actions(&mut targets)
+                .iter()
+                .position(|action| {
+                    matches!(action, Action::ChooseTarget {
+                    target: managym::state::game_object::Target::Permanent(id), ..
+                } if *id == loot)
+                })
+                .unwrap();
+            let mut cast = targets.fork().unwrap();
+            cast.step(index as i64).unwrap();
+            let resolution = before_resolution(cast, false);
+            result.push(("copy-targets".into(), targets));
+            result.push(("resolution".into(), resolution));
+            return result;
+        }
+        "karn-batch-entry" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            result.push(("resolution".into(), resolution));
             return result;
         }
         "tam-proliferate" | "extrapolate-sideboard" | "return-auras" => {

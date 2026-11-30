@@ -683,7 +683,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 45] = [
+pub const MODIFICATION_NAMES: [&str; 47] = [
     "SetCreatureTypes",
     "AddTypes",
     "SetTypes",
@@ -729,6 +729,8 @@ pub const MODIFICATION_NAMES: [&str; 45] = [
     "AllCreatureTypes",
     "LoyaltyAtInstantSpeed",
     "CantBeCountered",
+    "Copy",
+    "StateBasedActionDoesntApply",
 ];
 
 impl ContinuousEffectData {
@@ -773,6 +775,18 @@ impl ContinuousEffectData {
             ..Default::default()
         };
         let name = match modification {
+            Modification::Copy(values) => {
+                data.description = Some(format!("Copy of {}", values.definition.name));
+                "Copy"
+            }
+            Modification::StateBasedActionDoesntApply(action) => {
+                data.description = Some(format!(
+                    "{action:?} does not apply to permanents you control"
+                ));
+                data.program = crate::cards::tokens::rules_tokens(action, default_content_pack())
+                    .expect("SBA token program");
+                "StateBasedActionDoesntApply"
+            }
             Modification::SetCreatureTypes(subtypes) => {
                 data.subtypes = subtypes.clone();
                 "SetCreatureTypes"
@@ -1838,7 +1852,7 @@ impl Observation {
         permanent: &Permanent,
         characteristics: &Characteristics,
     ) {
-        let object = &game.state[permanent.object];
+        let object = game.copiable_object(permanent.object);
         let face = object.definition_id;
         let printed_abilities = (permanent.object, face, 0)..=(permanent.object, face, usize::MAX);
         let pdat = PermanentData {
@@ -2033,16 +2047,21 @@ impl Observation {
             effects: ContinuousEffectData::list(game, game.affected_permanent(perm_id)),
             timestamp: (permanent.timestamp != permanent.id)
                 .then_some(permanent.timestamp.0 as i32),
-            copy: object
-                .copy()
-                .map(|copy| CopyData::new(copy, permanent.timestamp.0 as i32)),
+            copy: object.copy().map(|copy| {
+                CopyData::new(
+                    copy,
+                    game.copy_record(permanent.object)
+                        .map_or(permanent.timestamp.0 as i32, |(_, timestamp)| {
+                            timestamp.0 as i32
+                        }),
+                )
+            }),
             object_id: Some(game.observed_object_id(permanent.object).0 as i32),
             owner_id: game.state.players[game.state[permanent.object].owner.0]
                 .id
                 .0 as i32,
             is_token: !game.state[permanent.object].is_card(),
             characteristics: {
-                let object = &game.state[permanent.object];
                 CharacteristicsData {
                     name: characteristics.name.clone(),
                     text_box: object.text_box.clone(),
