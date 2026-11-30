@@ -524,9 +524,11 @@ including the unresolved near-singleton latency target.
 In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
 decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
 isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
-rates per offered root action. Everything in this path is NumPy-only (no Torch
-import) and establishes no playing-strength claim. Registered search players
-(`make_player`, `LocalUpdatePlayer`) still require open decklists.
+rates per offered root action. The baseline beliefs, `LearnedDeckBelief`, and
+search materialization are Torch-free (NumPy-only); loading or fitting a
+`DeckCompleter` uses the Torch backend. None of these beliefs establishes a
+playing-strength claim. Registered search players (`make_player`,
+`LocalUpdatePlayer`) still require open decklists.
 
 Score a closed TLA root with the format-uniform baseline:
 
@@ -613,6 +615,65 @@ known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
 root's known cards, three sampled decks per belief (land count and nonland
 copies by printed color), and per-action scores with ESS and feasibility counts.
 
+### Learned deck-completion belief
+
+`LearnedDeckBelief` wraps any `DeckCompletion` model on a format's card axis,
+applying the format's copy capacities, hidden-slot sightings, sideboard fill,
+and ordered-draw density conversion while keeping `manabot.belief.deck_completion`
+Torch-free. The Torch backend's `DeckCompleter` models the unknown residual as
+a sorted multiset in three exact stages — basic-land total, non-basics in
+printed-colour / mana-value / key order, and basics in key order — scoring
+cards through a `SemanticCardEncoder` with no per-card parameters so cards
+unseen at training time encode from their catalog programs.
+
+Load a `deck-completer/v1` safetensors checkpoint in a composition root, bind
+it to the format, and score a closed root:
+
+```python
+from pathlib import Path
+
+from manabot.backends import resolve
+from manabot.belief.deck_completion import (
+    LearnedDeckBelief,
+    read_deck_completer_metadata,
+)
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+path = Path("tla-completer.safetensors")
+meta = read_deck_completer_metadata(path)  # Torch-free header read
+
+backend = resolve("torch")
+completer = backend.deck_completion.load_deck_completer(path, fmt)
+belief = LearnedDeckBelief(completer, fmt)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+```
+
+`read_deck_completer_metadata` inspects a checkpoint's header (ordered keys,
+basic flags, training format identity, corpus digest, encoder arm, data path,
+seed, and fit metrics) without importing Torch. `load_deck_completer(path, fmt)`
+binds weights and token tables by definition key rather than pinning to the
+training `format_identity` (which stays as provenance): cards present in `fmt`
+but absent from the checkpoint are encoded from their catalog programs and
+inserted at their sort keys, and card embeddings are cached outside training.
+
+Train and compare learned completer arms against `EM (64)` on the TLA trophy
+corpus with [experiments/deck_belief.py](../experiments/deck_belief.py):
+
+```bash
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief collect
+uv run etude train experiments/deck_belief.py
+uv run python -m experiments.deck_belief score
+uv run python -m experiments.deck_belief demo --seed 7
+```
+
+`demo --seed 7` prints a closed TLA root's known opponent cards, three sampled
+decks per belief, per-action flat Monte Carlo scores per belief, and the
+open-decklist scores as the ceiling. See
+[experiments/README.md](../experiments/README.md#closed-decklist-belief-experiment)
+for the declared training arms, held-out scoring surfaces, and data-fetch
+prerequisites.
+
 ### Evidence, protocols, and limits
 
 To sample decks or open branches directly without flat Monte Carlo:
@@ -627,43 +688,55 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 ```
 
 - **Format scope (`DeckFormat`).** Use a scoped Limited or Constructed format.
-  Both beliefs keep the observed main and sideboard sizes, even for custom
+  All three beliefs keep the observed main and sideboard sizes, even for custom
   rosters. They retain every known copy, including off-format cards and copies
   over the limit. Every known in-format main-deck copy informs the mixture
-  posterior. Additional picks obey the shared limit across both sections.
+  posterior and learned completer context. Additional picks obey the shared
+  copy capacities across main deck, sideboard, and sightings.
 - **Hidden-slot sightings.** `deck_evidence` records the difference between
   `opponent.zone_counts[exile]` and visible opponent exile cards as
   `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
-  top of `known_main` and updating the mixture posterior between draws. The
-  native engine only needs an additional bearer when the viewer's currently
-  located copies leave too few free bearers. `known_main` also remembers
-  sightings that have since become hidden, so a previously seen copy of
-  Sozin's Comet that was later foretold can make the belief require a second
-  copy. Non-foretold face-down opponent exile cards also contribute to this
-  count (none exist in TLA).
+  top of `known_main` and updating the predictive distribution between draws
+  (the mixture posterior for `MixtureDeckBelief`, `next_card` for
+  `LearnedDeckBelief`). With `m` sighted cards drawn first, `LearnedDeckBelief`
+  records ordered-draw density `log p_sightings + log P(r') − log(R'! / ∏ r'_c!)`
+  over the remaining `R' = R − m` picks. The native engine only needs an
+  additional bearer when the viewer's currently located copies leave too few
+  free bearers. `known_main` also remembers sightings that have since become
+  hidden, so a previously seen copy of Sozin's Comet that was later foretold
+  can make the belief require a second copy. Non-foretold face-down opponent
+  exile cards also contribute to this count (none exist in TLA).
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
-  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
+  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`),
+  or implement the Torch-free `DeckCompletion` protocol in
+  `manabot.belief.deck_completion` (`identity`, `keys`, `basics`, `sample`,
+  `log_probability`, `next_card`) and pass it to `LearnedDeckBelief`.
   `DeckSample.log_probability` is the log probability of the ordered draws
   that completed the deck. `hypothesized_worlds` checks the bound
   decklist and validates every sample before opening branches. Pass a
-  `SideboardFill` to `FormatDeckBelief` or `MixtureDeckBelief` to override the
-  default `pad_sideboard`, which fills missing sideboard slots with the
-  format's first unlimited basic by name.
+  `SideboardFill` to `FormatDeckBelief`, `MixtureDeckBelief`, or
+  `LearnedDeckBelief` to override the default `pad_sideboard`, which fills
+  missing sideboard slots with the format's first unlimited basic by name.
 - **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
   `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
   `evidence.binding = None`. For a residual of `R` cards with counts `r_c`,
   the belief returns its log probability mass minus `log(R! / ∏ r_c!)`.
-  Both baselines score uncapped main-deck draws without class sightings.
-  A fully known main deck has log probability `0.0`. Pass a positive `samples`
-  count to estimate inclusion calibration as well.
+  `FormatDeckBelief` and `MixtureDeckBelief` score uncapped main-deck draws
+  without class sightings; `LearnedDeckBelief` also scores capped formats using
+  the format's remaining copy capacities, and still refuses evidence carrying
+  class sightings. A fully known main deck has log probability `0.0`. Pass a
+  positive `samples` count to estimate inclusion calibration as well.
 
 | Condition | Result |
 | --- | --- |
 | `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
-| Evidence belongs to another format | `ValueError` from `sample` |
+| Evidence belongs to another format | `ValueError` from `sample` or `log_probability` |
+| Checkpoint trained on another format | Bound by definition key; unseen format cards encode from catalog programs and insert by sort key |
+| Evidence with class sightings passed to `log_probability` | `ValueError` |
+| Format cannot fill the remaining main deck | `ValueError` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
-| All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
+| All main-deck cards already known (`K = N`) | Every sample matches `known_main`; `log_probability` is `0.0` |
 | `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
@@ -1149,8 +1222,10 @@ with those packages blocked.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
   scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
-  `deck_mixture.py`, `deck_data.py` and `deck_fit.py` own closed-decklist deck
-  beliefs, EM archetype mixtures and offline deck-belief scoring.
+  `deck_mixture.py`, `deck_completion.py`, `deck_data.py` and `deck_fit.py` own
+  closed-decklist deck beliefs, EM archetype mixtures, Torch-free learned
+  completer wrapping and containers, snapshot data and offline deck-belief
+  scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the

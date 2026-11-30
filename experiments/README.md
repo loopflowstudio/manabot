@@ -47,17 +47,57 @@ has not been run, so typing the command again launches what is new.
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
+| [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | — | — |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
 not runnable yet (Etude EXP-70), and each file's docstring says what is missing.
 
 [`elemental_grid`](elemental_grid.py) and [`elemental_long`](elemental_long.py)
-hold the frozen evaluation schedules `elemental` plays,
+hold the frozen evaluation schedules `elemental` plays, and
 [`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
-deck corpus, and [`deck_belief`](deck_belief.py) runs the closed-decklist
-baseline comparison (`uv run python -m experiments.deck_belief baselines`);
-they declare no jobs.
+deck corpus; they declare no jobs.
+
+### Closed-decklist belief experiment
+
+`experiments/deck_belief.py` compares the format-uniform floor, `EM (64)`, and
+learned `DeckCompleter` arms on the TLA trophy split (7,859 train pools split
+into fit/validation, 873 held-out pools):
+
+```sh
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief baselines        # Uniform, EM (1), EM (64) + closed root
+uv run python -m experiments.deck_belief collect          # heuristic snapshots → experiments/data/deck_belief/snapshots.jsonl.gz
+uv run etude train experiments/deck_belief.py             # train uniform, trajectory, mix, uniform-frozen (seeds 0–2, local CPU)
+uv run python -m experiments.deck_belief score            # held-out surfaces → experiments/data/deck_belief/scores.json
+uv run python -m experiments.deck_belief demo --seed 7    # closed root readout with open-decklist ceiling
+```
+
+- `collect` plays closed heuristic-vs-heuristic games (`managym.Heuristic(max_actions=64)`)
+  across fit and validation pools, keeping distinct viewer `DeckSnapshot`
+  states (main deck, sideboard, and hidden exile counts) and writing a timing
+  and game-error sidecar beside `snapshots.jsonl.gz`.
+- `etude train` fits each declared arm on local CPU (pass `--job <name> --seed <0|1|2>`
+  for a single run; `uniform` and `uniform-frozen` need only the corpus, while
+  `trajectory` and `mix` read `snapshots.jsonl.gz`). The `uniform-frozen` arm
+  initializes its card encoder from the frozen w64 teacher
+  (`tla_trophies_floor/tau-x2@40902` update 800); if that checkpoint cannot
+  open on the current engine, training and scoring fall back to scratch-only
+  arms and the native `random` policy for the cross-policy surface.
+- `score` evaluates every arm and `EM (64)` on all 873 held-out pools across
+  three surfaces — uniform reveal prefixes (`K ∈ {0, 4, 8, 12, 16, 20, 28}`),
+  heuristic closed games, and w64 closed games — recording nats per draw, total
+  multiset NLL, paired pool-bootstrap deltas against `EM (64)`, 128-sample
+  inclusion calibration and summary-statistic coverage at `K ∈ {0, 12}`,
+  world-materialization feasibility, and collection/fit wall-clock seconds.
+- `demo --seed 7` replays a closed TLA decision, printing the known opponent
+  cards, three sampled decks per belief (land count and nonland copies by
+  printed color), per-action flat Monte Carlo scores with ESS and feasibility
+  counts, and the open-decklist scores as the ceiling.
+- Missing corpus, snapshot, or checkpoint files fail with a CLI error naming
+  the `uv run --extra artifacts python -m manabot.data fetch ...` command.
+  Snapshots, trained checkpoints, and `scores.json` stay untracked under
+  `experiments/data/deck_belief/` and publish through `manabot.data publish`.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

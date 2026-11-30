@@ -70,7 +70,10 @@ are one module each (`semantic_cards.py`, `facts.py`, `shared_effects.py`,
 `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`),
 with `numerics.py` for device arithmetic boundaries; it also holds the
 reference tools `bot.py`, `capture.py`, `decision_memory_probe.py` and
-`verify_decision_memory.py`. MLX's forward runs these encoders over packed
+`verify_decision_memory.py`, and the lazy closed-decklist completer modules
+`deck_completion.py` and `deck_completion_fit.py` (exposed as
+`backend.deck_completion` and `backend.deck_completion_fit`). MLX's forward runs
+these encoders over packed
 rows inside `policy.py`, whose parameter containers mirror the torch modules'
 names; `gru.py` holds the packed GRU with its hand-written gradient.
 
@@ -242,6 +245,11 @@ container (`manabot.belief.checkpoint`). Torch retains a magic-byte fallback
 for reading legacy `.pt` samplers; MLX refuses legacy `.pt` bytes naming Torch.
 `manabot.reports.belief` reads sampler metadata without raw `torch.load`, while
 the host pools calibration, Brier scores and support violations per decision.
+Closed-decklist deck completion is Torch-only today: `backend.deck_completion`
+holds `DeckCompleter` and checkpoint loading/saving against the Torch-free
+`deck-completer/v1` safetensors container and `LearnedDeckBelief` wrapper in
+`manabot.belief.deck_completion`, and `backend.deck_completion_fit` holds
+`fit_deck_completer`.
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both
@@ -384,6 +392,8 @@ require their original revision; retained captures remain readable.
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `float32`, `device_of`, `on_device` |
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
+| `manabot.backends.torch.deck_completion` | `DeckCompleter`, `load_deck_completer`, `save_deck_completer` |
+| `manabot.backends.torch.deck_completion_fit` | `fit_deck_completer`, `DeckCompleterFit` |
 
 `ActorCritic` is the torch `BackendPolicy`: `load_checkpoint` returns it, and
 `prepare` and `evaluate` are its methods. `evaluate` takes the NumPy batch,

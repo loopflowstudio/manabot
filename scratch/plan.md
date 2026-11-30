@@ -338,9 +338,30 @@ into one shared function. The token-binding core moves out of
 
 ## Docs
 
-`manabot/README.md` (`## Closed-decklist beliefs and search`: the learned
-belief and its checkpoint), `manabot/backends/README.md` (the new backend
-files), `experiments/README.md` (the commands). No current docs mismatch.
+Drafted in place before implementation (read these during implementation so API
+names and CLI behavior match what shipped docs promise):
+
+- `manabot/README.md` (`## Closed-decklist beliefs and search`, `### Learned deck-completion belief`, `### Evidence, protocols, and limits`, `### Training and simulation ownership`)
+- `manabot/backends/README.md` (`## Layout`, `### Inspection and belief`, `## The torch backend`)
+- `experiments/README.md` (`## Etude experiment files`, `### Closed-decklist belief experiment`)
+- `README.md` (`## Beside the loop` — one-line mention of `LearnedDeckBelief`)
+
+Open design choices exposed while writing the docs:
+
+- **Checkpoint lookup for `score` and `demo`.** `uv run etude train experiments/deck_belief.py`
+  writes checkpoints to the local Etude store (`~/.etude/track`), whereas
+  `manabot.data fetch` populates `experiments/data/deck_belief/`. Decide whether
+  `score` and `demo` check local Etude runs first and fall back to
+  `experiments/data/deck_belief/` (or vice versa / via an optional `--checkpoints`
+  path) so both train-then-score and fetch-then-demo work without manual copying.
+- **Which learned arm(s) `demo --seed 7` displays.** Decide whether `demo`
+  loads seed 0 of every available trained arm beside Uniform, EM (64), and the
+  open-decklist ceiling, or selects one checkpoint (e.g. best validation arm or
+  an optional `--checkpoint`).
+- **Checkpoint API names settled by the docs.** `read_deck_completer_metadata(path)`
+  in `manabot.belief.deck_completion` (Torch-free), and
+  `load_deck_completer(path, fmt)` / `save_deck_completer(completer, path)` in
+  `manabot.backends.torch.deck_completion`.
 
 ## Deferred findings
 
