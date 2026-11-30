@@ -41,19 +41,6 @@ Existing FRA tokens already present: `token.cadet`, `token.heartwood`, `token.be
 
 All additions are strictly additive: zero renamed/removed symbols, zero changes to frozen input versions, zero changes to existing serialized card digests or pinned pilot contracts (`tests/model/test_pinned_pilot.py`).
 
-### P3. Cast Target Matching, `TriggerCondition::AnyOf`, Blocker Triggers, `Except::Triggering`, and `DealDamageToPlayer::by` (Slice 3)
-- **CR ownership:**
-  - CR 601.2c / CR 603.2: Cast triggers checking spell targets inspect all announced `targets` of the `SpellCast` event; a disjunctive trigger ("an Equipment spell or a spell that targets a creature you control") fires at most once per qualifying event.
-  - CR 509.1h / CR 509.4d: "Whenever a creature ... blocks" triggers once per blocking creature after blockers are declared, retaining the blocker as triggering object and its controller as triggering player.
-  - CR 120.2: Noncombat damage dealt by another permanent ("that creature deals 1 damage to each opponent") uses that permanent as damage source (for lifelink, deathtouch, color, prevention, and damage-source triggers).
-- **Types & engine changes:**
-  - `SpellTargetFilter::TargetsMatching { player: Option<Actor>, permanent: Option<(Actor, Box<CardPredicate>)> }`: matches if any `Target` in `SpellCast::targets` is a `Target::Player(p)` accepted by `player` or a `Target::Permanent(id)` controlled by `actor` matching `predicate`.
-  - `TriggerCondition::AnyOf(Vec<TriggerCondition>)`: indexed by the union of its children's `EventKinds`; emits at most once per `(event, source)` when any alternative matches; composes cleanly inside `OnceEachTurn`.
-  - `CardPredicate::max_toughness: Option<i32>` (`#[serde(skip_serializing_if = "Option::is_none")]`, symmetric with `max_power`, read from effective toughness in `CharacteristicView` and printed toughness in `matches_printing_with_choice`).
-  - `GameEvent::BlockersCommitted { blockers: Vec<PermanentId> }` (trigger-only via `emit_trigger_event` in `tick.rs` alongside `BlockersDeclared`, leaving `BlockersDeclared` wire/observation format untouched) + `TriggerCondition::Blocks { subject: TriggerSubject, per: Per }`, emitting `TriggerMember::Blocker(id)` with `triggering_player = permanent.controller`.
-  - `Except::Triggering`: excludes the triggering permanent (`frame.context`), propagating `ContextRead::TriggeringObject` in `ability.rs` so `Condition::Compare` over `ObjectSelector::Each { except: Some(Except::Triggering), .. }.count()` works in both `intervening_if` and resolution.
-  - `Effect::DealDamageToPlayer { player, amount, #[serde(skip_serializing_if = "Option::is_none")] by: Option<ObjectSelector> }`: mirrors `Effect::DealDamage::by`; when `None`, omits field on serialization and uses `frame.source_ref()` (zero change to existing serialized definitions).
-
 ### P4. `CardPredicate::entered_this_turn` and Filtered Discard Activation Cost (Slice 4)
 - **CR ownership:**
   - CR 400.7 / CR 302.6: "entered this turn" reads the exact battlefield incarnation's `Permanent::entry_turn == game.state.turn.turn_number` (already tracked on `Permanent` and projected as v11 `ENTERED_THIS_TURN`).
@@ -73,24 +60,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 2 — Built in `a6c40ee25`. Eight FRA cards read committed current-turn, prior-turn and permanent-lifetime history. All 95 targeted Rust checks passed across the FRA, observation, damage-paying mana and generated schema runs. Prior-turn history is shared by forks and permanent damage flags share one byte. v11 player-turn columns 17–22 and permanent column 62 are occupied. Python runtime, pinned-policy and Academy fixture checks remain in Slice 8.
 
-### Slice 3 — Cast target filter, `TriggerCondition::AnyOf`, blocker triggers, `max_toughness`, `Except::Triggering` & `DealDamageToPlayer::by` (5 cards)
-- **Primitives:** P3 (`SpellTargetFilter::TargetsMatching`, `TriggerCondition::AnyOf`, `CardPredicate::max_toughness`, `GameEvent::BlockersCommitted`, `TriggerCondition::Blocks`, `Except::Triggering`, `Effect::DealDamageToPlayer::by`).
-- **Cards (`managym/cards/src/fra.rs`, `03_event_history`):**
-  1. `Danitha, Sword of Hope` (`fra.danitha_sword_of_hope`, `d5cb9810-3c2d-4ae4-b8b6-0155ca3f47ad`) — First strike; `OnceEachTurn(AnyOf([Casts(You, Equipment), Casts(You, default, TargetsMatching { permanent: Some((You, Creature)) })]))` draws a card.
-  2. `Danitha, Spear of Agony` (`fra.danitha_spear_of_agony`, `6489814b-3d10-423e-988c-324740d36748`) — First strike; `Casts(You, default, TargetsMatching { player: Some(Opponent), permanent: Some((Opponent, Creature)) })` puts +1/+1 counter on `This`.
-  3. `Tetsuko Umezawa, Pursuer` (`fra.tetsuko_umezawa_pursuer`, `df818900-ce5e-4b0d-a927-c975cbef7eda`) — Double strike, prowess; `Blocks { subject: Matching(Opponent, Creature && any_of([max_power: 1, max_toughness: 1])), per: Object }` deals 1 to `TriggeringPlayer`.
-  4. `Roiling Canopy` (`fra.roiling_canopy`, `db61361b-bd12-453e-abc2-bbe09b66e3d9`) — Enters tapped; `{T}: Add {G}`; `EntersTheBattlefield(you_control(Forest))` with `intervening_if: Compare(Each(YouControl, Forest, except: Triggering).count(), Ge, 5)` pumps target creature you control +3/+3 until EOT.
-  5. `Ingris Stingerquill` (`fra.ingris_stingerquill`, `6471b135-33a8-4005-9a07-ebb74e0bf145`) — Flying; `Attacks(you_control(Creature), Object)` -> `DealDamageToPlayer { player: EachOpponent, amount: 1, by: Some(Triggering) }`; `{4}: Create Cadet, creatures you control gain haste until EOT`.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::danitha_ fra::tetsuko_umezawa fra::roiling_canopy fra::ingris_stingerquill`
-  - Plus `observability::every_effect_variant_reaches_the_learning_tokens`.
-- **Constructed interactions:**
-  - `Danitha, Sword of Hope` + `Danitha, Spear of Agony` with a multi-clause spell targeting both own creature and opponent's creature (both trigger once each; casting a second qualifying spell in the same turn triggers Spear of Agony again but NOT Sword of Hope; Equipment cast triggers Sword of Hope once).
-  - `Tetsuko Umezawa, Pursuer` when opponent blocks with a 1/4, a 4/1, and a 2/2 (triggers on the 1/4 and 4/1, not the 2/2; uses current effective P/T after pumps/shrinks).
-  - `Roiling Canopy` with 4 other Forests (does not trigger), 5 other Forests (triggers), and when one of the 5 other Forests is destroyed in response so only 4 other Forests remain at resolution (intervening-if fails at resolution, no pump).
-  - `Ingris Stingerquill` with a lifelink creature attacking → the attacking creature is the damage source so its controller gains 1 life from lifelink (CR 120.2), whereas a non-lifelink attacker does not gain life even if Ingris itself has lifelink.
-- **Surfaces changed:** `managym/state/src/{ability,predicate}.rs`, `managym/src/flow/{event,layers,resolution,tick,triggers}.rs`, `managym/src/agent/{ability_description,heuristic/knowledge}.rs`, `managym/cards/tests/cards/observability.rs`, `managym/cards/src/fra.rs`, `managym/cards/tests/cards/fra.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 3 — Built in `2964e32e6`. Both Danithas, Tetsuko Umezawa, Pursuer, Roiling Canopy, and Ingris Stingerquill use the shared cast, blocker, and damage rules. All 88 focused Rust checks passed, including the overlap witness after it supplied exact mana. The signed toughness bound fits the existing game-size ceiling by boxing the supertype string. The blocker event is trigger-only. Python runtime, pinned-policy and Academy fixture checks remain in Slice 8.
 
 ### Slice 4 — `CardPredicate::entered_this_turn` & Filtered Discard Activation Cost (3 cards)
 - **Primitives:** P4 (`CardPredicate::entered_this_turn`, `BattlefieldFacts::entered_this_turn`, `ActivatedAbilityDefinition::discard_filter`, `CostComponent::DiscardMatching`).
