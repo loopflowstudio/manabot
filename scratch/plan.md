@@ -52,43 +52,16 @@ uv run python scripts/public_api.py check
   total USD 23.55 at control speed and USD 24.20 at 1.5× with training caps.
   Continuation was checked offline.
 
-## Pass 8 (next) — concept review 8, taken headless as 1a
-
-Review 8 traced Etude's `Seating(CheckpointSlot(), …, seeds="every")`
-resolution (`etude/eval/records.py:1107-1188`): it divides `games` across
-*every* line of the job in `state.lines`, not the runs passed in.
-
-- **F1 (defect):** `control_evaluations` computes `games = len({run.seed for
-  run in runs})` after the LARGE filter (`manabot/eval/tla_control.py:219-271`).
-  With 40901 at u400 and 40902 extended to u2000, `games = 1` over two lines;
-  Etude gives 40902 zero games: 0 matches across all 24 LARGE jobs.
-  `test_large_only_evaluates_the_extended_seed_on_its_heuristic_grid` never
-  called `schedule(job, state)`.
-- **F2 (defect):** the LARGE filter needs `not run.ended` below u2000, so a
-  failed LARGE run at u450–u1999 gets 0 jobs (MEDIUM densifies a failed run's
-  overlap endpoint); `updates > MEDIUM.updates` gives a fresh LARGE run
-  (incl. `tla-v2-rc` verification) 0 jobs until u450.
-- **F3 (defect):** `heuristic_checkpoints` (line ~313) has no
-  `<= preset.updates` bound; an extended seed leaks u450–u2000 into
-  `tla-v1-medium-*-heuristic`.
-
-Fix (one pass):
-1. `control_evaluations(state: ExperimentState, *, name, preset, version,
-   seeds=None)`: select `state.runs` with `launch == name`; compute `games`
-   from all of that job's lines before any filtering; trial files drop their
-   own `runs = [...]` filter (template, `docs/experiments.md:323`, tests).
-2. LARGE membership: a run whose last checkpoint is past `MEDIUM.updates`
-   (running, ended or failed) or whose config was launched for LARGE
-   (`updates >= LARGE.updates`) from u0; explicit `seeds=` overrides.
-3. Bound the heuristic grid to `0 <= updates <= preset.updates`.
-4. Tests: run real `schedule(job, state)` and `etude.page.build` on the
-   2-seed MEDIUM → LARGE continuation fixture (nonzero matches for 40902,
-   0 notes); failed LARGE at u1400 keeps its curve and overlap endpoint;
-   fresh LARGE at u200 gets jobs; MEDIUM heuristic stops at u400 after
-   extension. Re-run the acceptance check and the two-seed cost totals.
-
-Teaches: whether continuation holds up once tested through Etude's scheduler.
-If it needs a fourth fix, take 1c (below) instead.
+- Pass 8 (`e041c79e9`): accepted `ExperimentState` and optional seeds, counted
+  all candidate job lines for seating, included fresh and failed LARGE runs,
+  and bounded the heuristic grid. Etude scheduled every deal in all 24 LARGE
+  tournament declarations for 40902 with 40901 still at u400. A report built
+  from the resumed run's records with no notes. Fresh LARGE scheduled from
+  u0 and a failed run kept its u1400 overlap endpoint. MEDIUM heuristic
+  stopped at u400. Both Etude checks and the public API check passed. The
+  acceptance suite had 117 passes and one MLX skip. MEDIUM totals with
+  training caps were USD 23.55 at control speed and USD 24.20 at 1.5×. No GPU
+  jobs launched.
 
 ## Choices for ship-review
 
