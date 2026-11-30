@@ -852,7 +852,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
   <h1>Concept Review (Post-Implementation) — MTG-536</h1>
   <p>
     <strong>Area reviewed:</strong> Training numerical observability (per-module gradient/parameter norms across Torch and MLX learners, incident capture protocols, and Etude <code>ML</code> panels) and attention/policy-logit stabilization (<code>ModelConfig</code> switches, Torch/MLX padded and live-token object attention, <code>backend.rl</code> policy normalization, damped policy objective, and capture/parity).
-    This is a post-implementation review of the entire branch at <code>HEAD</code> against <code>main</code> (<code>cef3a3206</code>), seen as a whole across code, tests, and docs.
+    This reviews the entire branch at <code>0ad27985b</code> against <code>main</code> (<code>cef3a3206</code>) after Pass 3 (<code>0ea9e7ca9</code>) resolved all four findings from the prior post-implementation review (<code>fffd756c0</code>).
   </p>
 </header>
 
@@ -864,7 +864,7 @@ button.lf-btn-quiet[aria-pressed="true"] {
         <th>Domain concept (what a person knows &amp; does)</th>
         <th>Code concept (built branch vs <code>main</code>)</th>
         <th>Aligns?</th>
-        <th>What is wrong where it is No</th>
+        <th>Notes</th>
       </tr>
     </thead>
     <tbody>
@@ -873,56 +873,55 @@ button.lf-btn-quiet[aria-pressed="true"] {
         <td><code>health_module_of</code>, <code>module_norms</code>, <code>pre_step_norms</code>, typed <code>StepSample.module_{gradient,parameter}_norm</code>, shared across Torch and MLX learners</td>
         <td><strong>Yes</strong></td>
         <td>
-          Cleanly unified across Torch and MLX: layers split as <code>attention_0</code>..<code>attention_&lt;n-1&gt;</code> without disturbing <code>ArchitectureReceipt.components</code>, gradient modules seed missing tensors to <code>0.0</code>, and <code>parameter_movement</code> reuses <code>math.hypot(*module_parameter_norm.values())</code>.
+          Unified across Torch and MLX: layers split as <code>attention_0</code>..<code>attention_&lt;n-1&gt;</code> without disturbing <code>ArchitectureReceipt.components</code>, missing-gradient modules seed to <code>0.0</code>, unsampled steps skip all extra reductions, and <code>parameter_movement</code> reuses <code>math.hypot(*module_parameter_norm.values())</code>.
         </td>
       </tr>
       <tr>
         <td><strong>Reading module health and logit drift on the training report</strong> (seeing a collapse in any head, encoder, or attention layer on <code>ML</code> panels)</td>
-        <td><code>manabot/training/panels.py</code>: 4 log-scale norm <code>Series</code> listing 7 non-attention keys + <code>attention_0..7</code>, plus linear-scale <code>Series("Policy logit z-loss")</code></td>
-        <td><strong>No</strong></td>
+        <td><code>manabot/training/panels.py</code>: 3 log-scale norm panel pairs (<em>Head and readout</em>, <em>Object and record encoder</em>, <em>Attention layer</em> <code>0..7</code>) + log-scale <code>Series("Policy logit z-loss")</code></td>
+        <td><strong>Yes</strong></td>
         <td>
-          <strong>Silent coverage gap on the default and standing <code>w160l8</code> networks:</strong> <code>Report(other_metrics=False)</code> drops unlisted keys. Only 15 of 29 modules on <code>w160l8</code> (and 7 of 17 on a default <code>ModelConfig</code>) appear on <code>ML</code>. Ten always-present encoders/links (<code>action_embedding</code>, <code>card_embedding</code>, <code>perm_embedding</code>, <code>player_embedding</code>, <code>stack_embedding</code>, <code>stack_source</code>, <code>name_candidates</code>, <code>link_from_target</code>, <code>link_to_target</code>, <code>card_definitions</code>) and five standing <code>w160l8</code> modules (<code>policy_film</code>, <code>focus_film</code>, <code>value_readout</code>, <code>stream_norms</code>, <code>final_norm</code>) are silently omitted, while <code>docs/training.md</code> mislabels omitted modules as "optional".<br>
-          <strong>Wrong axis scale:</strong> <code>Policy logit z-loss</code> uses a linear scale, crushing a z-loss arm (<code>1e-4..1e-1</code>) against a drifting control (<code>10^2..10^4</code>).
+          Covers 100% of modules on default and standing <code>w160l8</code> policies under <code>Report(other_metrics=False)</code>, guarded by <code>test_ml_report_plots_every_standing_module_on_log_scale</code> and an end-to-end rendered HTML report test. <code>docs/training.md</code> accurately names the remaining opt-in modules (<code>decision_memory</code>, <code>recent_events</code>, <code>belief_*</code>, <code>value_token</code>, <code>attention_8+</code>) until Etude adds <code>Series(prefix=...)</code> (<code>f2</code>).
         </td>
       </tr>
       <tr>
-        <td><strong>Pre-step incident snapshot on numerical failure</strong> (same pre-step module norms in Torch and MLX <code>incident.json</code>)</td>
-        <td><code>OptimizerHealth.rejecting()</code> copies <code>self.health</code> onto <code>NumericalError.health</code> (<code>NumericalHealth</code>), consumed by <code>save_incident</code> via <code>NumericalIncident</code></td>
-        <td><strong>No</strong></td>
+        <td><strong>Pre-step incident snapshot on numerical failure</strong> (same immutable pre-step module norms in Torch and MLX <code>incident.json</code>; no NaNs on gradient refusal)</td>
+        <td>Both learners record <code>step_health</code> after gradient finiteness and before <code>optimizer.step()</code>; <code>NumericalIncident.health</code> and <code>NumericalError.health</code> type as <code>NumericalHealth</code>; <code>OptimizerHealth.rejecting()</code> deep-copies <code>self.health</code></td>
+        <td><strong>Yes</strong></td>
         <td>
-          <strong>Stale Protocol contract &amp; shallow copy:</strong> <code>NumericalError.health</code> in Torch and MLX was updated to <code>NumericalHealth</code> (nested <code>dict[str, float]</code> values), but <code>NumericalIncident.health</code> in <code>manabot/training/state/backend.py:33</code> still declares <code>dict[str, int | float]</code>. <code>OptimizerHealth.rejecting()</code> also uses shallow <code>self.health.copy()</code>, sharing the mutable inner module dicts.
+          <code>nonfinite_gradients</code> raises before sampling so <code>incident.json</code> (<code>allow_nan=False</code>) stays valid; <code>nonfinite_parameters_after_step</code> retains an isolated deep copy of pre-step module norms on both Torch and MLX.
         </td>
       </tr>
       <tr>
-        <td><strong>Policy normalization and legal log-partition (z-loss)</strong> (one legal-support check yielding normalized log-probabilities and optional z-loss penalty/metric)</td>
-        <td>Two separate entry points <code>rl.policy_logs</code> and <code>rl.legal_log_partition</code>, each calling <code>masked_policy_logits</code> + <code>require_finite</code>; called again in <code>damped_policy.py</code> diagnostics on every chunk</td>
-        <td><strong>No</strong></td>
+        <td><strong>Policy normalization and legal log-partition (z-loss)</strong> (one legal-support admission producing normalized log-probabilities and optional policy-only z-loss)</td>
+        <td><code>policy_logs_and_partition(logits, valid)</code> on <code>LossTerms</code> and Torch/MLX <code>rl.py</code>; <code>DampedPolicyLearning.logit_z_loss</code> threaded through <code>damped_policy.py</code>, <code>objective.py</code>, <code>Settings</code>, <code>capture.py</code>, and <code>parity.py</code></td>
+        <td><strong>Yes</strong></td>
         <td>
-          <strong>One mathematical operation split into two validated passes on the hot path:</strong> <code>log_softmax(z) = z - logsumexp(z)</code>. In MLX, <code>policy_logs</code> computes <code>mx.logsumexp(masked)</code> and discards it, then <code>legal_log_partition</code> re-validates <code>(logits, valid)</code> and recomputes it. In <code>damped_policy.py</code>, <code>Minibatch diagnostics</code> calls <code>rl.legal_log_partition</code> on <em>every execution chunk of every minibatch</em> — adding <strong>4 new blocking GPU→CPU syncs per chunk on <code>logit_z_loss=0</code> controls</strong> (~256/update at 64 minibatches) and <strong>7/chunk when enabled</strong> (~448/update), directly threatening the 5% throughput gate.
+          Single <code>masked_policy_logits</code> admission and finiteness check per call. <code>damped_policy_loss</code> keeps <code>rl.policy_logs</code> when <code>logit_z_loss == 0</code> and uses <code>policy_logs_and_partition</code> when enabled; Torch preserves <code>log_softmax</code> large-shift stability while MLX shares its single <code>mx.logsumexp</code>. WDL value logits and PPO are excluded and documented as a departure.
         </td>
       </tr>
       <tr>
         <td><strong>Configuring QK-RMSNorm and Exclusive Self-Attention (XSA)</strong></td>
-        <td><code>ModelConfig.attention_qk_norm: bool = False</code>, <code>attention_qk_norm_scale: float = 1.3</code>, <code>attention_exclusive: bool = False</code> with <code>exclude_if</code> defaults, validators, and <code>public_api.json</code></td>
+        <td><code>ModelConfig.attention_qk_norm: bool = False</code>, <code>attention_qk_norm_scale: float = 1.3</code>, <code>attention_exclusive: bool = False</code> with <code>exclude_if</code> defaults, validators, and <code>tests/public_api.json</code></td>
         <td><strong>Yes</strong></td>
         <td>
-          Clean boolean switches, default omission preserves historical serialization, <code>architecture_identity</code>, pinned pilot, and <code>pretrained_memory_branch</code> admission; <code>public_api.py check</code> passes.
+          Default omission preserves historical serialization, <code>architecture_identity</code>, pinned pilot, and <code>pretrained_memory_branch</code> admission; enabling a switch changes <code>architecture_identity</code> and refuses cross-switch loading; <code>public_api.py check</code> passes.
         </td>
       </tr>
       <tr>
-        <td><strong>Running stabilized object attention across layouts and dtypes</strong> (Torch padded/jagged, MLX padded/bucketed/live, float32 and bfloat16, zero-value XSA edge)</td>
+        <td><strong>Running stabilized object attention across layouts, backends, and dtypes</strong> (Torch padded/jagged, MLX padded/bucketed/live, float32 and bfloat16, zero-value XSA edge)</td>
         <td><code>manabot/backends/{torch,mlx}/object_attention.py</code> (<code>qk_rms_norm</code>, <code>exclusive_projection</code>, <code>attend_padded</code>) shared with <code>live_tokens.py</code> and <code>policy.py</code></td>
-        <td><strong>No</strong> (verification gap)</td>
+        <td><strong>Yes</strong></td>
         <td>
-          Implementation is clean and aligns across Torch/MLX in float32 (<code>2e-9</code>) and bfloat16 (<code>2e-5</code>) across padded, bucketed, and live-token paths, with finite gradients at <code>v = 0</code>. However, two explicitly documented invariants have <strong>no automated test</strong>: XSA at <code>v == 0</code> (forward + backward, plus MLX <code>attend_live</code> backward over zero-padded compact slots) and <code>stream_norm=True</code> + <code>bfloat16</code> parity under the switches.
+          Switched-off padded path retains <code>self.mha(...)</code> bit-identically; float32 reductions match across Torch and MLX in f32 and CPU/MLX bf16 with <code>stream_norm=True</code>; zero-value XSA forward/backward and MLX <code>attend_live</code> backward are tested. CUDA jagged/bf16 kernel verification is gated in <code>f1</code>.
         </td>
       </tr>
       <tr>
         <td><strong>Deferring the MTG-534-blocked GPU screen</strong></td>
-        <td>Tracked in <code>scratch/plan.md</code> under Deferred findings; library PR ships Passes 1–2 self-contained</td>
+        <td>Tracked in <code>scratch/plan.md</code> under Deferred findings; library PR ships Passes 1–3 self-contained</td>
         <td><strong>Yes</strong></td>
         <td>
-          Cleanly decoupled from MTG-534 (<code>tla-v1</code>), leaving Passes 1–2 immediately usable for all runs including MTG-534 baselines.
+          Cleanly decoupled from unbuilt MTG-534 (<code>tla-v1</code>), leaving observability and opt-in switches immediately usable on <code>main</code> and docs explicit that neither switch is screened yet.
         </td>
       </tr>
     </tbody>
@@ -930,45 +929,112 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </section>
 
 <section>
-  <h2>Biggest Mismatch: <code>ML</code> Panels Hide Half of the Standing <code>w160l8</code> Network</h2>
+  <h2>Key Resolution Since Prior Review: Unified Normalization &amp; Full Report Coverage</h2>
   <p>
-    The primary promise of Pass 1 is that a researcher opening the <code>ML</code> training report sees a norm collapse in any head, encoder, or attention layer even when the global norm barely moves.
-    The measurement layer (<code>health.py</code>, Torch and MLX learners) delivers that promise in full: on a <code>w160l8</code> policy (<code>stream_norm=True</code>, <code>policy_film=True</code>, <code>focus_film=True</code>, <code>value_aggregation="attention_readout"</code>), all <strong>29</strong> modules are logged accurately.
-    Then <code>manabot/training/panels.py</code> discards nearly half of them before they reach the report:
+    No conceptual mismatches remain on the branch at <code>0ad27985b</code>. Pass 3 (<code>0ea9e7ca9</code>) closed all four findings from <code>fffd756c0</code>—most notably collapsing the split <code>policy_logs</code> / <code>legal_log_partition</code> hot path into one admitted primitive and closing the <code>ML</code> report's silent coverage gap on default and <code>w160l8</code> networks:
   </p>
 
-  <ol>
-    <li>
-      <strong>14 of 29 <code>w160l8</code> modules (and 10 of 17 default modules) are silently omitted from <code>ML</code>.</strong>
-      Because <code>self_play_report(other_metrics=False)</code> ignores every metric not named in a panel, listing only 7 non-attention keys drops:
+  <div class="lf-before-after">
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">Before</div>
+    
+      <h4>Before Pass 3 (<code>fffd756c0</code>)</h4>
       <ul>
-        <li><strong>Always-present encoders &amp; links (10):</strong> <code>action_embedding</code>, <code>card_embedding</code>, <code>perm_embedding</code>, <code>player_embedding</code>, <code>stack_embedding</code>, <code>stack_source</code>, <code>name_candidates</code>, <code>link_from_target</code>, <code>link_to_target</code>, and <code>card_definitions</code> (when <code>world=None</code>).</li>
-        <li><strong>Standing <code>w160l8</code> conditioning, readout &amp; norms (5):</strong> <code>policy_film</code>, <code>focus_film</code>, <code>value_readout</code>, <code>stream_norms</code>, <code>final_norm</code>.</li>
+        <li><code>policy_logs</code> and <code>legal_log_partition</code> validated <code>(logits, valid)</code> twice per chunk (and MLX computed <code>logsumexp</code> twice).</li>
+        <li><code>ML</code> panels listed 7 non-attention modules (omitting 14 of 29 <code>w160l8</code> modules) and plotted <code>logit_z_loss</code> on a linear axis.</li>
+        <li><code>NumericalIncident.health</code> stayed <code>dict[str, int | float]</code> and <code>OptimizerHealth.rejecting()</code> shallow-copied mutable inner dicts.</li>
+        <li>No automated tests for XSA at <code>v == 0</code>, MLX <code>attend_live</code> backward, or <code>bfloat16</code> + <code>stream_norm=True</code> parity.</li>
       </ul>
-      <em>Counterexample:</em> If <code>policy_film</code>, <code>action_embedding</code>, <code>perm_embedding</code>, or <code>value_readout</code> collapses 7× mid-run, all four module-norm charts in the Etude report stay flat and healthy.
-    </li>
-    <li>
-      <strong><code>docs/training.md</code> contradicts reality.</strong>
-      Lines 1149–1151 say unlisted keys are <em>"Optional modules not listed on those panels (such as <code>decision_memory</code>, <code>value_readout</code>, and belief encoders)"</em>, even though 10 of the omitted modules exist on every default <code>ModelConfig</code> and 4 more are active on every <code>w160l8</code> run.
-    </li>
-    <li>
-      <strong><code>Policy logit z-loss</code> is plotted on a linear scale.</strong>
-      <code>logit_z_loss</code> is <code>mean(logsumexp(z_legal)²)</code>, which spans <code>10⁻⁴</code> (pinned) to <code>10⁴</code> (drifting control). On a linear axis, the regularized arm sits indistinguishable from zero along the x-axis.
-    </li>
-  </ol>
+    
+  </div>
+  <div class="lf-before-after-pane">
+    <div class="lf-before-after-label">After</div>
+    
+      <h4>At <code>HEAD</code> (<code>0ad27985b</code>)</h4>
+      <ul>
+        <li>One <code>policy_logs_and_partition(logits, valid)</code> primitive on <code>LossTerms</code> and Torch/MLX <code>rl.py</code>; <code>damped_policy_loss</code> calls <code>policy_logs</code> when <code>logit_z_loss == 0</code> and the paired primitive when nonzero.</li>
+        <li>3 log-scale module-norm panel pairs cover 100% of default and <code>w160l8</code> modules, plus log-scale <code>Policy logit z-loss</code>, enforced by unit and rendered-HTML tests.</li>
+        <li><code>NumericalIncident.health: NumericalHealth</code> and <code>deepcopy(self.health)</code> isolate incident snapshots.</li>
+        <li>Unit tests cover zero-value XSA gradients (Torch &amp; MLX), MLX <code>attend_live</code> backward, and Torch/MLX <code>bfloat16</code> + <code>stream_norm=True</code> parity.</li>
+      </ul>
+    
+  </div>
+</div>
 
-  <h3>Real diff evidence</h3>
-  <div class="lf-codeblock" data-path="manabot/training/panels.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/panels.py:63-116</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+
+  <h3>Real diff evidence at <code>HEAD</code></h3>
+  <div class="lf-codeblock" data-path="manabot/backends/torch/rl.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/rl.py:125-143</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -117,6 +125,23 @@ def policy_logs(logits: Tensor, valid: Tensor) -&gt; Tensor:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="117" data-line="125"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>    return logs</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="118" data-line="126"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="127"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>def policy_logs_and_partition(logits: Tensor, valid: Tensor) -&gt; tuple[Tensor, Tensor]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Return normalized legal logs [*,A] and the legal log-partition [*].&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>    masked = masked_policy_logits(logits, valid)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Single legal-support admission via <code>masked_policy_logits</code>; retains <code>log_softmax</code> for large-shift cancellation resistance while validating both outputs in one <code>require</code> sync.</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>    # Keep log_softmax&#39;s stable normalization for large absolute logit shifts.</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>    logs = masked.log_softmax(-1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>    partition = masked.logsumexp(-1)</td></tr>
+<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>    require(</td></tr>
+<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>        (torch.isfinite(logs) | ~valid) &amp; torch.isfinite(partition)[..., None],</td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>        &quot;nonfinite_legal_logs&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>        logs=logs,</td></tr>
+<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>        logits=logits,</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>        valid=valid,</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>        partition=partition,</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>    return logs, partition</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td></td></tr>
+</tbody></table></div></div>
+
+  <div class="lf-codeblock" data-path="manabot/backends/mlx/rl.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/mlx/rl.py:96-122</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -92,16 +90,35 @@ def policy_logs(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="96"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>def policy_logs(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
+<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Normalize in float32 for both behavior and learning, including half forwards.</td></tr>
+<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    Padding is -inf and legal logs must be finite. Promote before normalization,</td></tr>
+<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    so recorded behavior logs do not retain half-rounded log-softmax values.</td></tr>
+<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    return policy_logs_and_partition(logits, valid)[0]</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>def policy_logs_and_partition(</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>    logits: mx.array, valid: mx.array</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>) -&gt; tuple[mx.array, mx.array]:</td></tr>
+<tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Return float32 legal logs [*,A] and their legal log-partition [*].&quot;&quot;&quot;</td></tr>
+<tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>    logits = logits.astype(mx.float32)</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>    masked = masked_policy_logits(logits, valid)</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>    partition = mx.logsumexp(masked, axis=-1, keepdims=True)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">MLX computes <code>mx.logsumexp</code> once and reuses it for both <code>logs</code> and <code>partition</code>; <code>policy_logs</code> delegates directly.</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>    logs = masked - partition</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    # With nonempty legal support, finite logs also certify a finite partition.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="114"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td>    require(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="98"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        mx.isfinite(logs) | illegal,</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>        mx.isfinite(logs) | mx.logical_not(valid),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="116"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign"> </td><td>        &quot;nonfinite_legal_logs&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="100" data-line="117"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign"> </td><td>        logs=logs,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="101" data-line="118"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign"> </td><td>        logits=logits,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="102" data-line="119"><td class="lf-ln lf-ln-old">102</td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign"> </td><td>        valid=valid,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="103" data-line="120"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>    )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="104"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    return logs</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>    return logs, partition.squeeze(-1)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="105" data-line="122"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="123"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="124"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>def action_logs(logs: mx.array, actions: mx.array) -&gt; mx.array:</td></tr>
+</tbody></table></div></div>
+
+  <div class="lf-codeblock" data-path="manabot/training/panels.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/panels.py:63-134</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -63,6 +63,7 @@ ML: tuple[MetricPanel, ...] = (</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="63" data-line="63"><td class="lf-ln lf-ln-old">63</td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign"> </td><td>    ),</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="64" data-line="64"><td class="lf-ln lf-ln-old">64</td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign"> </td><td>    Series(title=&quot;Losses&quot;, keys=(&quot;loss&quot;, &quot;policy_loss&quot;, &quot;value_loss&quot;)),</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="65" data-line="65"><td class="lf-ln lf-ln-old">65</td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign"> </td><td>    Series(title=&quot;Policy entropy&quot;, keys=(&quot;entropy&quot;,), unit=&quot;nats&quot;),</td></tr>
-<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    Series(title=&quot;Policy logit z-loss&quot;, keys=(&quot;logit_z_loss&quot;,)),</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Linear scale crushes a z-loss arm (<code>~1e-3</code>) against a drifting control (<code>~1e3</code>); should be <code>scale="log"</code> like KL divergence and module norms.</td></tr>
+<tr class="lf-add lf-code-row" data-line="66"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign">+</td><td>    Series(title=&quot;Policy logit z-loss&quot;, keys=(&quot;logit_z_loss&quot;,), scale=&quot;log&quot;),</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Log-scale <code>Policy logit z-loss</code> keeps pinned runs legible alongside drifting controls.</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="66" data-line="67"><td class="lf-ln lf-ln-old">66</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>    Series(</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="67" data-line="68"><td class="lf-ln lf-ln-old">67</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td>        title=&quot;KL divergence&quot;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="68" data-line="69"><td class="lf-ln lf-ln-old">68</td><td class="lf-ln lf-ln-new">69</td><td class="lf-sign"> </td><td>        keys=(</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -86,6 +87,30 @@ ML: tuple[MetricPanel, ...] = (</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -86,6 +87,50 @@ ML: tuple[MetricPanel, ...] = (</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="86" data-line="87"><td class="lf-ln lf-ln-old">86</td><td class="lf-ln lf-ln-new">87</td><td class="lf-sign"> </td><td>        keys=(&quot;numerical/gradient_norm_before&quot;, &quot;numerical/gradient_norm_after&quot;),</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="87" data-line="88"><td class="lf-ln lf-ln-old">87</td><td class="lf-ln lf-ln-new">88</td><td class="lf-sign"> </td><td>        unit=&quot;L2&quot;,</td></tr>
 <tr class="lf-ctx lf-code-row" data-old-line="88" data-line="89"><td class="lf-ln lf-ln-old">88</td><td class="lf-ln lf-ln-new">89</td><td class="lf-sign"> </td><td>    ),</td></tr>
@@ -981,326 +1047,77 @@ button.lf-btn-quiet[aria-pressed="true"] {
 <tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>        )</td></tr>
 <tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>        for group, names in (</td></tr>
 <tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td>            (</td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>                &quot;Head and encoder&quot;,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Three log-scale panel pairs cover every module of default and standing <code>w160l8</code> architectures.</td></tr>
+<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>                &quot;Head and readout&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>                (</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Only 7 non-attention keys are listed: 10 always-present encoders/links and 5 standing <code>w160l8</code> modules (<code>policy_film</code>, <code>focus_film</code>, <code>value_readout</code>, <code>stream_norms</code>, <code>final_norm</code>) are silently dropped by <code>Report(other_metrics=False)</code>.</td></tr>
 <tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>                    &quot;policy_head&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>                    &quot;value_head&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>                    &quot;action_layer&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>                    &quot;semantic_cards&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>                    &quot;facts&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>                    &quot;shared_effects&quot;,</td></tr>
-<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>                    &quot;continuation&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>                    &quot;value_readout&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>                    &quot;action_layer&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>                    &quot;action_embedding&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>                    &quot;policy_film&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="107"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign">+</td><td>                    &quot;focus_film&quot;,</td></tr>
 <tr class="lf-add lf-code-row" data-line="108"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign">+</td><td>                ),</td></tr>
 <tr class="lf-add lf-code-row" data-line="109"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign">+</td><td>            ),</td></tr>
-<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>            (&quot;Attention layer&quot;, tuple(f&quot;attention_{i}&quot; for i in range(8))),</td></tr>
-<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>        for measure in (&quot;parameter&quot;, &quot;gradient&quot;)</td></tr>
-<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>    ),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="89" data-line="114"><td class="lf-ln lf-ln-old">89</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td>    Series(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="90" data-line="115"><td class="lf-ln lf-ln-old">90</td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign"> </td><td>        title=&quot;Relative parameter change&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="91" data-line="116"><td class="lf-ln lf-ln-old">91</td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign"> </td><td>        keys=(&quot;numerical/parameter_relative_delta&quot;,),</td></tr>
+<tr class="lf-add lf-code-row" data-line="110"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign">+</td><td>            (</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>                &quot;Object and record encoder&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>                (</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>                    &quot;card_embedding&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>                    &quot;perm_embedding&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>                    &quot;player_embedding&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>                    &quot;stack_embedding&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>                    &quot;stack_source&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>                    &quot;name_candidates&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>                    &quot;link_from_target&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>                    &quot;link_to_target&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>                    &quot;card_definitions&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>                    &quot;semantic_cards&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td>                    &quot;facts&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>                    &quot;shared_effects&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>                    &quot;continuation&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>                    &quot;stream_norms&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>                    &quot;final_norm&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>                ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>            ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>            (&quot;Attention layer&quot;, tuple(f&quot;attention_{i}&quot; for i in range(8))),</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>        for measure in (&quot;parameter&quot;, &quot;gradient&quot;)</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>    ),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="89" data-line="134"><td class="lf-ln lf-ln-old">89</td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign"> </td><td>    Series(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="90" data-line="135"><td class="lf-ln lf-ln-old">90</td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign"> </td><td>        title=&quot;Relative parameter change&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="91" data-line="136"><td class="lf-ln lf-ln-old">91</td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign"> </td><td>        keys=(&quot;numerical/parameter_relative_delta&quot;,),</td></tr>
 </tbody></table></div></div>
 
-  <div class="lf-codeblock" data-path="docs/training.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">docs/training.md:1146-1153</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1108,21 +1110,55 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).</td></tr>
-<tr class="lf-add lf-code-row" data-line="1146"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1146</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1147"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1147</td><td class="lf-sign">+</td><td>The `ML` report panels (`manabot.training.panels`) plot these on a log scale,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1148"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1148</td><td class="lf-sign">+</td><td>split between heads/encoders and attention layers `attention_0`…`attention_7`</td></tr>
-<tr class="lf-add lf-code-row" data-line="1149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1149</td><td class="lf-sign">+</td><td>(parameter and gradient norms separately). Optional modules not listed on those</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Calls unlisted modules "Optional modules", but <code>action_embedding</code>, <code>card_embedding</code>, <code>perm_embedding</code>, <code>player_embedding</code>, <code>stack_embedding</code>, <code>stack_source</code>, <code>name_candidates</code>, and <code>link_*</code> are mandatory on every default <code>ModelConfig</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1150</td><td class="lf-sign">+</td><td>panels (such as `decision_memory`, `value_readout`, and belief encoders) are</td></tr>
-<tr class="lf-add lf-code-row" data-line="1151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1151</td><td class="lf-sign">+</td><td>still logged under `numerical/module_*` and can be read directly from the run.</td></tr>
-<tr class="lf-add lf-code-row" data-line="1152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1152</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1153</td><td class="lf-sign">+</td><td>Optimizer-only overhead probe (188,418 parameters, 100 steps):</td></tr>
+  <div class="lf-codeblock" data-path="manabot/infra/config.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/infra/config.py:396-403</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -394,6 +394,12 @@ class ModelConfig(BaseConfig):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="396" data-line="396"><td class="lf-ln lf-ln-old">396</td><td class="lf-ln lf-ln-new">396</td><td class="lf-sign"> </td><td>    attention_on: bool = True</td></tr>
+<tr class="lf-add lf-code-row" data-line="397"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">397</td><td class="lf-sign">+</td><td>    # Parameter-free changes to object attention, omitted from historical configs.</td></tr>
+<tr class="lf-add lf-code-row" data-line="398"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">398</td><td class="lf-sign">+</td><td>    attention_qk_norm: bool = Field(default=False, exclude_if=lambda value: not value)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4"><strong>Irreversible once checkpoints ship:</strong> boolean <code>attention_qk_norm</code> + float <code>attention_qk_norm_scale</code> (default <code>1.3</code>) and boolean <code>attention_exclusive</code>, all omitted at default.</td></tr>
+<tr class="lf-add lf-code-row" data-line="399"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">399</td><td class="lf-sign">+</td><td>    attention_qk_norm_scale: float = Field(</td></tr>
+<tr class="lf-add lf-code-row" data-line="400"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">400</td><td class="lf-sign">+</td><td>        default=1.3, gt=0, allow_inf_nan=False, exclude_if=lambda value: value == 1.3</td></tr>
+<tr class="lf-add lf-code-row" data-line="401"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">401</td><td class="lf-sign">+</td><td>    )</td></tr>
+<tr class="lf-add lf-code-row" data-line="402"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">402</td><td class="lf-sign">+</td><td>    attention_exclusive: bool = Field(default=False, exclude_if=lambda value: not value)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="397" data-line="403"><td class="lf-ln lf-ln-old">397</td><td class="lf-ln lf-ln-new">403</td><td class="lf-sign"> </td><td>    # Canonical belief rows are an opt-in checkpoint ABI. A positive bucket</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="398" data-line="404"><td class="lf-ln lf-ln-old">398</td><td class="lf-ln lf-ln-new">404</td><td class="lf-sign"> </td><td>    # count requires explicit belief tensors on every forward pass; there is</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="399" data-line="405"><td class="lf-ln lf-ln-old">399</td><td class="lf-ln lf-ln-new">405</td><td class="lf-sign"> </td><td>    # no neutral or positional-condition fallback on this path.</td></tr>
 </tbody></table></div></div>
-
-  <h3>Recommended redesign</h3>
-  <div class="lf-before-after">
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">Before</div>
-    
-      <h4>Current <code>panels.py</code> (drops 14/29 <code>w160l8</code> modules)</h4>
-      <pre><code>Series(title="Policy logit z-loss", keys=("logit_z_loss",)),  # linear scale
-
-for group, names in (
-    (
-        "Head and encoder",
-        (
-            "policy_head", "value_head", "action_layer",
-            "semantic_cards", "facts", "shared_effects", "continuation",
-        ),
-    ),
-    ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
-)</code></pre>
-    
-  </div>
-  <div class="lf-before-after-pane">
-    <div class="lf-before-after-label">After</div>
-    
-      <h4>Recommended (3 readable log-scale groups covering 100% of default &amp; <code>w160l8</code>)</h4>
-      <pre><code>Series(title="Policy logit z-loss", keys=("logit_z_loss",), scale="log"),
-
-for group, names in (
-    (
-        "Head and readout",
-        (
-            "policy_head", "value_head", "value_readout", "value_token",
-            "action_layer", "policy_film", "focus_film",
-            "stream_norms", "final_norm",
-        ),
-    ),
-    (
-        "Object and record encoder",
-        (
-            "semantic_cards", "card_definitions", "facts", "shared_effects",
-            "continuation", "player_embedding", "card_embedding",
-            "perm_embedding", "action_embedding", "stack_embedding",
-            "stack_source", "name_candidates",
-            "link_from_target", "link_to_target",
-        ),
-    ),
-    ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
-)</code></pre>
-    
-  </div>
-</div>
-
 
   <p>
     <strong>Walkthrough on normal, failure, and recovery paths:</strong>
   </p>
   <ul>
-    <li><strong>Normal run (default <code>hidden_dim=64</code> or <code>w160l8</code>):</strong> Every module emitted by <code>ActorCritic</code> and <code>MLXActorCritic</code> appears on one of the three log-scale panel pairs (Etude omits keys with no data points, just as it already skips <code>attention_2..7</code> on 2-layer runs). A regression test asserts <code>default_modules | w160l8_modules &lt;= plotted_modules</code> so future core modules cannot silently vanish.</li>
-    <li><strong>Collapse or drift mid-run:</strong> A 7× drop in <code>policy_film</code>, <code>value_readout</code>, <code>perm_embedding</code>, or <code>attention_5</code> is visible immediately on its own chart; logit gauge drift vs z-loss regularization is legible across orders of magnitude on the log-scale z-loss chart.</li>
-    <li><strong>Optional/future modules (<code>decision_memory</code>, <code>recent_events</code>, <code>belief_*</code>, <code>attention_8+</code>):</strong> Still logged in Etude metrics and accurately described in <code>docs/training.md</code> until Etude gains <code>Series(prefix=...)</code> (Finding <code>f6</code>).</li>
+    <li><strong>Normal training step (unsampled):</strong> Health sampling is skipped (zero extra norm reductions or weight copies); switched-off padded attention calls <code>self.mha(...)</code> directly; <code>logit_z_loss=0</code> calls <code>rl.policy_logs</code> in <code>damped_policy_loss</code> and shares one <code>policy_logs_and_partition</code> call in <code>Minibatch diagnostics</code>.</li>
+    <li><strong>Sampled step (iteration 1, 25, 50, …):</strong> Both backends compute per-tensor pre-clip gradient squares and pre-step parameter squares once after gradient finiteness passes, group them through <code>pre_step_norms</code>, log every module under <code>numerical/module_{gradient,parameter}_norm/&lt;module&gt;</code>, and reuse <code>hypot(*module_parameter_norm.values())</code> for <code>parameter_relative_delta</code>.</li>
+    <li><strong>Failure &amp; recovery:</strong> Nonfinite gradients refuse before sampling (no NaN reaches <code>incident.json</code>). Nonfinite post-step parameters attach a deep-copied <code>NumericalHealth</code> containing pre-step module norms on both Torch and MLX, leaving the last valid checkpoint untouched. Toggling an attention switch changes <code>architecture_identity</code> so mismatched checkpoints fail fast rather than silently altering attention math.</li>
   </ul>
 </section>
 
 <section>
   <h2>Findings</h2>
+  <p>No remaining <strong>Fix here</strong> findings on this branch. Two separate outcomes remain as follow-up Tasks:</p>
 
   <div class="lf-decision" data-decision-id="f1">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Cover all default and w160l8 modules in ML panels and set logit_z_loss to log scale</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <strong>Problem:</strong> <code>manabot/training/panels.py</code> lists only 7 non-attention modules plus <code>attention_0..7</code>, silently dropping 10 always-present default modules and 5 standing <code>w160l8</code> modules under <code>Report(other_metrics=False)</code>. <code>docs/training.md</code> inaccurately describes omitted modules as optional, and <code>Policy logit z-loss</code> omits <code>scale="log"</code>.
-    </p>
-    <p>
-      <strong>Recommendation:</strong> Split the module-norm panels into three log-scale pairs (<em>Head and readout</em>, <em>Object and record encoder</em>, <em>Attention layer</em>) covering 100% of default and <code>w160l8</code> modules, add a test asserting full coverage for both configs, set <code>scale="log"</code> on <code>Policy logit z-loss</code>, and align <code>docs/training.md</code>.
-    </p>
-    <p>
-      <strong>Passed over:</strong> Keeping the 7-key list until Etude implements <code>Series(prefix=...)</code> — leaves the primary observability guarantee broken on half of the target <code>w160l8</code> architecture today.
-    </p>
-  </div>
-  <div data-choice="f1" data-label="Cover all default and w160l8 modules in ML panels and set logit_z_loss to log scale">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f2">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Eliminate redundant legal-logit validation and 4–7 blocking GPU syncs/chunk from legal_log_partition</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <strong>Problem:</strong> <code>policy_logs</code> and <code>legal_log_partition</code> are split into two separate entry points that both run <code>masked_policy_logits</code> (2 blocking <code>bool(condition.all())</code> GPU→CPU syncs) plus an output finiteness check (1 more sync). Calling both in <code>damped_policy_loss</code> doubles validation and syncs when <code>logit_z_loss &gt; 0</code>. Worse, <code>update_damped_iteration</code> calls <code>rl.legal_log_partition</code> + <code>float(actor_term(...))</code> in <code>Minibatch diagnostics</code> on <em>every execution chunk of every minibatch</em> — adding <strong>4 new blocking GPU syncs per chunk even on <code>logit_z_loss=0</code> control runs</strong> (~256 extra syncs/update at 64 minibatches, ~448 when enabled) for a diagnostic overwritten on every non-last minibatch.
-    </p>
-    <div class="lf-codeblock" data-path="manabot/backends/mlx/rl.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/mlx/rl.py:95-123</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -92,10 +90,20 @@ def policy_logs(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="95"><td class="lf-ln lf-ln-old">95</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    masked = mx.where(valid, logits, -mx.inf)</td></tr>
-<tr class="lf-add lf-code-row" data-line="95"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">95</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="96"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">96</td><td class="lf-sign">+</td><td>def policy_logs(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-add lf-code-row" data-line="97"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Normalize in float32 for both behavior and learning, including half forwards.</td></tr>
-<tr class="lf-add lf-code-row" data-line="98"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="99"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign">+</td><td>    Padding is -inf and legal logs must be finite. Promote before normalization,</td></tr>
-<tr class="lf-add lf-code-row" data-line="100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">100</td><td class="lf-sign">+</td><td>    so recorded behavior logs do not retain half-rounded log-softmax values.</td></tr>
-<tr class="lf-add lf-code-row" data-line="101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="102"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign">+</td><td>    logits = logits.astype(mx.float32)</td></tr>
-<tr class="lf-add lf-code-row" data-line="103"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign">+</td><td>    masked = masked_policy_logits(logits, valid)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="96" data-line="104"><td class="lf-ln lf-ln-old">96</td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign"> </td><td>    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">MLX <code>policy_logs</code> already computes <code>mx.logsumexp(masked, axis=-1, keepdims=True)</code> and discards it.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="97" data-line="105"><td class="lf-ln lf-ln-old">97</td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign"> </td><td>    require(</td></tr>
-<tr class="lf-del lf-code-row" data-old-line="98"><td class="lf-ln lf-ln-old">98</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        mx.isfinite(logs) | illegal,</td></tr>
-<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>        mx.isfinite(logs) | mx.logical_not(valid),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="99" data-line="107"><td class="lf-ln lf-ln-old">99</td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign"> </td><td>        &quot;nonfinite_legal_logs&quot;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="100" data-line="108"><td class="lf-ln lf-ln-old">100</td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign"> </td><td>        logs=logs,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="101" data-line="109"><td class="lf-ln lf-ln-old">101</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>        logits=logits,</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -104,6 +112,15 @@ def policy_logs(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="104" data-line="112"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign"> </td><td>    return logs</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="105" data-line="113"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="114"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>def legal_log_partition(logits: mx.array, valid: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>    &quot;&quot;&quot;Logsumexp over the legal offers per row, with no gradient on padding.&quot;&quot;&quot;</td></tr>
-<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>    partition = mx.logsumexp(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>legal_log_partition</code> immediately re-runs <code>masked_policy_logits</code> (2 GPU syncs), recomputes <code>logsumexp</code>, and runs <code>require_finite</code> (1 GPU sync).</td></tr>
-<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>        masked_policy_logits(logits.astype(mx.float32), valid), axis=-1</td></tr>
-<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>    )</td></tr>
-<tr class="lf-add lf-code-row" data-line="120"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign">+</td><td>    require_finite(&quot;nonfinite_legal_log_partition&quot;, partition=partition)</td></tr>
-<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>    return partition</td></tr>
-<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="124"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign"> </td><td>def action_logs(logs: mx.array, actions: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="108" data-line="125"><td class="lf-ln lf-ln-old">108</td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign"> </td><td>    &quot;&quot;&quot;Float32 log probability of each sampled action [B].&quot;&quot;&quot;</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="109" data-line="126"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign"> </td><td>    return mx.take_along_axis(logs.astype(mx.float32), actions[:, None], axis=-1)[:, 0]</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/training/updates/objective.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/objective.py:130-137</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -124,6 +131,9 @@ def damped_policy_loss(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="124" data-line="131"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign"> </td><td>        loss = loss + reference_forward_kl * rl.float64_operand(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="125" data-line="132"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign"> </td><td>            rl.forward_kl(logs, magnet_logs, valid)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="126" data-line="133"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign"> </td><td>        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>    if logit_z_loss:</td></tr>
-<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>        log_partition = rl.legal_log_partition(logits, valid)</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Re-validates the exact same <code>(logits, valid)</code> tensor that <code>rl.policy_logs</code> validated 20 lines earlier.</td></tr>
-<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>        loss = loss + logit_z_loss * rl.float64_operand(log_partition * log_partition)</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="127" data-line="137"><td class="lf-ln lf-ln-old">127</td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign"> </td><td>    if teacher_policy_weight:</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/training/updates/damped_policy.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/damped_policy.py:423-440</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -420,6 +423,18 @@ def update_damped_iteration(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="420" data-line="423"><td class="lf-ln lf-ln-old">420</td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign"> </td><td>                                coefficients,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="424"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign"> </td><td>                            )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="425"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign"> </td><td>                        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="426"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign">+</td><td>                        log_partition = rl.legal_log_partition(</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Runs on every chunk of every minibatch — including <code>logit_z_loss=0</code> controls and non-last minibatches whose <code>totals</code> are overwritten — adding 4 blocking device syncs per chunk.</td></tr>
-<tr class="lf-add lf-code-row" data-line="427"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign">+</td><td>                            rl.constant(logits), valid</td></tr>
-<tr class="lf-add lf-code-row" data-line="428"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign">+</td><td>                        )</td></tr>
-<tr class="lf-add lf-code-row" data-line="429"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">429</td><td class="lf-sign">+</td><td>                        totals[&quot;logit_z_loss&quot;] += float(</td></tr>
-<tr class="lf-add lf-code-row" data-line="430"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">430</td><td class="lf-sign">+</td><td>                            actor_term(</td></tr>
-<tr class="lf-add lf-code-row" data-line="431"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">431</td><td class="lf-sign">+</td><td>                                rl,</td></tr>
-<tr class="lf-add lf-code-row" data-line="432"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">432</td><td class="lf-sign">+</td><td>                                log_partition * log_partition,</td></tr>
-<tr class="lf-add lf-code-row" data-line="433"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">433</td><td class="lf-sign">+</td><td>                                actor_mask,</td></tr>
-<tr class="lf-add lf-code-row" data-line="434"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">434</td><td class="lf-sign">+</td><td>                                policy_weight,</td></tr>
-<tr class="lf-add lf-code-row" data-line="435"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">435</td><td class="lf-sign">+</td><td>                                coefficients,</td></tr>
-<tr class="lf-add lf-code-row" data-line="436"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">436</td><td class="lf-sign">+</td><td>                            )</td></tr>
-<tr class="lf-add lf-code-row" data-line="437"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">437</td><td class="lf-sign">+</td><td>                        )</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="438"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">438</td><td class="lf-sign"> </td><td>                        if teacher_logs is not None:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="424" data-line="439"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new">439</td><td class="lf-sign"> </td><td>                            totals[&quot;teacher_policy_kl&quot;] += float(</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="425" data-line="440"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new">440</td><td class="lf-sign"> </td><td>                                actor_term(</td></tr>
-</tbody></table></div></div>
-    <p>
-      <strong>Recommendation:</strong> Add one shared normalization primitive <code>policy_logs_and_partition(logits, valid) -&gt; tuple[Array, Array]</code> on <code>LossTerms</code> and both <code>backend.rl</code> modules (keeping Torch's <code>masked.log_softmax(-1)</code> to preserve large-shift cancellation resistance while sharing the single <code>masked_policy_logits</code> validation and combining the finiteness check, and keeping MLX's single <code>mx.logsumexp</code>). Keep standalone <code>legal_log_partition</code> for direct callers/tests, use the paired primitive in <code>damped_policy_loss</code> and <code>damped_policy.py</code> diagnostics, and avoid running redundant diagnostic syncs on non-last minibatches (or stack diagnostic scalars before reading).
-    </p>
-    <p>
-      <strong>Passed over:</strong> Leaving <code>legal_log_partition</code> independent on the hot path — pays 256–448 unnecessary blocking GPU syncs per update on L4 and directly jeopardizes the deferred screen's 5% throughput gate.
-    </p>
-  </div>
-  <div data-choice="f2" data-label="Eliminate redundant legal-logit validation and 4–7 blocking GPU syncs/chunk from legal_log_partition">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Fix NumericalIncident.health protocol type and deep-copy nested dicts on failure</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <strong>Problem:</strong> <code>NumericalError.health</code> in both <code>manabot/backends/torch/rl.py:44</code> and <code>manabot/backends/mlx/rl.py:38</code> was updated to <code>NumericalHealth</code> (which now holds nested <code>dict[str, float]</code> entries for <code>module_gradient_norm</code> and <code>module_parameter_norm</code>), but the matching consumer protocol <code>NumericalIncident.health</code> in <code>manabot/training/state/backend.py:33</code> still declares <code>dict[str, int | float]</code>. Meanwhile, <code>OptimizerHealth.rejecting()</code> uses shallow <code>self.health.copy()</code>, sharing the mutable inner module dicts with <code>self.health</code>.
-    </p>
-    <div class="lf-codeblock" data-path="manabot/training/state/backend.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/state/backend.py:30-35</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td>class NumericalIncident(Protocol):</td></tr>
-<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>    invariant: str</td></tr>
-<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>    tensors: dict[str, Any]</td></tr>
-<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>    health: dict[str, int | float]</td></tr>
-<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td></td></tr>
-<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td></td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/training/updates/health.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/updates/health.py:232-241</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -187,7 +235,7 @@ class OptimizerHealth:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="187" data-line="235"><td class="lf-ln lf-ln-old">187</td><td class="lf-ln lf-ln-new">235</td><td class="lf-sign"> </td><td>            yield</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="188" data-line="236"><td class="lf-ln lf-ln-old">188</td><td class="lf-ln lf-ln-new">236</td><td class="lf-sign"> </td><td>        except self._refusal as error:</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="189" data-line="237"><td class="lf-ln lf-ln-old">189</td><td class="lf-ln lf-ln-new">237</td><td class="lf-sign"> </td><td>            self.health[&quot;rejected_steps&quot;] += 1</td></tr>
-<tr class="lf-add lf-code-row" data-line="238"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">238</td><td class="lf-sign">+</td><td>            error.health = self.health.copy()  # type: ignore[attr-defined]</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">Shallow copy shares the nested <code>module_gradient_norm</code> and <code>module_parameter_norm</code> dicts between <code>self.health</code> and <code>error.health</code>.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="191" data-line="239"><td class="lf-ln lf-ln-old">191</td><td class="lf-ln lf-ln-new">239</td><td class="lf-sign"> </td><td>            raise</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="192" data-line="240"><td class="lf-ln lf-ln-old">192</td><td class="lf-ln lf-ln-new">240</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="193" data-line="241"><td class="lf-ln lf-ln-old">193</td><td class="lf-ln lf-ln-new">241</td><td class="lf-sign"> </td><td>    def sampling(self) -&gt; bool:</td></tr>
-</tbody></table></div></div>
-    <p>
-      <strong>Recommendation:</strong> Annotate <code>NumericalIncident.health: NumericalHealth</code> (under <code>TYPE_CHECKING</code>, matching <code>rl.py</code>) and copy nested dicts (e.g. <code>copy.deepcopy(self.health)</code>) in <code>OptimizerHealth.rejecting()</code>.
-    </p>
-  </div>
-  <div data-choice="f3" data-label="Fix NumericalIncident.health protocol type and deep-copy nested dicts on failure">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f4">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">Test promised XSA zero-value gradients, MLX attend_live backward, and bfloat16 + stream_norm parity</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-    <p>
-      <strong>Problem:</strong> Two invariants explicitly documented in <code>docs/observation-and-model.md</code> have zero test coverage:
-    </p>
-    <ul>
-      <li><strong>Zero value vector under XSA:</strong> Neither <code>tests/model/test_attention_stabilization.py</code> nor <code>tests/model/test_mlx_backend.py</code> tests <code>exclusive_projection</code> forward/backward at <code>v == 0</code>, nor MLX <code>attend_live</code> backward (where <code>compact()</code> places exact zeros at every padded slot).</li>
-      <li><strong><code>bfloat16</code> + <code>stream_norm=True</code> under switches:</strong> All new attention tests run only <code>float32</code> with <code>stream_norm=False</code>, even though the target <code>w160l8</code> model runs <code>stream_norm=True</code> in <code>bf16</code> and the docs explicitly promise float32 reduction parity across Torch autocast and MLX bfloat16.</li>
-    </ul>
-    <div class="lf-codeblock" data-path="manabot/backends/torch/object_attention.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/object_attention.py:17-30</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>def qk_rms_norm(q: Tensor, k: Tensor, scale: float) -&gt; tuple[Tensor, Tensor]:</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>    &quot;&quot;&quot;Normalize features within each head in float32 and scale only queries.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    q32, k32 = q.float(), k.float()</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    q32 = q32 * torch.rsqrt(q32.square().mean(-1, keepdim=True) + 1e-6)</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    k32 = k32 * torch.rsqrt(k32.square().mean(-1, keepdim=True) + 1e-6)</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>    return (q32 * scale).to(q.dtype), k32.to(k.dtype)</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td></td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td></td></tr>
-<tr class="lf-code-row" data-line="25"><td class="lf-ln lf-ln-single">25</td><td>def exclusive_projection(attended: Tensor, v: Tensor) -&gt; Tensor:</td></tr>
-<tr class="lf-code-row" data-line="26"><td class="lf-ln lf-ln-single">26</td><td>    &quot;&quot;&quot;Remove the output component along each query&#39;s own value (Zhai, 2026).&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="27"><td class="lf-ln lf-ln-single">27</td><td>    y, v32 = attended.float(), v.float()</td></tr>
-<tr class="lf-code-row" data-line="28"><td class="lf-ln lf-ln-single">28</td><td>    direction = F.normalize(v32, dim=-1)</td></tr>
-<tr class="lf-code-row" data-line="29"><td class="lf-ln lf-ln-single">29</td><td>    return (y - (y * direction).sum(-1, keepdim=True) * direction).to(attended.dtype)</td></tr>
-<tr class="lf-code-row" data-line="30"><td class="lf-ln lf-ln-single">30</td><td></td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="manabot/backends/mlx/object_attention.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/mlx/object_attention.py:7-24</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="7"><td class="lf-ln lf-ln-single">7</td><td>def qk_rms_norm(q: mx.array, k: mx.array, scale: float) -&gt; tuple[mx.array, mx.array]:</td></tr>
-<tr class="lf-code-row" data-line="8"><td class="lf-ln lf-ln-single">8</td><td>    &quot;&quot;&quot;Normalize features within each head in float32 and scale only queries.&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="9"><td class="lf-ln lf-ln-single">9</td><td>    q32, k32 = q.astype(mx.float32), k.astype(mx.float32)</td></tr>
-<tr class="lf-code-row" data-line="10"><td class="lf-ln lf-ln-single">10</td><td>    q32 = q32 * mx.rsqrt(mx.square(q32).mean(-1, keepdims=True) + 1e-6)</td></tr>
-<tr class="lf-code-row" data-line="11"><td class="lf-ln lf-ln-single">11</td><td>    k32 = k32 * mx.rsqrt(mx.square(k32).mean(-1, keepdims=True) + 1e-6)</td></tr>
-<tr class="lf-code-row" data-line="12"><td class="lf-ln lf-ln-single">12</td><td>    return (q32 * scale).astype(q.dtype), k32.astype(k.dtype)</td></tr>
-<tr class="lf-code-row" data-line="13"><td class="lf-ln lf-ln-single">13</td><td></td></tr>
-<tr class="lf-code-row" data-line="14"><td class="lf-ln lf-ln-single">14</td><td></td></tr>
-<tr class="lf-code-row" data-line="15"><td class="lf-ln lf-ln-single">15</td><td>def exclusive_projection(attended: mx.array, v: mx.array) -&gt; mx.array:</td></tr>
-<tr class="lf-code-row" data-line="16"><td class="lf-ln lf-ln-single">16</td><td>    &quot;&quot;&quot;Remove the output component along each query&#39;s own value (Zhai, 2026).&quot;&quot;&quot;</td></tr>
-<tr class="lf-code-row" data-line="17"><td class="lf-ln lf-ln-single">17</td><td>    y, v32 = attended.astype(mx.float32), v.astype(mx.float32)</td></tr>
-<tr class="lf-code-row" data-line="18"><td class="lf-ln lf-ln-single">18</td><td>    # Clamp the squared norm before sqrt so the zero-vector gradient is finite.</td></tr>
-<tr class="lf-code-row" data-line="19"><td class="lf-ln lf-ln-single">19</td><td>    length = mx.sqrt(mx.maximum(mx.square(v32).sum(-1, keepdims=True), 1e-24))</td></tr>
-<tr class="lf-code-row" data-line="20"><td class="lf-ln lf-ln-single">20</td><td>    direction = v32 / length</td></tr>
-<tr class="lf-code-row" data-line="21"><td class="lf-ln lf-ln-single">21</td><td>    return (y - (y * direction).sum(-1, keepdims=True) * direction).astype(</td></tr>
-<tr class="lf-code-row" data-line="22"><td class="lf-ln lf-ln-single">22</td><td>        attended.dtype</td></tr>
-<tr class="lf-code-row" data-line="23"><td class="lf-ln lf-ln-single">23</td><td>    )</td></tr>
-<tr class="lf-code-row" data-line="24"><td class="lf-ln lf-ln-single">24</td><td></td></tr>
-</tbody></table></div></div>
-    <p>
-      <strong>Recommendation:</strong> Add focused CPU tests in <code>test_attention_stabilization.py</code> and <code>test_mlx_backend.py</code> covering: (1) <code>exclusive_projection</code> forward and finite backward at <code>v == 0</code> in Torch and MLX; (2) MLX <code>attend_live</code> backward with both switches on; and (3) Torch CPU <code>bfloat16</code> autocast vs MLX <code>bfloat16</code> agreement with <code>stream_norm=True</code> and both switches enabled. (Ad-hoc probes on this branch already verified all three pass: <code>v == 0</code> yields exact zero gradients, MLX <code>attend_live</code> backward is finite in f32/bf16, and MLX <code>bfloat16</code> matches Torch within <code>2.2e-5</code>.)
-    </p>
-  </div>
-  <div data-choice="f4" data-label="Test promised XSA zero-value gradients, MLX attend_live backward, and bfloat16 + stream_norm parity">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-  <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Run the empirical GPU screen and CUDA jagged/bf16 gate once MTG-534 lands</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
@@ -1310,10 +1127,10 @@ for group, names in (
       <strong>Separate outcome:</strong> Create <code>experiments/tla_attention_stability.py</code> on MTG-534's <code>tla-v1</code> recipe once MTG-534 merges, gating each single-factor arm (<code>attention_qk_norm</code>, <code>attention_exclusive</code>, <code>logit_z_loss=1e-4</code>) at <code>small</code> on CUDA L4 (jagged kernel, <code>bf16</code>, <code>rejected_steps == 0</code>, <code>nonfinite_count == 0</code>, seconds/update within 5% of control) before running the <code>medium</code> screen against frozen controls.
     </p>
     <p>
-      <strong>Why separate:</strong> Blocked on MTG-534 (still unbuilt); Passes 1–2 are complete and useful on <code>main</code> without it.
+      <strong>Why separate:</strong> Blocked on MTG-534 (still unbuilt); Passes 1–3 are complete and useful on <code>main</code> without it.
     </p>
   </div>
-  <div data-choice="f5" data-label="Run the empirical GPU screen and CUDA jagged/bf16 gate once MTG-534 lands">
+  <div data-choice="f1" data-label="Run the empirical GPU screen and CUDA jagged/bf16 gate once MTG-534 lands">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1321,17 +1138,17 @@ for group, names in (
 </div>
 
 
-  <div class="lf-decision" data-decision-id="f6">
+  <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
     <span class="lf-decision-title">Add Series(prefix=...) to Etude so ML panels auto-discover optional and future modules</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
     <p>
-      <strong>Separate outcome:</strong> Small PR in <code>loopflowstudio/etude</code> adding optional prefix matching to <code>etude.report.Series</code> (mirroring <code>Flame(prefix=...)</code>), followed by simplifying <code>manabot/training/panels.py</code> so optional modules (<code>decision_memory</code>, <code>recent_events</code>, <code>belief_*</code>, <code>attention_8+</code>) appear automatically without static key lists.
+      <strong>Separate outcome:</strong> Small PR in <code>loopflowstudio/etude</code> adding optional prefix matching to <code>etude.report.Series</code> (mirroring <code>Flame(prefix=...)</code>), followed by simplifying <code>manabot/training/panels.py</code> so optional modules (<code>decision_memory</code>, <code>recent_events</code>, <code>belief_*</code>, <code>value_token</code>, <code>attention_8+</code>) appear automatically without static key lists.
     </p>
   </div>
-  <div data-choice="f6" data-label="Add Series(prefix=...) to Etude so ML panels auto-discover optional and future modules">
+  <div data-choice="f2" data-label="Add Series(prefix=...) to Etude so ML panels auto-discover optional and future modules">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1341,34 +1158,28 @@ for group, names in (
 </section>
 
 <section>
-  <h2>Questions</h2>
-  <p>Answer with short codes (e.g. <code>1a, 2a, 3a</code>) or free text.</p>
+  <h2>Questions for Ship Review</h2>
+  <p>All design choices below were resolved with their recommended defaults during headless runs and are ready for confirmation before landing. Answer with short codes (e.g. <code>1a, 2a</code>) or free text.</p>
 
-  <div data-choice="q1" data-label="1. ML module-norm panel coverage before Etude Series(prefix=...)">
-    <p><strong>1. How should <code>manabot/training/panels.py</code> expose the 29 modules of <code>w160l8</code> before Etude gains <code>Series(prefix=...)</code>?</strong></p>
-    <button data-value="1a">1a. Expand to 3 log-scale panel pairs (Heads &amp; readout, Object &amp; record encoders, Attention layers 0–7) covering 100% of default and <code>w160l8</code> modules, plus <code>scale="log"</code> on <code>logit_z_loss</code> (Recommended)</button>
-    <button data-value="1b">1b. Keep the current 2 panel pairs (7 keys + <code>attention_0..7</code>), fix <code>docs/training.md</code> not to call omitted default encoders "optional", and still set <code>scale="log"</code> on <code>logit_z_loss</code></button>
+  <div data-choice="q1" data-label="1. Irreversible ModelConfig checkpoint fields">
+    <p><strong>1. Confirm the irreversible checkpoint field spelling and semantics on <code>ModelConfig</code> before shipping?</strong></p>
+    <button data-value="1a">1a. Keep <code>attention_qk_norm: bool = False</code>, <code>attention_qk_norm_scale: float = 1.3</code>, and <code>attention_exclusive: bool = False</code> (without Marin's learned per-head XSA gate), plus policy-only <code>DampedPolicyLearning.logit_z_loss</code> (Recommended)</button>
+    <button data-value="1b">1b. Revise field spelling or add a learned XSA gate before merging (note preferred design below)</button>
   </div>
 
-  <div data-choice="q2" data-label="2. Unifying policy_logs and legal_log_partition on the hot path">
-    <p><strong>2. How should we remove the redundant <code>legal_log_partition</code> validation and GPU syncs?</strong></p>
-    <button data-value="2a">2a. Add a paired <code>policy_logs_and_partition(logits, valid)</code> primitive on <code>backend.rl</code> / <code>LossTerms</code> so <code>damped_policy_loss</code> and <code>damped_policy.py</code> validate and reduce once (Recommended)</button>
-    <button data-value="2b">2b. Also skip <code>Minibatch diagnostics</code> on non-last minibatches in <code>damped_policy.py</code> (eliminating per-minibatch diagnostic syncs across all metrics, not just z-loss)</button>
+  <div data-choice="q2" data-label="2. Deferred GPU screen z-loss coefficient">
+    <p><strong>2. For the deferred GPU screen (<code>f1</code>), which z-loss coefficient should the single-factor arm start with?</strong></p>
+    <button data-value="2a">2a. <code>1e-4</code> (PaLM default, matches the MTG-536 brief) (Recommended)</button>
+    <button data-value="2b">2b. <code>1e-5</code> (Chameleon default, lighter gauge penalty)</button>
   </div>
 
-  <div data-choice="q3" data-label="3. Open design confirmations from scratch/questions.md">
-    <p><strong>3. Confirm the irreversible checkpoint field choice (<code>ModelConfig</code>) made in the headless realign before shipping?</strong></p>
-    <button data-value="3a">3a. Keep <code>attention_qk_norm: bool = False</code> + <code>attention_qk_norm_scale: float = 1.3</code>, XSA without Marin's learned gate, and policy-only <code>logit_z_loss</code> (Recommended)</button>
-    <button data-value="3b">3b. Change before merging (note preferred spelling/behavior below)</button>
-  </div>
-
-  <div data-question="q4" data-label="4. Notes or other constraints">
-    <p><strong>4. Anything else to adjust before landing MTG-536?</strong> (e.g., source for the 0.24% / Mochi citation from <code>scratch/questions.md</code>, or z-loss coefficient <code>1e-4</code> vs <code>1e-5</code> for the deferred GPU screen.)</p>
+  <div data-question="q3" data-label="3. Remaining open notes">
+    <p><strong>3. Any other adjustments before landing MTG-536?</strong> (From <code>scratch/questions.md</code>: whether another source exists for the brief's "0.24% of total norm" / Mochi 32B citation not found in Marin #8073, and whether MLX switch coverage should stay as built.)</p>
     <textarea placeholder="Optional notes…"></textarea>
   </div>
 </section>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-536"},"directory":"/Users/jack/src/manabot.mtg-536-per-module-health","base":"main","head":"58f64d37b","path":"scratch/concept-review.html","build_id":"ea218a399084ac12","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-536"},"directory":"/Users/jack/src/manabot.mtg-536-per-module-health","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"0ad27985b","path":"scratch/concept-review.html","build_id":"bedf1c310b513159","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
