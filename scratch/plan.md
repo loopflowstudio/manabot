@@ -201,8 +201,8 @@ Pass 1–6 commits only if the cause is not evident from the diff.
 1. `managym/cards/tests/cards/ody.rs:147`
    `tarnished_citadel_and_heartbeat_complete_manual_payment` fails in debug:
    the cast offer for Sokka, Bold Boomeranger is missing (Pass 7 record).
-   Suspects: Pass 2 hybrid announcement moving out of the solver (F3 — Sokka
-   has hybrid pips) or the Pass 1 cost vocabulary in castability
+   Sokka costs `{U}{R}` (no hybrid), so suspect the Pass 1–2 payment changes: life-cost affordability, Heartbeat bonus mana or castability through the shared cost vocabulary
+  
    (`flow/payment.rs`, `flow/play.rs`). Fix the cause; keep every row of the
    test's table.
 2. `tests/academy/test_decision_surface.py:300`
