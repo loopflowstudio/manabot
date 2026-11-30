@@ -482,7 +482,7 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
             ),
         ),
         prelude=(ground,),
-        win=(flyer, Decline(card="Ally"), Decline(card="Ally")),
+        win=(flyer, Decline(card="Ally")),
         traps=((Decline(card=flyer.card),),),
         goal=Goal(kind="win_by", turn=1),
         horizon_turns=1,
