@@ -175,7 +175,7 @@ class Learner:
         return outputs
 
     def accumulate(self, loss: mx.array, *, first: bool) -> None:
-        """Accumulate gradients; checks, clipping and Adam stay at the logical boundary."""
+        """Accumulate chunk gradients and leave clipping and Adam to the logical step."""
         gradients = self._gradients(loss)
         self._pending = None
         if first:

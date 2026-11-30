@@ -512,3 +512,57 @@ that GPU. The collector ships one serial path, with deferred numerical
 readback on Torch and MLX. The measurements above describe the tested
 revisions. The [frozen cohort recipe at `c5e453ae8`](https://github.com/loopflowstudio/manabot/blob/c5e453ae83f2add4d2458453d28a937d552e9d1f/experiments/collection_overlap.py)
 defines the paired runs and their held-out evaluation.
+
+## 2026-11-30: deferred learner readback (MTG-526)
+
+PPO and damped policy pack each logical minibatch's policy checks, objective
+check and diagnostic scalars into one pre-Adam readback across execution
+chunks. The gradient and updated-parameter checks keep their own optimizer
+boundaries. If a chunk fails, the learner repeats the strict checks over its
+original detached outputs and prepares that chunk again for the incident.
+CPU tests compare the eager and deferred paths exactly on both frameworks.
+Metal tests verify that rejecting a middle chunk keeps weights, Adam moments,
+step counts and learning rate exactly and allows a clean retry.
+
+The M4 Max comparison used the same scalar-critic workload, wheel and
+environment as the collection comparison above. The baseline
+(`mlx-learner-base`, `d186c3fe9`) ran first, then the deferred implementation
+(`mlx-learner-packed`, code committed as `9b847623c` with an added profiler
+section). A second `w160l8` pair reversed the order. The reverse baseline
+loaded the changed Python modules from `d186c3fe9` in the same checkout.
+One MLX process ran at a time. Both arms used 256 streams, seed
+40902, and float32. Each measured arm completed 16,384 learner decisions and
+64 optimizer steps over updates 2 and 3. The logical minibatch had 256 rows
+at both sizes, with execution limits of 512 at `w160l8` and 128 at
+`w384l8`. Update 1 warmed up the policy and Adam. Rates divide learner
+decisions by total learner or active update time.
+
+| Size and order | Eager learner dec/s | Deferred learner dec/s | Eager update dec/s | Deferred update dec/s | Mean 1-min load, eager → deferred |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `w160l8`, eager first | 404 | 509 (+25.8%) | 297 | 421 (+41.7%) | 22.2 → 22.7 |
+| `w160l8`, deferred first | 587 | 191 (−67.5%) | 479 | 176 (−63.2%) | 23.0 → 83.6 |
+| `w384l8`, eager first | 211 | 351 (+66.1%) | 170 | 241 (+41.9%) | 43.0 → 33.8 |
+
+Collection time varied between arms even at similar mean load. The reverse
+pair's deferred run coincided with heavy host load, and the wide pair had
+higher load in the eager arm. The M4 Max rates are inconclusive about the
+size and direction of the throughput effect.
+
+The solo L4 pair used `w160l8`, float32, 256 streams, four native workers,
+two Torch threads, and seed 40902. The three-update exact-quota arms used the
+same recipe and runtime settings. Etude run
+`mtg526-learner-readback/w160l8-reference@40902` used `d186c3fe9`, and
+`mtg526-learner-readback/w160l8-scoped@40902` used `9b847623c`. Each
+processed 95,232 learner decisions in 372 optimizer steps over updates 2
+and 3.
+
+| L4 arm | Learn s | Collection s | Active update s | Learner dec/s | Update dec/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eager | 43.966 | 27.494 | 71.460 | 2,166 | 1,333 |
+| Deferred | 43.639 | 28.142 | 71.782 | 2,182 | 1,327 |
+| Change in rate | | | | +0.75% | −0.45% |
+
+Both L4 rates were within 1% in the pooled updates. The deferred arm
+took 88 additional environment decisions to reach the same learner quota.
+Etude reported about $0.05 per arm under the $1 experiment cap and released
+both rentals. The two CUDA sync-debug regressions require a CUDA test runner.

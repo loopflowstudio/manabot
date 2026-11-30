@@ -287,7 +287,7 @@ class Learner:
         )
 
     def accumulate(self, loss: Tensor, *, first: bool) -> None:
-        """Backward one contribution; the logical step checks its finiteness."""
+        """Backpropagate one contribution. The logical step checks its finiteness."""
         require_attached(loss)
         if first:
             self.optimizer.zero_grad(set_to_none=True)
