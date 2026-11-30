@@ -100,10 +100,17 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   tables with `uv run --extra artifacts python -m manabot.data fetch
   experiments/data/deck_belief`. `score` uses installed manifest-verified
   checkpoints first and otherwise reads the matching local Etude receipts.
-- `demo --seed 7` replays a closed TLA decision, printing the known opponent
+- `demo --seed 7` replays one authored TLA decision. It compares Uniform,
+  EM (64), and seed 0 of all four learned arms. It prints known opponent
   cards, three sampled decks per belief (land count and nonland copies by
-  printed color), per-action flat Monte Carlo scores with ESS and feasibility
-  counts, and the open-decklist scores as the ceiling.
+  printed color), and per-action flat Monte Carlo scores with effective
+  sample size and feasibility counts. The open-decklist ceiling replays
+  the same decision with the true decklist. Each comparison uses a budget of
+  12 random rollouts per action. `--seed` controls sampling and rollouts. Fetch
+  the checkpoints with
+  `uv run --extra artifacts python -m manabot.data fetch
+  experiments/data/deck_belief/checkpoints`. The demo uses manifest-verified
+  checkpoints first and otherwise reads the matching local Etude receipts.
 - Missing corpus, snapshot, or checkpoint files fail with a CLI error naming
   the `uv run --extra artifacts python -m manabot.data fetch ...` command.
   Snapshots, trained checkpoints, and `scores.json` stay untracked under

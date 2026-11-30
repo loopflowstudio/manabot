@@ -76,6 +76,7 @@ from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.academy.card_faces import colors
 from managym.decision import Observation, PublicCommitment
+from managym.disclosure import DecklistDisclosure
 
 if TYPE_CHECKING:
     from manabot.backends.torch.deck_completion_fit import (
@@ -88,6 +89,9 @@ SNAPSHOTS = DATA / "snapshots.jsonl.gz"
 COLLECTION_SEED = 0
 CHECKPOINT_NAME = "deck-completer.safetensors"
 CALIBRATION_SEED_INDEX = 0
+ROOT_WORLDS = 3
+ROOT_ROLLOUTS = 4
+ROOT_SEARCH_SEED = 7
 type TrainingArm = Literal["uniform", "trajectory", "mix", "uniform-frozen"]
 TRAINING_ARMS: tuple[TrainingArm, ...] = (
     "uniform",
@@ -400,10 +404,15 @@ def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
     print(f"Wrote {out} and {sidecar}", flush=True)
 
 
+def training_deck_counts(
+    corpus: PoolCorpus, fmt: DeckFormat
+) -> tuple[np.ndarray, tuple[str, ...]]:
+    return deck_counts([example.main for example in corpus_decks(corpus, "train")], fmt)
+
+
 def baselines(corpus: PoolCorpus) -> None:
     fmt = managym.format.Limited.of_boosters(["tla"])
-    train = corpus_decks(corpus, "train")
-    counts, keys = deck_counts([example.main for example in train], fmt)
+    counts, keys = training_deck_counts(corpus, fmt)
     arms: dict[str, ScorableDeckBelief] = {"Uniform": FormatDeckBelief(fmt)}
     for components in (1, 64):
         mixture = fit_archetype_mixture(counts, keys, components=components)
@@ -413,7 +422,7 @@ def baselines(corpus: PoolCorpus) -> None:
     shuffles = [
         reveal(example.main, rng) for example in corpus_decks(corpus, "held_out")
     ]
-    print(f"Held-out nats per draw ({len(train):,} train, {len(shuffles):,} held out)")
+    print(f"Held-out nats per draw ({len(counts):,} train, {len(shuffles):,} held out)")
     print(f"{'Known':>5}" + "".join(f"{name:>12}" for name in arms), flush=True)
     for known in REVEAL_COUNTS:
         # Every arm and reveal count sees prefixes of the same physical deals.
@@ -425,7 +434,8 @@ def baselines(corpus: PoolCorpus) -> None:
             losses.append(f"{metrics.nats_per_draw:12.3f}")
         print(f"{known:5}" + "".join(losses), flush=True)
 
-    show_closed_root(arms)
+    game, obs = authored_root("closed")
+    show_closed_root(game, obs, arms, seed=ROOT_SEARCH_SEED)
 
 
 def checkpoint_path(arm: TrainingArm, seed: int) -> Path:
@@ -639,9 +649,7 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
     axis = deck_axis(fmt)
     arms, fits = learned_arms(fmt, corpus_digest, seeds=(0, 1, 2))
     started = perf_counter()
-    counts, keys = deck_counts(
-        [example.main for example in corpus_decks(corpus, "train")], fmt
-    )
+    counts, keys = training_deck_counts(corpus, fmt)
     mixture = fit_archetype_mixture(counts, keys)
     arms = {BASELINE: [MixtureDeckBelief(mixture, fmt)], **arms}
     baseline = {"fit_seconds": perf_counter() - started, "train_pools": len(counts)}
@@ -699,14 +707,16 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
     print(f"Wrote {out}", flush=True)
 
 
-def show_closed_root(arms: Mapping[str, DeckBelief]) -> None:
+def authored_root(
+    decklists: DecklistDisclosure,
+) -> tuple[managym.Env, managym.Observation]:
     game = managym.Env(seed=42)
     players = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
         for key in ("ur_lessons", "gw_allies")
     ]
     obs, _ = game.reset(
-        managym.GameSetup(players, decklists="closed", mana_payment=("auto", "auto"))
+        managym.GameSetup(players, decklists=decklists, mana_payment=("auto", "auto"))
     )
     obs = keep_opening_hands(game, obs)
     # Play a land on each turn to reach cast/pass priority with a revealed Plains.
@@ -717,15 +727,37 @@ def show_closed_root(arms: Mapping[str, DeckBelief]) -> None:
             if offer.action_type == managym.ActionEnum.PRIORITY_PLAY_LAND
         )
         obs = game.step(play_land)[0]
+    return game, obs
 
+
+def root_commitments(observation: Observation) -> tuple[PublicCommitment, ...]:
+    assert observation.decision is not None
+    return tuple(
+        PublicCommitment.from_payload(offer["public_commitment"])
+        for offer in observation.decision.offers
+    )
+
+
+def show_action_scores(
+    commitments: Sequence[PublicCommitment], scores: Sequence[float]
+) -> None:
+    for commitment, score in zip(commitments, scores, strict=True):
+        verb = commitment.kind.replace("_", " ").capitalize()
+        action = f"{verb} {commitment.card}" if commitment.card else verb
+        print(f"  {action}: {score:.3f}")
+
+
+def show_closed_root(
+    game: managym.Env,
+    obs: managym.Observation,
+    arms: Mapping[str, DeckBelief],
+    *,
+    seed: int,
+) -> None:
     viewer = obs.agent.player_index
     observation = Observation.from_json(game.semantic_observation_json(viewer))
     history = ViewerHistory.from_observation(observation)
-    assert observation.decision is not None
-    commitments = [
-        PublicCommitment.from_payload(offer["public_commitment"])
-        for offer in observation.decision.offers
-    ]
+    commitments = root_commitments(observation)
     known = ", ".join(
         f"{count} {name}"
         for name, count in sorted(game.known_decklist(viewer).known_main.items())
@@ -740,7 +772,7 @@ def show_closed_root(arms: Mapping[str, DeckBelief]) -> None:
     }
     for arm, belief in arms.items():
         result = closed_flat_mc_scores(
-            game, belief, history, decks=3, rollouts=4, seed=7
+            game, belief, history, decks=ROOT_WORLDS, rollouts=ROOT_ROLLOUTS, seed=seed
         )
         print(
             f"\n{arm} | ESS {result.ess:.2f} | {result.infeasible} infeasible | "
@@ -761,10 +793,32 @@ def show_closed_root(arms: Mapping[str, DeckBelief]) -> None:
             print(
                 f"  Deck {index}: {lands} lands | nonland copies by color {color_counts}"
             )
-        for commitment, score in zip(commitments, result.scores, strict=True):
-            verb = commitment.kind.replace("_", " ").capitalize()
-            action = f"{verb} {commitment.card}" if commitment.card else verb
-            print(f"  {action}: {score:.3f}")
+        show_action_scores(commitments, result.scores)
+
+
+def demo(corpus: PoolCorpus, corpus_digest: str, *, seed: int) -> None:
+    if not 0 <= seed < 2**64:
+        raise ValueError("--seed must be an unsigned 64-bit integer")
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    learned, _ = learned_arms(fmt, corpus_digest, seeds=(0,))
+    mixture = fit_archetype_mixture(*training_deck_counts(corpus, fmt))
+    beliefs: dict[str, DeckBelief] = {
+        "Uniform": FormatDeckBelief(fmt),
+        BASELINE: MixtureDeckBelief(mixture, fmt),
+        **{f"{name}@0": models[0] for name, models in learned.items()},
+    }
+
+    game, obs = authored_root("closed")
+    show_closed_root(game, obs, beliefs, seed=seed)
+
+    open_game, open_obs = authored_root("open")
+    viewer = open_obs.agent.player_index
+    observation = Observation.from_json(open_game.semantic_observation_json(viewer))
+    scores, simulations, caps = open_game.flat_mc_scores(
+        ROOT_WORLDS, ROOT_ROLLOUTS, seed
+    )
+    print(f"\nOpen-decklist ceiling | {simulations} rollouts, {caps} capped")
+    show_action_scores(root_commitments(observation), scores)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -780,6 +834,15 @@ def main(argv: list[str] | None = None) -> None:
         "score", help="evaluate every belief on held-out TLA pools"
     )
     scoring.add_argument("--out", type=Path, default=DATA / "scores.json")
+    demo_parser = commands.add_parser(
+        "demo", help="compare closed deck beliefs with the open-decklist ceiling"
+    )
+    demo_parser.add_argument(
+        "--seed",
+        type=int,
+        default=ROOT_SEARCH_SEED,
+        help="deck sampling and rollout seed",
+    )
     args = parser.parse_args(argv)
     path = corpus_path()
     if not path.is_file():
@@ -790,9 +853,13 @@ def main(argv: list[str] | None = None) -> None:
     corpus = PoolCorpus.read(path)
     if args.command == "collect":
         collect(corpus, SNAPSHOTS, corpus_digest=file_sha256(path))
-    elif args.command == "score":
+    elif args.command in ("score", "demo"):
         try:
-            score(corpus, file_sha256(path), args.out)
+            corpus_digest = file_sha256(path)
+            if args.command == "score":
+                score(corpus, corpus_digest, args.out)
+            else:
+                demo(corpus, corpus_digest, seed=args.seed)
         except ValueError as error:
             parser.error(str(error))
     else:

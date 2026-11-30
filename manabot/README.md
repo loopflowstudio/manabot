@@ -667,9 +667,11 @@ uv run python -m experiments.deck_belief score
 uv run python -m experiments.deck_belief demo --seed 7
 ```
 
-`demo --seed 7` prints a closed TLA root's known opponent cards, three sampled
-decks per belief, per-action flat Monte Carlo scores per belief, and the
-open-decklist scores as the ceiling. See
+`demo --seed 7` compares Uniform, EM (64), and seed 0 of each learned arm
+on one closed TLA decision. It prints the known opponent cards, three
+sampled decks per belief, and per-action flat Monte Carlo scores. The same
+decision with open decklists supplies the ceiling at the same rollout budget.
+See
 [experiments/README.md](../experiments/README.md#closed-decklist-belief-experiment)
 for the declared training arms, held-out scoring surfaces, and data-fetch
 prerequisites.

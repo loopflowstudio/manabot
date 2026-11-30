@@ -8,10 +8,12 @@ import pytest
 
 from experiments import deck_belief
 from experiments.deck_belief import main
-from manabot.belief.deck_belief import DeckFormat, FormatDeckBelief
+from manabot.belief.deck_belief import DeckBelief, DeckFormat, FormatDeckBelief
 from manabot.belief.deck_data import DeckSnapshotBatchPolicy
+from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import file_sha256
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
+from manabot.sim.search.deck_worlds import ClosedScores
 import managym
 
 
@@ -67,6 +69,70 @@ def test_baselines_prints_held_out_table_and_closed_root(
     assert (
         output.count("Cast Fire Nation Cadets:") == output.count("Pass priority:") == 3
     )
+
+
+def test_demo_compares_seed_zero_arms_to_the_open_root(
+    tiny_corpus: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def learners(
+        fmt: DeckFormat, corpus_digest: str, *, seeds: tuple[int, ...]
+    ) -> tuple[dict[str, list[FormatDeckBelief]], dict[str, object]]:
+        assert seeds == (0,)
+        assert corpus_digest == file_sha256(tiny_corpus)
+        return {
+            name: [FormatDeckBelief(fmt)]
+            for name in ("uniform", "trajectory", "mix", "uniform-frozen")
+        }, {}
+
+    search = deck_belief.closed_flat_mc_scores
+
+    def score_closed(
+        game: managym.Env,
+        belief: DeckBelief,
+        history: ViewerHistory,
+        *,
+        decks: int,
+        rollouts: int,
+        seed: int,
+    ) -> ClosedScores:
+        assert (decks, rollouts, seed) == (3, 4, 23)
+        assert not game.known_decklist(history.viewer).complete
+        return search(game, belief, history, decks=decks, rollouts=rollouts, seed=seed)
+
+    monkeypatch.setattr(deck_belief, "learned_arms", learners)
+    monkeypatch.setattr(deck_belief, "closed_flat_mc_scores", score_closed)
+    main(["demo", "--seed", "23"])
+
+    output = capsys.readouterr().out
+    closed, ceiling = output.strip().split("\n\nOpen-decklist ceiling | ")
+    root, *arms = closed.split("\n\n")
+    assert "Known opponent main-deck cards: 1 Plains" in root
+    assert [arm.split(" | ", 1)[0] for arm in arms] == [
+        "Uniform",
+        "EM (64)",
+        "uniform@0",
+        "trajectory@0",
+        "mix@0",
+        "uniform-frozen@0",
+    ]
+    actions = ["Cast Fire Nation Cadets", "Pass priority"]
+    for arm in arms:
+        assert "ESS 3.00 | 0 infeasible | 0 exhausted | 24 rollouts" in arm
+        assert arm.count("nonland copies by color") == 3
+        assert [line.strip().split(":")[0] for line in arm.splitlines()[-2:]] == actions
+
+    open_game, obs = deck_belief.authored_root("open")
+    assert open_game.known_decklist(obs.agent.player_index).complete
+    scores, simulations, caps = open_game.flat_mc_scores(3, 4, 23)
+    assert ceiling.splitlines() == [
+        f"{simulations} rollouts, {caps} capped",
+        *(
+            f"  {action}: {score:.3f}"
+            for action, score in zip(actions, scores, strict=True)
+        ),
+    ]
 
 
 def test_score_writes_paired_surfaces(
