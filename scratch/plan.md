@@ -31,56 +31,11 @@ uv run python scripts/public_api.py check
   `training_job`, unplaced controls with per-deal `head_to_head` seatings,
   template, ledger test, wave memory. Settings equal both incumbents at HEAD.
 
-## Pass 4 (next): concept review 4 fixes (`scratch/concept-review.html`, 11:57)
-
-All five in-scope findings, recommendations taken headless (questions 1a, 2a,
-3a). F2–F4 change scheduled tournaments: fixed once a trial runs.
-
-1. **F1 boundary (failing on HEAD, reproduced this realign):**
-   `tests/test_package_boundaries.py::test_evaluation_child_modules_import_without_array_framework`
-   fails with `AssertionError: ['etude.train']` because `manabot.eval.tla_control`
-   imports `manabot/recipes/tla_trophy.py` (training stack) and top-level
-   `manabot.training.report.head_to_head`. Move `RECIPE_VERSION`, `ROOT`,
-   `POOLS`, `corpus_input`, `corpus_path`, `playable`, `deck`, `Preset`,
-   `SMALL`/`MEDIUM`/`LARGE` into new training-free
-   `manabot/recipes/tla_trophy_spec.py`; `tla_trophy.py`, the cohort,
-   `tla_control.py` and `experiments/tla_trophies.py` import from it (no
-   re-export layer beyond what trials need; trials read `tla_trophy_spec.*`
-   directly if simpler). Import `head_to_head` (and ML/PERF) inside
-   `control_report()`. Add `tla_trophy_spec.py` to `tla_control`'s
-   `Environment.files` (`git add -N` first). Passed over 2b (spread across
-   cohort and tla_control).
-2. **F2 mutual-nearest equal time:** `time_comparisons()` emits `(i, j)` only
-   when candidate `i` and control `j` are each other's nearest by
-   `training_seconds` within 15%; when ended, the last mutual pair is the
-   160-deal endpoint. Test: on the `speed=1/1.5` fixture every candidate
-   checkpoint appears at most once per control (today u250 pairs with both
-   u350 and u400); pairs are monotone across incremental prefixes for speeds
-   0.4×–2.5× on MEDIUM and LARGE; the 1.8× fixture still pairs u400 with u250.
-   Passed over: dedupe by checkpoint after the fact (a running pair later flips).
-3. **F3 symmetric control pairing:** equal time loops every candidate lineage
-   over every control run (delete `by_seed.get(..., controls[0])`). Test:
-   3-seed rc (40901–40903) plays each control equally. Passed over 1b
-   (same-seed only, raise otherwise) and round-robin (2:1 when M % K != 0).
-4. **F4 slots and caps:** equal updates (one job per control checkpoint) and
-   anchors (one per anchor) use `CheckpointSlot()` with
-   `games=len({run.seed for run in runs}), seeds="every"`; equal time stays per
-   pair. Each job's cap from its own deal count: 0.5 h / USD 0.65 per 32-deal
-   job, 1.0 h / USD 1.30 per 160-deal job (delete the family-split cent
-   allocation). Extend the `etude.page.build` test: pooled scores, no phantom
-   players, full coverage, no notes once complete.
-5. **F5:** `Config.updates` / `checkpoint_every` default to `MEDIUM`'s;
-   `training_job` still enforces preset parity. Check
-   `etude check manabot/recipes/tla_trophy.py`.
-6. Remove `scratch/` in the final pre-land commit only (not mid-loop).
-
-Docs already updated in this realign (`docs/experiments.md`): mutual-nearest
-symmetric equal time, `CheckpointSlot` families, per-job caps,
-`tla_trophy_spec.py` in the promotion PR file list. Implement must match them.
-
-Teaches: whether the eval child stays training-free and the report pools
-correctly with slot tournaments. After this pass, the acceptance check above is
-the release check.
+- Pass 4 (`088c87a0a`): training-free evaluator imports, symmetric mutual-nearest
+  equal-time pairs, shared equal-update and anchor tournaments, per-job caps,
+  and standalone MEDIUM defaults. Both Etude checks and the public API check
+  passed. Targeted pytest had 106 passes and one MLX-dependent skip. Synthetic
+  MEDIUM and LARGE pages had full coverage and no notes.
 
 ## Choices for ship-review
 
@@ -89,8 +44,14 @@ the release check.
 - `large` one seed, caveated at equal time.
 - Guard thresholds (saturation ceiling 0.151/0.111, 24 GiB RSS, 11 GiB VRAM) are new numbers.
 - rc verification runs become the next cohort.
-- Review 4: 1a symmetric, 2a spec module, 3a slots + startup-safe floors. A full
-  2-seed MEDIUM pass reserves ~USD 15–20 (under `--max-usd 25`) until F6.
+- Review 4 used symmetric mutual-nearest time pairing, a shared spec module,
+  and slots with per-job caps. The offline two-seed MEDIUM fixture at the
+  controls' pace declares 43 jobs with USD 32.50 in eval caps. That exceeds
+  the original USD 25 assumption for a full pass. No GPU work launched.
+- Etude averages opponent scores on seated curves and omits a point interval
+  when a checkpoint meets multiple controls. The promotion readout needs
+  its pooled interval from the evaluation records.
+- Remove scratch/ in the final pre-land commit.
 
 ## Deferred findings
 

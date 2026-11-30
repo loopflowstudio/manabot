@@ -6,3 +6,6 @@
   tournaments for equal updates and anchors with per-job startup-safe caps (3a,
   not one post-hoc pass under a split $3.90 family cap). Confirm before MTG-509's
   first trial evaluates.
+
+- Time ties choose the earlier checkpoint. The heuristic's 128 extra endpoint
+  deals use the same cap as a 160-deal job.
