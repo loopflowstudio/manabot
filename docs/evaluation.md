@@ -1014,6 +1014,8 @@ checkpoint once and choosing greedily by argmax over legal actions).
 Every checked-in position lives at
 `manabot/tactics/positions/<category>/<name>.json` and must pass `validate`
 before `score` will run it.
+The [candidate catalog](../manabot/tactics/CATALOG.md) records proposed lines,
+traps, and their card requirements.
 
 ```sh
 uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_blocker.json
