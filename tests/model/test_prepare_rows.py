@@ -638,7 +638,7 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
         )
 
 
-def test_cpu_prepared_transfer_aligns_floating_inputs() -> None:
+def test_cpu_projection_aligns_prepared_views() -> None:
     space, batch = _observations(False)
     policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
     prepared = policy.prepare(batch)
@@ -648,15 +648,26 @@ def test_cpu_prepared_transfer_aligns_floating_inputs() -> None:
     unaligned[:] = player
     assert unaligned.ctypes.data % 64 != 0
 
-    aligned = torch.empty(player.shape, dtype=torch.float32).numpy()
-    aligned[:] = prepared.opponent_player
-    moved = on_device(
-        replace(prepared, agent_player=unaligned, opponent_player=aligned), "cpu"
-    )
-    assert moved.agent_player.data_ptr() % 64 == 0
-    np.testing.assert_array_equal(moved.agent_player.numpy(), player)
-    assert moved.opponent_player.data_ptr() == aligned.ctypes.data
-    assert moved.legal.data_ptr() == prepared.legal.ctypes.data
+    moved = on_device(replace(prepared, agent_player=unaligned), "cpu")
+    assert moved.agent_player.data_ptr() == unaligned.ctypes.data
+    aligned = moved.agent_player.clone()
+    inputs: list[torch.Tensor] = []
+
+    def record_input(_layer: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
+        inputs.append(args[0])
+
+    projection = policy.player_embedding
+    with (
+        torch.no_grad(),
+        projection.projection[0].register_forward_pre_hook(record_input),
+    ):
+        shifted_output = projection(moved.agent_player)
+        aligned_output = projection(aligned)
+
+    shifted_input, aligned_input = inputs
+    assert shifted_input.data_ptr() % 64 == 0
+    assert aligned_input is aligned
+    assert torch.equal(shifted_output, aligned_output)
 
 
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires MPS")

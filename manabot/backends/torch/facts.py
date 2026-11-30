@@ -31,7 +31,7 @@ from typing import Literal
 import torch
 import torch.nn as nn
 
-from manabot.backends.torch.numerics import embedding_rows
+from manabot.backends.torch.numerics import embedding_rows, projection_input
 from manabot.backends.torch.packed_gru import packed_gru
 from manabot.backends.torch.records import program_number
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
@@ -98,7 +98,9 @@ class FactEncoder(nn.Module):
                 + masked(rows.token_rows, rows.token_mask)
                 + SemanticCardEncoder.lookup(definitions, rows.source_rows)
             )
-        hidden = self.kind(rows.kinds) + ids + self.numeric(rows.columns)
+        hidden = (
+            self.kind(rows.kinds) + ids + self.numeric(projection_input(rows.columns))
+        )
         program = rows.programs
         if program is not None:
             tokens = hidden.flatten(0, 1)[program.rows] + self.program_numeric(

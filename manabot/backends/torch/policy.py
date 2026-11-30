@@ -31,7 +31,7 @@ from manabot.backends.torch.decision_memory import DecisionMemory
 from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
 from manabot.backends.torch.live_tokens import LiveTokens
 from manabot.backends.torch.name_candidates import NameCandidateEncoder
-from manabot.backends.torch.numerics import buffer_on
+from manabot.backends.torch.numerics import buffer_on, projection_input
 from manabot.backends.torch.object_attention import attend_objects
 from manabot.backends.torch.recent_events import RecentEventEncoder
 from manabot.backends.torch.semantic_cards import (
@@ -1413,7 +1413,7 @@ class ProjectionLayer(nn.Module):
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.projection(x)
+        return self.projection(projection_input(x))
 
 
 class GameObjectAttention(nn.Module):

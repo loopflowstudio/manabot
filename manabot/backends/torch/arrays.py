@@ -114,15 +114,6 @@ def host_tensor(array: np.ndarray) -> Tensor:
     return torch.from_numpy(array if array.flags.writeable else array.copy())
 
 
-def cpu_input(array: np.ndarray) -> Tensor:
-    tensor = host_tensor(array)
-    # CPU linear kernels can round differently for unaligned inputs. Use
-    # Torch's 64-byte alignment for both native slab views and replayed arrays.
-    if tensor.is_floating_point() and tensor.data_ptr() % 64:
-        return tensor.clone()
-    return tensor
-
-
 def _replace_arrays(value: Any, move: Callable[[np.ndarray], Tensor]) -> Any:
     if isinstance(value, np.ndarray):
         return move(value)
@@ -176,13 +167,12 @@ def transfer(
 ) -> tuple[Prepared[Tensor] | CatalogPrograms[Tensor], int, int]:
     """Copy each occupied slab once, plus one grouped copy per dtype of Python extras.
 
-    CUDA copies use pinned memory. CPU tensors share writable inputs when
-    their floating-point storage already meets Torch's alignment.
+    CUDA copies use pinned memory. CPU tensors share writable NumPy memory.
     Metadata stays on the host and moved leaves retain their shape and dtype.
     """
     device = torch.device(device)
     if device.type == "cpu":
-        return _replace_arrays(batch, cpu_input), 0, 0
+        return _replace_arrays(batch, host_tensor), 0, 0
 
     # Native leaves already share a backing buffer by dtype. Python-owned
     # catalog, memory and belief arrays still need grouping.
