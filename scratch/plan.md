@@ -341,6 +341,15 @@ aligned or already deferred below. No implementation work remains. Left for
 CI: the full debug Rust suite (`cargo nextest run --profile ci`) and Engine
 Budget.
 
+## Compression check
+
+At `63b1b82ff`, a capture restored from zero rows kept its producer layout
+and overflow mode. Before the fix the same capture restored at the policy's
+narrower action capacity. A format-1 archive written before compression
+decoded and re-encoded byte for byte with the rebuilt CPython 3.13 extension.
+The capacity filter passed six Rust tests. Across the two focused Python runs,
+29 tests passed, including the pinned pilot. The public API snapshot matched.
+
 ## Deferred findings
 
 - **Cross-limit matchmaking (concept review F7).** `eval/vector.py:189`
