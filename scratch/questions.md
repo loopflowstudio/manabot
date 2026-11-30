@@ -177,3 +177,7 @@ the same minimum and power-of-two rounding as projection. Saved fact kinds
 can remove rows, so the packed count is a safe upper bound without another
 scan. The benchmark swaps only the release extension between arms and keeps
 the Python code, interpreter and workload fixed.
+
+For this compress pass, reserve one rounded block count per projected float
+array. Keep the packed fact count as an upper bound so sizing adds no scan
+for facts a checkpoint omits.

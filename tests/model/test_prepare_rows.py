@@ -3,6 +3,7 @@
 from copy import deepcopy
 from dataclasses import asdict, replace
 from functools import lru_cache
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -638,30 +639,22 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
         )
 
 
-def test_native_cpu_forward_shares_aligned_inputs(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_native_cpu_forward_shares_aligned_inputs() -> None:
     space, batch = _observations(False)
     policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).eval()
     prepared = policy.prepare(batch.gather([(batch, 0)]), inference=True)
-    clone = torch.Tensor.clone
-    clones: list[torch.Tensor] = []
-
-    def track_clone(
-        tensor: torch.Tensor,
-        *,
-        memory_format: torch.memory_format = torch.preserve_format,
-    ) -> torch.Tensor:
-        clones.append(tensor)
-        return clone(tensor, memory_format=memory_format)
-
-    with monkeypatch.context() as patch, torch.no_grad():
-        patch.setattr(torch.Tensor, "clone", track_clone)
+    with (
+        patch.object(
+            torch.Tensor,
+            "clone",
+            side_effect=AssertionError("unexpected CPU input clone"),
+        ),
+        torch.no_grad(),
+    ):
         moved, size, copies = transfer(prepared, "cpu")
         logits, values = policy(moved)
 
     assert (size, copies) == (0, 0)
-    assert not clones
     assert torch.isfinite(logits).all() and torch.isfinite(values).all()
     moved.agent_player[0, 0, 0] = 123.0
     assert prepared.agent_player[0, 0, 0] == 123.0

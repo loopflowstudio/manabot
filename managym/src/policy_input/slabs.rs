@@ -16,24 +16,20 @@ const _: () = assert!(size_of::<FloatBlock>() == size_of::<[f32; FLOATS_PER_BLOC
 pub(crate) struct FloatSlab(Vec<FloatBlock>);
 
 impl FloatSlab {
-    pub fn with_capacity(elements: usize, arrays: usize) -> Self {
-        // Each array can need up to one additional block of alignment padding.
-        Self(Vec::with_capacity(
-            elements.div_ceil(FLOATS_PER_BLOCK) + arrays,
-        ))
-    }
-
-    #[cfg(test)]
-    pub fn capacity_blocks(&self) -> usize {
-        self.0.capacity()
+    pub fn for_arrays(arrays: impl IntoIterator<Item = (usize, usize)>) -> Self {
+        let blocks = arrays
+            .into_iter()
+            .map(|(count, len)| count * len.div_ceil(FLOATS_PER_BLOCK))
+            .sum();
+        Self(Vec::with_capacity(blocks))
     }
 
     fn append(&mut self, len: usize, fill: f32) -> usize {
         let blocks = self.0.len();
-        self.0.resize(
-            blocks + len.div_ceil(FLOATS_PER_BLOCK),
-            FloatBlock([fill; FLOATS_PER_BLOCK]),
-        );
+        let end = blocks + len.div_ceil(FLOATS_PER_BLOCK);
+        #[cfg(test)]
+        assert!(end <= self.0.capacity(), "float slab reservation exhausted");
+        self.0.resize(end, FloatBlock([fill; FLOATS_PER_BLOCK]));
         blocks * FLOATS_PER_BLOCK
     }
 
