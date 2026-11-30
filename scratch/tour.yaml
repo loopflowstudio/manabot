@@ -1,7 +1,11 @@
-at: aedbd67da276e398f99fbbcea89913f0d77412e7
+at: d5cc9870a2ba1ed2dc14a3cb29ed8898ff885b6a
 first:
   - path: docs/evaluation.md
     why: Run, read, and author the suite
+  - path: experiments/reports/tactics_calibration.md
+    why: Frozen prediction and results for sixteen checkpoints
+  - path: manabot/tactics/__main__.py
+    why: Validate, score, and calibrate commands
   - path: manabot/tactics/position.py
     why: Authored setup, choices, and goals
   - path: manabot/tactics/positions/
@@ -16,14 +20,16 @@ first:
     why: Measure difficulty with three baselines
   - path: manabot/tactics/admission.py
     why: Bind validation evidence to current positions
-  - path: manabot/tactics/__main__.py
-    why: Validate and score command entry points
   - path: manabot/tactics/run.py
     why: CPU workers and deterministic reports
+  - path: manabot/tactics/calibration.py
+    why: Compare complete checkpoint scores with tournament rankings
   - path: manabot/sim/native_game.py
     why: Evaluation uses the canonical capture journal
   - path: tests/tactics/
-    why: Proof, admission, and scoring regressions
+    why: Proof, admission, scoring, and calibration regressions
   - path: manabot/tactics/admitted.json
     why: Generated controls and difficulty counts
+  - path: experiments/data.manifest.json
+    why: Digests of the calibration inputs and action results
 hide: []
