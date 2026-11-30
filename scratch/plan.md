@@ -30,6 +30,40 @@ controls. Training, Rust rules, and suite admission are outside this change.
 7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
 8. One two-sided proof, early refutation, explicit validation mode, and bounded payment search — `d927070f0`.
 
+9. **Next: library-order soundness and boundary drifts** (concept review
+   of `854d0b982`, headless picks 2a and 3a; alternatives 2b widen
+   `probe_draws()` into a separate `probe_library()` DFS, 2c always prove
+   eight deals, passed over for cost and because `prove()` already holds
+   the full two-sided certificate):
+   - f1: `probe_draws()` checks only `turn_history.cards_drawn`, so
+     non-draw library access (Accumulate Wisdom, Master Piandao, scry,
+     surveil, mill) is accepted on one deal. Repro from the review: an
+     Accumulate Wisdom prelude wins on seed 0, `prove(pos, 4)` raises
+     `ChoiceError`, and `validate(mode="reconstructed")` accepts with
+     `DrawProbe(draws_possible=False, nodes=90)`. It also spent 14,640
+     extra nodes over the eight outputs (6,075 vs 46 on
+     `tla_61bf358b656e4ff5_t7`). Record `Proof.library_accessed` inside
+     `prove()` from library zone counts against the post-injection start
+     (allowing the villain's draw on each crossed turn), `known_library`,
+     `cards_drawn`, and SCRY decisions, including prelude steps. Confirm
+     seven more deals only when it is true. Delete `DrawProbe`,
+     `probe_draws()`, `Play.drew`, `track_draws`, `step_position()`,
+     `has_draw()`, `enable_presentation()` use, `draw_limit` and the 3/4
+     budget split; restore `commit(play, index)`. Add the Accumulate
+     Wisdom regression (must fail with `probe_draws()` restored).
+   - f2: drop `Verification.prelude_length`; it always equals
+     `tested_move` under the win-only schema. Update `docs/evaluation.md`.
+   - f3: catch `NodeLimit` before `(ValueError, AgentError)` in
+     `verify_completion()` so a timeout reports `adversary_incomplete`;
+     have `confirm_deals()` reuse `prove_deals()` and score
+     `heuristic_solved` over the proved deals as `ladder.py` does; make
+     `validate(mode="reconstructed")` require `deck_format`.
+   - Then rerun the cached 6 MB funnel and offline `ingest verify --set
+     TLA` on the eight outputs; record nodes and wall time in the report.
+   This pass teaches whether any of the eight outputs depends on library
+   order beyond the two that draw (`tla_a1d7587bc439f21e_t6`,
+   `tla_e8edb245bc9b9e4f_t6`).
+
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
 on `Position`) before publication; it is irreversible once digests publish.
@@ -51,16 +85,14 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   which falls outside this Task.
 
 - **Review f4 extras** for the same cleanup PR below: `back_faces` keys
-  on an English reason string (`reconstruct.py:55`); `hero_cards_outside_deck`
-  drops the card name; `choices.py:92-96` matches discard on
-  `DISCARD + SELECT_CARD` while `turn_search.py` maps every `SELECT_CARD`
-  to `select` (live drift).
+  on an English reason string (`reconstruct.py:61`); `hero_cards_outside_deck`
+  drops the card name (`reconstruct.py:311`).
 - **Choice/action and Position shell cleanup** (review f6), one small PR
   after MTG-535 and MTG-539 land: move `choice_for_offer` beside
   `resolve_choice` in `choices.py` (removing `turn_search.py`'s reverse
   table), let `play.py` build from a root board spec so `reconstruct()`
   drops its placeholder `Position(win=(Pass(),), traps=((Pass(),),))`,
-  remove the redundant tapped-token `set_tapped` in `play.py:118`, and let
+  and let
   `reconstruct()` emit `missing_entry_snapshot` for coverage rows instead
   of `coverage.py:367` stamping it unconditionally.
 

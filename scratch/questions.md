@@ -90,3 +90,8 @@
 - MTG-535 sync at `ce6198b8c`: keep MTG-539's plan, questions, and reading
   order. The incoming 40-position launch suite provides authored controls
   for the shared proof. See its [calibration report](../experiments/reports/tactics_win_or_lose_calibration.md).
+- Concept review of 854d0b982, headless picks for pass 9: replace the
+  draw probe with `Proof.library_accessed` recorded inside `prove()` (2a;
+  2b widens a separate library probe, 2c always proves eight deals); fix
+  f1-f3 here (3a). 1a stays open for ship review. f4 (mana OOM) and f5
+  (choice/shell cleanup) stay deferred.
