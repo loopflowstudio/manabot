@@ -140,12 +140,12 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 1. **Two-sided proof and win-only record.** Built and admitted 26 TLA positions in `6e1f4179f`.
 2. **Puzzle catalog.** Built in `568c3b557` with 140 sourced candidates, 102 TLA-only, and 28 missing definitions ranked by coverage.
 3. **Launch subset and calibration.** Froze 40 TLA positions across ten categories and the prediction in `7c3a0c93e`. [Calibration result](../experiments/reports/tactics_win_or_lose_calibration.md).
-4. **Cards.** Build the catalog's new cards in their set files with directed
-   tests (`managym/cards/tests/cards/<set>.rs`) and observability rows; rebuild
-   the cp313 extension; refresh Academy fixtures; run
-   `tests/model/test_pinned_pilot.py` (new definitions shift name-ordered ids).
-5. **Full suite and docs.** Author to ≥10 per category, admit, time the full
-   score, update docs (item 5), clear scratch before landing.
+4. **Cards.** Added ten first-printing definitions, renewed 40 launch admissions, and admitted the first broader-catalog position in `da2f3ecac`.
+5. **Full suite and docs.** Author and admit 63 more positions across the nine
+   categories below ten, time the full score, update docs (item 5), and clear
+   scratch before landing. Prioritize blocking and holding up mana, each nine
+   positions short. Use the available rows in `manabot/tactics/CATALOG.md` and
+   implement additional card dependencies for the selected positions.
 
 ## Choices made for review
 
@@ -158,8 +158,9 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 - **Score against the refuting villain**, so conversion counts. Passed over:
   scoring only the key move in the window (cheaper, but credits a right move
   that never wins).
-- **Launch subset = TLA-only.** The retained checkpoints know only TLA cards;
-  the full suite awaits checkpoints trained on wider worlds.
+- **Launch subset = TLA-only.** This matches the retained cohort's training
+  and calibration scope. The world-bound checkpoints can score the wider
+  catalog for a timing check.
 - **Calibration thresholds kept** (ρ ≥ 0.8 predicted, < 0.6 refutes, update 0
   last), new report file because the suite is a new question.
 
@@ -227,6 +228,29 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   digest. Rebuild once with the selected cards, reprove the launch
   positions on the changed catalog, and preserve the calibration's
   original commit and suite identity.
+
+## Pass 4 findings and full-suite handoff
+
+- The ten first printings clear every card dependency for eight more catalog
+  candidates. The 347-card TLA Limited pool retained its format identity.
+  Seething Song and Swords to Plowshares also supply the existing prepared
+  copies, whose learning tokens matched before and after the change.
+- All 40 launch positions passed on the rebuilt catalog. The seed, proof
+  node count, random result, and heuristic result matched on every position.
+  Flat Monte Carlo moved `counter_grants_trample` into `search_solvable` and
+  `seven_point_haste` into `beyond_flat_mc`. An independent CLI validation
+  reproduced both changes. The refreshed launch suite identity is
+  `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
+- `threat_assessment/the_blocker_should_become_small` is outside TLA. The
+  proved Diminish line wins and both traps end in villain wins on turn two.
+  Admission visited 3,143 nodes and random solved zero of 32.
+- Two four-worker scores on all 41 positions with the retained `w160l8`
+  update-2000 checkpoint took 7.91 s and 5.19 s. The reports matched byte for
+  byte. Both solved 20 with zero failures. All 40 launch action lines and
+  solve results matched the earlier run. This timing uses 41 positions.
+- The ten directed card tests, native observability and printing checks,
+  refreshed Academy fixture tests, the pinned pilot replay, and the tactics
+  admission checks passed. The full card-shell conformance check goes to CI.
 
 ## Deferred findings
 

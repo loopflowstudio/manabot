@@ -92,3 +92,7 @@ Assumptions taken with nobody present; each is reversible.
   point. It adds one damage before combat, and the Raider and Boulder
   already have six damage between them. The report keeps the frozen position
   digest used for scoring.
+- The first card batch uses existing rules machinery for ten first printings.
+  It was selected by candidate coverage and engine fit. Build more cards if
+  the remaining category work needs them. The catalog carries the remaining
+  18 dependencies and their coverage.

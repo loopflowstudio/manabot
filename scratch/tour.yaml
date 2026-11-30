@@ -1,21 +1,31 @@
-at: d8dd7947a3a53dc1ac0d2a38e0913062b69d4d30
+at: da2f3ecac51994001d573c71f2fc311824823dc9
 first:
-  - path: experiments/reports/tactics_win_or_lose_calibration.md
-    why: Frozen prediction, cohort results, and reproduction
   - path: docs/evaluation.md
-    why: Scoring commands and interpretation
+    why: Scoring scopes, commands, and proof rules
+  - path: experiments/reports/tactics_win_or_lose_calibration.md
+    why: Frozen prediction, checkpoint cohort, and calibration results
   - path: manabot/tactics/CATALOG.md
-    why: Candidate ideas and ranked card dependencies
+    why: Candidate coverage and remaining card dependencies
   - path: manabot/tactics/position.py
     why: Categories, deadlines, and authored choices
   - path: manabot/tactics/proof.py
     why: Search over winning lines and villain refutations
-  - path: manabot/tactics/positions/holding_up/hold_reversal_for_the_crackback.json
-    why: Reserved mana against a lethal return attack
-  - path: manabot/tactics/positions/stack/give_hexproof_in_response.json
-    why: Timing protection against a public tap ability
-  - path: tests/tactics/test_tactics_position_proof.py
-    why: Proved wins and terminal crackback regressions
+  - path: manabot/tactics/positions/threat_assessment/the_blocker_should_become_small.json
+    why: First broader-catalog puzzle, with two losing targets
+  - path: managym/cards/src/m11.rs
+    why: Diminish uses the existing base-stat modification
+  - path: managym/cards/src/sth.rs
+    why: Fling reads the paid sacrifice's last known power
+  - path: managym/cards/src/tmp.rs
+    why: Goblin Bombardment uses native sacrifice payment
+  - path: managym/cards/tests/cards/
+    why: Directed tests for new card behavior
+  - path: tests/tactics/test_tactics_admission.py
+    why: Checked-in wins replay across the complete suite
   - path: manabot/tactics/admitted.json
-    why: Frozen position digests and solver counts
-hide: []
+    why: Refreshed digests and two changed search bands
+hide:
+  - path: managym/academy/fixtures/
+    why: Regenerated Academy positions replayed through live Commands
+  - path: managym/tests/fixtures/scryfall_cards.json
+    why: Appended Scryfall shells for the ten added printings
