@@ -171,3 +171,9 @@ Concept review of `efdfe1e57` F1: took 1a (reserve `ceil(elements/16) +
 arrays` blocks and include `belief_width`). Passed over 1b (accept
 reallocations on small, opening and belief batches). Internal and
 reversible; exported slab length and transfer bytes are unchanged.
+
+For Pass 15, bound compact fact storage from the packed row count and apply
+the same minimum and power-of-two rounding as projection. Saved fact kinds
+can remove rows, so the packed count is a safe upper bound without another
+scan. The benchmark swaps only the release extension between arms and keeps
+the Python code, interpreter and workload fixed.

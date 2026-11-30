@@ -570,3 +570,39 @@ by −1.53%. Mean one-minute host load across updates 2 and 3 was 23.8 in
 the eager arm and 5.1 in the deferred arm.
 Etude reported about $0.05 per arm under the $1 experiment cap and released
 both rentals. The two CUDA sync-debug regressions require a CUDA test runner.
+
+## 2026-11-30: aligned float slab reservation (MTG-526)
+
+Rust preparation reserves space for each float array's alignment padding,
+belief validity, and the selected fact layout before writing any leaves.
+The Rust regression kept the initial slab capacity for a one-row opening,
+an unbucketed 255-row opening, a three-row belief batch, and a compact fact
+bucket. Prepared arrays, including the compact attention arrays, matched
+the pre-alignment extension byte for byte across 40 combinations of object
+bucketing, attention layout, and fact layout on a 16-row TLA sample.
+
+Four back-to-back pairs on the 16-core M4 Max alternated the pre-alignment
+release extension (`40408b966`) and the aligned release extension with
+reservation (`3fb7b75ea`). Each arm ran in a fresh process with the same
+checkout's Python code and CPython 3.13.15. `scripts/bench_policy_input.py`
+used 256 mid-game TLA rows, the bucketed CPU `w160l8` policy, and 60 rounds
+with one preparation call per worker per round. The load column records the
+one-minute load before and after each timed worker count in order.
+
+| Pair | Extension | 1 worker ms | 2 workers ms | 4 workers ms | 2 / 1 wall time | 1-min load for 1 / 2 / 4 workers |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | Pre-alignment | 10.56 | 12.49 | 19.89 | 1.18× | 39.62 / 39.62 / 39.62 |
+| 1 | Aligned | 8.41 | 8.91 | 15.90 | 1.06× | 47.03 / 47.03 / 47.03 |
+| 2 | Pre-alignment | 11.14 | 14.43 | 29.21 | 1.30× | 59.19 / 59.19 / 59.19–63.02 |
+| 2 | Aligned | 7.38 | 9.38 | 12.18 | 1.27× | 61.29 / 61.29 / 61.29 |
+| 3 | Pre-alignment | 10.64 | 10.10 | 17.15 | 0.95× | 63.81 / 63.81 / 63.81 |
+| 3 | Aligned | 7.61 | 6.94 | 12.60 | 0.91× | 59.32 / 59.32 / 59.32 |
+| 4 | Pre-alignment | 8.97 | 10.45 | 20.01 | 1.16× | 57.78 / 57.78 / 57.78 |
+| 4 | Aligned | 7.68 | 7.54 | 11.25 | 0.98× | 56.58 / 56.58 / 56.58–58.45 |
+
+The aligned extension took less wall time at every measured worker count in
+all four pairs. Median single-worker time fell from 10.60 to 7.65 ms per
+round, and the median two-worker ratio fell from 1.17× to 1.02×. The shared
+host load ranged from 39.62 to 63.81 during timing, so the size of the gain is
+uncertain. Every arm missed the absolute 5 ms target under this load. Pass 6
+previously met the target at 2.15 ms and 1.16×.

@@ -367,23 +367,7 @@ every B=1 / B=3 batch and every 256-row belief batch reallocates; mid-game
 B=256 TLA stays under capacity only through fact slack. Passed over: 1b
 (accept the reallocations).
 
-**15. Next pass: exact slab reservation and a matched benchmark.**
-- Change `FloatSlab::with_capacity` to `(elements, arrays)` reserving
-  `ceil(elements/16) + arrays` blocks; count float arrays in `Projection`
-  (base leaves + agent-permanent links + history); add `belief_width` to the
-  per-row object float estimate. Optionally use
-  `max(rows * capacity("facts"), min_fact_bucket)` for `bucketed_live_rows`.
-- Rust unit test: no reallocation (capacity unchanged after prepare) for B=1,
-  an opening B=255 unbucketed batch and a belief batch. Rebuild the extension;
-  rerun `tests/model/test_prepare_rows.py`, layout parity, the pinned pilot and
-  MPS/MLX slab transfer checks.
-- Settle the benchmark gate: alternate the new extension with the
-  `40408b966` (pre-alignment) extension in the same session, same load, and
-  report both. Pass if the new build is within noise of the baseline; the
-  absolute ≤ 5 ms / ≤ 1.2× gate needs a quiet host (Pass 6 met it), so record
-  the load average beside each number.
-- Teaches: whether alignment cost anything in preparation, and closes the
-  last reallocation path.
+**15. Float slab reservation** completed in `3fb7b75ea`. The Rust capacity regression, 40 exact layout comparisons, 109 focused macOS tests and the public API check passed. The aligned release extension was faster in all four alternating pairs, with median one-worker time 7.65 vs 10.60 ms and median two-worker wall ratio 1.02× vs 1.17×. The absolute 5 ms gate remains unverified on a quiet host at this revision. Exact capture replay on Linux AVX-512 goes to CI. [M4 Max comparison](../experiments/reports/collection_overlap.md#2026-11-30-aligned-float-slab-reservation-mtg-526)
 
 ## Done when
 
