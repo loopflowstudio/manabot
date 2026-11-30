@@ -703,7 +703,8 @@ assert result.hand_belief_identity == hands.identity
 `OpponentHandPredictor` pairs a compact late-fusion encoder (its own instance
 of the policy network, default 64 wide, 2 attention layers, 4 heads, run once
 per root via `encode_objects`) with a sequential, order-agnostic card-scoring
-head trained by Rao-Blackwellized random-prefix cross-entropy. At each draw
+head trained by Rao-Blackwellized random-prefix cross-entropy weighted by the
+number of hidden hand cards at each root. At each draw
 step the head scores remaining available copies from the branch's
 `hidden_hand_constraints_json(viewer)` given the encoded board state, the
 proposed deck, and the partial hand already drawn; the head is zero-initialized,
@@ -719,10 +720,13 @@ Each world scores the cards in its proposed deck and public constraints,
 including known copies outside the deck belief's format. Search records the
 checkpoint's SHA-256 in `result.hand_belief_identity`.
 If the checkpoint's observation space uses decision memory, construct
-`managym.Env(..., decision_memory=True)`.
-Roots with `foretold > 0`, `face_down_exile > 0` or a `retained_selection`
-keep the branch's native deal in search. Training extraction and exact
-likelihood evaluation skip those roots.
+`managym.Env(..., decision_memory=True)` and set
+`decision_memory_include_own` to match the checkpoint. Setting
+`decision_memory_include_own=True` also enables capture.
+Search keeps the branch's native deal when the opponent has no hidden hand
+cards, the root exceeds the checkpoint's observation capacity, or the branch
+has foretold cards, face-down exile, or a retained selection. Training
+extraction skips those roots.
 
 Inside `self_play`, setting `SelfPlay.hand_belief` (`HandBeliefTraining`,
 requiring `run_settings.record_games > 0`) co-trains `OpponentHandPredictor`
@@ -759,8 +763,8 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4, hands=hands)
 
 When `hands` is omitted (`None`), each `DeckWorld` keeps the native deal from
 `hypothesize_decklist` and `world.hand` is `None`. When `hands` is supplied,
-`hypothesized_worlds` draws one hand per branch in a batch, checks the counts
-against the branch's constraints, re-deals with `materialize_sampled_hand`, and
+`hypothesized_worlds` draws one hand per eligible branch in a batch, checks the
+counts against the branch's constraints, re-deals with `materialize_sampled_hand`, and
 records the materialized counts on `world.hand` as a `HandDraw` (counts only,
 without an ordered-draw log-probability). `HandBelief.sample` takes the
 chooser's native `Observation` and one `HandConditions` per proposed deck.

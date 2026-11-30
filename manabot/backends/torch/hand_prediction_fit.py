@@ -63,13 +63,16 @@ def train_steps(
         prefix = torch.as_tensor(batch.partial, device=device, dtype=torch.float32)
         remaining = torch.as_tensor(batch.unseen, device=device, dtype=torch.float32)
         indices = torch.as_tensor(batch.row_indices, device=device)
+        hidden_sizes = torch.as_tensor(batch.hidden_sizes, device=device)
         # Average the log score over every ground-truth next card conditional
-        # on the sampled prefix. Gradients flow through both the viewer encoder
-        # and the hand head, with no connection to any playing policy.
+        # on the sampled prefix, then weight each prefix by the full target
+        # size to give each hidden hand card equal weight. Gradients flow
+        # through the viewer encoder and the hand head.
         optimizer.zero_grad(set_to_none=True)
         logp = model(prepared, definition_ids, counts, prefix, indices)
         safe_logp = torch.where(remaining > 0, logp, 0.0)
-        loss = (-(remaining * safe_logp).sum(-1) / remaining.sum(-1)).mean()
+        prefix_loss = -(remaining * safe_logp).sum(-1) / remaining.sum(-1)
+        loss = (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()

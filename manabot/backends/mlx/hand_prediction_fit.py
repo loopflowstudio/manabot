@@ -45,11 +45,13 @@ def hand_loss(
     partial: mx.array,
     unseen: mx.array,
     indices: mx.array,
+    hidden_sizes: mx.array,
 ) -> mx.array:
-    """Average the next-card log score over ground-truth copies for each prefix."""
+    """Average next-card log scores across copies, weighted by full target size."""
     logp = model(prepared, definition_ids, counts, partial, indices)
     safe_logp = mx.where(unseen > 0, logp, 0.0)
-    return (-(unseen * safe_logp).sum(-1) / unseen.sum(-1)).mean()
+    prefix_loss = -(unseen * safe_logp).sum(-1) / unseen.sum(-1)
+    return (prefix_loss * hidden_sizes).sum() / hidden_sizes.sum()
 
 
 def train_steps(
@@ -81,6 +83,7 @@ def train_steps(
                 mx.array(batch.partial, dtype=mx.float32),
                 mx.array(batch.unseen, dtype=mx.float32),
                 mx.array(batch.row_indices),
+                mx.array(batch.hidden_sizes),
             )
             clipped, _ = clip_grad_norm(gradients, 1.0)
             optimizer.update(model, clipped)

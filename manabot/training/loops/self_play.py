@@ -335,10 +335,12 @@ class SelfPlay(BaseModel):
             raise ValueError(
                 "deck_belief co-training requires run_settings.record_games > 0"
             )
-        if self.hand_belief is not None and not self.run_settings.record_games:
-            raise ValueError(
-                "hand_belief co-training requires run_settings.record_games > 0"
-            )
+        if self.hand_belief is not None:
+            if not self.run_settings.record_games:
+                raise ValueError(
+                    "hand_belief co-training requires run_settings.record_games > 0"
+                )
+            self.hand_belief.encoder_config(self.model)
         self.observation = self.observation.model_copy(
             update={"policy_history_version": 1 if self.model.recent_events else 0}
         )

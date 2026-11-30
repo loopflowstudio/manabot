@@ -36,14 +36,16 @@ from manabot.belief.hand_training import (
     HAND_WEIGHTS_FILE,
     load_hand_buffer,
     open_hand_training,
+    sample_training_batch,
     save_hand_buffer,
 )
-from manabot.belief.hand_trajectories import extract_hand_trajectory
+from manabot.belief.hand_trajectories import HandTrajectoryRoot, extract_hand_trajectory
 from manabot.env.memory_store import gather_memory
 from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.infra.config import ModelConfig, ObservationConfig
+from manabot.infra.config import MatchConfig, ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
 from manabot.policy.checkpoint import read_safetensors
+from manabot.policy.spans import ObservationSelection
 from manabot.training.decks import UniformDecks
 from manabot.training.learning import Learning
 from manabot.training.loops.self_play import CLOCKS, SelfPlay, self_play
@@ -304,6 +306,78 @@ def test_train_and_load_predictor_through_native_rows(
     encoded = loaded.encode_for_sampling(rows, candidate_inputs.definition_ids)
     uncached = loaded.next_card(encoded, indices, candidate_inputs, candidate_partial)
     np.testing.assert_allclose(cached, uncached, rtol=0, atol=3e-5)
+
+
+def test_self_play_validates_hand_attention_alignment() -> None:
+    with pytest.raises(ValueError, match="training attention head width"):
+        SelfPlay(
+            match=MatchConfig(),
+            learning=Learning(horizon=2),
+            run_settings=RunSettings(record_games=1.0),
+            hand_belief=HandBeliefTraining(hidden_dim=24, num_attention_heads=4),
+        )
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_hand_loss_weights_prefixes_by_original_hidden_size(backend_name: str) -> None:
+    fit = installed_backend(backend_name).hand_prediction_fit
+    space = ObservationSpace()
+    engine = managym.Env(seed=7)
+    obs, _ = engine.reset(
+        managym.GameSetup(
+            [
+                managym.PlayerConfig("viewer", {"Forest": 40}),
+                managym.PlayerConfig("opponent", {"Mountain": 40}),
+            ],
+            decklists="closed",
+        )
+    )
+    rows = ObservationSelection(space, ((encode_policy_batch(space, [obs]), 0),))
+    roots: list[HandTrajectoryRoot] = []
+    for size, deck in (
+        (1, {"Mountain": 1, "Forest": 39}),
+        (5, {"Mountain": 30, "Forest": 10}),
+    ):
+        conditions = hand_conditions(
+            deck,
+            json.dumps(
+                {"hand_size": size, "pool": deck, "known_hand": {}, "foretold": 0}
+            ),
+        )
+        assert conditions is not None
+        roots.append(
+            HandTrajectoryRoot(
+                0, 1, rows, conditions, conditions.target({"Mountain": size})
+            )
+        )
+    seed = 7
+    batch = sample_training_batch(
+        roots, np.random.default_rng(seed), batch_size=2, prefixes_per_row=2
+    )
+    remaining = batch.inputs.features[batch.row_indices, :, 3] - batch.partial
+    # A fresh model uses the physical deal. Each target contains only Mountains.
+    probabilities = (remaining * (batch.unseen > 0)).sum(-1) / remaining.sum(-1)
+    prefix_loss = -np.log(probabilities)
+    sizes = (batch.partial + batch.unseen).sum(-1)
+    expected = np.average(prefix_loss, weights=sizes)
+    assert abs(expected - prefix_loss.mean()) > 0.5
+    trainer = fit.create_hand_prediction_trainer(
+        HandBeliefTraining(hidden_dim=16, num_attention_heads=2, attention_layers=1),
+        space,
+        ModelConfig(world=managym.WORLD_SETUP),
+        device="cpu",
+        seed=seed,
+    )
+    actual = fit.train_steps(
+        trainer.model,
+        trainer.optimizer,
+        roots,
+        np.random.default_rng(seed),
+        steps=1,
+        batch_size=2,
+        prefixes_per_row=2,
+    )
+    assert actual == pytest.approx(expected, abs=1e-6)
 
 
 @pytest.mark.parametrize("backend_name", ["torch", "mlx"])

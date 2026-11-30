@@ -368,9 +368,10 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     torch.set_num_threads(2)
     fmt = managym.format.Limited.of_boosters(["tla"])
     decks = UniformDeckBelief(fmt)
-    basics = format_cards(fmt).padding_basics
-    hands = LearnedHandBelief(load_hand_predictor(checkpoint, device=device))
-    config = hands.observation_space.config
+    basic_names = format_cards(fmt).padding_basics
+    model = load_hand_predictor(checkpoint, device=device)
+    hands = LearnedHandBelief(model)
+    config = model.observation_space.config
     engine = managym.Env(
         seed=seed,
         decision_memory=bool(config.max_decision_records),
@@ -393,7 +394,7 @@ def demo(checkpoint: Path, seed: int, device: str) -> None:
     predicted_by_seed = {world.deal_seed: world for world in predicted.worlds}
     for index, world in enumerate(physical.worlds, 1):
         main = world.sample.deck.main
-        basics = {name: count for name, count in main.items() if name in basics}
+        basics = {name: count for name, count in main.items() if name in basic_names}
         print(f"World {index} · {sum(main.values())} cards, {len(main)} distinct")
         print(f"  Basics     {show_counts(basics) or 'none'}")
         print(

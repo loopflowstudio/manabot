@@ -95,7 +95,7 @@ def install_predicted_hands(
             check()
         source = world.engine.hidden_hand_constraints_json(viewer)
         conditions = hand_conditions(world.sample.deck.main, source)
-        if conditions is not None:
+        if conditions is not None and conditions.hidden_size > 0:
             deals[index] = HandDeal(source, conditions)
     if not deals:
         return worlds, 0
@@ -103,12 +103,15 @@ def install_predicted_hands(
     chooser = engine.decision_observation()
     if chooser.agent.player_index != viewer or engine.known_decklist(viewer) != known:
         raise ValueError("deck evidence does not match the viewer's current decision")
-    draws = hands.sample(
-        chooser,
-        [deal.conditions for deal in deals.values()],
-        seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
-        check=check,
-    )
+    try:
+        draws = hands.sample(
+            chooser,
+            [deal.conditions for deal in deals.values()],
+            seed=int(sampling_digest(["deck-hands/v1", seed])[:16], 16),
+            check=check,
+        )
+    except managym.ObservationCapacity:
+        return worlds, 0
     if len(draws) != len(deals):
         raise ValueError("hand belief must return one draw per eligible deck world")
 

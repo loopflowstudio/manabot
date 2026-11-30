@@ -98,15 +98,15 @@ local, no playing-strength claim):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps
+uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps --held-out-games 96
 uv run python -m experiments.hand_belief demo --seed 7
 ```
 
 - `live` plays closed-decklist TLA games on the training split, extracts
   viewer-safe roots (skipping roots with `foretold`, `face_down_exile`,
   `retained_selection`, or an observation capacity error), fits
-  `OpponentHandPredictor` with Rao-Blackwellized
-  random-prefix cross-entropy, and scores held-out closed TLA games with exact
+  `OpponentHandPredictor` with Rao-Blackwellized random-prefix cross-entropy
+  weighted by hidden hand size, and scores held-out closed TLA games with exact
   sub-multiset dynamic programming (falling back to the multi-order bound above
   512 states). It prints held-out exact nats per hidden hand card for the
   physical deal, the predictor, and a shuffled-observation control by turn

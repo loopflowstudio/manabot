@@ -74,6 +74,7 @@ class HandTrainingBatch:
     inputs: HandInputs
     partial: np.ndarray  # [prefixes, cards] copies already drawn
     unseen: np.ndarray  # [prefixes, cards] remaining target copies
+    hidden_sizes: np.ndarray  # [prefixes] original target sizes
 
 
 class HandTrainingRecord(StrictModel):
@@ -101,10 +102,10 @@ def sample_training_batch(
     labels = np.zeros(inputs.definition_ids.shape, dtype=np.int32)
     for row, root in zip(labels, sampled, strict=True):
         row[: root.target.size] = root.target
-    row_indices, partial, unseen, _ = sample_random_prefixes(
+    row_indices, partial, unseen, hidden_sizes = sample_random_prefixes(
         labels, rng, prefixes_per_row=prefixes_per_row
     )
-    return HandTrainingBatch(rows, row_indices, inputs, partial, unseen)
+    return HandTrainingBatch(rows, row_indices, inputs, partial, unseen, hidden_sizes)
 
 
 def open_hand_training(
