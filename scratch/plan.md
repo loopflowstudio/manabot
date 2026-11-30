@@ -255,35 +255,11 @@ repeat, the test fails and the break is declared with
    19 pinned-pilot/effect-execution/heuristic tests; Academy demos
    byte-identical, navigation equal except generated match ids and their
    frame hashes; tracked fixtures restored.
-4. **Review fixes (next).** From the post-implementation review at
-   `f1d062d97` (`scratch/concept-review.html`), all in this Task:
-   - `Projection::copiable_values` (`effect_execution.rs:~1016`): include
-     inherited exceptions only when `catalog_row.is_some()` (review Q1a).
-     Fallback today re-emits exceptions already applied inside
-     `values.definition` beside unapplied extra ones, so a non-idempotent
-     `GrantTriggered`/`GrantStatic` makes two different tokens read alike and
-     a departed fallback copy writes the ability AST twice. Test 7.
-   - `ContentPack::catalog_copiable_row` (`content_pack.rs:531`): drop
-     `row.is_meld_result()` (review Q2a) so it agrees with
-     `retain_copiable_values` (`:549`), which already lets departed melded
-     permanents join their row. Check that `front_face(meld_row)` is `None`
-     so the face clause doesn't reject it instead. Update the meld test to
-     assert compaction (test 8). **For review:** passed over 2b (keep copies
-     of melded permanents on the full path); no rules distinction found
-     between a melded permanent's and its copy's copiable values (CR 712.4c,
-     707.2).
-   - `Projection::owns_snapshot` (`effect_execution.rs:448`): pointer note
-     `R{frame}#{ordinal}` instead of `F…`, and a text-only owner note
-     `last known snapshot: R{frame}#{ordinal}`. No policy-token change. Update
-     the assertion at `:2419`.
-   - Docs with the code: `docs/observation-and-model.md` (~`:989`) stops
-     saying the catalog cannot rebuild melded permanents, states the
-     `copy exceptions` invariant, and uses `R` labels; mirror in
-     `managym/README.md` if it repeats either.
-   - Rerun the acceptance filter plus `test(meld) | test(fallback)` and the
-     pinned-pilot/effect-execution Python consumers after rebuilding the
-     extension. Pinned pilot should not move (no fallback or meld copy
-     expected); if it does, declare with `scripts/pinned_pilot.py record`.
+4. **Review fixes** — `72d649764`: fallback copies apply each exception once,
+   Ragnarok compacts through its catalog row, and text labels owners and
+   pointers with `R` addresses. The debug acceptance filter plus
+   `test(meld) | test(fallback)` passed 22 tests. The rebuilt CPython 3.13
+   debug extension passed all 3 pinned-pilot and effect-execution tests.
 
 The two overflow regressions use constructed positions. The original MTG-540
 R2 receipts have not been replayed. Engine Budget remains for CI.
