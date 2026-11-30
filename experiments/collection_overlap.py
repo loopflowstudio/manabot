@@ -9,6 +9,10 @@ Each arm runs 5 updates on one L4 with 256 streams and 4 native workers.
 Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 ~47.7k rows/update at late-training game lengths. Results:
 `experiments/reports/collection_overlap.md`.
+
+MTG-526's `--serial native` and `--serial forward` name the paired exact-quota
+arms at their respective revisions. Each counts synchronization warnings on
+the first collection call. Later updates measure throughput without the probe.
 """
 
 from __future__ import annotations
@@ -257,7 +261,12 @@ def training_jobs(
             seeds=(SEED,),
             repo=str(trophies.ROOT),
             revision=revision,
-            setup=machine_setup(" --extra artifacts"),
+            setup=(
+                machine_setup(" --extra artifacts --extra dev")
+                + "uv run --no-sync pytest -q -ra tests/training/test_collection_readback.py\n"
+                if serial == "forward" and arm.size == "w160l8"
+                else machine_setup(" --extra artifacts")
+            ),
             inputs=(trophies.corpus_input(),),
             extras=("artifacts",),
             max_hours=hours,

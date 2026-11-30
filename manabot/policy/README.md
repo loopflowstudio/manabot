@@ -57,6 +57,11 @@ the full action width.
   operations match the dense Python path; `signed_log` rounds from float64 to
   float32 as Python does (float tolerance `1e-6`).
 
+  Torch collection keeps the numerical checks and categorical critic outcomes
+  on the device through sampling. On CUDA it queues the output copies, then
+  waits once before reading the actions and the per-chunk health flags. A
+  failed chunk is prepared again to capture its numerical diagnostics.
+
   Backends translate their device and purpose (`inference=True` vs learning)
   into two explicit layout parameters on `prepare(obs, tables, *, attention="padded", facts="padded", ...)`:
 

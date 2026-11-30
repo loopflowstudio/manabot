@@ -144,7 +144,7 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         logits=logits,
         valid=valid,
     )
-    logs = logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
+    logs = normalize_policy_logs(logits, valid)
     require(
         torch.isfinite(logs) | ~valid,
         "nonfinite_legal_logs",
@@ -153,6 +153,11 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         valid=valid,
     )
     return logs
+
+
+def normalize_policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
+    """Normalize on the device. The caller owns numerical admission."""
+    return logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
 
 
 def action_logs(logs: Tensor, actions: Tensor) -> Tensor:

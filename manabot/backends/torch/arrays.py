@@ -35,6 +35,22 @@ def to_numpy(tensor: Tensor) -> np.ndarray:
     return host.numpy()
 
 
+def readback(*tensors: Tensor) -> tuple[np.ndarray, ...]:
+    """Read results from one device, waiting after all CUDA copies are queued."""
+    device = tensors[0].device
+    if device.type != "cuda":
+        return tuple(to_numpy(tensor) for tensor in tensors)
+    copies = [
+        torch.empty_like(tensor, device="cpu", pin_memory=True).copy_(
+            tensor.detach(), non_blocking=True
+        )
+        for tensor in tensors
+    ]
+    finished = torch.cuda.current_stream(device).record_event()
+    finished.synchronize()
+    return tuple(host.numpy() for host in copies)
+
+
 def float32(tensor: Tensor) -> Tensor:
     """A forward output in float32, whatever precision the forward ran in."""
     return tensor.float()
@@ -125,8 +141,8 @@ def transfer(
 ) -> tuple[Prepared[Tensor] | CatalogPrograms[Tensor], int, int]:
     """Move a prepared batch with one contiguous, pinned CUDA copy per dtype.
 
-    CPU tensors share writable NumPy memory. Scalar metadata and packed sequence
-    lengths remain on the host; all array leaves retain their shape and dtype.
+    CPU tensors share writable NumPy memory. Scalar metadata and packed schedules
+    remain on the host; all array leaves retain their shape and dtype.
     """
     device = torch.device(device)
     if device.type == "cpu":
