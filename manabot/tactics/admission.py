@@ -107,37 +107,36 @@ def make_admission(position: Position, validation: Validation) -> Admission:
     )
 
 
-def record_admissions(root: Path, accepted: Mapping[Path, SuitePosition]) -> None:
+def record_admissions(root: Path, accepted: Mapping[Path, Admission]) -> None:
     path = root / INDEX_NAME
     with exclusive_file_lock(path.with_suffix(".lock")):
         index = read_index(path) if path.exists() else AdmissionIndex()
         positions = dict(index.positions)
-        for source, entry in accepted.items():
-            position = entry.position
+        for source, admission in accepted.items():
+            position = read_position(source)
             require_position_path(root, source, position)
-            if position_digest(read_position(source)) != entry.admission.digest:
+            if position_digest(position) != admission.digest:
                 raise ValueError(f"{position.key} changed during validation")
-            positions[position.key] = entry.admission
+            positions[position.key] = admission
         atomic_json(path, AdmissionIndex(positions=positions).model_dump(mode="json"))
 
 
 def load_suite(root: Path) -> Suite:
-    index = read_index(root / INDEX_NAME)
+    remaining = dict(read_index(root / INDEX_NAME).positions)
     entries: list[SuitePosition] = []
-    position_keys: set[str] = set()
     for path in position_files(root):
         position = read_position(path)
         require_position_path(root, path, position)
-        position_keys.add(position.key)
-        admission = index.positions.get(position.key)
+        admission = remaining.pop(position.key, None)
         if admission is None:
             raise ValueError(f"{position.key} is missing from {INDEX_NAME}")
         if admission.digest != position_digest(position):
             raise ValueError(f"{position.key} has a stale admission digest")
         entries.append(SuitePosition(position, admission))
-    orphaned = sorted(index.positions.keys() - position_keys)
-    if orphaned:
-        raise ValueError(f"admissions have no position file: {', '.join(orphaned)}")
+    if remaining:
+        raise ValueError(
+            f"admissions have no position file: {', '.join(sorted(remaining))}"
+        )
     if not entries:
         raise ValueError("the tactics suite has no admitted positions")
     identity = canonical_sha256(

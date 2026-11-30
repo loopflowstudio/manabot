@@ -1,7 +1,7 @@
 """Check a reference win and search for trap escapes and unintended lines."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import count
 from typing import Literal
 
@@ -9,13 +9,12 @@ from manabot.tactics.choices import HERO, PlayedAction, PositionError
 from manabot.tactics.play import (
     Play,
     build_position,
-    commit,
     continuation,
     finish,
     finished,
     matchup,
+    play_hero_action,
     play_line,
-    settle_villain,
     solved,
 )
 from manabot.tactics.position import Position
@@ -65,8 +64,7 @@ def adversary(
             remaining = tuple(prefix[1:] for prefix in prefixes if prefix[0] == index)
             if () in remaining:
                 continue
-            branch = replace(play, env=play.env.clone_env())
-            yield settle_villain(commit(branch, index, position), position), remaining
+            yield play_hero_action(play.fork(), index, position), remaining
 
     # Keep only the current ancestry, even for wide payment/target prompts.
     stack = [iter(((start, allowed),))]
@@ -107,9 +105,7 @@ def prove(
         setup if setup is not None else matchup(position),
         track_draws=check_draws,
     )
-    scripted = play_line(
-        replace(root, env=root.env.clone_env()), position, position.win
-    )
+    scripted = play_line(root.fork(), position, position.win)
     win = finish(scripted, position, continuation(position.win_then))
     if not solved(win, position):
         return Proof(seed, win.line, 0, (ProofFailure("win_failed", win.line),))
@@ -118,14 +114,14 @@ def prove(
 
     prefixes = [hero_choices(scripted.line)[: position.tactic_steps]]
     for line in position.allow_prefixes:
-        play = play_line(replace(root, env=root.env.clone_env()), position, line)
+        play = play_line(root.fork(), position, line)
         prefixes.append(hero_choices(play.line))
 
     nodes = count(1)
     failures: list[ProofFailure] = []
     try:
         for i, trap in enumerate(position.traps):
-            trapped = play_line(replace(root, env=root.env.clone_env()), position, trap)
+            trapped = play_line(root.fork(), position, trap)
             witness = adversary(trapped, position, nodes, node_limit)
             if witness is not None:
                 failures.append(ProofFailure("trap_wins", witness, trap=i))
@@ -135,8 +131,8 @@ def prove(
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
         return Proof(seed, win.line, node_limit, tuple(failures))
-    draws_possible = True if check_draws else None
-    if check_draws and not win.drew:
+    draws_possible = win.drew
+    if draws_possible is False:
         try:
             # Include allowed openings here. Later choices after a correct
             # opening can still depend on a draw.

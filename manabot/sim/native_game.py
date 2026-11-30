@@ -75,7 +75,7 @@ class _InChildPlayers:
         checkpoint_path: str | None,
     ) -> tuple[Any, ObservationSpace | None]:
         if registration.player_spec["kind"] in CODE_PLAYER_KINDS:
-            return build_code_player(registration, seed=seed), None
+            return build_code_player(registration.player_spec, seed=seed), None
         if self._backend is None:
             if self._backend_factory is None:
                 raise ValueError(

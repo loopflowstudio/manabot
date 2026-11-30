@@ -30,3 +30,5 @@
 - Use both fresh cached wall times for scale estimates. Recreate the earlier
   full-turn Earthbending Lesson file from the emitted position and the exact
   retained controls in the report.
+- Keep MTG-539's scratch notes and reading order when syncing MTG-535.
+  The suite's own notes and tour remain in MTG-535's history.

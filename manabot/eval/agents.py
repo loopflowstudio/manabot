@@ -398,7 +398,9 @@ def code_seat(player: Player) -> CodeSeat | NativeHeuristic:
         raise TypeError(f"unsupported Manabot player {type(player).__name__}")
     if "registration" in player.config:
         registration = PlayerRegistration.model_validate(player.config["registration"])
-        return CodeSeat(lambda seed: build_code_player(registration, seed=seed))
+        return CodeSeat(
+            lambda seed: build_code_player(registration.player_spec, seed=seed)
+        )
     if player.name != "heuristic":
         raise TypeError(f"Code player {player.name} has no Manabot builder")
     require_heuristic_version(player.config.get("version"))

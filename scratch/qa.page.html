@@ -1,0 +1,67 @@
+<h1>MTG-535 QA: the tactics CLI as its users run it</h1>
+<p>I drove <code>python -m manabot.tactics</code> (score, validate, calibrate) from the shell against the retained <code>tla_trophies_colab</code> checkpoints, the checked-in suite and hand-broken candidate positions. I found and fixed two bugs and one stale test.</p>
+
+<h2>1. Score a checkpoint (main job)</h2>
+<pre>$ uv run python -m manabot.tactics score --checkpoint .runs/tactics-calibration/checkpoints/w160l8/00002000-raw.safetensors --out .runs/qa-tactics/score-a
+| **Overall** | **16/36** | **44.4%** |
+real 6.68</pre>
+<p>The family table matches the docs. Two more runs produced byte-identical <code>results.json</code>: one through <code>--solver checkpoint:&lt;path&gt; --workers 1</code>, the other overwriting the first run's <code>--out</code>. <code>--solver heuristic</code> scored 16/36 and <code>--solver random</code> scored 0/36, each in about 1 s. I traced the random 0/36: scoring uses solver seed = deal seed, and the admission ladder's 32-seed trials only solved with seeds ≥ the deal count. The ladder reproduces exactly (e.g. <code>dont_pay_life_to_attack</code> solved at seeds 2, 3, 8, 18, 19, 20).</p>
+
+<h2>2. Wrong input to score</h2>
+<p>Missing flags, both sources, an unknown solver, <code>--workers 0</code>/<code>-2</code> and an <code>--out</code> that is a file all fail with a clear message.</p>
+<lf-component name="before-after">
+<div slot="before"><p>A missing checkpoint started four workers and wrote a full report with 36 identical lines:</p><pre>**36 position(s) failed**
+- `blocking/block_to_preserve_life` — FileNotFoundError: … 'nope.safetensors'
+- … ×35</pre></div>
+<div slot="after"><pre>python -m manabot.tactics score: error: argument --checkpoint: no checkpoint file at nope.safetensors
+exit=2   (no output directory written)</pre></div>
+</lf-component>
+<p>A file that exists but is not a checkpoint still gets the per-position <code>failed</code> report and exits 1, as the docs describe. The usage line now reads <code>python -m manabot.tactics</code> rather than <code>__main__.py</code>.</p>
+<lf-diff path="manabot/tactics/__main__.py"></lf-diff>
+
+<h2>3. Validate: the checked-in suite and broken candidates</h2>
+<p>Whole-suite <code>validate</code> accepted all 36 positions in 135 s. One position takes about 3 s. I also edited copies of <code>burn_the_blocker</code>, and each came back with the right verdict:</p>
+<table>
+<tr><th>Candidate</th><th>Verdict</th></tr>
+<tr><td>unknown hand card</td><td>abandon <code>build_error</code></td></tr>
+<tr><td>target the tapped creature</td><td>abandon <code>win_failed</code></td></tr>
+<tr><td>cast a Mountain</td><td>abandon <code>illegal_choice</code> (lists offers)</td></tr>
+<tr><td>two villain flyers, bare target</td><td>abandon <code>ambiguous_choice</code></td></tr>
+<tr><td>trap equal to the win</td><td>modify <code>trap_wins</code> with the line</td></tr>
+<tr><td>extra field, bad family, no traps, bad JSON</td><td>abandon <code>build_error</code></td></tr>
+<tr><td><code>--admit</code> outside the suite tree</td><td>abandon; <code>admitted.json</code> unchanged</td></tr>
+</table>
+<lf-component name="before-after">
+<div slot="before"><p>A 7-card hero deck (5 Mountain, 1 Demonstration, 1 Flyer) was <b>accepted</b>, even though the docs say decks must be full TLA decklists and the ladder's flat-MC belief assumes TLA Limited.</p></div>
+<div slot="after"><pre>abandon ['hero deck: Limited requires at least 40 main-deck cards']</pre><p>Non-TLA cards (e.g. Shivan Dragon) fail with "not legal in this format". All 36 suite positions and both test fixtures pass the check, so the admitted digests are unchanged.</p></div>
+</lf-component>
+<lf-diff path="manabot/tactics/play.py"></lf-diff>
+<lf-diff path="manabot/tactics/validation.py"></lf-diff>
+
+<h2>4. Calibrate</h2>
+<pre>$ uv run python -m manabot.tactics calibrate --checkpoints .runs/tactics-calibration/checkpoints.json --out .runs/qa-tactics/cal
+| w160l8 | 0.731 | yes | below prediction |
+| w64 | 0.233 | yes | refuted |
+real 59.47</pre>
+<p>This reproduces the committed report.</p>
+
+<h2>5. What it leaves behind</h2>
+<p>After score, validate and calibrate, no <code>manabot.tactics</code> or worker processes remained. A w64 score finished (about 5 s) before my SIGINT landed, so I did not observe an interrupted run.</p>
+
+<h2>Also fixed</h2>
+<p><code>tests/test_package_boundaries.py::test_mixed_cli_does_not_make_library_functions_backend_roots</code> failed on this branch. It used <code>competency.py</code>'s <code>main</code> as its example entry point, and the branch had removed that entry. It now uses <code>decision_profile.py</code>.</p>
+<lf-diff path="tests/test_package_boundaries.py"></lf-diff>
+
+<h2>Outcome</h2>
+<ul>
+<li><b>Works:</b> score (6.7 s, deterministic), baselines, validate verdicts, admission guard, calibrate.</li>
+<li><b>Not reached:</b> a fresh-machine R2 fetch of the checkpoints; I used the local cache. I also could not interrupt a run mid-flight because runs finish too quickly.</li>
+<li><b>Still rough, worst first:</b>
+<ol>
+<li>The calibration still refutes rank agreement (the open review decision from the plan). This QA pass does not change it.</li>
+<li><code>illegal_choice</code>/<code>ambiguous_choice</code> list the offered actions only as a Python repr inside <code>message</code>. An authoring agent would have to parse <code>PlayedAction(...)</code> text. They should be a structured field.</li>
+<li>Pydantic build errors carry the "For further information visit errors.pydantic.dev" trailer into the verdict JSON.</li>
+<li><code>--solver random</code> uses one seed per deal, so it shows 0/36 rather than the ladder's rate. That is correct, but it could be misread as "random never solves".</li>
+<li>The per-position table repeats the family both in the key and in its own column.</li>
+</ol></li>
+</ul>

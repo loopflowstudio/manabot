@@ -43,6 +43,7 @@ def test_ladder_reviews_constructed_tactics(
 ) -> None:
     validation = validate(read_position(source))
     assert validation.seeds == tuple(range(deals))
+    assert all(proof.nodes > 0 and not proof.failures for proof in validation.proofs)
     assert validation.ladder is not None
     assert validation.ladder.random.solved == random_wins
     assert validation.ladder.random.trials == 32
@@ -65,9 +66,12 @@ def test_proof_reports_cooks_traps_and_incomplete_search() -> None:
     easy = position.model_copy(update={"setup": setup})
     verdict = review(validate(easy))
     assert verdict.decision == "modify"
-    witness_codes = {reason.code for reason in verdict.reasons if reason.line}
-    assert witness_codes == {"trap_wins", "unintended_line"}
-    assert all(reason.seed is not None for reason in verdict.reasons if reason.line)
+    witnesses = [reason for reason in verdict.reasons if reason.line]
+    assert [reason.code for reason in witnesses] == ["trap_wins", "unintended_line"]
+    for witness in witnesses:
+        assert witness.seed == 0
+        assert witness.line[0].subjects == ("hero/Otter-Penguin",)
+        assert witness.line[0].declared is True
     incomplete = review(validate(position, node_limit=1))
     assert incomplete.decision == "modify"
     assert "adversary_incomplete" in {reason.code for reason in incomplete.reasons}
@@ -134,8 +138,16 @@ def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None
             )
         }
     )
+    short_deck = position.model_copy(
+        update={
+            "decks": position.decks.model_copy(
+                update={"hero": {**position.decks.hero, "Mountain": 1}}
+            )
+        }
+    )
     for candidate, code in (
         (bad_hand, "build_error"),
+        (short_deck, "build_error"),
         (illegal, "illegal_choice"),
         (ambiguous, "ambiguous_choice"),
         (fails_to_win, "win_failed"),
@@ -228,16 +240,25 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     assert all(row["deals"][0]["line"] for row in result["positions"])
     assert result["families"]["lethal"]["positions"] == 2
 
-    out = tmp_path / "failed"
-    assert (
+    with pytest.raises(SystemExit):
         main(
             [
                 "score",
                 "--checkpoint",
                 str(tmp_path / "missing.safetensors"),
                 "--out",
-                str(out),
+                str(tmp_path / "missing"),
             ],
+            root=root,
+        )
+    assert not (tmp_path / "missing").exists()
+
+    out = tmp_path / "failed"
+    unreadable = tmp_path / "unreadable.safetensors"
+    unreadable.write_bytes(b"not a checkpoint")
+    assert (
+        main(
+            ["score", "--checkpoint", str(unreadable), "--out", str(out)],
             root=root,
         )
         == 1

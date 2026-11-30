@@ -12,7 +12,7 @@ from manabot.tactics.choices import (
     resolve_choice,
     subjects,
 )
-from manabot.tactics.play import Play, commit, finished, settle_villain, solved
+from manabot.tactics.play import Play, commit, finished, play_hero_action, solved
 from manabot.tactics.position import (
     Block,
     CardChoice,
@@ -185,8 +185,7 @@ def completion(
         )
         for i, choice in authored:
             for rest in consume(remaining, choice, offers[i]):
-                branch = replace(play, env=play.env.clone_env())
-                child = settle_villain(commit(branch, i, position), position)
+                child = play_hero_action(play.fork(), i, position)
                 if rest.attackers and not finished(child, position):
                     if int(child.obs.turn.phase) > int(managym.PhaseEnum.COMBAT):
                         continue
@@ -204,7 +203,7 @@ def opening_cuts(
     root: Play, position: Position, trace: tuple[PlayedAction, ...]
 ) -> dict[int, Line]:
     """Locate hero decisions reachable by an authored prelude before blockers."""
-    play = replace(root, env=root.env.clone_env())
+    play = root.fork()
     prelude: Line = ()
     cuts: dict[int, Line] = {}
     hero_moves = 0
@@ -269,8 +268,7 @@ def all_villain_responses(
                 return False
             return visit(commit(play, index, position), hero_decisions + 1)
         for index in range(len(obs.action_space.actions)):
-            branch = replace(play, env=play.env.clone_env())
-            if not visit(commit(branch, index, position), hero_decisions):
+            if not visit(commit(play.fork(), index, position), hero_decisions):
                 return False
         return True
 

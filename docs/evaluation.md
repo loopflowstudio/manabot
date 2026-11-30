@@ -998,9 +998,11 @@ reference and trap lines, and goal.
   hands, injects hands, battlefield and life at seat 0's turn-1 main priority
   through `scenario_*`, applies `tapped`, `damage` and `counters` in a second
   `edit_game_state` batch, and replays `prelude` up to the tested hero
-  decision. `decks` must be full world-legal TLA decklists. Phase, turn, stack,
-  mana pool and library order cannot be injected directly; positions reach
-  later steps through `prelude`.
+  decision. Both `decks` must be legal TLA set Limited decks (at least 40
+  cards from TLA boosters); `validate` abandons any other deck with a
+  `build_error` naming the seat. Phase, turn, stack, mana pool and library
+  order cannot be injected directly; positions reach later steps through
+  `prelude`.
 - **`Choice` union.** Each entry in `prelude`, `villain.script`, `win`,
   `allow_prefixes` and `traps` resolves to exactly one native decision, tagged
   by `kind`: `cast`, `play_land`, `activate`, `pass`, `target` (`side` `"hero"`

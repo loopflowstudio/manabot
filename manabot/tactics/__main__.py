@@ -7,8 +7,10 @@ from pathlib import Path
 import sys
 
 from manabot.backends import local_cpu_backend
+from manabot.policy.protocol import BackendPolicy
 from manabot.tactics.admission import (
     SUITE_ROOT,
+    Admission,
     SuitePosition,
     load_suite,
     make_admission,
@@ -26,23 +28,26 @@ from manabot.tactics.run import (
     score_suite,
     write_results,
 )
+from manabot.tactics.score import Baseline
 from manabot.tactics.validation import Validation, review, validate, validation_error
 
 
 def score_worker(
     connection: Connection, entries: tuple[SuitePosition, ...], solver: SolverSpec
 ) -> None:
-    policy = None
+    player: Baseline | BackendPolicy
     if isinstance(solver, Path):
         try:
             backend = local_cpu_backend("torch")
-            policy, _space = backend.load_policy(solver)
+            player, _space = backend.load_policy(solver)
         except Exception as error:
             for entry in entries:
                 connection.send(position_result(entry, failed=error_message(error)))
             return
+    else:
+        player = solver
     for entry in entries:
-        connection.send(score_entry(entry, solver, policy))
+        connection.send(score_entry(entry, player))
 
 
 def validate_paths(
@@ -56,9 +61,8 @@ def validate_paths(
     paths = paths or position_files(root)
     if not paths:
         raise ValueError("no tactics positions found")
-    accepted: dict[Path, SuitePosition] = {}
+    accepted: dict[Path, Admission] = {}
     records: list[dict[str, object]] = []
-    rejected = False
     for path in paths:
         position = None
         try:
@@ -69,14 +73,9 @@ def validate_paths(
         except (OSError, ValueError) as error:
             validation = Validation(errors=(validation_error(error),))
         verdict = review(validation, attempt=attempt, max_attempts=max_attempts)
-        if verdict.decision == "accept":
+        if admit and verdict.decision == "accept":
             assert position is not None
-            if admit:
-                accepted[path] = SuitePosition(
-                    position, make_admission(position, validation)
-                )
-        else:
-            rejected = True
+            accepted[path] = make_admission(position, validation)
         records.append(
             {
                 "path": str(path),
@@ -91,7 +90,7 @@ def validate_paths(
     if accepted:
         record_admissions(root, accepted)
     print(json.dumps(records[0] if len(records) == 1 else records, indent=2))
-    return int(rejected)
+    return int(any(record["decision"] != "accept" for record in records))
 
 
 def positive_int(value: str) -> int:
@@ -101,19 +100,26 @@ def positive_int(value: str) -> int:
     return count
 
 
+def checkpoint_file(value: str) -> Path:
+    path = Path(value)
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"no checkpoint file at {path}")
+    return path
+
+
 def parse_solver(value: str) -> SolverSpec:
-    if value == "random":
-        return "random"
-    if value == "heuristic":
-        return "heuristic"
-    prefix = "checkpoint:"
-    if value.startswith(prefix) and value[len(prefix) :]:
-        return Path(value[len(prefix) :])
+    if value in ("random", "heuristic"):
+        return value
+    kind, _, path = value.partition(":")
+    if kind == "checkpoint" and path:
+        return checkpoint_file(path)
     raise argparse.ArgumentTypeError("choose random, heuristic, or checkpoint:<path>")
 
 
 def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="python -m manabot.tactics", description=__doc__
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     validate_parser = commands.add_parser("validate", help="Review authored positions")
@@ -124,7 +130,9 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
 
     score_parser = commands.add_parser("score", help="Score the admitted suite")
     source = score_parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--checkpoint", type=Path)
+    source.add_argument(
+        "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
+    )
     source.add_argument("--solver", type=parse_solver)
     score_parser.add_argument("--out", type=Path, required=True)
     score_parser.add_argument("--workers", type=positive_int, default=4)
@@ -152,8 +160,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
             report = write_calibration(args.out, calibration)
             incomplete = calibration.verdict == "incomplete"
         else:
-            solver = args.checkpoint if args.checkpoint is not None else args.solver
-            result = score_suite(suite, solver, workers=args.workers)
+            result = score_suite(suite, args.solver, workers=args.workers)
             report = write_results(args.out, result)
             incomplete = bool(result.failures)
         print(report, end="")

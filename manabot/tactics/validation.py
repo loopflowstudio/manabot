@@ -7,7 +7,7 @@ from pydantic import PositiveInt
 from manabot.infra.identity import StrictModel
 from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
-from manabot.tactics.play import OpeningMainSkipped, matchup
+from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup
 from manabot.tactics.position import Position
 from manabot.tactics.proof import NODE_LIMIT, Proof, ProofCode, prove
 import managym
@@ -66,12 +66,17 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
     proofs: list[Proof] = []
     skipped: list[int] = []
     errors: list[Reason] = []
+    if issues := deck_issues(position):
+        return Validation(
+            errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
+        )
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
 
     deals = DEAL_COUNT
+    ladder = None
     for seed in range(OPENING_SEED_LIMIT):
         try:
             proof = prove(
@@ -92,8 +97,15 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
             deals = 1
         if any(failure.code == "win_failed" for failure in proof.failures):
             break
-        if len(proofs) == deals:
-            break
+        if len(proofs) < deals:
+            continue
+        try:
+            ladder = run_ladder(position, setup, tuple(p.seed for p in proofs))
+        except ChoiceError as error:
+            errors.append(validation_error(error))
+        except (ValueError, managym.AgentError) as error:
+            errors.append(Reason(code="ladder_failed", message=str(error)))
+        break
     else:
         errors.append(
             Reason(
@@ -103,22 +115,6 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
             )
         )
 
-    ladder = None
-    if (
-        not errors
-        and len(proofs) == deals
-        and all(
-            failure.code != "win_failed"
-            for proof in proofs
-            for failure in proof.failures
-        )
-    ):
-        try:
-            ladder = run_ladder(position, setup, tuple(proof.seed for proof in proofs))
-        except ChoiceError as error:
-            errors.append(validation_error(error))
-        except (ValueError, managym.AgentError) as error:
-            errors.append(Reason(code="ladder_failed", message=str(error)))
     return Validation(
         proofs=tuple(proofs),
         skipped_openings=tuple(skipped),
@@ -143,11 +139,11 @@ def review(
             for failure in proof.failures
         ),
     ]
-    signatures = [
-        {(failure.code, failure.trap) for failure in proof.failures}
+    signatures = {
+        frozenset((failure.code, failure.trap) for failure in proof.failures)
         for proof in validation.proofs
-    ]
-    if signatures and any(signature != signatures[0] for signature in signatures[1:]):
+    }
+    if len(signatures) > 1:
         reasons.append(
             Reason(
                 code="seed_dependent",

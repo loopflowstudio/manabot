@@ -11,7 +11,7 @@ from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import StrictModel
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO
-from manabot.tactics.play import Solver
+from manabot.tactics.play import Solver, suite_format
 from manabot.tactics.position import Position
 from manabot.tactics.score import code_solver, score_deal
 import managym
@@ -86,7 +86,7 @@ def run_ladder(
         score_deal(position, seed, setup, code_solver("heuristic", seed)).solved
         for seed in seeds
     )
-    belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    belief = UniformDeckBelief(suite_format())
     flat_mc_wins = sum(
         score_deal(position, seed, setup, flat_mc_solver(seed, belief)).solved
         for seed in seeds
