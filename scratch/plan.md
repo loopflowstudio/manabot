@@ -209,6 +209,11 @@ Choices made here, open to review:
 
 6. **Score explicit target clauses and stabilize source identity.** Built the per-clause profiles, typed object choices and narrower source bundle in `09ea9a71b`, with the projection fixture completed in `adabd641c`.
 
+7. **Land.** The concept review at `a71a3feeb` found no remaining in-scope
+   mismatch; its question 1a (land as-is, file F5/F6 after merge) is taken as
+   recommended. Realign corrected `docs/engine.md`'s stale 32.8% to the
+   measured 33.9%. No implementation work remains.
+
 The plan calls for landing the stronger heuristic with its measured score
 when it falls short of 50%. The per-clause selector scored 33.9% against
 w160l8 (217W–423L, zero invalid). The pre-review selector won 105 of 128

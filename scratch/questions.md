@@ -121,3 +121,9 @@ Pass 6 choices
   current combat valuation for untapping creatures.
 - Keep shared scoring for programs that use the same target across effects
   or declare their target list outside the effect program.
+
+Concept review at a71a3feeb (taken as recommended)
+
+- 1a: land MTG-529 as-is; file F5 (native replay counts and Rust timing) and
+  F6 (event clone removal) as Tasks after merge. Passed over 1c (another
+  strength pass): the plan's fallback lands the measured 33.9%.
