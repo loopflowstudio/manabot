@@ -103,3 +103,7 @@ allocating moments lazily for optional encoder branches used by a batch.
 - **Enter evaluation mode for scoped MLX policy inference.** Collection
   uses the catalog cache on the live policy between updates. The inference
   scope restores the policy's previous training mode when it closes.
+
+- **Concept review 4 choices (headless, recorded in the plan):** MLX matches
+  Torch's eval/cache contract, including a train-mode refusal and stale-weight
+  check in `cache_programs` (1a); `train_steps` ends in `eval()` (2a).
