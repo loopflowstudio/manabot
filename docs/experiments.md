@@ -377,8 +377,10 @@ carries one fixed tag (`{version}-{preset}-{name}-equal-time` and so on). The
 equal-time tournament name identifies the control pin. The checkpoint records
 and cohort pins give the updates and training times. Etude notes endpoint deals until a
 comparison holds them. The evaluator declares equal-time first so Etude records
-shared matches there. If every equal-update match was shared, its separate
-tournament is absent from the archive.
+shared matches there. If an equal-update tournament has only shared matches,
+Etude omits that tournament from the archive and its equal-update panel can
+have gaps or be empty. For the written report, use the shared results from the
+equal-time records for any missing equal-update pairs.
 
 Each evaluation job gets its own cap with a startup allowance. Jobs that
 offer more than 32 deals per checkpoint or more than 128 deals across all
@@ -416,8 +418,8 @@ from one Etude job and policy role.
 
 - **Objective.** Held-out head-to-head score against the frozen `tla-vN`
   controls at **equal active L4 hours**, read at each seed's overlap endpoint
-  and pooled over seeds and deals. Equal updates is always reported
-  beside it and never substitutes for it. Candidate and controls must train on
+  and pooled over seeds and deals. Include the equal-update score beside it in
+  the written report. Candidate and controls must train on
   the same machine class (2-slot Colab L4). If the machine class differs,
   mark the equal-time result void in the experiment's written report. Etude
   still plots the scheduled comparisons.
