@@ -310,6 +310,25 @@ impl Game {
         self.object_ability_functions(object, static_ability_zones(ability))
     }
 
+    /// Index a permanent from its effective statics after layer evaluation.
+    pub(super) fn has_battlefield_static(
+        &self,
+        object: ObjectId,
+        abilities: &[StaticAbility],
+    ) -> bool {
+        if abilities.is_empty() {
+            return false;
+        }
+        let Some((kind, zone @ Some(ZoneType::Battlefield), false)) =
+            self.object_function_context(object)
+        else {
+            return false;
+        };
+        abilities
+            .iter()
+            .any(|ability| ability_functions_in(kind, zone, false, static_ability_zones(ability)))
+    }
+
     /// Functioning printed static abilities on `object` (CR 113.6 / 114.4 / 702.26b).
     pub(crate) fn functioning_object_statics(
         &self,

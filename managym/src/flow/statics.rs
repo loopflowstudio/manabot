@@ -499,6 +499,7 @@ impl Game {
                     }
                     _ => {}
                 };
+            let mut battlefield: [Vec<PermanentId>; 2] = Default::default();
             for slot in 0..evaluated.len() {
                 let Some(entry) = evaluated.take_slot(slot) else {
                     objects.push(None);
@@ -546,9 +547,15 @@ impl Game {
                         }
                     }
                 }
+                if self.has_battlefield_static(permanent.object, &entry.view.static_abilities) {
+                    battlefield[permanent.controller.0].push(id);
+                }
                 objects.push(Some(entry.view));
             }
-            let mut static_sources = evaluated.static_sources;
+            let mut static_sources = StaticSources {
+                battlefield,
+                command: evaluated.command_static_sources,
+            };
             for (controller, object) in static_sources.command_objects(None) {
                 let permissions = &mut play_permissions[controller.0];
                 let player_mods = &mut player_modifications[controller.0];
@@ -572,21 +579,23 @@ impl Game {
                     arithmetic.add_replacement(replacement);
                 }
             }
-            static_sources.finalize_for_board(self, &objects);
+            static_sources.order_battlefield(self);
             #[cfg(debug_assertions)]
             {
-                for (slot, view) in objects.iter().enumerate() {
-                    let Some(view) = view else {
-                        continue;
-                    };
-                    let id = PermanentId(slot);
-                    if !view.static_abilities.is_empty() && self.permanent_abilities_function(id) {
-                        let seat = self.state.permanents[id].as_ref().unwrap().controller.0;
-                        debug_assert!(
-                            static_sources.battlefield[seat].contains(&id),
-                            "StaticSources missed functioning battlefield static {id:?}"
-                        );
-                    }
+                for seat in [PlayerId(0), PlayerId(1)] {
+                    let expected = self.iter_battlefield_permanents(seat).filter(|id| {
+                        let object = self.live_permanent(*id).object;
+                        objects[id.0]
+                            .as_ref()
+                            .unwrap()
+                            .static_abilities
+                            .iter()
+                            .any(|ability| self.static_ability_functions(object, ability))
+                    });
+                    debug_assert!(
+                        static_sources.battlefield_ids(Some(seat)).eq(expected),
+                        "StaticSources differs from functioning battlefield statics for {seat:?}"
+                    );
                 }
                 for (seat, object) in self.functioning_command_objects(None) {
                     if self.functioning_object_statics(object).next().is_some() {
@@ -2576,7 +2585,10 @@ mod cache_tests {
 
         let mut game = Game::new(
             vec![
-                PlayerConfig::new("a", [("Gray Ogre".into(), 40)].into()),
+                PlayerConfig::new(
+                    "a",
+                    [("Gray Ogre".into(), 39), ("Hare Apparent".into(), 1)].into(),
+                ),
                 PlayerConfig::new("b", [("Mountain".into(), 40)].into()),
             ],
             431,
@@ -2589,6 +2601,9 @@ mod cache_tests {
         for _ in 0..64 {
             tokens.push(game.create_token("token.ally", PlayerId(0)).unwrap());
         }
+        let hare = game
+            .scenario_force_battlefield(PlayerId(0), "Hare Apparent", true)
+            .unwrap();
         let anthem = game
             .scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
             .unwrap();
@@ -2615,8 +2630,12 @@ mod cache_tests {
             }],
         )];
 
-        // Even while the anthem's Artifact condition is false, StaticSources
-        // still retains ONLY the 1 anthem and 1 emblem (never the 64 tokens).
+        // The deck-construction ability survives on the Hare. Only the
+        // conditional anthem and the emblem function in their current zones.
+        assert_eq!(
+            game.characteristics(hare).static_abilities,
+            [StaticAbility::AnyNumberInDeck]
+        );
         let board = game.layer_board();
         assert_eq!(board.static_sources.battlefield[0], vec![anthem]);
         assert!(board.static_sources.battlefield[1].is_empty());
@@ -2638,11 +2657,10 @@ mod cache_tests {
         assert_eq!(game.characteristics(tokens[0]).pt(), (2, 3));
         assert_eq!(game.characteristics(tokens[63]).pt(), (2, 3));
 
-        // Granting a static in Layer 6 to a vanilla token (not initially indexed)
-        // dynamically registers it for discovery and final board indexing.
+        // A layer-6 grant makes the Hare a source alongside the anthem.
         grant_pt_static(
             &mut game,
-            tokens[1],
+            hare,
             StaticScope::YouControl(CardPredicate::creature()),
             None,
             1,
@@ -2650,11 +2668,18 @@ mod cache_tests {
         let board = game.layer_board();
         assert_eq!(board.static_sources.battlefield[0].len(), 2);
         assert!(board.static_sources.battlefield[0].contains(&anthem));
-        assert!(board.static_sources.battlefield[0].contains(&tokens[1]));
+        assert!(board.static_sources.battlefield[0].contains(&hare));
+        let mut functioning_slots = Vec::new();
+        game.for_each_functioning_static(Some(PlayerId(0)), |source, _| {
+            if source.permanent == Some(hare) {
+                functioning_slots.push(source.index);
+            }
+        });
+        assert_eq!(functioning_slots, [1]);
         assert_eq!(game.characteristics(tokens[63]).pt(), (3, 4));
 
-        // Losing all abilities removes the token from the finalized static index.
-        let affected_granted = game.affected_permanent(tokens[1]).unwrap();
+        // Losing all abilities removes the Hare from the finalized static index.
+        let affected_granted = game.affected_permanent(hare).unwrap();
         game.apply_continuous(
             None,
             PlayerId(0),
