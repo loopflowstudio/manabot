@@ -15,7 +15,7 @@ from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
 import managym
-from tests.model.test_decision_memory import memory_root, policy
+from tests.model.test_decision_memory import memory_root
 
 
 @pytest.mark.parametrize(
@@ -95,8 +95,15 @@ def test_cuda_collection_defers_sync_until_readback(
         env.step(0)
     batch = managym.encode_observation_batch([early, env, env], space.layout)
     rows = ObservationSelection(space, tuple((batch, i) for i in range(3)))
-    config = policy(space, "transformer", 1).config.model_copy(
-        update={"value_kind": "categorical_wdl"}
+    config = ModelConfig(
+        world=managym.WORLD_SETUP,
+        hidden_dim=16,
+        attention_layers=2,
+        decision_memory="transformer",
+        decision_memory_summaries=1,
+        policy_film=True,
+        value_aggregation="masked_mean",
+        value_kind="categorical_wdl",
     )
     agent = ActorCritic(space, config, bucketed_shapes=True, live_tokens=True).to(
         "cuda"
