@@ -129,3 +129,15 @@ uv run python scripts/public_api.py check
 - **No VRAM series in training panels.** A Task would log
   `coordinates/vram_peak_bytes` per update and plot it beside RSS; the ledger
   marks peak VRAM bench-checked until then.
+
+## QA (2026-11-30)
+
+Smoke, all 36 pins against R2, a real-checkpoint mirror slice (equal time +
+anchor), the report, wrong-input checks and a `colab-l4-s2` quote all worked.
+Fixed: the guide's launch block rented RunPod `l4` (voids equal time) and
+omitted the required `--source`. Page: `scratch/qa.html`.
+
+- **F-notes (Etude):** `etude/page.py:_selections` writes one note per unheld
+  seating of a union panel, so each trial report opens with ~320 notes until
+  its endpoint deals play. Note once per panel only when none of its seatings
+  is held (or "N of M held"). Docs mention it until then.

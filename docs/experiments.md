@@ -287,16 +287,28 @@ training  2 runs, up to 44 machine-hours, $6.00
 next: etude launch experiments/tla_trial_template.py --quote
 ```
 
-Set the experiment's spending ceiling,
-launch training, play the evaluations locally, and open the report. To play
-the evaluations on rented machines, run `etude launch` again on the same file.
+Set the experiment's spending ceiling, quote and launch training, play the
+evaluations locally, and open the report. Training rents `colab-l4-s2`, which
+packs both `MEDIUM` seeds onto one 2-slot Colab L4 as the controls trained;
+any other machine class voids the equal-time objective. To play the
+evaluations on rented machines, run `etude launch` again on the same file.
 
 ```sh
 uv run etude limit set <name> --max-usd 25
-uv run etude launch experiments/<name>.py --revision COMMIT --rent l4
+uv run etude launch experiments/<name>.py --revision COMMIT \
+  --rent colab-l4-s2 --source r2://manabot/jobs --quote
+uv run etude launch experiments/<name>.py --revision COMMIT \
+  --rent colab-l4-s2 --source r2://manabot/jobs
 uv run etude eval experiments/<name>.py --source r2://manabot/jobs
 uv run etude report experiments/<name>.py --source r2://manabot/jobs --serve
 ```
+
+`uv run etude smoke experiments/<name>.py` trains one update on this computer,
+plays the heuristic family against it and draws the report, spending nothing.
+Its checkpoints sit on no control grid, so it never loads a control pin. Until
+a candidate's endpoint deals are played, the report opens with one note per
+unplayed per-deal seating (about 320 for a fresh trial); the curves follow
+below them.
 
 `tla_trophy.training_job` fills the preset's seeds, caps, thread environment
 variables, corpus input, machine setup, and extras, and raises `ValueError` if

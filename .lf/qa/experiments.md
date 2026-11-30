@@ -32,3 +32,23 @@ Read when the change touches experiment launches or reports (`experiments/`).
   r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
   track renders a page of "names tournament …, which nothing holds" warnings
   with empty panels; that is missing data, not a broken report.
+- TLA trophy trials (`experiments/tla_trial_template.py`, `manabot/eval/tla_control.py`):
+  copy the template to `experiments/<qa>.py`, `git add -N` it, then
+  `etude check` and `ETUDE_HOME=.runs/... doppler run -p manabot -c prd --
+  uv run --extra artifacts etude smoke <file> --keep` (about 3 minutes). Smoke
+  plays only the heuristic family: its u1 checkpoints sit on no control grid.
+  To exercise control pins, use the controls as a mirror candidate: don't point
+  `etude eval` at `r2://manabot/jobs` for `tla_learning_utilization` (Etude reads
+  its ~126k eval objects and stalls). Copy the run records of
+  `tla_learning_utilization/control@4090{1,2}` into `.runs/<x>/source` with
+  `etude.storage.storage_from_uri(...).keys/get` (skip `/policies/` except the
+  pins you play; about 1 GB, 5 minutes), write an `eval_jobs` wrapper calling
+  `control_evaluations(state, name="control", preset=MEDIUM)` that truncates
+  seatings, and run `etude eval <file> --experiment tla_learning_utilization
+  --source .runs/<x>/source` with `ETUDE_TRACK_DIR` and `ETUDE_OUTPUT_DIR` under
+  `.runs/`. Check pins against R2 with `python -m manabot.recipes.tla_trophy_cohort
+  r2://manabot/jobs EXPERIMENT RUN`. Quote training with
+  `--rent colab-l4-s2 --source r2://manabot/jobs --quote` under the nested
+  doppler wrapper; without `--source` the launch refuses. Screenshot reports with
+  headless Chrome (`--headless=new --window-size=1280,20000 --screenshot`); the
+  curves sit below one note per unplayed per-deal seating.

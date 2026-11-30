@@ -1,0 +1,30 @@
+<h1>QA: standing TLA trophy recipe (MTG-534)</h1>
+<p>I worked through it the way MTG-509's author will: copy the template, check it, smoke it, play real control pins, read the report and quote the launch. No GPU spend; nothing was launched.</p>
+
+<h2>Scenarios</h2>
+<ol>
+<li><b>Copy the template and check it.</b> <code>experiments/qa_trial_lr.py</code> (NAME <code>lr-half</code>, literal <code>"tla-v1"</code>). <code>etude check</code> printed the two seeds at 22 h / USD 3.00 each, matching the guide's sample output.</li>
+<li><b>Smoke.</b> <code>etude smoke</code> trained 1 CPU update in 148 s, played 32 heuristic matches (19 s) and drew the report. It played no control pin, because smoke checkpoints sit on no grid.</li>
+<li><b>Pins against R2.</b> I compared every pinned checkpoint (36 across both MEDIUM controls and the LARGE run) with what <code>python -m manabot.recipes.tla_trophy_cohort</code> printed from R2. All 36 matched.</li>
+<li><b>Schedule from real records.</b> With the controls standing in as the candidate, <code>control_evaluations</code> produced 21 jobs with USD 17.55 in eval caps, as the guide states.</li>
+<li><b>Real matches.</b> <code>etude eval</code> on a 4-deal slice played 16 matches in 41 s. It loaded the u400 control pin and the u2000 anchor by digest. The mirror scored ≈0.43 at equal time over 8 games, which is noise around 0.5. u400 against the champion scored ≈0.25.</li>
+<li><b>Wrong input.</b> SMALL with evaluations, version <code>tla-v2</code> and <code>updates=500</code> each failed <code>etude check</code> with a clear <code>ValueError</code>.</li>
+<li><b>Launch quote.</b> The guide's command (<code>--rent l4</code>, no <code>--source</code>) was refused: <code>a server launch needs --source</code>. With <code>--rent colab-l4-s2 --source r2://manabot/jobs --quote</code>, the quote packed both seeds into 2 slots on one Colab L4 against a USD 6.00 budget. <code>etude runs</code> stayed empty.</li>
+</ol>
+
+<h2>Report</h2>
+<p>This is the first screen of the report. Every unplayed per-deal seating gets its own note:</p>
+<img src="report_fold.png" alt="Report opening with seating notes" width="640">
+<p>The curves below the notes render with real data:</p>
+<img src="charts1.png" alt="Report charts" width="640">
+
+<h2>Fixed</h2>
+<lf-diff path="docs/experiments.md"></lf-diff>
+
+<h2>Still wrong, worst first</h2>
+<lf-component name="decision" id="f1" title="Report buried under ~320 seating notes" recommendation="File Task">
+<p>Etude's <code>_selections</code> writes one note per unheld seating of a union panel. Until a trial's endpoint deals are played, its report opens with about 320 notes (316 seen with real records). The fix belongs in Etude: one note per panel, and only when none of its seatings is held. For now the guide mentions the notes.</p>
+</lf-component>
+
+<h2>Not reached</h2>
+<p>I did not train on a real Colab L4 or rent an eval machine; that would spend money. I did not render a LARGE report.</p>
