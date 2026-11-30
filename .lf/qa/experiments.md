@@ -44,6 +44,6 @@ Read when the change touches experiment launches or reports (`experiments/`).
   `demo --seed N` take about 2 s each once the corpus and
   `experiments/data/deck_belief/checkpoints` are fetched (12 files, 101 MB).
   A fetched tree's `demo --seed 7` matches the authoring checkout byte for
-  byte. `score` replays 873 × 2 closed games per policy; check its report
+  byte. `score` replays 437 closed games per policy; check its report
   cells against `scores.json` (`surfaces.<surface>.buckets.<K>.arms`) instead
   of rerunning it.
