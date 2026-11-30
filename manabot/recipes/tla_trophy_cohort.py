@@ -7,7 +7,7 @@ pair checkpoints without opening the control runs or fetching policy weights.
 from argparse import ArgumentParser
 from dataclasses import dataclass
 
-from etude.checkpoints import CheckpointRecord, CheckpointRef
+from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 from etude.report import Include
@@ -26,13 +26,6 @@ class ControlCheckpoint:
     def file(self) -> str:
         return f"out/policies/{self.updates:08d}-raw.safetensors"
 
-    @property
-    def at(self) -> dict[str, float]:
-        return {
-            "updates": float(self.updates),
-            "training_seconds": self.training_seconds,
-        }
-
 
 @dataclass(frozen=True)
 class ControlRun:
@@ -48,34 +41,22 @@ class ControlRun:
     def uri(self) -> str:
         return f"r2://manabot/jobs/{self.experiment}/{self.run}"
 
-    def record(self, updates: int) -> CheckpointRecord:
-        for ordinal, checkpoint in enumerate(self.checkpoints, start=2):
+    def player(self, updates: int) -> CheckpointPlayer:
+        for checkpoint in self.checkpoints:
             if checkpoint.updates == updates:
-                return CheckpointRecord(
-                    run=self.run,
-                    line=self.run,
-                    experiment=self.experiment,
-                    ordinal=ordinal,
-                    artifact=ArtifactRef(
-                        uri=f"{self.uri}/{checkpoint.file}",
-                        sha256=checkpoint.sha256,
-                        size_bytes=checkpoint.size_bytes,
+                address = f"{self.uri}/{checkpoint.file}"
+                return CheckpointPlayer(
+                    name=f"{self.experiment}/{self.run}-u{updates}",
+                    checkpoint=CheckpointRef(
+                        address=address,
+                        artifact=ArtifactRef(
+                            uri=address,
+                            sha256=checkpoint.sha256,
+                            size_bytes=checkpoint.size_bytes,
+                        ),
                     ),
-                    file=checkpoint.file,
-                    at=checkpoint.at,
                 )
         raise ValueError(f"{self.experiment}/{self.run} has no pin at u{updates}")
-
-    def player(self, updates: int) -> CheckpointPlayer:
-        record = self.record(updates)
-        return CheckpointPlayer(
-            name=f"{self.run}-u{updates}",
-            checkpoint=CheckpointRef(
-                address=record.artifact.uri,
-                artifact=record.artifact,
-                at=record.at,
-            ),
-        )
 
 
 @dataclass(frozen=True)

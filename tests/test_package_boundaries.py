@@ -562,6 +562,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/baseline.py": {"train", "evaluate"},
     "manabot/recipes/elemental.py": {"train"},
     "manabot/recipes/local.py": {"train"},
+    "manabot/recipes/tla_trophy.py": {"train_settings"},
     "manabot/training/loops/self_play.py": {"default_backend"},
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
