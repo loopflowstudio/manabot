@@ -57,7 +57,7 @@ use crate::{
         },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
-    known_decklist::{HypothesisError, KnownDecklist},
+    known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
@@ -4462,6 +4462,18 @@ impl PyEnv {
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         env.known_decklist(viewer).map_err(map_agent_err)
+    }
+
+    /// Viewer-safe hidden-slot class requirements not covered by known_decklist(viewer).
+    fn hidden_slot_classes(&self, viewer: &Bound<'_, PyInt>) -> PyResult<Vec<HiddenSlotClass>> {
+        let viewer = viewer
+            .extract::<usize>()
+            .map_err(|_| PyAgentError::new_err("hidden_slot_classes: viewer out of range"))?;
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.hidden_slot_classes(viewer).map_err(map_agent_err)
     }
 
     /// Fork a search environment dealt from the viewer's proposed opponent deck.

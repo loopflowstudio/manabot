@@ -1,7 +1,5 @@
-"""Etude receives prepared host rows and returns ordered, masked policy logits."""
+"""Evaluation workers own verified checkpoints and synchronous policy logits."""
 
-import asyncio
-from collections.abc import Sequence
 from pathlib import Path
 
 from etude.checkpoints import CheckpointRef
@@ -18,22 +16,15 @@ from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.eval import agent_loader
 from manabot.eval.admission import register_anchor
-from manabot.eval.agent_loader import load, load_bf16, load_tf32, select_device
+from manabot.eval.agent_loader import EvalTarget, load_with_precision, select_device
 from manabot.eval.agents import (
-    AGENTS,
-    AGENTS_BF16,
-    AGENTS_TF32,
-    Sampler,
-    agents_for,
-    build,
-    checkpoint_reader,
+    PolicyCache,
+    ScalarSampler,
+    code_seat,
     etude_registration,
-    game_players,
-    local_forward,
-    local_scalar_sampler,
-    play_scalar,
     prepare_batch,
     registration,
+    scalar_players,
 )
 import manabot.eval.game as game
 from manabot.eval.match import play_cell
@@ -42,7 +33,6 @@ from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
 from manabot.policy.prepare import Prepared
-from manabot.sim.agent import GamePlayer
 from manabot.sim.card_evidence import EvidenceRef
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.matchup import DeckMatchup
@@ -115,50 +105,30 @@ def test_loader_batches_prepared_rows_without_sampling(
     )
     assert participant.writer_revision == "a" * 40
     assert participant.stored_programs == 0
-    forward = load(ref)
-    spec = checkpoint_reader(1)(ref).spec
-    # Etude passes a config-less checkpoint seat its bare forward, never built.
-    [seated] = game_players([checkpoint_player(ref)], [local_forward(forward)])
-    assert isinstance(seated, Sampler)
-    assert seated.checkpoint_key == ref.key
+    forward = load_with_precision(ref, "float32")
+    spec = PolicyCache(load_with_precision).read(ref).spec
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
         row = prepare_batch(encode_policy_batch(space, [obs]), spec)
-        [single] = forward([row])
+        single = forward(row)
         assert single.shape == row.legal.shape and single.dtype == np.float32
-        joined = forward([row, row])
-        assert len(joined) == 2
-        for output in joined:
-            assert output.shape == row.legal.shape and output.dtype == np.float32
-            np.testing.assert_allclose(output, single, atol=1e-6, rtol=1e-5)
-            assert np.isneginf(output[~row.legal]).all()
+        assert np.isneginf(single[~row.legal]).all()
         batched = prepare_batch(encode_policy_batch(space, [obs, obs]), spec)
-        [combined] = forward([batched])
+        combined = forward(batched)
         assert combined.shape == batched.legal.shape and combined.dtype == np.float32
         for index in range(2):
             np.testing.assert_allclose(
                 combined[index : index + 1], single, atol=1e-6, rtol=1e-5
             )
-        mixed = forward([row, batched])
-        assert [out.shape for out in mixed] == [row.legal.shape, batched.legal.shape]
-        np.testing.assert_allclose(mixed[0], single, atol=1e-6, rtol=1e-5)
-        np.testing.assert_allclose(mixed[1], combined, atol=1e-6, rtol=1e-5)
-        with pytest.raises(TypeError, match="nonempty host Prepared"):
-            forward([object()])
         player = checkpoint_player(ref)
         managed_match = EtudeMatch(players=(player, player))
-
-        def choose(match: EtudeMatch, agents: Sequence[GamePlayer]) -> tuple[int, int]:
-            a, b = agents
-            return a.open_game(123)(env, obs, 123), b.open_game(123)(env, obs, 123)
-
-        managed = asyncio.run(
-            play_scalar(choose, managed_match, [seated, local_forward(forward)])
-        )
-        local = local_scalar_sampler(player, forward, checkpoint_reader(1))
-        expected = local.choose(env, obs, 123)
-        assert managed == (expected, expected)
+        policies = PolicyCache(lambda ref, precision: forward)
+        a, b = scalar_players(managed_match, policies=policies)
+        assert isinstance(a, ScalarSampler) and isinstance(b, ScalarSampler)
+        assert a.sampler.checkpoint_key == ref.key
+        assert a.sampler.forward is b.sampler.forward and policies.loads == 1
+        assert a.choose(env, obs, 123) == b.choose(env, obs, 123)
     finally:
         env.close()
 
@@ -173,7 +143,6 @@ def test_native_failures_remain_rows_across_etudes_game_process(
     from etude.eval.records import Benchmark, Environment, Seating
     from etude.eval.tournament import evaluating
 
-    from manabot.eval.agents import AGENTS
     from manabot.eval.card_evaluation import verification_spec
     from tests.fixtures.evaluation_callbacks import play_native_case
 
@@ -207,10 +176,10 @@ def test_native_failures_remain_rows_across_etudes_game_process(
             with pytest.raises(
                 RetryRequested, match="controlled agent transport failure"
             ):
-                run.play(play_native_case, agents=AGENTS)
+                run.play(play_native_case)
             assert list((tmp_path / "evidence").rglob("failures/*.jsonl"))
             return
-        result = run.play(play_native_case, agents=AGENTS)
+        result = run.play(play_native_case)
     assert result.played == 1
     with statsdb("native-agents", tmp_path / "track") as db:
         columns = {r[0] for r in db.execute("describe scores").fetchall()}
@@ -254,17 +223,16 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load(ref)
-    spec = checkpoint_reader(1)(ref).spec
+    forward = load_with_precision(ref, "float32")
+    spec = PolicyCache(load_with_precision).read(ref).spec
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
         batch = encode_policy_batch(
             space, [env.observation_for_player(env.current_agent_index())]
         )
         rows.append(prepare_batch(batch, spec))
-    expected = [forward([row])[0] for row in rows]
-    actual = forward(rows)
-    assert len(actual) == len(expected)
+    expected = [forward(row) for row in rows]
+    actual = np.split(forward(concatenate(rows)), len(rows))
     for single, joined in zip(expected, actual, strict=True):
         assert joined.shape == single.shape
         np.testing.assert_allclose(joined, single, atol=1e-6, rtol=1e-5)
@@ -272,6 +240,7 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
 
 def test_select_device_order_and_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.delenv("ETUDE_EVAL_DEVICE", raising=False)
     monkeypatch.setattr(agent_loader.platform, "system", lambda: "Linux")
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
@@ -331,6 +300,7 @@ def test_apple_mlx_selection_does_not_import_torch(
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(agent_loader, "mlx_available", lambda: True)
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr("builtins.__import__", import_module)
     assert select_device() == "mlx"
 
@@ -343,10 +313,27 @@ def test_missing_mlx_extra_falls_back_to_mps(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
     monkeypatch.setattr(agent_loader.platform, "system", lambda: "Darwin")
     monkeypatch.setattr(agent_loader.platform, "machine", lambda: "arm64")
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "metal")
     monkeypatch.setattr(agent_loader, "resolve", missing_extra)
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
     monkeypatch.setattr(torch.backends.mps, "is_available", lambda: True)
     assert select_device() == "mps"
+
+
+@pytest.mark.parametrize("target", ["cpu", "cuda"])
+def test_etude_device_is_overridden_only_by_manabot_or_explicit_device(
+    monkeypatch: pytest.MonkeyPatch, target: EvalTarget
+) -> None:
+    monkeypatch.delenv("MANABOT_EVAL_DEVICE", raising=False)
+    monkeypatch.setattr(agent_loader, "device_available", lambda _: True)
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", target)
+    assert select_device() == target
+    monkeypatch.setenv("ETUDE_EVAL_DEVICE", "tpu")
+    with pytest.raises(ValueError, match="unknown ETUDE_EVAL_DEVICE"):
+        select_device()
+    monkeypatch.setenv("MANABOT_EVAL_DEVICE", "mps")
+    assert select_device() == "mps"
+    assert select_device("mlx") == "mlx"
 
 
 @pytest.mark.parametrize(
@@ -421,23 +408,6 @@ def test_declared_precision_compute_classes_and_loader_guards(
     with pytest.raises(ValueError, match="unsupported eval precision"):
         etude_compute_class("fp16")  # type: ignore[arg-type]
 
-    assert agents_for("float32") == AGENTS
-    assert agents_for("tf32") == AGENTS_TF32
-    assert agents_for("bf16") == AGENTS_BF16
-    streaming = agents_for("bf16", max_batch=128)
-    assert streaming.max_batch == 128
-    assert streaming.load is AGENTS_BF16.load and streaming.build is AGENTS_BF16.build
-    assert AGENTS_BF16.max_batch == 32
-    with pytest.raises(ValueError, match="max_batch"):
-        agents_for("bf16", max_batch=0)
-    assert (AGENTS.load, AGENTS_TF32.load, AGENTS_BF16.load) == (
-        load,
-        load_tf32,
-        load_bf16,
-    )
-    with pytest.raises(ValueError, match="unsupported eval precision"):
-        agents_for("fp16")  # type: ignore[arg-type]
-
     space = ObservationSpace()
     model = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
     match = Match()
@@ -468,13 +438,12 @@ def test_declared_precision_compute_classes_and_loader_guards(
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
-        load_tf32(ref)
+        load_with_precision(ref, "tf32")
     with pytest.raises(ValueError, match="precision bf16 requires CUDA, MLX, or MPS"):
-        load_bf16(ref)
+        load_with_precision(ref, "bf16")
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "tpu")
-    forward = agent_loader.load_with_precision(ref, "float32", device="cpu")
-    assert forward([]) == []
+    assert callable(load_with_precision(ref, "float32", device="cpu"))
 
 
 @pytest.mark.parametrize("encoder", ["gru", "transformer"])
@@ -519,8 +488,8 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
             uri=path.as_uri(), sha256=file_sha256(path), size_bytes=path.stat().st_size
         ),
     )
-    forward = load(ref)
-    spec = checkpoint_reader(1)(ref).spec
+    forward = load_with_precision(ref, "float32")
+    spec = PolicyCache(load_with_precision).read(ref).spec
 
     # Collect one empty-memory turn-0 row and two distinct nonempty histories.
     rows: list[Prepared[np.ndarray]] = []
@@ -544,24 +513,16 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
     lengths = [row.memory.lengths[0] for row in rows if row.memory is not None]
     assert lengths[0] == 0 and lengths[1] > 0 and lengths[2] > lengths[1]
 
-    expected = [forward([row])[0] for row in rows]
-    joined = forward(rows)
-    assert len(joined) == len(expected)
-    for single, batched in zip(expected, joined, strict=True):
-        assert batched.shape == single.shape and batched.dtype == np.float32
-        np.testing.assert_allclose(batched, single, atol=1e-5, rtol=1e-5)
-
-    # Multi-row Prepared inputs also join cleanly with single-row inputs.
+    expected = [forward(row) for row in rows]
     two_rows = concatenate(rows[:2])
     assert two_rows.memory is not None
     np.testing.assert_array_equal(
         two_rows.memory.lengths, np.array(lengths[:2], np.int64), strict=True
     )
-    [first_two, third] = forward([two_rows, rows[2]])
-    assert first_two.shape == two_rows.legal.shape
-    np.testing.assert_allclose(first_two[0:1], expected[0], atol=1e-5, rtol=1e-5)
-    np.testing.assert_allclose(first_two[1:2], expected[1], atol=1e-5, rtol=1e-5)
-    np.testing.assert_allclose(third, expected[2], atol=1e-5, rtol=1e-5)
+    joined = forward(concatenate([two_rows, rows[2]]))
+    for single, batched in zip(expected, np.split(joined, len(rows)), strict=True):
+        assert batched.shape == single.shape and batched.dtype == np.float32
+        np.testing.assert_allclose(batched, single, atol=1e-5, rtol=1e-5)
 
     # Folded decision memory and mixed memory/non-memory layouts are refused.
     assert rows[1].memory is not None
@@ -625,8 +586,8 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
         ),
     )
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", "cpu")
-    cpu_forward = load(ref)
-    spec = checkpoint_reader(1)(ref).spec
+    cpu_forward = load_with_precision(ref, "float32", device="cpu")
+    spec = PolicyCache(load_with_precision).read(ref).spec
 
     env = Env(match, space, Reward(RewardConfig()), seed=74)
     rows: list[Prepared[np.ndarray]] = []
@@ -643,14 +604,11 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
     assert len(rows) == 2
 
     combined = concatenate(rows)
-    [cpu_logits] = cpu_forward([combined])
+    cpu_logits = cpu_forward(combined)
 
     monkeypatch.setenv("MANABOT_EVAL_DEVICE", device)
-    forward = load(ref)
-    split_logits = forward(list(rows))
-    [logits] = forward([combined])
-    assert len(split_logits) == len(rows)
-    np.testing.assert_array_equal(np.concatenate(split_logits), logits)
+    forward = load_with_precision(ref, "float32")
+    logits = forward(combined)
     assert logits.shape == combined.legal.shape and logits.dtype == np.float32
     assert np.isneginf(logits[~combined.legal]).all()
     np.testing.assert_allclose(
@@ -658,11 +616,11 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
     )
 
     with pytest.raises(ValueError, match="precision tf32 requires CUDA"):
-        load_tf32(ref)
+        load_with_precision(ref, "tf32")
 
     if device == "mlx" or torch.backends.mps.is_macos_or_newer(14, 0):
-        bf16_forward = load_bf16(ref)
-        [bf16_logits] = bf16_forward([combined])
+        bf16_forward = load_with_precision(ref, "bf16")
+        bf16_logits = bf16_forward(combined)
         assert (
             bf16_logits.shape == combined.legal.shape
             and bf16_logits.dtype == np.float32
@@ -717,12 +675,12 @@ def test_checkpoint_priority_taps_follow_seats_through_replay(
             content_suite=matchup.content_suite,
             role="challenger",
         )
-        agents[name] = local_scalar_sampler(player, load(ref), checkpoint_reader(1))
+        [agents[name]] = scalar_players(EtudeMatch(players=(player,)))
     registrations["heuristic"] = register_anchor(
         registrations["tap-on"], "heuristic", player_id="heuristic"
     )
-    agents["heuristic"] = build(
-        Code(name="heuristic", config={"version": HEURISTIC_VERSION}), {}
+    agents["heuristic"] = code_seat(
+        Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     )
     for opponent in ("tap-off", "heuristic"):
         rows, trace, receipt = play_cell(

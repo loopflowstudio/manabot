@@ -751,3 +751,94 @@ fn known_decklist_counts_both_physical_cards_in_a_meld() {
     game.shuffle_library(OWNER);
     assert_eq!(main(&game), counts(&[(FIRST, 1), (SECOND, 1)]));
 }
+
+#[test]
+fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
+    use crate::flow::cast_permission::PlayGrant;
+
+    let mut game = game(&[("Sozin's Comet", 15), ("Island", 15)], &[]);
+    let top = game.library_from_top(OWNER).next().unwrap();
+    let exiled = game.move_object(top, ZoneType::Exile);
+    game.state.cast_permissions.grants.push(PlayGrant {
+        face_down: true,
+        ..PlayGrant::new(exiled, OWNER)
+    });
+    assert!(game.hides_face_down_exile(exiled, VIEWER));
+    assert!(!game.is_foretold(exiled));
+    assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());
+
+    let comet = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .copied()
+        .find(|&card| {
+            let object = game.state.object_of(card);
+            game.state[object].name == "Sozin's Comet"
+                && game.state.zones.zone_of(object) != Some(ZoneType::Exile)
+        })
+        .unwrap();
+    let comet_object = game.state.object_of(comet);
+    if game.state.zones.zone_of(comet_object) != Some(ZoneType::Hand) {
+        game.move_object(comet_object, ZoneType::Hand);
+    }
+    game.complete_foretell(OWNER, comet);
+    let classes = game.hidden_slot_classes(VIEWER).unwrap();
+    assert_eq!(classes.len(), 1);
+    assert_eq!(classes[0].kind, "foretold");
+    assert_eq!(classes[0].count, 1);
+    assert!(classes[0].candidates.contains(&"Sozin's Comet".to_string()));
+    assert!(classes[0]
+        .candidates
+        .windows(2)
+        .all(|pair| pair[0] < pair[1]));
+    assert!(game.hidden_slot_classes(PlayerId(2)).is_err());
+}
+
+#[test]
+fn hidden_slot_classes_credits_unlocated_seen_foretell_bearer() {
+    let mut game = game(&[("Sozin's Comet", 1), ("Island", 29)], &[]);
+    let comet = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .copied()
+        .find(|&card| game.state[game.state.object_of(card)].name == "Sozin's Comet")
+        .unwrap();
+    let comet_object = game.state.object_of(comet);
+    game.remember_decklist(OWNER, &[comet_object]);
+    if game.state.zones.zone_of(comet_object) != Some(ZoneType::Hand) {
+        game.move_object(comet_object, ZoneType::Hand);
+    }
+    game.complete_foretell(OWNER, comet);
+    let known = game.known_decklist(VIEWER).unwrap();
+    assert_eq!(known.known_main, counts(&[("Sozin's Comet", 1)]));
+    assert!(game.hidden_slot_classes(VIEWER).unwrap().is_empty());
+
+    let one_copy = Deck::new(
+        counts(&[("Sozin's Comet", 1), ("Island", 29)]),
+        BTreeMap::new(),
+    );
+    game.hypothesize_decklist(&known, &one_copy, 1).unwrap();
+}
+
+#[test]
+fn hidden_slot_classes_requires_extra_copy_when_seen_bearer_is_located() {
+    let mut game = game(&[("Sozin's Comet", 2), ("Island", 28)], &[]);
+    let comets: Vec<_> = game.state.players[OWNER.0]
+        .deck
+        .iter()
+        .copied()
+        .filter(|&card| game.state[game.state.object_of(card)].name == "Sozin's Comet")
+        .collect();
+    assert_eq!(comets.len(), 2);
+    game.move_object(game.state.object_of(comets[0]), ZoneType::Graveyard);
+    let second_object = game.state.object_of(comets[1]);
+    if game.state.zones.zone_of(second_object) != Some(ZoneType::Hand) {
+        game.move_object(second_object, ZoneType::Hand);
+    }
+    game.complete_foretell(OWNER, comets[1]);
+    assert_eq!(main(&game), counts(&[("Sozin's Comet", 1)]));
+    let classes = game.hidden_slot_classes(VIEWER).unwrap();
+    assert_eq!(classes.len(), 1);
+    assert_eq!(classes[0].kind, "foretold");
+    assert_eq!(classes[0].count, 1);
+}

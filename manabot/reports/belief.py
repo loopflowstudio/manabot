@@ -19,14 +19,13 @@ from typing import Literal, Sequence
 
 import torch
 
+from manabot.belief.calibration import CalibrationBin, calibration_error
 from manabot.belief.checkpoint import read_belief_sampler
 from manabot.belief.protocol import SamplerCodec
 from manabot.belief.sampling_data import Split, read_dataset
 from manabot.belief.sampling_fit import (
     BeliefTrainer,
-    CalibrationBin,
     SamplerArmMetrics,
-    calibration_error,
     evaluate_physical_sampler,
     evaluate_sampler,
 )
@@ -263,6 +262,7 @@ def report_saved_sampler(
                 for name in (
                     "manabot/reports/belief.py",
                     "manabot/belief/sampling_fit.py",
+                    "manabot/belief/calibration.py",
                     "manabot/belief/checkpoint.py",
                     "manabot/backends/torch/belief_fit.py",
                     "manabot/backends/torch/belief.py",

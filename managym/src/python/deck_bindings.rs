@@ -34,7 +34,7 @@ use crate::{
         limited::{CardPool, Limited, LimitedBuild, DEFAULT_BUILD_CAP, LIMITED_MIN_CARDS},
         Available,
     },
-    known_decklist::KnownDecklist,
+    known_decklist::{HiddenSlotClass, KnownDecklist},
     state::deck::Deck,
     world::format_card_names,
 };
@@ -234,6 +234,23 @@ json_record!(KnownDecklist {
     #[getter]
     fn complete(&self) -> bool {
         self.complete
+    }
+});
+
+json_record!(HiddenSlotClass {
+    #[getter]
+    fn kind(&self) -> String {
+        self.kind.clone()
+    }
+
+    #[getter]
+    fn candidates(&self) -> Vec<String> {
+        self.candidates.clone()
+    }
+
+    #[getter]
+    fn count(&self) -> usize {
+        self.count
     }
 });
 
@@ -893,6 +910,7 @@ pub fn register(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_submodule(&format)?;
     m.add_class::<Deck>()?;
     m.add_class::<KnownDecklist>()?;
+    m.add_class::<HiddenSlotClass>()?;
     m.add_class::<DeckIssue>()?;
     m.add_class::<DeckEntry>()?;
     m.add_class::<Decklist>()?;

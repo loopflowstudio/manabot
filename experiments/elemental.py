@@ -66,7 +66,6 @@ from experiments.elemental_play import (
     play,
     rows,
 )
-from manabot.eval.agents import AGENTS
 from manabot.experiment.setup import machine_setup
 from manabot.recipes.elemental import ElementalConfig, train
 from manabot.training.panels import ML, PERF
@@ -203,14 +202,12 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     jobs = [
         EvalJob(
             play=play,
-            agents=AGENTS,
             tournament=_grid(GRID, "full", schedule()),
             checkpoints=full,
             max_hours=EVAL_HOURS,
         ),
         EvalJob(
             play=play,
-            agents=AGENTS,
             tournament=_grid(SUBSET, "subset", heuristic_games(CADENCE, None)[1]),
             checkpoints=subset,
             max_hours=EVAL_HOURS,
@@ -220,9 +217,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         ladder = Benchmark(
             name=PAIRS, environment=eval_environment(), seatings=tuple(pairs)
         )
-        jobs.append(
-            EvalJob(play=play, agents=AGENTS, tournament=ladder, max_hours=EVAL_HOURS)
-        )
+        jobs.append(EvalJob(play=play, tournament=ladder, max_hours=EVAL_HOURS))
     return jobs
 
 

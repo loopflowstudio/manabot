@@ -42,7 +42,7 @@ Tracked recipes declare precision. Unconfigured MLX policies use bfloat16
 from width 160. The automatic evaluation probe also uses that floor on MLX
 and defaults to float32 on MPS.
 [Training precision](../../docs/training.md#reduced-precision),
-[evaluation precision](../../docs/evaluation.md#etude-agents)
+[evaluation precision](../../docs/evaluation.md#etude-evaluation)
 
 ## Layout
 

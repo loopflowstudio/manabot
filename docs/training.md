@@ -174,7 +174,7 @@ automatic operator fallback is enabled. Precision follows the
 [one rule for every GPU backend](#reduced-precision); TF32 is CUDA-only. Belief
 inputs and frozen opponents are unsupported on MPS. Training monitoring and
 search use CPU. Managed Etude evaluation selects its own
-[inference device](evaluation.md#etude-agents). On Apple Silicon, the local,
+[inference device](evaluation.md#etude-evaluation). On Apple Silicon, the local,
 baseline, Elemental, `belief_policy` and
 `belief_sampler` recipes accept `backend="mlx"` for tracked damped and PPO
 self-play and belief sampler fitting. They read and write the same portable
@@ -1034,8 +1034,8 @@ what a run has published, oldest first, the same records evaluation reads.
 Checkpoints are evaluated by Etude, in their own jobs whose compute is
 counted apart from training. An experiment file's `eval_jobs(state)` returns the
 benchmarks it wants for the checkpoints its runs have recorded, played by
-an async `play(match, agents)` callback or the streaming
-`play_many(matches)` callback used for TLA trophies. Each pass plays only
+a synchronous `play(match)` callback or the batched `play_batch(matches, emit)`
+callback used for TLA trophies. Each pass plays only
 the matches that are new. The file's eval jobs that can
 share a machine play together as one run, `EXPERIMENT/evals-DIGEST`
 ([experiments](experiments.md#what-an-experiment-is)):
@@ -1172,7 +1172,7 @@ precision they ran with, and a checkpoint keeps what its run recorded.
 Managed checkpoint evaluations declare their precision. The automatic evaluation
 probe and unconfigured MLX policies use a bfloat16 width floor of 160, with
 an additional head-width check for CUDA evaluation.
-([Evaluation precision](evaluation.md#etude-agents))
+([Evaluation precision](evaluation.md#etude-evaluation))
 
 Self-play TF32 requires CUDA. Self-play BF16 requires CUDA or MPS. The field
 is serialized in every `SelfPlay`, so a run's recorded config names the

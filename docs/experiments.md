@@ -52,17 +52,18 @@ eval checkpoint-pairs: 24 new, 0 running, 0 failed, running elemental/evals-1a2b
 Each tournament keeps its own results below that run, keyed by tournament and
 match as before, so reports and `statsdb` queries read them unchanged. The
 run's hour and dollar limits are the sums of its jobs', and `--max-usd` admits
-it as one run. Declare an async `play(match, agents)` for one match at a time,
-with agent objects in seat order, or an async generator `play_many(matches)`
-that draws matches and yields their results as slots finish. Etude sizes
-the game processes from the machine's resources. The TLA trophy vector
-runner sizes each process's native vector up to its slot ceiling and Etude's
-per-worker match share. Use `agents_for("bf16")` from `manabot.eval.agents` to
-select bfloat16 with the default 32-row merge limit. Vector batching sweeps
-can override it with `max_batch=`. Etude owns model
-loading, batching and residency. The [loader](evaluation.md#etude-agents)
-forwards Prepared rows to masked logits. Each game-side agent owns host
-preparation and seeded sampling. New evaluation
+it as one run. Declare a plain synchronous `play(match)` for one match at a
+time, or `play_batch(matches, emit)` to play a wave of deals through the
+vectorized runner and emit each outcome as it finishes. Etude owns the
+persistent worker pool, checkpoint-locality bucketing and retries, and passes
+`ETUDE_EVAL_DEVICE` to each worker. Workers load and cache their own
+checkpoints in `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+batched deals, `scalar_players(match)` for scalar deals), and each experiment
+declares precision on its deals (for example `Deal.precision` in
+`experiments/tla_trophies.py`) rather than on an agent set. The
+[loader](evaluation.md#etude-evaluation) maps `Prepared` rows to float32
+masked logits, while each worker owns host preparation, capacity-bounded
+residency and seeded sampling. New evaluation
 seatings use one config per native game group and `games=1`, under fresh
 `agents-v1` tournament names. Retained schedules and results keep their keys.
 Cooperative game limits and Command caps remain in the native loop; a true

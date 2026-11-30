@@ -14,7 +14,7 @@ alongside timing and does not treat execution as numerical equivalence. Local
 evaluation and baseline verification can also run through MLX in explicit CPU
 float32 without importing PyTorch. The shared evaluation loader selects MLX on
 Apple Silicon when the extra and Metal are available.
-[Etude agents](../../docs/evaluation.md#etude-agents)
+[Etude evaluation](../../docs/evaluation.md#etude-evaluation)
 
 ```python
 from manabot.backends import resolve
@@ -403,7 +403,7 @@ A policy built without a precision uses bfloat16 at `hidden_dim >= 160` and
 float32 below it (`manabot.backends.mlx.arrays.default_precision`). The
 automatic evaluation probe uses the same width floor and checks Metal support.
 Managed evaluations declare a precision in the experiment.
-([Etude agents](../../docs/evaluation.md#etude-agents))
+([Etude evaluation](../../docs/evaluation.md#etude-evaluation))
 
 Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on

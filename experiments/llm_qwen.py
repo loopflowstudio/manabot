@@ -26,8 +26,6 @@ Setup installs the game environment, the pinned vLLM environment
 (`configs/llm/vllm-0.17.1-linux.lock`) and the model snapshot.
 """
 
-import asyncio
-from collections.abc import Sequence
 from functools import partial
 import os
 from pathlib import Path
@@ -49,7 +47,6 @@ from etude.spec import Variable
 
 from experiments.elemental_grid import DECKS, PACK
 from manabot.backends import resolve
-from manabot.eval.agents import AGENTS
 from manabot.llm.schema import InferenceConfig
 from manabot.llm.session import InferenceSession
 from manabot.llm.vllm_runtime import VLLMRuntime
@@ -103,10 +100,6 @@ def output() -> Path:
     return Path(os.environ.get("ETUDE_OUTPUT_DIR", ROOT / ".runs/llm_qwen"))
 
 
-async def play(match: Match[Game], agents: Sequence[object]) -> Result:
-    return await asyncio.to_thread(play_match, match)
-
-
 def play_match(match: Match[Game]) -> Result:
     """One game: a client of the shared server against the checkpoint on the CPU."""
     _, llm, checkpoint = seated(match)
@@ -122,6 +115,8 @@ def play_match(match: Match[Game]) -> Result:
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Every ordered deck pairing once: 100 games, Qwen on the play in half."""
+    from experiments.llm_qwen import play_match
+
     games = schedule(
         PACK,
         DECKS,
@@ -143,8 +138,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     )
     return [
         EvalJob(
-            agents=AGENTS,
-            play=play,
+            play=play_match,
             tournament=tournament,
             setup="sh scripts/qwen-mtg183-vllm-setup.sh",
             environment=(
