@@ -13,7 +13,7 @@ from manabot.belief.deck_data import DeckSnapshotBatchPolicy
 from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import file_sha256
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
-from manabot.sim.search.deck_worlds import ClosedScores
+from manabot.sim.search.deck_worlds import ClosedFlatMCScores
 import managym
 
 
@@ -96,7 +96,7 @@ def test_demo_compares_seed_zero_arms_to_the_open_root(
         decks: int,
         rollouts: int,
         seed: int,
-    ) -> ClosedScores:
+    ) -> ClosedFlatMCScores:
         assert (decks, rollouts, seed) == (3, 4, 23)
         assert not game.known_decklist(history.viewer).complete
         return search(game, belief, history, decks=decks, rollouts=rollouts, seed=seed)
