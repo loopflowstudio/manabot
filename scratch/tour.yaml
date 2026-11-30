@@ -1,4 +1,4 @@
-at: 85744d0531190637e82cf03bf90784e5388760b9
+at: 0ea9e7ca9171c5263690f07e4ed47aca6ff989f0
 first:
   - path: docs/training.md
     why: Reading sampled module norms and numerical incidents
@@ -11,7 +11,7 @@ first:
   - path: manabot/training/learning.py
     why: Validated coefficient for the damped policy objective
   - path: manabot/training/updates/health.py
-    why: Shared module names and pre-step sample fields
+    why: Module names, pre-step samples, and independent incident snapshots
   - path: manabot/backends/torch/learner.py
     why: Sampling around PyTorch clipping and optimizer checks
   - path: manabot/backends/mlx/learner.py
@@ -22,12 +22,20 @@ first:
     why: Matching head operations for MLX attention layouts
   - path: manabot/training/updates/objective.py
     why: Damped actor loss with the optional legal-logit penalty
+  - path: manabot/backends/torch/rl.py
+    why: Shared validation for stable log-softmax and legal partition
+  - path: manabot/backends/mlx/rl.py
+    why: One masked logsumexp for both policy outputs
   - path: manabot/training/updates/damped_policy.py
     why: Shared actor weighting for the loss and metric
   - path: manabot/training/panels.py
     why: Report series for module norms and z-loss
+  - path: tests/training/test_report_helpers.py
+    why: Default and eight-layer model coverage and report rendering
   - path: tests/model/test_attention_stabilization.py
     why: Default equivalence and switched padded and jagged attention
+  - path: tests/model/test_mlx_backend.py
+    why: Compact backward, zero-vector projection, and bfloat16 parity
   - path: tests/training/test_self_play_loop.py
     why: Stored metrics and switched checkpoints from self-play
   - path: tests/training/test_numerical_health.py

@@ -114,12 +114,10 @@ uv run python scripts/public_api.py check
   per-leaf squares; add the grouping and one stacked parameter read.
 - `NumericalError.health` is annotated with the health type that holds the
   nested dicts, not `dict[str, int | float]`.
-- `manabot/training/panels.py`: log-scale `Series` panels split for
-  readability — heads/encoders (parameter and gradient) and attention layers
-  `attention_0..attention_7` (parameter and gradient) — plus `logit_z_loss`.
-  Optional modules not listed are still logged; see Deferred findings for
-  `Series(prefix=...)`. `docs/training.md#numerical-health` gains the key
-  families.
+- `manabot/training/panels.py`: log-scale parameter and gradient charts for
+  heads and readouts, object and record encoders, and attention layers 0–7.
+  The `logit_z_loss` chart also uses a log scale. Additional modules are
+  available in run metrics. See Deferred findings for `Series(prefix=...)`.
 
 ### 2. Switches
 
@@ -144,10 +142,10 @@ uv run python scripts/public_api.py check
   option 3a: policy logits only, name kept; the field docstring and
   `docs/learning.md` say `categorical_wdl` value logits are excluded and state
   the term as a departure from the source objective.
-  `LossTerms.legal_log_partition(logits, valid) -> [B]` in torch and MLX `rl`,
-  with the same shape, nonempty-support and finiteness checks as
-  `policy_logs`. `damped_policy_loss` adds
-  `logit_z_loss * rl.float64_operand(legal_log_partition²)` per actor row;
+  `LossTerms.policy_logs_and_partition(logits, valid)` returns the normalized
+  logs `[B,A]` and legal log-partition `[B]` from one input admission in each
+  backend. `damped_policy_loss` adds
+  `logit_z_loss * rl.float64_operand(log_partition²)` per actor row;
   `minibatch_objective`, `damped_policy.py`, `policy/protocol.py`,
   `backends/parity.py` and `backends/torch/capture.py` carry the coefficient.
   The update logs `logit_z_loss` (mean squared log-partition, reduced with
@@ -215,7 +213,7 @@ User-facing docs written before implementation (2026-11-30):
 - `docs/training.md` (`#numerical-health`: per-module parameter/gradient norm keys, naming, example readout, `ML` panel split, pre-step incident parity)
 - `docs/observation-and-model.md` (`#attention-stabilization`: `attention_qk_norm`, `attention_qk_norm_scale`, `attention_exclusive` semantics, constraints, checkpoint identity)
 - `docs/learning.md` (`#bounding-the-policy-logit-scale-z-loss`, `#4-update`, `#fidelity-to-the-sources`: `logit_z_loss` on policy logits only, departure from source, metrics)
-- `docs/training-loop.md` (`damped_policy_loss`, `legal_log_partition`, `OptimizerHealth`)
+- `docs/training-loop.md` (`damped_policy_loss`, `policy_logs_and_partition`, `OptimizerHealth`)
 - `docs/experiment-metrics.md` (`logit_z_loss` and `logit_z_loss_coefficient` in last-minibatch sampling)
 - `manabot/README.md` (summary of `attention_qk_norm` and `attention_exclusive`)
 - `manabot/backends/mlx.md` (MLX coverage of `attention_qk_norm` and `attention_exclusive`)
@@ -224,45 +222,13 @@ User-facing docs written before implementation (2026-11-30):
 
 1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed (stored Etude metrics, incident samples, backend parity, Torch relative movement within 1e-12 of float64).
 2. **Switches, both backends** — `85744d053`. Thirty-one focused checks passed, public API check and unchanged pinned pilot. Three CUDA cases skipped.
-3. **Post-implementation review fixes** (next; review `fffd756c0`, answers taken headless as 1a, 2a, 3a — open for ship-review). Claims checked against the code 2026-11-30.
-   - **Panels cover every standing module (1a).** `manabot/training/panels.py`
-     lists only 7 non-attention modules; under `Report(other_metrics=False)`
-     ten always-present encoders/links (`action_embedding`, `card_embedding`,
-     `perm_embedding`, `player_embedding`, `stack_embedding`, `stack_source`,
-     `name_candidates`, `link_from_target`, `link_to_target`,
-     `card_definitions`) and w160l8's `policy_film`, `focus_film`,
-     `value_readout`, `stream_norms`, `final_norm` never reach `ML`. Split into
-     three log-scale pairs: head and readout; object and record encoder;
-     attention layer 0–7. Add a test that the module set of a default
-     `ModelConfig` and a w160l8 config (`stream_norm`, `policy_film`,
-     `focus_film`, `value_aggregation="attention_readout"`, 8 layers) is a
-     subset of the plotted keys — derive the module names from a built
-     `ActorCritic` through `health_module_of`, not a hand list.
-     `Series("Policy logit z-loss")` gets `scale="log"` (spans 1e-4..1e4).
-     Fix `docs/training.md:1149` ("Optional modules not listed") to name what
-     the panels cover and what stays metrics-only.
-   - **One normalization pass for logs and partition (2a).** Add
-     `policy_logs_and_partition(logits, valid) -> (logs, partition)` to
-     `LossTerms` and both `rl` modules: one `masked_policy_logits` validation,
-     one finiteness check; Torch keeps `masked.log_softmax(-1)`, MLX reuses its
-     single `mx.logsumexp`. Use it in `damped_policy_loss`
-     (`objective.py:135`) and the diagnostics block
-     (`damped_policy.py:406,426`), replacing the second validated call. Keep
-     `legal_log_partition` only if a caller remains; otherwise delete it.
-     Skipping diagnostics on non-last minibatches (2b) is out of scope.
-   - **Incident typing and copy.** `NumericalIncident.health`
-     (`manabot/training/state/backend.py:33`) → `NumericalHealth` under
-     `TYPE_CHECKING`; `OptimizerHealth.rejecting()` (`health.py:238`) copies
-     the nested module dicts, not a shallow `.copy()`.
-   - **Missing tests for documented invariants.** In
-     `tests/model/test_attention_stabilization.py` and
-     `tests/model/test_mlx_backend.py`: `exclusive_projection` forward and
-     finite backward at `v == 0` (Torch, MLX); MLX `attend_live` backward with
-     both switches on; Torch CPU bf16 autocast vs MLX bf16 with
-     `stream_norm=True` and both switches (review probe: within 2.2e-5).
-   Teaches: whether the paired primitive keeps the actor-filtered loss and
-   metric parity checks from pass 2 green.
+3. **Post-implementation review fixes** — `0ea9e7ca9`. Report coverage and rendering, paired policy validation, independent incident snapshots, zero-value projection gradients, MLX live-attention backward, and CPU-bfloat16 parity passed. Actor-filtered penalties, stored metrics, the pinned pilot, and the public API check passed.
 4. **Ship.** Acceptance check, `rm -r scratch/`, PR.
+
+Pass 3 timed the paired diagnostic primitive on synthetic 256 × 64 logits
+with roughly 25% legal entries. Median of three 100-call measurements went
+from 116 to 92 μs on single-thread Torch CPU and from 1,043 to 573 μs on the
+local Apple GPU with MLX. These timings exclude the rest of a training update.
 
 ## Deferred findings
 
