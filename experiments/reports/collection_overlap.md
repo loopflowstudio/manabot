@@ -266,3 +266,45 @@ CUDA sync-debug coverage for both collection modes.
 
 All four runs completed five updates and recorded the CUDA combat probe at
 u5. Etude reported about $0.40 total under the shared $10 cap.
+
+## 2026-11-29: wide-model throughput repeat (MTG-526)
+
+`mtg526-collection` repeated `w384l8-serial` and `w384l8-pipelined` at
+seeds 40903 and 40904 on four solo L4s. The repeat used `b40d69e85`,
+256 streams, four native workers, two Torch threads and five updates, as in
+the first comparison. Every update retained 47,616 learner rows. The gate
+pools decisions and collection seconds over u2–u4 within each seed, keeping
+an update only when both modes reached quota without a refill.
+
+| Seed | Mode | Extra decisions u2 | u3 | u4 |
+| --- | --- | ---: | ---: | ---: |
+| 40903 | Serial | 195 | 14 | 0 |
+| 40903 | Pipelined | 44 | 0 | 0 |
+| 40904 | Serial | 0 | 17 | 202 |
+| 40904 | Pipelined | 161 | 169 | 0 |
+
+Seed 40903 u4 was the only eligible pair across the two repeat seeds.
+Collection took 33.90 s serial and 28.15 s pipelined. The initial wide-model
+seed 40902 also supplied zero eligible pairs.
+
+| Size | Eligible updates | Serial decisions/s | Pipelined decisions/s | Change |
+| --- | --- | ---: | ---: | ---: |
+| `w160l8` | 40902 u2–u4 | 3,189 | 4,074 | +27.7% |
+| `w384l8` | 40903 u4 | 1,405 | 1,691 | +20.4% |
+
+Both sizes clear the +15% throughput gate. The wide-model estimate comes
+from one update on two hosts. The opt-in keep decision still depends on
+the 30-update `w160l8` learning comparison with two seeds per mode.
+
+| Seed | Mode | Native stepping u1 (s) | u2 | u3 | u4 | u5 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 40903 | Serial | 2.39 | 2.60 | 2.93 | 2.64 | 2.57 |
+| 40903 | Pipelined | 2.93 | 3.26 | 3.32 | 3.37 | 2.89 |
+| 40904 | Serial | 2.34 | 4.15 | 2.76 | 2.55 | 2.50 |
+| 40904 | Pipelined | 3.08 | 3.31 | 3.40 | 2.98 | 3.04 |
+
+Native stepping stayed under 4.2 s in every repeat update. The 105 s and
+280 s stalls from the first pipelined wide-model run did not recur, and
+their cause remains unknown. All four repeat runs completed five updates
+and recorded the u5 CUDA combat probe. Etude reported about $0.40 for the
+repeat under the shared $10 cap.
