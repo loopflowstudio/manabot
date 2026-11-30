@@ -49,6 +49,7 @@ SOURCE_ACTIONS: dict[
     int(ActionType.LEARN_DISCARD): "discard",
 }
 COMPLETION_WINDOW = 512
+TacticalKey = tuple[tuple[int, int, int, Choice], ...]
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,19 @@ class Completion:
     traps: tuple[Line, ...]
     trace: tuple[PlayedAction, ...]
     villain_life: int
+
+    def tactical_key(self) -> TacticalKey:
+        """Group payment and same-step pass variants, keeping seats and timing."""
+        key: list[tuple[int, int, int, Choice]] = []
+        for i, (choice, action) in enumerate(zip(self.line, self.trace, strict=True)):
+            if isinstance(choice, Pay):
+                continue
+            if isinstance(choice, Pass) and i + 1 < len(self.trace):
+                following = self.trace[i + 1]
+                if (action.turn, action.step) == (following.turn, following.step):
+                    continue
+            key.append((action.seat, action.turn, action.step, choice))
+        return tuple(key)
 
     def agreement(self, recorded: Recorded) -> tuple[bool, bool]:
         blockers = Counter(

@@ -1294,16 +1294,20 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   available recorded land play first and starts X near the number of untapped
   defenders absent from the recorded blocks. Search collects up to 12 distinct
   winning choice sequences, with at most 512 additional nodes after the first
-  win. Proof tries the retained lines that match recorded blockers first,
+  win. Choices retain their seat and step. Mana payments and priority passes
+  that stay within a step share the same completion slot. Proof tries the
+  retained lines that match recorded blockers first,
   using final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`
   to test later hero decisions in order before blockers. Controls, draw probes,
   additional deals, and response checks share 50,000 proof nodes per turn.
   The native heuristic supplies the reference defense during completion.
   The shared control search proves the win, traps, and alternate openings
-  against all legal opponent replies. The draw probe has a separate allowance within the turn
-  budget. A reachable draw or an exhausted probe calls for confirmation on
-  seven more deals using the remaining turn budget.
+  against all legal opponent replies. The draw probe has a separate allowance
+  within the turn budget. A reachable draw or an exhausted probe calls for
+  confirmation on seven more deals. The response check has its own limit and
+  leaves confirmation nodes based on the first proof's cost. Offline validation
+  stops if the first deal exhausts its control proof budget.
 - **Diagnostics.** `responses.outcome` follows the reference from the tested
   decision and checks all legal villain replies on deal 0 only. A different
   reply lets the hero adapt with any legal continuation. `forced` means

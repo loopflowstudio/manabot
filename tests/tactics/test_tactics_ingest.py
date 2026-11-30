@@ -9,6 +9,8 @@ from pathlib import Path
 from pytest import CaptureFixture, MonkeyPatch, raises
 
 from manabot.infra.identity import file_sha256
+from manabot.tactics.admission import SUITE_ROOT
+from manabot.tactics.choices import HERO, PlayedAction
 from manabot.tactics.ingest import (
     __main__ as ingest_cli,
     turn_search,
@@ -41,6 +43,7 @@ from manabot.tactics.position import (
     Goal,
     Line,
     Mode,
+    Pass,
     Pay,
     PermanentSetup,
     Position,
@@ -49,8 +52,8 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import NodeBudget, prove
-from manabot.tactics.validation import validate
+from manabot.tactics.proof import DrawProbe, NodeBudget, NodeLimit, Proof, prove
+from manabot.tactics.validation import DEAL_COUNT, validate
 import managym
 
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -196,19 +199,35 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         villain_deck={},
         recorded=Recorded(eot_life=0),
     )
-    first = Completion((Mode(mode=1),), (), (), -1)
-    exact = Completion((Mode(mode=2),), (), (), 0)
-    spare = Completion((Mode(mode=3),), (), (), -1)
-    searched = False
-    tried: list[Line] = []
+    main = int(managym.StepEnum.PRECOMBAT_MAIN_STEP)
+    combat = int(managym.StepEnum.COMBAT_BEGIN)
+    action_types = {
+        "mode": managym.ActionEnum.CHOOSE_MODE,
+        "pass": managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+        "pay": managym.ActionEnum.TAP_FOR_COST,
+    }
+
+    def completed(line: Line, steps: tuple[int, ...], life: int) -> Completion:
+        trace = tuple(
+            PlayedAction(
+                HERO, 1, step, 0, int(action_types[choice.kind]), (), None, None, None
+            )
+            for choice, step in zip(line, steps, strict=True)
+        )
+        return Completion(line, (), trace, life)
+
+    first = completed((Mode(mode=1),), (main,), -1)
+    exact = completed((Mode(mode=2),), (main,), 0)
+    paid = completed((Pay(card="Mountain"), *exact.line), (main, main), 0)
+    passed = completed((Pass(), *exact.line), (main, main), 0)
+    delayed = completed(exact.line, (combat,), 0)
+    tried: list[Completion] = []
 
     def completions(
         _root: Play, _position: Position, _recorded: RecordedChoices, *, node_limit: int
     ) -> Iterator[Completion]:
-        nonlocal searched
         assert node_limit > 0
-        yield from (first, exact, exact, spare)
-        searched = True
+        yield from (first, exact, paid, passed, delayed)
 
     def check(
         key: str,
@@ -220,10 +239,9 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         _setup: managym.GameSetup,
         budget: NodeBudget,
     ) -> Verification:
-        assert searched
         assert budget.used == len(tried)
         budget.visit()
-        tried.append(result.line)
+        tried.append(result)
         if result is first:
             return Verification(key=key, status="verified", position=position)
         return Verification(
@@ -232,8 +250,48 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
 
     monkeypatch.setattr(ingest_verification, "completion", completions)
     monkeypatch.setattr(ingest_verification, "verify_completion", check)
+    monkeypatch.setattr(ingest_verification, "COMPLETION_LIMIT", 3)
     assert verify_turn(turn, catalog()).status == "verified"
-    assert tried == [exact.line, first.line]
+    assert tried == [exact, delayed, first]
+
+
+def test_incomplete_response_check_leaves_proof_budget_for_draw_deals(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    position = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
+    setup = matchup(position)
+    root = build_position(position, 0, setup)
+    proof = prove(position, 0, setup=setup)
+    result = Completion(position.win, position.traps, proof.win, 0)
+    budget = NodeBudget(proof.nodes * DEAL_COUNT + 100)
+
+    def draw_found(
+        _position: Position, _seed: int, _setup: managym.GameSetup, draw: NodeBudget
+    ) -> DrawProbe:
+        draw.visit()
+        return DrawProbe(draws_possible=True, nodes=draw.used)
+
+    def timeout(
+        _position: Position,
+        _proof: Proof,
+        _setup: managym.GameSetup,
+        *,
+        budget: NodeBudget,
+    ) -> ResponseCheck:
+        with raises(NodeLimit):
+            for _ in range(budget.remaining + 1):
+                budget.visit()
+        return ResponseCheck(outcome="incomplete", terminal_branches=1)
+
+    monkeypatch.setattr(ingest_verification, "probe_draws", draw_found)
+    monkeypatch.setattr(ingest_verification, "response_check", timeout)
+    checked = ingest_verification.verify_completion(
+        position.key, (), root, position, result, 0, setup, budget
+    )
+    assert checked.status == "verified", checked.reason
+    assert checked.diagnostics.responses == ResponseCheck(
+        outcome="incomplete", terminal_branches=1
+    )
 
 
 def test_ingestion_uses_explicit_limited_set_for_offline_verification(

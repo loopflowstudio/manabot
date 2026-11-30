@@ -14,6 +14,7 @@ from manabot.tactics.ingest.turn import (
 from manabot.tactics.ingest.turn_search import (
     Completion,
     RecordedChoices,
+    TacticalKey,
     all_villain_responses,
     completion,
     opening_cuts,
@@ -178,10 +179,10 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
         ),
     )
     verdict = verdict.model_copy(update={"seed": seed, "reason": "no_recorded_win"})
-    completions: dict[Line, Completion] = {}
+    completions: dict[TacticalKey, Completion] = {}
     try:
         for result in completion(root, position, reference, node_limit=SEARCH_LIMIT):
-            completions.setdefault(result.line, result)
+            completions.setdefault(result.tactical_key(), result)
             if len(completions) == COMPLETION_LIMIT:
                 break
     except (NodeLimit, RecursionError):
@@ -264,10 +265,11 @@ def verify_completion(
         )
     first_reason = None
     for index, candidate in enumerate(candidates):
+        cuts_left = len(candidates) - index
         # Leave room for a draw probe even on the last cut. Confirmation uses
         # the turn's remaining nodes rather than the first deal's cut limit.
         remaining = budget.remaining
-        limit = min(remaining // (len(candidates) - index), remaining * 3 // 4)
+        limit = min(remaining // cuts_left, remaining * 3 // 4)
         if limit < 1:
             break
         try:
@@ -285,7 +287,15 @@ def verify_completion(
         try:
             with budget.reserve(draw_limit) as draw:
                 probe = probe_draws(proved, seed, setup, draw)
-            responses = response_check(proved, proof, setup, budget=budget)
+            response_limit = budget.remaining // cuts_left
+            if probe.draws_possible is not False:
+                # Budget each confirmation using the work of the first proof.
+                confirmation_floor = max(1, proof.nodes) * (DEAL_COUNT - 1)
+                response_limit = max(
+                    0, min(response_limit, budget.remaining - confirmation_floor)
+                )
+            with budget.reserve(response_limit) as response:
+                responses = response_check(proved, proof, setup, budget=response)
         except (ValueError, managym.AgentError):
             first_reason = first_reason or "proof_error"
             continue

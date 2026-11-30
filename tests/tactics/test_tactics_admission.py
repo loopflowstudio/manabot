@@ -13,7 +13,13 @@ from manabot.tactics.admission import (
     record_admissions,
 )
 from manabot.tactics.ladder import Ladder, SolveCount
-from manabot.tactics.play import build_position, matchup, play_line, solved
+from manabot.tactics.play import (
+    build_position,
+    matchup,
+    play_line,
+    solved,
+    suite_format,
+)
 from manabot.tactics.position import (
     CardChoice,
     Decks,
@@ -94,6 +100,18 @@ def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
     assert [reason.code for reason in verdict.reasons] == [
         "trap_wins",
         "seed_dependent",
+    ]
+
+
+def test_first_deal_timeout_stops_reconstruction_validation() -> None:
+    result = validate(
+        read_position(LETHAL), node_limit=1, deck_format=suite_format(tla=True)
+    )
+    assert result.seeds == (0,)
+    assert result.draw_probe is None
+    assert result.ladder is None
+    assert [reason.code for reason in review(result).reasons] == [
+        "adversary_incomplete"
     ]
 
 

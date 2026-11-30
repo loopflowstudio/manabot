@@ -145,11 +145,12 @@ def prove_deals(
         budget = NodeBudget(node_limit)
         try:
             proof = prove(position, seed, setup=setup, budget=budget)
-            if (
-                survey_draws
-                and not proofs
-                and not any(failure.code == "win_failed" for failure in proof.failures)
-            ):
+            stop = any(
+                failure.code == "win_failed"
+                or (not proofs and failure.code == "adversary_incomplete")
+                for failure in proof.failures
+            )
+            if survey_draws and not proofs and not stop:
                 draw_probe = probe_draws(position, seed, setup, budget)
                 if draw_probe.draws_possible is False:
                     deals = 1
@@ -160,9 +161,7 @@ def prove_deals(
             errors.append(validation_error(error, seed))
             break
         proofs.append(proof)
-        if len(proofs) == deals or any(
-            failure.code == "win_failed" for failure in proof.failures
-        ):
+        if stop or len(proofs) == deals:
             break
     else:
         if len(proofs) < deals:
