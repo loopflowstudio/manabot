@@ -1,6 +1,6 @@
 """Fit-independent deck completion, evidence admission and checkpoint metadata."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from functools import cache
 import json
 import math
@@ -256,14 +256,33 @@ class LearnedDeckBelief:
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
-        counts = project_residual(self.axis, evidence, residual)
-        if evidence.class_sightings:
-            raise ValueError("deck likelihood requires draws without sightings")
-        if counts is None:
-            return -math.inf
-        known, taken, slots, cap = self.inputs(evidence, 1)
-        capacities = completion_capacities(self.axis, taken, slots, cap)
-        if (counts > capacities[0]).any():
-            return -math.inf
-        score = self.completion.log_probability(known, counts[None], capacities)[0]
-        return float(score) - log_residual_orders(counts)
+        return float(self.log_probabilities([(evidence, residual)])[0])
+
+    def log_probabilities(
+        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
+    ) -> np.ndarray:
+        """Score a batch of residual multisets in the belief's ordered space."""
+        scores = np.full(len(rows), -math.inf)
+        indices: list[int] = []
+        known_rows: list[np.ndarray] = []
+        draws: list[np.ndarray] = []
+        budgets: list[np.ndarray] = []
+        for index, (evidence, residual) in enumerate(rows):
+            counts = project_residual(self.axis, evidence, residual)
+            if evidence.class_sightings:
+                raise ValueError("deck likelihood requires draws without sightings")
+            if counts is None:
+                continue
+            known, taken, slots, cap = self.inputs(evidence, 1)
+            capacities = completion_capacities(self.axis, taken, slots, cap)[0]
+            if (counts > capacities).any():
+                continue
+            indices.append(index)
+            known_rows.append(known[0])
+            draws.append(counts)
+            budgets.append(capacities)
+        if indices:
+            scores[indices] = self.completion.log_probability(
+                np.stack(known_rows), np.stack(draws), np.stack(budgets)
+            ) - np.array([log_residual_orders(counts) for counts in draws])
+        return scores

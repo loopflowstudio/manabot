@@ -1,9 +1,11 @@
 """Build deck examples from draft splits, physical reveals and closed games."""
 
+from bisect import bisect_right
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import gzip
+from itertools import batched
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import perf_counter
@@ -52,79 +54,149 @@ class DeckSnapshotCollection:
     capped: int
 
 
+type DeckSnapshotBatchPolicy = Callable[[Sequence[managym.Observation]], Sequence[int]]
+type DeckSnapshotRoot = tuple[DeckSnapshot, managym.GameSnapshot]
+type SnapshotContents = tuple[
+    frozenset[tuple[str, int]], frozenset[tuple[str, int]], int
+]
+
+
+@dataclass(slots=True)
+class DeckSnapshotGame:
+    pair: DeckSnapshotPair
+    seed: int
+    env: managym.Env
+    obs: managym.Observation
+    players: tuple[DeckSnapshotPlayer, DeckSnapshotPlayer] | None
+    rows: list[DeckSnapshot] = field(default_factory=list)
+    seen: tuple[set[SnapshotContents], set[SnapshotContents]] = field(
+        default_factory=lambda: (set(), set())
+    )
+    roots: dict[int, DeckSnapshotRoot] = field(default_factory=dict)
+
+    @property
+    def viewer(self) -> SnapshotSeat:
+        return 0 if self.obs.agent.player_index == 0 else 1
+
+
 def collect_deck_snapshots(
     pairs: Sequence[DeckSnapshotPair],
-    players: Callable[[], tuple[DeckSnapshotPlayer, DeckSnapshotPlayer]],
+    players: Callable[[], tuple[DeckSnapshotPlayer, DeckSnapshotPlayer]] | None,
     *,
     seed: int,
     check: Callable[[int], None] | None = None,
     max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
+    batch_policy: DeckSnapshotBatchPolicy | None = None,
+    batch_size: int = 1,
+    root_bands: tuple[int, ...] = (),
+    inspect: Callable[[DeckSnapshotRoot], None] | None = None,
 ) -> DeckSnapshotCollection:
-    """Read native evidence on every acting decision and keep complete games."""
-    if max_steps < 1:
-        raise ValueError("snapshot collection requires a positive step limit")
+    """Read native evidence at each decision, retaining only complete games.
+
+    A batch policy acts on simultaneous viewer observations. When inspecting
+    roots, retain one distinct state in each band across both viewers,
+    preferring the first hidden-exile state over an ordinary state.
+    """
+    if max_steps < 1 or batch_size < 1:
+        raise ValueError("snapshot collection requires positive step and batch limits")
+    if (players is None) == (batch_policy is None):
+        raise ValueError("snapshot collection requires exactly one policy source")
     started = perf_counter()
     snapshots: list[DeckSnapshot] = []
     errors = capped = 0
-    for index, pair in enumerate(pairs):
-        if check is not None:
-            check(index)
-        try:
-            rows = game_deck_snapshots(pair, players(), seed + index, max_steps)
-        except managym.AgentError:
-            errors += 1
-            continue
-        if rows is None:
-            capped += 1
-        else:
-            snapshots.extend(rows)
+    for group in batched(enumerate(pairs), batch_size):
+        active: list[DeckSnapshotGame] = []
+        finished: list[DeckSnapshotGame] = []
+        for index, pair in group:
+            if check is not None:
+                check(index)
+            try:
+                env = managym.Env(seed=seed + index)
+                obs, _ = env.reset(
+                    managym.GameSetup(
+                        pair.players, decklists="closed", mana_payment=("auto", "auto")
+                    )
+                )
+                active.append(
+                    DeckSnapshotGame(
+                        pair, seed + index, env, obs, players() if players else None
+                    )
+                )
+            except managym.AgentError:
+                errors += 1
+        for _ in range(max_steps):
+            if not active:
+                break
+            # A failing native read drops only its game, as does a failed step.
+            admitted = []
+            for game in active:
+                try:
+                    record_deck_snapshot(game, root_bands)
+                    admitted.append(game)
+                except managym.AgentError:
+                    errors += 1
+            if not admitted:
+                active = []
+                break
+            actions = (
+                batch_policy([game.obs for game in admitted])
+                if batch_policy is not None
+                else (None,) * len(admitted)
+            )
+            active = []
+            for game, action in zip(admitted, actions, strict=True):
+                try:
+                    if game.players is not None:
+                        action = game.players[game.viewer](game.env, game.obs)
+                    game.obs, _, done, truncated, _ = game.env.step(action)
+                except managym.AgentError:
+                    errors += 1
+                    continue
+                if done:
+                    finished.append(game)
+                elif truncated:
+                    capped += 1
+                else:
+                    active.append(game)
+        capped += len(active)
+        for game in sorted(finished, key=lambda row: row.seed):
+            snapshots.extend(game.rows)
+            if inspect is not None:
+                for root in game.roots.values():
+                    inspect(root)
     return DeckSnapshotCollection(
         tuple(snapshots), perf_counter() - started, len(pairs), errors, capped
     )
 
 
-def game_deck_snapshots(
-    pair: DeckSnapshotPair,
-    players: tuple[DeckSnapshotPlayer, DeckSnapshotPlayer],
-    seed: int,
-    max_steps: int,
-) -> list[DeckSnapshot] | None:
-    env = managym.Env(seed=seed)
-    obs, _ = env.reset(
-        managym.GameSetup(
-            pair.players, decklists="closed", mana_payment=("auto", "auto")
-        )
+def record_deck_snapshot(game: DeckSnapshotGame, root_bands: tuple[int, ...]) -> None:
+    viewer = game.viewer
+    target = 1 - viewer
+    known = game.env.known_decklist(viewer)
+    if target not in game.pair.target_seats:
+        return
+    main, sideboard = known.known_main, known.known_sideboard
+    exile = hidden_opponent_exile(game.obs)
+    state = (frozenset(main.items()), frozenset(sideboard.items()), exile)
+    if state in game.seen[viewer]:
+        return
+    game.seen[viewer].add(state)
+    row = DeckSnapshot(
+        target_pool_id=game.pair.pool_ids[target],
+        viewer_pool_id=game.pair.pool_ids[viewer],
+        seed=game.seed,
+        viewer_seat=viewer,
+        turn=game.obs.turn.turn_number,
+        known_main=dict(sorted(main.items())),
+        known_sideboard=dict(sorted(sideboard.items())),
+        hidden_exile=exile,
     )
-    snapshots: list[DeckSnapshot] = []
-    seen = (set(), set())
-    for _ in range(max_steps):
-        viewer: SnapshotSeat = 0 if obs.agent.player_index == 0 else 1
-        target = 1 - viewer
-        known = env.known_decklist(viewer)
-        if target in pair.target_seats:
-            main, sideboard = known.known_main, known.known_sideboard
-            exile = hidden_opponent_exile(obs)
-            state = (frozenset(main.items()), frozenset(sideboard.items()), exile)
-            if state not in seen[viewer]:
-                seen[viewer].add(state)
-                snapshots.append(
-                    DeckSnapshot(
-                        target_pool_id=pair.pool_ids[target],
-                        viewer_pool_id=pair.pool_ids[viewer],
-                        seed=seed,
-                        viewer_seat=viewer,
-                        turn=obs.turn.turn_number,
-                        known_main=dict(sorted(main.items())),
-                        known_sideboard=dict(sorted(sideboard.items())),
-                        hidden_exile=exile,
-                    )
-                )
-        obs, _, done, truncated, _ = env.step(players[viewer](env, obs))
-        if done:
-            return snapshots
-        if truncated:
-            return None
-    return None
+    game.rows.append(row)
+    if root_bands:
+        band = bisect_right(root_bands, sum(main.values())) - 1
+        current = game.roots.get(band)
+        if current is None or (row.hidden_exile and not current[0].hidden_exile):
+            game.roots[band] = (row, game.env.snapshot())
 
 
 def write_deck_snapshots(path: Path, snapshots: Sequence[DeckSnapshot]) -> None:
