@@ -4771,6 +4771,19 @@
     "toughness": null,
     "type_line": "Sorcery"
   },
+  "Fiend Artisan": {
+    "colors": [
+      "B",
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{B/G}{B/G}",
+    "name": "Fiend Artisan",
+    "oracle_text": "This creature gets +1/+1 for each creature card in your graveyard.\n{X}{B/G}, {T}, Sacrifice another creature: Search your library for a creature card with mana value X or less, put it onto the battlefield, then shuffle. Activate only as a sorcery.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Nightmare"
+  },
   "Fiendish Panda": {
     "colors": [
       "B",
@@ -11728,6 +11741,18 @@
     "power": "5",
     "toughness": "5",
     "type_line": "Creature — Sphinx"
+  },
+  "Sphinx's Tutelage": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Mill"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Sphinx's Tutelage",
+    "oracle_text": "Whenever you draw a card, target opponent mills two cards. If two nonland cards that share a color were milled this way, repeat this process.\n{5}{U}: Draw a card, then discard a card.",
+    "type_line": "Enchantment"
   },
   "Spinner of Souls": {
     "colors": [

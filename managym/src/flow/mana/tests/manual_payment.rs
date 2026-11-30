@@ -18,7 +18,7 @@ use crate::{
         },
         card::{
             ActivatedAbilityDefinition, CardType, DamageRecipient, DamageSource, DamageTransform,
-            Keyword, ManaAbility, ReplacementEffect, StaticAbility, StaticScope,
+            Keyword, ManaAbility, ReplacementEffect, SacrificeCost, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
         game_object::{PermanentId, PlayerId, Target},
@@ -112,6 +112,38 @@ fn cast_only_card(game: &mut Game, player: PlayerId, name: &str) {
         .position(|action| matches!(action, Action::CastSpell { object, .. } if *object == spell))
         .unwrap_or_else(|| panic!("missing cast for {name}"));
     game.step(cast).unwrap();
+}
+
+#[test]
+fn activation_x_can_pay_the_mana_alternative_to_sacrifice() {
+    let player = PlayerId(0);
+    let mut game = payment_game(343, [("Gray Ogre", 4), ("Forest", 36)]);
+    game.keep_opening_hands();
+    let source = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let ability = ActivatedAbilityDefinition {
+        mana_cost: ManaCost::parse("{X}{B}"),
+        sacrifice: Some(SacrificeCost {
+            predicate: CardPredicate::creature(),
+            another: true,
+            or_mana: Some(ManaCost::parse("{R}")),
+        }),
+        ..Default::default()
+    };
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("1B"), None);
+    assert!(game
+        .legal_activation_x_values(player, source, 0, &ability)
+        .is_empty());
+    game.state
+        .mana_pool_mut(player)
+        .add(&Mana::parse("R"), None);
+    assert_eq!(
+        game.legal_activation_x_values(player, source, 0, &ability),
+        [0, 1]
+    );
 }
 
 #[test]

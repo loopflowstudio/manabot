@@ -1,25 +1,255 @@
 //! Tests for cards filed in `src/iko.rs`, in card order.
 
-use crate::support::game::move_card;
-use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{animate, five_color_setup, until_end_of_turn},
-    inspect::permanent_named,
+    game::{
+        animate, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
+        plant_in_graveyard, until_end_of_turn, Scenario,
+    },
+    inspect::{card_of, library, library_card, offered_cards, permanent_named, tapped, zone_of},
     play::{
-        activate_first, cast, choose, pass_until, play_and_settle, select_card, settle,
-        spend_colorless, target_opponent,
+        activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
+        play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
     },
 };
 use managym::{
-    agent::action::{Action, ActionSpaceKind},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
+    flow::{event::GameEvent, turn::StepKind},
+    search_state::witness,
     state::{
         card::{Keyword, Keywords},
         effect::Modification,
-        game_object::PlayerId,
+        game_object::{PlayerId, Target},
         permanent::CounterKind,
+        player::DecklistDisclosure,
         zone::ZoneType,
     },
 };
+
+#[test]
+fn fiend_artisan_casts_with_either_color_or_both() {
+    for mana in ["BB", "GG", "BG"] {
+        let mut s = five_color_unfunded_setup(&["Fiend Artisan"]);
+        s.set_player_mana_pool(0, mana);
+        let artisan = play_and_settle(&mut s, "Fiend Artisan");
+        assert_eq!(zone_of(&s, artisan), Some(ZoneType::Battlefield));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+}
+
+#[test]
+fn fiend_artisan_counts_its_controllers_creature_cards_and_can_lose_toughness() {
+    let mut s = five_color_setup(&[
+        "Fiend Artisan",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Soul-Guide Lantern",
+    ]);
+    let source = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    let artisan = card_of(&s, source);
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    assert_eq!(s.game().characteristics(source).pt(), (1, 1));
+    let exiled = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    for _ in 0..2 {
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    }
+    assert_eq!(s.game().characteristics(source).pt(), (4, 4));
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(source)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, artisan), Some(ZoneType::Battlefield));
+
+    cast(&mut s, "Soul-Guide Lantern");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(exiled)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, artisan), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fiend_artisan_requires_another_creature_and_sorcery_timing() {
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Gray Ogre", "Opt"]);
+    s.set_player_mana_pool(0, "BU");
+    let source = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, source);
+    assert!(!offers_ability(&mut s, source, 0));
+
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().state.permanents[source]
+        .as_mut()
+        .unwrap()
+        .summoning_sick = true;
+    assert!(!offers_ability(&mut s, source, 0));
+    clear_summoning_sickness(&mut s, source);
+    assert!(offers_ability(&mut s, source, 0));
+
+    cast(&mut s, "Opt");
+    assert!(!offers_ability(&mut s, source, 0));
+    settle(&mut s);
+    assert!(offers_ability(&mut s, source, 0));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "B");
+    assert!(!offers_ability(&mut s, source, 0));
+}
+
+fn activation_x_offers(s: &Scenario) -> Vec<usize> {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    s.action_space()
+        .actions
+        .iter()
+        .map(|a| match *a {
+            Action::ChooseMode { mode, .. } => mode,
+            _ => panic!("expected a value of X, got {a:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn fiend_artisan_cannot_spend_its_only_sacrifice_for_mana() {
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Gray Ogre"]);
+    let source = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    clear_summoning_sickness(&mut s, source);
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    animate(&mut s, treasure);
+    s.game_mut().state.permanents[treasure]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 1);
+    assert!(!offers_ability(&mut s, source, 0));
+
+    s.force_permanent_on_battlefield(0, "Swamp");
+    let mut with_only_treasure = s.clone();
+    activate(&mut with_only_treasure, source, 0);
+    assert_eq!(activation_x_offers(&with_only_treasure), [0]);
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, source, 0);
+    assert_eq!(activation_x_offers(&s), [0, 1]);
+    choose_mode(&mut s, 1);
+    let fodder = card_of(&s, ogre);
+    assert_eq!(offered_cards(&s), [fodder]);
+    select_card(&mut s, fodder);
+    assert!(s.game().state.stack_objects.is_empty());
+    crate::support::play::pay_rest(&mut s);
+    assert!(s.game().state.permanents[treasure].is_none());
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fiend_artisan_can_tap_a_creature_for_mana_before_sacrificing_it() {
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Llanowar Elves", "Opt"]);
+    let source = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    for permanent in [source, elves] {
+        clear_summoning_sickness(&mut s, permanent);
+    }
+    let fodder = card_of(&s, elves);
+    // An opponent who can respond keeps the game at the paid activation.
+    s.force_card_in_hand(1, "Opt");
+    s.set_player_mana_pool(1, "U");
+    s.game_mut().skip_trivial = true;
+    activate(&mut s, source, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s.game().state.events.iter().any(|event| matches!(event,
+        GameEvent::PermanentTapped { permanent, for_mana: true } if *permanent == elves
+    )));
+    assert!(tapped(&s, source));
+    assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert!(s.game().state.events.iter().any(|event| matches!(
+        event,
+        GameEvent::LibrarySearched {
+            player: PlayerId(0)
+        }
+    )));
+}
+
+#[test]
+fn fiend_artisan_searches_privately_and_shuffles_on_either_choice() {
+    let mut s = five_color_unfunded_setup(&[
+        "Fiend Artisan",
+        "Gray Ogre",
+        "Llanowar Elves",
+        "Wildwood Scourge",
+        "Opt",
+    ]);
+    s.game_mut().state.disclosure = DecklistDisclosure::Closed;
+    let source = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    clear_summoning_sickness(&mut s, source);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sacrificed = card_of(&s, fodder);
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, source, 0);
+    assert_eq!(activation_x_offers(&s), [0, 1]);
+    command(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+    assert_eq!(offered_cards(&s), [sacrificed]);
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == sacrificed),
+    );
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let elves = library_card(&s, 0, "Llanowar Elves");
+    let hydra = library_card(&s, 0, "Wildwood Scourge");
+    let expected: Vec<_> = library(&s, 0)
+        .into_iter()
+        .filter(|object| {
+            matches!(
+                s.game().state[*object].name.as_str(),
+                "Llanowar Elves" | "Wildwood Scourge"
+            )
+        })
+        .collect();
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), expected.len());
+    assert!(expected.iter().all(|object| offered.contains(object)));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent
+        .opponent_cards
+        .iter()
+        .all(|c| c.zone != ZoneType::Library));
+    assert!(opponent.action_space.actions.is_empty());
+
+    let before = witness(s.game()).diagnostics.rng_probe;
+    let mut decline = s.clone();
+    command(&mut decline, |a| matches!(a, Action::Decline { .. }));
+    command(
+        &mut s,
+        |a| matches!(a, Action::SelectCard { object, .. } if *object == elves),
+    );
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&decline, elves), Some(ZoneType::Library));
+    for branch in [&s, &decline] {
+        assert_ne!(witness(branch.game()).diagnostics.rng_probe, before);
+        assert_eq!(zone_of(branch, hydra), Some(ZoneType::Library));
+        assert_eq!(
+            branch
+                .game()
+                .state
+                .events
+                .iter()
+                .filter(|event| matches!(
+                    event,
+                    GameEvent::LibrarySearched {
+                        player: PlayerId(0)
+                    }
+                ))
+                .count(),
+            1
+        );
+    }
+}
 
 #[test]
 fn death_rewards_and_selected_activation_costs() {

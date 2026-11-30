@@ -1174,6 +1174,9 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+Fiend Artisan offers an X only if the player can pay the mana and still
+sacrifice another creature. A creature reserved for the sacrifice can tap
+for mana first, while a mana ability that sacrifices it consumes that option.
 The `fixed_mana_tap_can_open_a_bonus_choice` regression gives a Mountain
 `{U}{R}` production in a constructed position. Tapping it beside Heartbeat of
 Spring opens the blue/red bonus choice before committing the new mana. The

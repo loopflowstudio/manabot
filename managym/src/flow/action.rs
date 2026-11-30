@@ -823,7 +823,11 @@ impl Game {
                     continue;
                 }
                 let operation = Operation::activation(source, ability_index, ability, 0);
-                if let Some(cost) = &ability.sacrifice {
+                if let Some(cost) = ability
+                    .sacrifice
+                    .as_ref()
+                    .filter(|_| !ability.announces_x())
+                {
                     if !self
                         .payment_candidates(player, &operation, cost)
                         .into_iter()

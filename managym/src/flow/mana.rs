@@ -4697,7 +4697,7 @@ impl Game {
         }
     }
 
-    /// Price the announced X with the same mana component used to pay the activation.
+    /// Price X with the announced mana component and a payable sacrifice choice.
     pub(crate) fn activation_x_payable(
         &self,
         player: PlayerId,
@@ -4715,13 +4715,33 @@ impl Game {
         let Some((model, _)) = self.announced_model(player, &operation) else {
             return false;
         };
-        let payment = Payment {
+        let mut payment = Payment {
             owed: self.cost_components(player, &operation),
             operation,
             receipt: Default::default(),
         };
         let obligations = self.announced_obligations(player, &payment, model.coupled.is_some());
-        model.payable(self.pooled_mana(player), obligations, SourcePolicy::All)
+        let pool = self.pooled_mana(player);
+        let Some(cost) = &ability.sacrifice else {
+            return model.payable(pool, obligations, SourcePolicy::All);
+        };
+        if self
+            .payment_candidates(player, &payment.operation, cost)
+            .into_iter()
+            .any(|permanent| {
+                let mut model = model.clone();
+                // The chosen creature can still tap for mana before it is sacrificed.
+                model.reserve(SourceReservation::owed(permanent, false, true));
+                model.payable(pool.clone(), obligations.clone(), SourcePolicy::All)
+            })
+        {
+            return true;
+        }
+        cost.or_mana.as_ref().is_some_and(|extra| {
+            payment.owe_mana(extra);
+            let obligations = self.announced_obligations(player, &payment, model.coupled.is_some());
+            model.payable(pool, obligations, SourcePolicy::All)
+        })
     }
 
     /// Whether `operation`, considered at priority, can pay `cost` beside
