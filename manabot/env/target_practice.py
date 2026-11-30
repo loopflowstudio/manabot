@@ -15,7 +15,7 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace, encode_policy_batch
 from manabot.infra.config import RewardConfig
-from manabot.verify.scenarios import find_cast_action, pass_index
+from manabot.tactics.observe import find_cast_action, pass_index
 import managym
 
 

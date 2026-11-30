@@ -3,9 +3,9 @@
 Managed Etude evaluations execute and replay in their owning game process.
 This resource is for the independent scalar inspection API, not an allocation
 or a model server. A child is always terminated and reaped on block exit.
-Ordinary games fsync their capture journal before native execution; scenario
-Commands are fsynced here before acknowledgement. Custom reducers cross into
-the replay child by cloudpickle; in-process replay passes them directly.
+Games fsync their capture journal before native execution. Custom reducers
+cross into the replay child by cloudpickle. In-process replay passes them
+directly.
 """
 
 from __future__ import annotations
@@ -40,7 +40,6 @@ from manabot.sim.registration import PlayerRegistration
 from manabot.sim.replay import apply_game_event, replay_game, replay_games
 import managym
 from managym import AgentError
-from managym.journal import DurableJournal
 from managym.recording import atomic_private_json, read_record
 from managym.statistics import Reducer, Reduction
 
@@ -123,34 +122,22 @@ def supervise_game(
     connection, game, registrations, checkpoint paths, Command cap, absolute
     Unix deadline and any additional worker arguments.
     Successful games discard their journal unless `keep_completed`; their
-    canonical record holds every decision. Failed ordinary games retain a
+    canonical record holds every decision. Failed games retain a
     settled canonical snapshot of the journal, including an unknown pending call.
-    Scenario roots keep the acknowledged event journal.
     """
     started = time.monotonic()
     perf = EvalPerformance(
         str(game.get("match_id", "game")), game.get("instrumentation", True)
     )
 
-    journal: DurableJournal | None = None
-
-    def retain(kind: str, value: Any) -> None:
-        if journal is not None:
-            journal.append([kind, value])
-
     set_execution_limits(game, registrations, max_commands, game_seconds)
     # The caller has already clamped the game's allowance to its attempt deadline.
     seconds = game_seconds
     deadline = started + seconds
     deadline_unix = time.time() + seconds
-    canonical = "scenario_root" not in game
-    if canonical and evidence_path is None:
+    if evidence_path is None:
         evidence_path = Path(".runs/game-failures") / f"{uuid4().hex}.jsonl"
-    if canonical and evidence_path is not None:
-        game["capture_path"] = str(evidence_path)
-    if evidence_path is not None and not canonical:
-        journal = DurableJournal(evidence_path)
-        journal.append(["game", game], create=True)
+    game["capture_path"] = str(evidence_path)
     process: ChildProcess | None = None
     responsible = None
     try:
@@ -193,19 +180,9 @@ def supervise_game(
                     game, "crash", "worker exited without a result", responsible
                 )
                 return game
-            with perf.span("durable_evidence"):
-                retain(kind, value)
             game = apply_game_event(game, kind, value)
             if kind == "phase":
                 responsible = value
-            elif kind == "pending" and not canonical:
-                try:
-                    receiver.send("retained")
-                except (BrokenPipeError, ConnectionResetError):
-                    failure_record(
-                        game, "crash", "worker exited before acknowledgement", None
-                    )
-                    return game
             elif kind == "result":
                 return game
     finally:
@@ -214,17 +191,11 @@ def supervise_game(
         game["execution_seconds"] = time.monotonic() - started
         perf.record("worker_wall", started, request=game.get("match_id"))
         game["supervision_performance"] = perf.snapshot()
-        if canonical:
-            if (
-                "record" not in game
-                and evidence_path is not None
-                and evidence_path.exists()
-            ):
-                bind_record(game, read_record(evidence_path))
-            settle_record(game, evidence_path, keep_completed=keep_completed)
-        retain("settled", game)
-        if evidence_path is not None and game["failure"] is None and not keep_completed:
-            evidence_path.unlink()
+        if "record" not in game and evidence_path.exists():
+            bind_record(game, read_record(evidence_path))
+        settle_record(game, evidence_path, keep_completed=keep_completed)
+        if game["failure"] is None and not keep_completed:
+            evidence_path.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)

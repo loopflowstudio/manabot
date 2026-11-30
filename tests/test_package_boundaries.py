@@ -256,6 +256,7 @@ _TORCH_FREE_MODULES = (
     "manabot.tactics.admission",
     "manabot.tactics.choices",
     "manabot.tactics.ladder",
+    "manabot.tactics.observe",
     "manabot.tactics.play",
     "manabot.tactics.position",
     "manabot.tactics.proof",
@@ -263,7 +264,6 @@ _TORCH_FREE_MODULES = (
     "manabot.tactics.score",
     "manabot.tactics.validation",
     "manabot.verify.games",
-    "manabot.verify.scenarios",
 )
 
 
@@ -576,8 +576,7 @@ _BACKEND_ENTRYPOINTS = {
     "manabot/recipes/belief_policy.py": {"train"},
     "manabot/recipes/belief_sampler.py": {"train"},
     "manabot/reports/belief.py": {"main"},
-    "manabot/verify/checkpoint_scenarios.py": {"main"},
-    "manabot/verify/competency.py": {"_scenario_worker", "_micro_worker", "main"},
+    "manabot/verify/competency.py": {"_micro_worker"},
     "manabot/verify/decision_profile.py": {"main"},
     "manabot/verify/learning_regression.py": {"main"},
     "manabot/verify/llm_game.py": {"main"},
