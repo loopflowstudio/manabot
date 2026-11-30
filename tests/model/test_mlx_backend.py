@@ -1159,6 +1159,7 @@ def test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs(
         2,
     )
     # Make the two catalogs differ, as they would after an earlier optimizer step.
+    ema.eval()
     ema.cache_programs()
     initial = ema.semantic_cards.token_embedding.weight
     learner.agent.semantic_cards.token_embedding.weight = initial + 0.25
@@ -1177,6 +1178,7 @@ def test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs(
         np.asarray(initial + 0.0625),
         atol=1e-6,
     )
+    assert ema._static.program_cache is None
     obs = batch.observations(np.array([0, 1])).observation
     prepared = ema.prepare(obs)
     actual = ema.evaluate(prepared)
@@ -1230,22 +1232,24 @@ def test_mlx_inference_catalog_cache_follows_device_and_precision() -> None:
             world=managym.WORLD_SETUP,
         ),
     )
-    policy = assemble(policy_weights(source), precision="float32").to("gpu").eval()
+    policy = assemble(policy_weights(source), precision="float32").to("gpu")
     policy.prepare_inference()
-    programs = policy._static.cache["programs"]
+    assert not policy.training
+    cached = policy._static.program_cache
+    assert cached is not None
     policy.to("gpu")
-    assert policy._static.cache["programs"] is programs
+    assert policy._static.program_cache is cached
 
     policy.clear_cache()
-    assert not policy._static.cache
+    assert policy._static.program_cache is None
     policy.prepare_inference()
     policy.to("cpu")
-    assert not policy._static.cache
+    assert policy._static.program_cache is None
     policy.to("gpu").prepare_inference()
     policy.set_precision("bfloat16")
-    assert not policy._static.cache
+    assert policy._static.program_cache is None
     policy.prepare_inference()
-    assert "programs" in policy._static.cache
+    assert policy._static.program_cache is not None
     with pytest.raises(ValueError, match="change precision outside"):
         policy.set_precision("float32")
 
@@ -1270,7 +1274,8 @@ def test_mlx_policy_serves_and_samples_through_the_shared_interface(
 ) -> None:
     _, target, _ = _converted(tmp_path)
     policy, space = resolve("mlx").load_policy(str(target))
-    policy.to("cpu").eval()
+    policy.to("cpu")
+    assert not policy.training
     env = managym.Env(seed=7)
     env.reset(Match().to_rust())
     inputs = encode_policy_batch(
@@ -1291,6 +1296,7 @@ def test_mlx_policy_serves_and_samples_through_the_shared_interface(
     with policy.inference_scope(cache_catalog=cache_catalog) as scope:
         result = scope.infer(inputs)
         np.testing.assert_array_equal(result.logits, logits)
+        assert (policy._static.program_cache is not None) == cache_catalog
         assert result.transfers == 0
         assert result.transfer_bytes == 0
         action = policy.sample_rows(result.logits, legal, [13], False)
@@ -1308,6 +1314,55 @@ def test_mlx_policy_serves_and_samples_through_the_shared_interface(
         )
         with pytest.raises(RuntimeError, match="changed"):
             changed.infer(inputs)
+
+
+def test_mlx_inference_scope_serves_without_enter_and_closes_once(
+    tmp_path: Path,
+) -> None:
+    _, path, _ = _converted(tmp_path)
+    policy, space = resolve("mlx").load_policy(path)
+    policy.train()
+    scope = policy.inference_scope()
+    try:
+        assert not policy.training
+        scope.infer(_played(space, 1))
+        assert policy._static.program_cache is not None
+        policy.train()
+        with pytest.raises(RuntimeError, match="inference policy changed"):
+            scope.cache_programs()
+    finally:
+        scope.__exit__(None, None, None)
+    assert policy.training
+    assert policy._static.program_cache is None
+
+    policy.eval()
+    scope.__exit__(None, None, None)
+    assert not policy.training
+
+
+@pytest.mark.parametrize("precision", ["float32", "bfloat16"])
+def test_mlx_catalog_cache_requires_eval_and_rejects_changed_weights(
+    tmp_path: Path, precision: Precision
+) -> None:
+    _, path, _ = _converted(tmp_path)
+    policy, space = resolve("mlx", precision=precision).load_policy(path)
+    policy.train()
+    with pytest.raises(RuntimeError, match="cache_programs requires evaluation mode"):
+        policy.cache_programs()
+    policy.eval()
+    with policy.forward_precision():
+        policy.cache_programs()
+    prepared = policy.prepare(_played(space, 1), inference=True)
+    policy.evaluate(prepared)
+
+    layer = policy.semantic_cards.token_embedding
+    for _ in range(2):
+        layer.weight = layer.weight + 0.25
+        mx.eval(layer.weight)
+        with pytest.raises(RuntimeError, match="cached inference policy changed"):
+            policy.evaluate(prepared)
+    policy.clear_cache()
+    policy.evaluate(prepared)
 
 
 def test_mlx_scope_rejects_a_changed_observation_binding(tmp_path: Path) -> None:
@@ -1335,7 +1390,8 @@ def test_mlx_scope_rejects_a_changed_observation_binding(tmp_path: Path) -> None
 def test_mlx_inference_checks_master_and_cast_weights(tmp_path: Path) -> None:
     _, target, _ = _converted(tmp_path)
     policy, _ = resolve("mlx", precision="bfloat16").load_policy(target)
-    assert policy.training
+    assert not policy.training
+    policy.train()
     with policy.inference_scope() as scope:
         assert not policy.training
         with policy.forward_precision():
@@ -1607,6 +1663,7 @@ def test_mixed_precision_preserves_master_updates(tmp_path: Path) -> None:
     with learner.forward_precision():
         assert policy.programs().dtype == dtype
         assert all(p.dtype == dtype for _, p in tree_flatten(policy.parameters()))
+    policy.eval()
     policy.cache_programs()
     inference_logits, inference_values = policy.evaluate(batch)
     logits, values = policy.forward_distribution(batch)

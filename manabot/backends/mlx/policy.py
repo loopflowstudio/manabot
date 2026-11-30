@@ -305,6 +305,15 @@ class Continuation(nn.Module):
 # -- the policy ----------------------------------------------------------------------
 
 
+type ParameterLeaves = tuple[mx.array, ...]
+
+
+@dataclass(frozen=True)
+class _ProgramCache:
+    programs: mx.array
+    weights: ParameterLeaves
+
+
 @dataclass
 class _Static:
     """Per-model constants and inference caches kept off the parameter tree."""
@@ -313,7 +322,7 @@ class _Static:
     named_names: mx.array  # their name rows
     tables: Tables
     space: ObservationSpace
-    cache: dict[str, mx.array] = field(default_factory=dict)
+    program_cache: _ProgramCache | None = None
     binding_cache: admission.BindingCache = field(
         default_factory=admission.BindingCache
     )
@@ -329,12 +338,19 @@ class _EncodedObjects:
     frame_context: mx.array
 
 
-def parameter_ids(parameters: dict[str, object]) -> tuple[int, ...]:
-    return tuple(id(value) for _, value in tree_flatten(parameters))
+def parameter_leaves(parameters: dict[str, object]) -> ParameterLeaves:
+    # Keep the array wrappers alive so Python cannot recycle their identities.
+    return tuple(value for _, value in tree_flatten(parameters))
+
+
+def same_parameters(left: ParameterLeaves, right: ParameterLeaves) -> bool:
+    return len(left) == len(right) and all(
+        a is b for a, b in zip(left, right, strict=True)
+    )
 
 
 class MLXActorCritic(nn.Module):
-    _cast_state: tuple[tuple[int, ...], tuple[int, ...]] | None
+    _cast_state: tuple[ParameterLeaves, ParameterLeaves] | None
 
     _object_encoder: ClassVar[bool] = False
 
@@ -679,12 +695,23 @@ class MLXActorCritic(nn.Module):
         try:
             # A frozen inference scope can recognize these casts of its own masters.
             object.__setattr__(
-                self, "_cast_state", (parameter_ids(masters), parameter_ids(casts))
+                self,
+                "_cast_state",
+                (parameter_leaves(masters), parameter_leaves(casts)),
             )
             yield
         finally:
             self.update(masters)
             object.__setattr__(self, "_cast_state", None)
+
+    def _master_parameters(self) -> ParameterLeaves:
+        """Identify the underlying weights while their original casts are installed."""
+        current = parameter_leaves(self.parameters())
+        if self._cast_state is not None:
+            masters, casts = self._cast_state
+            if same_parameters(current, casts):
+                return masters
+        return current
 
     def memory_gates(self) -> dict[str, float]:
         """Effective memory gates at the update reporting boundary."""
@@ -759,7 +786,7 @@ class MLXActorCritic(nn.Module):
             facts = "used_columns"
         elif compact_learner:
             facts = "live_rows"
-        if inference and not self.training and "programs" in self._static.cache:
+        if inference and not self.training and self._static.program_cache is not None:
             program_definitions = None
         return prepare(
             obs,
@@ -823,18 +850,23 @@ class MLXActorCritic(nn.Module):
             return table.at[mx.array(programs.rows)].add(encoded)
 
     def cache_programs(self) -> None:
-        """Encode the catalog once on the inference device for fixed weights."""
+        """Encode the catalog once on the inference device in evaluation mode."""
+        if self.training:
+            raise RuntimeError("cache_programs requires evaluation mode")
         with mx.stream(self.inference_device):
             programs = self.programs()
             if programs is not None:
                 mx.eval(programs)
-                self._static.cache["programs"] = programs
+                self._static.program_cache = _ProgramCache(
+                    programs, self._master_parameters()
+                )
 
     def clear_cache(self) -> None:
-        self._static.cache.clear()
+        self._static.program_cache = None
 
     def prepare_inference(self) -> None:
-        """Cast fixed weights to the compute dtype and cache the encoded catalog."""
+        """Enter evaluation mode, cast fixed weights and cache their catalog."""
+        self.eval()
         self.clear_cache()
         with mx.stream(self.inference_device):
             self.set_dtype(precision_dtype(self.precision))
@@ -941,9 +973,15 @@ class MLXActorCritic(nn.Module):
             raise ValueError("prepared batch belongs to another policy configuration")
         hidden = self.dims.hidden
         b = batch.batch
-        programs = None if self.training else static.cache.get("programs")
-        if programs is None:
+        cached = None if self.training else static.program_cache
+        if cached is None:
             programs = self.programs(batch.programs)
+        else:
+            if not same_parameters(cached.weights, self._master_parameters()):
+                raise RuntimeError(
+                    "cached inference policy changed; clear_cache before reuse"
+                )
+            programs = cached.programs
         # Every object reader sees the normalized table; raw `programs` keep
         # scoring naming candidates.
         cards = self.semantic_cards
@@ -1499,43 +1537,37 @@ class PolicyInference:
         self.agent = agent
         self.cache_catalog = cache_catalog
         self._closed = False
-        self._weights = parameter_ids(agent.parameters())
+        self._weights = agent._master_parameters()
         self._device = agent.inference_device
         self.memory = CollectionMemory[mx.array](
             mx.concatenate, mx.stack, frozen_state, mx.async_eval
         )
         self._precision = agent.precision
         self._binding = agent._binding()
+        self._was_training = agent.training
+        agent.eval()
         agent.clear_cache()
 
     def _check(self) -> None:
         if self._closed:
             raise RuntimeError("inference scope is closed")
-        current = parameter_ids(self.agent.parameters())
-        cast_state = self.agent._cast_state
-        same_weights = (
-            current == self._weights
-            if cast_state is None
-            else cast_state == (self._weights, current)
-        )
         if (
-            self._binding != self.agent._binding()
+            self.agent.training
+            or self._binding != self.agent._binding()
             or self._precision != self.agent.precision
             or self._device != self.agent.inference_device
-            or not same_weights
+            or not same_parameters(self._weights, self.agent._master_parameters())
         ):
             self.memory.clear()
             raise RuntimeError("inference policy changed within its scope")
 
     def cache_programs(self) -> None:
         self._check()
-        if self.cache_catalog and "programs" not in self.agent._static.cache:
+        if self.cache_catalog and self.agent._static.program_cache is None:
             self.agent.cache_programs()
 
     def __enter__(self) -> "PolicyInference":
         self._check()
-        self._was_training = self.agent.training
-        self.agent.eval()
         return self
 
     def __exit__(
@@ -1544,7 +1576,10 @@ class PolicyInference:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        if self._closed:
+            return
         self._closed = True
+        self._weights = ()
         self.memory.clear()
         self.agent.clear_cache()
         self.agent.train(self._was_training)

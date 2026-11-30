@@ -45,7 +45,7 @@ def train_steps(
     batch_size: int = 16,
     prefixes_per_row: int = 2,
 ) -> float:
-    """Update predictor and optimizer in place. Return mean cross-entropy per draw."""
+    """Update in place, leave the predictor in eval mode, and return mean CE per draw."""
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     device = device_of(model)
@@ -78,6 +78,7 @@ def train_steps(
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
         losses += loss.detach()
+    model.eval()
     return float(losses.item()) / steps
 
 

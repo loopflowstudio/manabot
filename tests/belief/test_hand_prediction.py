@@ -395,7 +395,8 @@ def test_fine_tuning_loaded_hand_predictor_refreshes_programs(
     assert np.isfinite(
         fit.train_steps(loaded, optimizer, roots, rng, steps=1, batch_size=2)
     )
-    loaded.eval()
+    assert not loaded.training
+    assert not loaded.encoder.training
     updated = loaded.encode_for_sampling(root.observation, inputs.definition_ids)
     after = loaded.next_card(updated, index, inputs, partial)
     live = np.isfinite(before)

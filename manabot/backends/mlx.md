@@ -21,12 +21,11 @@ from manabot.backends import resolve
 
 backend = resolve("mlx")
 policy, obs_space = backend.load_policy(".runs/example/self-play-raw.safetensors")
-policy.eval()
 policy.cache_programs()  # inference with fixed weights: encode the catalog once
 logits, values = policy.evaluate(policy.prepare(observation, inference=True))
 ```
 
-`observation` is the dictionary of numpy buffers `VectorEnv` already produces.
+`observation` is a native `ObservationBatch` or an `ObservationSelection` over it.
 `prepare` checks it as the PyTorch policy does and builds the same `Prepared`
 batch (`manabot.policy.prepare`): every integer lookup (definition rows, record
 vocabulary, legal actions, packed GRU schedules, shared-effect routes, belief
@@ -40,7 +39,8 @@ and values `[B]` (signed expected outcome `P(win) - P(loss)` for
 `categorical_wdl`, scalar `[B]` otherwise); `policy.forward_distribution(batch)`
 returns the raw critic output (`[B,1]` or `[B,3]` logits).
 
-`backend.load_policy` reads only the container. An older `.pt` policy raises
+`backend.load_policy` reads the container and returns a policy in evaluation
+mode. An older `.pt` policy raises
 `NotAContainer`, saying to
 [convert it](README.md#convert-an-older-pt-checkpoint) first:
 
@@ -305,10 +305,12 @@ anywhere in the batch. It restores the
 bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
-For fixed-weight inference, `policy.prepare_inference()` casts weights once to
-the selected compute dtype and caches the full encoded catalog. Attention runs
-eagerly. `clear_cache()`, a device change via `to(device)`, and a precision
-change via `set_precision(...)` invalidate the cached catalog encodings.
+For fixed-weight inference, `policy.prepare_inference()` enters evaluation mode,
+casts weights once to the selected compute dtype and caches the full encoded
+catalog. `cache_programs()` requires evaluation mode. Attention runs eagerly.
+`clear_cache()`, a device change via `to(device)`, and a precision change via
+`set_precision(...)` invalidate the cached catalog encodings. Clear the cache
+before evaluating with updated weights.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ

@@ -66,7 +66,7 @@ def train_steps(
     batch_size: int = 16,
     prefixes_per_row: int = 2,
 ) -> float:
-    """Update predictor and optimizer in place. Return mean cross-entropy per draw."""
+    """Update in place, leave the predictor in eval mode, and return mean CE per draw."""
     if not roots or min(steps, batch_size, prefixes_per_row) < 1:
         raise ValueError("hand training needs roots and positive training sizes")
     model.encoder.clear_cache()
@@ -92,6 +92,7 @@ def train_steps(
             optimizer.update(model, clipped)
             mx.eval(model.trainable_parameters(), optimizer.state, loss)
             losses.append(loss.item())
+    model.eval()
     return float(np.mean(losses))
 
 

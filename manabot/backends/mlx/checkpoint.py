@@ -343,6 +343,7 @@ class MLXBackend:
             )
         training = json.loads(checkpoint.metadata.get("bc", "{}"))
         restore_value_semantic(policy, training.get("value_semantic"))
+        policy.eval()
         return policy, checkpoint.space
 
     read_policy = staticmethod(read_container)
