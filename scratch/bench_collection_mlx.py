@@ -24,8 +24,8 @@ from manabot.training.rollout.numerics import SampledRows
 
 class Config(BaseModel):
     size: BenchSize
-    updates: int = 4
-    transitions: int = 64
+    updates: int = 3
+    transitions: int = 32
 
 
 def train(config: Config) -> None:

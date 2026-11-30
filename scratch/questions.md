@@ -66,6 +66,8 @@
 
 - For the local MLX comparison, keep the L4 recipe's 256 streams, four native
   workers and model-specific execution row limits. Shorten exact quota to
-  64 transitions per stream and discard update 1 as warmup. Compare `cbd5e9b40`
+  32 transitions per stream and discard update 1 as warmup. The 64-transition
+  pilot took 112 seconds for its first update under a host load above 100.
+  Compare `cbd5e9b40`
   with `eb96cc30b` for native preparation on packed-only v11 and use
   `a531894b6` as a separate historical reading across the transport cleanup.
