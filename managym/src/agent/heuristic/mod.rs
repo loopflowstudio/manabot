@@ -4,20 +4,19 @@
 
 mod combat;
 mod knowledge;
+mod priority;
 mod prompt;
 mod value;
 
 use crate::{
     agent::{
         action::{ActionSpaceKind as Space, ActionType as Action, AgentError},
-        observation::{
-            ActionOption, CardData, ObjectData, Observation, PermanentData, StackObjectKindData,
-        },
+        observation::{ActionOption, CardData, ObjectData, Observation, PermanentData},
     },
     flow::turn::StepKind,
-    state::{ability::TargetSpec, zone::ZoneType},
+    state::zone::ZoneType,
 };
-use knowledge::{profile, Effects, Polarity};
+use knowledge::{profile, Polarity};
 use prompt::Prompt;
 
 struct Board<'a> {
@@ -66,7 +65,7 @@ impl<'a> Board<'a> {
             .count() as i32
     }
 
-    fn hand(&self) -> impl Iterator<Item = &'a CardData> {
+    fn hand(&self) -> impl Iterator<Item = &'a CardData> + Clone {
         self.raw
             .agent_cards
             .iter()
@@ -80,12 +79,6 @@ impl<'a> Board<'a> {
                     .permanents(false)
                     .iter()
                     .any(|p| !p.tapped && p.card_types.is_land))
-    }
-
-    fn spell_on_stack(&self, own: bool) -> bool {
-        self.raw.stack_objects.iter().any(|o| {
-            o.kind == StackObjectKindData::Spell && (o.controller_id == self.raw.agent.id) == own
-        })
     }
 
     fn first(&self, action: Action) -> Option<usize> {
@@ -103,12 +96,6 @@ impl<'a> Board<'a> {
             .filter_map(|(i, a)| Some((rank(self.object(*a.focus.first()?)?), i)))
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, i)| i)
-    }
-
-    fn damage(&self, effects: &Effects, kicked: bool) -> i32 {
-        effects.damage
-            + effects.lesson_damage * self.raw.agent.graveyard_lessons
-            + if kicked { effects.kicker_damage } else { 0 }
     }
 }
 
@@ -168,8 +155,9 @@ impl Heuristic {
                 plan.consume(&board)
             }
             _ => match space {
-                Space::Priority => priority(&board),
-                Space::ChooseTarget => target(&board),
+                Space::Priority => priority::select(&board),
+                Space::ChooseTarget => priority::target(&board),
+                Space::Modal => priority::mode(&board),
                 Space::PayOrNot => pay(&board),
                 Space::Learn => learn(&board),
                 Space::Discard => discard(&board),
@@ -211,181 +199,6 @@ fn opening_bottom(b: &Board<'_>, remaining: usize) -> Option<usize> {
                 - 0.55 * f32::from(c.mana_cost.mana_value.saturating_sub(3))
         }
     })
-}
-
-fn priority(b: &Board<'_>) -> Option<usize> {
-    if let Some(land) = b.first(Action::PriorityPlayLand) {
-        return Some(land);
-    }
-    let passing = b.first(Action::PriorityPassPriority);
-    if b.spell_on_stack(true) {
-        return passing;
-    }
-    let activations = b.actions.iter().enumerate().filter_map(|(i, a)| {
-        if a.action_type != Action::PriorityActivateAbility || a.is_mana_ability {
-            return None;
-        }
-        let p = b.permanent(*a.focus.first()?)?;
-        let effects = profile(p.registry_key, 0)?
-            .ability(a.ability_index)
-            .next()?;
-        Some((i, p, effects))
-    });
-    if let Some((i, _, _)) = activations.clone().find(|(_, _, effects)| effects.fetch) {
-        return Some(i);
-    }
-    let combat = b.raw.turn.step == StepKind::DeclareBlockers;
-    if combat {
-        if let Some((i, _, _)) = activations.clone().find(|(_, p, effects)| {
-            effects.self_pump && combat::pump_gain(b, p.id, effects.pump) > 0.17
-        }) {
-            return Some(i);
-        }
-    }
-    let casts = b.actions.iter().enumerate().filter_map(|(i, a)| {
-        if a.action_type != Action::PriorityCastSpell {
-            return None;
-        }
-        let c = b.object(*a.focus.first()?)?;
-        let p = profile(c.registry_key, a.spell_profile);
-        let mv = a.route_mana_value.unwrap_or(c.mana_cost.mana_value);
-        if let Some(p) = p {
-            let spell = &p.spell;
-            if p.instant
-                && b.own_turn()
-                && matches!(b.raw.turn.step, StepKind::Upkeep | StepKind::Draw)
-            {
-                return None;
-            }
-            let worthwhile = match spell.polarity() {
-                _ if spell.counter => b.spell_on_stack(false),
-                Some(Polarity::Beneficial) if spell.pump != (0, 0) => {
-                    combat
-                        && b.creatures(true)
-                            .any(|p| combat::pump_gain(b, p.id, spell.pump) > 0.17)
-                }
-                Some(Polarity::Harmful) => {
-                    let damage = b.damage(
-                        spell,
-                        c.kicker_cost > 0 && b.lands(true) >= i32::from(mv) + c.kicker_cost,
-                    );
-                    (damage > 0
-                        && matches!(
-                            spell.target,
-                            Some(TargetSpec::AnyTarget | TargetSpec::Player | TargetSpec::Opponent)
-                        )
-                        && damage >= b.raw.opponent.life)
-                        || b.permanents(false).iter().any(|p| {
-                            !p.card_types.is_land
-                                && !p.keywords.hexproof
-                                && (damage == 0 || lethal_damage(p, damage))
-                        })
-                }
-                _ => !p.instant || combat || (!b.own_turn() && b.raw.turn.step == StepKind::End),
-            };
-            if !worthwhile {
-                return None;
-            }
-        }
-        Some((mv, std::cmp::Reverse(i)))
-    });
-    if let Some((_, std::cmp::Reverse(i))) = casts.max() {
-        return Some(i);
-    }
-    if !b.own_turn() && b.raw.turn.step == StepKind::End {
-        if let Some((i, _, _)) = activations
-            .into_iter()
-            .find(|(_, _, effects)| effects.cards > 0.0 || effects.life)
-        {
-            return Some(i);
-        }
-    }
-    passing
-}
-
-fn lethal_damage(p: &PermanentData, damage: i32) -> bool {
-    value::is_creature(p) && !p.keywords.indestructible && damage >= p.toughness - p.damage
-}
-
-fn target(b: &Board<'_>) -> Option<usize> {
-    let source = b.raw.action_space.focus.iter().find_map(|id| b.object(*id));
-    let frame = b.raw.continuation.iter().rev().find(|frame| {
-        matches!(frame.kind, 4 | 5 | 8) && frame.controller == b.raw.agent.player_index as usize
-    });
-    let key = frame
-        .and_then(|f| f.source.definition)
-        .map(|id| id as i32)
-        .or_else(|| source.as_ref().map(|c| c.registry_key))?;
-    let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
-    let effects = if let Some(ability) = frame.and_then(|f| f.ability) {
-        p.ability(Some(ability)).next()?
-    } else {
-        frame.and_then(|f| p.modes.get(f.mode?)).unwrap_or(&p.spell)
-    };
-    let beneficial = effects.polarity()? == Polarity::Beneficial;
-    let kicked = frame.is_some_and(|f| f.kicked)
-        || source.is_some_and(|source| {
-            b.raw.stack_objects.iter().any(|s| {
-                s.kicked
-                    && s.spell
-                        .as_ref()
-                        .is_some_and(|spell| spell.object_id == source.id)
-            })
-        });
-    let damage = b.damage(effects, kicked);
-    let decline = b.first(Action::DeclineChoice);
-    b.actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            if a.action_type != Action::ChooseTarget {
-                return None;
-            }
-            let id = *a.focus.first()?;
-            let score = if let Some(p) = b.permanent(id).filter(|p| b.own(p) == beneficial) {
-                if beneficial {
-                    let gain = if b.raw.turn.step == StepKind::DeclareBlockers {
-                        combat::pump_gain(b, id, effects.pump)
-                    } else {
-                        0.0
-                    };
-                    value::permanent(p) * 0.2 + gain
-                } else if damage > 0 && !lethal_damage(p, damage) {
-                    -1.0
-                } else {
-                    value::permanent(p)
-                }
-            } else if let Some(s) = b
-                .raw
-                .stack_objects
-                .iter()
-                .find(|s| s.stack_object_id == id && s.controller_id != b.raw.agent.id)
-            {
-                if !beneficial {
-                    4.0 + s.effective_mana_value().unwrap_or(0) as f32
-                } else {
-                    -3.0
-                }
-            } else if id == b.raw.opponent.id && !beneficial {
-                if damage >= b.raw.opponent.life {
-                    100.0
-                } else {
-                    0.1
-                }
-            } else if let Some(c) = b
-                .object(id)
-                .filter(|c| (c.owner_id == b.raw.agent.id) == beneficial)
-            {
-                value::card(c.characteristics, c.registry_key)
-            } else {
-                -10.0
-            };
-            Some((score, std::cmp::Reverse(i)))
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
-        .filter(|(value, _)| *value >= 0.0 || decline.is_none())
-        .map(|(_, std::cmp::Reverse(i))| i)
-        .or(decline)
 }
 
 fn pay(b: &Board<'_>) -> Option<usize> {

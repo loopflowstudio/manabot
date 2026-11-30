@@ -324,19 +324,116 @@ fn heuristic_takes_a_profitable_first_strike_deathtouch_block() {
 
 #[test]
 fn heuristic_typed_profiles_preserve_kicker_and_lesson_damage() {
-    let fire = &profile(definition("Firebending Lesson"), 0).unwrap().spell;
-    assert_eq!(fire.damage, 2);
-    assert_eq!(fire.damage + fire.kicker_damage, 5);
+    let fire = profile(definition("Firebending Lesson"), 0).unwrap();
+    assert_eq!(fire.spell(false).damage.amount(0, 0, 0, 0), 2);
+    assert_eq!(fire.spell(true).damage.amount(0, 0, 0, 0), 5);
     let combustion = &profile(definition("Combustion Technique"), 0)
         .unwrap()
         .spell;
-    assert_eq!((combustion.damage, combustion.lesson_damage), (2, 1));
+    assert_eq!(combustion.damage.amount(2, 0, 0, 0), 4);
     assert!(
         profile(definition("Counterspell"), 0)
             .unwrap()
             .spell
             .counter
     );
+}
+
+fn priority_offers(obs: &mut Observation, spells: &[i32]) {
+    obs.action_space.actions = std::iter::once(offer(Action::PriorityPassPriority, &[], None))
+        .chain(
+            spells
+                .iter()
+                .map(|&id| offer(Action::PriorityCastSpell, &[id], None)),
+        )
+        .collect();
+}
+
+#[test]
+fn heuristic_priority_packs_two_casts_before_the_more_expensive_draw() {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::PostcombatMain;
+    obs.agent.mana = [2, 2, 0, 0, 0, 0];
+    obs.agent_cards = vec![
+        card(1, "Waterbending Lesson", 4),
+        card(2, "First-Time Flyer", 2),
+        card(3, "First-Time Flyer", 2),
+    ];
+    priority_offers(&mut obs, &[1, 2, 3]);
+    assert_eq!(choose(&obs), 2);
+}
+
+#[test]
+fn heuristic_priority_holds_removal_for_a_threat_or_a_lane() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana = [0, 0, 4, 0, 0, 0];
+    obs.agent_cards = vec![card(1, "Sold Out", 4)];
+    priority_offers(&mut obs, &[1]);
+    obs.opponent_permanents = vec![creature(2, 20, 0, 1)];
+    assert_eq!(choose(&obs), 0);
+    obs.opponent_permanents[0] = creature(2, 20, 4, 5);
+    obs.agent_permanents.push(creature(3, 10, 3, 3));
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_priority_uses_a_trick_when_it_changes_combat() {
+    let mut obs = board(Space::Priority);
+    obs.turn.step = StepKind::DeclareBlockers;
+    obs.agent_cards = vec![card(1, "Giant Growth", 1)];
+    obs.agent.mana[4] = 1;
+    priority_offers(&mut obs, &[1]);
+    obs.agent_permanents = vec![creature(2, 10, 2, 2)];
+    obs.agent_permanents[0].attacking = true;
+    obs.agent_permanents[0].blocked = true;
+    obs.opponent_permanents = vec![creature(3, 20, 6, 6)];
+    obs.opponent_permanents[0].blocking = Some(2);
+    assert_eq!(choose(&obs), 0);
+    obs.opponent_permanents[0].toughness = 4;
+    obs.opponent_permanents[0].power = 4;
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_priority_equips_once_for_an_attack() {
+    let mut obs = board(Space::Priority);
+    obs.agent.mana[0] = 2;
+    let mut staff = creature(1, 10, 0, 0);
+    staff.registry_key = definition("Glider Staff");
+    staff.is_animated = false;
+    staff.characteristics.card_types.is_artifact = true;
+    obs.agent_permanents = vec![staff, creature(2, 10, 2, 2)];
+    let mut equip = offer(Action::PriorityActivateAbility, &[1], None);
+    equip.ability_index = Some(0);
+    obs.action_space.actions = vec![offer(Action::PriorityPassPriority, &[], None), equip];
+    assert_eq!(choose(&obs), 1);
+    obs.agent_permanents[0].attached_to = Some(2);
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_modal_uses_the_mode_that_can_kill_the_current_attacker() {
+    let mut obs = board(Space::Modal);
+    obs.agent_cards = vec![card(1, "Airbender's Reversal", 2)];
+    obs.opponent_permanents = vec![creature(3, 20, 4, 4)];
+    obs.opponent_permanents[0].attacking = true;
+    obs.continuation = vec![ContinuationFrame {
+        kind: 4,
+        source: crate::agent::continuation::VisibleReference {
+            object: Some(1),
+            definition: Some(definition("Airbender's Reversal") as u32),
+            ..Default::default()
+        },
+        ..Default::default()
+    }];
+    obs.action_space.actions = [1, 0]
+        .map(|i| {
+            let mut action = offer(Action::ChooseMode, &[], None);
+            action.mode_index = Some(i);
+            action
+        })
+        .to_vec();
+    assert_eq!(choose(&obs), 1);
 }
 
 #[test]

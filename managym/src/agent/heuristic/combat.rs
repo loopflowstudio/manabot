@@ -1,11 +1,14 @@
 //! Score visible combat assignments, then consume the plan through legal offers.
 //! Search spends a fixed number of fight evaluations even on wide boards.
 
-use super::{knowledge::profile, value, Board};
+use super::{
+    knowledge::{profile, Boost},
+    value, Board,
+};
 use crate::{
-    agent::observation::PermanentData,
+    agent::observation::{KeywordData, PermanentData},
     state::{
-        card::{CardType, SourceQuality},
+        card::{CardType, Keyword, SourceQuality},
         mana::Color,
     },
 };
@@ -22,6 +25,7 @@ struct Fighter<'a> {
     damage: i32,
     colors: u8,
     value: f32,
+    boost: Boost,
 }
 
 impl<'a> Fighter<'a> {
@@ -50,15 +54,21 @@ impl<'a> Fighter<'a> {
             damage: body.damage,
             colors,
             value: value::permanent(body),
+            boost: Boost::default(),
         }
     }
 
-    fn boosted(self, pump: (i32, i32)) -> Self {
+    fn boosted(self, boost: Boost) -> Self {
         Self {
-            power: (self.body.power + pump.0).max(0),
-            toughness: self.toughness + pump.1,
+            power: (self.body.power + boost.power).max(0),
+            toughness: self.toughness + boost.toughness,
+            boost,
             ..self
         }
+    }
+
+    fn keyword(self, keyword: Keyword, printed: impl FnOnce(&KeywordData) -> bool) -> bool {
+        printed(&self.body.keywords) || self.boost.keywords.has(keyword)
     }
 
     fn attacks(self) -> bool {
@@ -98,12 +108,14 @@ impl<'a> Fighter<'a> {
     }
 
     fn strikes(self, first: bool) -> bool {
-        self.body.keywords.double_strike || self.body.keywords.first_strike == first
+        self.keyword(Keyword::DoubleStrike, |k| k.double_strike)
+            || self.keyword(Keyword::FirstStrike, |k| k.first_strike) == first
     }
 
     fn destroyed(self, marked: i32, touch: bool) -> bool {
         self.toughness <= 0
-            || (!self.body.keywords.indestructible && (marked >= self.toughness || touch))
+            || (!self.keyword(Keyword::Indestructible, |k| k.indestructible)
+                && (marked >= self.toughness || touch))
     }
 }
 
@@ -153,18 +165,19 @@ fn outcome(
             }
             if blocker.strikes(first) && !attacker.protected_from(blocker) {
                 attacker_damage += blocker.power;
-                touch |= blocker.power > 0 && blocker.body.keywords.deathtouch;
-                if blocker.body.keywords.lifelink {
+                touch |=
+                    blocker.power > 0 && blocker.keyword(Keyword::Deathtouch, |k| k.deathtouch);
+                if blocker.keyword(Keyword::Lifelink, |k| k.lifelink) {
                     result.defender_life += blocker.power;
                 }
             }
-            let lethal = if attacker.body.keywords.deathtouch {
+            let lethal = if attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch) {
                 1
             } else {
                 (blocker.toughness - marked[i]).max(0)
             };
             let more = dead[i + 1..].contains(&false);
-            let assigned = if more || attacker.body.keywords.trample {
+            let assigned = if more || attacker.keyword(Keyword::Trample, |k| k.trample) {
                 remaining.min(lethal)
             } else {
                 remaining
@@ -172,19 +185,21 @@ fn outcome(
             remaining -= assigned;
             if !blocker.protected_from(attacker) {
                 marked[i] += assigned;
-                dead[i] =
-                    blocker.destroyed(marked[i], assigned > 0 && attacker.body.keywords.deathtouch);
+                dead[i] = blocker.destroyed(
+                    marked[i],
+                    assigned > 0 && attacker.keyword(Keyword::Deathtouch, |k| k.deathtouch),
+                );
                 if dead[i] {
                     result.blocker_losses += blocker.value;
                 }
-                if attacker.body.keywords.lifelink {
+                if attacker.keyword(Keyword::Lifelink, |k| k.lifelink) {
                     result.attacker_life += assigned;
                 }
             }
         }
-        if !blocked || attacker.body.keywords.trample {
+        if !blocked || attacker.keyword(Keyword::Trample, |k| k.trample) {
             result.face_damage += remaining;
-            if attacker.body.keywords.lifelink {
+            if attacker.keyword(Keyword::Lifelink, |k| k.lifelink) {
                 result.attacker_life += remaining;
             }
         }
@@ -715,76 +730,123 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
     best.1
 }
 
-/// Compare a live combat's announced assignments with and without one boost.
-pub(super) fn pump_gain(board: &Board<'_>, target: i32, pump: (i32, i32)) -> f32 {
-    let mut gain = 0.0;
-    for p in board
-        .creatures(true)
-        .chain(board.creatures(false))
-        .filter(|p| p.attacking)
-    {
-        let mut attack = declared_attack(Fighter::new(p));
-        let mut blockers: Vec<_> = board
-            .creatures(!board.own(p))
+#[derive(Clone, Copy)]
+pub(super) enum Change {
+    Boost(Boost),
+    Remove,
+}
+
+/// Return the material and race gain of changing one participant. The attack
+/// lane remains blocked after its last blocker is removed.
+pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Change) -> f32 {
+    let Some(attacker) = (if target.attacking {
+        Some(target)
+    } else {
+        target.blocking.and_then(|id| board.permanent(id))
+    }) else {
+        return 0.0;
+    };
+    let own = board.own(attacker);
+    let (attack_life, defend_life) = if own {
+        (board.raw.agent.life, board.raw.opponent.life)
+    } else {
+        (board.raw.opponent.life, board.raw.agent.life)
+    };
+    let defense = Defense {
+        life: defend_life,
+        attacker_life: attack_life,
+        permanents: board.permanents(!own),
+        tricks: false,
+    };
+    let mut before = Exchange::default();
+    let mut after = Exchange::default();
+    for p in board.creatures(own).filter(|p| p.attacking) {
+        let attack = declared_attack(Fighter::new(p));
+        let blockers: Vec<_> = board
+            .creatures(!own)
             .filter(|b| b.blocking == Some(p.id))
             .map(Fighter::new)
             .collect();
-        if p.id != target && !blockers.iter().any(|b| b.body.id == target) {
+        let mut fight = Fight::new(attack, blockers);
+        if p.blocked && fight.blockers.is_empty() {
+            fight.evaluate(true);
+        }
+        before.include(fight.attack, fight.outcome, &defense);
+        if p.id == target.id && matches!(change, Change::Remove) {
             continue;
         }
-        blockers.sort_unstable_by_key(|b| (b.toughness - b.damage, b.body.id));
-        let own = board.own(p);
-        let defense = Defense {
-            life: if own {
-                board.raw.opponent.life
-            } else {
-                board.raw.agent.life
-            },
-            attacker_life: if own {
-                board.raw.agent.life
-            } else {
-                board.raw.opponent.life
-            },
-            permanents: if own {
-                &board.raw.opponent_permanents
-            } else {
-                &board.raw.agent_permanents
-            },
-            tricks: false,
-        };
-        let mut dead = vec![false; blockers.len()];
-        let mut before = Exchange::default();
-        before.include(
-            attack,
-            outcome(
-                attack.fighter,
-                &blockers,
-                p.blocked || !blockers.is_empty(),
-                &mut dead,
-            ),
-            &defense,
-        );
-        if p.id == target {
-            attack.fighter = attack.fighter.boosted(pump);
-        }
-        for blocker in &mut blockers {
-            if blocker.body.id == target {
-                *blocker = blocker.boosted(pump);
+        if p.id == attacker.id {
+            match change {
+                Change::Remove => fight.blockers.retain(|b| b.body.id != target.id),
+                Change::Boost(boost) if p.id == target.id => {
+                    fight.attack.fighter = fight.attack.fighter.boosted(boost);
+                }
+                Change::Boost(boost) => {
+                    for blocker in &mut fight.blockers {
+                        if blocker.body.id == target.id {
+                            *blocker = blocker.boosted(boost);
+                        }
+                    }
+                }
             }
+            fight.evaluate(p.blocked);
         }
-        dead.fill(false);
-        let mut after = Exchange::default();
-        after.include(
-            attack,
-            outcome(
-                attack.fighter,
-                &blockers,
-                p.blocked || !blockers.is_empty(),
-                &mut dead,
-            ),
-            &defense,
-        );
-        gain += (after.score(&defense) - before.score(&defense)) * if own { 1.0 } else { -1.0 };
+        after.include(fight.attack, fight.outcome, &defense);
     }
-    gain
+    let delta = after.score(&defense) - before.score(&defense);
+    // The spell pays for the removed creature. Cancel the apparent benefit
+    // of preserving it if it would already die in the original exchange.
+    if own {
+        delta
+    } else {
+        -delta
+    }
+}
+
+/// Estimate how much tempo removing one untapped threat buys before combat.
+pub(super) fn blocker_relief(board: &Board<'_>, target: &PermanentData) -> f32 {
+    let blocker = Fighter::new(target);
+    if target.tapped || !value::is_creature(target) {
+        return 0.0;
+    }
+    let mut best = 0.0_f32;
+    for attacker in board
+        .creatures(true)
+        .map(Fighter::new)
+        .filter(|f| f.attacks())
+        .take(BOARD_WIDTH)
+    {
+        if !blocker.can_block(attacker) || attacker.power == 0 {
+            continue;
+        }
+        let held = outcome(attacker, &[blocker], true, &mut [false]);
+        if !held.attacker_died && held.blocker_losses > 0.0 {
+            continue;
+        }
+        let alternative = board.creatures(false).any(|p| {
+            p.id != target.id
+                && !p.tapped
+                && p.toughness - p.damage >= target.toughness - target.damage
+                && Fighter::new(p).can_block(attacker)
+        });
+        if !alternative {
+            best =
+                best.max(0.35 * attacker.power as f32 + if held.attacker_died { 0.8 } else { 0.0 });
+        }
+    }
+    best
+}
+
+pub(super) fn fight_gain(own: &PermanentData, enemy: &PermanentData, fight: bool) -> f32 {
+    let a = Fighter::new(own);
+    let b = Fighter::new(enemy);
+    if b.protected_from(a) || a.power <= 0 {
+        return 0.0;
+    }
+    let won = b.destroyed(b.damage + a.power, own.keywords.deathtouch);
+    let lost = fight
+        && !a.protected_from(b)
+        && b.power > 0
+        && a.destroyed(a.damage + b.power, enemy.keywords.deathtouch);
+    (if won { b.value } else { 0.0 }) - if lost { a.value } else { 0.0 }
 }

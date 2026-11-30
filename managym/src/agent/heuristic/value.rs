@@ -1,15 +1,14 @@
 //! Compare board material and life in the same units (a 2/2 is worth about 3).
 
 use super::knowledge::{profile, Polarity};
-use crate::agent::observation::{CharacteristicsData, PermanentData};
+use crate::agent::observation::{CharacteristicsData, KeywordData, PermanentData};
 
 pub(super) fn is_creature(p: &PermanentData) -> bool {
     p.is_animated || p.card_types.is_creature
 }
 
-fn creature(c: &CharacteristicsData) -> f32 {
-    let power = c.power.max(0) as f32;
-    let k = &c.keywords;
+pub(super) fn body(power: i32, toughness: i32, k: &KeywordData) -> f32 {
+    let power = power.max(0) as f32;
     let attack = if k.defender { 0.35 } else { 0.78 }
         + if k.flying { 0.4 } else { 0.0 }
         + if k.double_strike { 0.5 } else { 0.0 }
@@ -17,7 +16,7 @@ fn creature(c: &CharacteristicsData) -> f32 {
         + if k.first_strike { 0.2 } else { 0.0 }
         + if k.trample || k.menace { 0.15 } else { 0.0 };
     0.3 + power * attack
-        + 0.55 * c.toughness.max(0) as f32
+        + 0.55 * toughness.max(0) as f32
         + if k.deathtouch { 1.05 } else { 0.0 }
         + if k.reach || k.vigilance { 0.4 } else { 0.0 }
         + if k.indestructible { 1.5 } else { 0.0 }
@@ -27,11 +26,12 @@ pub(super) fn permanent(p: &PermanentData) -> f32 {
     let bonus = if p.abilities_lost || p.face_down {
         0.0
     } else {
-        profile(p.registry_key, 0)
-            .map_or(0.0, |p| p.board_bonus + (p.mana_source as u8 as f32) * 0.6)
+        profile(p.registry_key, 0).map_or(0.0, |p| {
+            p.board_bonus + f32::from(u8::from(p.mana_colors != 0)) * 0.6
+        })
     };
     let body = if is_creature(p) {
-        creature(&p.characteristics)
+        body(p.power, p.toughness, &p.keywords)
     } else if p.card_types.is_planeswalker {
         2.6 + 0.45
             * p.counters
@@ -42,7 +42,8 @@ pub(super) fn permanent(p: &PermanentData) -> f32 {
     } else {
         1.0 + 0.55 * f32::from(p.mana_value())
     };
-    body + bonus + if p.has_exile_link { 1.0 } else { 0.0 }
+    let detached = if p.attached_to.is_none() { 0.0 } else { 0.5 };
+    body + bonus - detached + if p.has_exile_link { 1.0 } else { 0.0 }
 }
 
 pub(super) fn card(c: &CharacteristicsData, definition: i32) -> f32 {
@@ -61,7 +62,7 @@ pub(super) fn card(c: &CharacteristicsData, definition: i32) -> f32 {
         }
     });
     if c.card_types.is_creature {
-        creature(c) + quality - 0.32 * mv
+        body(c.power, c.toughness, &c.keywords) + quality - 0.32 * mv
     } else {
         1.1 + 0.18 * mv + quality
     }

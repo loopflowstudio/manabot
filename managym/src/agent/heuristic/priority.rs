@@ -1,0 +1,1162 @@
+//! Compare the board impact and timing of legal plays. Mana estimates only
+//! rank plans of up to two plays; the native offer still decides legality.
+
+use super::{
+    combat::{self, Change},
+    knowledge::{profile, Activation, Boost, Damage, Effects, Polarity, Profile, Removal},
+    value, Board,
+};
+use crate::{
+    agent::{
+        action::ActionType as Action,
+        continuation::ContinuationFrame,
+        observation::{CharacteristicsData, PermanentData, StackObjectData, StackObjectKindData},
+    },
+    flow::turn::StepKind,
+    state::{
+        ability::{Scope, TargetSpec},
+        card::{CardType, Keyword, LoyaltyCost, ReplacementEffect},
+        mana::{Color, ManaCost},
+        predicate::CardPredicate,
+        zone::ZoneType,
+    },
+};
+
+#[derive(Default)]
+struct Mana {
+    total: i32,
+    colors: [i32; 6],
+}
+
+impl Mana {
+    fn visible(board: &Board<'_>, own: bool) -> Self {
+        let player = if own {
+            &board.raw.agent
+        } else {
+            &board.raw.opponent
+        };
+        let mut available = Self {
+            total: player.mana.iter().sum(),
+            colors: player.mana,
+        };
+        for p in board.permanents(own).iter().filter(|p| {
+            !p.tapped && (!value::is_creature(p) || !p.is_summoning_sick || p.keywords.haste)
+        }) {
+            let colors = profile(p.registry_key, 0).map_or(0, |p| p.mana_colors);
+            if colors != 0 || p.card_types.is_land {
+                available.total += 1;
+                for color in Color::MANA_TYPES {
+                    if colors & color.bit() != 0 {
+                        available.colors[color as usize] += 1;
+                    }
+                }
+            }
+        }
+        available
+    }
+
+    fn fits(&self, first: Price<'_>, second: Price<'_>) -> bool {
+        if first.total + second.total > self.total {
+            return false;
+        }
+        let mut colors = self.colors;
+        for color in 0..colors.len() {
+            colors[color] -= i32::from(first.cost.cost[color]) + i32::from(second.cost.cost[color]);
+        }
+        if colors.iter().any(|&n| n < 0) {
+            return false;
+        }
+        // Flexible sources are approximate here. Reserve fixed pips first,
+        // then spend hybrid pips from the color with the most capacity.
+        for &[a, b] in first.cost.hybrid.iter().chain(&second.cost.hybrid) {
+            let (a, b) = (a as usize, b as usize);
+            let color = if colors[a] >= colors[b] { a } else { b };
+            if colors[color] == 0 {
+                return false;
+            }
+            colors[color] -= 1;
+        }
+        true
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Price<'a> {
+    cost: &'a ManaCost,
+    total: i32,
+}
+
+impl<'a> Price<'a> {
+    fn printed(cost: &'a ManaCost) -> Self {
+        Self {
+            cost,
+            total: i32::from(cost.mana_value),
+        }
+    }
+}
+
+struct Play<'a> {
+    index: usize,
+    object: i32,
+    price: Price<'a>,
+    impact: f32,
+    wait_until_after_combat: bool,
+}
+
+pub(super) fn select(board: &Board<'_>) -> Option<usize> {
+    let pass = board.first(Action::PriorityPassPriority);
+    if board.actions.len() == 1 {
+        return Some(0);
+    }
+    if board.first(Action::PriorityPlayLand).is_some() {
+        return land(board);
+    }
+    let stack = board.raw.stack_objects.first();
+    let main = board.own_turn()
+        && matches!(
+            board.raw.turn.step,
+            StepKind::Main | StepKind::PostcombatMain
+        );
+    let precombat = main && board.raw.turn.step == StepKind::Main;
+    let end_step = !board.own_turn() && board.raw.turn.step == StepKind::End;
+    let combat = in_combat(board);
+    let mana = Mana::visible(board, true);
+    let early_development = board.creatures(true).count() < 2;
+    let mut plays = Vec::new();
+    for (index, offer) in board.actions.iter().enumerate() {
+        let Some(&id) = offer.focus.first() else {
+            continue;
+        };
+        if offer.is_mana_ability {
+            continue;
+        }
+        match offer.action_type {
+            Action::PriorityCastSpell => {
+                let Some(card) = board.object(id) else {
+                    continue;
+                };
+                let Some(p) = profile(card.registry_key, offer.spell_profile) else {
+                    continue;
+                };
+                let cost = p.cost().unwrap_or(&card.characteristics.mana_cost);
+                let total = i32::from(offer.route_mana_value.unwrap_or(cost.mana_value));
+                let mut price = Price { cost, total };
+                let kick = p
+                    .printed
+                    .optional_cost()
+                    .filter(|kick| mana.fits(price, Price::printed(kick)));
+                if let Some(kick) = kick {
+                    price.total += i32::from(kick.mana_value);
+                }
+                let x = (mana.total - price.total).max(0) / i32::from(cost.x.max(1));
+                price.total += i32::from(cost.x) * x;
+                let ctx = Context {
+                    board,
+                    profile: p,
+                    source: None,
+                    x,
+                    clause: 0,
+                };
+                let effects = p.spell(kick.is_some());
+                let body = development(p, board);
+                let ready = p.printed.keywords.has(Keyword::Haste)
+                    || p.attachment.present() && p.printed.subtypes.iter().any(|s| s == "Aura")
+                    || p.spell.lasting
+                    || p.entry_bonus >= 1.35;
+                let impact;
+                let wait = if let Some(s) = stack {
+                    impact = ctx.response(effects, s);
+                    false
+                } else if main {
+                    impact = ctx.impact(effects) + body;
+                    if precombat
+                        && !early_development
+                        && !ready
+                        && (body > 0.0 || effects.cards > 0.0)
+                    {
+                        // A second main still has the same mana. Holding a
+                        // spell here can preserve a blocking or bluff option.
+                        true
+                    } else {
+                        precombat
+                            && is_instant(p)
+                            && effects.removal.is_some_and(|r| matches!(r, Removal::Tap))
+                            && impact <= 1.3
+                    }
+                } else {
+                    if !combat && !end_step && !ctx.lethal(effects) {
+                        continue;
+                    }
+                    impact = ctx.impact(effects) + body;
+                    if combat && !ctx.lethal(effects) && !ctx.combat_play(effects) {
+                        continue;
+                    }
+                    false
+                };
+                if impact > 0.65 {
+                    plays.push(Play {
+                        index,
+                        object: id,
+                        price,
+                        impact,
+                        wait_until_after_combat: wait,
+                    });
+                }
+            }
+            Action::PriorityActivateAbility => {
+                // A battlefield offer names the permanent, while other
+                // activations name the physical card in its current zone.
+                let source = board.permanent(id);
+                let identity = source
+                    .map(|p| (p.registry_key, ZoneType::Battlefield))
+                    .or_else(|| board.object(id).map(|c| (c.registry_key, c.zone)));
+                let Some((definition, zone)) = identity else {
+                    continue;
+                };
+                let Some(p) = profile(definition, 0) else {
+                    continue;
+                };
+                let Some(activation) = p.ability(offer.ability_index) else {
+                    continue;
+                };
+                if source.is_some_and(|p| p.abilities_lost || p.face_down)
+                    || activation.printed.zone.zone() != zone
+                {
+                    continue;
+                }
+                let cost = &activation.printed.mana_cost;
+                let ctx = Context {
+                    board,
+                    profile: p,
+                    source,
+                    x: (mana.total - i32::from(cost.mana_value)).max(0) / i32::from(cost.x.max(1)),
+                    clause: 0,
+                };
+                let impact = ctx.activation(activation, main, precombat, end_step, stack);
+                if impact > 0.65 {
+                    plays.push(Play {
+                        index,
+                        object: id,
+                        price: Price::printed(cost),
+                        impact,
+                        wait_until_after_combat: false,
+                    });
+                }
+            }
+            _ => (),
+        }
+    }
+    // Consider only the strongest dozen eligible first and second plays.
+    // Stable ordering picks the earlier native offer whenever ranks tie.
+    plays.sort_by(|a, b| b.impact.total_cmp(&a.impact));
+    plays.truncate(12);
+    let mut best = None;
+    let mut best_score = 0.0;
+    for first in plays.iter().filter(|p| !p.wait_until_after_combat) {
+        // Two casts require an empty stack in a main phase. An activation
+        // can consume a mana source or the target of a second play, so
+        // only pack casts, through two distinct offered card identities.
+        let followup = if main
+            && stack.is_none()
+            && board.actions[first.index].action_type == Action::PriorityCastSpell
+        {
+            plays
+                .iter()
+                .filter(|second| {
+                    first.object != second.object
+                        && board.actions[second.index].action_type == Action::PriorityCastSpell
+                        && mana.fits(first.price, second.price)
+                })
+                .map(|p| 0.76 * p.impact)
+                .fold(0.0, f32::max)
+        } else {
+            0.0
+        };
+        let score = first.impact + followup;
+        if score > best_score {
+            best = Some(first.index);
+            best_score = score;
+        }
+    }
+    best.or(pass)
+}
+
+fn land(board: &Board<'_>) -> Option<usize> {
+    let hand = board.hand().filter(|c| !c.card_types.is_land);
+    let available = Mana::visible(board, true);
+    board
+        .actions
+        .iter()
+        .enumerate()
+        .filter(|(_, offer)| offer.action_type == Action::PriorityPlayLand)
+        .map(|(i, offer)| {
+            let profile = offer
+                .focus
+                .first()
+                .and_then(|&id| board.object(id))
+                .and_then(|land| profile(land.registry_key, offer.spell_profile));
+            let colors = profile.map_or(0, |p| p.mana_colors);
+            let tapped = profile.is_some_and(|p| {
+                p.printed.replacement_effects.iter().any(|r| match r {
+                    ReplacementEffect::EntersTapped => true,
+                    ReplacementEffect::EntersTappedUnlessControls { predicate: rule } => {
+                        !board.permanents(true).iter().any(|p| predicate(p, rule))
+                    }
+                    _ => false,
+                })
+            });
+            let score = Color::COLORS
+                .iter()
+                .filter(|&&color| colors & color.bit() != 0)
+                .map(|&color| {
+                    let index = color as usize;
+                    let demand = hand
+                        .clone()
+                        .map(|c| {
+                            let cost = &c.mana_cost;
+                            let shortage = i32::from(cost.cost[index]) - available.colors[index];
+                            if shortage > 0 {
+                                3.0 / f32::from(cost.mana_value.max(1))
+                            } else {
+                                0.05
+                            }
+                        })
+                        .sum::<f32>();
+                    demand + 0.2
+                })
+                .sum::<f32>();
+            (
+                score
+                    - if tapped && board.lands(false) < 4 {
+                        1.15
+                    } else {
+                        0.0
+                    },
+                std::cmp::Reverse(i),
+            )
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .map(|(_, std::cmp::Reverse(i))| i)
+}
+
+fn is_instant(p: &Profile) -> bool {
+    p.printed.is_instant_speed()
+}
+
+fn development(p: &Profile, board: &Board<'_>) -> f32 {
+    let printed = p.printed;
+    let types = &printed.types.types;
+    if types.contains(&CardType::Creature) {
+        let power = printed.power.unwrap_or(1);
+        let toughness = printed.toughness.unwrap_or(2);
+        let body = value::body(
+            power,
+            toughness,
+            &crate::agent::observation::KeywordData::from_keywords(&printed.keywords),
+        );
+        let ramp = if p.mana_colors != 0 && board.lands(false) < 5 {
+            0.9
+        } else {
+            0.0
+        };
+        let tempo = if board.creatures(true).count() < 2 {
+            0.75
+        } else {
+            0.0
+        };
+        0.92 * body + p.entry_bonus + p.board_bonus + ramp + tempo
+    } else if types.contains(&CardType::Planeswalker) {
+        3.4 + 0.45 * printed.loyalty.unwrap_or(0) as f32 + p.board_bonus
+    } else if printed.subtypes.iter().any(|s| s == "Equipment") {
+        if board.creatures(true).next().is_some() {
+            1.2 + 0.62 * boost_value(p.attachment) + p.entry_bonus
+        } else {
+            0.8
+        }
+    } else if printed.subtypes.iter().any(|s| s == "Vehicle") {
+        0.42 * (printed.power.unwrap_or(0) + printed.toughness.unwrap_or(0)) as f32 + p.entry_bonus
+    } else if p.spell.attach {
+        0.0
+    } else if types.contains(&CardType::Enchantment) || types.contains(&CardType::Artifact) {
+        1.0 + p.entry_bonus + p.board_bonus + if p.mana_colors != 0 { 1.2 } else { 0.0 }
+    } else {
+        0.0
+    }
+}
+
+fn boost_value(boost: Boost) -> f32 {
+    0.75 * boost.power.abs() as f32
+        + 0.5 * boost.toughness.abs() as f32
+        + 0.75
+            * boost
+                .keywords
+                .iter()
+                .filter(|k| {
+                    matches!(
+                        k,
+                        Keyword::Flying
+                            | Keyword::FirstStrike
+                            | Keyword::DoubleStrike
+                            | Keyword::Lifelink
+                            | Keyword::Trample
+                            | Keyword::Vigilance
+                            | Keyword::Menace
+                            | Keyword::Deathtouch
+                            | Keyword::Indestructible
+                    )
+                })
+                .count() as f32
+}
+
+fn in_combat(board: &Board<'_>) -> bool {
+    matches!(
+        board.raw.turn.step,
+        StepKind::BeginningOfCombat
+            | StepKind::DeclareAttackers
+            | StepKind::DeclareBlockers
+            | StepKind::FirstStrikeCombatDamage
+    )
+}
+
+struct Context<'a, 'b> {
+    board: &'b Board<'a>,
+    profile: &'static Profile,
+    source: Option<&'a PermanentData>,
+    x: i32,
+    clause: usize,
+}
+
+impl Context<'_, '_> {
+    fn damage(&self, damage: &Damage) -> i32 {
+        damage.amount(
+            self.board.raw.agent.graveyard_lessons,
+            if damage.creatures != 0 {
+                self.board.creatures(true).count() as i32
+            } else {
+                0
+            },
+            if damage.lands != 0 {
+                self.board.lands(false)
+            } else {
+                0
+            },
+            self.x,
+        )
+    }
+
+    fn lethal(&self, effects: &Effects) -> bool {
+        self.face_damage(effects) >= self.board.raw.opponent.life
+    }
+
+    fn face_damage(&self, effects: &Effects) -> i32 {
+        self.damage(&effects.burn)
+            + if effects.target.is_some_and(target_player) && !self.board.raw.opponent.hexproof {
+                self.damage(&effects.damage)
+            } else {
+                0
+            }
+    }
+
+    fn combat_play(&self, effects: &Effects) -> bool {
+        effects.polarity() == Some(Polarity::Harmful)
+            || effects.self_pump
+            || effects.pump.present()
+            || effects.tokens > 0.0 && self.board.raw.turn.step == StepKind::DeclareAttackers
+            || effects.modes.iter().any(|mode| self.combat_play(mode))
+    }
+
+    fn response(&self, effects: &Effects, stack: &StackObjectData) -> f32 {
+        if !effects.modes.is_empty() {
+            return effects
+                .modes
+                .iter()
+                .map(|mode| self.response(mode, stack))
+                .fold(0.0, f32::max);
+        }
+        if self.lethal(effects) {
+            return 10_000.0;
+        }
+        if effects.counter && stack.controller_id != self.board.raw.agent.id {
+            return self.stack_target(effects, stack).max(0.0);
+        }
+        if stack.controller_id == self.board.raw.agent.id
+            || !(effects.pump.present() || effects.untap)
+        {
+            return 0.0;
+        }
+        stack
+            .targets
+            .iter()
+            .filter_map(|t| self.board.permanent(t.permanent_id?))
+            .filter(|p| self.board.own(p))
+            .map(|p| self.rescue(effects, p, stack))
+            .fold(0.0, f32::max)
+    }
+
+    fn rescue(&self, effects: &Effects, target: &PermanentData, stack: &StackObjectData) -> f32 {
+        if !stack
+            .targets
+            .iter()
+            .any(|t| t.permanent_id == Some(target.id))
+        {
+            return 0.0;
+        }
+        // A targeting spell or ability loses this target to hexproof.
+        // Otherwise the boost must actually keep the creature alive.
+        let hostile = profile(stack.source_card_registry_key, 0)
+            .and_then(|p| match stack.kind {
+                StackObjectKindData::Spell => Some(p.spell(stack.kicked)),
+                StackObjectKindData::ActivatedAbility => Some(
+                    &p.ability(stack.ability_index.and_then(|i| usize::try_from(i).ok()))?
+                        .effects,
+                ),
+                StackObjectKindData::TriggeredAbility => {
+                    p.trigger(stack.ability_index.and_then(|i| usize::try_from(i).ok()))
+                }
+            })
+            .map(|p| {
+                stack
+                    .chosen_mode
+                    .and_then(|mode| p.modes.get(mode))
+                    .unwrap_or(p)
+            });
+        let savable = effects.pump.keywords.has(Keyword::Hexproof)
+            || hostile.is_some_and(|e| {
+                let damage = e.damage.amount(
+                    self.board.raw.opponent.graveyard_lessons,
+                    self.board.creatures(false).count() as i32,
+                    self.board
+                        .permanents(false)
+                        .iter()
+                        .filter(|p| p.card_types.is_land)
+                        .count() as i32,
+                    stack.x,
+                );
+                damage > 0
+                    && damage >= target.toughness - target.damage
+                    && (damage < target.toughness - target.damage + effects.pump.toughness
+                        || effects.pump.keywords.has(Keyword::Indestructible))
+                    || matches!(e.removal, Some(Removal::Destroy))
+                        && effects.pump.keywords.has(Keyword::Indestructible)
+            });
+        if savable {
+            0.9 * value::permanent(target)
+        } else {
+            0.0
+        }
+    }
+
+    fn impact(&self, effects: &Effects) -> f32 {
+        let board = self.board;
+        let selections = effects
+            .modes
+            .iter()
+            .map(|mode| self.impact(mode))
+            .fold(0.0, f32::max);
+        let face = self.face_damage(effects);
+        let base = selections
+            + value::life_loss(board.raw.opponent.life, face)
+            + effects.cards
+                * if board.creatures(true).next().is_none() {
+                    0.8
+                } else {
+                    1.30
+                }
+            + effects.tokens * 1.85
+            + (effects.life
+                * if board.raw.agent.life <= 6 {
+                    0.40
+                } else {
+                    0.12
+                });
+        if effects.counter {
+            return board
+                .raw
+                .stack_objects
+                .iter()
+                .map(|stack| self.stack_target(effects, stack))
+                .fold(0.0, f32::max);
+        }
+        if let Some(sweep) = effects.sweep {
+            let swing = [true, false]
+                .into_iter()
+                .filter(|&own| match sweep.scope {
+                    Scope::YouControl => own,
+                    Scope::OpponentsControl => !own,
+                    Scope::Battlefield => true,
+                    _ => false,
+                })
+                .flat_map(|own| board.permanents(own))
+                .filter(|p| predicate(p, sweep.predicate))
+                .map(|p| {
+                    if effects.polarity() == Some(Polarity::Harmful)
+                        || effects.damage.present()
+                        || effects.removal.is_some()
+                    {
+                        self.harm(effects, p) * if board.own(p) { -1.0 } else { 1.0 }
+                    } else if board.own(p) && effects.pump.present() {
+                        self.benefit(effects, p)
+                    } else {
+                        0.0
+                    }
+                })
+                .sum::<f32>();
+            return base + swing;
+        }
+        if effects.self_pump {
+            return base + self.source.map_or(0.0, |p| self.benefit(effects, p));
+        }
+        if effects.fight || effects.bite {
+            return base
+                + board
+                    .creatures(false)
+                    .take(12)
+                    .filter(|p| !p.keywords.hexproof)
+                    .map(|enemy| {
+                        board
+                            .creatures(true)
+                            .take(12)
+                            .map(|own| combat::fight_gain(own, enemy, effects.fight))
+                            .fold(0.0, f32::max)
+                    })
+                    .fold(0.0, f32::max);
+        }
+        if let Some(spec) = effects.target {
+            let beneficial = effects.polarity() != Some(Polarity::Harmful);
+            let target = board
+                .permanents(beneficial)
+                .iter()
+                .filter(|p| {
+                    accepts(spec, p, beneficial)
+                        && (beneficial
+                            || (!p.keywords.hexproof && p.ward_life < board.raw.agent.life))
+                })
+                .map(|p| {
+                    if beneficial {
+                        self.benefit(effects, p)
+                    } else {
+                        self.harm(effects, p)
+                    }
+                })
+                .fold(f32::NEG_INFINITY, f32::max);
+            let graveyard = if matches!(
+                spec,
+                TargetSpec::GraveyardCardYouOwn { .. }
+                    | TargetSpec::GraveyardCardYouOwnWithinSourcePower { .. }
+                    | TargetSpec::GraveyardCard { .. }
+            ) {
+                board
+                    .raw
+                    .agent_cards
+                    .iter()
+                    .filter(|c| c.zone == ZoneType::Graveyard && !c.card_types.is_land)
+                    .map(|c| 0.62 * value::card(&c.characteristics, c.registry_key))
+                    .fold(0.0, f32::max)
+            } else {
+                f32::NEG_INFINITY
+            };
+            let face_value = value::life_loss(board.raw.opponent.life, face);
+            let best = target.max(graveyard);
+            if beneficial {
+                return base + best.max(0.0);
+            }
+            return base - face_value
+                + if target_player(spec) {
+                    best.max(face_value)
+                } else {
+                    best
+                };
+        }
+        base
+    }
+
+    fn activation(
+        &self,
+        activation: &Activation,
+        main: bool,
+        precombat: bool,
+        end_step: bool,
+        stack: Option<&StackObjectData>,
+    ) -> f32 {
+        let a = activation.printed;
+        let effects = &activation.effects;
+        let board = self.board;
+        if let Some(s) = stack {
+            return self.response(effects, s);
+        }
+        let mut impact = self.impact(effects);
+        if effects.fetch
+            && self.source.is_some_and(|p| p.card_types.is_land)
+            && matches!(board.raw.turn.step, StepKind::Main | StepKind::End)
+        {
+            return 6.0;
+        }
+        if effects.attach {
+            // Moving a perfectly good Equipment back and forth is not a sink.
+            let current = self
+                .source
+                .and_then(|s| s.attached_to)
+                .and_then(|id| board.permanent(id));
+            impact -= current.map_or(0.0, |p| self.benefit(effects, p) + 1.0);
+        }
+        if let Some(crew) = a.crew {
+            let Some(vehicle) = self.source.filter(|p| !value::is_creature(p) && !p.tapped) else {
+                return 0.0;
+            };
+            let taking_turn = board.own_turn();
+            if taking_turn
+                && (board.raw.turn.step != StepKind::BeginningOfCombat
+                    || vehicle.entered_this_turn && !vehicle.keywords.haste)
+                || !taking_turn
+                    && (board.raw.turn.step != StepKind::DeclareAttackers
+                        || !board.creatures(false).any(|p| p.attacking))
+            {
+                return 0.0;
+            }
+            let crew_available: i32 = board
+                .creatures(true)
+                .filter(|p| {
+                    !p.tapped && (p.is_summoning_sick && taking_turn || p.power < vehicle.power)
+                })
+                .map(|p| p.power.max(0))
+                .sum();
+            return if vehicle.power > crew && crew_available >= crew {
+                1.1
+            } else {
+                0.0
+            };
+        }
+        if a.saddle.is_some() || a.station {
+            return 0.0;
+        }
+        if let Some(p) = self.source {
+            if a.sacrifice_source || a.exile_source || a.return_source {
+                impact -= if p.card_types.is_land {
+                    if board.lands(false) >= 7 {
+                        0.65
+                    } else {
+                        2.25
+                    }
+                } else if value::is_creature(p) {
+                    0.85 * value::permanent(p)
+                } else {
+                    0.55
+                };
+            }
+            if a.tap_source
+                && value::is_creature(p)
+                && (precombat || in_combat(board))
+                && !p.is_summoning_sick
+            {
+                impact -= 0.5 * p.power as f32;
+            }
+        }
+        if let Some(LoyaltyCost::Fixed(n)) = a.loyalty {
+            impact += f32::from(n) * 0.35 + 0.65;
+        }
+        if a.discard_source || a.discard_card || a.sacrifice.is_some() {
+            impact -= 1.25;
+        }
+        if a.life_cost > 0 {
+            impact -= value::life_loss(board.raw.agent.life, a.life_cost as i32);
+        }
+        if !main
+            && !end_step
+            && !self.lethal(effects)
+            && !(in_combat(board) && self.combat_play(effects))
+        {
+            return 0.0;
+        }
+        if main
+            && !effects.attach
+            && a.loyalty.is_none()
+            && !effects.lasting
+            && !effects.fight
+            && !effects.bite
+            && effects.polarity() != Some(Polarity::Harmful)
+        {
+            // Keep mana for visible spells and take the sink at their end step.
+            impact *= 0.35;
+        }
+        impact - 0.17 * f32::from(a.mana_cost.mana_value)
+    }
+
+    fn harm(&self, effects: &Effects, p: &PermanentData) -> f32 {
+        let board = self.board;
+        let damage = self.damage(&effects.damage);
+        let v = value::permanent(p);
+        let shrinks = effects.pump.power < 0 || effects.pump.toughness < 0;
+        let kills = value::is_creature(p)
+            && (p.toughness + effects.pump.toughness <= 0
+                || !p.keywords.indestructible && damage > 0 && damage >= p.toughness - p.damage)
+            || matches!(effects.removal, Some(Removal::Destroy)) && !p.keywords.indestructible
+            || matches!(effects.removal, Some(Removal::Exile));
+        let live = matches!(
+            board.raw.turn.step,
+            StepKind::DeclareAttackers
+                | StepKind::DeclareBlockers
+                | StepKind::FirstStrikeCombatDamage
+        );
+        let combat = if live && (kills || matches!(effects.removal, Some(Removal::Bounce))) {
+            combat::live_gain(board, p, Change::Remove)
+        } else if live && shrinks {
+            combat::live_gain(board, p, Change::Boost(effects.pump))
+        } else {
+            0.0
+        };
+        let (material, clears_lane) = if kills {
+            (0.95 * v - if p.is_token { 0.25 } else { 0.0 }, true)
+        } else {
+            match effects.removal {
+                Some(Removal::Bounce) => (
+                    if p.is_token {
+                        0.90 * v
+                    } else {
+                        0.40 * v + 0.15 * f32::from(p.mana_value())
+                    },
+                    true,
+                ),
+                Some(Removal::Tap) if !p.tapped => (0.11 * v, true),
+                Some(Removal::Disable) => (0.65 * v, true),
+                _ if damage > 0 && p.card_types.is_planeswalker => {
+                    (v.min(0.8 * damage as f32), false)
+                }
+                _ if shrinks && effects.lasting => (0.50 * v.min(boost_value(effects.pump)), false),
+                _ => (0.0, false),
+            }
+        };
+        let tempo = if clears_lane
+            && board.own_turn()
+            && matches!(
+                board.raw.turn.step,
+                StepKind::Main | StepKind::BeginningOfCombat
+            ) {
+            combat::blocker_relief(board, p)
+        } else {
+            0.0
+        };
+        // The option is worth keeping when it removes only a small body.
+        let scarcity =
+            if kills && p.power < 3 && board.raw.agent.life > 7 && tempo <= 0.0 && combat <= 0.0 {
+                1.5
+            } else {
+                0.0
+            };
+        material + tempo + combat - scarcity - 0.38 * p.ward_cost as f32
+    }
+
+    fn benefit(&self, effects: &Effects, p: &PermanentData) -> f32 {
+        let board = self.board;
+        let boost = if effects.attach && self.profile.attachment.present() {
+            self.profile.attachment
+        } else {
+            effects.pump
+        };
+        if !value::is_creature(p) && !boost.keywords.has(Keyword::Haste) {
+            return 0.0;
+        }
+        let lasting = effects.lasting || effects.attach;
+        let live = matches!(
+            board.raw.turn.step,
+            StepKind::DeclareBlockers | StepKind::FirstStrikeCombatDamage
+        );
+        let mut gain = if live {
+            combat::live_gain(board, p, Change::Boost(boost))
+        } else {
+            0.0
+        };
+        if lasting {
+            gain += boost_value(boost) + 0.20 * value::permanent(p);
+            if !p.tapped
+                && !p.is_summoning_sick
+                && board.own_turn()
+                && board.raw.turn.step == StepKind::Main
+            {
+                gain += 0.65;
+            }
+        }
+        if effects.untap
+            && p.tapped
+            && !board.own_turn()
+            && matches!(
+                board.raw.turn.step,
+                StepKind::BeginningOfCombat | StepKind::DeclareAttackers
+            )
+        {
+            gain += 0.45 * value::permanent(p);
+        }
+        if let Some(top) = board
+            .raw
+            .stack_objects
+            .first()
+            .filter(|s| s.controller_id != board.raw.agent.id)
+        {
+            gain += self.rescue(effects, p, top);
+        }
+        gain
+    }
+
+    fn stack_target(&self, effects: &Effects, stack: &StackObjectData) -> f32 {
+        if stack.controller_id == self.board.raw.agent.id
+            || !accepts_stack(effects.target, stack)
+            || effects.counter_tax > 0
+                && Mana::visible(self.board, false).total >= effects.counter_tax
+        {
+            return -1.0;
+        }
+        stack.spell.as_ref().map_or(2.3, |spell| {
+            1.0 + 0.42 * value::card(&spell.characteristics, spell.registry_key)
+                + 0.28 * f32::from(stack.effective_mana_value().unwrap_or(0))
+        })
+    }
+
+    fn target(&self, effects: &Effects, id: i32, frame: Option<&ContinuationFrame>) -> f32 {
+        let board = self.board;
+        if effects.counter {
+            return board
+                .raw
+                .stack_objects
+                .iter()
+                .find(|s| s.stack_object_id == id)
+                .map_or(-10.0, |s| self.stack_target(effects, s));
+        }
+        if effects.fight || effects.bite {
+            if let Some(p) = board.permanent(id) {
+                let other = frame.and_then(|f| {
+                    f.targets.iter().find_map(|t| {
+                        board
+                            .permanent(t.reference.object?)
+                            .filter(|q| board.own(q) != board.own(p))
+                    })
+                });
+                return if board.own(p) {
+                    other.map_or_else(
+                        || {
+                            board
+                                .creatures(false)
+                                .map(|q| combat::fight_gain(p, q, effects.fight))
+                                .fold(-0.1, f32::max)
+                        },
+                        |q| combat::fight_gain(p, q, effects.fight),
+                    )
+                } else {
+                    other.map_or_else(
+                        || {
+                            board
+                                .creatures(true)
+                                .map(|q| combat::fight_gain(q, p, effects.fight))
+                                .fold(-0.1, f32::max)
+                        },
+                        |q| combat::fight_gain(q, p, effects.fight),
+                    )
+                };
+            }
+        }
+        let beneficial =
+            effects.polarity() != Some(Polarity::Harmful) || self.clause > 0 && effects.attach;
+        if let Some(p) = board.permanent(id) {
+            if beneficial != board.own(p) {
+                return -10.0;
+            }
+            if beneficial {
+                return self.benefit(effects, p) + 0.05 * value::permanent(p);
+            }
+            return self.harm(effects, p) + 0.02 * value::permanent(p);
+        }
+        if let Some(c) = board.object(id) {
+            return if (c.owner_id == board.raw.agent.id) == beneficial {
+                value::card(c.characteristics, c.registry_key)
+            } else {
+                -10.0
+            };
+        }
+        if let Some(s) = board
+            .raw
+            .stack_objects
+            .iter()
+            .find(|s| s.stack_object_id == id)
+        {
+            return self.stack_target(effects, s);
+        }
+        if !beneficial && id == board.raw.opponent.id {
+            return value::life_loss(board.raw.opponent.life, self.damage(&effects.damage));
+        }
+        -10.0
+    }
+}
+
+fn target_player(spec: &TargetSpec) -> bool {
+    matches!(
+        spec,
+        TargetSpec::AnyTarget
+            | TargetSpec::Player
+            | TargetSpec::Opponent
+            | TargetSpec::PlayerOrPlaneswalker
+    )
+}
+
+fn accepts(spec: &TargetSpec, p: &PermanentData, own: bool) -> bool {
+    match spec {
+        TargetSpec::Creature | TargetSpec::CreatureOrSpell => value::is_creature(p),
+        TargetSpec::CreatureYouControl => own && value::is_creature(p),
+        TargetSpec::CreatureOpponentControls => !own && value::is_creature(p),
+        TargetSpec::LandYouControl => own && p.card_types.is_land,
+        TargetSpec::AnyTarget => {
+            value::is_creature(p) || p.card_types.is_planeswalker || p.card_types.is_battle
+        }
+        TargetSpec::PlayerOrPlaneswalker => p.card_types.is_planeswalker,
+        TargetSpec::Permanent { predicate: rule } => predicate(p, rule),
+        TargetSpec::PermanentYouControl { predicate: rule }
+        | TargetSpec::PermanentYouOwn { predicate: rule } => own && predicate(p, rule),
+        TargetSpec::PermanentOpponentControls { predicate: rule } => !own && predicate(p, rule),
+        TargetSpec::SpellOrPermanent { min_mana_value } => p.mana_value() >= *min_mana_value,
+        _ => false,
+    }
+}
+
+fn accepts_stack(spec: Option<&TargetSpec>, stack: &StackObjectData) -> bool {
+    let spell = stack.kind == StackObjectKindData::Spell;
+    match spec {
+        Some(TargetSpec::Spell | TargetSpec::CreatureOrSpell) => spell,
+        Some(TargetSpec::Ability) => !spell,
+        Some(TargetSpec::SpellOrAbilityWithSingleTarget) => stack.targets.len() == 1,
+        Some(TargetSpec::SpellOrPermanent { min_mana_value }) => stack
+            .effective_mana_value()
+            .is_some_and(|mv| mv >= *min_mana_value),
+        Some(TargetSpec::SpellMatching { predicate }) => stack.spell.as_ref().is_some_and(|card| {
+            types_match(
+                &card.characteristics,
+                predicate,
+                card.card_types.is_creature,
+            )
+        }),
+        _ => false,
+    }
+}
+
+/// Only read restrictions represented by the visible effective
+/// characteristics. The offers remain authoritative when a choice opens.
+fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
+    types_match(&p.characteristics, rule, value::is_creature(p))
+        && rule.min_mana_value.is_none_or(|n| p.mana_value() >= n)
+        && rule.max_mana_value.is_none_or(|n| p.mana_value() <= n)
+        && rule.min_power.is_none_or(|n| p.power >= n)
+        && rule.max_power.is_none_or(|n| p.power <= n)
+        && rule
+            .min_toughness
+            .is_none_or(|n| p.toughness >= i32::from(n))
+        && (!rule.tapped || p.tapped)
+        && (!rule.attacking || p.attacking)
+        && (!rule.in_combat || p.attacking || p.blocking.is_some())
+        && (!rule.not_flying || !p.keywords.flying)
+        && (rule.keyword != Some(Keyword::Flying) || p.keywords.flying)
+        && (!rule.nonbasic
+            || !profile(p.registry_key, 0).is_some_and(|p| {
+                p.printed
+                    .supertypes
+                    .iter()
+                    .any(|s| s.eq_ignore_ascii_case("basic"))
+            }))
+        && rule.token.is_none_or(|is_token| p.is_token == is_token)
+        && (rule.any_of.is_empty() || rule.any_of.iter().any(|rule| predicate(p, rule)))
+}
+
+fn types_match(c: &CharacteristicsData, rule: &CardPredicate, creature: bool) -> bool {
+    let has = |kind| match kind {
+        CardType::Creature => creature,
+        CardType::Artifact => c.card_types.is_artifact,
+        CardType::Enchantment => c.card_types.is_enchantment,
+        CardType::Land => c.card_types.is_land,
+        CardType::Planeswalker => c.card_types.is_planeswalker,
+        CardType::Battle => c.card_types.is_battle,
+        CardType::Kindred => c.card_types.is_kindred,
+        CardType::Instant | CardType::Sorcery => c.card_types.is_spell,
+    };
+    rule.card_type.is_none_or(has)
+        && (rule.card_types_any.is_empty() || rule.card_types_any.iter().copied().any(has))
+        && !rule.not_card_types.iter().copied().any(has)
+}
+
+fn prompt_context<'a, 'b>(
+    board: &'b Board<'a>,
+) -> Option<(Context<'a, 'b>, &'a Effects, Option<&'a ContinuationFrame>)> {
+    let frame = board.raw.continuation.iter().rev().find(|f| {
+        matches!(f.kind, 4 | 5 | 8) && f.controller == board.raw.agent.player_index as usize
+    });
+    let source_id = frame
+        .and_then(|f| f.source.object)
+        .or_else(|| board.raw.action_space.focus.first().copied());
+    let key = frame
+        .and_then(|f| f.source.definition)
+        .map(|id| id as i32)
+        .or_else(|| board.object(source_id?).map(|c| c.registry_key))?;
+    let p = profile(key, frame.map_or(0, |f| f.spell_profile))?;
+    let effects = match frame {
+        Some(f) if f.kind == 8 => p.trigger(f.ability)?,
+        Some(f) if f.kind == 5 && f.ability.is_some() => p
+            .ability(f.ability)
+            .map(|a| &a.effects)
+            .or_else(|| p.trigger(f.ability))?,
+        Some(f) if f.ability.is_some() => &p.ability(f.ability)?.effects,
+        _ => p.spell(frame.is_some_and(|f| f.kicked)),
+    };
+    let ctx = Context {
+        board,
+        profile: p,
+        source: source_id.and_then(|id| board.permanent(id)),
+        x: frame.map_or(0, |f| f.x),
+        clause: frame.and_then(|f| f.active_clause).unwrap_or(0),
+    };
+    Some((ctx, effects, frame))
+}
+
+pub(super) fn target(board: &Board<'_>) -> Option<usize> {
+    let (ctx, effects, frame) = prompt_context(board)?;
+    let effects = frame
+        .and_then(|f| effects.modes.get(f.mode?))
+        .unwrap_or(effects);
+    let decline = board.first(Action::DeclineChoice);
+    board
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, offer)| {
+            if offer.action_type != Action::ChooseTarget {
+                return None;
+            }
+            Some((
+                ctx.target(effects, *offer.focus.first()?, frame),
+                std::cmp::Reverse(i),
+            ))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .filter(|(score, _)| *score > 0.0 || decline.is_none())
+        .map(|(_, std::cmp::Reverse(i))| i)
+        .or(decline)
+}
+
+pub(super) fn mode(board: &Board<'_>) -> Option<usize> {
+    let (ctx, effects, _) = prompt_context(board)?;
+    board
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, offer)| {
+            if offer.action_type != Action::ChooseMode {
+                return None;
+            }
+            let mode = effects.modes.get(offer.mode_index?)?;
+            let impact = board
+                .raw
+                .stack_objects
+                .first()
+                .filter(|s| s.controller_id != board.raw.agent.id)
+                .map_or_else(
+                    || ctx.impact(mode),
+                    |s| ctx.response(mode, s).max(ctx.impact(mode) * 0.35),
+                );
+            Some((impact, std::cmp::Reverse(i)))
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)))
+        .map(|(_, std::cmp::Reverse(i))| i)
+}

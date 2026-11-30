@@ -640,12 +640,13 @@ Selection rules (`native-v4`):
   narrowing to the highest-value creatures when over budget. During
   declare-blockers priority, combat tricks, self-pumps, and instant removal use
   the same outcome evaluator.
-- **Priority and timing.** Pack one or two spells into available mana by board
-  impact, develop early, hold instant removal for worthwhile targets, cast
-  removal before combat when it clears a blocker, play creatures and Equipment
-  after combat unless they matter before it, equip and spend spare mana on
-  repeatable sinks, and respond on the stack with counterspells or fight-saving
-  tricks.
+- **Priority and timing.** Rank one- and two-spell plans by board impact using
+  visible mana sources and printed costs. The engine supplies the legal
+  offers. Develop early, hold instant removal for valuable targets, and clear
+  blockers before combat when doing so opens an attack. Sequence development
+  after combat when it can wait, equip for useful attacks, and spend spare
+  mana on repeatable abilities. Use counterspells on opposing stack objects
+  and protective tricks when they can save a target.
 - **Non-combat prompts.** Handle targets, modal choices, X values, damage
   division, Scry/Surveil/OrderLibrary, LookAndSelect (keep versus
   sacrifice/exile), Learn, Discard, Waterbend/tap-for-cost, optional payments

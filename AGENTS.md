@@ -543,7 +543,9 @@ Enable native statistics before the first reset.
 `protocol/*.schema.json` has no generator. Patch the files when a protocol
 type changes; the Rust schema tests compare them byte for byte with what
 `schemars` derives. A resolution payment's focus (ward, "unless pays") is the
-permanent's `object_id`, never its permanent id.
+permanent's `object_id`, never its permanent id. A battlefield activation
+offer focuses the permanent's `id`. An activation from another zone focuses
+the card's object id.
 
 ## Forced decisions
 
