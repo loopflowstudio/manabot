@@ -1,25 +1,25 @@
-at: 6d2d902ac1439f24f8b03352cb6bf58ab4db0616
+at: 1840a37e0fb5b159a6e314aff35f2a39d88af082
 first:
   - path: experiments/reports/pro_game_ingest.md
-    why: Cached timing, retained positions, and offline verdicts.
+    why: Cached funnel, proof nodes, and offline verdicts.
   - path: docs/evaluation.md
     why: Run ingestion and verify with the source set.
   - path: manabot/tactics/ingest/__main__.py
-    why: Persist the funnel and verify deal zero responses.
+    why: Persist candidate evidence and report the offline verdict.
   - path: manabot/tactics/ingest/turn.py
-    why: Source turns, tested moves, and defense outcomes.
+    why: Source turns, tested moves, and difficulty diagnostics.
   - path: manabot/tactics/position.py
     why: Shared tactical positions contain the playable state.
+  - path: manabot/tactics/proof.py
+    why: Prove the reference by searching each opponent deviation.
+  - path: manabot/tactics/validation.py
+    why: Apply authored construction checks or survey reconstructed draws.
+  - path: manabot/tactics/ingest/verification.py
+    why: Rank completions and stop cutting a refuted reference.
+  - path: manabot/tactics/ingest/turn_search.py
+    why: Keep timed choices and skip redundant manual payments.
   - path: manabot/tactics/ingest/reconstruct.py
     why: Catalog binding, unsupported state, and activation matching.
-  - path: manabot/tactics/ingest/turn_search.py
-    why: Keep step timing while grouping payment and pass variants.
-  - path: manabot/tactics/ingest/verification.py
-    why: Rank distinct completions and reserve deal confirmation nodes.
-  - path: manabot/tactics/proof.py
-    why: Prove both seats' choices and survey draw reachability independently.
-  - path: manabot/tactics/validation.py
-    why: Validate the source format and stop first-deal timeouts.
   - path: manabot/tactics/ladder.py
     why: Share random scoring between ingestion and suite validation.
   - path: manabot/tactics/play.py
@@ -30,10 +30,12 @@ first:
     why: Archived reports, cached extraction, and incomplete evidence.
   - path: manabot/tactics/ingest/coverage_html.py
     why: Source paragraphs and registered decks.
+  - path: tests/tactics/test_tactics_position_proof.py
+    why: Refute greedy blocks within the search budget.
   - path: tests/tactics/test_tactics_ingest.py
-    why: Cover distinct completions, response limits, and format selection.
+    why: Cover distinct completions, refutations, payments, and format selection.
   - path: tests/tactics/test_tactics_admission.py
-    why: Cover draw probes and first-deal proof timeouts.
+    why: Cover construction checks and first-deal proof timeouts.
   - path: tests/tactics/test_tactics_coverage.py
     why: Cached CLI outputs, invalid evidence, and Wayback pacing.
   - path: tests/test_package_boundaries.py
