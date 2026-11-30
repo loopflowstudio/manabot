@@ -92,3 +92,9 @@
 
 - Kept NumPy numeric readings for diagnostic feature edits and independent
   parity checks. Rust owns the compiled readings used during policy preparation.
+
+- QA (2026-11-29) found two pre-existing rough edges outside this change:
+  `manabot sim` never opens `PolicyInference`, so each decision re-runs the
+  card-program GRU (~88 ms vs 2.9 ms on Academy's cached path, same on
+  `origin/main`); and `managym academy opponents` ignores `--policy`, so a
+  registered spec never appears in the listing.

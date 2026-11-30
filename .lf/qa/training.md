@@ -397,3 +397,26 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   workers, send each batch over a queue, `RolloutBatch.concatenate`, then
   `AdmittedRollout.admit_rows` before `with admitted.minibatches(...) as b`
   (it is a context manager); run with `-W error::DeprecationWarning`.
+- Collection pipeline and native policy preparation (`collection_pipeline`,
+  `manabot/policy/prepare.py`, `managym/src/policy_input/`): no shipped recipe
+  exposes the switch. Copy `manabot/recipes/local.py` into `.runs/` and
+  `model_copy` `learning_seats="both"`, `batch_closure="exact-quota"`,
+  `collection_pipeline=<config field>` into `settings(config)`; on CPU two
+  updates of 4 streams × 16 take about 3 s per mode. `coordinates/learner_transitions`
+  must be exactly streams × transitions per update with zero
+  `coordinates/idle_stream_steps`; `collection_kl` near 1e-8 shows rows were
+  sampled from the update's own weights; only pipelined runs log
+  `time/collection/inference_wait`. Local `etude train --resume` refuses any
+  recipe-config change (`run_identity_conflict`), so switching modes on a run
+  is reachable only through `etude continue` or collector snapshot restore.
+  `--seconds 1.5` gives a saved stop (exit 75); SIGINT exits 130 within a
+  second in both modes and Etude records `failed`; `--resume` continues.
+  Odd streams refuse in `SelfPlay` validation; MPS and MLX refuse before any
+  policy is written. `uv run python scripts/bench_policy_input.py` is the
+  host-preparation gate (about 2 s). Cross-read a checkpoint on
+  `resolve("torch")` and `resolve("mlx", precision="float32")` with
+  `policy.evaluate(policy.prepare(encode_policy_batch(space, raws), inference=True))`
+  over batches of 1, 37 and 120 rows. `manabot sim` calls `ActorCritic.sample`
+  outside `PolicyInference`, so it re-encodes card programs every decision
+  (about 88 ms against 2.9 ms through `inference_scope()` + `evaluate_observation`,
+  Academy's path); time Academy's path, not sim, when judging preparation.

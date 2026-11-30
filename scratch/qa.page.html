@@ -1,0 +1,50 @@
+<h1>MTG-526 QA: native preparation and two-cohort collection</h1>
+<p>Driven on the M4 Max at the branch head with the current debug-free extension (built after the last Rust edit). Everything ran through <code>etude train</code>, <code>manabot sim</code>, Academy's provider path, the MLX backend and the benchmark script. No CUDA here; the L4 passes are in <code>experiments/reports/collection_overlap.md</code>. Nothing needed fixing.</p>
+
+<h2>1. Acceptance benchmark</h2>
+<pre>$ uv run python scripts/bench_policy_input.py
+256 TLA rows, CPU, bucketed, w160l8
+Admission with bucket selection 0.12 ms
+workers=1, 2.09 ms per round
+workers=2, 2.33 ms per round      (1.11×, gate 1.2×)
+workers=4, 3.13 ms per round</pre>
+<p>1 row: 0.28 ms. 2048 rows: 15.6 / 16.6 / 21.9 ms, so the cost grows linearly. <code>--rows 0</code> and negative values exit with "rows and rounds must be positive".</p>
+
+<h2>2. Training, serial and pipelined (CPU, 4 streams × 16, two-seat exact quota)</h2>
+<p>I used a <code>.runs/</code> copy of <code>local.py</code> with a <code>pipeline</code> field, because no shipped recipe exposes the switch.</p>
+<pre>                     serial            pipelined
+learner_transitions  64, 128           64, 128
+idle_stream_steps    0, 0              0, 0
+collection_kl        3.3e-07, -3.4e-08 1.9e-07, -1.6e-08
+inference_wait       —                 0.040, 0.043 s
+rows_per_second      153, 187          132, 146</pre>
+<p>Pipelining is slower on a tiny CPU run, as expected: the gain is measured on L4. <code>collection_kl</code> near zero shows rows were sampled from the update's own weights.</p>
+<ul>
+<li><code>--seconds 1.5</code> gave a saved stop (exit 75). <code>--resume --until updates=12</code> then completed with 64 rows per update and zero idle steps.</li>
+<li>SIGINT at 64 streams exited 130 within 0.6 s in both modes, with no hung inference worker. Etude records <code>failed</code> in both modes, and <code>--resume</code> continued to update 10 with exact 1,024-row batches.</li>
+<li>Switching modes with <code>etude train --resume --config</code> is refused with <code>run_identity_conflict</code> in both directions. Etude does this for any change to a recipe field (it also refuses a changed <code>device</code>). The docs name <code>etude continue</code> and snapshot restore as the ways to switch.</li>
+</ul>
+
+<h2>3. Refusals</h2>
+<pre>{"pipeline": true, "qa_streams": 3}   → SelfPlay: collection pipeline requires even streams and both-seat exact quota
+{"pipeline": true, "device": "mps"}    → collection pipeline requires CPU or CUDA on the torch backend
+{"backend": "mlx", "pipeline": true}   → collection pipeline requires the torch backend</pre>
+<p>These hold without the recipe's own <code>admit_execution</code> call. The odd-stream refusal comes even from a recipe that only uses <code>model_copy</code>, as the docs snippet does. The MPS refusal happens inside the run before any policy file is written.</p>
+
+<h2>4. Consumers of <code>Prepared</code></h2>
+<ul>
+<li><b>Academy provider path</b> (<code>inference_scope()</code> + <code>evaluate_observation</code>): two complete self-play games with the pipelined checkpoint took 194 and 172 decisions at 2.85 ms each. Probabilities summed to 1 and every value was finite.</li>
+<li><b>manabot sim</b>: six games between the pipelined u12 checkpoint and the serial u2 checkpoint, 0 timeouts, 0 <code>Error getting action</code>.</li>
+<li><b>MLX cross-read</b> of the Torch-written checkpoint on batches of 1, 37 and 120 rows: worst logit difference 7.0e-09.</li>
+<li><b>Returning users</b>: three v11 checkpoints written by other checkouts before this change prepared without error. One whose content binding differs refused with the revision to run it from. v9 checkpoints refused with <code>UnsupportedPolicyInput</code>.</li>
+<li>Batches from Elemental decks were admitted against a TLA-trained checkpoint. That is correct, because checkpoint tables cover every defined card.</li>
+</ul>
+
+<h2>Still wrong (pre-existing, outside this change)</h2>
+<ol>
+<li><code>manabot sim</code> calls <code>ActorCritic.sample</code> outside <code>PolicyInference</code>. Each decision therefore re-runs the card-program GRU: 88 ms per decision, 94% of it in <code>torch.gru</code>, against 2.9 ms on Academy's cached path. <code>origin/main</code> does the same.</li>
+<li><code>managym academy opponents</code> takes no shared options, so <code>--policy spec.json</code> never appears in its listing.</li>
+</ol>
+
+<h2>Not reached</h2>
+<p>CUDA: deferred readback, pipelined throughput with the scoped workers from pass 5, and the CUDA-only tests. These need an L4 run or CI. I also did not try the Academy browser UI, because this checkout has no frontend build. I exercised its server-side policy path instead.</p>
