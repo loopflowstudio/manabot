@@ -261,3 +261,8 @@ local Apple GPU with MLX. These timings exclude the rest of a training update.
 - **Etude `Series(prefix=...)`** in `loopflowstudio/etude`, so panels
   discover optional modules (`decision_memory`, `value_readout`, `belief_*`)
   without a key list. Small Etude PR.
+- **Etude log-scale zeros** (QA, 2026-11-30): a log-scale chart whose key has
+  only 0.0 values says "Nothing recorded for this selection", so an unused
+  module (or a gradient that collapsed to exactly zero) reads as missing data
+  in the `ML` module panels. The value is in the run's metrics. Fix in Etude's
+  renderer (mark zeros, or say "all values are 0"), same PR as `prefix=`.
