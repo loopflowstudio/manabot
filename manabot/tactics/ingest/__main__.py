@@ -14,7 +14,11 @@ from manabot.tactics.ingest.coverage import coverage_turns
 from manabot.tactics.ingest.reconstruct import catalog, observed_names
 from manabot.tactics.ingest.replay_archive import seventeen_lands
 from manabot.tactics.ingest.turn import ExtractedTurn
-from manabot.tactics.ingest.verification import response_check, verify_turn
+from manabot.tactics.ingest.verification import (
+    ingest_format,
+    response_check,
+    verify_turn,
+)
 from manabot.tactics.play import matchup
 from manabot.tactics.position import read_position
 from manabot.tactics.validation import review, validate
@@ -118,7 +122,7 @@ def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> No
 
 def verify(path: Path) -> int:
     position = read_position(path)
-    validation = validate(position)
+    validation = validate(position, deck_format=ingest_format(position))
     verdict = review(validation)
     print(f"Position {position.key}")
     print(f"  suite = {verdict.decision} ({len(validation.proofs)} proof deals)")
@@ -129,16 +133,18 @@ def verify(path: Path) -> int:
         print(f"  band = {ladder.band}")
         random = ladder.random
         print(f"  random_rate = {random.rate} ({random.solved}/{random.trials})")
+    refuted = False
     for proof in validation.proofs:
         if any(failure.code == "win_failed" for failure in proof.failures):
             continue
         response = response_check(position, proof, matchup(position))
+        refuted = response.outcome == "refuted"
         print(
             f"  all_responses = {response.outcome} "
             f"(seed {proof.seed}, {response.terminal_branches} terminal branches)"
         )
         break
-    return int(verdict.decision != "accept")
+    return int(verdict.decision != "accept" or refuted)
 
 
 def main() -> int:

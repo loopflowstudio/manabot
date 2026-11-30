@@ -11,7 +11,7 @@ from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import StrictModel
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO
-from manabot.tactics.play import Solver, suite_format
+from manabot.tactics.play import Solver
 from manabot.tactics.position import Position
 from manabot.tactics.score import code_solver, score_deal
 import managym
@@ -70,9 +70,9 @@ def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
     return act
 
 
-def run_ladder(
+def score_random(
     position: Position, setup: managym.GameSetup, seeds: Sequence[int]
-) -> Ladder:
+) -> SolveCount:
     random_wins = sum(
         score_deal(
             position,
@@ -82,17 +82,27 @@ def run_ladder(
         ).solved
         for solver_seed in range(RANDOM_TRIALS)
     )
+    return SolveCount(solved=random_wins, trials=RANDOM_TRIALS)
+
+
+def run_ladder(
+    position: Position,
+    setup: managym.GameSetup,
+    seeds: Sequence[int],
+    deck_format: managym.format.Limited,
+) -> Ladder:
+    random = score_random(position, setup, seeds)
     heuristic_wins = sum(
         score_deal(position, seed, setup, code_solver("heuristic", seed)).solved
         for seed in seeds
     )
-    belief = UniformDeckBelief(suite_format())
+    belief = UniformDeckBelief(deck_format)
     flat_mc_wins = sum(
         score_deal(position, seed, setup, flat_mc_solver(seed, belief)).solved
         for seed in seeds
     )
     return Ladder(
-        random=SolveCount(solved=random_wins, trials=RANDOM_TRIALS),
+        random=random,
         heuristic=SolveCount(solved=heuristic_wins, trials=len(seeds)),
         flat_mc=SolveCount(solved=flat_mc_wins, trials=len(seeds)),
     )

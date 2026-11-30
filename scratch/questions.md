@@ -39,3 +39,13 @@
   offers and refuse refuted lines (1a); parameterize `validate` by deck
   format and apply the random ceiling at emission (2a); flag non-mana
   opponent activations as a gap (3a). Alternatives are in the plan.
+- Carry `limited_set` from replay rows into position files so offline
+  verification can choose the source's format. Older files use TLA.
+- Rank blocker agreement before final-life agreement when both are
+  unavailable on a single proved line. The archive omits block pairs, so the
+  reconstructed defense can differ even when every recorded blocker appears.
+- For a spell with a variable count of creature targets, try X near the
+  number of untapped opposing creatures absent from the recorded blocks.
+  Trying positive X in native order reached a refutation at X=1 on
+  `tla_4ff5667293092119_t6`. Playing the recorded land and trying payment
+  without tapping attackers first let X=2 complete.

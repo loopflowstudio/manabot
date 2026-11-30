@@ -55,16 +55,15 @@ def suite_format() -> managym.format.Limited:
     return managym.format.Limited.of_boosters(["tla"])
 
 
-def deck_issues(position: Position) -> list[str]:
-    """Each way a position's decks fall outside `suite_format`, by seat."""
-    rules = suite_format()
+def deck_issues(position: Position, deck_format: managym.format.Limited) -> list[str]:
+    """Each deck issue in the selected format, by seat."""
     return [
         f"{side} deck: {issue.message}"
         for side, deck in (
             ("hero", position.decks.hero),
             ("villain", position.decks.villain),
         )
-        for issue in rules.issues(deck)
+        for issue in deck_format.issues(deck)
     ]
 
 

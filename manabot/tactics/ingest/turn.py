@@ -67,6 +67,9 @@ class ExtractedTurn(StrictModel):
     key: str
     provenance: Provenance
     turn: int | None = None
+    limited_set: str | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     hero: Board
     villain: Board
     hero_deck: dict[str, int]

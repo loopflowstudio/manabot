@@ -7,7 +7,7 @@ from pydantic import PositiveInt
 from manabot.infra.identity import StrictModel
 from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
-from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup
+from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup, suite_format
 from manabot.tactics.position import Position
 from manabot.tactics.proof import NODE_LIMIT, Proof, ProofCode, prove
 import managym
@@ -62,28 +62,35 @@ def validation_error(error: Exception, seed: int | None = None) -> Reason:
     return Reason(code=code, seed=seed, message=str(error))
 
 
-def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
-    proofs: list[Proof] = []
+def prove_deals(
+    position: Position,
+    setup: managym.GameSetup,
+    *,
+    node_limit: int,
+    first: Proof | None = None,
+    remaining_nodes: int | None = None,
+) -> Validation:
+    """Prove the suite's reached deals, optionally confirming a first clean proof."""
+    proofs = [first] if first is not None else []
     skipped: list[int] = []
     errors: list[Reason] = []
-    if issues := deck_issues(position):
-        return Validation(
-            errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
-        )
-    try:
-        setup = matchup(position)
-    except (ValueError, managym.AgentError) as error:
-        return Validation(errors=(validation_error(error),))
-
-    deals = DEAL_COUNT
-    ladder = None
-    for seed in range(OPENING_SEED_LIMIT):
+    deals = 1 if first is not None and first.draws_possible is False else DEAL_COUNT
+    start = first.seed + 1 if first is not None else 0
+    for seed in range(start, OPENING_SEED_LIMIT):
+        if len(proofs) == deals:
+            break
+        limit = node_limit
+        if remaining_nodes is not None:
+            limit = min(limit, remaining_nodes // (deals - len(proofs)))
+            if limit < 1:
+                errors.append(Reason(code="adversary_incomplete", seed=seed))
+                break
         try:
             proof = prove(
                 position,
                 seed,
                 setup=setup,
-                node_limit=node_limit,
+                node_limit=limit,
                 check_draws=not proofs,
             )
         except OpeningMainSkipped:
@@ -93,34 +100,62 @@ def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
             errors.append(validation_error(error, seed))
             break
         proofs.append(proof)
-        if len(proofs) == 1 and proof.draws_possible is False:
+        if remaining_nodes is not None:
+            remaining_nodes -= proof.nodes
+        if first is None and len(proofs) == 1 and proof.draws_possible is False:
             deals = 1
-        if any(failure.code == "win_failed" for failure in proof.failures):
+        if proof.failures and (
+            first is not None
+            or any(failure.code == "win_failed" for failure in proof.failures)
+        ):
             break
-        if len(proofs) < deals:
-            continue
-        try:
-            ladder = run_ladder(position, setup, tuple(p.seed for p in proofs))
-        except ChoiceError as error:
-            errors.append(validation_error(error))
-        except (ValueError, managym.AgentError) as error:
-            errors.append(Reason(code="ladder_failed", message=str(error)))
-        break
     else:
-        errors.append(
-            Reason(
-                code="build_error",
-                message=f"only {len(proofs)} of {deals} deals reached the injection point "
-                f"in the first {OPENING_SEED_LIMIT} seeds",
+        if len(proofs) < deals:
+            errors.append(
+                Reason(
+                    code="build_error",
+                    message=f"only {len(proofs)} of {deals} deals reached the injection point "
+                    f"in the first {OPENING_SEED_LIMIT} seeds",
+                )
             )
-        )
 
     return Validation(
         proofs=tuple(proofs),
         skipped_openings=tuple(skipped),
-        ladder=ladder,
         errors=tuple(errors),
     )
+
+
+def validate(
+    position: Position,
+    *,
+    node_limit: int = NODE_LIMIT,
+    deck_format: managym.format.Limited | None = None,
+) -> Validation:
+    rules = suite_format() if deck_format is None else deck_format
+    if issues := deck_issues(position, rules):
+        return Validation(
+            errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
+        )
+    try:
+        setup = matchup(position)
+    except (ValueError, managym.AgentError) as error:
+        return Validation(errors=(validation_error(error),))
+    validation = prove_deals(position, setup, node_limit=node_limit)
+    if validation.errors or any(
+        failure.code == "win_failed"
+        for proof in validation.proofs
+        for failure in proof.failures
+    ):
+        return validation
+    try:
+        ladder = run_ladder(position, setup, validation.seeds, rules)
+    except ChoiceError as error:
+        return validation.model_copy(update={"errors": (validation_error(error),)})
+    except (ValueError, managym.AgentError) as error:
+        reason = Reason(code="ladder_failed", message=str(error))
+        return validation.model_copy(update={"errors": (reason,)})
+    return validation.model_copy(update={"ladder": ladder})
 
 
 def review(

@@ -39,6 +39,7 @@ class Proof:
     win: tuple[PlayedAction, ...]
     nodes: int
     failures: tuple[ProofFailure, ...]
+    # None means the probe did not establish either outcome.
     draws_possible: bool | None = None
 
 
@@ -97,8 +98,9 @@ def prove(
     setup: managym.GameSetup | None = None,
     node_limit: int = NODE_LIMIT,
     check_draws: bool = False,
+    draw_node_limit: int | None = None,
 ) -> Proof:
-    """Use one node budget for all searches of a deal."""
+    """Check the controls, with an optional separate allowance to look for draws."""
     root = build_position(
         position,
         seed,
@@ -132,13 +134,22 @@ def prove(
         failures.append(ProofFailure("adversary_incomplete"))
         return Proof(seed, win.line, node_limit, tuple(failures))
     draws_possible = win.drew
+    if draw_node_limit is not None and any(
+        failure.code == "unintended_line" for failure in failures
+    ):
+        return Proof(seed, win.line, next(nodes) - 1, tuple(failures))
     if draws_possible is False:
+        control_nodes = next(nodes) - 1
+        nodes = count(control_nodes + 1)
+        limit = (
+            node_limit if draw_node_limit is None else control_nodes + draw_node_limit
+        )
         try:
             # Include allowed openings here. Later choices after a correct
             # opening can still depend on a draw.
             draws_possible = (
-                adversary(root, position, nodes, node_limit, find_draw=True) is not None
+                adversary(root, position, nodes, limit, find_draw=True) is not None
             )
         except NodeLimit:
-            return Proof(seed, win.line, node_limit, tuple(failures), True)
+            return Proof(seed, win.line, limit, tuple(failures))
     return Proof(seed, win.line, next(nodes) - 1, tuple(failures), draws_possible)

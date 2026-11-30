@@ -24,6 +24,11 @@ class CardTypes(BaseModel):
     types: list[str]
 
 
+class TargetRequirement(BaseModel):
+    spec: str | dict[str, object]
+    max_x: bool = False
+
+
 class PrintedCard(BaseModel):
     name: str
     types: CardTypes
@@ -31,6 +36,7 @@ class PrintedCard(BaseModel):
     keywords: list[str]
     text_box: str | None = None
     is_token: bool
+    targeting: list[TargetRequirement]
 
 
 @dataclass(frozen=True)
@@ -98,6 +104,7 @@ def ability_cost(text: str) -> str | None:
     if rules.startswith(
         (
             "Equip ",
+            "Crew ",
             "Plainscycling ",
             "Islandcycling ",
             "Swampcycling ",
@@ -109,7 +116,7 @@ def ability_cost(text: str) -> str | None:
         return normalize(rules)
     if not sep or cost.startswith(("When ", "Whenever ", "At ", "As ")):
         return None
-    if normalize(cost) == "t" and effect.lstrip().startswith("Add "):
+    if effect.lstrip().startswith("Add ") and "target " not in effect.lower():
         return None
     return normalize(cost)
 
@@ -268,6 +275,11 @@ def reconstruct(
                 kind="ambiguous", detail="opponent_cast_from_hidden_zone", blocking=True
             )
         )
+    if any(
+        ability.text is None or ability_cost(ability.text) is not None
+        for ability in turn.recorded.opponent_abilities
+    ):
+        gaps.append(Gap(kind="ambiguous", detail="opponent_ability", blocking=True))
 
     if any(gap.blocking for gap in gaps):
         return None, tuple(gaps)
@@ -318,6 +330,7 @@ def reconstruct(
         name=turn.key,
         family="lethal",
         note=f"Turn {turn.turn} from {turn.provenance.locator}",
+        limited_set=turn.limited_set,
         decks=Decks(hero=turn.hero_deck, villain=dict(villain_deck)),
         setup=Setup(
             hero=SeatSetup(hand=turn.hero.hand, battlefield=hero, life=turn.hero.life),

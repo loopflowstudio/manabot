@@ -1,17 +1,19 @@
 """Complete a source's hero actions using only ordinary native offers."""
 
+from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from manabot.tactics.choices import (
     HERO,
+    VILLAIN,
     PlayedAction,
     Subject,
     matches,
     subjects,
 )
-from manabot.tactics.ingest.turn import ResponseCheck
+from manabot.tactics.ingest.turn import Recorded, ResponseCheck
 from manabot.tactics.play import (
     Play,
     commit,
@@ -55,6 +57,8 @@ class RecordedChoices:
     casts: tuple[str, ...]
     abilities: tuple[frozenset[str], ...]
     attackers: tuple[str, ...]
+    blockers: tuple[str, ...]
+    variable_creature_targets: frozenset[str]
 
     def complete(self) -> bool:
         return not (self.lands or self.casts or self.abilities or self.attackers)
@@ -65,6 +69,21 @@ class Completion:
     line: Line
     traps: tuple[Line, ...]
     trace: tuple[PlayedAction, ...]
+    villain_life: int
+
+    def agreement(self, recorded: Recorded) -> tuple[bool, bool]:
+        blockers = Counter(
+            action.subjects[0].removeprefix("villain/")
+            for action in self.trace
+            if action.seat == VILLAIN
+            and action.action_type == ActionType.DECLARE_BLOCKER
+            and action.declared
+            and action.subjects
+        )
+        return (
+            blockers == Counter(recorded.blockers),
+            recorded.eot_life is None or self.villain_life == recorded.eot_life,
+        )
 
 
 def choice_for_offer(
@@ -158,7 +177,7 @@ def consume(
 
 def completion(
     root: Play, position: Position, recorded: RecordedChoices, *, node_limit: int
-) -> Completion | None:
+) -> Iterator[Completion]:
     """Search action permutations, targets, and payments within the source envelope."""
     seen = 0
 
@@ -171,7 +190,11 @@ def completion(
             raise NodeLimit(node_limit)
         if finished(play, position):
             if remaining.complete() and solved(play, position):
-                yield Completion(line, traps, play.line)
+                obs = play.obs
+                villain = (
+                    obs.agent if obs.agent.player_index == VILLAIN else obs.opponent
+                )
+                yield Completion(line, traps, play.line, villain.life)
             return
 
         obs = play.obs
@@ -182,12 +205,35 @@ def completion(
             for i in range(len(offers))
             if (choice := choice_for_offer(obs, i, by_id)) is not None
         ]
+        source = (
+            by_id.get(obs.action_space.focus[0]) if obs.action_space.focus else None
+        )
+        preferred_x = 0
+        if (
+            source is not None
+            and source.name in recorded.variable_creature_targets
+            and any(offer.announces_x for offer in offers)
+        ):
+            # For a variable creature target count, first try enough targets
+            # to account for the defenders absent from the recorded blocks.
+            untapped_creatures = sum(
+                not perm.tapped and perm.characteristics.card_types.is_creature
+                for perm in obs.opponent_permanents
+            )
+            preferred_x = max(0, untapped_creatures - len(recorded.blockers))
         # Prefer the recorded moves over administrative steps. A manual
         # priority mana activation is unnecessary if the engine can auto-pay.
         authored.sort(
             key=lambda entry: (
                 offers[entry[0]].is_mana_ability,
                 isinstance(entry[1], (Pass, Decline)),
+                isinstance(entry[1], Pay) and entry[1].card is not None,
+                not isinstance(entry[1], CardChoice) or entry[1].kind != "play_land",
+                isinstance(entry[1], Target) and entry[1].side == "hero",
+                offers[entry[0]].announces_x and offers[entry[0]].mode_index == 0,
+                abs((offers[entry[0]].mode_index or 0) - preferred_x)
+                if preferred_x and offers[entry[0]].announces_x
+                else 0,
             )
         )
         for i, choice in authored:
@@ -203,7 +249,7 @@ def completion(
                 )
                 yield from visit(child, rest, (*line, choice), (*traps, *alternatives))
 
-    return next(visit(root, recorded, (), ()), None)
+    yield from visit(root, recorded, (), ())
 
 
 def opening_cuts(

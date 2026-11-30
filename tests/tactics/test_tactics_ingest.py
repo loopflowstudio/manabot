@@ -8,7 +8,7 @@ from pathlib import Path
 from pytest import CaptureFixture, MonkeyPatch
 
 from manabot.infra.identity import file_sha256
-from manabot.tactics.ingest import turn_search
+from manabot.tactics.ingest import __main__ as ingest_cli, turn_search
 from manabot.tactics.ingest.__main__ import run, verify
 from manabot.tactics.ingest.reconstruct import ability_sources, catalog, reconstruct
 from manabot.tactics.ingest.replay_archive import lookup, replay_turns
@@ -18,6 +18,7 @@ from manabot.tactics.ingest.turn import (
     ExtractedTurn,
     Provenance,
     Recorded,
+    ResponseCheck,
 )
 from manabot.tactics.ingest.turn_search import all_villain_responses
 from manabot.tactics.ingest.verification import verify_turn
@@ -26,6 +27,8 @@ from manabot.tactics.position import (
     CardChoice,
     Decks,
     Decline,
+    Mode,
+    Pay,
     PermanentSetup,
     Position,
     SeatSetup,
@@ -35,6 +38,7 @@ from manabot.tactics.position import (
     read_position,
 )
 from manabot.tactics.proof import prove
+from manabot.tactics.validation import validate
 import managym
 
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -76,6 +80,7 @@ def test_public_turn_treats_the_zero_filled_opponent_snapshot_as_unplayed(
     assert turn.villain.life == 16
     assert turn.recorded.eot_life == 0
     assert turn.recorded.blockers == ("Jeong Jeong, the Deserter",)
+    assert turn.limited_set == "tla"
 
     cards = catalog()
     activations, gaps = ability_sources(turn, cards, turn.recorded.abilities)
@@ -96,11 +101,14 @@ def test_public_turn_treats_the_zero_filled_opponent_snapshot_as_unplayed(
     verified = verify_turn(turn, cards)
     assert verified.position is not None, verified.reason
     assert verified.position.prelude
+    assert verified.tested_move == 7
     assert verified.diagnostics.responses is not None
     assert verified.diagnostics.responses.outcome == "forced"
 
 
-def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
+def test_controls_and_output_are_reproducible(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
     # Derived from the authored burn_the_blocker control. Source omits target
     # and mode, so the engine must complete both to clear the blocker.
     turn = ExtractedTurn(
@@ -156,6 +164,91 @@ def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
     ]
     assert position.traps
     assert verify(output) == 0
+    monkeypatch.setattr(
+        ingest_cli,
+        "response_check",
+        lambda *_: ResponseCheck(outcome="refuted", terminal_branches=1),
+    )
+    assert verify(output) == 1
+
+
+def test_ingestion_uses_source_limited_set_for_offline_verification(
+    tmp_path: Path, capsys: CaptureFixture[str]
+) -> None:
+    flyer = "Healer's Hawk"
+    turn = ExtractedTurn(
+        key="double_burst",
+        limited_set="fdn",
+        provenance=PROVENANCE,
+        hero=Board(
+            life=20,
+            lands=("Mountain",) * 4,
+            creatures=(flyer,),
+            hand=("Burst Lightning",) * 2,
+        ),
+        villain=Board(life=5, hand_count=0),
+        hero_deck={"Mountain": 37, flyer: 1, "Burst Lightning": 2},
+        villain_deck={},
+        recorded=Recorded(
+            casts=("Burst Lightning",) * 2, attackers=(flyer,), eot_life=0
+        ),
+    )
+    run(iter((turn,)), Counter(), tmp_path / "results")
+    path = tmp_path / "results/positions/double_burst.json"
+    position = read_position(path)
+    assert position.limited_set == "fdn"
+    assert validate(position).errors[0].code == "build_error"
+    assert verify(path) == 0
+    assert "suite = accept" in capsys.readouterr().out
+
+
+def test_easy_turn_stays_in_funnel_without_a_position(tmp_path: Path) -> None:
+    flyer = "First-Time Flyer"
+    turn = ExtractedTurn(
+        key="easy_attack",
+        provenance=PROVENANCE,
+        hero=Board(life=20, creatures=(flyer,)),
+        villain=Board(life=1, hand_count=0),
+        hero_deck={"Mountain": 39, flyer: 1},
+        villain_deck={},
+        recorded=Recorded(attackers=(flyer,), eot_life=0),
+    )
+    out = tmp_path / "results"
+    run(iter((turn,)), Counter(), out)
+    assert not list((out / "positions").iterdir())
+    verdict = json.loads((out / "candidates.jsonl").read_text())["verification"]
+    assert verdict["status"] == "replay_consistent"
+    assert verdict["reason"] == "too_easy"
+    assert verdict["diagnostics"]["random_wins"] == 10
+
+
+def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers() -> None:
+    creature = "Otter-Penguin"
+    wave = "Crashing Wave"
+    turn = ExtractedTurn(
+        key="wave",
+        limited_set="tla",
+        provenance=PROVENANCE,
+        hero=Board(
+            life=20, hand=(wave,), lands=("Island",) * 4, creatures=(creature,) * 2
+        ),
+        villain=Board(life=4, hand_count=0, creatures=(creature,) * 2),
+        hero_deck={"Island": 37, wave: 1, creature: 2},
+        villain_deck={creature: 2},
+        recorded=Recorded(casts=(wave,), attackers=(creature,) * 2, eot_life=0),
+    )
+    result = verify_turn(turn, catalog())
+    assert result.position is not None, result.reason
+    target = Target(side="villain", card=creature)
+    assert result.position.win[:5] == (
+        CardChoice(kind="cast", card=wave),
+        Mode(mode=2),
+        target,
+        target,
+        Pay(),
+    )
+    assert result.diagnostics.responses is not None
+    assert result.diagnostics.responses.outcome == "forced"
 
 
 def test_unsupported_battlefield_objects_are_classified_before_build() -> None:
@@ -215,6 +308,40 @@ def test_ability_matching_canonicalizes_the_source_on_both_sides() -> None:
     )
     assert not gaps
     assert matched == ({"Clue"}, {"Fire Nation Cadets"})
+
+
+def test_opponent_activation_is_a_gap_but_mana_and_triggers_are_ignored() -> None:
+    observed = Recorded(
+        opponent_abilities=(
+            Ability(text="{oT}, Sacrifice CARDNAME: Add one mana of any color."),
+            Ability(text="When CARDNAME enters, create a Clue token."),
+        )
+    )
+    turn = ExtractedTurn(
+        key="opponent_activation",
+        provenance=PROVENANCE,
+        hero=Board(life=20),
+        villain=Board(life=2, hand_count=0),
+        hero_deck={"Forest": 40},
+        villain_deck={},
+        recorded=observed,
+    )
+    cards = catalog()
+    position, gaps = reconstruct(turn, cards)
+    assert position is not None and not gaps
+    observed = observed.model_copy(
+        update={
+            "opponent_abilities": (
+                *observed.opponent_abilities,
+                Ability(text="{o1}: Put a fire counter on CARDNAME."),
+            )
+        }
+    )
+    position, gaps = reconstruct(turn.model_copy(update={"recorded": observed}), cards)
+    assert position is None
+    assert [(gap.kind, gap.detail, gap.blocking) for gap in gaps] == [
+        ("ambiguous", "opponent_ability", True)
+    ]
 
 
 def test_ingestion_proves_the_first_target_before_the_later_attack() -> None:

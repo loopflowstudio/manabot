@@ -147,6 +147,7 @@ def extract_row(
     key = f"{row['expansion'].lower()}_{provenance.source_sha256[:16]}_t{turn}"
     return ExtractedTurn(
         key=key,
+        limited_set=row["expansion"].lower(),
         provenance=provenance,
         turn=turn,
         hero=hero,

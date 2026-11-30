@@ -77,6 +77,28 @@ def test_proof_reports_cooks_traps_and_incomplete_search() -> None:
     assert "adversary_incomplete" in {reason.code for reason in incomplete.reasons}
 
 
+def test_draw_probe_has_its_own_node_allowance() -> None:
+    position = read_position(LETHAL)
+    controls = prove(position, 0)
+    assert not controls.failures
+    unknown = prove(
+        position, 0, node_limit=controls.nodes, check_draws=True, draw_node_limit=0
+    )
+    assert not unknown.failures
+    assert unknown.draws_possible is None
+    assert unknown.nodes == controls.nodes
+    no_draw = prove(
+        position,
+        0,
+        node_limit=controls.nodes,
+        check_draws=True,
+        draw_node_limit=2000,
+    )
+    assert not no_draw.failures
+    assert no_draw.draws_possible is False
+    assert no_draw.nodes > controls.nodes
+
+
 def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
     validation = Validation(
         proofs=(Proof(1, (), 8, ()), Proof(3, (), 7, (ProofFailure("trap_wins"),)))
