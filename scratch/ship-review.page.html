@@ -1,0 +1,207 @@
+<h1>Ship Review: MTG-526 — Native Policy Input Preparation, Deferred CUDA Readback, and Opt-In Two-Cohort Collection</h1>
+
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>44c4c9f81</code> against <code>origin/main</code>)</p>
+
+<h2>1. What was built</h2>
+
+<p>Three changes land together in PR #659:</p>
+<ol>
+  <li><strong>GIL-free Rust policy-input preparation &amp; 4-slab device transfer (all callers):</strong> Packed v11 checkpoint admission and CSR-to-<code>Prepared</code> host projection run in one Rust call (<code>managym._managym._policy_input</code>) with the GIL released, emitting four contiguous per-dtype slabs (<code>float32</code>, <code>int64</code>, <code>int32</code>, <code>bool</code>). Serial collection, learner prefetch, evaluation, Academy, and MLX all get the faster host preparation automatically with zero configuration change.</li>
+  <li><strong>Deferred CUDA result readback (Torch collection):</strong> Collection forwards fold legal-support and finiteness checks into one device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in a single CUDA event wait (down from 8 synchronizing host waits per policy call to 1).</li>
+  <li><strong>Opt-in interleaved two-cohort collection (<code>collection_pipeline=True</code>):</strong> On Torch CPU/CUDA two-seat exact-quota self-play with even stream counts, even and odd slots alternate so the main thread commits, steps, encodes, and prepares cohort B in Rust while one worker thread runs GPU inference on cohort A with zero policy lag.</li>
+</ol>
+
+<p><strong>How to try it:</strong> <code>uv run python scripts/bench_policy_input.py</code></p>
+
+<h3>Measured output</h3>
+
+<p><strong>M4 Max host preparation benchmark</strong> (256 TLA rows, bucketed, <code>w160l8</code>; before this branch: <code>15.4 / 41.3 / 114.3 ms</code> at 1 / 2 / 4 threads, 2.7&times; slowdown at 2 threads):</p>
+<pre><code>$ uv run python scripts/bench_policy_input.py
+256 TLA rows, CPU, bucketed, w160l8
+Admission with bucket selection 0.12 ms
+workers=1, 2.09 ms per round
+workers=2, 2.33 ms per round      (1.11&times;, gate 1.2&times;)
+workers=4, 3.13 ms per round</code></pre>
+
+<p><strong>End-to-end collection &amp; training across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
+
+<table>
+  <thead>
+    <tr>
+      <th>Backend &amp; model</th>
+      <th>Baseline</th>
+      <th>+ Native prep</th>
+      <th>+ Deferred readback</th>
+      <th>+ 2-cohort overlap</th>
+      <th>Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>CUDA L4 &middot; <code>w160l8</code></strong></td>
+      <td>3,124 dec/s (15.2 s)</td>
+      <td>3,507 (+12.2%)</td>
+      <td>3,674 (+7.4% u2)</td>
+      <td><strong>4,074 dec/s</strong> (11.7 s)</td>
+      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674. Syncs: 8 &rarr; 1.</td>
+    </tr>
+    <tr>
+      <td><strong>CUDA L4 &middot; <code>w384l8</code></strong></td>
+      <td>1,322 dec/s (36.0 s)</td>
+      <td>1,233 (&minus;6.8%, noisy)</td>
+      <td>1,314 (+6.6%)</td>
+      <td><strong>1,691 dec/s</strong> (28.2 s)</td>
+      <td>+27.9% vs baseline; +20.4% vs serial (1,405) on <strong>n=1</strong> clean update (40903 u4).</td>
+    </tr>
+    <tr>
+      <td><strong>MLX M4 Max &middot; <code>w160l8</code></strong></td>
+      <td>2,562 dec/s (prep 0.274 s)</td>
+      <td><strong>2,627</strong> (+2.5%, prep 0.113 s, &minus;59%)</td>
+      <td>n/a</td>
+      <td>Excluded (stays serial)</td>
+      <td>Training +1.4% (692 &rarr; 702). Total host share 10.6% (~12% overlap ceiling, below 15% gate).</td>
+    </tr>
+    <tr>
+      <td><strong>MLX M4 Max &middot; <code>w384l8</code></strong></td>
+      <td>890 dec/s (prep 0.558 s)</td>
+      <td><strong>930</strong> (+4.4%, prep 0.200 s, &minus;64%)</td>
+      <td>n/a</td>
+      <td>Excluded (stays serial)</td>
+      <td>Total host share 7.1% (~8% overlap ceiling, below 15% gate). <code>mx.eval</code> released GIL in 10/10 probes.</td>
+    </tr>
+  </tbody>
+</table>
+
+<ul>
+  <li><strong>L4 30-update matched learning check (<code>w160l8</code>, 2 seeds, 384 held-out trophy games):</strong> Pipelined mean score <strong>32.16%</strong> vs serial <strong>32.55%</strong> (&minus;0.39 pp, inside the 0.52 pp serial seed spread). Zero policy lag verified by <code>collection_kl &asymp; 0</code> and exact likelihood recomputation.</li>
+  <li><strong>Persistent <code>VectorEnv</code> pool (MTG-523 follow-up):</strong> Measured separately and <strong>reverted</strong> back to <code>std::thread::scope</code> &mdash; it regressed L4 serial <code>w160l8</code> by &minus;7.9% (3,508 &rarr; 3,232 dec/s) and saved only 0.6% / 1.2% of serial collection time on MLX.</li>
+</ul>
+
+<h2>2. How it works</h2>
+
+<h3>2.1 Bound native preparation and GIL-free slab projection</h3>
+<p><code>Spec</code> compiles one frozen <code>PackedInput(tables, native)</code> plan from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>. <code>prepare()</code> delegates admission and projection to one GIL-free Rust call and wraps the four returned slabs as zero-copy NumPy views.</p>
+
+<lf-diff path="manabot/policy/prepare.py" lines="713-795">
+  <lf-note line="715">Single bound <code>PackedInput</code> plan guarantees tables and native admission/projection cannot diverge.</lf-note>
+  <lf-note line="752">One native call performs admission checks and projects all packed rows into four contiguous slabs.</lf-note>
+  <lf-note line="782">Each <code>Prepared</code> leaf is a zero-copy NumPy view into its slab by byte offset.</lf-note>
+</lf-diff>
+
+<lf-file path="managym/src/python/policy_input_bindings.rs" lines="214-266"></lf-file>
+
+<h3>2.2 Pure-slab Torch transfer and single-wait CUDA readback</h3>
+<p>Because Rust keeps <code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> out-of-band, every byte in the four slabs belongs to a device-bound <code>Prepared</code> leaf. <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
+
+<lf-diff path="manabot/backends/torch/arrays.py" lines="37-54">
+  <lf-note line="42">Queues all async pinned host copies first, then synchronizes once on one CUDA event.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/backends/torch/arrays.py" lines="141-205">
+  <lf-note line="175">Slab-owned contiguous views narrow directly from the once-copied device slab; edited diagnostic arrays fall back cleanly to their own block copy.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/backends/torch/collection.py" lines="232-309">
+  <lf-note line="256"><code>torch.where(health.all(), logs.exp(), 1.0)</code> keeps NaNs out of <code>torch.multinomial</code> without a device-to-host sync.</lf-note>
+  <lf-note line="271">Cold diagnostic path restores RNG state and re-runs with a fresh empty <code>collection_memory()</code> so failed GRU states cannot poison <code>NumericalError</code> evidence.</lf-note>
+</lf-diff>
+
+<h3>2.3 Interleaved even/odd two-cohort collection</h3>
+<p>Even and odd slots alternate so fixed contiguous <code>VectorEnv</code> worker ranges stay busy on every half-step. Pool quota subtracts the in-flight cohort&rsquo;s reserved slots so the batch still hits <code>num_envs &times; num_steps</code> exactly.</p>
+
+<lf-diff path="manabot/training/rollout/collection.py" lines="1997-2050">
+  <lf-note line="2005"><code>_pool_quota_active(..., reserved=running.active)</code> preserves exact quota and the pool-total failure-tail fix.</lf-note>
+  <lf-note line="2028">Primes the first host projection on the main thread while the worker thread infers the previous cohort.</lf-note>
+</lf-diff>
+
+<lf-diff path="manabot/training/rollout/collection.py" lines="2087-2136">
+  <lf-note line="2103"><code>ThreadPoolExecutor(max_workers=1)</code> context guarantees the worker joins before the frozen policy scope exits, including on exception.</lf-note>
+</lf-diff>
+
+<h2>3. Key data structures and APIs</h2>
+
+<ul>
+  <li><strong>Public API (one additive, patch-clean change in <code>tests/public_api.json</code>):</strong>
+    <ul>
+      <li><code>open_collector(..., collection_pipeline: bool = False)</code> in <code>manabot.training.rollout.collection</code>.</li>
+      <li><code>SelfPlay.collection_pipeline: bool = False</code> in <code>manabot.training.loops.self_play</code> (omitted when serialized as <code>False</code>; excluded from <code>learner_digest</code> so continuation can toggle modes cleanly).</li>
+    </ul>
+  </li>
+  <li><strong>Early execution admission:</strong> <code>backend.runtime.admit_execution(device, *, live_tokens, collection_pipeline=False)</code> refuses MLX and Torch MPS before policy creation or state resume.</li>
+  <li><strong>Internal native boundary:</strong>
+    <ul>
+      <li><code>managym._managym._policy_input</code> and <code>_PreparedBuffer</code> &mdash; registered via <code>setattr</code> so they stay private and out of <code>managym.__all__</code> / <code>__init__.pyi</code>.</li>
+      <li><code>PackedInput(tables, native)</code> in <code>manabot/policy/prepare.py</code> &mdash; checkpoint-bound handle cached lazily on <code>Spec</code> (dropped on pickle/copy so stale plans never survive <code>replace(spec, tables=...)</code>).</li>
+      <li><code>ObservationSpans.tables</code> &mdash; now a lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
+    </ul>
+  </li>
+  <li><strong>Unchanged snapshot &amp; protocol surfaces:</strong>
+    <ul>
+      <li><code>CollectorSnapshot</code> gains <strong>no</strong> <code>cohorts</code> field (irreversible once shipped: snapshots resume seamlessly across serial &harr; pipelined).</li>
+      <li><code>CollectionSession._supports_pipeline</code> stays internal (not added to published protocol).</li>
+      <li><code>MemoryRows.lengths</code> is uniformly an <code>int64</code> ndarray on host / tensor on device across both single-batch preparation and <code>batching.concatenate()</code>.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>4. Trade-offs and invariants going forward</h2>
+
+<ul>
+  <li><strong>Scaling relevance of two-cohort overlap:</strong> Making Rust stepping (MTG-523) and native <code>prepare()</code> fast already cut total host work to ~4.5&ndash;5.3 s/update. On L4, learning is ~55&ndash;60% of update wall time, so two-cohort overlap adds ~7&ndash;10% whole-update speedup at <code>w160l8</code>/<code>w384l8</code> and shrinks toward ~3% as models grow larger on the same GPU (it only regains headroom on faster GPUs or compiled forwards). Keeping it opt-in preserves the L4 gain now; Question 1 below lets you drop cohorts before shipping if you prefer a simpler collector.</li>
+  <li><strong>Choices made headless on your behalf:</strong>
+    <ul>
+      <li>Kept <code>Prepared</code> ephemeral per call (retaining 47,616 rows takes 3.6&ndash;16 GiB and uses a different layout from learner minibatches).</li>
+      <li>Reverted <code>VectorEnv</code>&rsquo;s <code>rayon-core</code> persistent pool back to <code>std::thread::scope</code> after L4 (&minus;7.9% serial <code>w160l8</code>) and MLX (0.6%&ndash;1.2%) showed no serial win.</li>
+      <li>Kept <code>CollectorSnapshot</code> without a <code>cohorts</code> field, <code>CollectionSession._supports_pipeline</code> internal, and <code>managym._managym._policy_input</code> private.</li>
+      <li>Kept MLX serial (host share 10.6% / 7.1% leaves &lt;15% overlap ceiling) and kept <code>decision_memory</code> prefix assembly + Torch&rsquo;s ~10-element catalog length sort in Python.</li>
+    </ul>
+  </li>
+  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical.</li>
+  <li><strong>Invariants that must hold:</strong>
+    <ul>
+      <li>Rust reads only the frozen plan compiled from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>, never the running engine&rsquo;s catalog.</li>
+      <li>Every byte in the four Rust slabs belongs to a non-<code>host_only</code> device-bound <code>Prepared</code> leaf; <code>definitions</code> and MLX <code>compact_attention</code> stay out-of-band.</li>
+      <li>No security-relevant surface (auth, credentials, telemetry, untrusted network input, deployment) changed; <code>lf security-review</code> is not needed.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>5. Findings (outside PR #659)</h2>
+
+<lf-component name="decision" id="f1" title="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step" recommendation="File Task">
+  <p>Learning is 55&ndash;60% of L4 update wall time (and grows with model size), and the PPO / damped-policy loop still runs three <code>rl.require</code> host syncs per minibatch. Applying Pass 2&rsquo;s device-flag pattern across <code>manabot/backends/torch/rl.py</code> and <code>manabot/training/updates/</code> (~100 lines plus L4 measurement) targets the side that dominates larger models.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="F2: Re-verify pipelined L4 throughput with restored scoped VectorEnv workers" recommendation="File Task">
+  <p>The pipelined L4 throughput numbers (+27.7% <code>w160l8</code>, +20.4% <code>w384l8</code> on n=1 clean update) were recorded while the deleted <code>rayon-core</code> pool was in place. Pass 5 restored <code>std::thread::scope</code> without re-running a paired pipelined L4 check (~$2 under <code>--max-usd 2</code>). Only relevant if keeping <code>collection_pipeline</code>.</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="F3: Pre-existing CLI rough edges from QA (manabot sim uncached card GRU &amp; managym academy opponents --policy)" recommendation="File Task">
+  <p>Two unrelated pre-existing bugs surfaced during QA on <code>origin/main</code>: (1) <code>manabot sim</code> calls <code>ActorCritic.sample</code> outside <code>PolicyInference</code>, re-running the card-program GRU every decision (88 ms vs 2.9 ms cached); (2) <code>managym academy opponents</code> ignores <code>--policy</code> so registered specs never list. Grouped as one small CLI/eval Task if worth tracking.</p>
+</lf-component>
+
+<h2>6. Decisions needed</h2>
+
+<div data-choice="q1" data-label="1. Keep or strip two-cohort overlap (collection_pipeline)?">
+  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA readback ship either way.</p>
+  <button data-value="1a">1a. Keep collection_pipeline opt-in as built in PR #659 (proceed toward deliver)</button>
+  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA readback</button>
+</div>
+
+<div data-choice="q2" data-label="2. Disposition of Findings F1–F3">
+  <p><strong>2. What should happen to Findings F1&ndash;F3?</strong></p>
+  <button data-value="2a">2a. File Tasks for F1, F2, and F3</button>
+  <button data-value="2b">2b. File F1 only (learner syncs); drop F2 and F3</button>
+  <button data-value="2c">2c. File F1 and F3; drop F2</button>
+  <button data-value="2d">2d. Drop all three</button>
+</div>
+
+<div data-choice="q3" data-label="3. Irreversible contract choices made headless">
+  <p><strong>3. Confirm irreversible contract choices:</strong> no <code>cohorts</code> field on <code>CollectorSnapshot</code>, internal <code>CollectionSession._supports_pipeline</code>, private <code>managym._managym._policy_input</code>.</p>
+  <button data-value="3a">3a. Confirm all three as built</button>
+  <button data-value="3b">3b. Reopen one in build (specify below)</button>
+</div>
+
+<div data-question="q4" data-label="Notes or changes">
+  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery…"></textarea>
+</div>

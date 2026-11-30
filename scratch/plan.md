@@ -270,7 +270,7 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 - Decision-memory assembly in Rust.
 - Folding the learner's per-minibatch `require` syncs (see Deferred findings).
 - Legacy observation transport and v9/v10 support removed in PR #612.
-- MLX forward changes, MPS, CUDA graphs or `torch.compile`.
+- MLX cohorts, MPS, CUDA graphs or `torch.compile`.
 - Cross-process inference, shared-memory rings, policy lag, free-threaded
   Python.
 - Overlap for `complete-games` closure or one learning seat.
@@ -341,7 +341,16 @@ All four CUDA combat probes completed.
 
 **6. Concept-review fixes F5–F7** completed in `8f8c2dfd7`, `306d550a0` and `9d4ec38de`. The bound plan, native fixtures, batched transformer memory, transfer byte counts, MLX parity, pinned pilot, public API and package boundaries passed. The release benchmark measured 2.15 / 2.50 / 3.24 ms per 256-row round at 1 / 2 / 4 workers (1.16× at two). Rust and CUDA suites go to CI.
 
-**Concept review of `d57a89d20`** (`scratch/concept-review.page.html`): F5–F7 verified fixed; no findings remain in scope. Its two follow-ups are the deferred findings below. No implementation work remains; next is ship review, with the full Rust suite and CUDA-only tests left to CI.
+**Concept review of `d57a89d20`** (`scratch/concept-review.page.html`): F5–F7 verified fixed; no findings remain in scope. Its two follow-ups are the deferred findings below.
+
+**7. Fold MLX collection `require` syncs and measure M4 Max delta (next).** From ship review (2026-11-30; exact words in `scratch/ship-review-notes.md`: "lets at least try it" on folding the MLX collection `require` syncs and measuring the M4 Max delta before landing). Today `manabot/backends/mlx/collection.py:120-151` runs four mid-chunk `bool(condition.all())` Metal flushes per chunk (three inside `policy_logs` plus `require(mx.isfinite(value))`) and per-chunk `to_numpy(outcomes)` before the final `mx.eval(actions, selected, values, logs)`.
+- Mirror Torch Pass 2's pattern in `manabot/backends/mlx/rl.py` and `manabot/backends/mlx/collection.py`:
+  - Extract `normalize_policy_logs(logits, valid)` in `manabot/backends/mlx/rl.py` (float32 masked log-softmax without eager `require`).
+  - In `CollectionScope.sample`: check legal support from host `obs.legal_support`, keep WDL `outcomes` as `mx.array` until the single final `mx.eval(...)`, fold finite checks (`logs` on legal actions and `values`) into a per-chunk device `health` boolean, mask sampling logits with `mx.where(health.all(), logs, 0.0)` before `mx.random.categorical`, and evaluate `(actions, selected, values, logs, health, *outcomes)` in one `mx.eval(...)` call.
+  - On `not valid_chunks.all()`, restore `self.session._key` to the saved split key and re-run the strict `_policy_logs` / `require` diagnostic forward on the failing chunk so `NumericalError` preserves identical logits, values and `observation/*` tensors.
+- Add focused MLX tests (in `tests/training/test_collection_readback.py` or an adjacent MLX test module) covering: exact parity on healthy batches (single-chunk and chunked, categorical WDL and scalar critic), exact `NumericalError` invariants/tensors and RNG key rollback on empty legal support / nonfinite logits / nonfinite values, and single-eval behavior.
+- Measure the M4 Max delta cleanly on the same built release wheel (interleaved back-to-back A/B runs comparing current serial MLX vs deferred-sync MLX at both `w160l8` and `w384l8`, recording 1-minute host load, policy/prepare/stepping split, collection dec/s and training dec/s) and add a dated section in `experiments/reports/collection_overlap.md`. Do not run parallel MLX processes that risk swapping the 128 GiB host. Keep the change if it is faster or neutral with cleaner single-eval semantics (report honestly if flat or slower).
+- Return to `ship-review` with the updated numbers so Jack Heart can finalize Q1–Q3.
 
 ## Done when
 
@@ -352,8 +361,8 @@ All four CUDA combat probes completed.
   and collection decisions per second at `w160l8` and `w384l8` for each change
   separately.
 - The report has MLX numbers beside CUDA for native preparation, the
-  worker pool and end-to-end collection/training, and says with numbers
-  whether cohorts are excluded on MLX.
+  worker pool, deferred MLX collection syncs and end-to-end collection/training,
+  and says with numbers whether cohorts are excluded on MLX.
 - Concept-review findings F1–F7 are fixed, and their focused regressions pass.
 - Two cohorts either clear +15% at both sizes with the zero-lag test and a
   learning curve inside seed spread, and ship opt-in; or they are deleted and

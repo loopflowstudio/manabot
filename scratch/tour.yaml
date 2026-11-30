@@ -1,4 +1,4 @@
-at: 763c57202495c278beb2a7504d0f5795e97a4368
+at: 44c4c9f81c3f1f35b2517fa1e3aae9462846212b
 first:
   - path: experiments/reports/collection_overlap.md
     why: Reports CUDA throughput, MLX measurements and held-out learning.
@@ -26,6 +26,8 @@ first:
     why: Pairs prepared chunks with frozen policy memory.
   - path: manabot/backends/mlx/policy.py
     why: Uses the bound plan for MLX preparation.
+  - path: manabot/training/loops/self_play.py
+    why: Validates collection_pipeline and admits backend support early.
   - path: manabot/training/rollout/collection.py
     why: Reserves quota and commits each cohort's sampled decisions.
   - path: manabot/backends/torch/collection.py
