@@ -422,6 +422,7 @@ ogw.make_a_stand	cmr fdn j22 j25 m19 plst
 ogw.sphinx_of_the_final_word	fdn pogw
 ogw.tajuru_pathwarden	fdn j21 j25 plst
 ogw.untamed_hunger	fdn plst w17
+one.blazing_crescendo	fra
 one.offer_immortality	fdn
 one.ovika_enigma_goliath	fdn pone
 ons.arcanis_the_omnipotent	10e c17 ddn dmr ema fdn plst prm sld wc03
@@ -453,6 +454,7 @@ ptk.diaochan_artful_beauty	cm1 prm pz1 tle
 ptk.empty_city_ruse	tle
 ptk.taunting_challenge	tle
 rav.doubling_season	2xm bbd cmm fdn g11 mma pfdn prm pza wot
+rav.last_gasp	fra
 rix.brasss_bounty	c21 fdn moc pfdn plst prix prm
 rix.etali_primal_storm	afc blc c20 c21 clb dmc fdn jmp lcc mkc ncc pfdn plst prix sld tsr
 rix.fanatical_firebrand	fdn j22 j25 jmp

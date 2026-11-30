@@ -19,3 +19,7 @@ also matches her own entry if a continuous effect makes her a noncreature.
 Slice 5 registers Mowu and Sculpture Treasure as scheduled. The token
 creator-reference witness depends on the Jiang Yanggu and Vraska card
 definitions in Slice 8. The native slice tests exercise both tokens directly.
+
+Slice 6 animates Memory Trap for the Flickering Hound witness, since the
+Hound targets creatures. The witness gives the returned Trap a different
+target so the old and new exile links can be checked independently.

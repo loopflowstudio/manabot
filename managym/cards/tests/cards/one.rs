@@ -111,3 +111,51 @@ fn ovika_composite_ward_and_haste_tokens() {
         assert!(!keywords(&s, *g).has(Keyword::Haste));
     }
 }
+
+#[test]
+fn blazing_crescendo_is_a_fra_reprint_and_lets_you_play_an_exiled_land_next_turn() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{has_action, now, pt_modifications, zone_of},
+        play::{cast, choose, play_land, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    assert!(managym_cards::cards_printed_in("fra")
+        .unwrap()
+        .contains("one.blazing_crescendo"));
+    let mut s = five_color_setup(&["Blazing Crescendo", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    play_land(&mut s, "Mountain");
+    let forest = pin_top(&mut s, &["Forest"])[0];
+    cast(&mut s, "Blazing Crescendo");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (3, 1));
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Exile));
+    let exiled = now(&s, forest);
+    let play_exiled =
+        |a: &Action| matches!(a, Action::PlayLand { object, .. } if *object == exiled);
+    assert!(
+        !has_action(&s, play_exiled),
+        "the current turn's land play is spent"
+    );
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert!(!has_action(&s, play_exiled), "land timing still applies");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(has_action(&s, play_exiled));
+    let mut expired = s.clone();
+    expired.advance_to_active_step(1, StepKind::Main);
+    expired.advance_to_active_step(0, StepKind::Main);
+    assert!(!has_action(&expired, play_exiled));
+    assert_eq!(zone_of(&expired, forest), Some(ZoneType::Exile));
+
+    choose(&mut s, play_exiled);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+}

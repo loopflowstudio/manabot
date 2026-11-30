@@ -10,7 +10,7 @@ use managym_state::{
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, InsetSpell, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
+        CardTypes, EntryScope, InsetSpell, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
         PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StateBasedAction,
         StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
@@ -184,6 +184,28 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         proft_consulting_detective(),
         koth_the_geomancer(),
         edgar_moonlit_sovereign(),
+        fateshaper_aspirant(),
+        flickering_hound(),
+        generous_revival(),
+        graft_surgeon(),
+        memory_trap(),
+        predictive_preparations(),
+        shatterwing_pegasus(),
+        surgical_precision(),
+        cryotheory_adept(),
+        divining_duelist(),
+        icy_reception(),
+        perfected_theory(),
+        precise_redaction(),
+        sphinx_of_false_conclusions(),
+        undulating_witness(),
+        cast_away_doubt(),
+        multiply_by_zero(),
+        rampart_hunter(),
+        rank_rat(),
+        screeching_soulbreaker(),
+        artifist_acumen(),
+        chandras_emberling(),
     ]
 }
 
@@ -4568,6 +4590,664 @@ fn edgar_moonlit_sovereign() -> CardDefinition {
                     1,
                 )],
                 ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn fateshaper_aspirant() -> CardDefinition {
+    let creature = ObjectSelector::Target(TargetSpec::Creature);
+    let text_box = "When this creature enters, choose one —\n• Return target legendary card from your graveyard to your hand.\n• Put a +1/+1 counter on target creature. It gains vigilance and indestructible until end of turn.";
+    CardDefinition {
+        key: "fra.fateshaper_aspirant",
+        scryfall_id: "f0c8400d-824f-4d79-84bc-7615a0deb831",
+        printed: PrintedCharacteristics {
+            name: "Fateshaper Aspirant".into(),
+            mana_cost: Some(ManaCost::parse("{4}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Rhino".into(), "Cleric".into()],
+            power: Some(3),
+            toughness: Some(4),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+                modes: vec![
+                    vec![Effect::return_to_hand(ObjectSelector::Target(
+                        TargetSpec::GraveyardCardYouOwn {
+                            predicate: CardPredicate {
+                                supertype: Some("legendary".into()),
+                                ..Default::default()
+                            },
+                        },
+                    ))],
+                    vec![
+                        Effect::put_counters(creature.clone(), CounterKind::PlusOnePlusOne, 1),
+                        Effect::until_end_of_turn(
+                            creature,
+                            Modification::AddKeywords(Keywords::of(&[
+                                Keyword::Vigilance,
+                                Keyword::Indestructible,
+                            ])),
+                        ),
+                    ],
+                ],
+                min: 1,
+                up_to: Some(1.into()),
+                unchosen: false,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn flickering_hound() -> CardDefinition {
+    let target = TargetSpec::CreatureYouControl;
+    let text_box = "Whenever you cast a creature spell, exile up to one other target creature you control, then return that card to the battlefield under its owner's control.";
+    CardDefinition {
+        key: "fra.flickering_hound",
+        scryfall_id: "686f3a25-305d-4f02-8972-eba7b8e9635f",
+        printed: PrintedCharacteristics {
+            name: "Flickering Hound".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Dog".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::creature()),
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        ..TargetRequirement::another(target.clone())
+                    },
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Target(target)),
+                        Effect::return_to_owner(ObjectSelector::Moved, false, None),
+                    ],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn generous_revival() -> CardDefinition {
+    let text_box = "Return target creature card with mana value 3 or less from your graveyard to the battlefield with an additional +1/+1 counter on it.\nFlashback {4}{W}";
+    CardDefinition {
+        key: "fra.generous_revival",
+        scryfall_id: "f82f181b-a43b-4cec-b8f6-f6c1dd4c64fd",
+        printed: PrintedCharacteristics {
+            name: "Generous Revival".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            statics: vec![StaticAbility::Flashback(ManaCost::parse("{4}{W}"))],
+            spell_effects: vec![Effect::return_to_owner(
+                ObjectSelector::Target(TargetSpec::GraveyardCardYouOwn {
+                    predicate: CardPredicate {
+                        max_mana_value: Some(3),
+                        ..CardPredicate::creature()
+                    },
+                }),
+                false,
+                Some(CounterKind::PlusOnePlusOne.into()),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn graft_surgeon() -> CardDefinition {
+    let target = TargetSpec::CreatureYouControl;
+    let text_box = "This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on up to one target creature you control.";
+    CardDefinition {
+        key: "fra.graft_surgeon",
+        scryfall_id: "32a7a905-11bf-4b66-a28e-1066a0e372b8",
+        printed: PrintedCharacteristics {
+            name: "Graft Surgeon".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(2),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: CounterKind::PlusOnePlusOne,
+                count: 1.into(),
+                condition: None,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Dies {
+                    subject: TriggerSubject::This,
+                },
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        min: 0,
+                        ..TargetRequirement::one(target.clone())
+                    },
+                    effects: vec![Effect::PutCountersFrom {
+                        from: ObjectSelector::Triggering,
+                        on: ObjectSelector::Target(target),
+                    }],
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn memory_trap() -> CardDefinition {
+    let text_box = "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.";
+    CardDefinition {
+        key: "fra.memory_trap",
+        scryfall_id: "2f5345ae-4489-4d05-b2d5-c71285254f05",
+        printed: PrintedCharacteristics {
+            name: "Memory Trap".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![Ability::enters(vec![Effect::exile_until_source_leaves(
+                TargetSpec::PermanentOpponentControls {
+                    predicate: CardPredicate::nonland(),
+                },
+                1,
+            )])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn predictive_preparations() -> CardDefinition {
+    CardDefinition {
+        key: "fra.predictive_preparations",
+        scryfall_id: "50a0e5f0-3c39-4f16-9a73-eec8ef71f12e",
+        printed: PrintedCharacteristics {
+            name: "Predictive Preparations".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{W}"))],
+            targeting: vec![TargetRequirement {
+                max: 2,
+                ..TargetRequirement::one(TargetSpec::Creature)
+            }],
+            spell_effects: vec![Effect::put_counters(
+                ObjectSelector::Targets(TargetSpec::Creature),
+                CounterKind::PlusOnePlusOne,
+                1,
+            )],
+            text_box:
+                "Put a +1/+1 counter on each of one or two target creatures.\nFlashback {3}{W}"
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn shatterwing_pegasus() -> CardDefinition {
+    CardDefinition {
+        key: "fra.shatterwing_pegasus",
+        scryfall_id: "e29095de-59ec-4562-ba8e-73f952e457ae",
+        printed: PrintedCharacteristics {
+            name: "Shatterwing Pegasus".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Pegasus".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 1),
+                )],
+                ..Default::default()
+            }],
+            text_box: "Flying\n{4}{W}: Creatures you control get +1/+1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn surgical_precision() -> CardDefinition {
+    let text_box = "Choose one —\n• Destroy target creature with toughness 4 or greater. You gain 1 life.\n• You draw a card and gain 2 life.";
+    CardDefinition {
+        key: "fra.surgical_precision",
+        scryfall_id: "d3acf176-ef02-4729-88c4-0f0dfbfdada4",
+        printed: PrintedCharacteristics {
+            name: "Surgical Precision".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::Modal {
+                modes: vec![
+                    vec![
+                        Effect::destroy(ObjectSelector::Target(TargetSpec::Permanent {
+                            predicate: CardPredicate {
+                                min_toughness: Some(4),
+                                ..CardPredicate::creature()
+                            },
+                        })),
+                        Effect::gain_life(1),
+                    ],
+                    vec![Effect::DrawCards { count: 1.into() }, Effect::gain_life(2)],
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cryotheory_adept() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::Creature);
+    let text_box = "Prowess\n{3}{U}, Exile this card from your graveyard: Tap target creature and put a stun counter on it. Activate only as a sorcery.";
+    CardDefinition {
+        key: "fra.cryotheory_adept",
+        scryfall_id: "9ba1f7ce-3404-4932-9795-22967707f762",
+        printed: PrintedCharacteristics {
+            name: "Cryotheory Adept".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            abilities: vec![Ability::prowess()],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                exile_source: true,
+                sorcery_timing: true,
+                mana_cost: ManaCost::parse("{3}{U}"),
+                effects: vec![
+                    Effect::tap(target.clone()),
+                    Effect::put_counters(target, CounterKind::Stun, 1),
+                ],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn divining_duelist() -> CardDefinition {
+    let target = ObjectSelector::Target(TargetSpec::Creature);
+    let text_box = "Flash\nWhen this creature enters, choose one —\n• Tap target creature.\n• Untap target creature.\n• Draw a card, then discard a card.";
+    CardDefinition {
+        key: "fra.divining_duelist",
+        scryfall_id: "960c7335-331d-488b-be68-2ad1c1c695dc",
+        printed: PrintedCharacteristics {
+            name: "Divining Duelist".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Merfolk".into(), "Wizard".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::enters(vec![Effect::TriggerModes {
+                modes: vec![
+                    vec![Effect::tap(target.clone())],
+                    vec![Effect::untap(target)],
+                    vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                ],
+                min: 1,
+                up_to: Some(1.into()),
+                unchosen: false,
+            }])],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn icy_reception() -> CardDefinition {
+    let target = TargetSpec::SpellMatching {
+        predicate: CardPredicate {
+            any_of: vec![
+                CardPredicate::creature(),
+                CardPredicate {
+                    supertype: Some("legendary".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    };
+    let text_box = "Choose one —\n• Counter target creature or legendary spell unless its controller pays {3}.\n• Target creature gets -5/-0 until end of turn.";
+    CardDefinition {
+        key: "fra.icy_reception",
+        scryfall_id: "8d754b96-5e44-45af-9c7a-b0da59fbe4c3",
+        printed: PrintedCharacteristics {
+            name: "Icy Reception".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal {
+                modes: vec![
+                    vec![Effect::TargetClause {
+                        requirement: TargetRequirement::one(target),
+                        effects: vec![Effect::CounterUnlessPays {
+                            cost: PaymentCost::Mana(ManaCost::parse("{3}")),
+                        }],
+                    }],
+                    vec![Effect::until_end_of_turn(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        Modification::pump(-5, 0),
+                    )],
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn perfected_theory() -> CardDefinition {
+    let text_box = "Choose one —\n• Target creature has base power and toughness 1/1 until end of turn.\n• Target creature has base power and toughness 4/5 until end of turn.";
+    CardDefinition {
+        key: "fra.perfected_theory",
+        scryfall_id: "d0ecae06-bc5a-4886-84df-c2900816f226",
+        printed: PrintedCharacteristics {
+            name: "Perfected Theory".into(),
+            mana_cost: Some(ManaCost::parse("{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::Modal {
+                modes: [(1, 1), (4, 5)]
+                    .into_iter()
+                    .map(|(power, toughness)| {
+                        vec![Effect::until_end_of_turn(
+                            ObjectSelector::Target(TargetSpec::Creature),
+                            Modification::base_pt(Some(power), Some(toughness)),
+                        )]
+                    })
+                    .collect(),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn precise_redaction() -> CardDefinition {
+    CardDefinition {
+        key: "fra.precise_redaction",
+        scryfall_id: "9244efad-35ab-45c0-b173-4bc68276cb67",
+        printed: PrintedCharacteristics {
+            name: "Precise Redaction".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::CounterSpell {
+                what: ObjectSelector::Target(TargetSpec::SpellMatching {
+                    predicate: CardPredicate {
+                        colors_any: vec![Color::White, Color::Black],
+                        ..Default::default()
+                    },
+                }),
+                exile: false,
+            }],
+            text_box: "Counter target white or black spell.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn sphinx_of_false_conclusions() -> CardDefinition {
+    let text_box = "Flash\nFlying\nWhenever this creature attacks, draw a card, then discard a card.\nWhen this creature dies, if it isn't a token, create a token that's a copy of it.";
+    CardDefinition {
+        key: "fra.sphinx_of_false_conclusions",
+        scryfall_id: "08ffbd51-2bd3-4262-8809-09576ce2b6f5",
+        printed: PrintedCharacteristics {
+            name: "Sphinx of False Conclusions".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Sphinx".into(), "Illusion".into()],
+            power: Some(4),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                    intervening_if: None,
+                    effects: vec![Effect::DrawCards { count: 1.into() }, Effect::discard()],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                    intervening_if: Some(Condition::TriggeringMatches(CardPredicate {
+                        token: Some(false),
+                        ..Default::default()
+                    })),
+                    effects: vec![Effect::CreateTokenCopy {
+                        count: 1.into(),
+                        of: ObjectSelector::Triggering,
+                        exceptions: vec![],
+                    }],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn undulating_witness() -> CardDefinition {
+    CardDefinition {
+        key: "fra.undulating_witness",
+        scryfall_id: "0adbb4b2-a142-48da-8f4b-fa91529dbac4",
+        printed: PrintedCharacteristics {
+            name: "Undulating Witness".into(),
+            mana_cost: Some(ManaCost::parse("{4}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Serpent".into()],
+            power: Some(3),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            activated_abilities: vec![
+                ActivatedAbilityDefinition {
+                    mana_cost: ManaCost::parse("{2}"),
+                    effects: vec![Effect::until_end_of_turn(
+                        ObjectSelector::This,
+                        Modification::pump(1, -1),
+                    )],
+                    ..Default::default()
+                },
+                basic_landcycling_two(),
+            ],
+            text_box:
+                "Flying\n{2}: This creature gets +1/-1 until end of turn.\nBasic landcycling {2}"
+                    .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cast_away_doubt() -> CardDefinition {
+    CardDefinition {
+        key: "fra.cast_away_doubt",
+        scryfall_id: "3b5b28a4-0abd-4dc2-9856-c9a8d27f6a2d",
+        printed: PrintedCharacteristics {
+            name: "Cast Away Doubt".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::DrawCards { count: 2.into() },
+                Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachPlayer,
+                    amount: 2.into(),
+                    by: None,
+                },
+            ],
+            text_box: "Draw two cards. Cast Away Doubt deals 2 damage to each player.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn multiply_by_zero() -> CardDefinition {
+    CardDefinition {
+        key: "fra.multiply_by_zero",
+        scryfall_id: "90d684a4-9639-4792-8760-2011a7a85370",
+        printed: PrintedCharacteristics {
+            name: "Multiply by Zero".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::Creature),
+                Modification::base_pt(Some(0), Some(0)),
+            )],
+            text_box: "Target creature has base power and toughness 0/0 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rampart_hunter() -> CardDefinition {
+    let text_box = "Deathtouch\nWhen this creature enters, target creature gets +2/+2 and gains deathtouch until end of turn.";
+    CardDefinition {
+        key: "fra.rampart_hunter",
+        scryfall_id: "f4a80225-7459-4151-86bb-8fdea31c39a6",
+        printed: PrintedCharacteristics {
+            name: "Rampart Hunter".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Horror".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Deathtouch]),
+            abilities: vec![Ability::enters(Effect::pump_and_grant_until_end_of_turn(
+                ObjectSelector::Target(TargetSpec::Creature),
+                2,
+                2,
+                Keyword::Deathtouch,
+            ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn rank_rat() -> CardDefinition {
+    CardDefinition {
+        key: "fra.rank_rat",
+        scryfall_id: "4ff6da82-d7dd-4b59-b7e6-30670cea7169",
+        printed: PrintedCharacteristics {
+            name: "Rank Rat".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Zombie".into(), "Rat".into()],
+            power: Some(1),
+            toughness: Some(1),
+            abilities: vec![Ability::enters(vec![Effect::ForPlayer {
+                player: PlayerSelector::EachOpponent,
+                effects: vec![Effect::discard()],
+            }])],
+            text_box: "When this creature enters, each opponent discards a card.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn screeching_soulbreaker() -> CardDefinition {
+    let text_box = "Flying\nWhenever this creature attacks, it deals 1 damage to each opponent and you gain 1 life.";
+    CardDefinition {
+        key: "fra.screeching_soulbreaker",
+        scryfall_id: "738667a1-c184-43ea-829f-49fbb69b6fc0",
+        printed: PrintedCharacteristics {
+            name: "Screeching Soulbreaker".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Siren".into(), "Bard".into()],
+            power: Some(1),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(TriggerSubject::This, Per::Object),
+                intervening_if: None,
+                effects: vec![
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 1.into(),
+                        by: None,
+                    },
+                    Effect::gain_life(1),
+                ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn artifist_acumen() -> CardDefinition {
+    CardDefinition {
+        key: "fra.artifist_acumen",
+        scryfall_id: "7d3b720d-f27c-462a-8f80-15748e5086e1",
+        printed: PrintedCharacteristics {
+            name: "Artifist Acumen".into(),
+            mana_cost: Some(ManaCost::parse("{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::FirstStrike])),
+                ),
+                Effect::DrawCards { count: 1.into() },
+            ],
+            text_box: "Creatures you control gain first strike until end of turn.\nDraw a card."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn chandras_emberling() -> CardDefinition {
+    let text_box =
+        "Haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature.";
+    CardDefinition {
+        key: "fra.chandras_emberling",
+        scryfall_id: "3a64c5f4-9cfc-4d19-bd99-13d619b1aa9d",
+        printed: PrintedCharacteristics {
+            name: "Chandra's Emberling".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Gremlin".into(), "Elemental".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(Actor::You, CardPredicate::noncreature()),
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
             }],
             text_box: text_box.into(),
             ..Default::default()

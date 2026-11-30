@@ -15494,5 +15494,318 @@
     "power": "4",
     "toughness": "3",
     "type_line": "Legendary Creature — Skeleton Druid"
+  },
+  "Artifist Acumen": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{R}",
+    "name": "Artifist Acumen",
+    "oracle_text": "Creatures you control gain first strike until end of turn.\nDraw a card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Blazing Crescendo": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{R}",
+    "name": "Blazing Crescendo",
+    "oracle_text": "Target creature gets +3/+1 until end of turn.\nExile the top card of your library. Until the end of your next turn, you may play that card.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Cast Away Doubt": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Cast Away Doubt",
+    "oracle_text": "Draw two cards. Cast Away Doubt deals 2 damage to each player.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Chandra's Emberling": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Haste"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Chandra's Emberling",
+    "oracle_text": "Haste\nWhenever you cast a noncreature spell, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Gremlin Elemental"
+  },
+  "Cryotheory Adept": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Cryotheory Adept",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{3}{U}, Exile this card from your graveyard: Tap target creature and put a stun counter on it. Activate only as a sorcery. (If a permanent with a stun counter would become untapped, remove one from it instead.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Wizard"
+  },
+  "Divining Duelist": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{2}{U}",
+    "name": "Divining Duelist",
+    "oracle_text": "Flash\nWhen this creature enters, choose one —\n• Tap target creature.\n• Untap target creature.\n• Draw a card, then discard a card.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Merfolk Wizard"
+  },
+  "Fateshaper Aspirant": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{4}{W}",
+    "name": "Fateshaper Aspirant",
+    "oracle_text": "When this creature enters, choose one —\n• Return target legendary card from your graveyard to your hand.\n• Put a +1/+1 counter on target creature. It gains vigilance and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Rhino Cleric"
+  },
+  "Flickering Hound": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Flickering Hound",
+    "oracle_text": "Whenever you cast a creature spell, exile up to one other target creature you control, then return that card to the battlefield under its owner's control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Dog"
+  },
+  "Generous Revival": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Generous Revival",
+    "oracle_text": "Return target creature card with mana value 3 or less from your graveyard to the battlefield with an additional +1/+1 counter on it.\nFlashback {4}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Graft Surgeon": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Graft Surgeon",
+    "oracle_text": "This creature enters with a +1/+1 counter on it.\nWhen this creature dies, put its counters on up to one target creature you control.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Icy Reception": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Icy Reception",
+    "oracle_text": "Choose one —\n• Counter target creature or legendary spell unless its controller pays {3}.\n• Target creature gets -5/-0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Last Gasp": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Last Gasp",
+    "oracle_text": "Target creature gets -3/-3 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Memory Trap": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Memory Trap",
+    "oracle_text": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Multiply by Zero": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Multiply by Zero",
+    "oracle_text": "Target creature has base power and toughness 0/0 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Perfected Theory": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{U}",
+    "name": "Perfected Theory",
+    "oracle_text": "Choose one —\n• Target creature has base power and toughness 1/1 until end of turn.\n• Target creature has base power and toughness 4/5 until end of turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Precise Redaction": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Precise Redaction",
+    "oracle_text": "Counter target white or black spell.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Predictive Preparations": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Predictive Preparations",
+    "oracle_text": "Put a +1/+1 counter on each of one or two target creatures.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Rampart Hunter": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Rampart Hunter",
+    "oracle_text": "Deathtouch\nWhen this creature enters, target creature gets +2/+2 and gains deathtouch until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Horror"
+  },
+  "Rank Rat": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{B}",
+    "name": "Rank Rat",
+    "oracle_text": "When this creature enters, each opponent discards a card.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Zombie Rat"
+  },
+  "Screeching Soulbreaker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Screeching Soulbreaker",
+    "oracle_text": "Flying\nWhenever this creature attacks, it deals 1 damage to each opponent and you gain 1 life.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Creature — Siren Bard"
+  },
+  "Shatterwing Pegasus": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Shatterwing Pegasus",
+    "oracle_text": "Flying\n{4}{W}: Creatures you control get +1/+1 until end of turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Pegasus"
+  },
+  "Sphinx of False Conclusions": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{2}{U}{U}",
+    "name": "Sphinx of False Conclusions",
+    "oracle_text": "Flash\nFlying\nWhenever this creature attacks, draw a card, then discard a card.\nWhen this creature dies, if it isn't a token, create a token that's a copy of it.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Sphinx Illusion"
+  },
+  "Surgical Precision": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Surgical Precision",
+    "oracle_text": "Choose one —\n• Destroy target creature with toughness 4 or greater. You gain 1 life.\n• You draw a card and gain 2 life.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Undulating Witness": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Landcycling",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{U}",
+    "name": "Undulating Witness",
+    "oracle_text": "Flying\n{2}: This creature gets +1/-1 until end of turn.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "3",
+    "toughness": "5",
+    "type_line": "Creature — Serpent"
   }
 }
