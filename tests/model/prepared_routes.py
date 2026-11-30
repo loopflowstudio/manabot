@@ -16,6 +16,7 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.env.shared_effects import EFFECT_SPANS, EFFECT_VALID
+from manabot.infra.config import ObservationConfig
 from manabot.policy.admission import Catalog
 from manabot.policy.prepare import (
     CatalogPrograms,
@@ -24,16 +25,16 @@ from manabot.policy.prepare import (
     Layout,
     Prepared,
     Tables,
-    _effects,
-    _facts,
+    bind_packed_input,
     catalog_programs,
+    prepare,
 )
 from manabot.policy.readings import Readings, legacy_readings, read_numeric
 from manabot.policy.spans import (
     ObservationSelection,
-    ObservationSpans,
     RowSpans,
     batch_layout,
+    observation_spans,
 )
 from manabot.verify.choice_inputs import encode
 import managym
@@ -106,9 +107,30 @@ def native_rows(key: str, rows: np.ndarray, valid: np.ndarray) -> RowSpans:
     return RowSpans(records, layout, offsets, (len(rows),))
 
 
-def _spans(tables: dict[str, RowSpans]) -> ObservationSpans:
-    divisors = batch_layout(ObservationSpace().layout).fact_divisors
-    return ObservationSpans(divisors, tables, {}, None, None)
+def _prepare_routes(
+    space: ObservationSpace,
+    rows: dict[str, RowSpans],
+    batch_size: int,
+    tables: Tables,
+) -> Prepared[np.ndarray]:
+    # Install synthetic records in the same packed layout used by the policy.
+    empty = managym.encode_observation_batch([], space.layout)
+    restore, (layout, _, raw) = empty.__reduce__()
+    for key, (seat_axis, _, values) in raw.items():
+        raw[key] = seat_axis, bytes(4 * (1 + batch_size * (1 + seat_axis))), values
+    for key, row in rows.items():
+        raw[key] = False, row.offsets.tobytes(), row.records.tobytes()
+    batch = restore(layout, batch_size, raw)
+    spans = observation_spans(batch, space, bucketed=False, objects=False)
+    plan = bind_packed_input(layout, tables, 1, include_own=False)
+    return prepare(
+        spans, tables, packed_input=plan, admit_packed=False, include_programs=False
+    )
+
+
+def _rebase(indexes: np.ndarray, source_width: int, width: int) -> np.ndarray:
+    batches, slots = np.divmod(indexes, source_width)
+    return batches * width + slots
 
 
 def fact_rows(
@@ -122,19 +144,28 @@ def fact_rows(
     if not torch.is_grad_enabled():
         values = values[:, (values[..., FACT_VALID_INDEX] == 1).any(0)]
     valid = values[..., FACT_VALID_INDEX] == 1
-    spans = _spans({})
-    live = values[valid].copy()
+    space = ObservationSpace(ObservationConfig(max_facts=max(1, values.shape[1])))
+    values = values.copy()
     payload = slice(FACT_VALUE_INDEX, FACT_VALUE_INDEX + 2)
+    divisors = batch_layout(space.layout).fact_divisors
     scaled = (
-        live[:, payload]
-        * spans.fact_divisors[live[:, FACT_KIND_INDEX].astype(np.int64), None]
+        values[..., payload][valid]
+        * divisors[values[..., FACT_KIND_INDEX][valid].astype(np.int64), None]
     )
     if not np.array_equal(scaled, np.round(scaled)):
         raise ValueError("fact payloads must be encoder-scaled integers")
-    live[:, payload] = scaled
-    integers = native_rows("facts", live[None], np.ones((1, len(live)), bool)).integers
-    routes = _facts(
-        integers, valid, _tables(catalog, readings), objects.shape[1], spans=spans
+    values[..., payload][valid] = scaled
+    prepared = _prepare_routes(
+        space,
+        {"facts": native_rows("facts", values, valid)},
+        len(values),
+        _tables(catalog, readings),
+    )
+    routes = replace(
+        prepared.facts,
+        targets=_rebase(
+            prepared.facts.targets, prepared.validity.shape[1], objects.shape[1]
+        ),
     )
     return cast(FactRoutes[torch.Tensor], _device(routes, objects))
 
@@ -164,10 +195,20 @@ def effect_rows(
         ):
             owned[batch, offset : offset + count] = True
         tables[key] = native_rows(key, rows, owned)
-    return cast(
-        EffectRoutes[torch.Tensor] | None,
-        _device(_effects(_spans(tables), _tables(catalog), objects.shape[1]), objects),
+    prepared = _prepare_routes(
+        ObservationSpace(), tables, len(header_rows), _tables(catalog)
     )
+    effects = prepared.effects
+    if effects is None:
+        return None
+    width = prepared.validity.shape[1]
+    routes = replace(
+        effects,
+        controller=_rebase(effects.controller, width, objects.shape[1]),
+        source_object=_rebase(effects.source_object, width, objects.shape[1]),
+        routes=_rebase(effects.routes, width, objects.shape[1]),
+    )
+    return cast(EffectRoutes[torch.Tensor], _device(routes, objects))
 
 
 def fixture_tensors(raw: managym.Observation) -> dict[str, torch.Tensor]:
