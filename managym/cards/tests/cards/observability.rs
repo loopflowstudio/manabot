@@ -912,6 +912,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::CounterAbility { .. } => "Effect::CounterAbility",
         Effect::CastExiledWithSource { .. } => "Effect::CastExiledWithSource",
         Effect::AddOneColorManaValue { .. } => "Effect::AddOneColorManaValue",
+        Effect::AddManaPerColor { .. } => "Effect::AddManaPerColor",
         Effect::Fight { .. } => "Effect::Fight",
         Effect::RemoveCounters { .. } => "Effect::RemoveCounters",
         Effect::Remember { .. } => "Effect::Remember",
@@ -919,7 +920,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1273,6 +1274,9 @@ fn effect_witnesses() -> Vec<Effect> {
             chosen_color: false,
             creature_purposes: vec![],
             amount: EffectValue::GreatestSharedCreatureType,
+        },
+        Effect::AddManaPerColor {
+            predicate: creature(),
         },
     ]
 }

@@ -1645,6 +1645,20 @@
     "toughness": "4",
     "type_line": "Creature — Vampire Noble"
   },
+  "Bloom Tender": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Vivid"
+    ],
+    "mana_cost": "{1}{G}",
+    "name": "Bloom Tender",
+    "oracle_text": "Vivid — {T}: For each color among permanents you control, add one mana of that color.",
+    "power": "1",
+    "toughness": "1",
+    "type_line": "Creature — Elf Druid"
+  },
   "Bloomvine Regent": {
     "colors": [
       "G"

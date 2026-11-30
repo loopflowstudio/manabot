@@ -631,7 +631,10 @@ source loses the ability during payment. It reserves the source’s owed tap,
 counters and sacrifice through nested decisions. Its unpaid life fee
 follows its mana, including when a spending decision holds the announcement.
 Mana output reads the board after all activation costs and their replacements
-resolve. A sacrificed source keeps its entry choice for output that depends
+resolve. Bloom Tender adds one mana per distinct color among its controller's
+permanents, using their effective colors. If none have a color, it produces
+zero mana and no mana abilities trigger from that tap.
+A sacrificed source keeps its entry choice for output that depends
 on its chosen color or type. An announced non-mana activated ability likewise
 keeps its finalized definition through X selection, targeting and payment: if
 paying its mana cost ends a static effect that granted it or shifts ability

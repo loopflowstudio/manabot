@@ -3034,7 +3034,7 @@ impl Game {
                 };
                 (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
             }
-            Effect::AddOneColorManaValue { .. } => {
+            Effect::AddOneColorManaValue { .. } | Effect::AddManaPerColor { .. } => {
                 frame.prepend_effects(
                     self.current_mana_output(
                         effect,

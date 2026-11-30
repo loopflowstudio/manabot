@@ -107,6 +107,8 @@ mod eld;
 mod emn;
 #[path = "cards/eoe.rs"]
 mod eoe;
+#[path = "cards/eve.rs"]
+mod eve;
 #[path = "cards/fdn.rs"]
 mod fdn;
 #[path = "cards/fin.rs"]

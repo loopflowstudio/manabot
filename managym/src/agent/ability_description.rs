@@ -1410,6 +1410,9 @@ pub(crate) fn mana_choices_description(choices: &[Mana]) -> String {
         return "mana".into();
     };
     if choices.len() == 1 {
+        if first.total() == 0 {
+            return "no mana".into();
+        }
         return mana_description(first);
     }
     let uniform = choices.iter().all(|mana| {
@@ -1823,6 +1826,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             }
             description
         },
+        AddManaPerColor { predicate } => format!("Add one mana of each color among {} you control", predicate_description(predicate, "permanents")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AttachSourceTo { what } => format!("Attach this to {}",selector_description(triggering, what)),

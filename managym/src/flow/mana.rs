@@ -31,6 +31,7 @@ use crate::{
             TappedForMana,
         },
         game::{ActivationSource, Game, PendingChoice},
+        layers::matches_view,
         payment::{CostComponent, CostPermissionContext, Help, Operation, Payment},
         proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
         statics::Characteristics,
@@ -3290,6 +3291,17 @@ impl Game {
                 creature_purposes,
                 chosen,
             )),
+            Effect::AddManaPerColor { predicate } => {
+                let colors = self
+                    .layer_views(self.iter_battlefield_permanents(controller))
+                    .filter(|(id, view)| matches_view(self, *id, predicate, view, None))
+                    .fold(0, |colors, (_, view)| colors | Color::bits(&view.colors));
+                let mut output = Mana::default();
+                for color in Color::COLORS {
+                    output.mana[color as usize] = u8::from(colors & color.bit() != 0);
+                }
+                Some(Effect::add_mana(output))
+            }
             _ => None,
         }
     }

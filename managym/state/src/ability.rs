@@ -2204,6 +2204,11 @@ pub enum Effect {
     Simultaneously {
         effects: Vec<Effect>,
     },
+    /// Add one mana of each color among matching permanents the controller
+    /// controls, using their current colors (CR 105.2, 613.1e).
+    AddManaPerColor {
+        predicate: CardPredicate,
+    },
 }
 
 /// How long a player may play cards an effect exiled.
@@ -2922,6 +2927,7 @@ impl Effect {
             | Effect::CounterUnlessPays { .. }
             | Effect::AddMana { .. }
             | Effect::AddOneColorManaValue { .. }
+            | Effect::AddManaPerColor { .. }
             | Effect::ForEachTarget { .. }
             | Effect::Simultaneously { .. }
             | Effect::TargetCreaturesDealPowerDamageToLastTarget
