@@ -10,3 +10,7 @@ in entrant selection when multiple entry questions are pending.
 
 The `entry-cascade` sweep uses whole five-card cycles so every size includes
 Fog Bank and preserves the mix of triggers.
+
+Ship review kept the existing entrant-first prompt for mixed questions owned
+by one player. Both orders satisfy CR 101.4. Question 1 in the review page
+records the preference for later review.
