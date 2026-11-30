@@ -87,8 +87,9 @@ def _distinct_filler_creatures(count: int) -> list[str]:
 
 
 def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
+    max_actions = 64
     basics = ("Plains", "Island", "Swamp", "Mountain", "Forest")
-    fillers = _distinct_filler_creatures(64)
+    fillers = _distinct_filler_creatures(max_actions)
     deck = {
         **{land: 4 for land in basics},
         "Hill Giant": 1,
@@ -97,7 +98,9 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
     }
     space = ObservationSpace(
         ObservationConfig(
-            max_cards_per_player=128, max_actions=64, action_overflow="first-legal"
+            max_cards_per_player=128,
+            max_actions=max_actions,
+            action_overflow="first-legal",
         )
     )
     with capture_scope(CaptureScope(tmp_path)):
@@ -124,19 +127,20 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
             raw = env._last_obs = engine.scenario_refresh()
             obs = observation_arrays(space, raw)
             total_actions = len(raw.action_space.actions)
-            assert total_actions >= 67
-            assert obs["actions_valid"].sum() == 64
+            assert obs["actions_valid"].sum() == max_actions
             frame = json.loads(engine.semantic_decision_frame_json())
             before = engine.state_digest()
             unrestricted = HeuristicPlayer().act(env, raw)
-            retained = HeuristicPlayer(max_actions=64).act(env, raw)
-            assert unrestricted == total_actions - 2 and retained == 0
-            cards = {card.id: card.characteristics.name for card in raw.agent_cards}
-            assert (
-                cards[raw.action_space.actions[unrestricted].focus[0]]
-                == "Shivan Dragon"
+            retained = HeuristicPlayer(max_actions=max_actions).act(env, raw)
+            assert 0 <= retained < max_actions <= unrestricted < total_actions
+
+            # Score the same position with exactly the offers the policy sees.
+            prefix = json.loads(raw.toJSON())
+            del prefix["action_space"]["actions"][max_actions:]
+            prefix_obs = managym.Observation.from_json(
+                json.dumps(prefix), continuation_json=raw.continuation_json()
             )
-            assert cards[raw.action_space.actions[retained].focus[0]] == "Hill Giant"
+            assert retained == HeuristicPlayer().act(env, prefix_obs)
             assert engine.state_digest() == before
             assert json.loads(engine.semantic_decision_frame_json()) == frame
             assert len(env.last_raw_obs.action_space.actions) == total_actions
@@ -158,7 +162,7 @@ def test_heuristic_scores_only_retained_legal_offers(tmp_path: Path) -> None:
         "Priority": {
             "decisions": 1,
             "overflows": 1,
-            "dropped_actions": total_actions - 64,
+            "dropped_actions": total_actions - max_actions,
         },
     }
     assert report["samples"][0]["game"]["actor"] == actor
