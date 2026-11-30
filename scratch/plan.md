@@ -27,38 +27,8 @@ controls. Training, Rust rules, and suite admission are outside this change.
    defense check — `6f47603d3`. Nine corrected outputs passed suite validation.
 5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
 6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
-
 7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
-8. **Next: one two-sided proof** (concept review of c3128982b, headless
-   picks 2a and 3a). In one pass:
-   - f1: `prove()` (`proof.py:219-231`) walks `win.line` once and calls
-     `adversary()` only on villain deviations from the reference reply,
-     instead of after every hero step. Review measured 5,013 -> 79 win-check
-     nodes on the 26 authored positions and a 1,163-node refutation on
-     `tla_addf8b510e1ac5f0_t6` where cuts 0-3 now time out at 8,333 each.
-     Delete `all_villain_responses()`, `response_check()`, `ResponseCheck`,
-     `Diagnostics.responses`, the response/confirmation budget math in
-     `verification.py:290-308` and the `all_responses` CLI line
-     (`ingest/__main__.py:139-154`, `turn.py:86-97`). After two-sided
-     `prove()`, their `refuted` branch is unreachable. Alternative 3b would
-     keep a branch count from `prove()`. It was passed over because no report
-     reads it. `proof.py` is shared MTG-535 code. The change keeps the same
-     theorem and digests, so it stays here. Mark it for ship review.
-   - f2: `verify_completion()` returns at once on `win_failed` rather than
-     re-proving later cuts. A later prelude could otherwise hide a
-     pre-combat refutation behind the heuristic villain's pass.
-   - f3: split authored fairness and draw probing from `deck_format` in
-     `validate()` (`validation.py:184-208`) with an explicit mode, so
-     choosing a card pool cannot silently disable `construction_errors()`.
-   - f4: in `completion()` (`turn_search.py:274-322`), skip manual
-     `Pay(card=...)` siblings after an auto `Pay()` has won. Keep manual
-     taps when auto pay fails, as for Crashing Wave.
-   Done when the focused tactics tests pass and a regression fails under
-   the old loop. The cached rerun must keep eight verified positions. It
-   should lower proof nodes and wall time against pass 7's 698 s and
-   resolve `tla_addf8b510e1ac5f0_t6` as `win_failed` on cut 0. Update the
-   report's evidence lines. Then make the ship review. Review alternative
-   2b deferred f3 and f4, and 2c published as is.
+8. One two-sided proof, early refutation, explicit validation mode, and bounded payment search — `d927070f0`.
 
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
@@ -85,10 +55,6 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   drops the card name; `choices.py:92-96` matches discard on
   `DISCARD + SELECT_CARD` while `turn_search.py` maps every `SELECT_CARD`
   to `select` (live drift).
-- **Hero locked to reference until villain deviates** in
-  `all_villain_responses()` for diagnostic branch counts. The shared
-  proof now uses the suite's two-sided search for wins, traps, and cooks.
-
 - **Choice/action and Position shell cleanup** (review f6), one small PR
   after MTG-535 and MTG-539 land: move `choice_for_offer` beside
   `resolve_choice` in `choices.py` (removing `turn_search.py`'s reverse
@@ -100,6 +66,17 @@ Source rows retain the Limited set. Offline verification takes `--set`.
 
 ## Evidence
 
+- Pass 8 kept the funnel at 921 games, 109 turns, 34 reconstructions, 12
+  consistent replays, and eight byte-identical positions in 354.58 seconds
+  wall and 139.03 seconds user CPU. All eight passed offline verification.
+  The proof used 27,123 nodes across 22
+  retained deals, down from 27,870 with the previous shared proof.
+  `tla_addf8b510e1ac5f0_t6` returned `win_failed` at cut 0 in 1,163 nodes.
+  The greedy-block budget regression and payment regression failed with
+  their old behavior restored. Twenty-four focused checks passed, including
+  the synced suite admission digest check. See the
+  [report](../experiments/reports/pro_game_ingest.md) and
+  `.runs/mtg539-deviations.ORNpxE/`.
 - Pass 7's three regressions failed with their old implementations restored.
   Eleven focused checks passed. The cached rerun kept the same funnel of
   921 games, 109 turns, 34 reconstructions, 12 consistent replays, and eight
@@ -117,8 +94,8 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   `limited_set`. General ordering exhausted the search budget on the
   Crashing Wave turn, so variable creature target ordering still applies.
   See `.runs/mtg539-ranked.GtvZ7G/` and the [report](../experiments/reports/pro_game_ingest.md).
-- The checked-in suite admission test reports a stale digest for
-  `blocking/block_to_preserve_life` with the installed engine. The baseline
+- Before the latest MTG-535 sync, the checked-in suite admission test reported
+  a stale digest for `blocking/block_to_preserve_life`. The baseline
   schema at `0d551b9c4` and the pass 6 schema produced the same serialized
   position and digest. The authored suite and its admissions belong to MTG-535.
 - Pass 5 reran the 6 MB cache in `.runs/mtg539-faithful.AEZRGY/`.

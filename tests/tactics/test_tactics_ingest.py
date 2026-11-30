@@ -229,7 +229,11 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         if result is first:
             return Verification(key=key, status="verified", position=position)
         return Verification(
-            key=key, status="replay_consistent", reason="win_failed", seed=seed, gaps=gaps
+            key=key,
+            status="replay_consistent",
+            reason="win_failed",
+            seed=seed,
+            gaps=gaps,
         )
 
     monkeypatch.setattr(ingest_verification, "completion", completions)
@@ -240,7 +244,9 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
 
 
 def test_refuted_completion_stops_before_later_cuts(monkeypatch: MonkeyPatch) -> None:
-    position = read_position(Path(__file__).with_name("positions") / "greedy_block.json")
+    position = read_position(
+        Path(__file__).with_name("positions") / "greedy_block.json"
+    )
     setup = matchup(position)
     root = build_position(position, 0, setup)
     win = play_line(root.fork(), position, position.win)
@@ -373,7 +379,9 @@ def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers(
     position, _ = reconstruct(turn, cards)
     assert position is not None
     payment = play_line(
-        build_position(position, 0, matchup(position)), position, result.position.win[:4]
+        build_position(position, 0, matchup(position)),
+        position,
+        result.position.win[:4],
     )
     assert any(
         action.action_type == managym.ActionEnum.TAP_FOR_COST

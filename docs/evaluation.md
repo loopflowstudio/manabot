@@ -1290,15 +1290,15 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   `extractor_invalid`).
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
   legal wins using the recorded lands, casts, activated abilities, and
-  attackers. It tries opposing targets, larger positive values of X, and general
-  payment before manual taps. Once automatic payment leads to a recorded win,
-  search skips the other manual taps at that prompt. For variable creature
+  attackers. It tries opposing targets, larger positive values of X, and
+  automatic payment before manual taps. Once automatic payment leads to a
+  recorded win, search skips manual taps at that prompt. For variable creature
   target counts, it tries an available recorded land play first and starts X
   near the number of untapped defenders absent from the recorded blocks.
-  Search collects up to 12 distinct
-  winning choice sequences, with at most 512 additional nodes after the first
-  win. The completion key skips mana payments and passes followed by another
-  decision in the same step. The remaining choices keep their seat and step.
+  Search collects up to 12 distinct winning choice sequences, with at most 512
+  additional nodes after the first win. The completion key skips mana payments
+  and passes followed by another decision in the same step. The remaining
+  choices keep their seat and step.
   Proof tries the retained lines that match recorded blockers first, using
   final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`

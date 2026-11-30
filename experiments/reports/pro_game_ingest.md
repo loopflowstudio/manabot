@@ -3,8 +3,8 @@
 The prototype verified **eight positions from 921 mythic 17Lands games**
 in a cached Avatar Premier Draft sample. Three positions test spell targets
 and five test a trailing attacker toggle. Two of the three target tests
-offer only self-targeting traps. All eight held against all legal defenses
-from the tested decision on deal 0. Written Pro Tour coverage
+offer only self-targeting traps. Every proved deal covers all legal defenses
+from the tested decision. Written Pro Tour coverage
 yielded six sourced fragments from 17 reported games and zero verifiable
 positions in the earlier mixed run.
 The prototype provides a repeatable way to collect and screen strong ladder
@@ -45,13 +45,13 @@ excluding Forge token keys and precast scripts.
 
 ## State and proof
 
-| Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified | Forced on ingestion deal |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 | 8 |
-| Passes 5 and 6, same prefix | 921 | 109 | 34 | 12 | 8 | 8 |
-| Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 | 10 |
-| Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 | 1 |
-| Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 | 0 |
+| Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 |
+| Passes 5–7, same prefix | 921 | 109 | 34 | 12 | 8 |
+| Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 |
+| Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 |
+| Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 |
 
 The large prefix contained 10,397 complete archive rows before the rank
 filter. Another 74 same-turn finishes had positive opponent life and were
@@ -64,10 +64,12 @@ copies give a partial opponent list. Exact taps, targets, block pairs, and
 attachment hosts are absent. Reconstruction infers taps from the preceding
 attack and spent mana. Native search finds a legal ordering, payments, and
 targets using the recorded hero lands, spells, activations, and attackers.
-The search tries opposing targets, descending positive X, and general
-payment before manual taps. On the Crashing Wave turn, this general order
-exhausted 50,000 search nodes before reaching a lethal line. For variable
-creature target counts, the ingester tries the recorded land play first
+The search tries opposing targets, descending positive X, and automatic
+payment before manual taps. When an automatic payment leads to a recorded
+win, the search skips manual taps at that prompt. The general target
+ordering exhausted 50,000 search nodes on the Crashing Wave turn before
+reaching a lethal line. For variable creature target counts, the ingester
+tries the recorded land play first
 and starts X near the number of untapped defenders absent from the
 recorded blocks. The search collects up to 12 completions and spends at
 most 512 more nodes after the first win. Payments and same-step priority
@@ -89,61 +91,53 @@ mixed run's source turn also appears in the 6 MB result.
 For each retained line, the ingester first tries the whole turn, then checks
 eligible hero decisions in ascending order before blockers. It records where
 the test starts, the traps from that point, and the full reconstructed
-winning line. Controls, the draw probe, additional deals, and the response
-check share 50,000 proof nodes per turn. A reachable draw or a probe timeout
-requires seven more deals. The response check leaves nodes for later cuts
-and estimates a confirmation allowance from the first proof's cost. Offline
-validation stops on a first-deal control proof timeout. The random screen
-uses the proved deals.
-
-The all-response check follows the reference until a different opponent
-reply, then searches for a legal winning continuation. Different
-multi-blocks can open a combat damage assignment prompt. A refuting defense
-rules out that completion. The analysis runs on deal 0 only, the first
-reconstructed deal. Its hidden hand contains basic lands. An exhausted
-response search stays visible as `incomplete`.
+winning line. The shared proof follows that reference once and searches
+each alternate opponent reply for a winning continuation. A refuting defense
+ends verification of that completion before a later cut can move past it.
+Controls, the draw probe, and additional deals share 50,000 proof nodes per
+turn. A reachable draw or a probe timeout requires seven more deals.
+Offline validation stops on a first-deal control proof timeout. The random
+screen uses the proved deals.
 
 All eight reference replays reproduced the recorded blocker multiset. Six
 also reproduced the final life exactly. The second Lightning Strike example
 and the Crashing Wave example both ended at −1 life in the engine. The
-archive records −2 for both. The same eight source turns passed as in pass
-6. The synced win-only schema records choices for both players, so the Ally,
-Aang, and Jeong Jeong's Deserters lines now include explicit blocks. The
-tested choices and cuts stayed the same.
+archive records −2 for both. All eight position files match pass 7 byte for
+byte. The win-only schema records choices for both players, including the
+blocks in the Ally, Aang, and Jeong Jeong's Deserters lines.
 
-- Crashing Wave now announces X=2 and taps Cruel Administrator and Azula,
+- Crashing Wave announces X=2 and taps Cruel Administrator and Azula,
   On the Hunt before the tested Uncle Iroh attack. The earlier X=0
-  completion was refuted. The X=2 completion held in one terminal branch.
+  completion was refuted.
 - Razor Rings now targets the opponent's Dragonfly Swarm. The tested
-  attack with Jeong Jeong's Deserters held across 30 terminal branches.
+  attack with Jeong Jeong's Deserters survived every legal reply.
 - The War Balloon activation on `tla_8595d07be3822ce4_t7` now produces the
   blocking `opponent_ability` gap. Six turns carried that gap, five
   alongside an earlier reconstruction blocker.
 - Both 10/32 random-solve lines stayed in the funnel as `too_easy`.
-  `tla_addf8b510e1ac5f0_t6` remained replay-consistent. Pass 6 recorded a
-  refutation after 630 terminal branches. The latest run records
-  `adversary_incomplete` for that turn and one other replay.
+  `tla_addf8b510e1ac5f0_t6` stayed replay-consistent. Its first proof
+  found a refuting defense at cut 0 after 1,163 nodes and recorded
+  `win_failed`. Pass 7 reported `adversary_incomplete`.
 - The separated draw budget kept the Ally attack on
   `tla_fe825bf413d3f152_t9` at cut 7. The previous run reached only
   Earth Kingdom Jailer at cut 8.
 
 ### Suite validation
 
-All eight emitted files passed `ingest verify` with exit status 0 and a
-`forced` response check. The cut indexes the tested hero choice from zero
-in the full reconstructed line for both seats. Offline random counts use
-the validated deal seeds.
+All eight emitted files passed `ingest verify` with exit status 0. The cut
+indexes the tested hero choice from zero in the full reconstructed line
+for both seats. Offline random counts use the validated deal seeds.
 
-| Position | Tested choice and cut | All responses | Suite random solves | Proof deals | Suite verdict |
-| --- | --- | --- | ---: | ---: | --- |
-| `tla_0fd353e6197f1788_t6` | Target the opponent with the second Lightning Strike, 4 | Forced | 0/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_4ff5667293092119_t6` | Attack with Uncle Iroh, 12 | Forced | 3/32 | 1 | Accept, `search_solvable` |
-| `tla_61bf358b656e4ff5_t7` | Attack with Vengeful Villagers, 6 | Forced | 0/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_9e1b14d4da8ec7a1_t10` | Attack with Jeong Jeong's Deserters, 14 | Forced | 3/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_a1d7587bc439f21e_t6` | Target the opponent with Lightning Strike, 6 | Forced | 0/32 | 8 | Accept, `search_solvable` |
-| `tla_c85210e95c82a7b6_t6` | Target Master Piandao with Sold Out, 2 | Forced | 5/32 | 1 | Accept, `beyond_flat_mc` |
-| `tla_e8edb245bc9b9e4f_t6` | Attack with Aang, the Last Airbender, 9 | Forced | 3/32 | 8 | Accept, `search_solvable` |
-| `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | Forced | 0/32 | 1 | Accept, `search_solvable` |
+| Position | Tested choice and cut | Suite random solves | Proof deals | Suite verdict |
+| --- | --- | ---: | ---: | --- |
+| `tla_0fd353e6197f1788_t6` | Target the opponent with the second Lightning Strike, 4 | 0/32 | 1 | Accept, `beyond_flat_mc` |
+| `tla_4ff5667293092119_t6` | Attack with Uncle Iroh, 12 | 3/32 | 1 | Accept, `search_solvable` |
+| `tla_61bf358b656e4ff5_t7` | Attack with Vengeful Villagers, 6 | 0/32 | 1 | Accept, `beyond_flat_mc` |
+| `tla_9e1b14d4da8ec7a1_t10` | Attack with Jeong Jeong's Deserters, 14 | 3/32 | 1 | Accept, `beyond_flat_mc` |
+| `tla_a1d7587bc439f21e_t6` | Target the opponent with Lightning Strike, 6 | 0/32 | 8 | Accept, `search_solvable` |
+| `tla_c85210e95c82a7b6_t6` | Target Master Piandao with Sold Out, 2 | 5/32 | 1 | Accept, `beyond_flat_mc` |
+| `tla_e8edb245bc9b9e4f_t6` | Attack with Aang, the Last Airbender, 9 | 3/32 | 8 | Accept, `search_solvable` |
+| `tla_fe825bf413d3f152_t9` | Attack with Ally, 7 | 0/32 | 1 | Accept, `search_solvable` |
 
 The source rows retain `turn.limited_set`. Offline verification takes
 `--set` for deck checks and hidden-deck sampling and defaults to TLA. In a
@@ -189,17 +183,23 @@ the same deck.
 
 ## Scaling the same TLA workload
 
-The latest cached 6 MB run took 698.35 seconds of wall time and 151.11
-seconds of user CPU time on the shared host, about 87 wall seconds or 19
-user CPU seconds per verified position. The eight offline commands totaled
-528.21 seconds of per-file wall time and 108.71 seconds of user CPU time.
-Pass 6 took 97.28 wall seconds and
-88.29 user CPU seconds for ingestion, then 69.65 wall seconds and 65.73
-user CPU seconds for offline verification. The latest run combines the
-ingestion changes with the synced two-seat proof code and ran while other
-jobs were active. These timings do not isolate the cost of deduplication or
-the proof changes. Pass 5 took 368.72 wall seconds and 197.13 user CPU
-seconds for ingestion. The two 11-position runs before the defense and
+The latest cached 6 MB run took 354.58 seconds of wall time and 139.03
+seconds of user CPU time on the shared host, about 44 wall seconds or 17
+user CPU seconds per verified position. Pass 7 took 698.35 wall seconds
+and 151.11 user CPU seconds. The runs shared the host with other jobs.
+The eight offline commands totaled 268.36 per-file wall seconds and 105.71
+user CPU seconds, compared with 528.21 wall and 108.71 user CPU seconds in
+pass 7.
+
+On the same 22 position-deals, the revised shared proof visited 27,123
+nodes, down from 27,870, before counting the former extra response check.
+The greedy-block regression found the refutation in four nodes where the
+previous proof used 16.
+
+Pass 6 took 97.28 wall seconds and 88.29 user CPU seconds for ingestion,
+then 69.65 wall seconds and 65.73 user CPU seconds for offline verification.
+Pass 5 took 368.72 wall seconds and 197.13 user CPU seconds for ingestion.
+The two 11-position runs before the defense and
 difficulty gates took 257.32 and 485.28 wall seconds and 174.55 and 187.62
 user CPU seconds. The earlier cached mixed runs took 13.77 and 12.34 wall
 seconds.
@@ -226,9 +226,9 @@ measurements.
 
 | Mythic TLA games | Compressed prefix | Cached wall time | User CPU time | Candidate turns | Verified |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.65 MB | 1.3 min | 16 s | ~12 | ~1 |
-| 1,000 | 6.5 MB | 13 min | 2.7 min | ~118 | ~9 |
-| 5,000 | 32.6 MB | 63 min | 14 min | ~592 | ~43 |
+| 100 | 0.65 MB | 39 s | 15 s | ~12 | ~1 |
+| 1,000 | 6.5 MB | 6.4 min | 2.5 min | ~118 | ~9 |
+| 5,000 | 32.6 MB | 32 min | 12.6 min | ~592 | ~43 |
 
 For 100 games, run one bounded replay prefix and inspect the full funnel,
 including the recorded evidence for rejected turns. For 1,000, extend the
@@ -252,9 +252,10 @@ checked action order and completeness with the structured baseline.
 The defense and difficulty gates were introduced in `07d6c783d` and
 `37fd87d5e`. Bounded collection and the shared proof budget are in
 `1655e6231`. Pass 7 follows the MTG-535 sync at `7ead52ad4` and adds
-completion deduplication and budget reservations in `f9ab393b9`. The three
+completion deduplication and budget reservations in `f9ab393b9`. Pass 8
+uses the shared proof and stops refuted completions in `d927070f0`. All four
 eight-position runs used Python 3.13.15 on arm64 macOS.
-Passes 6 and 7 used managym extension SHA-256
+Passes 6–8 used managym extension SHA-256
 `ebe112d45c64e82bed93b3109e7dd8fb454d794485274c3b1a727d539d819faf`.
 Pass 5 used
 `8e9e8a1e815bcec26f4461503593a51d0f1719b993570d893756cb3a7b7776a3`.
@@ -263,19 +264,20 @@ Use the November 30 cache with the retrieval-date sidecars, the
 replies. The cached 6 MB archive SHA-256 is
 `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
 The source survey script and metrics are in `.runs/mtg539-survey.RkdqgI/`.
-The latest funnel, replay audit, and per-file verification logs are in
-`.runs/mtg539-distinct.qegaQH/`. Pass 6 is in `.runs/mtg539-ranked.GtvZ7G/`
+The latest funnel, replay audit, proof-node comparison, and per-file
+verification logs are in `.runs/mtg539-deviations.ORNpxE/`. Pass 7 is in
+`.runs/mtg539-distinct.qegaQH/`, pass 6 is in `.runs/mtg539-ranked.GtvZ7G/`,
 and pass 5 is in `.runs/mtg539-faithful.AEZRGY/`.
 
 | Latest TLA output | SHA-256 |
 | --- | --- |
-| Checksum list | `a25d0dc7cd0750da97353fab547cd877fdd669800e060aac7e3c24b54d157024` |
-| `candidates.jsonl` | `e6f2843f19dcf779785c0c5f061982a40b8444e247f22ce8f83ea025a76207b0` |
-| `gaps.json` | `87272f778e7a217dd84848f3817d01c5eaac4ffc00117fa58a5c83d091af6995` |
+| Checksum list | `21d6c4940229e27650326e563201ab05dfe0db597f2a593b9dd3d0d53a7bc155` |
+| `candidates.jsonl` | `6ae2ba57a53d90970389ad6dd38bffc0f86d8fb4dd4d35cb94987ab60129939a` |
+| `gaps.json` | `c33d9548e7975b276275550d23a6c6cc9a4c4bc6f3996b95ce7ba481ab4391f2` |
 
 ```sh
 mkdir -p .runs
-run_dir=$(mktemp -d .runs/mtg539-distinct.XXXXXX)
+run_dir=$(mktemp -d .runs/mtg539-deviations.XXXXXX)
 uv run python -m manabot.tactics.ingest run \
   --source 17lands --set TLA --rank mythic --max-bytes 6000000 \
   --out "$run_dir/tla"

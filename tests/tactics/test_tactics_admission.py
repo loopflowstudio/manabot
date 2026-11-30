@@ -104,9 +104,7 @@ def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
 
 
 def test_first_deal_timeout_stops_reconstruction_validation() -> None:
-    result = validate(
-        read_position(LETHAL), node_limit=1, mode="reconstructed"
-    )
+    result = validate(read_position(LETHAL), node_limit=1, mode="reconstructed")
     assert result.seeds == (0,)
     assert result.draw_probe is None
     assert result.ladder is None
