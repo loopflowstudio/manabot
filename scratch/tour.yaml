@@ -1,20 +1,28 @@
-at: f6e2f17b556e04d8bd4261a59a3455301ea8f456
+at: f744c60891f3131131eaad6e67240d53b158e1b2
 first:
   - path: docs/deck-building.md
     why: Foundations Play Booster membership in the format API
-  - path: scripts/cards/refresh_printings.py
-    why: Connects the ten selected SPG printings to Foundations
-  - path: managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl
+  - path: managym/README.md
+    why: Documents sacrifice payment and the new card interactions
   - path: managym/state/src/ability.rs
     why: Shared rules types for mana output and conditional repetition
   - path: managym/src/flow/mana.rs
-    why: Evaluates layered colors and prices X with sacrifice
+    why: Evaluates layered colors and checks sacrifice affordability
+  - path: managym/src/flow/action.rs
+    why: Uses the same sacrifice check for offers and payment
+  - path: managym/src/flow/play.rs
+    why: Uses the shared check when choosing X
   - path: managym/cards/src/eve.rs
   - path: managym/cards/src/iko.rs
   - path: managym/src/flow/resolution.rs
     why: Resumes repeat instructions after public-zone mill results
   - path: managym/src/flow/decision.rs
   - path: managym/cards/src/ori.rs
+  - path: scripts/cards/refresh_printings.py
+    why: Connects the ten selected SPG printings to Foundations
+  - path: managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl
+  - path: managym/src/flow/mana/tests/manual_payment.rs
+    why: Plays both sacrifice branches through to the stack
   - path: managym/cards/tests/cards/scryfall.rs
     why: Checks both printing and booster membership
   - path: tests/training/test_format_legality.py
