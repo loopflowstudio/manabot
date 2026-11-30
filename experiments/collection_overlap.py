@@ -42,6 +42,7 @@ from experiments import tla_trophies as trophies
 from experiments.tla_frontier import learning, model
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.training.learning import BatchClosure, IterationSchedule
 from manabot.training.panels import ML, PERF
 
@@ -59,7 +60,7 @@ EXACT_TRANSITIONS = 186
 LEARNING_SEEDS = (40903, 40904)
 LEARNING_UPDATES = (10, 20, 30)
 LEARNING_MODES = ("w160l8-serial", "w160l8-pipelined")
-LEARNING_BENCHMARK = "mtg526-collection-held-out"
+LEARNING_BENCHMARK = f"mtg526-collection-held-out-{HEURISTIC_VERSION}"
 
 type BenchSize = Literal["w160l8", "w384l8"]
 
@@ -331,7 +332,9 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
         for run in runs.values()
     ):
         return []
-    (job,) = trophies.held_out_jobs(tuple(runs.values()))
+    (job,) = trophies.held_out_jobs(
+        tuple(runs.values()), heuristic_version=HEURISTIC_VERSION
+    )
     checkpoints = tuple(
         checkpoint
         for checkpoint in job.checkpoints

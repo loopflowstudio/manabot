@@ -322,3 +322,9 @@ the opt-in keep decision. Two training seeds and finite held-out deals limit
 what this comparison can resolve, and matching seeds cannot match the actions
 sampled in different row groups. The learning comparison has an $8 launcher
 cap within the Task's shared $10 cap.
+
+2026-11-29. The first evaluation, `evals-44e179bd88d1`, stopped before
+scoring. The retained trophy benchmark default omitted the heuristic version,
+which current evaluator admission requires. Etude reported about $0.03 for
+that attempt. The retry binds `native-v3` under its own tournament name and
+uses the same checkpoints and held-out deals.
