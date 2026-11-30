@@ -198,7 +198,12 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   digests and check that branch interventions do not appear in the fresh
   game file. A saved opening replaced by a branch can reuse its seed.
   For returning users, copy a pre-change Etude home and resume the same
-  recipe to a later update. Compare saved recipes by `snapshot_id` and
+  recipe to a later update. A home written before any card-definition change
+  since (`git log <rev>..HEAD -- managym/cards/src`) is refused by design:
+  resume with `incompatible buffer semantic_cards.lengths`, `manabot sim` with
+  `checkpoint content binding differs`; use a later home or build main's.
+  Policy files differ in their `bc` metadata between runs, so compare tensor
+  bytes (parse the safetensors header), not whole files. Compare saved recipes by `snapshot_id` and
   confirm that the prior policy file is byte-identical.
   For MLX, use the `mlx` extra and pass `"backend":"mlx"` to the recipe.
   Inspect `continuation.json` beside `learner.safetensors` in the current
@@ -418,8 +423,17 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   (it is a context manager); run with `-W error::DeprecationWarning`.
 - Native policy preparation (`manabot/policy/prepare.py`, `managym/src/policy_input/`):
   `uv run python scripts/bench_policy_input.py` measures the 256-row host
-  preparation cost at one, two and four threads. Compare the same checkpoint's
+  preparation cost at one, two and four threads; read it only at a load
+  average near or below the core count (at ~11 on the M4 Max: 2.4–2.8 ms,
+  1.04–1.15× at two workers; at ~50 it doubles). Compare the same checkpoint's
   outputs on Torch and float32 MLX over batches of 1, 37 and 120 rows.
+  For the zero-copy CPU path, prepare `tla_batch(space, 256)` from that script
+  with `ActorCritic(space, model("w160l8"))`, `transfer(prepared, "cpu")`, and
+  check with `array_fields` that every leaf `np.shares_memory` its NumPy view
+  and every float leaf starts on 64 bytes; logits must equal a forward over
+  `torch.from_numpy(a).clone()` leaves, a training forward/backward must leave
+  the NumPy leaves unchanged, and the tensors must still give equal logits
+  after `del prepared, batch; gc.collect()`.
 - Model switches, learning-field switches and health metrics (per-module
   norms, `logit_z_loss`): copy `local.py` into `.runs/` with config fields that
   rebuild `settings(config).model` via `model_validate({**dump, **switches})`

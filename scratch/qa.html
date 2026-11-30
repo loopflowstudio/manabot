@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-526 QA after Passes 8–12: serial collection, learner readback, CLI fixes</title>
+<title>MTG-526 QA after Passes 13–15: aligned zero-copy CPU slabs, slab reservation, capture at minibatch readback</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,87 +848,73 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-526 QA after Passes 8–12: serial collection, learner readback, CLI fixes</h1>
-<p>Run at <code>d4086aeaf</code> on the M4 Max under load ~42–48, using the extension built after the last Rust change (the 10:29 merge). Tested through <code>etude train</code>, <code>manabot sim</code>, <code>managym academy opponents</code>, Academy's provider path, the MLX backend and the benchmark script. The earlier QA (two-cohort pipeline, MLX collection incidents) is in git history at <code>85299415b</code>. The pipeline it tested has since been removed. <b>Nothing needed fixing.</b> I added three working procedures to <code>.lf/qa/</code>.</p>
+<h1>MTG-526 QA after Passes 13–15: aligned zero-copy CPU slabs, slab reservation, capture at minibatch readback</h1>
+<p>Run at <code>a61e25a45</code> on the M4 Max with a freshly rebuilt release extension (the previous one predated the last Rust compress commit). I used it through <code>etude train</code> on Torch CPU and MLX, <code>manabot sim</code>, the backend capture and parity CLI, the benchmark script, and a direct probe of the zero-copy path. QA for Passes 8–12 is at <code>33ee19bc8</code>. <b>Nothing needed fixing.</b> I added two procedures to <code>.lf/qa/training.md</code>.</p>
 
-<h2>1. A new user's first training run (shipped <code>local.py</code>, Torch CPU)</h2>
-<pre>$ ETUDE_HOME=.runs/qa526c/home-local uv run etude train manabot/recipes/local.py
-local                                       (35 s wall)
-outcome: finished · 542 metrics, none nonfinite
-collection_kl          5.4e-06, 6.2e-06
-learner_transitions    298, 1009
-rows_per_second        36, 42
-$ … --resume --until updates=3                → finished; learner_transitions 1264, collection_kl -3.3e-08</pre>
+<h2>1. New user: first local training run, resume, exact recovery (Torch CPU)</h2>
+<pre>$ ETUDE_HOME=.runs/qa15/torch etude train manabot/recipes/local.py --until updates=2    11 s, exit 0
+$ … --resume --until updates=3                                                          exit 0
+$ ETUDE_HOME=.runs/qa15/torch-straight etude train … --until updates=3                  (uninterrupted)
 
-<h2>2. MLX on Metal, two-seat exact quota</h2>
-<pre>$ etude train .runs/qa526c/qa_run.py --config '{"backend":"mlx","device":"mps","quota":true,"updates":2}'
-finished in 8 s · 242 metrics, none nonfinite
-learner_transitions 64, 128 · idle_stream_steps 0, 0 · collection_kl 2.6e-06, -3.0e-09</pre>
-<p>The serial collector closes exact quotas with no idle streams after the pipeline's removal.</p>
+tensor bytes, resumed vs uninterrupted:
+00000001-raw  meta differs: ['bc']  tensors differ: 0
+00000002-raw  meta differs: ['bc']  tensors differ: 0
+00000003-raw  meta differs: ['bc']  tensors differ: 0
+00000003-ema  meta differs: ['bc']  tensors differ: 0</pre>
+<p>On CPU, collection and learning now read the native slabs in place. Resuming gives the same weights as an uninterrupted run, so sharing introduces no nondeterminism. A raw <code>cmp</code> reports a difference only because each run writes different <code>bc</code> metadata.</p>
 
-<h2>3. Learner numerical failure (Passes 9 and 11), both backends</h2>
-<p>I set the learning rate to 1e30 with two epochs, so the first optimizer step blows the weights up and the next minibatch's logits overflow.</p>
-<pre>{"learning": {"learning_rate_min": 1e30, "learning_rate_max": 1e30, "epochs": 2}, "quota": true, "device": "cpu"}
+<h2>2. Zero-copy CPU slabs under use</h2>
+<p>I built 256 real TLA rows (<code>tla_batch</code>) and ran a <code>w160l8</code> model through <code>transfer(prepared, "cpu")</code>:</p>
+<pre>leaves=90 shared=90 float aligned=35/35 bytes copied=0 copies=0
+repeat equal: True shared vs fresh copy equal: True
+inputs changed by forward/backward: []
+after dropping Prepared, equal: True</pre>
+<p>Every leaf shares memory with its native slab, and every float leaf starts on a 64-byte boundary. Logits are bit-equal to a forward over Torch-owned copies. A training-mode forward and backward wrote nothing back into the shared inputs. With <code>Prepared</code> and the batch deleted and garbage-collected, the tensors still keep the slab alive.</p>
 
-                 torch                                   mlx
-etude            nonfinite_legal_logits                  nonfinite_legal_logits
-outcome          failed at update 1 (only u0 policies)   failed at update 1 (only u0 policies)
-evidence         incident.json + tensors.pt + state.pt   tensors.safetensors (90) + state.safetensors (560)
-                 batch/*, minibatch_indexes,             batch/*, minibatch_indexes, failed, logits …
-                 minibatch_observation/*, failed (2 rows) failed (5 of 512 rows)
-health           optimizer_steps 1, rejected_steps 1
-incident weights 142 finite, max |w| 1.0e30              141 finite, max |w| 1.0e30</pre>
-<p>The one accepted step explains the 1e30 weights. The rejected step was never applied: every weight is still finite. The deferred readback found the failure in the right minibatch and kept the strict evidence.</p>
+<h2>3. MLX on Metal</h2>
+<pre>$ etude train manabot/recipes/local.py --config '{"backend":"mlx","device":"mps"}' --until updates=1   7.6 s, exit 0
+$ … --resume --until updates=2                                                                      exit 0</pre>
 
-<h2>4. Acceptance benchmark</h2>
-<pre>$ uv run python scripts/bench_policy_input.py
-256 TLA rows, CPU, bucketed, w160l8
-Admission with bucket selection 0.38 ms
-workers=1, 4.48 ms per round        (gate ≤ 5 ms)
-workers=2, 4.80 ms per round        (1.07×, gate 1.2×)
-workers=4, 8.06 ms per round</pre>
-<p>Both gates still pass, even though load ~45 roughly doubled times compared with the quiet-machine 2.15 ms.</p>
+<h2>4. Simulator: Torch checkpoint against an MLX-written one</h2>
+<pre>$ OMP_NUM_THREADS=1 manabot sim --set sim.hero=torch/00000003-raw --set sim.villain=mlx/00000002-raw \
+    --set sim.num_games=6 --set sim.num_threads=1        (run twice)
+Hero wins: 3 (50.00%) · Villain wins: 3 (50.00%) · Average steps per game: 225.8
+Error getting action: 0 · result lines identical across runs · 1355 steps in each</pre>
 
-<h2>5. <code>manabot sim</code> (Pass 10 fix)</h2>
-<pre>u3 vs u1, 6 games, 2 threads:  0 errors, 0 timeouts, 12.1 s and 14.0 s (2/4 and 1/5 wins)
-u3 vs u1, 4 games, 1 thread:   2/2 wins, 328.2 mean steps on both runs (identical)</pre>
-<p>One thread reproduces exactly. Two threads do not, because the workers share Torch's global sampling RNG and take games in whatever order they finish. I did not check <code>main</code>, but this change did not alter the RNG model.</p>
-<p>A single-thread game first ran at 49 ms per decision, far above Pass 10's 1.92 ms. The profile showed the card GRU cached: <code>_encode_programs</code> ran only twice, once per model. Instead, <code>torch.layer_norm</code> took 0.7 ms per call on a 64-wide model, which is Torch's thread pool contending with a machine at load 48:</p>
-<pre>same 453-decision game     default threads 27.8 s   OMP_NUM_THREADS=1  3.9 s (8.7 ms/decision)</pre>
-<p>This is environmental, not this change.</p>
+<h2>5. Backend capture → parity CLI (recorder moved to <code>MinibatchReadback.add</code>)</h2>
+<p>I captured one real damped update (8 streams, 32 transitions, <code>hidden_dim=64</code>, 2 layers): 111 calls, 89 minibatches, about 4 s. Then I replayed it:</p>
+<pre>torch  forward/collection logits+values Δ 0 · learner loss Δ 0 · gradient min cosine 1.000000   parity: pass
+mlx    forward logits Δ 2.1e-09 · values Δ 1.8e-07 · learner loss Δ 6.7e-07 · gradient cos 1.000000   parity: pass</pre>
 
-<h2>6. <code>managym academy opponents --policy</code> (Pass 10 fix)</h2>
-<pre>$ managym academy --policy u3.json opponents
-u3         policies/00000003-raw · u3      manabot         ready      (alongside manabot, heuristic, greedy, random, passive)
-$ managym academy opponents --policy u3.json             → same listing
-$ managym academy --no-discover --policy u3.json opponents
-Default opponent: random  ·  u3, random, passive
-$ … --policy gone.json  (artifact missing)  → exit 2, ACADEMY_PLAY_ERROR policy.unavailable "No such file or directory: …missing.safetensors"
-$ … --policy broken.json (bad JSON)          → exit 2, policy.unavailable "Expecting ',' delimiter: line 2 column 1"
-$ … --policy nofile.json                     → exit 2, policy.unavailable "No such file or directory: …nofile.json"</pre>
+<h2>6. Acceptance benchmark</h2>
+<p>Load fell to about 11 mid-run, so for the first time since Pass 6 this branch could be measured on a near-quiet host:</p>
+<pre>$ uv run python scripts/bench_policy_input.py          (three runs, load 10.6–11.7)
+Admission with bucket selection 0.13 ms
+workers=1   2.45 / 2.36 / 2.75 ms per round     (gate ≤ 5 ms)
+workers=2   2.72 / 2.71 / 2.85 ms               (1.11× / 1.15× / 1.04×)
+workers=4   3.43 / 3.58 / 3.93 ms</pre>
+<p>The plan's open benchmark item is now met at this revision: under 5 ms and flat at two workers. Pass 6 measured 2.15 ms and 1.16×.</p>
 
-<h2>7. Other consumers of <code>Prepared</code></h2>
-<ul>
-<li><b>Academy provider path</b> (<code>inference_scope()</code> + <code>evaluate_observation</code>, u3): two full games, 202 decisions each, 5.5–6.3 ms per decision, probabilities sum to 1 and values are finite.</li>
-<li><b>MLX reading the Torch checkpoint</b>: 158 rows, worst logit difference 9.3e-09.</li>
-<li><b>Public API</b>: <code>scripts/public_api.py check</code> matches. No <code>collection_pipeline</code>, "two cohorts" or <code>inference_wait</code> remains in the README, docs or package source.</li>
-</ul>
+<h2>7. Returning user: data written before this round</h2>
+<p>I copied the Pass 10 QA home (written at <code>d4086aeaf</code>) and resumed it, then played its checkpoint:</p>
+<pre>$ etude train manabot/recipes/local.py --resume --until updates=4
+etude: learner.safetensors: incompatible buffer semantic_cards.lengths
+$ manabot sim --set sim.hero=old/00000003-raw …
+ValueError: checkpoint content binding differs: trained on content 869c5934884e;
+it was written at revision d4086aeaf…, Etude run local; run it from there</pre>
+<p>This is not caused by this branch. Main's <code>ac2b7d6bb</code> (Hare Apparent, merged in this round) changed a card definition, so the existing checks refuse state and checkpoints from before it. Both refusals name the problem. Files written at the current revision resume and play (sections 1 and 4).</p>
 
 <h2>Result</h2>
-<p><b>Works now:</b> first-run and resumed training on Torch CPU and MLX Metal; exact quota with serial collection; deferred learner readback that still catches a numerical failure, with full evidence and unchanged weights on both backends; the benchmark gates; <code>manabot sim</code> with a cached catalog; and explicit Academy policies in <code>opponents</code> with clear errors.</p>
-<p><b>Not reached:</b></p>
+<p><b>Works now:</b> CPU training and exact resume on zero-copy slabs; MLX training and resume; cross-backend simulation; capture and parity on both backends; and the ≤5 ms, flat-at-two-workers benchmark gate on a near-quiet host.</p>
+<p><b>Could not reach here:</b></p>
 <ul>
-<li>CUDA: the deferred-readback sync-debug tests and L4 throughput. These need CI or an L4.</li>
-<li>Resuming a save written by <code>main</code>: none exists on this Machine, and building main's extension at load ~48 was not worth it. The branch changes no snapshot, continuation or state module. <code>CollectorSnapshot</code> is unchanged, per Pass 8.</li>
-<li>Academy's browser UI.</li>
+<li>Exact CPU capture replay on Linux AVX-512. That is CI's Ubuntu evaluation job, which was still pending on <code>a61e25a45</code> when this run ended; training, unit, experiment and package jobs had passed.</li>
+<li>CUDA sync-debug checks and the full Rust suite (debug) also need CI.</li>
+<li>A returning user on main's own writes needs main's extension rebuilt in a separate worktree. The main checkout's extension is stale (Nov 25), and the copied branch home predates a card change.</li>
 </ul>
-<p><b>Still wrong (pre-existing, outside this change):</b></p>
-<ul>
-<li><code>manabot sim</code> with <code>num_threads &gt; 1</code> is not seed-reproducible.</li>
-<li>On a loaded machine, Torch's default intra-op threads make sim decisions about 7× slower. Nothing in sim limits them.</li>
-</ul>
+<p><b>Still wrong:</b> nothing found in this change's scope.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-526"},"directory":"/Users/jack/src/manabot.mtg-526-move-hot-host","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"d4086aeaf","path":"scratch/qa.html","build_id":"10977d9533212cf7","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-526"},"directory":"/Users/jack/src/manabot.mtg-526-move-hot-host","base":"ac2b7d6bbe05ab0787bc0e4f57d9223234415038","head":"a61e25a45","path":"scratch/qa.html","build_id":"87d3e50a45978844","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
