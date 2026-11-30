@@ -327,6 +327,10 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
 
 **11. Learner readback review fixes** completed in `d95c5c7f5`. Explicit objective checks and teacher incident evidence passed their regressions. The extended chunk-loop guard also required nonblocking NumPy uploads and fixed-size actor reductions. Both CUDA cases still need a CUDA runner.
 
+**Concept review of `af1df67e8`** (`scratch/concept-review.page.html`): Pass 11 verified on both backends. One in-scope finding (F1, recommended 1a, taken headless): Pass 9 changed `Arrays` (added `all_flags`, `read_scalars`) and `LearnerFile` (dropped `check_objective`) in `manabot/training/updates/backend.py` without updating `test_the_conformance_check_sees_a_wrong_signature`, which fails on HEAD and blocks Python unit CI. Passed over: 1b, restoring `LearnerFile.check_objective` (updates no longer call it). The `manabot/backends/README.md` protocol list was corrected in this realign.
+
+**12. Protocol test** (next): in `tests/training/test_update_backend_protocols.py:246-254`, expect `wrong.all_flags: missing` and `wrong.read_scalars: missing` among the `Arrays` violations (sorted order) and only the `no_grad` violation for `LearnerFile`. Run `uv run pytest tests/training/test_update_backend_protocols.py -q`. Then advance to ship review.
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
@@ -343,6 +347,8 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
   `managym academy opponents --policy`) land with focused tests.
 - Pass 11's F1–F3 land: explicit `check_numerics` in the objective, teacher
   evidence preserved, and the CUDA learner sync test guarding the chunk loop.
+- `tests/training/test_update_backend_protocols.py` passes against the Pass 9
+  protocols (Pass 12).
 
 ## Deferred findings
 
