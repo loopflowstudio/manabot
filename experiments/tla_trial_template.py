@@ -47,8 +47,7 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    runs = [run for run in state.runs if run.launch == NAME]
-    return control_evaluations(runs, name=NAME, preset=PRESET, version=VERSION)
+    return control_evaluations(state, name=NAME, preset=PRESET, version=VERSION)
 
 
 def report() -> Report:

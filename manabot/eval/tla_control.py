@@ -12,6 +12,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
+import json
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
@@ -38,6 +39,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_cohort import (
+    LARGE,
     MEDIUM,
     RECIPE_VERSION,
     ControlCheckpoint,
@@ -51,7 +53,7 @@ from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
 
 if TYPE_CHECKING:
-    from etude.jobs import EvalJob, TrainingRunSummary
+    from etude.jobs import EvalJob, ExperimentState, TrainingRunSummary
 
 DEALS = 32
 ENDPOINT_DEALS = 160
@@ -205,27 +207,37 @@ def deal_names(tag: str, count: int) -> tuple[str, ...]:
     return tuple(f"{tag}-deal-{index + 1}" for index in range(count))
 
 
+def large_run(run: TrainingRunSummary) -> bool:
+    last = run.checkpoints.last
+    if last is not None and last.at.get("updates", 0) > MEDIUM.updates:
+        return True
+    record = run.stored.file if run.stored is not None else None
+    config = json.loads(record.config_json) if record and record.config_json else None
+    updates = config.get("updates") if isinstance(config, dict) else None
+    return isinstance(updates, int) and updates >= LARGE.updates
+
+
 def control_evaluations(
-    runs: Sequence[TrainingRunSummary],
+    state: ExperimentState,
     *,
     name: str,
     preset: Preset,
     version: str = RECIPE_VERSION,
+    seeds: Sequence[int] | None = None,
 ) -> list[EvalJob]:
+    """Seat the job's checkpoints against the cohort, optionally selecting seeds."""
     from etude.jobs import EvalJob
 
     selected = cohort(version)
     controls = selected.controls(preset)
-    if preset.name == "large":
-        runs = [
-            run
-            for run in runs
-            if (last := run.checkpoints.last) is not None
-            and (
-                (updates := last.at.get("updates", 0)) >= preset.updates
-                or (not run.ended and updates > MEDIUM.updates)
-            )
-        ]
+    # Etude divides each slot's games across the job's lines, including lines
+    # with no checkpoint in this tournament.
+    games = sum(line.launch == name for line in state.lines)
+    runs = [run for run in state.runs if run.launch == name]
+    if seeds is not None:
+        runs = [run for run in runs if run.seed in seeds]
+    elif preset.name == "large":
+        runs = [run for run in runs if large_run(run)]
     checkpoints = tuple(checkpoint for run in runs for checkpoint in run.checkpoints)
     if not checkpoints:
         return []
@@ -267,8 +279,6 @@ def control_evaluations(
             max_usd=Decimal("1.30" if extended else "0.65"),
             max_attempts=1,
         )
-
-    games = len({run.seed for run in runs})
 
     def comparison(
         opponent: CheckpointPlayer,
@@ -313,7 +323,9 @@ def control_evaluations(
     heuristic_checkpoints = [
         c
         for c in checkpoints
-        if "updates" in c.at and c.at["updates"] % preset.checkpoint_every == 0
+        if (updates := c.at.get("updates")) is not None
+        and 0 <= updates <= preset.updates
+        and updates % preset.checkpoint_every == 0
     ]
     jobs = []
     if heuristic_checkpoints:

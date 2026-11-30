@@ -319,8 +319,7 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob[Config]]:
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
-    runs = [run for run in state.runs if run.launch == NAME]
-    return control_evaluations(runs, name=NAME, preset=PRESET, version=VERSION)
+    return control_evaluations(state, name=NAME, preset=PRESET, version=VERSION)
 
 
 def report() -> Report:
@@ -383,7 +382,7 @@ recipe version) raises `ValueError` at declaration time. A `SMALL` bench omits
 
 ### Evaluations against the frozen cohort
 
-For a candidate job `name`, `control_evaluations(runs, name=name, preset=preset,
+For a candidate job `name`, `control_evaluations(state, name=name, preset=preset,
 version=version)` schedules four tournament families (names prefixed
 `{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
 its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
@@ -462,10 +461,13 @@ uv run etude launch experiments/tla_trial_template.py --job epochs-2 --seed 4090
 ```
 
 Pass `LARGE` to `control_evaluations` and `control_report` for the extended
-comparison. The evaluator admits seeds that reach `u2000` or are still
-training past `u400`, and uses the 100-update grid for heuristic games.
-Preset-scoped tags give each preset's tournaments distinct names, and
-each report draws its selected cohort. Release-candidate verification trains fresh.
+comparison. It includes fresh `LARGE` runs from their first checkpoint and
+resumed `MEDIUM` runs once they save a checkpoint past `u400`, including runs
+that fail before `u2000`. Pass `seeds=(40902,)` to compare only that seed from
+its first checkpoint. The `LARGE` heuristic uses the 100-update grid through
+`u2000`. The `MEDIUM` heuristic grid ends at `u400` even after a run extends.
+Preset-scoped tags give each preset's tournaments distinct names, and each
+report draws its selected cohort. Release-candidate verification trains fresh.
 
 ### Objective and guards
 

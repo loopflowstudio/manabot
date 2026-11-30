@@ -999,7 +999,10 @@ or a fully specified policy reference. For an unseeded policy, pass `seed=None`
 explicitly along with its role. In a benchmark, a fixed checkpoint pair plays
 its seating once with the declared game count. A `CheckpointSlot` applies its
 seating to every supplied checkpoint and divides the game count across seed
-pairs at each point. Etude requires unique seating names within a benchmark.
+pairs at each point. With `seeds="every"` and one fixed opponent, set `games`
+from all of the job and role's lines in `ExperimentState.lines` to give each
+held checkpoint one game, even when selecting checkpoints from only some of
+those lines. Etude requires unique seating names within a benchmark.
 To pool fixed pairs in a report, reuse the per-deal names across benchmarks
 and select those names with `Matches(seating=...)`. When tournaments request
 the same pending matches, Etude assigns them to the first declaration and
