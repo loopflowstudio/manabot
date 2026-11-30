@@ -329,7 +329,7 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
 
 **Concept review of `af1df67e8`** (`scratch/concept-review.page.html`): Pass 11 verified on both backends. One in-scope finding (F1, recommended 1a, taken headless): Pass 9 changed `Arrays` (added `all_flags`, `read_scalars`) and `LearnerFile` (dropped `check_objective`) in `manabot/training/updates/backend.py` without updating `test_the_conformance_check_sees_a_wrong_signature`, which fails on HEAD and blocks Python unit CI. Passed over: 1b, restoring `LearnerFile.check_objective` (updates no longer call it). The `manabot/backends/README.md` protocol list was corrected in this realign.
 
-**12. Protocol test** (next): in `tests/training/test_update_backend_protocols.py:246-254`, expect `wrong.all_flags: missing` and `wrong.read_scalars: missing` among the `Arrays` violations (sorted order) and only the `no_grad` violation for `LearnerFile`. Run `uv run pytest tests/training/test_update_backend_protocols.py -q`. Then advance to ship review.
+**12. Protocol test** completed in `8e24af2e6`. The conformance assertions match `Arrays` and `LearnerFile`, and all eight tests in `tests/training/test_update_backend_protocols.py` passed. Advance to ship review with the CUDA-only checks deferred to CI.
 
 ## Done when
 

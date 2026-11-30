@@ -1,4 +1,4 @@
-at: d95c5c7f5a78de1393a9f67a3661ec7d0fb7a6dd
+at: 8e24af2e62440edb0f486a98f651209a428e8461
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records the serial decision and learner throughput measurements.
@@ -8,6 +8,8 @@ first:
     why: Explains serial collection and pre-Adam numerical rejection.
   - path: manabot/backends/mlx.md
     why: Explains chunk limits and sampling key recovery.
+  - path: manabot/backends/README.md
+    why: Describes the backend contracts for learner readback.
   - path: manabot/policy/README.md
     why: Describes the checkpoint-bound input and device transfers.
   - path: docs/academy.md
@@ -42,6 +44,8 @@ first:
     why: Bounds Metal forwards and commits each successful draw.
   - path: manabot/backends/mlx/rl.py
     why: Normalizes legal logits and provides strict numerical diagnostics.
+  - path: manabot/training/updates/backend.py
+    why: Defines the backend operations shared by both updates.
   - path: manabot/training/updates/objective.py
     why: Keeps strict checks with precomputed policy logs.
   - path: manabot/training/updates/health.py
@@ -62,6 +66,8 @@ first:
     why: Guards CUDA chunks, teacher evidence, and optimizer rollback.
   - path: tests/training/test_numerical_health.py
     why: Checks precomputed logs for invalid actions and logits.
+  - path: tests/training/test_update_backend_protocols.py
+    why: Checks both backends and verifies conformance diagnostics.
   - path: tests/model/test_prepare_rows.py
     why: Verifies joins, readings, layouts and device copies.
   - path: tests/model/test_admission.py
