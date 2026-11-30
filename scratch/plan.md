@@ -7,9 +7,9 @@
 `06_preparation` 5, `05_loyalty_tokens_emblems` 1). `MTG-542` owns
 `01_existing_composition` and `03_event_history`; do not implement those.
 
-**Base:** `cef3a3206`. **State at realign 1 (2026-11-30):** plan written
-(`d19c7d6bb`) and concept-reviewed (`5f3e3fa38`, `scratch/concept-review.page.html`).
-No code, tests or perf results exist yet. Every card is pending.
+**Base:** `cef3a3206`. The plan (`d19c7d6bb`) was concept-reviewed
+(`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
+and supplied Emrakul's ward payment. Pass 2 is next.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
@@ -172,33 +172,15 @@ Each pass ends with directed card tests, observability guard, pinned pilot
 and `scripts/public_api.py check` for what it touched. `card-perf` stress
 states are added in the pass that introduces the primitive.
 
-### Pass 1 — Cost vocabulary, behold, entry-unless, folds (11 cards)
-
-Delivers decisions 1, 2, 6, 12, 13. Teaches whether `PaymentCost` can carry
-every new cost part through one `CostComponent` path and what the renames do
-to pinned pilots (the hard-to-undo serialized names).
-
-- `Countersculpt` (Jace permanent: no reveal, `{U}{U}`; Jace in hand: reveal
-  only it; else `{1}{U}{U}`; counter then empower Jace 1, creating a Jace
-  token if none), `Theorist's Sanctum` (untapped by behold; tapped on decline
-  or no Jace; `{2}{U},{T}` empower Jace 2).
-- Slow lands ×5 (tapped with 0–1 other lands incl. simultaneous entry;
-  untapped with 2+ pre-existing).
-- `Guiding Hydra` (`RemoveCounters`), `Gallia, Tragic Host` (`Exile` another
-  GY creature card as cost; returns tapped with +1/+1; fizzles if moved),
-  `Warrior's Blades` (equip {3} → {1}/{0} by target counters; unaffordable
-  targets not offered), `Twinned Vision` (flashback `{1}{U/R}{U/R}` + discard
-  via `Flashback{extra}`; hand cast draws 1, flashback draws 2),
-  `Emrakul, the Exigent Doom` ward "sacrifice three permanents" only (card
-  completes in pass 2).
-- Privacy witness: opponent frames before/during/after hand behold; fork +
-  replay of the behold Command identical.
-- Perf: `behold-hand-board`, `warrior-equip-counters`.
+### Pass 1 — Complete in `8a52922a8`. Eleven cards, the three-permanent ward payment, directed Rust checks, the pinned pilot and public API check passed. Both perf recipes reached their choices at size four.
 
 ### Pass 2 — Announcement, mana and cast permissions (12 cards)
 
 Delivers decisions 3, 10, 14 and Slices 2, 6, 10 remainder. Teaches whether
-announcement-time hybrid keeps affordability search tractable.
+announcement-time hybrid keeps affordability search tractable. Reuse the
+pre-target cost announcement in `flow/play.rs`. The chosen
+`AdditionalCost::Pay` branch already feeds total-cost pricing, and the
+printed flashback route supplies its discard through `CostComponent`.
 
 - `Karn, Gilded Guardian` (`{2/C}` via `monocolored_hybrid`; all-colored,
   all-generic, mixed; generic reducer applies to the `{2}` branch; Geist of
