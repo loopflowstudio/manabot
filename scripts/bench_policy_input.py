@@ -54,7 +54,7 @@ def milliseconds(prepare: Callable[[], object], rounds: int, workers: int) -> fl
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=256)
-    parser.add_argument("--rounds", type=int, default=20)
+    parser.add_argument("--rounds", type=int, default=60)
     args = parser.parse_args()
     if min(args.rows, args.rounds) < 1:
         parser.error("rows and rounds must be positive")

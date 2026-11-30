@@ -3,6 +3,11 @@
 //! vocabulary once, then reads them without Python or access to a live game.
 
 mod admission;
+mod projection;
+mod readings;
+mod slabs;
+
+pub(crate) use projection::{Options, Projection, ProjectionConfig};
 
 pub(crate) use admission::{Admission, RecordVocabulary};
 
@@ -15,9 +20,23 @@ pub(crate) struct Table<'a> {
     pub values: &'a [u8],
 }
 
-impl Table<'_> {
+impl<'a> Table<'a> {
     pub fn end(&self, group: usize) -> i32 {
         read_i32(self.offsets, group * 4)
+    }
+
+    pub fn count(&self, group: usize) -> usize {
+        (self.end(group + 1) - self.end(group)) as usize
+    }
+
+    pub fn len(&self) -> usize {
+        self.values.len() / self.stride
+    }
+
+    pub fn group(&self, group: usize) -> std::slice::ChunksExact<'a, u8> {
+        let start = self.end(group) as usize * self.stride;
+        let end = self.end(group + 1) as usize * self.stride;
+        self.values[start..end].chunks_exact(self.stride)
     }
 
     pub fn rows(&self) -> impl Iterator<Item = &[u8]> {
@@ -49,6 +68,14 @@ impl Field {
             offset += field.storage.bytes();
         }
         Err(format!("missing packed policy input field {table}.{name}"))
+    }
+
+    fn number(self, row: &[u8]) -> f32 {
+        if self.storage == Storage::Float32 {
+            f32::from_bits(read_i32(row, self.offset) as u32)
+        } else {
+            self.integer(row) as f32
+        }
     }
 
     fn integer(self, row: &[u8]) -> i32 {

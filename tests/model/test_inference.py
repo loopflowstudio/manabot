@@ -278,6 +278,19 @@ def test_scope_rejects_autograd_closed_and_changed_policy() -> None:
             torch.testing.assert_close(a, b, atol=0, rtol=0)
 
 
+def test_scope_rejects_parameter_replacement() -> None:
+    case = _policy()
+    module = case.agent.player_embedding
+    name, parameter = next(iter(module.named_parameters()))
+    parent, _, field = name.rpartition(".")
+    owner = module.get_submodule(parent)
+    with PolicyInference(case.agent) as scope, torch.no_grad():
+        prepared = scope.prepare(case.obs)
+        setattr(owner, field, torch.nn.Parameter(parameter.detach().clone()))
+        with pytest.raises(RuntimeError, match="policy changed"):
+            case.agent(prepared)
+
+
 def test_prepared_collection_matches_reference() -> None:
     optimized, reference = _policy(), _policy()
 

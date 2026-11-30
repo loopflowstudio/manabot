@@ -3,7 +3,7 @@
 A policy forward needs integer bookkeeping beside its float arithmetic:
 definition-row lookups, record-vocabulary `searchsorted`, legal-action
 coordinates, packed GRU schedules and shared-effect CSR routes. That
-bookkeeping runs once per batch in NumPy (`prepare`), producing a `Prepared`
+bookkeeping runs once per batch in Rust or NumPy (`prepare`), producing a `Prepared`
 batch of float features and integer indexes, so a backend's graph
 (`manabot.backends.torch.policy`, `manabot.backends.mlx.policy`) holds only
 gathers, scatters and arithmetic.
@@ -11,18 +11,18 @@ gathers, scatters and arithmetic.
 `Tables` holds the checkpoint's lookup buffers (catalog programs, record
 vocabulary, naming joins, ownership template) and the observation layout; it is
 read from the checkpoint container (`manabot.policy.checkpoint`), never from
-the running engine. This module imports NumPy only.
+the running engine. Preparation does not import either backend.
 
-Inputs must already be admitted (`manabot.policy.admission`): nothing here
-validates ids or partitions.
+Dense inputs must already be admitted (`manabot.policy.admission`). Native
+input can admit and project in one call.
 """
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Buffer, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import IntEnum
 from functools import cached_property
 from hashlib import sha256
-from typing import Literal, get_args
+from typing import Literal, Protocol, TypedDict, get_args
 
 import numpy as np
 
@@ -71,6 +71,7 @@ from manabot.env.shared_effects import (
     effect_span_rows,
 )
 from manabot.policy.buckets import (
+    MIN_BUCKET,
     BucketedObservation,
     bucket,
     has_history_events,
@@ -79,6 +80,7 @@ from manabot.policy.buckets import (
 from manabot.policy.decision_memory import MemoryRows, prepare_memory
 from manabot.policy.readings import (
     DURATION_FLAGS,
+    FACT_COUNT_KINDS,
     PROGRAM_KINDS,
     RANK_SCALE,
     ColumnReading,
@@ -87,8 +89,10 @@ from manabot.policy.readings import (
     duration_flags,
     read_numeric,
     reading_plan,
+    signed_log,
 )
-from manabot.policy.spans import ObservationSpans, full_word
+from manabot.policy.spans import ObservationSpans
+import managym
 
 __all__ = [
     "Prepared",
@@ -720,6 +724,16 @@ class Prepared[A]:
     stack_mask: A | None = None
     packed_attention: PackedAttention[A] | None = None
 
+    @property
+    def slab_type(self) -> type[Buffer] | None:
+        """Identify the buffer owners of the packed host projection."""
+        owner = getattr(self.legal, "base", None)
+        if owner is None:
+            return None
+        from managym._managym import _PreparedBuffer
+
+        return type(owner) if isinstance(owner, _PreparedBuffer) else None
+
 
 def object_slots(values: Array, remap: Array | None, *, base: int = 1) -> Array:
     """Zero-based gather slots. An absent join gathers player zero under its mask."""
@@ -751,6 +765,209 @@ def read_object_numeric(values: Array, readings: Sequence[ColumnReading]) -> Arr
     return padded_rows(read_numeric(values[present], readings), present)
 
 
+type PackedBuffers = tuple[
+    tuple[Buffer, Buffer, Buffer, Buffer],
+    list[tuple[str, int, int, tuple[int, ...]]],
+    list[int],
+    list[int],
+    bool,
+]
+
+
+class PackedInput(Protocol):
+    def admit(self, batch: managym.ObservationBatch) -> None: ...
+
+    def prepare(
+        self, batch: managym.ObservationBatch, options: "PackedOptions", admit: bool
+    ) -> PackedBuffers: ...
+
+
+class PackedOptions(TypedDict):
+    capacities: dict[str, int]
+    remap: list[int] | None
+    attention: AttentionLayout
+    facts: FactLayout
+    value_token: bool
+    memory: bool
+    select_programs: bool
+
+
+def bind_packed_input(
+    layout: managym.ObservationLayout,
+    tables: Tables,
+    definition_count: int,
+    *,
+    include_own: bool,
+    read_memory: bool = False,
+    read_events: bool = False,
+) -> PackedInput:
+    from managym._managym import _policy_input
+
+    lookup = tables.definition_rows
+    return _policy_input(
+        layout,
+        definition_rows=None if lookup is None else lookup.tolist(),
+        definition_count=definition_count,
+        name_definitions=tables.name_definitions.tolist(),
+        records={
+            "names": tables.record_name_keys.tolist(),
+            "tokens": tables.record_token_keys.tolist(),
+            "token_namespace": int(RecordNamespace.TOKEN),
+            "name_namespace": int(RecordNamespace.NAME),
+            "restriction_namespace": int(RecordNamespace.RESTRICTION),
+            "ordinal_ids": ORDINAL_ID_KINDS,
+            "name_ids": NAME_ID_KINDS,
+            "named_details": NAMED_DETAIL_KINDS,
+            "restriction": FACT_COMBAT_RESTRICTION,
+            "programs": PROGRAM_KINDS,
+            "effect_program_tokens": PROGRAM_TOKEN_KIND.tolist(),
+        },
+        readings={
+            "columns": {
+                key: [str(reading) for reading in readings]
+                for key, readings in tables.layout.readings.items()
+            },
+            "name_rows": tables.record_name_rows.tolist(),
+            "token_rows": tables.record_token_rows.tolist(),
+            "number_rows": tables.record_number_rows.tolist(),
+            "record_buckets": tables.record_buckets,
+            "fact_counts": FACT_COUNT_KINDS,
+            "fact_divisors": layout.csr_fact_divisors,
+            "fact_kinds": tables.fact_kinds,
+            "rank_scale": RANK_SCALE,
+            "log_counts": signed_log(np.arange(256)).tolist(),
+            "min_bucket": MIN_BUCKET,
+            "min_fact_bucket": MIN_LIVE_FACT_ROWS,
+        },
+        include_own=include_own,
+        read_memory=read_memory,
+        read_events=read_events,
+    )
+
+
+_SLAB_DTYPES = tuple(map(np.dtype, (np.float32, np.int64, np.int32, np.bool_)))
+
+
+def _slab_schedule(
+    lengths: list[int],
+    views: dict[str, Array],
+    order_lengths: Callable[[Array], Array] | None = None,
+) -> Packed[Array]:
+    schedule = pack(lengths, order_lengths)
+    for name in ("gather", "unpack", "restore"):
+        np.copyto(views[name], getattr(schedule, name))
+    return Packed(**views, sizes=schedule.sizes, lengths=schedule.lengths)
+
+
+def _prepare_packed(
+    obs: ObservationSpans,
+    tables: Tables,
+    *,
+    plan: PackedInput,
+    admit: bool,
+    attention: AttentionLayout,
+    facts: FactLayout,
+    value_token: bool,
+    memory_summaries: int,
+    memory_fold: bool,
+    memory_roots: Mapping[str, int] | None,
+    binding: str,
+    select_programs: bool,
+    include_programs: bool,
+) -> Prepared[Array]:
+    remap = None if obs.buckets is None else object_map(obs.buckets)
+    slabs, descriptions, fact_lengths, effect_lengths, legal_support = plan.prepare(
+        obs.batch,
+        {
+            "capacities": obs.capacities if obs.buckets is not None else {},
+            "remap": None if remap is None else remap.tolist(),
+            "attention": attention,
+            "facts": facts,
+            "value_token": value_token,
+            "memory": bool(memory_summaries),
+            "select_programs": select_programs,
+        },
+        admit,
+    )
+    arrays: dict[str, Array] = {}
+    nested: dict[str, dict[str, Array]] = {}
+    for name, dtype, start, shape in descriptions:
+        kind = _SLAB_DTYPES[dtype]
+        value = np.ndarray(
+            shape, dtype=kind, buffer=slabs[dtype], offset=start * kind.itemsize
+        )
+        parent, _, key = name.rpartition("/")
+        if parent:
+            nested.setdefault(parent, {})[key] = value
+        else:
+            arrays[key] = value
+    programs = nested.get("facts/programs")
+    effects = nested.get("effects")
+    events = nested.get("events")
+    compact = nested.get("compact_attention")
+    packed = nested.get("packed_attention")
+    memory = (
+        prepare_memory(
+            obs.memory if obs.memory is not None else {},
+            tables,
+            fold=memory_fold,
+            roots=memory_roots,
+            native=obs,
+        )
+        if memory_summaries
+        else None
+    )
+    definitions = arrays.pop("definitions", None)
+    if definitions is not None and memory is not None:
+        definitions = np.union1d(definitions, memory.reference_definitions)
+        definitions = definitions[definitions > 0]
+    links = len(tables.layout.link_columns)
+    return Prepared(
+        **arrays,
+        batch=obs.batch.batch_size,
+        legal_support=legal_support,
+        binding=binding,
+        bucket_needs=obs.needs,
+        link_targets=tuple(nested["link_targets"][str(i)] for i in range(links)),
+        link_masks=tuple(nested["link_masks"][str(i)] for i in range(links)),
+        relation_objects=tuple(nested["relation_objects"][str(i)] for i in range(2)),
+        relation_object_masks=tuple(
+            nested["relation_object_masks"][str(i)] for i in range(2)
+        ),
+        facts=FactRoutes(
+            **nested["facts"],
+            programs=FactPrograms(
+                **programs,
+                schedule=_slab_schedule(
+                    fact_lengths,
+                    nested["facts/programs/schedule"],
+                    tables.order_lengths,
+                ),
+            )
+            if programs is not None
+            else None,
+            compact=facts in ("live_rows", "bucketed_live_rows"),
+        ),
+        effects=EffectRoutes(
+            **effects,
+            schedule=_slab_schedule(effect_lengths, nested["effects/schedule"]),
+        )
+        if effects is not None
+        else None,
+        events=EventRows(**events) if events is not None else None,
+        compact_attention=CompactAttention(**compact) if compact is not None else None,
+        packed_attention=PackedAttention(
+            tuple(nested["packed_attention/groups"].values()), **packed
+        )
+        if packed is not None
+        else None,
+        memory=memory,
+        programs=tables.programs(definitions)
+        if include_programs and tables.definition_rows is not None
+        else None,
+    )
+
+
 def prepare(
     obs: ObservationBuffers | BucketedObservation | ObservationSpans,
     tables: Tables,
@@ -763,6 +980,9 @@ def prepare(
     memory_roots: Mapping[str, int] | None = None,
     binding: str = "",
     select_programs: bool = False,
+    packed_input: PackedInput | None = None,
+    admit_packed: bool = True,
+    include_programs: bool = True,
 ) -> Prepared[Array]:
     """Build every index a backend forward reads from one admitted batch.
 
@@ -779,51 +999,32 @@ def prepare(
         raise ValueError(f"unknown fact layout {facts!r}")
     action_capacity = None
     bucket_needs = object_remap = None
-    # Dense `ObservationBuffers` / `BucketedObservation` inputs are deprecated and
-    # removed in 0.3.0 once `ObservationSpans` is the sole policy input.
-    native = obs if isinstance(obs, ObservationSpans) else None
     if isinstance(obs, ObservationSpans):
-        if obs.buckets is not None:
-            bucket_needs = obs.needs
-            object_remap = object_map(obs.buckets)
-            action_capacity = obs.buckets.capacities["actions"]
-        # Fact and effect routing consumes packed values directly.
-        packed_keys = {
-            "facts",
-            "effects",
-            "effect_details",
-            "effect_members",
-            "actions",
-            "action_focus",
-            "name_candidates",
-            "agent_cards",
-            "opponent_cards",
-        }
-        dense = {}
-        for key, span in obs.tables.items():
-            if key in packed_keys or key.startswith("decision_"):
-                continue
-            if key in ("agent_player", "opponent_player", "player_turn_state"):
-                values = span.features(tables.layout.readings[key])
-            else:
-                values = span.integers
-            dense[key] = span.scatter(values, obs.capacities[key])
-        for key in (*OBJECT_KEYS, "stack", "actions", "events"):
-            dense[key + "_valid"] = obs.dense(key + "_valid")
-        obs = dense
-    elif isinstance(obs, BucketedObservation):
+        if packed_input is None:
+            raise ValueError("packed preparation requires the checkpoint input plan")
+        return _prepare_packed(
+            obs,
+            tables,
+            plan=packed_input,
+            admit=admit_packed,
+            attention=attention,
+            facts=facts,
+            value_token=value_token,
+            memory_summaries=memory_summaries,
+            memory_fold=memory_fold,
+            memory_roots=memory_roots,
+            binding=binding,
+            select_programs=select_programs,
+            include_programs=include_programs,
+        )
+    # Dense buffers and views are removed in 0.3.0.
+    if isinstance(obs, BucketedObservation):
         bucket_needs = obs.needs
         object_remap = object_map(obs.buckets)
         action_capacity = obs.buckets.capacities["actions"]
         obs = obs.rows
     memory = (
-        prepare_memory(
-            native.memory if native is not None and native.memory is not None else obs,
-            tables,
-            fold=memory_fold,
-            roots=memory_roots,
-            native=native,
-        )
+        prepare_memory(obs, tables, fold=memory_fold, roots=memory_roots)
         if memory_summaries
         else None
     )
@@ -832,23 +1033,11 @@ def prepare(
     for key, width in tables.layout.widths.items():
         if key in obs and obs[key].shape[-1] > width:
             obs[key] = obs[key][..., :width]
-    if native is not None:
-        span = native.tables["facts"]
-        stop = (
-            int(span.counts.max(initial=0))
-            if facts == "used_columns"
-            else native.capacities["facts"]
-        )
-        fact_valid = span.mask(stop)
-        fact_rows = span.integers[:, : tables.layout.widths["facts"]]
-    else:
-        dense_facts = obs["facts"]
-        if facts == "used_columns":
-            dense_facts = dense_facts[
-                :, (dense_facts[..., FACT_VALID_INDEX] == 1).any(0)
-            ]
-        fact_valid = dense_facts[..., FACT_VALID_INDEX] == 1
-        fact_rows = dense_facts[fact_valid]
+    dense_facts = obs["facts"]
+    if facts == "used_columns":
+        dense_facts = dense_facts[:, (dense_facts[..., FACT_VALID_INDEX] == 1).any(0)]
+    fact_valid = dense_facts[..., FACT_VALID_INDEX] == 1
+    fact_rows = dense_facts[fact_valid]
     stack = obs.get("stack")
     validity_rows = [obs[key] for key in OBJECT_VALIDITY_KEYS]
     if stack is not None:
@@ -862,23 +1051,11 @@ def prepare(
     columns = None
     packed_attention = None
     if attention in ("used_columns", "bucketed_columns", "packed_groups"):
-        if native is None:
-            valid = validity != 0
-            used = np.flatnonzero(valid.any(0))
-        else:
-            start = 0
-            segments = []
-            for key in (*OBJECT_KEYS, "stack"):
-                segments.append(
-                    start + np.arange(native.tables[key].counts.max(initial=0))
-                )
-                start += native.capacities[key]
-            used = np.concatenate(segments)
+        valid = validity != 0
+        used = np.flatnonzero(valid.any(0))
         # Row groups carry no per-row value token or memory summaries.
         if attention == "packed_groups" and not value_token and not memory_summaries:
-            packed_attention = pack_attention(
-                valid if native is None else validity != 0, len(used)
-            )
+            packed_attention = pack_attention(valid, len(used))
         if packed_attention is None:
             columns = select_attention_columns(
                 used, validity.shape[1], bucketed=attention == "bucketed_columns"
@@ -890,19 +1067,9 @@ def prepare(
     permanents = np.stack([obs[key] for key in _PERMANENT_KEYS], axis=1)
 
     def object_features(key: str) -> Array:
-        if native is None:
-            return read_object_numeric(obs[key], layout.readings[key])
-        spans = native.tables[key]
-        values = spans.features(layout.readings[key])
-        return spans.scatter(
-            read_numeric(values, layout.readings[key]), native.capacities[key]
-        )
+        return read_object_numeric(obs[key], layout.readings[key])
 
-    numeric = (
-        read_object_numeric(permanents, layout.readings["agent_permanents"])
-        if native is None
-        else np.stack([object_features(key) for key in _PERMANENT_KEYS], axis=1)
-    )
+    numeric = read_object_numeric(permanents, layout.readings["agent_permanents"])
     knowledge = obs["known_hand"]
     decklists = obs["decklists"]
     # Deprecated v9/v10 carry no positional rows. Current input must supply
@@ -923,17 +1090,9 @@ def prepare(
         link_masks.append((links > 0).astype(f32))
 
     relations = obs["relations"]
-    valid = (
-        relations[..., RELATION_VALID_INDEX] == 1
-        if native is None
-        else native.tables["relations"].mask(relations.shape[1])
-    )
+    valid = relations[..., RELATION_VALID_INDEX] == 1
     relation_valid = relations[..., RELATION_VALID_INDEX]
-    live = (
-        relations[valid]
-        if native is None
-        else native.tables["relations"].integers[:, : relations.shape[-1]].copy()
-    )
+    live = relations[valid]
     pending = np.isin(live[:, _RELATION_FRAME_KIND], (7, 8, 10))
     live[pending, _RELATION_FRAME_IDS] = 0
     relation_features = padded_rows(
@@ -958,22 +1117,11 @@ def prepare(
     legal_batches, legal_slots = np.nonzero(legal)
     positions = np.zeros(legal.shape, dtype=np.int64)
     positions[legal_batches, legal_slots] = np.arange(len(legal_batches))
-    if native is None:
-        action_rows = obs["actions"][legal_batches, legal_slots]
-        names = obs["name_candidates"][legal_batches, legal_slots]
-        focus = obs["action_focus"][legal_batches, legal_slots]
-    else:
-        action_rows = native.tables["actions"].features(layout.readings["actions"])
-        names = native.tables["name_candidates"].integers[
-            :, : layout.widths["name_candidates"]
-        ]
-        focus = native.tables["action_focus"].integers
+    action_rows = obs["actions"][legal_batches, legal_slots]
+    names = obs["name_candidates"][legal_batches, legal_slots]
+    focus = obs["action_focus"][legal_batches, legal_slots]
     action_features = read_numeric(action_rows, layout.readings["actions"])
-    frames = (
-        action_rows[:, ACTION_CONTINUATION_INDEX]
-        if native is None
-        else native.tables["actions"].records["continuation"]
-    ).astype(np.int64, copy=False)
+    frames = action_rows[:, ACTION_CONTINUATION_INDEX].astype(np.int64, copy=False)
     # Convert the selected columns directly into contiguous lookup arrays.
     name_rows = names[:, _NAME].astype(np.int64)
     focus = focus.astype(np.int64)
@@ -1009,25 +1157,11 @@ def prepare(
         ownership.extend((belief.owners == 0, np.zeros((batch, 1), bool)))
     live_index = live_offsets = compact_attention = None
     if attention == "live_tokens":
-        if native is None:
-            present = validity != 0
-            if value_token:
-                present = np.concatenate((present, np.ones((batch, 1), bool)), 1)
-            live_index = np.flatnonzero(present)
-            lengths = present.sum(1)
-        else:
-            # An object's padded index is its packed index plus the number
-            # of unused slots in all preceding (batch, segment) groups.
-            keys = (*OBJECT_KEYS, "stack")
-            counts = np.column_stack([native.tables[key].counts for key in keys])
-            capacities = np.array([native.capacities[key] for key in keys])
-            if value_token:
-                counts = np.column_stack((counts, np.ones(batch, dtype=np.int64)))
-                capacities = np.append(capacities, 1)
-            gaps = (capacities - counts).ravel()
-            skipped = np.cumsum(gaps) - gaps
-            lengths = counts.sum(1)
-            live_index = np.arange(lengths.sum()) + np.repeat(skipped, counts.ravel())
+        present = validity != 0
+        if value_token:
+            present = np.concatenate((present, np.ones((batch, 1), bool)), 1)
+        live_index = np.flatnonzero(present)
+        lengths = present.sum(1)
         live_offsets = np.concatenate(([0], lengths.cumsum()))
         live_keys = np.arange(lengths.max(initial=0)) < lengths[:, None]
         batches, slots = np.nonzero(live_keys)
@@ -1079,10 +1213,9 @@ def prepare(
             tables,
             objects,
             object_remap,
-            native=native,
             layout=facts,
         ),
-        effects=_effects(obs, tables, objects, object_remap, native=native),
+        effects=_effects(obs, tables, objects, object_remap),
         relation_features=relation_features,
         relation_valid=relation_valid.astype(f32),
         relation_rows=np.ascontiguousarray(
@@ -1115,13 +1248,11 @@ def prepare(
         is_agent=np.concatenate(ownership, axis=1),
         # Full-catalog preparation skips the scan for referenced definitions.
         programs=tables.programs(
-            _referenced_definitions(
-                obs, tables, names, history=history, memory=memory, native=native
-            )
+            _referenced_definitions(obs, tables, names, history=history, memory=memory)
             if select_programs
             else None
         )
-        if tables.definition_rows is not None
+        if include_programs and tables.definition_rows is not None
         else None,
         belief=belief,
         events=_events(obs, tables, objects, object_remap) if history else None,
@@ -1139,7 +1270,6 @@ def _referenced_definitions(
     *,
     history: bool,
     memory: MemoryRows[Array] | None,
-    native: ObservationSpans | None = None,
 ) -> Array:
     """Catalog subset read by learning, in sorted row order (zero is padding)."""
     references = [
@@ -1164,11 +1294,7 @@ def _referenced_definitions(
             ("facts", FACT_SOURCE_INDEX, FACT_VALID_INDEX),
             ("effects", EFFECT_SOURCE_DEFINITION, EFFECT_VALID),
         ):
-            references.append(
-                native.tables[key].integers[:, source]
-                if native is not None
-                else obs[key][..., source][obs[key][..., valid] == 1]
-            )
+            references.append(obs[key][..., source][obs[key][..., valid] == 1])
     referenced = np.unique(
         tables.rows(np.concatenate([ids.reshape(-1) for ids in references]))
     )
@@ -1188,7 +1314,6 @@ def _facts(
     objects: int,
     object_remap: Array | None = None,
     *,
-    native: ObservationSpans | None = None,
     layout: FactLayout = "padded",
 ) -> FactRoutes[Array]:
     """Route live fact rows; `valid` places them in their padded slots.
@@ -1206,7 +1331,6 @@ def _facts(
         valid = valid.copy()
         valid[valid] = known
         live = live[known]
-    word = record_word if native is None else full_word
     compact = layout in ("live_rows", "bucketed_live_rows")
     owners = np.nonzero(valid)[0][None] if compact else np.arange(len(valid))[:, None]
     if layout == "bucketed_live_rows":
@@ -1222,8 +1346,8 @@ def _facts(
 
     kinds = live[..., FACT_KIND_INDEX].astype(np.int64)
     ident, detail = (
-        word(live, FACT_ID_INDEX),
-        word(live, FACT_DETAIL_INDEX),
+        record_word(live, FACT_ID_INDEX),
+        record_word(live, FACT_DETAIL_INDEX),
     )
     ordinal = np.isin(kinds, ORDINAL_ID_KINDS)
     # Numeric columns in parameter order: the two payloads, the duration flags,
@@ -1231,7 +1355,7 @@ def _facts(
     readings = tables.layout.readings["facts"]
     payload = slice(FACT_VALUE_INDEX, FACT_VALUE_INDEX + 2)
     timestamp = slice(FACT_ORDER_INDEX, FACT_ORDER_INDEX + 1)
-    values = native.fact_payloads(live) if native is not None else live[..., payload]
+    values = live[..., payload]
     payloads = read_numeric(values, readings[payload], kinds)
     order = read_numeric(live[..., timestamp], readings[timestamp])
     columns = np.concatenate(
@@ -1337,41 +1461,25 @@ def _effects(
     tables: Tables,
     objects: int,
     object_remap: Array | None = None,
-    *,
-    native: ObservationSpans | None = None,
 ) -> EffectRoutes[Array] | None:
-    if native is None:
-        headers = obs["effects"]
-        live_batches, live_slots = np.nonzero(headers[..., EFFECT_VALID] == 1)
-        selected = headers[live_batches, live_slots]
-    else:
-        spans = native.tables["effects"]
-        live_batches, _ = spans.coordinates
-        selected = spans.integers[:, : tables.layout.widths["effects"]]
+    headers = obs["effects"]
+    live_batches, live_slots = np.nonzero(headers[..., EFFECT_VALID] == 1)
+    selected = headers[live_batches, live_slots]
     if not len(selected):
         return None
     live = selected.astype(np.int64)
-    modification = (
-        record_word(live, EFFECT_MODIFICATION[0])
-        if native is None
-        else full_word(selected, EFFECT_MODIFICATION[0])
-    )
+    modification = record_word(live, EFFECT_MODIFICATION[0])
     source = live[:, EFFECT_SOURCE_DEFINITION]
     links = live[:, EFFECT_LINKS]
     detail_offsets, counts, member_offsets, member_counts = live[:, EFFECT_SPANS].T
-    if native is None:
-        detail_records, detail_rows = effect_span_rows(detail_offsets, counts)
-        detail_values = obs["effect_details"][live_batches[detail_records], detail_rows]
-    else:
-        detail_values = native.tables["effect_details"].integers
+    detail_records, detail_rows = effect_span_rows(detail_offsets, counts)
+    detail_values = obs["effect_details"][live_batches[detail_records], detail_rows]
     kinds = detail_values[:, DETAIL_KIND].astype(np.int64)
     records, member_rows = effect_span_rows(member_offsets, member_counts)
     member_batches = live_batches[records]
-    targets = (
-        obs["effect_members"][member_batches, member_rows, MEMBER_OBJECT]
-        if native is None
-        else native.tables["effect_members"].integers[:, MEMBER_OBJECT]
-    ).astype(np.int64)
+    targets = obs["effect_members"][member_batches, member_rows, MEMBER_OBJECT].astype(
+        np.int64
+    )
 
     # Each sequence reads its three header tokens followed by its detail tokens.
     token_indexes: list[int] = []
@@ -1381,15 +1489,9 @@ def _effects(
         token_indexes.extend(range(detail_start, detail_start + count))
         detail_start += count
     effect_readings = tables.layout.readings["effects"]
-    if native is not None:
-        selected = spans.features(effect_readings)
     numeric = read_numeric(selected, effect_readings)
     base = live_batches * objects
-    unsigned = (
-        record_word(detail_values, DETAIL_VALUE[0])
-        if native is None
-        else full_word(detail_values, DETAIL_VALUE[0])
-    )
+    unsigned = record_word(detail_values, DETAIL_VALUE[0])
     token_kinds = PROGRAM_TOKEN_KIND[kinds]
     program = token_kinds != 0
     detail_embedding_rows = np.zeros(len(kinds), dtype=np.int64)

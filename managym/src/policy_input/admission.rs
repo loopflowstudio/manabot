@@ -5,6 +5,7 @@ use super::{Field, Table};
 use crate::agent::observation_layout::{ArrayLayout, Storage};
 use crate::cards::tokens::TokenKind;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 const RECORD_NAME_ERROR: &str = "policy received an id outside the record vocabulary";
 const RECORD_TOKEN_ERROR: &str = "policy received a program token outside the vocabulary";
@@ -62,7 +63,7 @@ pub(crate) struct Admission {
     definition_rows: Option<Vec<i64>>,
     definition_count: usize,
     name_definitions: Vec<i64>,
-    records: Option<RecordVocabulary>,
+    records: Option<Arc<RecordVocabulary>>,
     definitions: Vec<(&'static str, Vec<Field>)>,
     names: NameFields,
     facts: FactFields,
@@ -79,7 +80,7 @@ impl Admission {
         definition_rows: Option<Vec<i64>>,
         definition_count: usize,
         name_definitions: Vec<i64>,
-        records: Option<RecordVocabulary>,
+        records: Option<Arc<RecordVocabulary>>,
         include_own: bool,
         read_memory: bool,
         read_events: bool,
@@ -186,7 +187,7 @@ impl Admission {
         })
     }
 
-    pub fn check<'a>(&self, table: impl Fn(&str) -> Table<'a>) -> Result<(), String> {
+    pub fn check_prefix<'a>(&self, table: impl Fn(&str) -> Table<'a>) -> Result<(), String> {
         self.check_names(table("name_candidates"))?;
         if let Some(fields) = &self.memory {
             let headers = table("decision_records");
@@ -202,13 +203,6 @@ impl Admission {
                 .any(|row| fields.name.integer(row) as usize >= self.name_definitions.len())
             {
                 return Err("invalid decision-memory name row".into());
-            }
-        }
-        for (key, fields) in &self.definitions {
-            for row in table(key).rows() {
-                for field in fields {
-                    self.definition(i64::from(field.integer(row)))?;
-                }
             }
         }
         if let Some(fields) = &self.memory {
@@ -243,6 +237,18 @@ impl Admission {
                 }
             }
         }
+        Ok(())
+    }
+
+    pub fn check<'a>(&self, table: impl Fn(&str) -> Table<'a>) -> Result<(), String> {
+        self.check_prefix(&table)?;
+        for (key, fields) in &self.definitions {
+            for row in table(key).rows() {
+                for field in fields {
+                    self.definition(i64::from(field.integer(row)))?;
+                }
+            }
+        }
         if let Some(vocabulary) = &self.records {
             self.check_facts(table("facts"), vocabulary)?;
             self.check_effects(table("effects"), table("effect_details"), vocabulary)?;
@@ -250,12 +256,27 @@ impl Admission {
         Ok(())
     }
 
+    pub fn has_definitions(&self) -> bool {
+        self.definition_rows.is_some()
+    }
+
+    pub fn padding_definition(&self) -> i64 {
+        self.definition_rows.as_ref().map_or(0, |rows| rows[0])
+    }
+
     fn definition(&self, id: i64) -> Result<(), String> {
+        self.definition_row(id).map(|_| ())
+    }
+
+    pub fn definition_row(&self, id: i64) -> Result<i64, String> {
         let id = id as usize;
         match &self.definition_rows {
-            Some(rows) if rows.get(id).is_some_and(|&row| row >= 0) => Ok(()),
-            Some(_) => Err("policy received an unadmitted semantic definition".into()),
-            None if id < self.definition_count => Ok(()),
+            Some(rows) => rows
+                .get(id)
+                .copied()
+                .filter(|&row| row >= 0)
+                .ok_or_else(|| "policy received an unadmitted semantic definition".into()),
+            None if id < self.definition_count => Ok(id as i64),
             None => Err("policy received an unadmitted card definition".into()),
         }
     }

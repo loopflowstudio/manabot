@@ -70,7 +70,6 @@ from manabot.policy.readings import Readings, fresh_readings
 from manabot.policy.spans import (
     ObservationSelection,
     ObservationSpans,
-    observation_spans,
 )
 import managym
 
@@ -503,22 +502,51 @@ class ActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Validate host buffers and build the shared policy input exactly once."""
-        bucketed, tables = self._admit_observation(obs)
-        return self._prepare_rows(bucketed or obs, tables, inference, memory_roots)
+        return self._prepare_observation(
+            obs, self._admission_spec(), inference, memory_roots
+        )
+
+    def _prepare_observation(
+        self,
+        obs: PolicyObservation,
+        spec: admission.Spec,
+        inference: bool,
+        memory_roots: Mapping[str, int] | None,
+        *,
+        include_programs: bool = True,
+    ) -> Prepared[np.ndarray]:
+        if type(obs) in (managym.ObservationBatch, ObservationSelection):
+            rows = admission.native_rows(obs, spec, bucketed=self.bucketed_shapes)
+            return self._prepare_rows(
+                rows,
+                spec,
+                inference,
+                memory_roots,
+                admit_packed=True,
+                include_programs=include_programs,
+            )
+        bucketed = self._admit_observation(obs, spec)
+        return self._prepare_rows(
+            bucketed or obs,
+            spec,
+            inference,
+            memory_roots,
+            include_programs=include_programs,
+        )
 
     def check_observation(self, obs: PolicyObservation) -> np.ndarray | None:
         """Validate the current rows and return their measured extents when bucketed."""
-        bucketed, _ = self._admit_observation(obs)
-        return None if bucketed is None else bucketed.needs
-
-    def _admit_observation(
-        self, obs: PolicyObservation
-    ) -> tuple[BucketedObservation | ObservationSpans | None, Tables]:
         spec = self._admission_spec()
         if type(obs) in (managym.ObservationBatch, ObservationSelection):
             return admission.admit_native(
                 obs, spec, bucketed=self.bucketed_shapes
-            ), spec.tables
+            ).needs
+        bucketed = self._admit_observation(obs, spec)
+        return None if bucketed is None else bucketed.needs
+
+    def _admit_observation(
+        self, obs: ObservationBuffers, spec: admission.Spec
+    ) -> BucketedObservation | None:
         mask = np.asarray(obs["actions_valid"])
         try:
             legal = admission.legal_mask(mask)
@@ -532,9 +560,7 @@ class ActorCritic(nn.Module):
                     "failed": torch.from_numpy(failed),
                 },
             ) from error
-        return admission.admit(
-            obs, spec, legal, bucketed=self.bucketed_shapes
-        ), spec.tables
+        return admission.admit(obs, spec, legal, bucketed=self.bucketed_shapes)
 
     def prepare_admitted(
         self,
@@ -551,17 +577,16 @@ class ActorCritic(nn.Module):
         MPS uses bucketed object columns for inference and bucketed live fact
         routes for both inference and learning.
         """
+        spec = self._admission_spec()
         if type(obs) in (managym.ObservationBatch, ObservationSelection):
-            rows = observation_spans(
+            rows = admission.native_rows(
                 obs,
-                self.observation_space,
+                spec,
                 bucketed=self.bucketed_shapes,
-                objects=self.object_trimming(),
                 minimum_needs=needs,
+                admitted=True,
             )
-            return self._prepare_rows(
-                rows, self._admission_spec().tables, inference, memory_roots
-            )
+            return self._prepare_rows(rows, spec, inference, memory_roots)
         bucketed = (
             bucket_observation(
                 obs, self.observation_space, needs, objects=self.object_trimming()
@@ -569,16 +594,17 @@ class ActorCritic(nn.Module):
             if self.bucketed_shapes
             else None
         )
-        return self._prepare_rows(
-            bucketed or obs, self._admission_spec().tables, inference, memory_roots
-        )
+        return self._prepare_rows(bucketed or obs, spec, inference, memory_roots)
 
     def _prepare_rows(
         self,
         obs: ObservationBuffers | BucketedObservation | ObservationSpans,
-        tables: Tables,
+        spec: admission.Spec,
         inference: bool,
         memory_roots: Mapping[str, int] | None,
+        *,
+        admit_packed: bool = False,
+        include_programs: bool = True,
     ) -> Prepared[np.ndarray]:
         device = self.device_type
         # Learners and CUDA inference keep padded attention; power-of-two
@@ -599,7 +625,12 @@ class ActorCritic(nn.Module):
         full_catalog = inference or (self.bucketed_shapes and device == "cuda")
         return prepare(
             obs,
-            tables,
+            spec.tables,
+            packed_input=spec.packed_input
+            if isinstance(obs, ObservationSpans)
+            else None,
+            admit_packed=admit_packed,
+            include_programs=include_programs,
             attention=attention,
             facts=facts,
             value_token=self.value_token is not None,
@@ -721,12 +752,15 @@ class ActorCritic(nn.Module):
             for value in (*self.parameters(), *self.buffers())
         )
 
-    @torch.no_grad()
     def cache_programs(self) -> None:
         """Cache the full catalog for an unchanged inference policy."""
+        self._cache_programs(self._admission_spec())
+
+    @torch.no_grad()
+    def _cache_programs(self, spec: admission.Spec) -> None:
         self._program_cache = (
             self.semantic_cards.definitions(
-                on_device(self._admission_spec().tables.full_programs, device_of(self))
+                on_device(spec.tables.full_programs, device_of(self))
             )
             if self.semantic_cards is not None
             else None
@@ -773,7 +807,10 @@ class ActorCritic(nn.Module):
             )
         programs = None
         if not torch.is_grad_enabled() and self._program_cache is not None:
-            if self._cache_versions != self._parameter_versions():
+            if (
+                not isinstance(getattr(obs.guard, "__self__", None), PolicyInference)
+                and self._cache_versions != self._parameter_versions()
+            ):
                 raise RuntimeError(
                     "cached inference policy changed; clear_cache before reuse"
                 )
@@ -1258,7 +1295,7 @@ class PolicyInference:
 
     Preparation consumes owned NumPy buffers. A guard on the resulting Prepared
     batch rejects closed scopes, weight/configuration changes and autograd use.
-    The policy owns its lazy catalog cache; neither cache nor guard is serialized.
+    The policy owns its catalog cache; neither cache nor guard is serialized.
     """
 
     def __init__(self, agent: ActorCritic, *, cache_catalog: bool = True) -> None:
@@ -1266,9 +1303,23 @@ class PolicyInference:
         self.cache_catalog = cache_catalog
         self.device = device_of(agent)
         self._closed = False
-        self._versions = agent._parameter_versions()
-        self._modes = tuple(module.training for module in agent.modules())
+        self._modes = tuple((module, module.training) for module in agent.modules())
+        self._tensor_groups = tuple(
+            (fields, len(fields))
+            for module, _ in self._modes
+            for fields in (module._parameters, module._buffers)
+        )
+        self._tensor_fields = tuple(
+            (fields, name, value, value._version if value is not None else 0)
+            for fields, _ in self._tensor_groups
+            for name, value in fields.items()
+        )
+        self._module_groups = tuple(
+            (module._modules, tuple(module._modules.items()))
+            for module, _ in self._modes
+        )
         self._binding = agent._binding()
+        self._spec = agent._admission_spec()
         self.memory = CollectionMemory[torch.Tensor](
             torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
         )
@@ -1281,12 +1332,22 @@ class PolicyInference:
             raise RuntimeError("inference scope is closed")
         if (
             agent is not self.agent
-            or self._versions != self.agent._parameter_versions()
+            or any(len(fields) != count for fields, count in self._tensor_groups)
+            or any(
+                fields.get(name) is not value
+                or (value is not None and value._version != version)
+                for fields, name, value, version in self._tensor_fields
+            )
         ):
             self.memory.clear()
             raise RuntimeError("inference policy changed within its scope")
         if (
-            self._modes != tuple(module.training for module in self.agent.modules())
+            any(module.training != mode for module, mode in self._modes)
+            or any(
+                len(children) != len(expected)
+                or any(children.get(name) is not child for name, child in expected)
+                for children, expected in self._module_groups
+            )
             or self._binding != self.agent._binding()
         ):
             raise RuntimeError("inference policy mode/configuration changed")
@@ -1304,10 +1365,12 @@ class PolicyInference:
 
     def _cache_programs(self) -> None:
         if self.cache_catalog and not self.agent._cache_versions:
-            self.agent.cache_programs()
+            self.agent._cache_programs(self._spec)
 
     def __enter__(self) -> "PolicyInference":
-        self.check(self.agent)
+        if self.agent.observation_space.one_token:
+            _ = self._spec.packed_input
+        self.cache_programs()
         return self
 
     def __exit__(
@@ -1349,9 +1412,9 @@ class PolicyInference:
             if self.agent.config.decision_memory == "gru"
             else None
         )
-        batch = self.agent.prepare(obs, inference=True, memory_roots=roots)
-        if self.cache_catalog:
-            batch = replace(batch, programs=None)
+        batch = self.agent._prepare_observation(
+            obs, self._spec, True, roots, include_programs=not self.cache_catalog
+        )
         moved, self.transfer_bytes, self.transfers = transfer(batch, self.device)
         if roots is not None:
             moved = self.memory.bind(moved, obs, roots)

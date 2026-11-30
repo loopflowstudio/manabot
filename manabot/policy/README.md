@@ -22,18 +22,19 @@ the full action width.
 - `admission.py` owns the checks an observation batch passes before a policy
   reads it: shapes and binary validity, definition and vocabulary references,
   fact programs, shared-effect partitions, continuation, naming and action
-  joins, permanent links, recent events and belief rows. Both backends call
-  `admit` on the host and prepare the views it validated.
+  joins, permanent links, recent events and belief rows. Dense inputs go through
+  `admit` before preparation. Native inputs can admit and prepare together.
   Malformed input raises `ValueError` naming the check; nothing is truncated
   or repaired.
 - `spans.py` reads immutable packed values and offsets for native v11 batches.
-  `Tables` compiles its checkpoint readings, lookup tables and layout constants
-  lazily into a frozen native plan. Native admission and preparation run in one
+  `Spec` binds the checkpoint's readings, lookup tables and layout constants
+  once in a frozen native plan. Native admission and preparation run in one
   GIL-free Rust call over that plan, checking layout, bounds and checkpoint
   vocabularies and writing four contiguous per-dtype slabs (`float32`, `int64`,
-  `int32`, `bool`) that `Prepared` views without copying; `on_device` then
-  transfers four slabs instead of walking individual leaves. Decision memory
-  (`prepare_memory`) stays in Python and attaches to the result. An unsupported
+  `int32`, `bool`) that `Prepared` views without copying. Torch transfers
+  each occupied slab once and reconstructs its tensor views on the device.
+  Decision memory (`prepare_memory`) and selected catalog programs are
+  assembled in Python and attach to the result. An unsupported
   layout or out-of-range index raises `ValueError` with no fallback to Python.
   A dense or read-only dictionary goes through the Python admission and
   preparation path (scheduled for removal in 0.3.0).
@@ -62,8 +63,11 @@ the full action width.
   ```python
   from manabot.policy.prepare import prepare
 
-  # Admitted batch `obs` and checkpoint `tables`; pad used object columns to a power of two.
-  batch = prepare(obs, tables, attention="bucketed_columns", facts="padded")
+  # The packed spans and checkpoint plan share one observation layout.
+  batch = prepare(
+      spans, spec.tables, packed_input=spec.packed_input, admit_packed=True,
+      attention="bucketed_columns", facts="padded",
+  )
   batch.attention_columns  # sorted column indices of power-of-two length (>= 8), or None if dense
   ```
 

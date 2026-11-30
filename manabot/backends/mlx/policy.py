@@ -77,7 +77,6 @@ from manabot.policy.readings import Readings
 from manabot.policy.spans import (
     ObservationSelection,
     ObservationSpans,
-    observation_spans,
 )
 import managym
 
@@ -687,8 +686,14 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Admit and index raw host observations; malformed inputs are refused."""
-        measured = self._admit_observation(obs)
-        return self._prepare_rows(measured or obs, inference, memory_roots)
+        spec = self._admission_spec()
+        if type(obs) in (managym.ObservationBatch, ObservationSelection):
+            rows = admission.native_rows(obs, spec, bucketed=self.bucketed_shapes)
+            return self._prepare_rows(
+                rows, spec, inference, memory_roots, admit_packed=True
+            )
+        measured = self._admit_observation(obs, spec)
+        return self._prepare_rows(measured or obs, spec, inference, memory_roots)
 
     def prepare_admitted(
         self,
@@ -699,28 +704,31 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index unchanged rows previously checked for this policy's configuration."""
-        space = self._static.space
+        spec = self._admission_spec()
         if type(obs) in (managym.ObservationBatch, ObservationSelection):
-            rows = observation_spans(
+            rows = admission.native_rows(
                 obs,
-                space,
+                spec,
                 bucketed=self.bucketed_shapes,
-                objects=self.object_trimming(),
                 minimum_needs=needs,
+                admitted=True,
             )
-            return self._prepare_rows(rows, inference, memory_roots)
+            return self._prepare_rows(rows, spec, inference, memory_roots)
         bucketed = (
-            bucket_observation(obs, space, needs, objects=self.object_trimming())
+            bucket_observation(obs, spec.space, needs, objects=self.object_trimming())
             if self.bucketed_shapes
             else None
         )
-        return self._prepare_rows(bucketed or obs, inference, memory_roots)
+        return self._prepare_rows(bucketed or obs, spec, inference, memory_roots)
 
     def _prepare_rows(
         self,
         obs: ObservationBuffers | BucketedObservation | ObservationSpans,
+        spec: admission.Spec,
         inference: bool,
         memory_roots: Mapping[str, int] | None,
+        *,
+        admit_packed: bool = False,
     ) -> Prepared[np.ndarray]:
         # Learner compaction requires inert object padding.
         compact_learner = (
@@ -740,7 +748,11 @@ class MLXActorCritic(nn.Module):
             facts = "live_rows"
         return prepare(
             obs,
-            self._static.tables,
+            spec.tables,
+            packed_input=spec.packed_input
+            if isinstance(obs, ObservationSpans)
+            else None,
+            admit_packed=admit_packed,
             attention=attention,
             facts=facts,
             select_programs=not inference,
@@ -755,12 +767,15 @@ class MLXActorCritic(nn.Module):
 
     def check_observation(self, obs: PolicyObservation) -> np.ndarray | None:
         """The shared admission checks on raw rows, before booleans or lookups."""
-        measured = self._admit_observation(obs)
+        spec = self._admission_spec()
+        if type(obs) in (managym.ObservationBatch, ObservationSelection):
+            return admission.admit_native(
+                obs, spec, bucketed=self.bucketed_shapes
+            ).needs
+        measured = self._admit_observation(obs, spec)
         return None if measured is None else measured.needs
 
-    def _admit_observation(
-        self, obs: PolicyObservation
-    ) -> BucketedObservation | ObservationSpans | None:
+    def _admission_spec(self) -> admission.Spec:
         definition_count = (
             0 if self.has_programs else self.card_definitions.weight.shape[0]
         )
@@ -775,8 +790,11 @@ class MLXActorCritic(nn.Module):
                 self.config, static.space, static.tables, definition_count
             )
             static.admission_spec = spec
-        if type(obs) in (managym.ObservationBatch, ObservationSelection):
-            return admission.admit_native(obs, spec, bucketed=self.bucketed_shapes)
+        return spec
+
+    def _admit_observation(
+        self, obs: ObservationBuffers, spec: admission.Spec
+    ) -> BucketedObservation | None:
         mask = np.asarray(obs["actions_valid"])
         try:
             legal = admission.legal_mask(mask)

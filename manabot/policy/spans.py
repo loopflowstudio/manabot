@@ -21,7 +21,6 @@ from manabot.env.observation import (
     ObservationSpace,
 )
 from manabot.policy.buckets import AXES, BucketSizes, sizes_of
-from manabot.policy.readings import ColumnReading, input_width
 import managym
 
 
@@ -72,20 +71,6 @@ def full_word(rows: np.ndarray, index: int) -> np.ndarray:
     return rows[..., index].view(np.uint32).astype(np.int64)
 
 
-@lru_cache(maxsize=256)
-def numeric_fields(
-    layout: RecordLayout, readings: tuple[ColumnReading, ...] | None
-) -> tuple[tuple[str, int], ...]:
-    if readings is None:
-        return layout.fields
-    selected = {i for i, reading in enumerate(readings) if input_width(reading)}
-    return tuple(
-        (name, i)
-        for name, i in layout.fields
-        if i in selected or (i in layout.words and i + 1 in selected)
-    )
-
-
 @dataclass(frozen=True)
 class RowSpans:
     records: np.ndarray
@@ -113,17 +98,15 @@ class RowSpans:
         out.flags.writeable = False
         return out
 
-    def features(self, readings: tuple[ColumnReading, ...] | None = None) -> np.ndarray:
-        """Float projection for numeric readings. Lookups use the integer fields."""
-        width = self.layout.width if readings is None else len(readings)
-        out = np.zeros((len(self.records), width), np.float32)
-        for name, index in numeric_fields(self.layout, readings):
+    def features(self) -> np.ndarray:
+        """Export physical fields in the dense layout and decode word halves."""
+        out = np.zeros((len(self.records), self.layout.width), np.float32)
+        for name, index in self.layout.fields:
             field = self.records[name]
             if index in self.layout.words:
                 bits = field.view(np.uint32)
                 out[:, index] = bits >> 16
-                if index + 1 < width:
-                    out[:, index + 1] = bits & 65535
+                out[:, index + 1] = bits & 65535
             else:
                 out[:, index] = field
         return out
@@ -343,6 +326,7 @@ class ObservationSelection(Mapping[str, np.ndarray]):
 
 @dataclass(frozen=True)
 class ObservationSpans:
+    batch: managym.ObservationBatch
     fact_divisors: np.ndarray
     tables: dict[str, RowSpans]
     capacities: dict[str, int]
@@ -430,5 +414,5 @@ def observation_spans(
             for key, _ in fields:
                 capacities[key] = buckets.sizes[axis]
     return ObservationSpans(
-        schema.fact_divisors, tables, capacities, buckets, needs, memory
+        batch, schema.fact_divisors, tables, capacities, buckets, needs, memory
     )

@@ -6,7 +6,7 @@ host preparation metadata, then sample legal actions with each seat's seed.
 
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -28,7 +28,7 @@ from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.model.world import validate_setup_binding
-from manabot.policy.admission import Spec, admit_native, check, legal_mask
+from manabot.policy.admission import Spec, check, legal_mask, native_rows
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Layout, Prepared, Tables, prepare
 from manabot.policy.spans import ObservationSelection
@@ -115,22 +115,23 @@ def prepare_batch(
     batch: ObservationBuffers | ObservationSelection, spec: Spec
 ) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
-    if isinstance(batch, ObservationSelection):
-        admitted = admit_native(batch, spec, bucketed=False)
+    packed = isinstance(batch, ObservationSelection)
+    if packed:
+        rows = native_rows(batch, spec, bucketed=False)
     else:
         check(batch, spec, legal_mask(batch["actions_valid"]))
-        admitted = batch
+        rows = batch
     model = spec.model
-    return replace(
-        prepare(
-            admitted,
-            spec.tables,
-            binding=spec.binding,
-            memory_summaries=model.decision_memory_summaries
-            if model.decision_memory != "none"
-            else 0,
-        ),
-        programs=None,
+    return prepare(
+        rows,
+        spec.tables,
+        packed_input=spec.packed_input if packed else None,
+        admit_packed=packed,
+        include_programs=False,
+        binding=spec.binding,
+        memory_summaries=model.decision_memory_summaries
+        if model.decision_memory != "none"
+        else 0,
     )
 
 

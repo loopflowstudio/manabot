@@ -8,7 +8,6 @@ admission plan checks the checkpoint-dependent vocabulary.
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Protocol
 
 import numpy as np
 
@@ -75,8 +74,10 @@ from manabot.policy.prepare import (
     NAMED_DETAIL_KINDS,
     OBJECT_KEYS,
     ORDINAL_ID_KINDS,
+    PackedInput,
     RecordNamespace,
     Tables,
+    bind_packed_input,
     record_key,
     record_word,
 )
@@ -165,10 +166,6 @@ def history_config(config: ModelConfig, observation_space: ObservationSpace) -> 
         )
 
 
-class PackedAdmission(Protocol):
-    def admit(self, batch: managym.ObservationBatch) -> None: ...
-
-
 @dataclass(frozen=True)
 class Spec:
     """Configuration and immutable vocabularies shared by admission and preparation."""
@@ -185,37 +182,15 @@ class Spec:
     def __getstate__(self) -> dict[str, object]:
         """Copy or serialize the spec without its process-local native cache."""
         state = self.__dict__.copy()
-        state.pop("packed_admission", None)
+        state.pop("packed_input", None)
         return state
 
     @cached_property
-    def packed_admission(self) -> PackedAdmission:
-        from managym._managym import _policy_input
-
-        tables = self.tables
-        lookup = tables.definition_rows
-        records = None
-        if self.model.catalog_records():
-            assert lookup is not None
-            records = {
-                "names": tables.record_name_keys.tolist(),
-                "tokens": tables.record_token_keys.tolist(),
-                "token_namespace": int(RecordNamespace.TOKEN),
-                "name_namespace": int(RecordNamespace.NAME),
-                "restriction_namespace": int(RecordNamespace.RESTRICTION),
-                "ordinal_ids": ORDINAL_ID_KINDS,
-                "name_ids": NAME_ID_KINDS,
-                "named_details": NAMED_DETAIL_KINDS,
-                "restriction": FACT_COMBAT_RESTRICTION,
-                "programs": PROGRAM_KINDS,
-                "effect_program_tokens": PROGRAM_TOKEN_KIND.tolist(),
-            }
-        return _policy_input(
+    def packed_input(self) -> PackedInput:
+        return bind_packed_input(
             self.space.layout,
-            definition_rows=None if lookup is None else lookup.tolist(),
-            definition_count=self.definition_count,
-            name_definitions=tables.name_definitions.tolist(),
-            records=records,
+            self.tables,
+            self.definition_count,
             include_own=self.space.config.decision_memory_include_own,
             read_memory=self.model.decision_memory != "none",
             read_events=self.model.recent_events,
@@ -377,17 +352,33 @@ def admit_native(
     bucketed: bool,
 ) -> ObservationSpans:
     """The encoder owns row boundaries and native joins. Admit model-dependent lookups."""
+    rows = native_rows(batch, spec, bucketed=bucketed)
+    spec.packed_input.admit(rows.batch)
+    return rows
+
+
+def native_rows(
+    batch: managym.ObservationBatch | ObservationSelection,
+    spec: Spec,
+    *,
+    bucketed: bool,
+    minimum_needs: np.ndarray | None = None,
+    admitted: bool = False,
+) -> ObservationSpans:
+    """Select packed extents; the native plan checks checkpoints during projection."""
     rows = observation_spans(
-        batch, spec.space, bucketed=bucketed, objects=object_trimming(spec.model)
+        batch,
+        spec.space,
+        bucketed=bucketed,
+        objects=object_trimming(spec.model),
+        minimum_needs=minimum_needs,
     )
-    if rows.memory is not None:
-        check_memory_contract(rows.memory, spec)
-    if spec.model.belief_count_buckets:
-        # Belief state is supplied by the policy and needs an external mapping.
-        beliefs({}, spec.model)
-    spec.packed_admission.admit(
-        batch.batch if type(batch) is ObservationSelection else batch
-    )
+    if not admitted:
+        if rows.memory is not None:
+            check_memory_contract(rows.memory, spec)
+        if spec.model.belief_count_buckets:
+            # Belief state is supplied by the policy and needs an external mapping.
+            beliefs({}, spec.model)
     return rows
 
 

@@ -5,7 +5,7 @@ Scopes retain the established inference preparation and forward modes.
 """
 
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from typing import cast
 
 import numpy as np
@@ -54,13 +54,18 @@ class CollectionSession:
 
     @contextmanager
     def scope(self, agent: BackendPolicy) -> Iterator["CollectionScope"]:
-        with PolicyInference(cast(ActorCritic, agent)) as inference:
-            if inference.device.type != self.device.type or (
-                self.device.index is not None
-                and inference.device.index != self.device.index
-            ):
-                raise ValueError("collector and inference policy devices differ")
-            yield CollectionScope(self, cast(ActorCritic, agent), inference)
+        policy = cast(ActorCritic, agent)
+        inference = PolicyInference(policy)
+        if inference.device.type != self.device.type or (
+            self.device.index is not None
+            and inference.device.index != self.device.index
+        ):
+            raise ValueError("collector and inference policy devices differ")
+        with ExitStack() as stack:
+            # Keep the cached catalog in the same precision as collection forwards.
+            with forward_precision(self.precision, self.device):
+                stack.enter_context(inference)
+            yield CollectionScope(self, policy, inference)
 
 
 class CollectionScope:

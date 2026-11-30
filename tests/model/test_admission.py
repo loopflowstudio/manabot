@@ -19,6 +19,7 @@ from manabot.env.observation import ObservationBuffers, ObservationSpace
 from manabot.infra.config import RewardConfig
 from manabot.policy import admission
 from manabot.policy.buckets import BucketedObservation
+from manabot.policy.prepare import PackedBuffers, PackedInput, PackedOptions
 from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.collection import (
     RolloutBatch,
@@ -27,6 +28,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
+import managym
 from tests.model.policy_fixture import recipe
 from tests.model.prepared_routes import device_input, host_inputs
 
@@ -132,11 +134,11 @@ def test_learning_admits_each_trained_row_once(
     monkeypatch: pytest.MonkeyPatch, rule: str
 ) -> None:
     admit = admission.admit
-    admit_native = admission.admit_native
+    packed_input = admission.Spec.packed_input
 
     def admitted_rows(epochs: int) -> list[int]:
         monkeypatch.setattr(admission, "admit", admit)
-        monkeypatch.setattr(admission, "admit_native", admit_native)
+        monkeypatch.setattr(admission.Spec, "packed_input", packed_input)
         agent, batch = _policy(history=False)
         rows: list[int] = []
 
@@ -150,18 +152,27 @@ def test_learning_admits_each_trained_row_once(
             rows.append(len(legal))
             return admit(obs, spec, legal, bucketed=bucketed)
 
-        def counting_native(
-            obs: object,
-            spec: admission.Spec,
-            *,
-            bucketed: bool,
-        ) -> object:
-            result = admit_native(obs, spec, bucketed=bucketed)  # type: ignore[arg-type]
-            rows.append(len(result.tables["actions"].counts))
-            return result
+        class CountingInput:
+            def __init__(self, plan: PackedInput) -> None:
+                self.plan = plan
+
+            def admit(self, obs: managym.ObservationBatch) -> None:
+                self.plan.admit(obs)
+                rows.append(obs.batch_size)
+
+            def prepare(
+                self, obs: managym.ObservationBatch, options: PackedOptions, admit: bool
+            ) -> PackedBuffers:
+                result = self.plan.prepare(obs, options, admit)
+                if admit:
+                    rows.append(obs.batch_size)
+                return result
+
+        def counting_input(spec: admission.Spec) -> PackedInput:
+            return CountingInput(packed_input.__get__(spec))
 
         monkeypatch.setattr(admission, "admit", counting_checks)
-        monkeypatch.setattr(admission, "admit_native", counting_native)
+        monkeypatch.setattr(admission.Spec, "packed_input", property(counting_input))
         learner = Learner(agent, "cpu", minibatch_rows=2)
         if rule == "ppo":
             update_iteration(

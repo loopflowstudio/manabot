@@ -7,6 +7,7 @@ Conversions preserve dtype except for bfloat16, which `to_numpy` widens to float
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import fields, is_dataclass, replace
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, cast, overload
@@ -71,24 +72,19 @@ def host_tensor(array: np.ndarray) -> Tensor:
     return torch.from_numpy(array if array.flags.writeable else array.copy())
 
 
-def _replace_arrays(
-    value: Any, moved: dict[str, Tensor] | None = None, prefix: str = ""
-) -> Any:
+def _replace_arrays(value: Any, move: Callable[[np.ndarray], Tensor]) -> Any:
     if isinstance(value, np.ndarray):
-        return host_tensor(value) if moved is None else moved[prefix]
+        return move(value)
     if is_dataclass(value) and not isinstance(value, type):
         return replace(
             value,
             **{
-                name: _replace_arrays(getattr(value, name), moved, f"{prefix}/{name}")
+                name: _replace_arrays(getattr(value, name), move)
                 for name in device_fields(type(value))
             },
         )
     if isinstance(value, tuple):
-        return tuple(
-            _replace_arrays(child, moved, f"{prefix}/{i}")
-            for i, child in enumerate(value)
-        )
+        return tuple(_replace_arrays(child, move) for child in value)
     return value
 
 
@@ -134,15 +130,56 @@ def transfer(
     """
     device = torch.device(device)
     if device.type == "cpu":
-        return _replace_arrays(batch), 0, 0
+        return _replace_arrays(batch, host_tensor), 0, 0
 
-    # Only a device copy needs to group fields before rebuilding the batch.
-    groups: dict[torch.dtype, list[tuple[str, Tensor]]] = {}
-    for key, value in array_fields(batch, np.ndarray).items():
-        tensor = host_tensor(value)
-        groups.setdefault(tensor.dtype, []).append((key, tensor))
+    # Native leaves already share a backing buffer by dtype. Python-owned
+    # catalog and decision memory arrays still need grouping.
+    slab_type = getattr(batch, "slab_type", None)
+    if slab_type is None:
+        extras = batch
+    else:
+        prepared = cast("Prepared[np.ndarray]", batch)
+        extras = (prepared.programs, prepared.memory)
+    moved, transferred, copies = _transfer_fields(extras, device)
+    slabs: dict[int, tuple[int, Tensor]] = {}
 
-    moved: dict[str, Tensor] = {}
+    def move(array: np.ndarray) -> Tensor:
+        nonlocal transferred, copies
+        owner = array.base
+        if slab_type is None or not isinstance(owner, slab_type):
+            return moved[id(array)]
+        block = slabs.get(id(owner))
+        if block is None:
+            values = np.frombuffer(owner, array.dtype)
+            host = host_tensor(values)
+            if device.type == "cuda":
+                host = host.pin_memory()
+            block = (
+                values.ctypes.data,
+                host.to(device, non_blocking=device.type == "cuda"),
+            )
+            slabs[id(owner)] = block
+            copies += 1
+            transferred += values.nbytes
+        address, values = block
+        start = (array.ctypes.data - address) // array.itemsize
+        return values.narrow(0, start, array.size).view(array.shape)
+
+    moved_batch = cast(
+        "Prepared[Tensor] | CatalogPrograms[Tensor]", _replace_arrays(batch, move)
+    )
+    return moved_batch, transferred, copies
+
+
+def _transfer_fields(
+    value: object, device: torch.device
+) -> tuple[dict[int, Tensor], int, int]:
+    groups: dict[torch.dtype, list[tuple[int, Tensor]]] = {}
+    for array in array_fields(value, np.ndarray).values():
+        tensor = host_tensor(array)
+        groups.setdefault(tensor.dtype, []).append((id(array), tensor))
+
+    moved: dict[int, Tensor] = {}
     transferred = 0
     for dtype, group in groups.items():
         sizes = [tensor.numel() for _, tensor in group]
@@ -152,7 +189,4 @@ def transfer(
         block = block.to(device, non_blocking=device.type == "cuda")
         for (key, tensor), part in zip(group, block.split(sizes), strict=True):
             moved[key] = part.view(tensor.shape)
-    moved_batch = cast(
-        "Prepared[Tensor] | CatalogPrograms[Tensor]", _replace_arrays(batch, moved)
-    )
-    return moved_batch, transferred, len(groups)
+    return moved, transferred, len(groups)

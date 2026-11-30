@@ -204,6 +204,10 @@ fn gather_table(
 }
 
 impl ObservationBatch {
+    pub(super) fn row_count(&self) -> usize {
+        self.batch_size
+    }
+
     pub(super) fn matches_layout(&self, py: Python<'_>, expected: &ObservationLayout) -> bool {
         let actual = self.layout.borrow(py);
         actual.config == expected.config
