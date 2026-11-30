@@ -356,3 +356,95 @@ eligible matched update.
 After cleanup, Etude reported $0.09–$0.10 per training run and $0.08 for
 the completed evaluation. The launcher confirmed delivery and released
 every L4 rental.
+
+## 2026-11-29: native preparation and persistent workers on MLX (MTG-526)
+
+The local runs use MLX 0.32.4 in float32 on the M4 Max, with fresh seed 40902
+weights, bucketed live tokens, and the L4 recipe's TLA trophy decks, 256 streams,
+four native workers, and execution row limits. The quota is 32 transitions per
+stream, or 8,192 learner rows per update. A 64-transition pilot took 112 seconds
+for its first `w160l8` update during heavy shared-host load. The shorter runs
+keep the full stream batch and target three updates. Update 1 warms up each
+run. Each revision runs in its own CPython 3.13 environment with its own
+release native wheel. The recipe and Metal probe are
+`scratch/bench_collection_mlx.py` and `scratch/probe_mlx_eval_gil.py` in
+`e631db989`.
+
+The shorter quota samples early training and leaves the absolute rates on a
+different basis from the 47,616-row L4 runs above.
+
+`cbd5e9b40` and `eb96cc30b` share the packed-only v11 engine and scoped worker
+dispatch. That pair measures native admission and preparation on the current
+transport. The original native-preparation revision `a531894b6` precedes the
+packed-only cleanup, so it supplies a historical reading. `f364102ba` changes
+scoped dispatch to persistent workers on the same packed-only code.
+
+The collection and training rates divide matched decisions by total collection
+time and total collection-plus-learning time, respectively. Updates with
+refills are excluded from the matched rates. Setup, checkpoints and exports
+are outside active update time. The policy timer covers the full sample call
+minus observation preparation, including the final MLX draw and readback that
+fall outside the ordinary forward profiler track.
+
+### `w160l8`
+
+| Revision | Collection dec/s | Training dec/s | Update s | Prepare s | Policy s | Native step s | Encode s | Mean 1-min load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Python, scoped `cbd5e9b40` | 2,562 | 692 | 11.83 | 0.274 | 2.607 | 0.122 | 0.040 | 11.6 |
+| Original native, scoped `a531894b6` | 2,504 | 644 | 12.72 | 0.131 | 2.760 | 0.125 | 0.040 | 6.8 |
+| Packed-only native, scoped `eb96cc30b` | 2,627 | 702 | 11.67 | 0.113 | 2.672 | 0.122 | 0.035 | 10.6 |
+| Packed-only native, pool `f364102ba` | 2,848 | 702 | 11.66 | 0.112 | 2.434 | 0.102 | 0.034 | 7.3 |
+
+Over u2–u3, native preparation took 59% less time in the packed-only pair.
+Collection throughput rose 2.5% and active training throughput rose 1.4%.
+The first worker comparison showed 8.4% more collection decisions per second
+and essentially equal training throughput. Native stepping saved 20 ms per
+update, alongside a 238 ms decrease in the policy phase and a decline in the
+host's mean one-minute load from 10.6 to 7.3.
+
+### `w384l8`
+
+The first comparison uses u2 across all four revisions. The host restarted
+before the Python baseline finished u3. Host load and learner wall time
+varied substantially across the arms.
+
+| Revision | Collection dec/s | Training dec/s | Update s | Prepare s | Policy s | Native step s | Encode s | Mean 1-min load |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Python, scoped `cbd5e9b40` | 890 | 128 | 64.22 | 0.558 | 7.851 | 0.308 | 0.084 | 21.3 |
+| Original native, scoped `a531894b6` | 1,120 | 368 | 22.24 | 0.107 | 6.744 | 0.118 | 0.031 | 5.6 |
+| Packed-only native, scoped `eb96cc30b` | 930 | 236 | 34.64 | 0.200 | 7.911 | 0.238 | 0.067 | 14.5 |
+| Packed-only native, pool `f364102ba` | 1,098 | 285 | 28.77 | 0.102 | 6.959 | 0.089 | 0.030 | 5.1 |
+
+Native preparation took 64% less time in the packed-only pair. Collection
+rose 4.4% and active training rose 85%, with the native run on a less busy
+host. Across u2–u3 where both worker arms finished, the pool collected
+1,001 versus 920 decisions/s (+8.7%) and trained at 331 versus 272
+decisions/s (+21.7%). Policy time fell 377 ms per update and native stepping
+fell 104 ms, with load falling from 14.0 to 5.3.
+
+A wide-model baseline repeat completed u2–u3 in 184 and 149 seconds of
+active update time, with about 56 GiB of system swap in use near the end.
+The remaining repeat arms were stopped under that load, including the
+reverse-order narrow worker comparison.
+
+Return to scoped workers. The MLX pool trials saved 20 and 104 ms of native
+stepping, or 0.6% and 1.2% of total serial collection time at the two sizes.
+The larger throughput changes coincided with shifts in policy time and host
+load. On solo L4s the pool gave −7.9% and +0.8% serial collection throughput.
+
+### Metal GIL probe
+
+A second Python thread ran during all 10 `mx.eval` calls on a prepared,
+256-row `w160l8` policy batch. The controls used a sleep of the same requested
+duration with and without the GIL. The worker ran in 0/10 PyDLL sleeps and
+10/10 Python sleeps. The median `mx.eval` wait was 81 ms on the shared host.
+Python graph construction and the other synchronization sites in collection
+have their own costs.
+
+On the first packed-only scoped runs, preparation, native step and encoding,
+retention and stream bookkeeping made up 10.6% (`w160l8`) and 7.1% (`w384l8`)
+of serial collection time over u2–u3. If all of that work overlapped and
+policy time stayed fixed, collection throughput could rise by about 12% and
+8%, respectively. Both are below the 15% gain used to keep CUDA cohorts.
+MLX stays serial. Measuring actual cohorts would also have to account for
+the change in policy time from using smaller batches.
