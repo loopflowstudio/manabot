@@ -279,6 +279,7 @@ pub(super) struct StateReads {
     pub tapped: bool,
     pub life: bool,
     pub counters: bool,
+    pub history: bool,
 }
 
 impl StateReads {
@@ -287,10 +288,11 @@ impl StateReads {
         self.tapped |= other.tapped;
         self.life |= other.life;
         self.counters |= other.counters;
+        self.history |= other.history;
     }
 
     pub(super) fn any(self) -> bool {
-        self.mana || self.tapped || self.life || self.counters
+        self.mana || self.tapped || self.life || self.counters || self.history
     }
 
     pub(super) fn overlaps(self, other: Self) -> bool {
@@ -298,6 +300,7 @@ impl StateReads {
             || (self.tapped && other.tapped)
             || (self.life && other.life)
             || (self.counters && other.counters)
+            || (self.history && other.history)
     }
 }
 
@@ -566,6 +569,9 @@ impl ReadSet {
             | EffectValue::LifeAboveStarting(_)
             | EffectValue::LifeGainedThisTurn(_)
             | EffectValue::LifeLostThisTurn(_) => self.state.life = true,
+            EffectValue::CardsDiscardedThisTurn(_)
+            | EffectValue::CardsFromLibraryToGraveyardThisTurn(_)
+            | EffectValue::CreaturesDiedThisTurn => self.state.history = true,
             _ => {}
         }
     }
@@ -618,9 +624,13 @@ impl ReadSet {
             }
             Condition::Not(condition) => self.condition(condition),
             Condition::SourceTapped => self.state.tapped = true,
+            Condition::PerformedThisTurn { .. }
+            | Condition::SourceDealtCombatDamage
+            | Condition::CreatureDiedThisTurn => self.state.history = true,
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::LifeAtLeast { .. }
             | Condition::AtMostHalfStartingLife
+            | Condition::DealtNoncombatDamage { .. }
             | Condition::OpponentLostLifeThisTurnAtLeast { .. } => self.state.life = true,
             Condition::SourceCountersAtLeast { .. } | Condition::AttachedCountersAtLeast { .. } => {
                 self.state.counters = true

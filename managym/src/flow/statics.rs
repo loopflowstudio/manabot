@@ -14,7 +14,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Condition, EffectValue, PaymentCost},
+        ability::{AbilityOrigin, Condition, EffectValue, HistoryTurn, PaymentCost},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
@@ -415,6 +415,7 @@ impl DerivedCache {
             tapped: self.revisions.tapped != revisions.tapped,
             life: self.revisions.life != revisions.life,
             counters: self.revisions.counters != revisions.counters,
+            history: self.revisions.history != revisions.history,
         };
         #[cfg(feature = "benchmark")]
         if state_changed.mana {
@@ -1751,18 +1752,22 @@ impl Game {
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate)),
             Condition::LandEnteredThisTurn => self.state.turn.history[controller.0].land_entered,
             Condition::PermanentLeftThisTurn { who, nonland } => {
-                self.state.turn.any_history(*who, controller, |history| {
-                    if *nonland {
-                        history.nonland_permanents_left > 0
-                    } else {
-                        history.permanents_left > 0
-                    }
-                })
+                self.state
+                    .turn
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        if *nonland {
+                            history.nonland_permanents_left > 0
+                        } else {
+                            history.permanents_left > 0
+                        }
+                    })
             }
             Condition::WarpedThisTurn { who } => {
                 self.state
                     .turn
-                    .any_history(*who, controller, |history| history.warped_this_turn)
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        history.warped_this_turn
+                    })
             }
             Condition::BentAllFourThisTurn => self.state.turn.history[controller.0].bent == 0b1111,
             Condition::SacrificedThisTurnAtLeast { count } => {
@@ -1773,6 +1778,23 @@ impl Game {
                 self.state.turn.history[1 - controller.0].life_lost >= *amount
             }
             Condition::CreatureDiedThisTurn => self.state.turn.creature_died_this_turn(),
+            Condition::PerformedThisTurn { who, any_of } => {
+                self.state
+                    .turn
+                    .any_history(*who, controller, HistoryTurn::ThisTurn, |history| {
+                        any_of.iter().any(|action| history.performed(*action))
+                    })
+            }
+            Condition::DealtNoncombatDamage { who, turn } => {
+                self.state
+                    .turn
+                    .any_history(*who, controller, *turn, |history| {
+                        history.noncombat_damage_taken > 0
+                    })
+            }
+            Condition::SourceDealtCombatDamage => {
+                source_permanent().is_some_and(|permanent| permanent.damage_history.dealt_combat())
+            }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
                 self.condition_holds(condition, controller, frame, source, triggering)
             }),
@@ -1892,7 +1914,7 @@ impl Game {
                 // A departed target answers from its last known information.
                 self.with_permanent_or_lki(
                     permanent_id,
-                    |permanent| permanent.dealt_damage_this_turn,
+                    |permanent| permanent.damage_history.taken_this_turn(),
                     |lki| lki.dealt_damage_this_turn,
                 )
                 .unwrap_or(false)
@@ -2506,12 +2528,11 @@ mod cache_tests {
             )
             .committed
         );
-        assert!(
-            game.state.permanents[walker]
-                .as_ref()
-                .unwrap()
-                .dealt_damage_this_turn
-        );
+        assert!(game.state.permanents[walker]
+            .as_ref()
+            .unwrap()
+            .damage_history
+            .taken_this_turn());
         assert_eq!(
             game.state.permanents[walker]
                 .as_ref()

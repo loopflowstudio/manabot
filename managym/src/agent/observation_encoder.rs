@@ -636,6 +636,14 @@ fn turn_state_row(player: &PlayerData) -> [Cell; TURN_STATE_DIM] {
     row[turn_state::LOYALTY_ABILITIES_ACTIVATED] =
         Integer(i64::from(history.loyalty_abilities_activated));
     row[turn_state::CARDS_DISCARDED] = Integer(i64::from(history.cards_discarded));
+    row[turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD] =
+        Integer(i64::from(history.cards_from_library_to_graveyard));
+    row[turn_state::SCRIED] = flag(history.scried);
+    row[turn_state::SURVEILLED] = flag(history.surveilled);
+    row[turn_state::SEARCHED_LIBRARY] = flag(history.searched_library);
+    row[turn_state::NONCOMBAT_DAMAGE_TAKEN] = Integer(i64::from(history.noncombat_damage_taken));
+    row[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN] =
+        Integer(i64::from(player.noncombat_damage_taken_last_turn));
     row[turn_state::LIFE_LOST] = Scalar(player.turn_history.life_lost as f32 / 20.0);
     row[turn_state::SPELLS_CAST] = Scalar(player.spells_cast as f32 / 10.0);
     for class in player
@@ -912,6 +920,7 @@ fn encode_permanent_features(permanent: &PermanentData, is_mine: Cell, out: &mut
             .is_some_and(|id| id != permanent.controller_id),
     );
     out[permanent::FIRST_STRIKE_PARTICIPANT] = flag(permanent.first_strike_participant);
+    out[permanent::DEALT_COMBAT_DAMAGE] = flag(permanent.dealt_combat_damage);
     out[permanent::FACE_DOWN] = flag(permanent.face_down);
 }
 

@@ -491,6 +491,18 @@ pub enum Condition {
     /// `YourTurn`).
     Not(Box<Condition>),
     CreatureDiedThisTurn,
+    /// Whether a matching player performed any of these keyword actions this turn.
+    PerformedThisTurn {
+        who: Actor,
+        any_of: Vec<KeywordAction>,
+    },
+    /// Whether a matching player was dealt positive noncombat damage.
+    DealtNoncombatDamage {
+        who: Actor,
+        turn: HistoryTurn,
+    },
+    /// Whether this exact battlefield incarnation has dealt combat damage.
+    SourceDealtCombatDamage,
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The entering or resolving spell was cast (not a copy), optionally from
@@ -753,6 +765,9 @@ impl Condition {
             | Condition::LifeAtLeast { .. }
             | Condition::UnspentManaAtLeast { .. }
             | Condition::CreatureDiedThisTurn
+            | Condition::PerformedThisTurn { .. }
+            | Condition::DealtNoncombatDamage { .. }
+            | Condition::SourceDealtCombatDamage
             | Condition::AttackedThisTurn
             | Condition::LandEnteredThisTurn
             | Condition::PermanentLeftThisTurn { .. }
@@ -827,8 +842,15 @@ pub enum TurnStep {
     End,
 }
 
+/// The turn whose completed events a condition reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum HistoryTurn {
+    ThisTurn,
+    LastTurn,
+}
+
 /// A keyword action a `TriggerCondition::Performs` event watches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum KeywordAction {
     /// Searching one's library (CR 701.23).
     Search,
@@ -1009,6 +1031,10 @@ impl Aggregate {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
     CardsDiscardedThisTurn(PlayerSelector),
+    /// Actual moves from the selected players' libraries to their graveyards.
+    CardsFromLibraryToGraveyardThisTurn(PlayerSelector),
+    /// Creatures that died under any player's control this turn (CR 700.4).
+    CreaturesDiedThisTurn,
     /// The amount assigned to this target as the spell was cast.
     TargetShare,
     Property {
@@ -3426,6 +3452,7 @@ impl EffectValue {
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
             | Self::CardsDiscardedThisTurn(who)
+            | Self::CardsFromLibraryToGraveyardThisTurn(who)
             | Self::LoyaltyActivationsThisTurn(who)
             | Self::LifeAboveStarting(who) => {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)

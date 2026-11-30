@@ -401,6 +401,7 @@ impl Game {
             | EffectValue::LifeGainedThisTurn(who)
             | EffectValue::LifeLostThisTurn(who)
             | EffectValue::CardsDiscardedThisTurn(who)
+            | EffectValue::CardsFromLibraryToGraveyardThisTurn(who)
             | EffectValue::LoyaltyActivationsThisTurn(who)
             | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
@@ -417,11 +418,21 @@ impl Game {
                     EffectValue::CardsDiscardedThisTurn(_) => {
                         self.state.turn.history[player.0].cards_discarded as i32
                     }
+                    EffectValue::CardsFromLibraryToGraveyardThisTurn(_) => {
+                        self.state.turn.history[player.0].cards_from_library_to_graveyard as i32
+                    }
                     EffectValue::LoyaltyActivationsThisTurn(_) => {
                         self.state.turn.history[player.0].loyalty_abilities_activated as i32
                     }
                     _ => self.state.turn.history[player.0].life_lost as i32,
                 })
+                .sum(),
+            EffectValue::CreaturesDiedThisTurn => self
+                .state
+                .turn
+                .history
+                .iter()
+                .map(|history| history.creatures_died as i32)
                 .sum(),
             EffectValue::SpellManaSpent(of) | EffectValue::SpellManaValue(of) => {
                 // A chosen or triggering spell keeps its exact identity after a counter.

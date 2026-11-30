@@ -142,7 +142,7 @@ fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     })
 }
 
-fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
+fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 23] {
     let Permanent {
         chosen: _,
         manifested: _,
@@ -157,7 +157,7 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
         damage: _,
         deathtouch_damage: _,
         entry_turn: _,
-        dealt_damage_this_turn: _,
+        damage_history: _,
         timestamp: _,
         counters: _,
         attacking: _,
@@ -199,6 +199,10 @@ fn permanent_fields(permanent: &Permanent) -> [(&'static str, Seen); 22] {
         (
             "dealt_damage_this_turn",
             Seen::Permanent(permanent::DEALT_DAMAGE_THIS_TURN),
+        ),
+        (
+            "dealt_combat_damage",
+            Seen::Permanent(permanent::DEALT_COMBAT_DAMAGE),
         ),
         ("timestamp", Seen::Permanent(permanent::TIMESTAMP)),
         ("counters", Seen::Fact(FactKind::Counter)),
@@ -649,7 +653,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 42] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -657,6 +661,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
         lands_played: _,
         spells_cast: _,
         history,
+        previous_history: _,
         graveyard_arrivals: _,
         ability_triggers_this_turn: _,
         used_trigger_grants: _,
@@ -688,7 +693,11 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
         warped_this_turn: _,
         loyalty_abilities_activated: _,
         cards_discarded: _,
-
+        cards_from_library_to_graveyard: _,
+        scried: _,
+        surveilled: _,
+        searched_library: _,
+        noncombat_damage_taken: _,
         life_lost: _,
     } = history[0];
     [
@@ -751,6 +760,24 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
         ),
         (
             "history.cards_discarded", Seen::Via("player turn state"),
+        ),
+        (
+            "history.cards_from_library_to_graveyard", Seen::Via("player turn state"),
+        ),
+        (
+            "history.scried", Seen::Via("player turn state"),
+        ),
+        (
+            "history.surveilled", Seen::Via("player turn state"),
+        ),
+        (
+            "history.searched_library", Seen::Via("player turn state"),
+        ),
+        (
+            "history.noncombat_damage_taken", Seen::Via("player turn state"),
+        ),
+        (
+            "previous_history", Seen::Via("preceding turn's noncombat damage in player turn state"),
         ),
         (
             "history.mana_spent_casting",
@@ -1506,6 +1533,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::CreatureDiedThisTurn => "Condition::CreatureDiedThisTurn",
+        Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
+        Condition::DealtNoncombatDamage { .. } => "Condition::DealtNoncombatDamage",
+        Condition::SourceDealtCombatDamage => "Condition::SourceDealtCombatDamage",
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
@@ -1579,6 +1609,15 @@ fn condition_witnesses() -> Vec<Condition> {
             right: Box::new(1.into()),
         },
         Condition::CreatureDiedThisTurn,
+        Condition::PerformedThisTurn {
+            who: Actor::You,
+            any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+        },
+        Condition::DealtNoncombatDamage {
+            who: Actor::Opponent,
+            turn: managym::state::ability::HistoryTurn::LastTurn,
+        },
+        Condition::SourceDealtCombatDamage,
         Condition::AnyOf(vec![Condition::YourTurn]),
         Condition::CastFrom {
             zone: Some(ZoneType::Hand),
@@ -2887,7 +2926,10 @@ fn each_permanent_status_moves_its_named_column() {
         "summoning_sick" => permanent.summoning_sick = !permanent.summoning_sick,
         "damage" => permanent.damage = 1,
         "entered_this_turn" => permanent.entry_turn = base_game.state.turn.turn_number,
-        "dealt_damage_this_turn" => permanent.dealt_damage_this_turn = true,
+        "dealt_damage_this_turn" => permanent.damage_history.record_taken(),
+        "dealt_combat_damage" => {
+            permanent.damage_history.record_dealt_combat();
+        }
         "attacking" => permanent.attacking = true,
         other => panic!("no directed mutation for {other}"),
     };
@@ -3597,6 +3639,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         no_maximum_hand_size => [column(Player, player::NO_MAXIMUM_HAND_SIZE)],
         effects => [Rows("shared-effect rows, ContinuousEffectData below")],
         turn_history => [Rows("turn history below")],
+        noncombat_damage_taken_last_turn => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN)],
         spells_cast => [column(PlayerTurnState, turn_state::SPELLS_CAST)],
         extra_turns => [column(Player, player::EXTRA_TURNS)],
         additional_combats => [column(Player, player::ADDITIONAL_COMBATS)],
@@ -3616,6 +3659,11 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
         cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
+        cards_from_library_to_graveyard => [column(PlayerTurnState, turn_state::CARDS_FROM_LIBRARY_TO_GRAVEYARD)],
+        scried => [column(PlayerTurnState, turn_state::SCRIED)],
+        surveilled => [column(PlayerTurnState, turn_state::SURVEILLED)],
+        searched_library => [column(PlayerTurnState, turn_state::SEARCHED_LIBRARY)],
+        noncombat_damage_taken => [column(PlayerTurnState, turn_state::NONCOMBAT_DAMAGE_TAKEN)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));
@@ -3774,6 +3822,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         blocked => [column(Permanent, permanent::BLOCKED)],
         entry_controller_id => [column(Permanent, permanent::CONTROL_DIFFERS_FROM_ENTRY)],
         first_strike_participant => [column(Permanent, permanent::FIRST_STRIKE_PARTICIPANT)],
+        dealt_combat_damage => [column(Permanent, permanent::DEALT_COMBAT_DAMAGE)],
         attacking => [column(Permanent, permanent::ATTACKING)],
         exhausted_abilities => [column(Permanent, permanent::EXHAUSTED_ABILITIES)],
         loyalty_activated_this_turn => [column(Permanent, permanent::LOYALTY_ACTIVATED_THIS_TURN)],

@@ -677,9 +677,11 @@ impl PendingChoice {
 ///   stun counter advances `counters`.
 /// - `triggers`: the trigger-source index (`TriggerIndex`): which battlefield
 ///   permanents have triggered abilities, printed or granted.
-/// - `life`: both life totals and this turn's life gain/loss totals, which a
-///   static condition may read ("as long as you have 25 or more life");
+/// - `life`: life totals, this turn's life gain/loss totals, and noncombat
+///   damage to players, which a static condition may read ("as long as you have 25 or more life");
 ///   compared like `mana_pools`.
+/// - `history`: committed turn facts and combat damage dealt by a
+///   battlefield incarnation, checked by history-dependent layers.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
 ///   inspects counters; `+1/+1`, `-1/-1`, and keyword counters advance
@@ -698,6 +700,7 @@ pub(crate) struct Revisions {
     pub triggers: u32,
     pub life: u32,
     pub counters: u32,
+    pub history: u32,
 }
 
 /// `GameState` with the `Revisions` its derived caches key on. State can
@@ -934,6 +937,27 @@ impl TrackedState {
         }
     }
 
+    pub(crate) fn turn_history_mut(
+        &mut self,
+        player: PlayerId,
+    ) -> &mut super::turn::PlayerTurnHistory {
+        self.revisions.history += 1;
+        &mut self.state.turn.history[player.0]
+    }
+
+    pub(crate) fn record_noncombat_damage_taken(&mut self, player: PlayerId, amount: u32) {
+        self.revisions.life += 1;
+        self.state.turn.history[player.0].noncombat_damage_taken += amount;
+    }
+
+    pub(crate) fn record_combat_damage_dealt(&mut self, permanent: PermanentId) {
+        if let Some(permanent) = self.permanent_untracked(permanent) {
+            if permanent.damage_history.record_dealt_combat() {
+                self.revisions.history += 1;
+            }
+        }
+    }
+
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
@@ -951,7 +975,7 @@ impl TrackedState {
 
     pub(crate) fn mark_dealt_damage(&mut self, permanent_id: PermanentId) {
         if let Some(permanent) = self.permanent_untracked(permanent_id) {
-            permanent.dealt_damage_this_turn = true;
+            permanent.damage_history.record_taken();
         }
     }
 
@@ -1101,6 +1125,7 @@ impl DerefMut for TrackedState {
         self.revisions.triggers += 1;
         self.revisions.life += 1;
         self.revisions.counters += 1;
+        self.revisions.history += 1;
         &mut self.state
     }
 }
@@ -1204,8 +1229,8 @@ pub struct Game {
 
 // Inline footprint on 64-bit hosts. Remeasure heap traffic and live banks
 // with bench_footprint before raising a ceiling. Object and Permanent repeat
-// for each occupied row. TrackedState holds six u32 revision counters (24 bytes)
-// beside GameState.
+// for each occupied row. TrackedState holds the revision counters beside
+// GameState.
 #[cfg(target_pointer_width = "64")]
 const _: () = {
     use crate::state::game_object::Object;

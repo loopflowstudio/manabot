@@ -1,7 +1,7 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 use crate::state::{
-    ability::{Actor, GrantClock, PlayerControlDuration},
+    ability::{Actor, GrantClock, HistoryTurn, KeywordAction, PlayerControlDuration},
     game_object::{ObjectId, PlayerId},
     predicate::CardPredicate,
 };
@@ -179,6 +179,33 @@ pub struct PlayerTurnHistory {
     pub loyalty_abilities_activated: u32,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub cards_discarded: u32,
+    /// Committed library-to-graveyard moves, including moves other than mill.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub cards_from_library_to_graveyard: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scried: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub surveilled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub searched_library: bool,
+    /// Applied noncombat damage, including damage when life totals cannot change.
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub noncombat_damage_taken: u32,
+}
+
+impl PlayerTurnHistory {
+    pub fn performed(&self, action: KeywordAction) -> bool {
+        match action {
+            KeywordAction::Search => self.searched_library,
+            KeywordAction::Scry => self.scried,
+            KeywordAction::Surveil => self.surveilled,
+            KeywordAction::Discard => self.cards_discarded > 0,
+            KeywordAction::Waterbend => self.bent & Bending::Water as u8 != 0,
+            KeywordAction::Earthbend => self.bent & Bending::Earth as u8 != 0,
+            KeywordAction::Firebend => self.bent & Bending::Fire as u8 != 0,
+            KeywordAction::Airbend => self.bent & Bending::Air as u8 != 0,
+        }
+    }
 }
 
 /// A kind of bending (CR 701.65–701.67 and firebending, CR 702.189); its
@@ -338,6 +365,9 @@ pub struct TurnState {
     pub spells_cast: [Vec<RecordedCast>; 2],
     /// Each player's history this turn, by player index. Resets every turn.
     pub history: [PlayerTurnHistory; 2],
+    /// The preceding turn's completed player histories, shared by forks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub previous_history: Option<Arc<[PlayerTurnHistory; 2]>>,
     /// Graveyard objects put there this turn, paired with whether they came
     /// from the battlefield (Brought Back vs Abyssal Harvester), as the exact
     /// graveyard incarnation: leaving the graveyard mints a new object that
@@ -407,12 +437,24 @@ impl TurnState {
         &self,
         who: Actor,
         you: PlayerId,
+        turn: HistoryTurn,
         done: impl Fn(&PlayerTurnHistory) -> bool,
     ) -> bool {
-        self.history
+        let empty = [PlayerTurnHistory::default(); 2];
+        let history = match turn {
+            HistoryTurn::ThisTurn => &self.history,
+            HistoryTurn::LastTurn => self.previous_history.as_deref().unwrap_or(&empty),
+        };
+        history
             .iter()
             .enumerate()
             .any(|(seat, history)| who.includes(you, PlayerId(seat)) && done(history))
+    }
+
+    pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
+        self.previous_history
+            .as_ref()
+            .map_or(0, |history| history[player.0].noncombat_damage_taken)
     }
 
     pub fn attack_count(&self, object: ObjectId) -> u32 {
@@ -442,6 +484,7 @@ impl TurnState {
             attacks_this_turn: Vec::new(),
             damage_pairs: Default::default(),
             history: Default::default(),
+            previous_history: None,
             graveyard_arrivals: Vec::new(),
             ability_resolutions_this_turn: BTreeMap::new(),
             ability_triggers_this_turn: BTreeMap::new(),
@@ -608,7 +651,8 @@ impl TurnState {
 
         self.damage_pairs.0.clear();
         self.attacks_this_turn.clear();
-        self.history = Default::default();
+        let history = std::mem::take(&mut self.history);
+        self.previous_history = (!crate::state::is_zero(&history)).then(|| Arc::new(history));
         self.graveyard_arrivals.clear();
         self.spells_cast = [Vec::new(), Vec::new()];
         self.ability_resolutions_this_turn.clear();

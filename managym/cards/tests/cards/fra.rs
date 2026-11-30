@@ -3799,3 +3799,416 @@ fn integrated_tomik_and_kaito_planeswalker_combat() {
         "damage to a planeswalker does not trigger Kaito's combat-damage-to-player trigger"
     );
 }
+
+#[test]
+fn cruel_calculations_counts_the_target_librarys_committed_moves() {
+    use crate::support::{
+        game::{five_color_setup, move_from_library},
+        inspect::zone_of,
+        play::{cast_owned, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Cruel Calculations", "Dryad Militant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Dryad Militant");
+    let exiled = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    move_from_library(&mut s, 0, "Island", ZoneType::Graveyard);
+    move_from_library(&mut s, 1, "Island", ZoneType::Graveyard);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast_owned(&mut s, "Cruel Calculations");
+    target_opponent(&mut s);
+    // The calculation happens as the spell resolves.
+    move_from_library(&mut s, 1, "Swamp", ZoneType::Graveyard);
+    assert_eq!(
+        s.game().state.turn.history[1].cards_from_library_to_graveyard,
+        2
+    );
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+#[test]
+fn surveillance_phantasm_can_attack_after_surveilling_without_moving_a_card() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{has_action, keywords, tapped},
+        play::{activate, attack_with, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::card::Keyword,
+    };
+
+    let mut s = five_color_setup(&["Surveillance Phantasm", "Gray Ogre"]);
+    let phantasm = s.force_permanent_on_battlefield(0, "Surveillance Phantasm");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, phantasm);
+    clear_summoning_sickness(&mut s, ogre);
+
+    let offers_phantasm = |s: &crate::support::game::Scenario| {
+        has_action(s, |action| {
+            matches!(action,
+            Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == phantasm)
+        })
+    };
+    let mut untouched = s.clone();
+    untouched.advance_to_step(StepKind::DeclareAttackers);
+    while untouched.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        assert!(!offers_phantasm(&untouched));
+        untouched.decline_attack();
+    }
+
+    activate(&mut s, phantasm, 0);
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.turn.history[0].surveilled);
+    assert_eq!(
+        s.game().state.turn.history[0].cards_from_library_to_graveyard,
+        0
+    );
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, phantasm);
+    assert!(!tapped(&s, phantasm));
+    assert!(keywords(&s, phantasm).has(Keyword::Defender));
+}
+
+#[test]
+fn desperate_futurescribe_checks_scry_history_on_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, observed, offered_targets},
+        play::{cast_owned, settle},
+    };
+    use managym::{flow::turn::StepKind, state::target::Target};
+
+    let mut s = five_color_setup(&["Desperate Futurescribe", "Gray Ogre", "Opt"]);
+    let scribe = s.force_permanent_on_battlefield(0, "Desperate Futurescribe");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    let targets = offered_targets(&s);
+    assert_eq!(targets, [Target::Permanent(ogre)]);
+    assert!(!targets.contains(&Target::Permanent(scribe)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+
+    let mut untouched = s.clone();
+    settle(&mut untouched);
+    assert_eq!(counters(&untouched, ogre), 0);
+    assert_eq!(observed(&untouched, ogre).power, 3);
+
+    s.set_player_mana_pool(0, "U");
+    cast_owned(&mut s, "Opt");
+    settle(&mut s);
+    assert!(s.game().state.turn.history[0].scried);
+    assert_eq!(counters(&s, ogre), 1);
+    s.advance_to_active_step(1, StepKind::Main);
+    untouched.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(observed(&s, ogre).power, 3);
+    assert_eq!(observed(&untouched, ogre).power, 2);
+    assert!(!s.game().state.turn.history[0].scried);
+}
+
+#[test]
+fn proctor_of_potential_records_each_own_creature_and_empty_library_surveils() {
+    use crate::support::{
+        game::{
+            enter_battlefield, five_color_setup, move_card, move_to_hand, pin_top,
+            plant_in_graveyard, put_onto_battlefield,
+        },
+        inspect::{can_activate_card, counters_of, library},
+        play::{activate_card, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Proctor of Potential", "Gray Ogre"]);
+    let proctor = plant_in_graveyard(&mut s, 0, "Proctor of Potential");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, proctor));
+
+    pin_top(&mut s, &["Island"]);
+    enter_battlefield(&mut s, "Proctor of Potential");
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.turn.history[0].cards_from_library_to_graveyard,
+        1
+    );
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(0, "WU");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    for object in library(&s, 0) {
+        move_card(&mut s, object, ZoneType::Exile);
+    }
+    put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.pass_priority();
+    settle(&mut s);
+    assert!(!s.game().state.turn.history[0].surveilled);
+    assert!(!can_activate_card(&s, proctor));
+
+    move_card(&mut s, ogre, ZoneType::Battlefield);
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s.game().state.turn.history[0].surveilled);
+    assert_eq!(
+        s.game().state.turn.history[0].cards_from_library_to_graveyard,
+        0
+    );
+    activate_card(&mut s, proctor, 0);
+    settle(&mut s);
+    let permanents = s.battlefield_permanents_named(0, "Proctor of Potential");
+    assert_eq!(permanents.len(), 2);
+    assert_eq!(counters_of(&s, permanents[1], CounterKind::Finality), 1);
+}
+
+#[test]
+fn darklight_phoenix_counts_deaths_across_seats_and_returns_only_its_own_incarnation() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Darklight Phoenix", "Gray Ogre"]);
+    let phoenix = plant_in_graveyard(&mut s, 0, "Darklight Phoenix");
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let own = card_of(&s, own);
+    let opposing = card_of(&s, opposing);
+    move_card(&mut s, own, ZoneType::Graveyard);
+
+    let mut one_death = s.clone();
+    one_death.advance_to_step(StepKind::BeginningOfCombat);
+    assert!(one_death.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&one_death, phoenix), Some(ZoneType::Graveyard));
+
+    move_card(&mut s, opposing, ZoneType::Graveyard);
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let mut changed = s.clone();
+    move_card(&mut changed, phoenix, ZoneType::Exile);
+    move_card(&mut changed, phoenix, ZoneType::Graveyard);
+    settle(&mut changed);
+    assert_eq!(zone_of(&changed, phoenix), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, phoenix), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn command_the_stage_leaves_the_new_cadet_unbuffed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{cast_owned, settle},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Command the Stage"]);
+    let existing = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    let opposing = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(1))
+        .unwrap();
+    cast_owned(&mut s, "Command the Stage");
+    settle(&mut s);
+    let cadets = s.battlefield_permanents_named(0, "Cadet");
+    assert_eq!(cadets.len(), 2);
+    assert_eq!(counters(&s, existing), 1);
+    assert_eq!(counters(&s, cadets[1]), 0);
+    assert_eq!(counters(&s, opposing), 0);
+}
+
+#[test]
+fn grim_repriser_and_command_the_stage_read_the_correct_turns_noncombat_damage() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, player_effect},
+        inspect::{can_activate_card, counters_of, zone_of},
+        play::{activate, activate_card, cast_owned, settle, target_opponent},
+    };
+    use managym::{
+        agent::{
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::turn_state, observation_rows::InputRows,
+        },
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::PlayerId,
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&[
+        "Grim Repriser",
+        "Command the Stage",
+        "Lightning Bolt",
+        "Vindictive Warden",
+    ]);
+    let warden = s.force_permanent_on_battlefield(0, "Vindictive Warden");
+    let grim = plant_in_graveyard(&mut s, 0, "Grim Repriser");
+    let stage = plant_in_graveyard(&mut s, 0, "Command the Stage");
+    assert_eq!(
+        s.game()
+            .state
+            .turn
+            .noncombat_damage_taken_last_turn(PlayerId(1)),
+        0
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, stage), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "3BRR");
+    s.pass_priority();
+    assert!(!can_activate_card(&s, grim));
+
+    let mut prevented = s.clone();
+    player_effect(
+        &mut prevented,
+        1,
+        Modification::ProtectionFromEverything,
+        EffectDuration::EndOfTurn,
+    );
+    activate(&mut prevented, warden, 0);
+    settle(&mut prevented);
+    prevented.pass_priority();
+    assert!(!can_activate_card(&prevented, grim));
+    prevented.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(prevented.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&prevented, stage), Some(ZoneType::Graveyard));
+    assert_eq!(
+        prevented
+            .game()
+            .state
+            .turn
+            .noncombat_damage_taken_last_turn(PlayerId(1)),
+        0
+    );
+
+    cast_owned(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.pass_priority();
+    assert!(can_activate_card(&s, grim));
+    let mut activated = s.clone();
+    activate_card(&mut activated, grim, 0);
+    settle(&mut activated);
+    let returned = activated.battlefield_permanents_named(0, "Grim Repriser")[0];
+    assert_eq!(counters_of(&activated, returned, CounterKind::Finality), 1);
+
+    let config = ObservationEncoderConfig::default();
+    let observation = Observation::for_player(s.game(), PlayerId(1));
+    let row = InputRows::read(&observation, &config).unwrap();
+    assert_eq!(
+        row.row("player_turn_state", 0)[turn_state::NONCOMBAT_DAMAGE_TAKEN],
+        3.0
+    );
+    assert_eq!(
+        row.row("player_turn_state", 0)[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN],
+        0.0
+    );
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, stage), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "BR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, grim));
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    let json = observation.to_json();
+    let decoded: Observation = serde_json::from_str(&json).unwrap();
+    assert_eq!(decoded.to_json(), json);
+    let row = InputRows::read(&decoded, &config).unwrap();
+    assert_eq!(
+        row.row("player_turn_state", 1)[turn_state::NONCOMBAT_DAMAGE_TAKEN],
+        0.0
+    );
+    assert_eq!(
+        row.row("player_turn_state", 1)[turn_state::NONCOMBAT_DAMAGE_TAKEN_LAST_TURN],
+        3.0
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(
+        s.game()
+            .state
+            .turn
+            .noncombat_damage_taken_last_turn(PlayerId(1)),
+        0
+    );
+}
+
+#[test]
+fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, player_effect},
+        inspect::{card_of, keywords, observed, permanent_of},
+        play::{attack_with, cast_owned, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            effect::{EffectDuration, Modification},
+            target::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let name = "Ruric Thar, Magecrusher";
+    let mut s = five_color_setup(&[name, "Bite Down", "Gray Ogre"]);
+    let ruric = s.force_permanent_on_battlefield(0, name);
+    let object = card_of(&s, ruric);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ruric);
+    assert!(keywords(&s, ruric).has(Keyword::Hexproof));
+
+    cast_owned(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(ruric)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(keywords(&s, ruric).has(Keyword::Hexproof));
+
+    player_effect(
+        &mut s,
+        1,
+        Modification::ProtectionFromEverything,
+        EffectDuration::EndOfTurn,
+    );
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, ruric);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.assert_life(1, 20);
+    assert!(keywords(&s, ruric).has(Keyword::Hexproof));
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ruric);
+    s.advance_to_step(StepKind::End);
+    s.assert_life(1, 13);
+    assert!(observed(&s, ruric).dealt_combat_damage);
+    assert!(!keywords(&s, ruric).has(Keyword::Hexproof));
+    assert_eq!(s.game().state.turn.history[1].noncombat_damage_taken, 0);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, ruric).has(Keyword::Hexproof));
+    move_card(&mut s, object, ZoneType::Exile);
+    move_card(&mut s, object, ZoneType::Battlefield);
+    let returned = permanent_of(&s, object).unwrap();
+    assert!(!observed(&s, returned).dealt_combat_damage);
+    assert!(keywords(&s, returned).has(Keyword::Hexproof));
+}

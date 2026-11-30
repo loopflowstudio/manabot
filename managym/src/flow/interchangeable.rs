@@ -298,7 +298,7 @@ impl<'a> ReferenceCensus<'a> {
                     summoning_sick: _,
                     damage: _,
                     deathtouch_damage: _,
-                    dealt_damage_this_turn: _,
+                    damage_history: _,
                     entry_turn: _,
                     counters: _,
                     keyword_counter_timestamps: _,
@@ -438,6 +438,7 @@ impl<'a> ReferenceCensus<'a> {
             lands_played: _,
             spells_cast,
             history: _,
+            previous_history: _,
             graveyard_arrivals: _, // per-object arrival flags compared in `same_object_pair_cheap`
             damage_pairs,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
@@ -1831,7 +1832,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _, // checked with layered characteristics
         damage,
         deathtouch_damage,
-        dealt_damage_this_turn,
+        damage_history,
         entry_turn: _, // checked with layered characteristics (power_up)
         counters,
         keyword_counter_timestamps,
@@ -1855,7 +1856,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         summoning_sick: _,
         damage: r_damage,
         deathtouch_damage: r_deathtouch,
-        dealt_damage_this_turn: r_dealt,
+        damage_history: r_damage_history,
         entry_turn: _,
         counters: r_counters,
         keyword_counter_timestamps: r_kw_ts,
@@ -1881,7 +1882,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && tapped == r_tapped
         && damage == r_damage
         && deathtouch_damage == r_deathtouch
-        && dealt_damage_this_turn == r_dealt
+        && damage_history == r_damage_history
         && counters == r_counters
         && attacking == r_attacking
         && settled_spell_entry_key(spell_entry.as_deref())

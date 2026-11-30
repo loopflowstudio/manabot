@@ -4,9 +4,9 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        Except, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Except, HistoryTurn, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
@@ -151,6 +151,14 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         mind_meanderer(),
         lichs_relic(),
         face_yourself(),
+        cruel_calculations(),
+        surveillance_phantasm(),
+        desperate_futurescribe(),
+        proctor_of_potential(),
+        darklight_phoenix(),
+        command_the_stage(),
+        grim_repriser(),
+        ruric_thar_magecrusher(),
     ]
 }
 
@@ -3418,6 +3426,256 @@ fn face_yourself() -> CardDefinition {
                 ],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn cruel_calculations() -> CardDefinition {
+    CardDefinition {
+        key: "fra.cruel_calculations",
+        scryfall_id: "f76c4d8e-3e1f-4264-99af-1b8adb9a06be",
+        printed: PrintedCharacteristics {
+            name: "Cruel Calculations".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![Effect::TargetClause {
+                requirement: TargetRequirement::one(TargetSpec::Player),
+                effects: vec![Effect::DrawCards {
+                    count: EffectValue::CardsFromLibraryToGraveyardThisTurn(PlayerSelector::TargetClause(0)),
+                }],
+            }],
+            text_box: "Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn scried_or_surveilled() -> Condition {
+    Condition::PerformedThisTurn {
+        who: Actor::You,
+        any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+    }
+}
+
+fn surveillance_phantasm() -> CardDefinition {
+    CardDefinition {
+        key: "fra.surveillance_phantasm",
+        scryfall_id: "9df8a06d-c7de-49af-8c01-06dca3dfef4b",
+        printed: PrintedCharacteristics {
+            name: "Surveillance Phantasm".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Bird".into(), "Illusion".into()],
+            power: Some(2),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Defender, Keyword::Flying, Keyword::Vigilance]),
+            statics: vec![StaticAbility::AttacksDespiteDefender(scried_or_surveilled())],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}"),
+                effects: vec![Effect::Surveil { count: 1 }],
+                ..Default::default()
+            }],
+            text_box: "Defender, flying, vigilance\nAs long as you've scried or surveilled this turn, this creature can attack as though it didn't have defender.\n{3}{U}: Surveil 1.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn desperate_futurescribe() -> CardDefinition {
+    CardDefinition {
+        key: "fra.desperate_futurescribe",
+        scryfall_id: "cfaa3ebd-5c21-4e99-a0dd-8426d19b53a5",
+        printed: PrintedCharacteristics {
+            name: "Desperate Futurescribe".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Kor".into(), "Scout".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::another_target(
+                    TargetSpec::PermanentYouControl { predicate: CardPredicate::creature() },
+                    |spec| {
+                        let target = ObjectSelector::Target(spec);
+                        vec![Effect::If {
+                            condition: scried_or_surveilled(),
+                            then: vec![Effect::put_counters(target.clone(), CounterKind::PlusOnePlusOne, 1)],
+                            otherwise: vec![Effect::until_end_of_turn(target, Modification::pump(1, 1))],
+                        }]
+                    },
+                )],
+            }],
+            text_box: "Flying\nAt the beginning of combat on your turn, another target creature you control gets +1/+1 until end of turn. If you've scried or surveilled this turn, put a +1/+1 counter on that creature instead.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn return_with_finality(cost: &str, condition: Condition) -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        zone: ActivationZone::Graveyard,
+        mana_cost: ManaCost::parse(cost),
+        condition: Some(condition),
+        effects: vec![Effect::Move {
+            what: ObjectSelector::This,
+            to: ZoneType::Battlefield,
+            tapped: false,
+            transformed: false,
+            under: None,
+            with_counter: Some(CounterKind::Finality.into()),
+            linked: None,
+            library_end: None,
+            face_down: false,
+            unrevealed: false,
+        }],
+        ..Default::default()
+    }
+}
+
+fn proctor_of_potential() -> CardDefinition {
+    CardDefinition {
+        key: "fra.proctor_of_potential",
+        scryfall_id: "cf0eec8c-0475-4050-8144-481a9bb13a0f",
+        printed: PrintedCharacteristics {
+            name: "Proctor of Potential".into(),
+            mana_cost: Some(ManaCost::parse("{W}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(3),
+            toughness: Some(1),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::ThisOr(Box::new(TriggerSubject::another_you_control(CardPredicate::creature()))),
+                vec![Effect::Surveil { count: 1 }],
+            )],
+            activated_abilities: vec![return_with_finality("{W}{U}", scried_or_surveilled())],
+            text_box: "Whenever this creature or another creature you control enters, surveil 1.\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn darklight_phoenix() -> CardDefinition {
+    CardDefinition {
+        key: "fra.darklight_phoenix",
+        scryfall_id: "ec454979-3839-4be3-a34a-9d25482948ba",
+        printed: PrintedCharacteristics {
+            name: "Darklight Phoenix".into(),
+            mana_cost: Some(ManaCost::parse("{3}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Phoenix".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Haste]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::InGraveyard {
+                    condition: Box::new(TriggerCondition::beginning_of(TurnStep::Combat, Actor::You)),
+                },
+                intervening_if: Some(Condition::compare(EffectValue::CreaturesDiedThisTurn, CompareOp::Ge, 2)),
+                effects: vec![Effect::return_to_battlefield(ObjectSelector::This, false)],
+            }],
+            text_box: "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn command_the_stage() -> CardDefinition {
+    CardDefinition {
+        key: "fra.command_the_stage",
+        scryfall_id: "f3307da2-6dad-4ef2-9614-a7d34f38088e",
+        printed: PrintedCharacteristics {
+            name: "Command the Stage".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Sorcery]),
+            spell_effects: vec![
+                Effect::create_tokens("token.cadet", 1),
+                Effect::put_counters(
+                    ObjectSelector::Each {
+                        of: Scope::YouControl,
+                        predicate: CardPredicate {
+                            token: Some(true),
+                            ..CardPredicate::subtype("Wizard")
+                        },
+                        except: Some(Except::CreatedThisWay),
+                        max_mana_value: None,
+                        exact_mana_value: None,
+                    },
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                ),
+            ],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::InGraveyard {
+                    condition: Box::new(TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::AnyPlayer)),
+                },
+                intervening_if: Some(Condition::DealtNoncombatDamage {
+                    who: Actor::Opponent,
+                    turn: HistoryTurn::LastTurn,
+                }),
+                effects: vec![Effect::return_to_hand(ObjectSelector::This)],
+            }],
+            text_box: "Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn grim_repriser() -> CardDefinition {
+    CardDefinition {
+        key: "fra.grim_repriser",
+        scryfall_id: "8295c48c-b4dd-4bc1-a206-04cf12b79bbd",
+        printed: PrintedCharacteristics {
+            name: "Grim Repriser".into(),
+            mana_cost: Some(ManaCost::parse("{B}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Zombie".into(), "Bard".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::prowess()],
+            activated_abilities: vec![return_with_finality("{B}{R}", Condition::DealtNoncombatDamage {
+                who: Actor::Opponent,
+                turn: HistoryTurn::ThisTurn,
+            })],
+            text_box: "Prowess\n{B}{R}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if an opponent has been dealt noncombat damage this turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ruric_thar_magecrusher() -> CardDefinition {
+    CardDefinition {
+        key: "fra.ruric_thar_magecrusher",
+        scryfall_id: "eed83302-dc2c-45f4-a4bd-af9da51edef5",
+        printed: PrintedCharacteristics {
+            name: "Ruric Thar, Magecrusher".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Ogre".into(), "Warrior".into()],
+            supertypes: vec!["Legendary".into()],
+            power: Some(7),
+            toughness: Some(7),
+            keywords: Keywords::of(&[Keyword::Reach, Keyword::Vigilance, Keyword::Trample]),
+            statics: vec![
+                StaticAbility::CantBeCountered,
+                StaticAbility::KeywordGrant(StaticKeywordGrant {
+                    scope: StaticScope::This,
+                    condition: Some(Condition::not(Condition::SourceDealtCombatDamage)),
+                    keywords: Keywords::of(&[Keyword::Hexproof]),
+                }),
+            ],
+            text_box: "This spell can't be countered.\nReach, vigilance, trample\nRuric Thar has hexproof as long as they haven't dealt combat damage yet.".into(),
             ..Default::default()
         },
         ..Default::default()

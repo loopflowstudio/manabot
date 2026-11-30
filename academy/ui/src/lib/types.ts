@@ -168,6 +168,7 @@ export interface PermanentState {
   /** Public player ID of the controller this permanent entered under (CR 110.2), omitted while unchanged. */
   entry_controller_id?: number;
   first_strike_participant?: boolean;
+  dealt_combat_damage?: boolean;
   attacked_this_turn?: boolean;
   /** The attacking permanent this one blocks. */
   blocking?: number;
@@ -224,6 +225,12 @@ export interface PlayerTurnHistory {
   warped_this_turn?: boolean;
   loyalty_abilities_activated?: number;
   mana_spent_casting?: number;
+  cards_discarded?: number;
+  cards_from_library_to_graveyard?: number;
+  scried?: boolean;
+  surveilled?: boolean;
+  searched_library?: boolean;
+  noncombat_damage_taken?: number;
 }
 
 export type ManaExpiry = 'step' | 'end_of_combat' | 'end_of_turn';
@@ -264,6 +271,7 @@ export interface PlayerState {
   keeps_red_mana?: boolean;
   /** What this player has done this turn. */
   turn_history?: PlayerTurnHistory;
+  noncombat_damage_taken_last_turn?: number;
   /** Spells this player cast this turn. */
   spells_cast?: number;
   /** Extra turns this player will take after this one. */

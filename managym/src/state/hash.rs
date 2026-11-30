@@ -92,6 +92,8 @@ struct CanonicalTurn<'a> {
     attacks_this_turn: &'a Vec<(ObjectId, u32)>,
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    previous_history: Option<&'a [crate::flow::turn::PlayerTurnHistory; 2]>,
     #[serde(
         skip_serializing_if = "Vec::is_empty",
         serialize_with = "crate::state::game_object::exact"
@@ -131,6 +133,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             attacks_this_turn: &turn.attacks_this_turn,
 
             history: turn.history,
+            previous_history: turn.previous_history.as_deref(),
             graveyard_arrivals: turn.graveyard_arrivals.clone(),
             used_trigger_grants: &turn.used_trigger_grants,
             ability_triggers_this_turn: turn

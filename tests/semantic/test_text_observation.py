@@ -1127,6 +1127,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "damaged_permanents": "dealt damage to each named permanent this turn",
         "used_abilities": "used-up abilities",
         "dealt_damage_this_turn": "dealt damage this turn",
+        "dealt_combat_damage": "has dealt combat damage since entering",
         "transforms": "transformed N times",
         "colors": "colors",
         "keyword_counter_timestamps": "keyword counter timestamps",
@@ -1179,6 +1180,11 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
         "cards_discarded": "discarded N cards",
+        "cards_from_library_to_graveyard": "put N cards into their graveyard from their library",
+        "scried": "scried",
+        "surveilled": "surveilled",
+        "searched_library": "searched their library",
+        "noncombat_damage_taken": "took N noncombat damage",
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",
@@ -1212,6 +1218,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "hexproof": "Has hexproof",
         "no_maximum_hand_size": "Has no maximum hand size",
         "turn_history": "This turn:",
+        "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",
         "spells_cast": "cast N spells",
         "extra_turns": "extra turn",
         "additional_combats": "additional combat phase",
@@ -1397,6 +1404,37 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "creature they controlled die; lost 3 life; cast 2 spells." in text
     )
     assert "Restricted mana for anything but nonartifact spells: C 2." in text
+
+
+def test_turn_and_lifetime_history_reaches_text_and_native_rows() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["agent_permanents"][0]["dealt_combat_damage"] = True
+    state["agent"]["turn_history"] = {
+        "cards_from_library_to_graveyard": 2,
+        "scried": True,
+        "surveilled": True,
+        "searched_library": True,
+        "noncombat_damage_taken": 3,
+    }
+    state["agent"]["noncombat_damage_taken_last_turn"] = 4
+
+    decision = render_decision(_redigest(payload))
+    assert "has dealt combat damage since entering" in decision.text
+    assert "Took 4 noncombat damage last turn." in decision.text
+    assert (
+        "This turn: put 2 cards into their graveyard from their library; "
+        "scried; surveilled; searched their library; took 3 noncombat damage."
+        in decision.text
+    )
+    observation = _viewer_observation(decision)
+    arrays = observation_arrays(ObservationSpace(), observation)
+    turn = arrays["player_turn_state"][0]
+    assert turn[column("player_turn_state", "noncombat_damage_taken_last_turn")] == 4
+    assert turn[column("player_turn_state", "cards_from_library_to_graveyard")] == 2
+    combat_damage = column("agent_permanents", "dealt_combat_damage")
+    assert arrays["agent_permanents"][0, combat_damage] == 1
 
 
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:

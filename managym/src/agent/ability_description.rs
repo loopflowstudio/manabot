@@ -7,9 +7,9 @@ use crate::state::{
     ability::{
         Ability, Actor, AttackSize, Condition, DamageKind, DamageRecipientFilter, DelayedEvent,
         DelayedExpiry, DelayedFrequency, DistinctSearchEnd, Effect, EffectValue, EntryCounters,
-        Except, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        Except, HistoryTurn, KeywordAction, LinkedChooser, LinkedExile, LinkedGrant,
+        ObjectSelector, PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{CardType, Keyword, Keywords},
     effect::{CopyException, EffectDuration, Modification},
@@ -667,6 +667,39 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("an opponent lost {amount} or more life this turn")
         }
         Condition::CreatureDiedThisTurn => "a creature died this turn".into(),
+        Condition::PerformedThisTurn { who, any_of } => format!(
+            "{} {} this turn",
+            actor_noun(*who),
+            alternatives(
+                &any_of
+                    .iter()
+                    .map(|action| {
+                        match action {
+                            KeywordAction::Search => {
+                                format!("searched {} library", actor_possessive(*who))
+                            }
+                            KeywordAction::Scry => "scried".into(),
+                            KeywordAction::Surveil => "surveilled".into(),
+                            KeywordAction::Waterbend => "waterbent".into(),
+                            KeywordAction::Earthbend => "earthbent".into(),
+                            KeywordAction::Firebend => "firebent".into(),
+                            KeywordAction::Airbend => "airbent".into(),
+                            KeywordAction::Discard => "discarded a card".into(),
+                        }
+                    })
+                    .collect::<Vec<_>>()
+            )
+        ),
+        Condition::DealtNoncombatDamage { who, turn } => format!(
+            "{} {} dealt noncombat damage {}",
+            actor_noun(*who),
+            agree(*who, "were", "was"),
+            match turn {
+                HistoryTurn::ThisTurn => "this turn",
+                HistoryTurn::LastTurn => "last turn",
+            }
+        ),
+        Condition::SourceDealtCombatDamage => "this permanent has dealt combat damage".into(),
         Condition::Compare { left, op, right } => format!(
             "{} {} {}",
             value_description(triggering, left),
@@ -1364,6 +1397,11 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         EffectValue::LifeGainedThisTurn(who) => {
             format!("life gained this turn by {}", player_description(who))
         }
+        EffectValue::CreaturesDiedThisTurn => "the number of creatures that died this turn".into(),
+        EffectValue::CardsFromLibraryToGraveyardThisTurn(who) => format!(
+            "the number of cards put into the graveyard from the library of {} this turn",
+            player_description(who)
+        ),
         EffectValue::CardsDiscardedThisTurn(who) => {
             format!(
                 "the number of cards discarded this turn by {}",

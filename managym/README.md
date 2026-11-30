@@ -1533,3 +1533,21 @@ alphabetical group, then the type. Both players can inspect the chosen type
 after entry. A changeling counts toward the fellowship counters and receives
 the bonus. Giada and Prime Speaker Zegana likewise count creatures already on
 the battlefield before a simultaneous entry.
+
+### Reading turn and combat damage history
+
+Cruel Calculations draws cards equal to the number of cards that went from
+the target player's library to their graveyard this turn. A card sent to
+exile by a replacement does not count. Scry and surveil count when the
+instruction completes, even if the library is empty or every looked-at card
+stays on top. That history lets Surveillance
+Phantasm attack despite defender, lets Proctor of Potential return from the
+graveyard, and changes Desperate Futurescribe's combat bonus to a counter if
+it holds when the ability resolves.
+
+Darklight Phoenix counts creature deaths under either player's control.
+Grim Repriser looks for positive noncombat damage to an opponent this turn.
+Command the Stage checks the immediately preceding turn at each upkeep.
+Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
+history survives turn changes and starts fresh if Ruric Thar leaves the
+battlefield and returns.

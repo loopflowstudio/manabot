@@ -1247,7 +1247,7 @@ impl Game {
             .enumerate()
             .filter(|(_, count)| *count > 0)
         {
-            self.state.turn.history[seat].cards_discarded += count;
+            self.state.turn_history_mut(PlayerId(seat)).cards_discarded += count;
             self.emit_trigger_event(GameEvent::CardsDiscarded {
                 player: PlayerId(seat),
                 count,

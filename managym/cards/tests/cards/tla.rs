@@ -12214,7 +12214,7 @@ fn sold_out_exiles_and_makes_a_clue_only_for_a_creature_dealt_damage_this_turn()
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).dealt_damage_this_turn);
+    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
     cast(&mut s, "Sold Out");
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
@@ -12232,10 +12232,10 @@ fn a_permanent_dealt_damage_this_turn_keeps_the_fact_until_cleanup() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(wurm)));
     settle(&mut s);
-    assert!(permanent(&s, wurm).dealt_damage_this_turn);
-    assert!(!permanent(&s, ogre).dealt_damage_this_turn);
+    assert!(permanent(&s, wurm).damage_history.taken_this_turn());
+    assert!(!permanent(&s, ogre).damage_history.taken_this_turn());
     s.advance_to_active_step(1, StepKind::Upkeep);
-    assert!(!permanent(&s, wurm).dealt_damage_this_turn);
+    assert!(!permanent(&s, wurm).damage_history.taken_this_turn());
 }
 
 #[test]

@@ -222,7 +222,7 @@ impl Game {
             attached_to: permanent.attached_to,
             meld_partner: None,
             abilities_lost: characteristics.abilities_lost,
-            dealt_damage_this_turn: permanent.dealt_damage_this_turn,
+            dealt_damage_this_turn: permanent.damage_history.taken_this_turn(),
             power: characteristics.power,
             toughness: characteristics.toughness,
             counters: permanent.counters.clone(),

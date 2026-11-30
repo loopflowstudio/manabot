@@ -601,8 +601,18 @@ impl Game {
                 *gain_ordinal = ordinal;
             }
         }
-        if let GameEvent::LoyaltyAbilityActivated { player, .. } = &event {
-            self.state.turn.history[player.0].loyalty_abilities_activated += 1;
+        match &event {
+            GameEvent::LoyaltyAbilityActivated { player, .. } => {
+                self.state.turn.history[player.0].loyalty_abilities_activated += 1;
+            }
+            GameEvent::Scried { player } => self.state.turn_history_mut(*player).scried = true,
+            GameEvent::Surveilled { player } => {
+                self.state.turn_history_mut(*player).surveilled = true;
+            }
+            GameEvent::LibrarySearched { player } => {
+                self.state.turn_history_mut(*player).searched_library = true;
+            }
+            _ => {}
         }
         self.presentation_event(&event);
         self.state.pending_events_mut().push(event.clone());
@@ -982,8 +992,15 @@ impl Game {
         departing_lki: Option<ObjectLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
-        let owner = self.state.entry_object(prior_object).owner;
-        let definition = self.state.entry_object(prior_object).definition_id;
+        let object = self.state.entry_object(prior_object);
+        let owner = object.owner;
+        let definition = object.definition_id;
+        if object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard
+        {
+            self.state
+                .turn_history_mut(owner)
+                .cards_from_library_to_graveyard += 1;
+        }
         let public_source = old_zone.is_some_and(|zone| {
             !matches!(zone, ZoneType::Hand | ZoneType::Library)
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -996,7 +1013,7 @@ impl Game {
         let entry_face_down = entry.is_face_down();
         let event_controller = departing_lki.as_ref().map_or(holder, |lki| lki.controller);
         let second = departing_lki.and_then(|lki| {
-            let history = &mut self.state.turn.history[lki.controller.0];
+            let history = self.state.turn_history_mut(lki.controller);
             history.permanents_left += 1;
             history.nonland_permanents_left += u32::from(!lki.was_land());
             history.creatures_died +=
@@ -1215,7 +1232,7 @@ impl Game {
     /// `player` bent: record the kind in their turn history and emit the
     /// event "whenever you waterbend, earthbend, firebend, or airbend" reads.
     pub(crate) fn record_bending(&mut self, player: PlayerId, kind: crate::flow::turn::Bending) {
-        self.state.turn.history[player.0].bent |= kind as u8;
+        self.state.turn_history_mut(player).bent |= kind as u8;
         self.emit(GameEvent::Bent { player, kind });
     }
 
