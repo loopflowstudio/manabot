@@ -638,6 +638,27 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
         )
 
 
+def test_cpu_prepared_transfer_aligns_floating_inputs() -> None:
+    space, batch = _observations(False)
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
+    prepared = policy.prepare(batch)
+    player = prepared.agent_player
+    stored = torch.empty(player.size + 1, dtype=torch.float32).numpy()
+    unaligned = stored[1:].reshape(player.shape)
+    unaligned[:] = player
+    assert unaligned.ctypes.data % 64 != 0
+
+    aligned = torch.empty(player.shape, dtype=torch.float32).numpy()
+    aligned[:] = prepared.opponent_player
+    moved = on_device(
+        replace(prepared, agent_player=unaligned, opponent_player=aligned), "cpu"
+    )
+    assert moved.agent_player.data_ptr() % 64 == 0
+    np.testing.assert_array_equal(moved.agent_player.numpy(), player)
+    assert moved.opponent_player.data_ptr() == aligned.ctypes.data
+    assert moved.legal.data_ptr() == prepared.legal.ctypes.data
+
+
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires MPS")
 def test_native_transfer_moves_each_slab_once() -> None:
     space = ObservationSpace()

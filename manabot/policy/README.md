@@ -40,6 +40,9 @@ restore the full action width.
   Python-owned catalog programs, decision-memory features and belief rows
   use one additional grouped copy per occupied dtype. Definition selection
   and MLX's compact-attention metadata stay outside the transfer slabs.
+  Torch CPU aligns floating-point inputs to its 64-byte allocation boundary
+  so an arena batch and its deserialized copy produce the same logits.
+  Aligned writable arrays and integer and boolean views can share storage.
   Belief rows extend object validity, ownership, and attention alongside the
   game rows.
 

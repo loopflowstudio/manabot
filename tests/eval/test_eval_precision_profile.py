@@ -68,10 +68,6 @@ def test_cuda_trace_charges_nested_casts_to_attention_and_kernel_overlap_once() 
 def test_capture_replays_arena_logits_and_builds_grid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from scratch.trace_capture import trace_capture
-
-    trace_capture(monkeypatch)
-
     def deal_fixture(matches: Sequence[Match]) -> dict[str, PairingSpec]:
         (match,) = matches
         roles = ("ur_lessons", "gw_allies")
