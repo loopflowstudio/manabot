@@ -334,6 +334,13 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    that layout. Both regressions reproduced before the fix. Four focused
    Python tests, Ruff and the public API check passed.
 
+Concept review at `93b5a78b9` found two producer-layout leaks
+(`MemoryStore.capture` checking `space.shapes`; empty `select()` reverting to
+`space.layout`); pass 5 closed both and the review marked every other concept
+aligned or already deferred below. No implementation work remains. Left for
+CI: the full debug Rust suite (`cargo nextest run --profile ci`) and Engine
+Budget.
+
 ## Deferred findings
 
 - **Cross-limit matchmaking (concept review F7).** `eval/vector.py:189`
