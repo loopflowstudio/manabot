@@ -1,48 +1,49 @@
-at: 4b08afbbf8eef2fe9d5ab4926fd65fce5161629d
+at: 3682a11781ef227fa583692dce00fc5b90e4d244
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Compares CUDA and MLX throughput and records held-out learning.
+    why: Measures CUDA and MLX throughput and held-out learning.
   - path: docs/training.md
     why: Describes two-cohort self-play and continuation.
-  - path: experiments/collection_overlap.py
-    why: Declares matched training runs and held-out checkpoint scoring.
+  - path: docs/training-loop.md
+    why: Shows how to open a pipelined collector.
+  - path: managym/README.md
+    why: Describes scoped vector workers and GIL-free observation gathering.
   - path: manabot/policy/README.md
     why: Explains the packed policy input contract.
   - path: manabot/training/loops/self_play.py
-    why: Admits the option and keeps continuation identity.
+    why: Admits execution before policy creation and resume.
   - path: manabot/training/rollout/collection.py
     why: Alternates native slot masks and reserves in-flight quota.
   - path: manabot/backends/torch/collection.py
-    why: Shares chunked inference, deferred readback and sampling.
+    why: Shares chunked inference, deferred readback and error diagnostics.
+  - path: manabot/backends/torch/policy.py
+    why: Caches input plans and guards frozen policy identity.
   - path: manabot/policy/prepare.py
     why: Binds checkpoint readings and assembles Prepared views.
   - path: managym/src/policy_input/
-    why: Admits live rows while writing the projection slabs.
+    why: Admits live rows and writes projection slabs.
   - path: managym/src/python/policy_input_bindings.rs
     why: Owns the slabs and releases the GIL.
   - path: manabot/backends/torch/arrays.py
     why: Transfers slabs, edited leaves and CUDA results.
-  - path: manabot/backends/torch/policy.py
-    why: Caches input plans and guards serving policy identity.
-  - path: managym/src/agent/vector_env/workers.rs
-    why: Reuses scoped workers and joins them on release.
-  - path: managym/src/agent/vector_env.rs
-    why: Dispatches disjoint active ranges through the pool.
-  - path: managym/src/agent/vector_env/slots.rs
-    why: Routes transactional slot preparation through the same pool.
-  - path: managym/recording.py
-    why: Releases workers when recorded collection closes.
   - path: tests/model/test_prepare_rows.py
     why: Checks packed layouts, numeric projections and transfers.
+  - path: tests/model/test_effect_vocabulary.py
+    why: Checks Rust admission of effect programs and tokens.
   - path: tests/training/test_collection_readback.py
-    why: Checks the CUDA boundary, error evidence and RNG.
+    why: Checks CUDA readback, GRU diagnostics and RNG.
   - path: tests/training/test_batch_closure.py
-    why: Verifies cohort quota, policy likelihood and snapshot toggling.
+    why: Verifies quota, policy likelihood and snapshot toggling.
   - path: tests/env/test_vector_snapshot_slots.py
-    why: Checks packed slot order and explicit worker shutdown.
+    why: Checks packed slot order and snapshot restoration.
   - path: scripts/bench_policy_input.py
     why: Measures preparation and overlap on mid-game TLA rows.
+  - path: experiments/collection_overlap.py
+    why: Declares matched runs and held-out checkpoint scoring.
   - path: scratch/bench_collection_mlx.py
     why: Runs the local exact-quota MLX recipe.
   - path: scratch/probe_mlx_eval_gil.py
     why: Checks whether Python runs beside a Metal forward.
+hide:
+  - path: tests/public_api.json
+    why: Generated public API signatures.

@@ -202,7 +202,7 @@ different action stream from a serial run with the same seed.
 stays on the main thread; an inference-thread error joins the executor before
 propagating.
 
-`VectorEnv` returns to `std::thread::scope` slot threads in pass 5 (F1).
+`VectorEnv` uses `std::thread::scope` slot threads.
 
 ## Acceptance check
 
@@ -251,9 +251,9 @@ record the synchronizing-read count before and after deferred readback.
   unadmitted batch fails loudly.
 - An empty batch, a batch with no facts, no effects or no legal action returns
   the same empty shapes and `legal_support=False` as today.
-- `collection_pipeline` with odd streams, one learning seat, complete games,
-  non-v11 input or a device other than CPU or CUDA is refused when the settings
-  are built, as in the prototype. MLX does not support it.
+- `SelfPlay` refuses `collection_pipeline` with odd streams, one learning seat
+  or complete games. Runtime admission requires Torch on CPU or CUDA before
+  policy construction or resume.
 - A numerical failure in the inference thread reaches the collector as the same
   `NumericalError` with the same tensors; a game failure in one cohort refills
   as in serial collection.
@@ -337,50 +337,7 @@ All four CUDA combat probes completed.
 
 **4. MLX impact** recorded in `4b08afbbf`. Preparation fell 59% and 64%. Pool stepping saved 0.6% and 1.2% of serial collection time, so F1 returns to scoped threads. `mx.eval` releases the GIL and fully hiding the measured host work would add about 12% and 8%, so MLX stays serial. [MLX results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-persistent-workers-on-mlx-mtg-526)
 
-**5. Concept-review fixes F1–F4 (next).** One pass, from
-`scratch/concept-review.html` (2026-11-29, at `cb84f49d9`):
-- **F1** *(review)*: return `VectorEnv` to `std::thread::scope`. Delete
-  `managym/src/agent/vector_env/workers.rs`, `PyVectorEnv._stop_workers`,
-  `RecordedVectorEnv.close`'s call to it, and `rayon-core` from
-  `managym/Cargo.toml`/`Cargo.lock`; rewrite `managym/README.md:795`'s
-  instance-owned-worker paragraph. Reason: no public `close()`, silent
-  one-thread degradation after `_stop_workers`, a new dependency, and small
-  or inconsistent gains in the MLX and L4 trials. Keep slot-order results,
-  sparse-mask skipping and the `threads=1` serial path. Keep the Python slot
-  behavior and cohort tests and delete the pool-specific shutdown test.
-- **F2**: a GRU numerical failure must not poison recovery.
-  `DecisionMemory.forward` calls `rows.fold.retain` before
-  `CollectionScope._sample_rows` checks health
-  (`backends/torch/collection.py:279-292`), so the retry re-prepares from
-  the failed forward's cached states. Retry with a fresh `collection_memory()`
-  (or retain only once health passes) and add a `decision_memory="gru"` case to
-  `tests/training/test_collection_readback.py`. Also stop
-  `PolicyInference.check` (`backends/torch/policy.py:1280`) from clearing
-  `self.memory` from the inference thread; caches are cleared by their
-  owning thread on scope exit.
-- **F3**: delete dead Python vocabulary admission (`_require_keys`,
-  `Catalog`, `fact_vocabulary`, `effect_vocabulary`,
-  `manabot/policy/admission.py:210-293`; keep `definition_ids`) and route
-  the nine tests in `tests/model/test_effect_vocabulary.py`,
-  `tests/model/test_record_vocabulary.py` and
-  `tests/semantic/test_ward_life_input.py` (via
-  `tests/model/prepared_routes.py:record_vocabulary`) through
-  `admission.admit`, so breaking Rust `Admission::check_effects` fails them.
-- **F4** *(review; irreversible once released)*: admit
-  `collection_pipeline` in `backend.runtime.admit_execution` beside
-  `live_tokens`, so MLX or MPS refuse before building a policy or resuming.
-  Drop the dead `policy_input_version != 11` checks
-  (`training/loops/self_play.py:259`, `training/rollout/collection.py:1254`)
-  and their doc sentences. Make `supports_pipeline` internal: remove the
-  `CollectionSession.supports_pipeline` property from the published surface
-  (`tests/public_api.json:58`; re-record without `--allow-break`, since it is
-  unreleased) and update `docs/training-loop.md:200`. Passed over: publishing
-  it for custom sessions, which no caller needs.
-Validation: focused Rust vector tests in debug, slot/cohort/exact-quota
-Python tests, the readback tests, the vocabulary tests, `public_api.py
-check`, package boundaries. Teaches nothing new about speed; if F1 reverts,
-the L4 serial number is expected back at the 3,508 dec/s reading and is not
-re-rented (pipelined L4 with scoped threads is deferred, below).
+**5. Concept-review fixes F1–F4** completed in `3148dc2e0`, `58d7123a6` and `3682a1178`. Scoped workers, Rust vocabulary admission tests, uncached GRU diagnostics and early backend admission passed focused local checks. CUDA-only tests and pipelined L4 throughput with scoped workers remain deferred.
 
 ## Done when
 
@@ -422,8 +379,7 @@ misses:
 - `docs/training-loop.md` (`### Play`, `open_collector(..., collection_pipeline=True)`)
 - `manabot/README.md` (batch closure summary)
 - `manabot/policy/README.md` (GIL-free native v11 admission/preparation, four-slab `Prepared` views, float contract)
-- `managym/README.md` (`VectorEnv` instance-owned worker pool, GIL-free `ObservationBatch.gather`)
+- `managym/README.md` (`VectorEnv` scoped workers, GIL-free `ObservationBatch.gather`)
 
-`collection_pipeline` admission moves into `backend.runtime.admit_execution`
-(pass 5, F4); `docs/training.md`'s "MLX is refused before collection starts"
-stays true.
+`backend.runtime.admit_execution` checks `collection_pipeline` before
+policy creation or resume.
