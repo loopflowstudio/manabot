@@ -71,37 +71,15 @@ uv run python scripts/public_api.py check
   `u100..u400`. Both Etude checks and the public API check passed. Acceptance
   had 123 passes and one MLX skip. No GPU jobs launched.
 
-## Pass 10 (next): one job, one preset — drop in-place continuation
-
-Concept review 10 (`scratch/concept-review.html`, fifth consecutive
-continuation leak): with a real Etude 0.5.1 resumed writer opened before
-`u450`, `state_of(read_all(...))` flips the `u400`-finished MEDIUM run back to
-`running`, so `len(within) < len(saved)` and `all(run.ended)` are both false
-and both `u250` equal-time endpoint jobs vanish (LARGE schedules 0 jobs) until
-`u450` saves, or for good if the attempt is cancelled. Patches passed over:
-treating `max(updates) >= preset.updates` as ended (breaks
-`test_terminal_time_pairs_extend_the_running_tournaments`) and reading live
-`--until` targets (couples checkpoint selection to controller state). Taking
-the preselected 1b fallback (review 9's rule: "chosen if continuation breaks
-a fourth time"):
-
-- `manabot/recipes/tla_trophy.py`: remove `budget=` from `training_job()`;
-  caps come from `preset`. Keep `seeds=`.
-- `manabot/eval/tla_control.py`: remove `large_line()`, the `seeds=` filter,
-  the `within` horizon slicing and now-unused imports; `ended =
-  all(run.ended for run in runs)`. Keep `by_line` grouping (`etude continue`
-  within a preset) and the `(line.job, line.role)` scope check / `games`.
-- `docs/experiments.md:452-473`: replace with "run `LARGE` fresh in its own
-  experiment file (`PRESET = LARGE`) or job name, ~USD 1 more, like RC
-  verification". Check `manabot/recipes/tla_trophy.md` and
-  `experiments/README.md` for continuation mentions.
-- Tests: drop continuation fixtures (`test_tla_trophy_recipe.py:75`,
-  `test_tla_control.py` `seeds=` at ~378/454, `large_line` test at ~409);
-  cover fresh LARGE (running, failed overlap endpoint, finished),
-  `etude continue` within one preset, `ValueError` on mixed `(job, role)`.
-
-Teaches: whether the evaluator is stable with no continuation state. Then run
-the acceptance check; if green with no new finding, advance to ship-review.
+- Pass 10 (`d65238f92`): assigned one preset per job and made LARGE follow-ups
+  fresh jobs. A fresh LARGE job leaves MEDIUM's completed
+  comparisons and report coverage intact. A continued MEDIUM learner line
+  retains checkpoints from its parent and adds endpoint deals when the child
+  finishes. Running, failed and finished LARGE fixtures scheduled their full
+  deal quotas, and mixed Etude jobs or roles were rejected. Both Etude checks
+  and the public API check passed. A fresh LARGE template passed Etude's
+  offline check with one 80-hour, USD 10 training declaration. Acceptance had
+  127 passes and one skip. No GPU jobs launched.
 
 ## Choices for ship-review
 
