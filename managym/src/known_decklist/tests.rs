@@ -774,23 +774,13 @@ fn hidden_slot_classes_reports_foretold_and_ignores_other_face_down_exile() {
         .find(|&card| {
             let object = game.state.object_of(card);
             game.state[object].name == "Sozin's Comet"
-                && game.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                && game.state.zones.zone_of(object) != Some(ZoneType::Exile)
         })
-        .unwrap_or_else(|| {
-            let card = game.state.players[OWNER.0]
-                .deck
-                .iter()
-                .copied()
-                .find(|&card| {
-                    let object = game.state.object_of(card);
-                    game.state[object].name == "Sozin's Comet"
-                        && game.state.zones.zone_of(object) == Some(ZoneType::Library)
-                })
-                .unwrap();
-            let object = game.state.object_of(card);
-            game.move_object(object, ZoneType::Hand);
-            card
-        });
+        .unwrap();
+    let comet_object = game.state.object_of(comet);
+    if game.state.zones.zone_of(comet_object) != Some(ZoneType::Hand) {
+        game.move_object(comet_object, ZoneType::Hand);
+    }
     game.complete_foretell(OWNER, comet);
     let classes = game.hidden_slot_classes(VIEWER).unwrap();
     assert_eq!(classes.len(), 1);

@@ -305,7 +305,7 @@ def test_open_stale_and_nonacting_evidence_refused() -> None:
     with pytest.raises(ValueError, match="viewer-bound"):
         hypothesized_worlds(
             engine,
-            replace(batch, evidence=replace(evidence, binding=None)),
+            replace(batch, evidence=replace(evidence, known=None)),
             belief.format,
             seed=2,
         )

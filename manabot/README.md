@@ -642,7 +642,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   unlimited basic by name.
 - **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
   `DeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.binding = None`, which returns the multiset log probability
+  `evidence.known = None`, which returns the multiset log probability
   `log P(residual | evidence)`. `score_deck_arm` converts multiset NLL to
   ordered-draw nats per unknown card by adding `log(R! / ∏ r_c!)`. Both
   baselines score uncapped main-deck draws without hidden slots, and a fully
@@ -656,7 +656,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | Evidence belongs to another format | `ValueError` from `sample` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
 | All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
-| `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
+| `game` is over or `current_agent_index() != history.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
 | Short known sideboard with no unlimited basic | `ValueError` requiring an unlimited basic |

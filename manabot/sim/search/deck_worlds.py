@@ -69,15 +69,13 @@ def hypothesized_worlds(
 ) -> DeckWorlds:
     """Admit a viewer-bound batch, then deal each deck with seeded retries."""
     evidence = batch.evidence
-    binding = evidence.binding
-    if binding is None:
+    known = evidence.known
+    if known is None:
         raise ValueError("opening deck worlds requires viewer-bound evidence")
     if not batch.samples or attempts < 1:
         raise ValueError("deck worlds require a nonempty batch and positive attempts")
-    known = binding.known
     if (
         known.complete
-        or known.viewer != binding.viewer
         or known.main_size != evidence.main_size
         or known.sideboard_size != evidence.sideboard_size
         or known.known_main != evidence.known_main

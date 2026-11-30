@@ -239,6 +239,7 @@ class MixtureDeckBelief:
         self.format = fmt
         self._format_identity = format_identity(fmt)
         self._names = format_names(fmt)
+        self._uncapped = bool(fmt.unlimited[fmt.cards].all())
         self.probabilities = mixture.reindex(format_keys(fmt))
         self.log_weights = np.log(mixture.weights)
         self.log_probabilities = np.log(self.probabilities)
@@ -257,7 +258,13 @@ class MixtureDeckBelief:
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
         """Score multiset log P(residual | evidence) marginalized over archetypes."""
-        counts = residual_counts(self.format, evidence, residual)
+        counts = residual_counts(
+            self._format_identity,
+            self._names,
+            uncapped=self._uncapped,
+            evidence=evidence,
+            residual=residual,
+        )
         if counts is None:
             return -math.inf
         if not counts.any():
