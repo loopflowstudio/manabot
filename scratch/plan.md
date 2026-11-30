@@ -35,24 +35,11 @@ Slice 3 completed in `9fd2bfa2e`. Fiend Artisan reserves a sacrifice while prici
 
 Slice 4 completed in `1355688f1`. The seven remaining Special Guests use existing rules primitives. All 13 directed Rust tests and both conformance checks passed across the focused run and fixture reruns, including Fiend Artisan finding an unkicked Goblin Bushwhacker and Condemn using an equipped stolen creature's last-known toughness.
 
-### Slice 5: FDN Play Booster Pool (`SPG` Bonus Sheet), Printing Tables, Tests & MTG-540 Corpus Verification
-- **Scope**:
-  - Add `managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl` listing the 10 Foundations `SPG` printings (collector numbers `74`–`83`, fields `collector_number`, `card_name`, `spg_printing_id`, matching `tle-bonus-sheet.jsonl`).
-  - Update `bonus_sheet_hosts()` in `scripts/cards/refresh_printings.py` to read `fdn-spg-bonus-sheet.jsonl` and map `("spg", printing)` -> `"fdn"` (rejecting duplicates, matching the `tle-bonus-sheet.jsonl` -> `"tla"` pattern).
-  - Rebuild the native Python extension (`uv run --extra play maturin develop --manifest-path managym/Cargo.toml --features python`), fetch/use fresh Scryfall Default Cards `.jsonl.gz`, and run `uv run python scripts/cards/refresh_printings.py <bulk.jsonl.gz>` to refresh `managym/cards/src/boosters.tsv` and `managym/cards/src/reprints.tsv`.
-  - Confirm `cards_in_booster("fdn")` has **286** cards (276 main-set FDN booster cards + 10 SPG bonus-sheet cards) and `cards_in_booster("spg")` is `None` (while `cards_printed_in("spg")` is `Some`).
-  - Add Rust tests in `managym/cards/tests/cards/scryfall.rs`:
-    - `fdn_booster_pool_combines_its_set_with_exactly_the_special_guests_sheet` (verifies 276 main-set FDN booster cards + 10 `spg` bonus-sheet cards = 286, excludes Starter Collection / Beginner Box cards).
-    - Add `"spg"` to `non_limited_products_and_unflagged_sets_have_no_booster_index`.
-  - Add Python tests in `tests/training/test_format_legality.py` verifying `Limited.of_boosters(["fdn"])` contains all 276 main-set FDN booster cards + all 10 SPG cards (286 total), rejects Starter Collection/Beginner Box cards, and keeps `Constructed.of_sets(["fdn"])` free of SPG-only cards (`spg` is a separate set code, not `fdn` Standard-legal).
-  - Update docs mentioning `Limited.of_boosters` bonus sheets (`managym/README.md`, `docs/deck-building.md`, `docs/engine.md`) to mention FDN + SPG alongside TLA + TLE Source Material.
-  - Run full admission & vocabulary checks after rebuilding the extension:
-    - `uv run --extra dev pytest tests/training/test_format_legality.py tests/model/test_effect_vocabulary.py tests/model/test_admission.py tests/model/test_record_coverage.py tests/model/test_pinned_pilot.py -q`
-  - Verify against the 16,554 FDN PremierDraft trophy pools from MTG-540 (read-only; do NOT modify MTG-540's frozen corpus or split assignments) that all 16,554 pools admit cleanly under `managym.content_pool("world")` and `Limited.of_boosters(["fdn"])` with 0 SPG exclusions (record exact counts and source commit/path if available on this host, or report if the MTG-540 corpus file is not present locally).
-- **Focused `cargo test` filter**:
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(scryfall::)'`
-- **Surfaces changed**: `managym/cards/tests/fixtures/fdn-spg-bonus-sheet.jsonl`, `scripts/cards/refresh_printings.py`, `managym/cards/src/boosters.tsv`, `managym/cards/src/reprints.tsv`, `managym/cards/tests/cards/scryfall.rs`, `tests/training/test_format_legality.py`, docs. No `managym.format` Python public API signature change (`public_api.py check` stays green).
-- **Obsolete symbols deleted**: None (pure addition).
+Slice 5 completed in `f6e2f17b5`. The refreshed FDN Play Booster pool has the existing 276 booster cards and exactly the 10 Foundations Special Guests. The printing generator reproduced both tables from the rebuilt extension, and Academy replayed all four demo openings and five navigation positions.
+
+All 9 Rust printing checks, 67 Python format and model checks (including the pinned pilot), and 4 Academy demo checks passed. The public API snapshot matched.
+
+MTG-540's `experiments/data/mtg540/pools-v1/corpus.json` matches the manifest at `c61dad81c9fa15325c723c47b5f66a44c02bb2a2`. Its SHA-256 is `e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2`. World admission and `Limited.of_boosters(["fdn"])` accepted all 16,554 original draft pools and their recorded main decks with pool remainders as sideboards. That includes all 14,899 train and 1,655 held-out pools, with 525 and 71 Special Guest pools respectively. Zero pools were excluded. The audit read the frozen corpus and verified its split assignments.
 
 ---
 
