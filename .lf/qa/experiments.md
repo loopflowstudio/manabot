@@ -32,18 +32,3 @@ Read when the change touches experiment launches or reports (`experiments/`).
   r2://manabot/jobs/<experiment> --out <dir>` (about a minute). A stale local
   track renders a page of "names tournament …, which nothing holds" warnings
   with empty panels; that is missing data, not a broken report.
-- Fresh-reader CLI runs from a detached worktree (`git worktree add --detach
-  /private/tmp/<x> HEAD`): it has no built engine, so copy the checkout's
-  `managym/_managym.cpython-313-darwin.so` into it when the change has no Rust
-  edit. Set `MANABOT_DATA_CACHE` and `ETUDE_TRACK_DIR` to empty `.runs/`
-  directories so neither the shared cache nor `~/.etude/track` receipts stand
-  in for a fetch. Ad hoc scripts that import `experiments.*` need
-  `PYTHONPATH=.`; keep them under `.runs/` with names that shadow no stdlib
-  module (`inspect.py` breaks `dataclasses`).
-- Deck-belief CLI (`experiments/deck_belief.py`): `baselines` and
-  `demo --seed N` take about 2 s each once the corpus and
-  `experiments/data/deck_belief/checkpoints` are fetched (12 files, 101 MB).
-  A fetched tree's `demo --seed 7` matches the authoring checkout byte for
-  byte. `score` replays 437 closed games per policy; check its report
-  cells against `scores.json` (`surfaces.<surface>.buckets.<K>.arms`) instead
-  of rerunning it.

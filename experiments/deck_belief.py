@@ -9,10 +9,11 @@ Full-Corpus EM (64) on sequestered held-out TLA pools and closed games.
 from __future__ import annotations
 
 import argparse
+from bisect import bisect_right
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, field, replace
 import json
 from pathlib import Path
 from time import perf_counter
@@ -27,6 +28,7 @@ from experiments.deck_belief_scores import (
     ROOT_BANDS,
     SAMPLE_COUNTS,
     DeckStatistics,
+    FeasibilityRoot,
     HeldOutDeck,
     calibration_scores,
     density_tables,
@@ -46,8 +48,6 @@ from manabot.belief.deck_belief import (
     format_cards,
 )
 from manabot.belief.deck_data import (
-    DeckSnapshotBatchPolicy,
-    DeckSnapshotPair,
     corpus_decks,
     reveal,
     reveal_at,
@@ -93,15 +93,40 @@ def training_pools(corpus: PoolCorpus) -> tuple[list[Pool], list[Pool]]:
     )
 
 
-def snapshot_pairs(pools: Sequence[Pool]) -> list[DeckSnapshotPair]:
+type BatchPolicy = Callable[[Sequence[managym.Observation]], Sequence[int]]
+type EvidenceKey = tuple[frozenset[tuple[str, int]], frozenset[tuple[str, int]], int]
+
+
+@dataclass(frozen=True, slots=True)
+class ClosedGamePair:
+    pool_ids: tuple[str, str]
+    players: tuple[managym.PlayerConfig, managym.PlayerConfig]
+    target_seats: tuple[Literal[0, 1], ...] = (0, 1)
+
+
+@dataclass(slots=True)
+class _HeldOutGame:
+    pair: ClosedGamePair
+    seed: int
+    env: managym.Env
+    obs: managym.Observation
+    log: PublicEventLog
+    seen: tuple[set[EvidenceKey], set[EvidenceKey]] = field(
+        default_factory=lambda: (set(), set())
+    )
+    rows: list[HeldOutDeck] = field(default_factory=list)
+    roots: dict[int, FeasibilityRoot] = field(default_factory=dict)
+
+
+def snapshot_pairs(pools: Sequence[Pool]) -> list[ClosedGamePair]:
     """Use every target once, borrowing the first pool as the odd pool's viewer."""
-    pairs: list[DeckSnapshotPair] = []
+    pairs: list[ClosedGamePair] = []
     for index in range(0, len(pools), 2):
         first = pools[index]
         has_partner = index + 1 < len(pools)
         second = pools[index + 1] if has_partner else pools[0]
         pairs.append(
-            DeckSnapshotPair(
+            ClosedGamePair(
                 (first.id, second.id),
                 (deck(first).player(), deck(second).player()),
                 (0, 1) if has_partner else (0,),
@@ -129,7 +154,7 @@ class HeuristicSnapshotPolicy:
 
 
 @contextmanager
-def w64_snapshot_policy() -> Iterator[DeckSnapshotBatchPolicy]:
+def w64_snapshot_policy() -> Iterator[BatchPolicy]:
     from manabot.backends.torch.checkpoint import load_checkpoint
 
     artifact = TEACHER.artifact
@@ -155,7 +180,7 @@ _ENGINE_ERRORS = (managym.AgentError, managym.ObservationCapacity)
 
 
 def _select_actions_resilient(
-    policy: DeckSnapshotBatchPolicy,
+    policy: BatchPolicy,
     observations: Sequence[managym.Observation],
 ) -> list[int | None]:
     """Run batched policy inference, falling back per-game on capacity/engine errors."""
@@ -239,7 +264,7 @@ def play_and_record_closed_games(
     completed = errors = capped = 0
 
     def _run_with_policy(
-        policy: DeckSnapshotBatchPolicy,
+        policy: BatchPolicy,
         *,
         effective_batch: int,
         reset_cb: object | None = None,
@@ -360,7 +385,7 @@ def collect_held_out_gameplay_rows(
     beliefs: Mapping[str, DeckBelief],
     *,
     policy_name: str,
-    policy: DeckSnapshotBatchPolicy | None = None,
+    policy: BatchPolicy | None = None,
     seed: int = COLLECTION_SEED,
 ) -> tuple[list[HeldOutDeck], dict[str, object], dict[str, object]]:
     """Play sequestered held-out closed games recording full viewer-safe `DeckGameplayContext`."""
@@ -383,8 +408,8 @@ def collect_held_out_gameplay_rows(
 
     for group_start in range(0, len(pairs), batch_size):
         group = pairs[group_start : group_start + batch_size]
-        active: list[dict[str, object]] = []
-        finished: list[dict[str, object]] = []
+        active: list[_HeldOutGame] = []
+        finished: list[_HeldOutGame] = []
         for offset, pair in enumerate(group):
             idx = group_start + offset
             if heuristic is not None:
@@ -403,39 +428,28 @@ def collect_held_out_gameplay_rows(
                 errors += 1
                 continue
             active.append(
-                {
-                    "pair": pair,
-                    "seed": g_seed,
-                    "env": env,
-                    "obs": obs,
-                    "log": PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards),
-                    "seen": (set(), set()),
-                    "rows": [],
-                    "roots": {},
-                }
+                _HeldOutGame(
+                    pair=pair,
+                    seed=g_seed,
+                    env=env,
+                    obs=obs,
+                    log=PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards),
+                )
             )
         for _ in range(DEFAULT_MAX_PLAYOUT_STEPS):
             if not active:
                 break
-            admitted = []
+            admitted: list[_HeldOutGame] = []
             for state in active:
-                env = state["env"]
-                obs = state["obs"]
-                pair = state["pair"]
-                log = state["log"]
-                assert isinstance(env, managym.Env)
-                assert isinstance(obs, managym.Observation)
-                assert isinstance(pair, DeckSnapshotPair)
-                assert isinstance(log, PublicEventLog)
-                viewer = 0 if obs.agent.player_index == 0 else 1
+                viewer = 0 if state.obs.agent.player_index == 0 else 1
                 target = 1 - viewer
                 try:
-                    known = env.known_decklist(viewer)
-                    hidden_slots = env.hidden_slot_classes(viewer)
+                    known = state.env.known_decklist(viewer)
+                    hidden_slots = state.env.hidden_slot_classes(viewer)
                 except managym.AgentError:
                     errors += 1
                     continue
-                if target in pair.target_seats:
+                if target in state.pair.target_seats:
                     main_k = known.known_main
                     side_k = known.known_sideboard
                     exile_cnt = sum(s.count for s in hidden_slots)
@@ -444,12 +458,10 @@ def collect_held_out_gameplay_rows(
                         frozenset(side_k.items()),
                         exile_cnt,
                     )
-                    seen_sets = state["seen"]
-                    assert isinstance(seen_sets, tuple)
-                    if key not in seen_sets[viewer]:
-                        seen_sets[viewer].add(key)
-                        ctx = log.snapshot(obs, viewer=viewer)
-                        target_id = pair.pool_ids[target]
+                    if key not in state.seen[viewer]:
+                        state.seen[viewer].add(key)
+                        ctx = state.log.snapshot(state.obs, viewer=viewer)
+                        target_id = state.pair.pool_ids[target]
                         full_deck = decks[target_id]
                         if exile_cnt == 0:
                             evidence = DeckEvidence(
@@ -461,55 +473,35 @@ def collect_held_out_gameplay_rows(
                                 gameplay=ctx,
                             )
                             residual = dict(Counter(full_deck.main) - Counter(main_k))
-                            state["rows"].append(  # type: ignore[union-attr]
+                            state.rows.append(
                                 HeldOutDeck(target_id, evidence, residual)
                             )
                         else:
                             hidden_exile_skipped += 1
-                        # Retain one snapshot root per ROOT_BAND for feasibility check.
-                        from bisect import bisect_right
-
                         band = bisect_right(ROOT_BANDS, sum(main_k.values())) - 1
-                        roots_map = state["roots"]
-                        assert isinstance(roots_map, dict)
-                        if band >= 0 and band not in roots_map:
-                            from manabot.belief.deck_data import DeckSnapshot
-
-                            snap_row = DeckSnapshot(
-                                target_pool_id=target_id,
-                                viewer_pool_id=pair.pool_ids[viewer],
-                                seed=int(state["seed"]),  # type: ignore[arg-type]
+                        if band >= 0 and band not in state.roots:
+                            state.roots[band] = FeasibilityRoot(
+                                seed=state.seed,
                                 viewer_seat=viewer,
-                                turn=int(obs.turn.turn_number),
-                                known_main=dict(sorted(main_k.items())),
-                                known_sideboard=dict(sorted(side_k.items())),
                                 hidden_exile=exile_cnt,
+                                snapshot=state.env.snapshot(),
                             )
-                            roots_map[band] = (snap_row, env.snapshot())
                 admitted.append(state)
             active = []
             if not admitted:
                 break
-            actions = _select_actions_resilient(
-                policy, [s["obs"] for s in admitted]  # type: ignore[misc]
-            )
+            actions = _select_actions_resilient(policy, [s.obs for s in admitted])
             for state, action in zip(admitted, actions, strict=True):
                 if action is None:
                     errors += 1
                     continue
-                env = state["env"]
-                obs = state["obs"]
-                log = state["log"]
-                assert isinstance(env, managym.Env)
-                assert isinstance(obs, managym.Observation)
-                assert isinstance(log, PublicEventLog)
-                log.record_action(obs, action)
+                state.log.record_action(state.obs, action)
                 try:
-                    new_obs, _, done, truncated, _ = env.step(action)
+                    new_obs, _, done, truncated, _ = state.env.step(action)
                 except _ENGINE_ERRORS:
                     errors += 1
                     continue
-                state["obs"] = new_obs
+                state.obs = new_obs
                 if done:
                     finished.append(state)
                     completed += 1
@@ -519,16 +511,12 @@ def collect_held_out_gameplay_rows(
                     active.append(state)
         capped += len(active)
         for state in finished:
-            game_rows = state["rows"]
-            assert isinstance(game_rows, list)
-            rows.extend(game_rows)
-            for r in game_rows:
+            rows.extend(state.rows)
+            for r in state.rows:
                 pools_seen.add(r.pool_id)
-            roots_map = state["roots"]
-            assert isinstance(roots_map, dict)
-            if roots_map:
+            if state.roots:
                 t_ins = perf_counter()
-                for root in roots_map.values():
+                for root in state.roots.values():
                     feasibility_at_root(root, beliefs, feasibility)
                 inspection_seconds += perf_counter() - t_ins
 

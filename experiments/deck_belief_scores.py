@@ -18,7 +18,7 @@ from manabot.belief.deck_belief import (
     log_multinomial_orders,
     pooling_weights,
 )
-from manabot.belief.deck_data import DeckSnapshotRoot, reveal, reveal_at
+from manabot.belief.deck_data import reveal, reveal_at
 from manabot.belief.deck_hypothesis import LearnedDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import EmptyDeckSupport, hypothesized_worlds
@@ -338,17 +338,24 @@ def calibration_scores(
     }
 
 
+@dataclass(frozen=True, slots=True)
+class FeasibilityRoot:
+    seed: int
+    viewer_seat: int
+    hidden_exile: int
+    snapshot: managym.GameSnapshot
+
+
 def feasibility_at_root(
-    root: DeckSnapshotRoot,
+    root: FeasibilityRoot,
     beliefs: Mapping[str, DeckBelief],
     totals: dict[str, Counter[str]],
 ) -> None:
-    row, saved = root
-    env = saved.restore()
-    observation = Observation.from_json(env.semantic_observation_json(row.viewer_seat))
+    env = root.snapshot.restore()
+    observation = Observation.from_json(env.semantic_observation_json(root.viewer_seat))
     history = ViewerHistory.from_observation(observation)
     evidence = deck_evidence(env, history, next(iter(beliefs.values())).format)
-    seed = 2 * row.seed + row.viewer_seat
+    seed = 2 * root.seed + root.viewer_seat
     for name, belief in beliefs.items():
         batch = belief.sample(evidence, count=WORLD_SAMPLES, seed=seed)
         try:
@@ -358,7 +365,7 @@ def feasibility_at_root(
             infeasible, exhausted = error.infeasible, error.exhausted
         totals[name].update(
             roots=1,
-            hidden_exile_roots=row.hidden_exile > 0,
+            hidden_exile_roots=root.hidden_exile > 0,
             proposals=WORLD_SAMPLES,
             infeasible=infeasible,
             exhausted=exhausted,

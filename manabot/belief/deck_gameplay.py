@@ -20,7 +20,6 @@ import numpy as np
 from pydantic import Field
 
 from manabot.belief.deck_belief import FormatCards
-from manabot.belief.sampling_types import sampling_digest
 from manabot.infra.identity import StrictModel
 import managym
 from managym.enums import ActionEnum, ZoneEnum
@@ -171,9 +170,7 @@ def extract_board_features(
     opp_lands, opp_untapped, opp_creatures, opp_attacking = _count_permanents(
         obs.opponent_permanents
     )
-    agent_lands, agent_untapped, agent_creatures, agent_attacking = _count_permanents(
-        obs.agent_permanents
-    )
+    agent_lands, _, agent_creatures, _ = _count_permanents(obs.agent_permanents)
     turn = int(obs.turn.turn_number)
     opp_turns = max(1, (turn + 1) // 2)
     opp_zones = obs.opponent.zone_counts
@@ -573,15 +570,3 @@ class JournalCursor(StrictModel):
             ),
             collected,
         )
-
-
-def gameplay_digest(context: DeckGameplayContext | None) -> str | None:
-    return None if context is None else context.digest
-
-
-def gameplay_evidence_digest(
-    base_digest: str, context: DeckGameplayContext | None
-) -> str:
-    if context is None:
-        return base_digest
-    return sampling_digest({"base": base_digest, "gameplay": context.digest})

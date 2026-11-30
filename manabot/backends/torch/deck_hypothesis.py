@@ -18,7 +18,8 @@ mode.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import replace
 from hashlib import sha256
 import math
@@ -524,6 +525,16 @@ class OpponentDeckHypothesizer(nn.Module):
         )
         return logits.masked_fill(~safe_legal, -torch.inf)
 
+    @contextmanager
+    def _eval_mode(self) -> Iterator[None]:
+        was_training = self.training
+        self.eval()
+        try:
+            yield
+        finally:
+            if was_training:
+                self.train()
+
     @torch.inference_mode()
     def next_card(
         self,
@@ -533,9 +544,7 @@ class OpponentDeckHypothesizer(nn.Module):
         gameplay: Sequence[DeckGameplayContext | None] | None = None,
     ) -> np.ndarray:
         """Next-card probabilities `[batch, cards]` for Foretold / hidden-slot sightings."""
-        was_training = self.training
-        self.eval()
-        try:
+        with self._eval_mode():
             device = arrays.device_of(self)
             tables = self.card_tables()
             rev_t = arrays.from_numpy(known.astype(np.float32), device)
@@ -547,9 +556,6 @@ class OpponentDeckHypothesizer(nn.Module):
                 rev_t, samp_t, rem_t, cap_t, gameplay_vec=ctx_vec, tables=tables
             )
             return arrays.to_numpy(F.softmax(logits, dim=-1))
-        finally:
-            if was_training:
-                self.train()
 
     @torch.inference_mode()
     def sample(
@@ -562,9 +568,7 @@ class OpponentDeckHypothesizer(nn.Module):
         seed: int,
     ) -> np.ndarray:
         """Sample residual main-deck counts `[batch, cards]` sequentially."""
-        was_training = self.training
-        self.eval()
-        try:
+        with self._eval_mode():
             batch = len(known)
             max_rem = int(remaining.max()) if batch else 0
             if batch == 0 or max_rem == 0:
@@ -605,9 +609,6 @@ class OpponentDeckHypothesizer(nn.Module):
                 rem_t = (rem_t - inc).clamp_min(0.0)
 
             return arrays.to_numpy(samp_t).astype(np.int64)
-        finally:
-            if was_training:
-                self.train()
 
     @torch.inference_mode()
     def order_bound_losses(
@@ -627,9 +628,7 @@ class OpponentDeckHypothesizer(nn.Module):
         """
         if perms < 1:
             raise ValueError("perms must be positive")
-        was_training = self.training
-        self.eval()
-        try:
+        with self._eval_mode():
             device = arrays.device_of(self)
             tables = self.card_tables(drop_mask=drop_mask)
             rng = np.random.default_rng(seed)
@@ -724,9 +723,6 @@ class OpponentDeckHypothesizer(nn.Module):
                 ).numpy()
 
             return rb_out, iwae_out
-        finally:
-            if was_training:
-                self.train()
 
 
 # ---------------------------------------------------------------------------
