@@ -133,7 +133,9 @@ impl Game {
                     *life = life.saturating_sub(amount);
                 }
                 let new_life = *life;
-                self.state.turn.history[player.0].was_dealt_noncombat_damage |= !combat;
+                if !combat {
+                    self.state.record_noncombat_damage_to_player(player);
+                }
                 if let Some(source) = source.filter(|_| combat) {
                     result.combat_hit = Some(CombatPlayerHit {
                         source,

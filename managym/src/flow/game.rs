@@ -713,9 +713,9 @@ impl PendingChoice {
 ///   stun counter advances `counters`.
 /// - `triggers`: the trigger-source index (`TriggerIndex`): which battlefield
 ///   permanents have triggered abilities, printed or granted.
-/// - `life`: both life totals and this turn's life gain/loss totals, which a
-///   static condition may read ("as long as you have 25 or more life");
-///   compared like `mana_pools`.
+/// - `life`: both life totals and this turn's life changes and noncombat
+///   damage to players, which a static condition may read. Compared like
+///   `mana_pools`.
 /// - `counters`: non-P/T, non-keyword counters (loyalty, stun, quest, charge,
 ///   soul, etc.). Layers follow it only when a scope, condition, or value
 ///   inspects counters; `+1/+1`, `-1/-1`, and keyword counters advance
@@ -889,6 +889,15 @@ impl TrackedState {
         } else {
             history.life_lost += old.abs_diff(new);
             None
+        }
+    }
+
+    /// Noncombat damage can change this history even if life loss is prevented.
+    pub(crate) fn record_noncombat_damage_to_player(&mut self, player: PlayerId) {
+        let history = &mut self.state.turn.history[player.0];
+        if !history.was_dealt_noncombat_damage {
+            history.was_dealt_noncombat_damage = true;
+            self.revisions.life += 1;
         }
     }
 
