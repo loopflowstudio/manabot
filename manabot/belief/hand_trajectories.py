@@ -31,6 +31,7 @@ class HandTrajectoryRoot:
 class HandTrajectory:
     game_key: str
     roots: tuple[HandTrajectoryRoot, ...]
+    capacity_overflows: int
 
 
 def observation_rows(
@@ -65,6 +66,7 @@ def extract_hand_trajectory(
     stride = max(1, len(game.actions) // (4 * roots_per_seat))
     offsets = rng.integers(stride, size=2)
     seen = [0, 0]
+    capacity_overflows = 0
     try:
         for index, env, obs, _ in replay_closed_game(
             game,
@@ -85,7 +87,13 @@ def extract_hand_trajectory(
             seen[viewer] += 1
             if not pick:
                 continue
-            observation = encode_policy_batch(space, [obs]).to_bytes()
+            try:
+                observation = encode_policy_batch(space, [obs]).to_bytes()
+            except managym.ObservationCapacity:
+                # The journal used a playing policy that could visit this
+                # position. Exclude the inadmissible row without truncating it.
+                capacity_overflows += 1
+                continue
             label = game.players[1 - viewer]
             try:
                 branch = env.hypothesize_decklist(
@@ -120,4 +128,4 @@ def extract_hand_trajectory(
     for seat in candidates:
         keep = rng.permutation(len(seat))[:roots_per_seat]
         roots.extend(seat[index] for index in sorted(keep))
-    return HandTrajectory(game_key, tuple(roots))
+    return HandTrajectory(game_key, tuple(roots), capacity_overflows)

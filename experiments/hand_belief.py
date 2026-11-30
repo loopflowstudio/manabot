@@ -30,6 +30,7 @@ from manabot.belief.hand_prediction import (
     physical_hand_nll,
 )
 from manabot.belief.hand_trajectories import (
+    HandTrajectory,
     HandTrajectoryRoot,
     extract_hand_trajectory,
     observation_rows,
@@ -44,6 +45,7 @@ LIVE_DIR = ROOT / "experiments/data/hand_belief/live_run"
 CHECKPOINT = "opponent-hand-predictor.safetensors"
 TURNS = ("1–3", "4–6", "7+")
 type JournalGame = tuple[str, GameInputs, bool]
+type JournalTrajectory = tuple[JournalGame, HandTrajectory]
 
 
 @dataclass(frozen=True)
@@ -64,15 +66,15 @@ def journal_roots(
     cards: FormatCards,
     space: ObservationSpace,
     rng: np.random.Generator,
-) -> Iterator[tuple[JournalGame, tuple[HandTrajectoryRoot, ...]]]:
+) -> Iterator[JournalTrajectory]:
     _, games = JournalCursor().read_new_games(games_dir)
     for entry in games:
         key, game, skip_trivial = entry
         trajectory = extract_hand_trajectory(
             game, cards, space, game_key=key, rng=rng, skip_trivial=skip_trivial
         )
-        if trajectory is not None and trajectory.roots:
-            yield entry, trajectory.roots
+        if trajectory is not None:
+            yield entry, trajectory
 
 
 @torch.no_grad()
@@ -111,11 +113,11 @@ def shuffled_indices(
 
 def score_held_out(
     model: OpponentHandPredictor,
-    games: list[tuple[JournalGame, tuple[HandTrajectoryRoot, ...]]],
+    games: list[JournalTrajectory],
     rng: np.random.Generator,
 ) -> tuple[list[ScoredRoot], int, int]:
-    roots = [(key, root) for (key, _, _), rows in games for root in rows]
-    if len(games) < 2:
+    roots = [(key, root) for (key, _, _), game in games for root in game.roots]
+    if sum(bool(game.roots) for _, game in games) < 2:
         raise ValueError("hand scoring needs at least two held-out games with roots")
     encoded = encode_roots(model, roots)
     shuffled = shuffled_indices(roots, rng)
@@ -171,7 +173,7 @@ def score_held_out(
 
 
 def materialized_count(
-    games: list[tuple[JournalGame, tuple[HandTrajectoryRoot, ...]]],
+    games: list[JournalTrajectory],
     drawn: dict[tuple[str, int], dict[str, int]],
     rng: np.random.Generator,
 ) -> int:
@@ -280,8 +282,11 @@ def live(
         seed=seed,
     )
     data = list(journal_roots(train_dir, cards, space, train_rng))
-    training_roots = [root for _, rows in data for root in rows]
-    print(f"Fitting on {len(training_roots)} roots from {len(data)} games", flush=True)
+    training_roots = [root for _, game in data for root in game.roots]
+    print(
+        f"Fitting on {len(training_roots)} roots from {sum(bool(game.roots) for _, game in data)} games",
+        flush=True,
+    )
     model = OpponentHandPredictor(
         ActorCritic(space, hand_encoder_config(frontier_model(SMALL))), cards
     ).to(device)
@@ -323,6 +328,10 @@ def live(
             "train": train_stats,
             "held_out": held_stats,
             "training_roots": len(training_roots),
+            "capacity_overflows": {
+                "train": sum(game.capacity_overflows for _, game in data),
+                "held_out": sum(game.capacity_overflows for _, game in held),
+            },
             "train_cross_entropy": loss,
             "seconds": perf_counter() - started,
             "scores": table,

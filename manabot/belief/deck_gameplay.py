@@ -412,11 +412,19 @@ def replay_closed_game(
         decision_memory=decision_memory,
         decision_memory_include_own=decision_memory_include_own,
     )
-    obs, _ = env.reset(game.setup())
+    try:
+        obs, _ = env.reset(game.setup())
+    except managym.AgentError as error:
+        raise InvalidClosedGame("could not reset recorded game") from error
     for decision_index, action in enumerate(game.actions):
         assert isinstance(action, int)
         yield decision_index, env, obs, action
-        obs, _, done, truncated, _ = env.step(action)
+        try:
+            obs, _, done, truncated, _ = env.step(action)
+        except (managym.AgentError, IndexError, OverflowError) as error:
+            raise InvalidClosedGame(
+                f"could not replay decision {decision_index}"
+            ) from error
         if truncated or done:
             if (
                 done
@@ -444,6 +452,8 @@ def extract_game_trajectory(
     off-format games. Viewer evidence is frozen at each pre-action decision before
     reading the opponent's true starting decklist as the supervised residual.
     """
+    if len(game.players) != 2:
+        return None
     name_to_idx = {name: i for i, name in enumerate(cards.names)}
     num_cards = len(cards.names)
 

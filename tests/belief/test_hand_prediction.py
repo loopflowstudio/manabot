@@ -200,6 +200,19 @@ def test_train_and_load_predictor_through_native_rows(
     )
 
 
+def test_inadmissible_observations_are_counted_and_skipped() -> None:
+    cards = format_cards(managym.format.Limited.of_boosters(["tla"]))
+    trajectory = extract_hand_trajectory(
+        closed_game(),
+        cards,
+        ObservationSpace(ObservationConfig(max_cards_per_player=4)),
+        game_key="overflow",
+        rng=np.random.default_rng(7),
+    )
+    assert trajectory is not None
+    assert trajectory.capacity_overflows > 0
+
+
 def test_closed_root_keeps_hidden_cards_out_of_model_inputs() -> None:
     cards = format_cards(managym.format.Limited.of_boosters(["tla"]))
     space = ObservationSpace()

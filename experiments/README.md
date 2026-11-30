@@ -103,8 +103,8 @@ uv run python -m experiments.hand_belief demo --seed 7
 ```
 
 - `live` plays closed-decklist TLA games on the training split, extracts
-  viewer-safe roots (skipping roots with `foretold`, `face_down_exile`, or
-  `retained_selection`), fits `OpponentHandPredictor` with Rao-Blackwellized
+  viewer-safe roots (skipping roots with `foretold`, `face_down_exile`,
+  `retained_selection`, or an observation capacity error), fits `OpponentHandPredictor` with Rao-Blackwellized
   random-prefix cross-entropy, and scores held-out closed TLA games with exact
   sub-multiset dynamic programming (falling back to the multi-order bound above
   512 states). It prints held-out exact nats per hidden hand card for the
