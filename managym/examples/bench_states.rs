@@ -26,7 +26,7 @@ use managym::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{collections::BTreeMap, hint::black_box, time::Instant};
+use std::{collections::BTreeMap, hint::black_box, sync::Mutex, time::Instant};
 
 const STATES: &[(&str, &str)] = &[
     ("duplicate-lands", "Forest + Airship Engine Room; interchangeable sources, unpayable Sokka"),
@@ -1871,7 +1871,7 @@ fn run(
         for sample in 0..samples {
             let mut env = root.fork().unwrap();
             let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
-            let mut buffer = std::sync::Mutex::new(PackedRows::new(&arrays));
+            let mut buffer = Mutex::new(PackedRows::new(&arrays));
             if layer == "vector" {
                 vector.reset_all(root.player_configs().to_vec()).unwrap();
                 vector.benchmark_load_root(root).unwrap();

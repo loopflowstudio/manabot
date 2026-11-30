@@ -1731,7 +1731,7 @@ pub(crate) fn project_decision(
         }
         Decision::OrderEntryChoices { questions, .. } => {
             for q in questions {
-                out.object_id("entering card", q.object);
+                out.object_id("entering card", q.entrant());
             }
         }
         Decision::NameCard {

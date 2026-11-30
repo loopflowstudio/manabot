@@ -1219,8 +1219,8 @@ def _resolution(own: Sequence[OwnStep]) -> str:
             cards = [_ORDERED.sub(r"\1", offer) for offer in placed]
             end = "on the bottom" if step.stage == "order_library_bottom" else "on top"
             phrases.append(f"put {_in_order(cards)} {end}")
-        elif step.stage == "assign_combat_damage":
-            # "Serra Angel assigns 2 to Grizzly Bears, ...": a name leads it.
+        elif step.stage in ("assign_combat_damage", "order_replacement"):
+            # These offer labels start with the name of their source.
             phrases.append(step.chosen)
         else:
             kept = _KEPT.fullmatch(step.chosen)

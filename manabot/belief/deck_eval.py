@@ -11,8 +11,8 @@ from manabot.belief.calibration import (
     calibration_error,
 )
 from manabot.belief.deck_belief import (
-    DeckBelief,
     DeckEvidence,
+    ExactDeckDensity,
     format_identity,
     format_names,
     log_multinomial_orders,
@@ -35,7 +35,7 @@ class DeckArmMetrics:
 
 
 def score_deck_arm(
-    belief: DeckBelief,
+    belief: ExactDeckDensity,
     reveals: Sequence[DeckReveal],
     *,
     samples: int = 0,

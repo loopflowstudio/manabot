@@ -542,7 +542,7 @@ impl Game {
                 Some(format!("{name}: {}", candidate.description()))
             }
             Some(Decision::OrderEntryChoices { questions, .. }) => {
-                let card = self.state.entry_object(questions.get(mode)?.object);
+                let card = self.state.entry_object(questions.get(mode)?.entrant());
                 Some(format!("Choose for {}", card.name))
             }
             Some(Decision::ChooseEntryValue {
