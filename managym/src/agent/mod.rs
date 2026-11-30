@@ -6,6 +6,7 @@ pub mod decision_surface;
 pub(crate) mod effect_execution;
 pub mod env;
 pub mod heuristic;
+pub mod legacy_input;
 pub mod observation;
 pub mod observation_encoder;
 #[cfg(feature = "python")]

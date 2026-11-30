@@ -13,12 +13,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
 
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
-  seconds that receipts still equal main's, field for field. `--reference`
-  executes the reference's modules against this checkout's imports, so it
-  fails with `ImportError` across a change that removes a name they import
-  (MTG-433's dense transport), and at `3be5a0cfb2` even its default reference
-  failed on `manabot.belief.sampling`; then run the default mode on each tree
-  and compare its `parity` blocks; the
+  seconds that receipts still equal main's, field for field; the
   `--rollout-evidence`/`--native-encoder` arms check that full evidence and
   per-row encoding still match the compact, batched defaults. To play
   games, build two players per arm with `make_player` and drive `act`,
@@ -39,9 +34,15 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   data=json.loads(line)))` → `retain_evidence` → `trace_card_tables`; no
   checkpoint inference is needed. MTG-415: 51 MTG-408 trophy matches (204
   games) replayed in about 3 minutes.
-- A frontier Small u1952 checkpoint uses v9. Local evaluation must reject it
-  with a message naming v0.2.6. Its original evaluation is reproduced from
-  the revision in `experiments/reports/best-player-on-main.md`.
+- Old checkpoints in a local evaluation: a checkpoint from a TLA
+  frontier run (such as u1952 at `.runs/qa/final.pt` or the
+  `experiments/best_player_on_main.py` artifact) refuses the CLI's default
+  Allies/Lessons setup. Write a `DeckMatchup` JSON (for example
+  `new_card_pairs()[0].matchup.model_dump_json()` from that experiment) and
+  pass it with `--matchup`; one deal of four games took about 75 s. Read
+  `writer_revision` and `stored_programs` from `<out>/request.json`'s
+  `candidate`; `evaluation.json` is under `<out>/panel/`. To act as a returning
+  user, strip those two fields from a request and repeat it with `--request`.
 - Served evaluation without a GPU: `evaluate(request, out_dir=...,
   execution=EvalExecution(device="cpu", deadline_unix=time.time() + 900))`
   runs the same serving child (and its checkpoint ABI checks) as CUDA; omitting
@@ -188,17 +189,15 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   'experiments.eval_throughput', run_name='__main__')"` in the background;
   it exits within 2 s and leaves no `multiprocessing` children. The partial
   output directory then refuses reuse, by design.
-- K-worker vector evaluation (`--workers`, `manabot.eval.workers`, MTG-523):
-  the default worker count is capped at `legs // slots`, so a small smoke
-  (`--deals 8` = 32 legs at 64 slots) picks one worker on MLX; pass
-  `--workers 2` to exercise the pool. Eight deals at K=2 on the M4 Max took
-  about 6 s end to end; CPU `--deals 4` picks four workers (about 22 s).
-  To check crash handling, start a 32-deal K=2 run, find the parent with
-  `pgrep -f "experiments.eval_throughput --output-dir <dir>"` (the `uv` wrapper
-  is its parent), `kill -KILL` one of its `pgrep -P` children: the CLI exits 1
-  with `evaluation worker N exited with code -9` and `deal <key> failed`, and
-  leaves no children. For checkpoint vs checkpoint and warm reuse, drive
-  `eval_workers` twice with `checkpoint_ref`, `held_out_deal`,
-  `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
-  opponent; the warm call reports `load_seconds == 0` per worker. Driver:
-  `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).
+- Closed-decklist deck search (`manabot/belief/deck_*.py`,
+  `manabot/sim/search/deck_worlds.py`): `uv run --no-sync python -m
+  experiments.deck_belief baselines` (about 10 s on a debug engine, needs the
+  fetched trophy corpus) prints the held-out table and one closed root. A
+  driver script under `.runs/` needs `PYTHONPATH=$PWD` because the venv does
+  not install `managym`. To pilot a whole closed game, rebuild
+  `ViewerHistory.from_observation` at each of the viewer's decisions and call
+  `closed_flat_mc_scores(..., decks=2, rollouts=1)`. On the debug engine, seed 5
+  TLA took about 1.3 s per search for the uniform floor, and individual native
+  rollouts reached 80 s with no cap hit. Budget for the debug build, or test
+  single decisions. To see a stale batch fail in the engine, step the root after
+  sampling and then call `hypothesized_worlds`.

@@ -19,6 +19,7 @@ import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.observation import (
+    ObservationBuffers,
     ObservationSpace,
 )
 from manabot.model.world import validate_agent_setup
@@ -48,16 +49,27 @@ class ValueScorer:
 
     def score(
         self,
-        buffers: managym.ObservationBatch,
+        buffers: ObservationBuffers | managym.ObservationBatch,
         rows: np.ndarray | None = None,
     ) -> np.ndarray:
-        count = buffers.batch_size if rows is None else len(rows)
-        selected = (
-            buffers
-            if rows is None
-            else buffers.gather([(buffers, int(i)) for i in rows])
-        )
-        obs = self.agent.prepare(selected, inference=True)
+        if isinstance(buffers, managym.ObservationBatch):
+            count = buffers.batch_size if rows is None else len(rows)
+            selected = (
+                buffers
+                if rows is None
+                else buffers.gather([(buffers, int(i)) for i in rows])
+            )
+            obs = self.agent.prepare(selected, inference=True)
+        else:
+            assert rows is not None
+            count = len(rows)
+            obs = self.agent.prepare(
+                {
+                    key: buffers[key][rows]
+                    for key in self.agent.observation_space.shapes
+                },
+                inference=True,
+            )
         probs = self.agent.win_probabilities(obs)
         self.forward_calls += 1
         self.obs_scored += count
@@ -195,7 +207,7 @@ class VGreedyPlayer:
     def stats(self) -> ValueSearchStats:
         return self._leaf.stats
 
-    def act(self, env: Env, obs: managym.Observation) -> int:
+    def act(self, env: Env, obs: ObservationBuffers) -> int:
         del obs
         scores = self._leaf.score_actions(env)
         self.last_scores = scores
@@ -241,7 +253,7 @@ class ValueSearchPlayer:
     def stats(self) -> ValueSearchStats:
         return self._leaf.stats
 
-    def act(self, env: Env, obs: managym.Observation) -> int:
+    def act(self, env: Env, obs: ObservationBuffers) -> int:
         del obs
         scores = self._leaf.score_actions(env)
         self.last_scores = scores

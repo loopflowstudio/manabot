@@ -358,10 +358,7 @@ def collect_frozen_policy(
                         history.current_viewer_state_hash,
                     )
                 )
-                if len(frame.offers) != len(obs.action_space.actions) or (
-                    obs_space.config.action_overflow == "first-legal"
-                    and len(frame.offers) > obs_space.config.max_actions
-                ):
+                if len(frame.offers) != int(obs["actions_valid"].sum()):
                     raise ValueError("frozen policy cannot encode every legal offer")
                 action = player.act(env, obs)
                 command = Command(

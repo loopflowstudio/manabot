@@ -31,7 +31,7 @@ from managym.decision import (
 ROOT = Path(__file__).parents[1]
 RECEIPT_PATH = (
     ROOT
-    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-named-turns.json"
+    / "conformance/authored-match-parity-w17-v2/release-live-headless-replay-seed-0-planeswalkers.json"
 )
 AUTHORITY_SHA256 = "68595d590ef1eecdd90421cedd81755836bbf9034b865ce73c3f4dd00a50bf80"
 TERMINAL_STATE = "c431f48ea5208dc45e1dd93ed72b0ae0c4b65395c37fe5be660c6077a04eb242"
@@ -228,31 +228,29 @@ def _checkpoint(
 def _capture_object_candidate(
     env: managym.Env, frame: Mapping[str, Any]
 ) -> tuple[dict[str, Any], dict[str, int]]:
-    decision = env.decision(int(frame["actor"]))
+    projection = json.loads(env.structured_offers().projection_json())
     rendered: dict[str, int] | None = None
-    offer_id: int | None = None
-    if decision is not None:
-        for offer in decision.offers:
-            source = offer.source
-            if (
-                source is not None
-                and source.kind == "object"
-                and source.id is not None
-                and source.id.entity == 94
-                and source.id.incarnation == 1
-            ):
-                rendered = {
-                    "entity": int(source.id.entity),
-                    "incarnation": int(source.id.incarnation),
-                }
-                offer_id = int(offer.id)
-                break
-    if rendered is None or offer_id is None:
+    role = candidate_id = offer_id = None
+    for offer in projection["offers"]:
+        for choice in offer["choices"]:
+            for candidate in choice["candidates"]["initial"]:
+                subject = candidate["value"]["subject"]
+                if subject["kind"] == "object" and subject["id"] == {
+                    "entity": 94,
+                    "incarnation": 1,
+                }:
+                    rendered = dict(subject["id"])
+                    role = int(choice["role"])
+                    candidate_id = int(candidate["id"])
+                    offer_id = int(offer["id"])
+    if rendered is None:
         raise ParityDivergence("headless", 22, "object_candidate", "94@1", "absent")
     address = next(
         candidate
         for candidate in frame["object_candidates"]
         if int(candidate["offer_id"]) == offer_id
+        and int(candidate["role"]) == role
+        and int(candidate["candidate_id"]) == candidate_id
     )
     return dict(address), rendered
 

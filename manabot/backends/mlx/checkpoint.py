@@ -226,10 +226,6 @@ class MLXBackend:
         """Whether MLX can run inference on Metal."""
         return mx.metal.is_available()
 
-    @staticmethod
-    def clear_allocator_cache() -> None:
-        mx.clear_cache()
-
     arrays = arrays
     rl = rl
 

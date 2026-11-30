@@ -20,18 +20,17 @@ from manabot.env.failures import (
     ScalarCapture,
     capture_scope,
 )
-from manabot.env.observation import ObservationSpace, step_buffers
+from manabot.env.observation import ObservationSpace, allocate_vector_buffers
 from manabot.infra.run_settings import RunSettings
+from manabot.training.rollout.producers import ShardedVectorEnv
 import managym
 from managym.recording import (
     GameRecord,
     NativeBoundary,
     atomic_private_json,
     read_record,
-    read_records,
 )
 from managym.replay import replay_failure_inputs
-from tests.fixtures.observation_rows import vector_arrays
 
 
 def _cursors(directory: Path) -> Iterator[Path]:
@@ -66,7 +65,7 @@ _SPACE = ObservationSpace()
 
 
 def _buffers(count: int) -> dict[str, np.ndarray]:
-    return step_buffers(count)
+    return allocate_vector_buffers(_SPACE, count)
 
 
 class _ExitNative:
@@ -105,7 +104,7 @@ def _interrupt_child(directory: str, mode: str, phase: str) -> None:
                 capture.step(wrapped, 0)
         else:
             vector = RecordedVectorEnv(num_envs=2, seed=24)
-            vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+            vector.set_buffers(_buffers(2), layout=_SPACE.layout)
             if phase == "sampled_reset":
                 vector.set_uniform_roster(_roster())
             vector.reset_all_into_buffers(_players())
@@ -240,7 +239,7 @@ def _interrupt_reset_child(directory: str, operation: str, first: str) -> None:
             capture.reset(_ExitNative(env, "reset"), list(reversed(_players())))
         else:
             vector = RecordedVectorEnv(num_envs=2, seed=24)
-            vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+            vector.set_buffers(_buffers(2), layout=_SPACE.layout)
             vector.set_uniform_roster(_roster())
             if first != "first":
                 vector.reset_all_into_buffers(_players())
@@ -328,7 +327,7 @@ def test_disabled_logging_has_no_writer_or_extra_native_reads(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_buffers(_buffers(1), layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         vector.step_into_buffers([0])
         vector.close()
@@ -347,7 +346,7 @@ def test_executing_replay_requires_active_fresh_step_binding(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_buffers(_buffers(1), layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         frame = vector.semantic_decision_frames_json()[0]
         vector.step_into_buffers([0])
@@ -394,7 +393,7 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
         with capture_scope(scope):
             vector = RecordedVectorEnv(num_envs=2, seed=seed)
             buffers = _buffers(2)
-            vector.set_observation_layout(buffers, layout=_SPACE.layout)
+            vector.set_buffers(buffers, layout=_SPACE.layout)
             if sampled:
                 vector.set_uniform_roster(_roster())
             vector.reset_all_into_buffers(_players())
@@ -403,10 +402,7 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
             vector.step_into_buffers([0, 0])
             snapshots.append(
                 (
-                    {
-                        **vector_arrays(_SPACE, vector.observation_rows()),
-                        **{key: value.copy() for key, value in buffers.items()},
-                    },
+                    {key: value.copy() for key, value in buffers.items()},
                     [game.model_dump() for game in vector.games],
                 )
             )
@@ -428,8 +424,8 @@ def test_enabled_logging_preserves_buffers_prefixes_and_reset_identity(
         np.testing.assert_array_equal(snapshots[0][0][key], snapshots[1][0][key])
 
 
-@pytest.mark.parametrize("workers", [1, 2, 4])
-def test_threaded_vector_uses_one_cursor_and_live_owner_coordinates(
+@pytest.mark.parametrize("workers", [2, 4])
+def test_shards_keep_independent_paths_and_owner_coordinates(
     tmp_path: Path, workers: int
 ) -> None:
     point = {"update": 1}
@@ -438,29 +434,21 @@ def test_threaded_vector_uses_one_cursor_and_live_owner_coordinates(
         lambda: dict(point),
         settings=RunSettings(diagnostics="detailed"),
     )
-    games_path = tmp_path / "games.jsonl"
     with capture_scope(scope):
-        vector = RecordedVectorEnv(
-            num_envs=4,
-            seed=24,
-            threads=workers,
-            games_path=games_path,
-            record_fraction=0.5,
-        )
+        vector = ShardedVectorEnv(4, 24, workers)
         try:
-            vector.set_observation_layout(step_buffers(4), layout=_SPACE.layout)
+            vector.set_buffers(_buffers(4), layout=_SPACE.layout)
             vector.reset_all_into_buffers(_players())
             point["update"] = 2
             vector.step_into_buffers([0] * 4, [True, False, True, False])
         finally:
             vector.close()
-    [path] = list(_cursors(scope.journal_directory))
-    receipt = read_record(path)
-    assert [game.stream for game in receipt.games] == [0, 1, 2, 3]
-    assert receipt.context["update"] == 2
-    assert receipt.boundary is not None and receipt.boundary.returned
-    games = [record.games[0] for record in read_records(games_path)]
-    assert [(game.stream, game.seed) for game in games] == [(0, 24), (2, 26), (3, 27)]
+    paths = list(_cursors(scope.journal_directory))
+    assert len(paths) == workers
+    receipts = [read_record(path) for path in paths]
+    assert sorted(game.stream for row in receipts for game in row.games) == [0, 1, 2, 3]
+    assert all(row.context["update"] == 2 for row in receipts)
+    assert all(row.boundary is not None and row.boundary.returned for row in receipts)
 
 
 def test_pending_storage_error_prevents_native_step(tmp_path: Path) -> None:
@@ -469,7 +457,7 @@ def test_pending_storage_error_prevents_native_step(tmp_path: Path) -> None:
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_buffers(_buffers(1), layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         before = vector.native.semantic_decision_frames_json()
         cursor = next(_cursors(scope.journal_directory))
@@ -527,7 +515,7 @@ def test_return_acknowledgment_storage_error_names_executed_call(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
-        vector.set_observation_layout(_buffers(1), layout=_SPACE.layout)
+        vector.set_buffers(_buffers(1), layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         frame = vector.native.semantic_decision_frames_json()
         write = DurableJournal.append
@@ -557,7 +545,7 @@ def test_reassignment_and_failed_replacement_retain_current_inputs(
     )
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=2, seed=24)
-        vector.set_observation_layout(_buffers(2), layout=_SPACE.layout)
+        vector.set_buffers(_buffers(2), layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         vector.load_slots_into_buffers(
             [managym.SlotLoad.fresh(0, list(reversed(_players())))]
@@ -590,7 +578,7 @@ def test_explicit_refill_replaces_prefix_and_bounds_retained_files(
     with capture_scope(scope):
         vector = RecordedVectorEnv(num_envs=1, seed=24)
         buffers = _buffers(1)
-        vector.set_observation_layout(buffers, layout=_SPACE.layout)
+        vector.set_buffers(buffers, layout=_SPACE.layout)
         vector.reset_all_into_buffers(_players())
         for _ in range(80):
             vector.step_into_buffers([0])

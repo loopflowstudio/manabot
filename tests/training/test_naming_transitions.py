@@ -20,6 +20,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
+    ObservationConfig,
     RewardConfig,
 )
 from manabot.training.learning import Learning
@@ -29,14 +30,13 @@ from manabot.training.rollout.collection import (
     open_collector,
 )
 from manabot.training.updates.ppo import update_iteration
-from tests.fixtures.rollout_arrays import trajectory_field, trajectory_rows
 
 SOZIN = {"Swamp": 17, "The Rise of Sozin": 23}
 
 
 def _naming_rows(batch: RolloutBatch) -> tuple[np.ndarray, np.ndarray]:
     """Flat rows whose chosen action was a naming group or a name."""
-    obs = trajectory_field(batch, "name_candidates")
+    obs = batch.observations().observation["name_candidates"]
     steps, envs = np.meshgrid(
         np.arange(batch.actions.shape[0]),
         np.arange(batch.actions.shape[1]),
@@ -48,7 +48,7 @@ def _naming_rows(batch: RolloutBatch) -> tuple[np.ndarray, np.ndarray]:
 
 def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
     torch.manual_seed(243)
-    space = ObservationSpace()
+    space = ObservationSpace(ObservationConfig(policy_input_version=9))
     collector = open_collector(
         space,
         Match(
@@ -73,12 +73,12 @@ def test_rollout_and_ppo_update_cover_group_and_name_transitions() -> None:
     assert batch is not None
     groups, names = _naming_rows(batch)
     assert len(groups) and len(names), "self-play reached no naming decision"
-    obs = trajectory_rows(batch).observation
+    obs = batch.observations().observation
     # Bounded prompts at ordinary capacity: no row offers more than 64 choices.
     flat_valid = obs["actions_valid"].reshape(-1, obs["actions_valid"].shape[-1])
     assert (flat_valid[np.concatenate([groups, names])].sum(-1) <= 64).all()
     # Every naming transition retains complete behavior evidence.
-    batch.check_behavior(torch_rollout)
+    batch.action_data.check(batch.actions, batch.logprobs, validator=torch_rollout)
 
     learner = Learner(agent, "cpu", minibatch_rows=batch.actions.size)
     assert agent.name_candidates is not None

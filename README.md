@@ -223,7 +223,11 @@ These exist and run, and none of them is on the training path today.
   rolled-out worlds, following Ataraxos supplement S3.7, and retains a
   replayable receipt ([local-update usage](manabot/README.md#local-update-search)).
   Worlds come from the compatible-deal prior, a learned sampler, or the small
-  exact tracker. None has shown a strength gain over the policy alone.
+  exact tracker. For closed-decklist games, `deck_worlds.closed_flat_mc_scores`
+  materializes proposed opponent decks and pools flat Monte Carlo win rates
+  ([closed-decklist beliefs and search](manabot/README.md#closed-decklist-beliefs-and-search));
+  registered search players remain open-decklist only. None has shown a strength
+  gain over the policy alone.
 - **Beliefs** (`manabot/belief`). `managym/src/possible_worlds.rs` owns the
   hidden-hand domain; `manabot.belief` puts probability on it: `BeliefState`
   over one `PossibleWorldSpace`, a tracker fed by viewer observations, and the
@@ -231,8 +235,10 @@ These exist and run, and none of them is on the training path today.
   frozen policy's games. The `collect_belief` and `train_belief` steps fit it
   on an immutable dataset (`experiments/belief.py` declares the bounded pilot
   as a policy job and a sampler job), and
-  `python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
-  Brier and calibration. Consumers are search players and a demo seam only;
+  `uv run python -m manabot.reports.belief` scores a sampler by held-out joint NLL,
+  Brier and calibration. For closed decklists, `FormatDeckBelief` and the
+  EM `MixtureDeckBelief` propose opponent decks from viewer evidence. Consumers
+  are search players and a demo seam only;
   `ActorCritic` has an optional belief channel that self-play rejects, and
   Academy's live belief tracking was removed. Detail:
   [search-and-beliefs.md at 055dddab1](https://github.com/loopflowstudio/manabot/blob/055dddab1/docs/search-and-beliefs.md).

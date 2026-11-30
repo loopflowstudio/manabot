@@ -53,9 +53,11 @@ a language model against a frozen checkpoint over the Elemental decks; they are
 not runnable yet (Etude EXP-70), and each file's docstring says what is missing.
 
 [`elemental_grid`](elemental_grid.py) and [`elemental_long`](elemental_long.py)
-hold the frozen evaluation schedules `elemental` plays, and
+hold the frozen evaluation schedules `elemental` plays,
 [`tla_corpus`](tla_corpus.py) and [`tla_pools`](tla_pools.py) build the TLA
-deck corpus; they declare no jobs.
+deck corpus, and [`deck_belief`](deck_belief.py) runs the closed-decklist
+baseline comparison (`uv run python -m experiments.deck_belief baselines`);
+they declare no jobs.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

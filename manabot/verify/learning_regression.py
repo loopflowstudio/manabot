@@ -18,7 +18,7 @@ from etude.train.read import read_all
 import numpy as np
 from pydantic import Field
 
-from manabot.env.observation import ActionEnum, encode_policy_batch
+from manabot.env.observation import ActionEnum, ObservationBuffers
 from manabot.eval.evaluation import EvaluationResult, evaluate_local
 from manabot.eval.local import checkpoint_request
 from manabot.eval.results import EvaluationRow
@@ -27,7 +27,6 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy, PolicyLoader
-from manabot.policy.spans import PolicyObservation
 from manabot.sim.matchup import selected_decks
 from manabot.sim.search.flat_mc import ACTION_SPACE_KIND_NAMES
 from manabot.training.loops.self_play import Counts, SelfPlay, learner_digest
@@ -170,7 +169,7 @@ def score_choices(
     """Score a bounded batch and check reload, batching and permutation invariance."""
 
     def evaluate(
-        policy: BackendPolicy, observation: PolicyObservation
+        policy: BackendPolicy, observation: ObservationBuffers
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         logits, values = policy.evaluate(policy.prepare(observation, inference=True))
         probabilities = _softmax(logits)
@@ -178,8 +177,10 @@ def score_choices(
             raise ValueError("nonfinite frozen checkpoint output")
         return logits, probabilities, values
 
-    space = agent.observation_space
-    stacked = encode_policy_batch(space, [case.raw for case in cases])
+    stacked = {
+        key: np.concatenate([case.obs[key] for case in cases], axis=0)
+        for key in cases[0].obs
+    }
     _, probabilities, values = evaluate(agent, stacked)
     _, loaded_probabilities, loaded_values = evaluate(restored, stacked)
     errors = [
@@ -188,18 +189,17 @@ def score_choices(
     ]
     scores: list[ChoiceScore] = []
     for row, case in enumerate(cases):
-        obs = encode_policy_batch(space, [case.raw])
+        obs = case.obs
         single, p, value = evaluate(agent, obs)
-        count = len(case.raw.action_space.actions)
+        valid = obs["actions_valid"]
+        count = int(valid.sum())
         order = np.arange(count - 1, -1, -1)
-        with reorder_offers(case.raw, order):
-            _, offers, offer_value = evaluate(
-                agent, encode_policy_batch(space, [case.raw])
-            )
-        with reorder_objects(case.raw):
-            _, objects, object_value = evaluate(
-                agent, encode_policy_batch(space, [case.raw])
-            )
+        _, offers, offer_value = evaluate(
+            agent, reorder_offers(obs, order, agent.observation_space.layout)
+        )
+        _, objects, object_value = evaluate(
+            agent, reorder_objects(obs, agent.observation_space.layout)
+        )
         errors.extend(
             [
                 float(np.abs(p[0] - probabilities[row]).max()),
@@ -208,7 +208,7 @@ def score_choices(
                 float(np.abs(objects - p).max()),
                 float(np.abs(offer_value - value).max()),
                 float(np.abs(object_value - value).max()),
-                float(p[0, count:].sum()),
+                float(p[valid == 0].sum()),
             ]
         )
         # Log-sum-exp avoids underflow and gives identical public copies shared

@@ -11,6 +11,7 @@ from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ModelConfig, RewardConfig
+from manabot.sim.rollout import allocate_buffers
 from manabot.sim.search.flat_mc import make_player, spec_name
 from manabot.sim.search.value import (
     ValueScorer,
@@ -21,7 +22,7 @@ from manabot.verify.games import INTERACTIVE_DECK
 import managym
 
 
-def make_env(seed: int = 3) -> tuple[Env, managym.Observation]:
+def make_env(seed: int = 3) -> tuple[Env, dict]:
     obs_space = ObservationSpace()
     match = Match(
         MatchConfig(
@@ -40,9 +41,12 @@ class TestValueScorer:
     def test_scores_are_probs(self):
         env, obs = make_env()
         scorer = ValueScorer(ActorCritic(ObservationSpace(), ModelConfig()))
-        batch = managym.encode_observation_batch(
-            [obs], scorer.agent.observation_space.layout
-        )
+        batch = {
+            key: np.asarray(obs[key])[None].astype(
+                np.int32 if key == "action_focus" else np.float32
+            )
+            for key in scorer.agent.observation_space.shapes
+        }
         probs = scorer.score(batch, np.array([0]))
         assert probs.shape == (1,)
         assert 0.0 <= probs[0] <= 1.0
@@ -60,8 +64,10 @@ class TestPoolPerspective:
         # (world, action, rollout) lexicographic layout
         expect = [a for _ in range(3) for a in range(num_actions) for _ in range(2)]
         assert roots == expect
-        pool.set_observation_layout(ObservationSpace().layout)
-        active, _ = pool.encode_active_batch()
+        space = ObservationSpace()
+        buffers = allocate_buffers(space, pool.num_slots)
+        pool.set_buffers(buffers, pool.num_slots, layout=space.layout)
+        active = pool.encode_active()
         acting = pool.acting_players()
         for slot, player in enumerate(acting):
             if slot in active:
@@ -99,7 +105,7 @@ class TestPlayers:
         )
         assert isinstance(player, VGreedyPlayer)
         for _ in range(20):
-            valid = range(len(obs.action_space.actions))
+            valid = np.flatnonzero(obs["actions_valid"] > 0)
             action = player.act(env, obs)
             assert action in valid
             assert len(player.last_scores) == len(valid)
@@ -122,7 +128,7 @@ class TestPlayers:
         )
         assert isinstance(player, ValueSearchPlayer)
         for _ in range(10):
-            valid = range(len(obs.action_space.actions))
+            valid = np.flatnonzero(obs["actions_valid"] > 0)
             action = player.act(env, obs)
             assert action in valid
             scores = player.last_scores

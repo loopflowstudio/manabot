@@ -2,7 +2,6 @@
 
 from dataclasses import replace
 import json
-from pathlib import Path
 import sqlite3
 
 from fastapi.testclient import TestClient
@@ -22,13 +21,13 @@ def rows(path):
         ]
 
 
-def test_replacement_preserves_authority_and_records_prefix(tmp_path: Path) -> None:
+def test_replacement_preserves_authority_and_records_prefix(tmp_path):
     game = server.GameSession(trace_dir=tmp_path)
     initial = game.new_game({"villain_type": "random", "seed": 79})
     match = game.match_id
     seed = game.trace.config.seed
     with pytest.raises(ValueError):
-        game.new_game({"villain_type": "policy"})
+        game.new_game({"villain_type": "checkpoint"})
     for invalid in ({"seed": -1}, {"hero_deck": {"Nonexistent card": 60}}):
         with pytest.raises(ValueError):
             game.new_game({"villain_type": "random", **invalid})

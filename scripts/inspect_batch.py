@@ -56,7 +56,6 @@ def _arguments() -> argparse.Namespace:
 def _report(
     batch: RolloutBatch, learner: Learner, learning: DampedPolicyLearning, rows: int
 ) -> None:
-    batch = batch.as_trajectories()
     targets = compute_batch_targets(
         torch_backend, learner, AdmittedRollout(learner.agent, batch), learning
     )
@@ -66,7 +65,7 @@ def _report(
     values = batch.values.flatten()
     rewards = batch.rewards.flatten()
     ends = batch.dones.flatten()
-    spans = [range(span.start, span.stop) for span in batch.trajectory_spans]
+    spans = list(batch.trajectory_rows())
 
     print(f"batch: {len(values)} rows, {len(spans)} seat trajectories")
     print(f"lengths: {[len(span) for span in spans]}")

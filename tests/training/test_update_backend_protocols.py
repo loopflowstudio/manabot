@@ -196,9 +196,10 @@ def test_prefetched_minibatches_preserve_order_and_policy_input(
                 np.testing.assert_array_equal(
                     rows.log_probabilities, expected_rows.log_probabilities
                 )
-                assert rows.observation.coordinates == (
-                    expected_rows.observation.coordinates
-                )
+                for name in rows.observation:
+                    np.testing.assert_array_equal(
+                        rows.observation[name], expected_rows.observation[name]
+                    )
                 for actual, wanted in zip(
                     agent(prepared), agent(expected), strict=True
                 ):

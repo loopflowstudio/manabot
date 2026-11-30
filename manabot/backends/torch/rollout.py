@@ -121,8 +121,6 @@ def check_packed(
     packed: PackedActions,
     actions: NDArray[np.generic],
     selected_logs: NDArray[np.generic],
-    *,
-    action_counts: NDArray[np.int32] | None = None,
 ) -> None:
     """Admit all behavior evidence in bounded CPU chunks with original row ids."""
     if actions.size != len(packed.offsets) - 1 or selected_logs.shape != actions.shape:
@@ -136,7 +134,7 @@ def check_packed(
         )
     for start in range(0, len(packed.offsets) - 1, 32):
         indexes = np.arange(start, min(start + 32, len(packed.offsets) - 1))
-        rows = packed._behavior(indexes, action_counts)
+        rows = packed.behavior(indexes)
         try:
             check_behavior(
                 torch.as_tensor(rows.log_probabilities),

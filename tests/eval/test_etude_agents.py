@@ -15,7 +15,7 @@ from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import ObservationSpace, encode_observation
 from manabot.eval import agent_loader
 from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import load, load_bf16, load_tf32, select_device
@@ -38,7 +38,6 @@ import manabot.eval.game as game
 from manabot.eval.match import play_cell
 from manabot.infra.config import ModelConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import file_sha256
-from manabot.policy.admission import admit
 from manabot.policy.batching import concatenate
 from manabot.policy.decision_memory import MemoryFold
 from manabot.policy.prepare import Prepared, prepare
@@ -124,11 +123,7 @@ def test_loader_batches_prepared_rows_without_sampling(
     env = Env(match, space, Reward(RewardConfig()), seed=71)
     try:
         obs, _ = env.reset()
-        batch = admit(
-            managym.encode_observation_batch([obs], space.layout),
-            spec,
-            bucketed=False,
-        )
+        batch = {key: value[None] for key, value in obs.items()}
         row = prepare(batch, spec.tables, binding=spec.binding)
         [single] = forward([row])
         assert single.shape == row.legal.shape and single.dtype == np.float32
@@ -139,11 +134,10 @@ def test_loader_batches_prepared_rows_without_sampling(
             np.testing.assert_allclose(output, single, atol=1e-6, rtol=1e-5)
             assert np.isneginf(output[~row.legal]).all()
         batched = prepare(
-            admit(
-                managym.encode_observation_batch([obs, obs], space.layout),
-                spec,
-                bucketed=False,
-            ),
+            {
+                key: np.concatenate([value, value], axis=0)
+                for key, value in batch.items()
+            },
             spec.tables,
             binding=spec.binding,
         )
@@ -271,12 +265,12 @@ def test_loader_keeps_effect_and_program_routes_across_distinct_rows(
     spec = checkpoint_reader(1)(ref).spec
     rows = []
     for env in (shared_effect_root(1), kellan_upgrade_root()):
-        batch = encode_policy_batch(
-            space, [env.observation_for_player(env.current_agent_index())]
+        obs = encode_observation(
+            space, env.observation_for_player(env.current_agent_index())
         )
         rows.append(
             prepare(
-                admit(batch, spec, bucketed=False),
+                {k: v[None] for k, v in obs.items()},
                 spec.tables,
                 binding=spec.binding,
             )
@@ -548,7 +542,8 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
         obs, _ = env.reset(seed=73)
         raw_obs = [obs]
         for step_idx in range(18):
-            obs, _, terminated, truncated, _ = env.step(0)
+            legal_actions = np.flatnonzero(obs["actions_valid"] > 0)
+            obs, _, terminated, truncated, _ = env.step(int(legal_actions[0]))
             if terminated or truncated:
                 break
             if step_idx in (6, 14):
@@ -558,10 +553,10 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
     assert len(raw_obs) == 3
 
     for obs in raw_obs:
-        batch = encode_policy_batch(space, [obs])
+        batch = {key: value[None] for key, value in obs.items()}
         rows.append(
             prepare(
-                admit(batch, spec, bucketed=False),
+                batch,
                 spec.tables,
                 binding=spec.binding,
                 memory_summaries=spec.model.decision_memory_summaries,
@@ -658,7 +653,7 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
             if step_idx in (0, 8):
                 rows.append(
                     prepare(
-                        admit(encode_policy_batch(space, [obs]), spec, bucketed=False),
+                        {key: value[None] for key, value in obs.items()},
                         spec.tables,
                         binding=spec.binding,
                         memory_summaries=spec.model.decision_memory_summaries
@@ -666,7 +661,8 @@ def test_loader_apple_gpu_matches_cpu_logits_and_supports_bf16(
                         else 0,
                     )
                 )
-            obs, _, terminated, truncated, _ = env.step(0)
+            legal_actions = np.flatnonzero(obs["actions_valid"] > 0)
+            obs, _, terminated, truncated, _ = env.step(int(legal_actions[0]))
             if terminated or truncated:
                 break
     finally:
@@ -714,7 +710,7 @@ def test_checkpoint_priority_taps_follow_seats_through_replay(
     )
     key = arena_fixture().key.model_copy(
         update={
-            "world": "w17",
+            "world": managym.WORLD_VERSION,
             "content_suite": matchup.content_suite,
             "viewer_boundary": "acting-viewer",
         }

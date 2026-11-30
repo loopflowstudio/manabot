@@ -18,7 +18,11 @@ from pydantic import ConfigDict, Field, model_validator
 
 from manabot.env.failures import ScalarCapture
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace, encode_policy_batch
+from manabot.env.observation import (
+    ACTION_TYPE_DIM,
+    ObservationSpace,
+    encode_observation,
+)
 from manabot.infra.config import MatchConfig
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import canonical_sha256, file_sha256
@@ -26,7 +30,6 @@ from manabot.infra.schema import Strict
 from manabot.model.world import validate_agent_setup
 from manabot.policy.prepare import reference_distribution
 from manabot.policy.protocol import BackendPolicy
-from manabot.policy.spans import PolicyObservation
 import managym
 from managym.decision import Command, DecisionFrame, Observation
 
@@ -65,17 +68,19 @@ class SelectionPrediction:
 class SelectionPredictor(Protocol):
     """Frozen-policy numerics with an independently seeded game-local stream."""
 
-    def predict(self, encoded: PolicyObservation) -> SelectionDraw: ...
+    def predict(self, encoded: dict[str, np.ndarray]) -> SelectionDraw: ...
 
 
 def selection_prediction(
     draw: SelectionDraw,
-    encoded: PolicyObservation,
+    encoded: dict[str, np.ndarray],
     reference: Literal["uniform", "action_type_uniform"],
 ) -> SelectionPrediction:
     """Report entropy and KL(policy || reference) in nats for the sampled decision."""
     probabilities = draw.probabilities
-    ref = reference_distribution(encoded, reference)[0]
+    ref = reference_distribution(
+        {key: encoded[key][None] for key in ("actions_valid", "actions")}, reference
+    )[0]
     logs = np.log(np.maximum(probabilities, 1e-12))
     return SelectionPrediction(
         action=draw.action,
@@ -215,10 +220,8 @@ def collect_selection_game(
                 raise RuntimeError("live selection game has no actor")
             frame = DecisionFrame.from_json(env.semantic_decision_frame_json())
             observation = Observation.from_json(env.semantic_observation_json(actor))
-            encoded = encode_policy_batch(space, [raw])
-            if len(frame.offers) > space.config.max_actions or len(frame.offers) != len(
-                raw.action_space.actions
-            ):
+            encoded = encode_observation(space, raw)
+            if len(frame.offers) != int(encoded["actions_valid"].sum()):
                 raise ValueError("selection policy cannot encode every legal offer")
             prediction = selection_prediction(
                 predictor.predict(encoded), encoded, reference
@@ -229,7 +232,7 @@ def collect_selection_game(
                 actor=actor,
                 observation_identity=observation.viewer_state_hash,
                 action=action,
-                action_type=int(raw.action_space.actions[action].action_type),
+                action_type=int(encoded["actions"][action, :ACTION_TYPE_DIM].argmax()),
                 value=prediction.value,
                 action_probability=prediction.probability,
                 entropy=prediction.entropy,

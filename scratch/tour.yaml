@@ -1,0 +1,29 @@
+at: 15106e91cecf3e92daec8bcf9e6dd5d3436d6d43
+first:
+  - path: manabot/README.md
+    why: Closed search examples, evidence contract, and limits.
+  - path: docs/engine.md
+    why: Native hypothesis admission and hidden Foretell slots.
+  - path: manabot/belief/deck_belief.py
+    why: Viewer evidence, native copy masks, and ordered draws.
+  - path: manabot/belief/deck_mixture.py
+    why: Fitted archetypes, artifact keys, and posterior probabilities.
+  - path: manabot/sim/search/deck_worlds.py
+    why: Branch admission, seeded retries, and weighted action scores.
+  - path: manabot/belief/deck_data.py
+    why: Frozen draft splits and reveals of physical copies.
+  - path: manabot/belief/deck_fit.py
+    why: Held-out likelihood and weighted card-inclusion forecasts.
+  - path: manabot/belief/calibration.py
+    why: Calibration bins and Brier scores shared with hand evaluation.
+  - path: experiments/deck_belief.py
+    why: Trophy baselines and one scored closed TLA decision.
+  - path: tests/sim/test_closed_deck_search.py
+    why: Viewer isolation, batch admission, and hidden Foretell support.
+  - path: tests/belief/test_deck_belief.py
+    why: Copy limits, public roster sizes, and proposal density.
+  - path: tests/belief/test_deck_mixture.py
+    why: Posterior, artifact rebinding, and weighted calibration.
+  - path: tests/belief/test_deck_belief_demo.py
+    why: Baseline command output on a tiny corpus.
+hide: []

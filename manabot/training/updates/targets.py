@@ -72,7 +72,7 @@ def grouped_roots(batch: RolloutBatch) -> list[list[TrajectorySpan]]:
             "branch groups require explicit trajectories, root markers and snapshot IDs"
         )
     groups: dict[int, list[TrajectorySpan]] = defaultdict(list)
-    for span in batch.trajectory_spans:
+    for span in batch.trajectories:
         group = int(ids[span.start, 0])
         if group >= 0:
             roots = groups[group]

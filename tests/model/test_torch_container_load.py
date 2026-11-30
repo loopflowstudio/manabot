@@ -9,7 +9,7 @@ import torch
 from manabot.backends.torch.checkpoint import load_checkpoint, save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
-from manabot.env.observation import ObservationSpace
+from manabot.env.observation import ObservationSpace, encode_observation
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.checkpoint import (
     NotAContainer,
@@ -21,7 +21,7 @@ from tests.model.checkpoint_fixture import read_checkpoint
 from tests.model.prepared_routes import device_input
 
 
-def _observation() -> managym.Observation:
+def _observation(space: ObservationSpace) -> dict[str, torch.Tensor]:
     env = managym.Env(seed=7)
     env.reset(
         [
@@ -29,7 +29,8 @@ def _observation() -> managym.Observation:
             managym.PlayerConfig("Villain", {"Plains": 20, "Gray Ogre": 20}),
         ]
     )
-    return env.observation_for_player(0)
+    encoded = encode_observation(space, env.observation_for_player(0))
+    return {key: torch.from_numpy(value)[None] for key, value in encoded.items()}
 
 
 @pytest.mark.parametrize("optimized", [False, True])
@@ -66,7 +67,7 @@ def test_pt_and_container_load_the_same_policy(tmp_path: Path, optimized: bool) 
         for name, value in expected.items():
             assert torch.equal(state[name], value), name
 
-    observation = _observation()
+    observation = _observation(space)
     with torch.no_grad():
         reference = model(device_input(model, observation))
         for loaded in (legacy, shared):
@@ -87,7 +88,7 @@ def test_a_file_that_is_neither_format_is_refused(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "configuration",
-    ["hashed", "no-world", "history", "categorical", "film", "no-attention"],
+    ["hashed", "no-world", "v10", "history", "categorical", "film", "no-attention"],
 )
 def test_container_preserves_general_policy_and_metadata(
     tmp_path: Path, configuration: str
@@ -99,6 +100,8 @@ def test_container_preserves_general_policy_and_metadata(
         model.record_vocabulary = "hashed"
     elif configuration == "no-world":
         model.world = None
+    elif configuration == "v10":
+        observation.policy_input_version = 10
     elif configuration == "history":
         observation.policy_history_version = 1
         model.recent_events = True

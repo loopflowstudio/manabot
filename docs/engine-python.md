@@ -225,7 +225,7 @@ statistics; add `statistics_path` to collect those independently.
 
 | Option | Meaning |
 |---|---|
-| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each vector its own file. |
+| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each producer its own file. |
 | `record_fraction` | Share of games to record, `1.0` by default. A game is selected at reset from its seed and stream, never from engine or policy randomness, so the same run selects the same games. An unselected game costs no extra native read. |
 | `statistics_path` | Private native summaries for every game, independent of record selection. |
 | `journal_path` | [Durable journal](#keep-a-durable-journal) of the game in progress. When supplied before reset, it records digests and annotations at the default fraction, without requiring a games file. A journal enabled mid-game keeps diagnostic inputs for that root and starts full recording at the next root. Set `record_fraction=0` for diagnostic cursors without digest reads. |
@@ -237,12 +237,10 @@ statistics; add `statistics_path` to collect those independently.
 marks an absent one "not retained"; it never recomputes them.
 
 For native batches, `managym.recording.RecordedVectorEnv` owns its `VectorEnv`
-and takes the same options. Construct it with `num_envs`, `seed` and
-optionally `threads`. Use `reset_all(players)` and `step(actions)` or the
-buffered methods, and pass `annotations=` with one entry (or `None`) per
-stream. One vector writes to the supplied `games_path` and uses one journal
-cursor at any thread count. Use `stream_offset` when several independent
-vectors need distinct stream identities. A game recorded from a batch opens
+and takes the same options. Construct it with `num_envs` and `seed`, use
+`reset_all(players)` and `step(actions)` or the buffered methods, and pass
+`annotations=` with one entry (or `None`) per stream. Use `stream_offset` for
+global stream identities across producers. A game recorded from a batch opens
 exactly like a scalar one.
 
 To reopen buffered streams at saved game seeds or per-slot policies, call
@@ -355,6 +353,9 @@ read through the same functions. Private snapshot replays (`managym-snapshot-v1`
 exported by `GameSnapshot.to_replay_json()`) also open directly through
 `read_record`, `read_records`, `records_from_source`, `walk`, and
 `managym academy replay`, executing any recorded boundary interventions natively.
+`FailureEvidence` and `read_failure` are the
+former names of `GameRecord` and `read_record`; they warn and are removed in
+0.3.0.
 
 ### Keep a durable journal
 
@@ -396,9 +397,10 @@ the known prefix and, for this diagnostic command only, can attempt a pending
 indexed action with its retained fresh binding; Academy and `walk` never
 attempt a pending call and show the game as interrupted there. Unknown setup or
 binding is reported as unavailable, and the original interrupted outcome stays
-unknown even if replay succeeds. Older receipts with a legacy source digest
-require `--allow-changed-runtime` or the revision that wrote them. Replay does
-not restore a process or optimizer.
+unknown even if replay succeeds. Older manabot receipts keep their original
+source-digest meaning; when legacy source verification requires manabot, use
+its [replay command](training.md#inspect-and-replay-a-journal) in the original
+environment. Replay does not restore a process or optimizer.
 
 Each boundary requires serialization and fsync, which can reduce throughput;
 no training measurement of that cost exists yet. Automatic atomic compaction
@@ -545,13 +547,14 @@ import numpy as np
 import managym
 
 layout = managym.ObservationLayout()
-state = {
+buffers = {
+    **layout.allocate(2),
     "rewards": np.zeros(2, dtype=np.float64),
     "terminated": np.zeros(2, dtype=np.uint8),
     "truncated": np.zeros(2, dtype=np.uint8),
 }
 games = managym.VectorEnv(num_envs=2, seed=42)
-games.set_observation_layout(state, layout)
+games.set_buffers(buffers, layout=layout)
 players = [
     managym.PlayerConfig(f"p{seat}", {"Mountain": 8, "Gray Ogre": 4})
     for seat in (0, 1)
@@ -609,10 +612,11 @@ and poisoned slots.
   Replacing an untouched fresh opening with a snapshot refunds that opening's
   seed. Other snapshot loads leave the seed sequence unchanged.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
-  remap requests and results when callers organize several independent vectors.
+  map requests and results between local and global shard coordinates.
 
 The loader checks distinct slot indices, setups, restore options and encoding
-capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
+capacity across all participating shards before writing any row or spending a
+seed. You can correct a rejected request and retry it. Results follow request
 order and carry the slot, generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed.
 
@@ -1042,9 +1046,9 @@ Engine-only projects should depend on `managym` and use `import managym`.
 Projects using `from manabot import managym` or `manabot.managym` can keep those
 imports when `manabot` is installed: they reach the same engine classes and
 submodules, without a second extension or game state. Installing `managym`
-alone does not provide the `manabot` namespace. The native batch class is `managym.VectorEnv`. Training uses
-`manabot.env.failures.RecordedVectorEnv`. The legacy Torch tensor wrapper
-`manabot.env.vector_env.VectorEnv` is deprecated for removal in 0.3.0.
+alone does not provide the `manabot` namespace. Python training wrappers such
+as `manabot.env.vector_env.VectorEnv` still require `manabot`; the native
+batch class is `managym.VectorEnv`.
 
 The two packages release together at the same version. Package upgrades do
 not change frozen observation layouts. Retain the package versions, configuration

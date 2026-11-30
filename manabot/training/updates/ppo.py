@@ -59,7 +59,11 @@ def update_iteration(
     dev = learner.device
     track = learner.profiler.track
     with track("Batch transfer, targets and behavior checks"):
-        batch.check_behavior(backend.rollout)
+        batch.action_data.check(
+            batch.actions,
+            batch.logprobs,
+            validator=backend.rollout,
+        )
         admitted = backend.rollout.AdmittedRollout(learner.agent, batch)
         if targets is None:
             targets = compute_batch_targets(
@@ -109,7 +113,7 @@ def update_iteration(
             "return_mean": float(returns.mean()),
             "value_residual_abs_mean": float(targets.residuals.abs().mean()),
         }
-        types = batch.selected_action_types(ACTION_TYPE_DIM)
+        types = batch.action_data.selected_types(batch.actions, ACTION_TYPE_DIM)
         chosen_types = types.reshape(-1)
         diagnostics["selected_action_types"] = np.bincount(
             chosen_types[retained], minlength=ACTION_TYPE_DIM

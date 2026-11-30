@@ -408,7 +408,7 @@ def play_match(match: Match[Deals], agents: Sequence[GamePlayer]) -> Result:
             candidate, "heuristic", player_id="opponent"
         ).model_copy(update={"player_spec": dict(HEURISTIC)})
     key = EvaluationKey(
-        world="w17",
+        world=managym.WORLD_VERSION,
         content_suite=matchup.content_suite,
         viewer_boundary="acting-viewer",
         arena_version="mana-taps-paired",

@@ -98,7 +98,6 @@ from manabot.training.state.backend import (
 )
 from manabot.training.state.continuation import (
     RestoredContinuation,
-    admit_save_format,
     export_continuation,
     restore_continuation,
     restore_host_rng,
@@ -1157,11 +1156,11 @@ def resume_training(
     backend: SelfPlayBackend,
     learner: SelfPlayLearner,
     ema: BackendPolicy | None,
-) -> tuple[Counts, RestoredContinuation | None]:
+) -> tuple[Counts, RestoredContinuation]:
     """Register the counts and admit saved tensors before opening the collector."""
     state = require_continuation(backend)
     counts = Counts()
-    restored: RestoredContinuation | None = None
+    restored = RestoredContinuation()
     model = settings.model.checkpoint_payload()
     readings = resume_readings(
         counts, learner.agent.readings, learner.agent.observation_space
@@ -1169,8 +1168,15 @@ def resume_training(
 
     def restore(folder: Path) -> None:
         nonlocal restored, readings
-        admit_save_format(folder)
-        resume_model(counts.model, settings.model)
+        saved_model = counts.model
+        if (
+            saved_model is None
+            and counts.updates > 0
+            and (folder / "learner.pt").is_file()
+        ):
+            initial = run.out / "policies/00000000-raw.safetensors"
+            saved_model = backend.metadata(initial)["hypers"]["agent_hypers"]
+        resume_model(saved_model, settings.model)
         resume_teacher(counts.teacher_sha256, settings.teacher, updates=counts.updates)
         readings = resume_readings(
             counts, learner.agent.readings, learner.agent.observation_space
@@ -1230,13 +1236,14 @@ def self_play(
         counts, restored = resume_training(settings, run, backend, learner, ema)
         if teacher is not None and not kickstart_active(settings, counts):
             teacher = None
+        host = restored.host
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
         with self_play_games(
             settings,
             run,
             counts,
             backend=backend,
-            snapshot=restored.host.collector if restored is not None else None,
+            snapshot=host.collector if host is not None else None,
             snapshot_vector=snapshot_vector,
             snapshot_bank=snapshot_bank,
             snapshot_scorer=snapshot_scorer,
@@ -1260,10 +1267,10 @@ def self_play(
                     updates=0,
                     **clocks(counts),
                 )
-            if restored is not None:
-                restore_host_rng(restored.host, rng)
-                if restored.sampling is not None:
-                    state.restore_sampling(collector.numerics, restored.sampling)
+            if host is not None:
+                restore_host_rng(host, rng)
+            if restored.sampling is not None:
+                state.restore_sampling(collector.numerics, restored.sampling)
 
             def export(folder: Path) -> None:
                 export_continuation(
@@ -1293,7 +1300,7 @@ def self_play(
                 )
                 if teacher is not None and not kickstart_active(settings, counts):
                     teacher = None
-                if update == first_update and restored is not None:
+                if update == first_update:
                     if restored.sampling_reseeded:
                         row["run/sampling_reseeded"] = 1
                     if restored.adam_steps_aligned:

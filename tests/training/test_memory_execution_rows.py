@@ -17,7 +17,7 @@ from manabot.env.memory_store import (
     MemoryStore,
     Prefix,
     PrefixIdentity,
-    RetainedMemory,
+    PrefixObservation,
 )
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import (
@@ -25,29 +25,29 @@ from manabot.infra.config import (
 )
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
-from manabot.policy.spans import ObservationSelection
 from manabot.sim.rollout import BatchedSampler
 from manabot.training.learning import DampedPolicyLearning, Learning
-from manabot.training.rollout.actions import PackedActions
-from manabot.training.rollout.collection import RolloutBatch
+from manabot.training.rollout.actions import ACTION_FIELDS, PackedActions
+from manabot.training.rollout.collection import (
+    RecordedObservations,
+    RolloutBatch,
+)
 from manabot.training.updates.bootstrap import bootstrap_predictions
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.ppo import update_iteration
 from tests.model.test_decision_memory import memory_input, policy
 
 
-def mixed_rows() -> tuple[ObservationSpace, ObservationSelection]:
-    space, batch = memory_input()
-    capacities = (4, 1024, 1024, 16384)
-    store = MemoryStore(capacities)
-    row = ObservationSelection(space, ((batch, 0),))
-    prefix = store.capture(row, 0, PrefixIdentity("game", 0, "root"))
+def mixed_rows() -> tuple[ObservationSpace, PrefixObservation]:
+    space, dense = memory_input()
+    store = MemoryStore((4, 1024, 1024, 16384))
+    prefix = store.capture(dense, 0, PrefixIdentity("game", 0, "root"))
     empty = Prefix(PrefixIdentity("empty", 1, "root"), None)
     # Duplicated, shuffled and empty prefixes; unequal final execution chunk.
-    return space, ObservationSelection(
-        space,
-        ((batch, 0),) * 5,
-        RetainedMemory((prefix, empty, prefix, prefix, empty), capacities),
+    return space, PrefixObservation(
+        {k: np.repeat(v, 5, axis=0) for k, v in dense.items()},
+        [prefix, empty, prefix, prefix, empty],
+        (4, 1024, 1024, 16384),
     )
 
 
@@ -99,10 +99,17 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
     np.testing.assert_array_equal(frozen, frozen_chunked)
 
     packed = PackedActions.pack(
-        rows, actual.log_probabilities, validator=backend.rollout
+        {k: v for k, v in rows.items() if k in ACTION_FIELDS},
+        actual.log_probabilities,
+        validator=backend.rollout,
     )
     batch = RolloutBatch(
-        rows,
+        RecordedObservations(
+            {k: v for k, v in rows.items() if k not in ACTION_FIELDS},
+            np.arange(5),
+            memory=rows.prefixes,
+            memory_capacities=(4, 1024, 1024, 16384),
+        ),
         actual.actions[None],
         actual.logprobs[None],
         np.array([[1.0, -1.0, 0.0, -1.0, 0.0]]),
@@ -197,7 +204,7 @@ def test_memory_execution_preserves_sampling_bootstrap_and_adam(
             actual_diag["optimizer_exposures"] == expected_diag["optimizer_exposures"]
         )
     assert not gathered  # cached fragments replace dense history gathers
-    assert not set(MEMORY_FIELDS).intersection(rows.fields)
+    assert not set(MEMORY_FIELDS).intersection(rows)
 
 
 def replace_config(config: ModelConfig) -> ModelConfig:

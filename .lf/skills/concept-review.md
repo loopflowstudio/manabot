@@ -3,14 +3,11 @@ extends: builtin
 ---
 ## In this repository
 
-Check hot paths for throughput, cache and memory ownership, thread safety,
-statistical validity and composability. When the execution model changes,
-revisit the wrappers, caps and batch layouts it justified. Trace a downstream
-caller across the process boundary to see which operations it still needs.
-
-Model Comprehensive Rules state directly. Before splitting a format into types,
-apply its rules to the same deck with and without a known pool. Pass the pool
-where it constrains copies.
+Review engine and training hot paths for throughput, memory and cache
+ownership, thread safety, statistical validity and composability. Ask what
+invariant each wrapper or cap enforces. Model Comprehensive Rules state
+directly. Before splitting a format into types, apply its rules to the same
+deck with and without a known pool. Pass the pool where it constrains copies.
 Prefer direct verbs over side-channel polling. For a
 card move, use one verb across source zones and let callers specify the zone
 when they know it. When an edit chooses among copies, walk a case where one

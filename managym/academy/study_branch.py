@@ -7,13 +7,13 @@ without exposing a mixed-view replay or mutable engine root to clients.
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt
 
 import managym
 from managym.decision import Command as SemanticCommand, DecisionFrame
-from managym.decision_group import Choice, Decision
 from managym.experience import Command
 from managym.experience_projection import decision_surface_view
 
@@ -30,7 +30,7 @@ class StudyBranchUnavailableError(ValueError):
 
 
 STUDY_BRANCH_DRIVER = "full_clone/current_game_v1"
-STUDY_COMMAND_PATH = "decision/submit_v1"
+STUDY_COMMAND_PATH = "structured_offers/step_structured_v1"
 
 
 class StudyExecutionReceipt(BaseModel):
@@ -40,7 +40,7 @@ class StudyExecutionReceipt(BaseModel):
 
     driver: Literal["full_clone/current_game_v1"] = STUDY_BRANCH_DRIVER
     command_path: Literal[
-        "decision/submit_v1", "semantic_offers/step_semantic_v1"
+        "structured_offers/step_structured_v1", "semantic_offers/step_semantic_v1"
     ] = STUDY_COMMAND_PATH
     published_offer_sets: NonNegativeInt
     accepted_commands: NonNegativeInt
@@ -71,13 +71,13 @@ class StudyBranch:
         self._restored: RestoredReplayDecision | None = restored.model_copy(deep=True)
         self._source: managym.Env | None = source
         self._source_digest: str | None = source_digest
-        self._decision: Decision | None = None
+        self._offers: Any | None = None
         self._published_offer_sets = 0
         self._accepted_commands = 0
         self._rejected_commands = 0
         self._committed_engine_actions = 0
         self._command_path: Literal[
-            "decision/submit_v1", "semantic_offers/step_semantic_v1"
+            "structured_offers/step_structured_v1", "semantic_offers/step_semantic_v1"
         ] = STUDY_COMMAND_PATH
 
     @property
@@ -89,30 +89,27 @@ class StudyBranch:
     def address(self) -> str:
         return self._require_open()[1].address
 
-    def decision(self) -> Decision:
-        """Publish only the current viewer's unified native decision surface."""
+    def structured_offers(self) -> dict[str, Any]:
+        """Publish only the current viewer's normal structured offer surface."""
         env, restored = self._require_open()
         if env.current_agent_index() != restored.viewer:
             raise StudyBranchUnavailableError(
                 "Study branch is waiting on another player's decision."
             )
         try:
-            active = env.decision(restored.viewer)
+            offers = env.structured_offers()
         except managym.AgentError as exc:
             raise StudyBranchUnavailableError(
-                "Study decision has no native decision surface."
+                "Study decision has no native structured offer surface."
             ) from exc
-        if active is None:
+        projection = json.loads(offers.projection_json())
+        if projection.get("actor") != restored.viewer:
             raise StudyBranchUnavailableError(
-                "Study branch is waiting on another player's decision."
+                "Structured offer actor differs from the recorded viewer."
             )
-        if active.address.viewer != restored.viewer:
-            raise StudyBranchUnavailableError(
-                "Decision actor differs from the recorded viewer."
-            )
-        self._decision = active
+        self._offers = offers
         self._published_offer_sets += 1
-        return active
+        return projection
 
     def presentation_facts(self) -> str:
         """Take the retry's committed facts for its historical viewer."""
@@ -128,27 +125,35 @@ class StudyBranch:
 
     def submit(
         self,
-        choice: Choice,
-    ) -> tuple[managym.Observation, float, bool, bool, dict[str, Any]]:
-        """Apply one address-bound decision choice on the branch only."""
+        submission: Mapping[str, Any],
+    ) -> tuple[managym.Observation, float, bool, bool, dict[str, Any], int]:
+        """Apply one prompt-bound structured command on the branch only."""
         env, restored = self._require_open()
         if env.current_agent_index() != restored.viewer:
             raise StudyBranchUnavailableError(
                 "Study branch is waiting on another player's decision."
             )
-        if self._decision is None:
+        if self._offers is None:
             self._rejected_commands += 1
             raise StudyBranchUnavailableError(
-                "Publish a decision before submitting a Study command."
+                "Publish structured offers before submitting a Study command."
             )
 
-        decision = self._decision
-        self._decision = None
+        offers = self._offers
+        self._offers = None
         branch_digest = env.state_digest()
         try:
-            _, reward, terminated, truncated, info = env.submit(
-                choice, at=decision.address
+            submission_json = json.dumps(
+                dict(submission), sort_keys=True, separators=(",", ":")
             )
+            (
+                _,
+                reward,
+                terminated,
+                truncated,
+                info,
+                engine_actions,
+            ) = env.step_structured(offers, submission_json)
         except (managym.AgentError, TypeError, ValueError, OverflowError) as exc:
             self._rejected_commands += 1
             if env.state_digest() != branch_digest:
@@ -159,7 +164,7 @@ class StudyBranch:
             raise StudyBranchUnavailableError(f"Study command rejected: {exc}") from exc
 
         self._accepted_commands += 1
-        self._committed_engine_actions += 1
+        self._committed_engine_actions += int(engine_actions)
         observation = env.observation_for_player(restored.viewer)
         return (
             observation,
@@ -167,6 +172,7 @@ class StudyBranch:
             bool(terminated),
             bool(truncated),
             dict(info),
+            int(engine_actions),
         )
 
     def submit_semantic(self, command: Command) -> managym.Observation:
@@ -233,7 +239,7 @@ class StudyBranch:
         )
 
     def _close(self) -> None:
-        self._decision = None
+        self._offers = None
         self._env = None
         self._restored = None
         self._source = None

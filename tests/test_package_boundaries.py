@@ -232,7 +232,7 @@ def test_simulation_imports_and_plays_without_training() -> None:
             env = Env(match, space, Reward(RewardConfig()), seed=17)
             observation, _ = env.reset(seed=17)
             action = player.act(env, observation)
-            assert 0 <= action < len(observation.action_space.actions)
+            assert observation['actions_valid'][action] > 0
         assert not any(name.startswith('manabot.training') for name in sys.modules)
         """
     )
@@ -270,7 +270,7 @@ def test_evaluation_child_modules_import_without_array_framework() -> None:
         # game-side builders must still load no array framework or Manabot trainer.
         import manabot.eval.agents
         assert "manabot.training" not in sys.modules
-        import manabot.eval.workers
+        import manabot.eval.vector
         heavy = sorted(m for m in ("torch", "mlx") if m in sys.modules)
         assert not heavy, heavy
         """
@@ -391,6 +391,7 @@ _TORCH_NOT_YET_MOVED = frozenset(
     (
         "manabot/backends/parity.py",
         "manabot/belief/population.py",
+        "manabot/env/vector_env.py",
         "manabot/eval/evaluate.py",
         "manabot/eval/agent_loader.py",
         "manabot/experiment/numerics.py",
@@ -400,6 +401,7 @@ _TORCH_NOT_YET_MOVED = frozenset(
         "manabot/reports/belief.py",
         *_TORCH_LOOPS,
         "manabot/training/mps.py",
+        "manabot/verify/action_cases.py",
     )
 )
 
@@ -544,6 +546,7 @@ def test_backend_resolver_selects_configured_backends_and_names_missing_extras(
 # capabilities to library code. Mixed modules permit only named entry points.
 _BACKEND_ROOTS = frozenset(
     (
+        "manabot/sim/table_bots.py",
         "manabot/sim/policy_provider.py",
         "manabot/cli.py",
         "manabot/eval/cards.py",
@@ -601,7 +604,8 @@ def _backend_violations(path: str, source: str) -> list[int]:
 def test_only_composition_roots_choose_a_backend() -> None:
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{line}"
-        for path in (REPO_ROOT / "manabot").rglob("*.py")
+        for package in ("manabot", "academy")
+        for path in (REPO_ROOT / package).rglob("*.py")
         if _BACKENDS not in path.parents
         for line in _backend_violations(
             str(path.relative_to(REPO_ROOT)), path.read_text()
@@ -682,6 +686,19 @@ with patch('managym.academy.extensions.entry_points', return_value=[]):
     subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
 
 
+def test_deprecated_academy_alias_keeps_module_identity() -> None:
+    probe = """
+import warnings
+with warnings.catch_warnings(record=True) as seen:
+    warnings.simplefilter('always')
+    import academy.server as old
+    import managym.academy.server as current
+assert old is current
+assert any('0.3.0' in str(row.message) for row in seen)
+"""
+    subprocess.run([sys.executable, "-c", probe], cwd=REPO_ROOT, check=True)
+
+
 _ROLLOUT_IMPORTS = tuple(
     ".".join(path.relative_to(REPO_ROOT).with_suffix("").parts)
     for path in sorted((REPO_ROOT / "manabot/training/rollout").rglob("*.py"))
@@ -692,13 +709,23 @@ _UPDATE_IMPORTS = (
     "manabot.training.updates.damped_policy",
 )
 
+_TORCH_FREE_IMPORTS = (
+    *_ROLLOUT_IMPORTS,
+    *_UPDATE_IMPORTS,
+    "manabot.belief.deck_belief",
+    "manabot.belief.deck_mixture",
+    "manabot.belief.deck_data",
+    "manabot.belief.deck_fit",
+    "manabot.sim.search.deck_worlds",
+)
+
 
 @pytest.mark.parametrize(
     "modules",
-    [(module,) for module in (*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS)]
-    + [(*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS)],
+    [pytest.param((module,), id=module) for module in _TORCH_FREE_IMPORTS]
+    + [pytest.param(_TORCH_FREE_IMPORTS, id="combined")],
 )
-def test_rollout_and_update_imports_without_torch(modules: tuple[str, ...]) -> None:
+def test_imports_without_torch(modules: tuple[str, ...]) -> None:
     probe = """
 import importlib
 import importlib.abc
@@ -762,10 +789,11 @@ def exercise_choice_inspection(out: Path) -> None:
     assert len(cases) >= 2 and not findings
     with np.load(out / "observations.npz", allow_pickle=False) as stored:
         for case in cases:
-            restored_batch = managym.ObservationBatch.from_bytes(
-                stored[case.name].tobytes()
-            )
-            assert restored_batch.tables() == case.obs.batch.tables()
+            for key, value in case.obs.items():
+                assert isinstance(value, np.ndarray)
+                np.testing.assert_array_equal(
+                    stored[f"{case.name}/{key}"], value, strict=True
+                )
 
     backend = resolve("mlx", precision="float32")
     space = ObservationSpace()

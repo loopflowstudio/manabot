@@ -185,18 +185,22 @@ def python_class(cls: type) -> Symbol:
                 members[name] = callable_symbol(member, "method")
 
     if issubclass(cls, BaseModel):
-        for name, field in cls.model_fields.items():
-            if not name.startswith("_"):
-                members[name] = Symbol(kind="field", required=field.is_required())
+        required = {name: f.is_required() for name, f in cls.model_fields.items()}
     elif dataclasses.is_dataclass(cls):
-        for field in dataclasses.fields(cls):
-            if not field.name.startswith("_"):
-                members[field.name] = Symbol(
-                    kind="field",
-                    required=field.default is dataclasses.MISSING
-                    and field.default_factory is dataclasses.MISSING,
-                    deprecated=bool(field.metadata.get("deprecated")),
-                )
+        required = {
+            f.name: f.default is dataclasses.MISSING
+            and f.default_factory is dataclasses.MISSING
+            for f in dataclasses.fields(cls)
+        }
+    else:
+        required = {}
+    members.update(
+        {
+            name: Symbol(kind="field", required=needed)
+            for name, needed in required.items()
+            if not name.startswith("_")
+        }
+    )
     return Symbol(
         kind="class",
         members=members,

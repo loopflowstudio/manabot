@@ -24,6 +24,7 @@ import random
 import sys
 from typing import Protocol, TypeAlias
 import uuid
+import warnings
 
 import managym
 from managym.bots import BotDecision
@@ -716,3 +717,14 @@ class PolicyRunner:
             finally:
                 if self._release is not None:
                     self._release()
+
+
+def __getattr__(name: str) -> object:
+    if name == "PolicyFactory":
+        warnings.warn(
+            "managym.policy.PolicyFactory is deprecated; use managym.policy.Policy; removal in 0.3.0",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return Policy
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

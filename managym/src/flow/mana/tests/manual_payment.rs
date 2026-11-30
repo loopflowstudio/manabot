@@ -237,7 +237,7 @@ fn owned_activation_keeps_its_targets_and_effect_when_mana_ends_the_grant() {
 fn mana_upfront_fee_can_remove_the_activated_ability() {
     let player = PlayerId(0);
     let deck = [("Mountain".into(), 39), ("Gray Ogre".into(), 1)].into();
-    let mut env = Env::new(340, false, false);
+    let mut env = Env::new(340, false, false, false);
     env.reset(vec![
         PlayerConfig::new("payer", deck),
         PlayerConfig::new("opponent", [("Mountain".into(), 40)].into()),
@@ -870,7 +870,7 @@ fn counter_cost_cannot_be_replenished_by_another_counter_only_mana_ability() {
 fn counter_replacement_mana_setup(output: Effect) -> (Env, PermanentId) {
     let player = PlayerId(0);
     let caradora = "Caradora, Heart of Alacria";
-    let mut env = Env::new(347, false, false);
+    let mut env = Env::new(347, false, false, false);
     env.reset(vec![
         PlayerConfig::new(
             "payer",

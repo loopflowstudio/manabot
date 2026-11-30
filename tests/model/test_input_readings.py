@@ -19,7 +19,7 @@ from manabot.env.observation import (
     FACT_TRANSFORMS,
     FACT_VALID_INDEX,
     ObservationSpace,
-    encode_policy_batch,
+    encode_observation,
 )
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.policy.admission import binding
@@ -41,7 +41,7 @@ from tests.model.checkpoint_fixture import read_checkpoint, write_checkpoint
 from tests.model.prepared_routes import fact_rows
 
 
-def _batch(space: ObservationSpace) -> managym.ObservationBatch:
+def _batch(space: ObservationSpace) -> dict[str, np.ndarray]:
     env = managym.Env(seed=7, skip_trivial=True)
     raw, _ = env.reset(
         [
@@ -51,7 +51,7 @@ def _batch(space: ObservationSpace) -> managym.ObservationBatch:
     )
     for _ in range(12):
         raw, *_ = env.step(0)
-    return encode_policy_batch(space, [raw])
+    return {key: value[None] for key, value in encode_observation(space, raw).items()}
 
 
 def _column(space: ObservationSpace, key: str, name: str) -> int:

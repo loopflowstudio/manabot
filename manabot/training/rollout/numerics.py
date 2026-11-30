@@ -11,6 +11,8 @@ from typing import Protocol
 
 import numpy as np
 
+from manabot.env.memory_store import select_rows
+from manabot.env.observation import ObservationBuffers
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
@@ -29,13 +31,17 @@ class SampledRows:
 
 
 def prepared_chunks[A](
-    observation: ObservationSelection,
+    observation: ObservationBuffers,
     execution_rows: int | None,
-    prepare: Callable[[ObservationSelection], Prepared[A]],
+    prepare: Callable[[ObservationBuffers], Prepared[A]],
     profiler: Profiler,
 ) -> Iterator[Prepared[A]]:
     """Prepare borrowed rows in order. The caller samples once across all chunks."""
-    count = len(observation.coordinates)
+    count = (
+        len(observation.coordinates)
+        if isinstance(observation, ObservationSelection)
+        else len(observation["actions_valid"])
+    )
     width = count if execution_rows is None else execution_rows
     if width < 1:
         raise ValueError("execution rows must be positive")
@@ -44,7 +50,7 @@ def prepared_chunks[A](
             rows = (
                 observation
                 if width >= count
-                else observation.select(slice(start, start + width))
+                else select_rows(observation, slice(start, start + width))
             )
             prepared = prepare(rows)
         yield prepared
@@ -55,16 +61,13 @@ def prepared_chunks[A](
 class CollectionScope(Protocol):
     def sample(
         self,
-        observation: ObservationSelection,
+        observation: ObservationBuffers,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
     ) -> SampledRows: ...
     def opponent_actions(
-        self,
-        observation: ObservationSelection,
-        *,
-        execution_rows: int | None = None,
+        self, observation: ObservationBuffers, *, execution_rows: int | None = None
     ) -> np.ndarray: ...
 
 

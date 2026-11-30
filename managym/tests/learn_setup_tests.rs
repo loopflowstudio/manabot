@@ -104,7 +104,7 @@ fn learn_sideboard_unknown_token_and_zero_counts_fail_admission() {
         vec![("Firebending Lesson", 0)],
     ] {
         let setup = configs(counts(&entries));
-        let error = Env::new(9, false, false)
+        let error = Env::new(9, false, false, false)
             .reset(setup.clone())
             .unwrap_err();
         assert_eq!(error.0, format!("invalid sideboard card: {}", entries[0].0));

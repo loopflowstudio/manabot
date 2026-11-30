@@ -1,23 +1,22 @@
 """Scalar simulation players; model players receive an admitted backend policy.
 
 `Player` is the interface `manabot.sim.sim` plays: a name and one action per
-viewer observation. `load_player` in that module picks the implementation.
+encoded observation. `load_player` in that module picks the implementation.
 """
 
 from typing import Protocol
 
 import numpy as np
 
-from manabot.env.observation import encode_policy_batch
+from manabot.env.observation import ObservationBuffers
 from manabot.policy.protocol import BackendPolicy
-import managym
 
 
 class Player(Protocol):
     name: str
 
-    def get_action(self, obs: managym.Observation) -> int:
-        """Choose an index from the viewer's legal actions."""
+    def get_action(self, obs: ObservationBuffers) -> int:
+        """One action index for an encoded observation."""
         ...
 
 
@@ -34,9 +33,12 @@ class ModelPlayer:
         self.agent = agent
         self.deterministic = deterministic
 
-    def get_action(self, obs: managym.Observation) -> int:
+    def get_action(self, obs: ObservationBuffers) -> int:
         batch = self.agent.prepare(
-            encode_policy_batch(self.agent.observation_space, [obs]),
+            {
+                key: np.asarray(value, dtype=np.float32)[None]
+                for key, value in obs.items()
+            },
             inference=True,
         )
         return int(self.agent.sample(batch, deterministic=self.deterministic)[0])
@@ -48,8 +50,8 @@ class RandomPlayer:
     def __init__(self, name: str) -> None:
         self.name = name
 
-    def get_action(self, obs: managym.Observation) -> int:
-        valid_actions = np.arange(len(obs.action_space.actions))
+    def get_action(self, obs: ObservationBuffers) -> int:
+        valid_actions = np.where(obs["actions_valid"] > 0)[0]
         if len(valid_actions) == 0:
             raise ValueError("No valid actions available")
         return int(np.random.choice(valid_actions))
@@ -61,5 +63,5 @@ class DefaultPlayer:
     def __init__(self, name: str) -> None:
         self.name = name
 
-    def get_action(self, obs: managym.Observation) -> int:
+    def get_action(self, obs: ObservationBuffers) -> int:
         return 0

@@ -1214,7 +1214,7 @@ def test_vector_runner_bounds_deferred_layouts_before_play(
     async def run() -> list[tuple[str, int]]:
         settled = []
         async for match, outcome in play_pairings(
-            source, spec_for, slots=5, replay_workers=1, output_dir=tmp_path
+            source, spec_for, slots=5, output_dir=tmp_path
         ):
             assert isinstance(outcome, Result), outcome
             settled.append((match.key, source.granted))

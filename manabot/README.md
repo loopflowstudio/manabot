@@ -122,7 +122,10 @@ whole game. It is a read-only seat sequence; slicing and re-wrapping with
 `GameSetup(setup)` preserve disclosure unless explicitly overridden.
 A plain list of seats uses the open default.
 `MatchConfig.from_players(first, second, decklists="closed")`
-records native seats and rejects differing worlds. Evaluation matchups take
+records native seats and rejects differing worlds. The old
+`PlayerConfig.disclosure` alias warns and will be removed in 0.3.0; disagreeing
+legacy seat values or hints conflicting with the game setting raise when
+creating a game. Evaluation matchups take
 `MatchConfig.decklists`, open or closed, never mixed; an
 [`AuthoredMatchup`](#explicit-research-evaluation-matrices) sets it for all of
 its legs.
@@ -250,7 +253,7 @@ collector = open_collector(
     numerics=CollectionSession(device="cpu", seed=0),
 )
 try:
-    batch = collect(collector, agent, 16).as_trajectories()
+    batch = collect(collector, agent, 16)
 finally:
     close_collector(collector)
 
@@ -289,13 +292,13 @@ print(len(probs), round(sum(probs), 6), round(value_est, 4))
 Package `__init__.py` files stay empty so inference and replay children do not
 pull in Torch or training modules; import each symbol from its defining module.
 Each published module declares `__all__`, and no internal `manabot` module
-defines `__all__`, so `__all__` inside an
+defines `__all__` (aside from deprecated `0.3.0` shims), so `__all__` inside an
 installed wheel names the same boundary as this table:
 
 | Module | Published surface |
 | --- | --- |
 | `manabot.infra.config` | `ObservationConfig`, `MatchConfig`, `ModelConfig`, `RewardConfig`, `UnsupportedPolicyInput`, `PolicyInputVersion`, `POLICY_INPUT_VERSION` |
-| `manabot.env.observation` | `ObservationSpace`, `column`, `columns`, `column_names`, `width`, `encode_policy_batch` |
+| `manabot.env.observation` | `ObservationSpace`, `column`, `columns`, `column_names`, `width`, plus `0.3.0`-deprecated `encode_observation` and `ObservationEncoder` |
 | `manabot.env.match` | `Match`, `Reward` |
 | `manabot.env.memory_store` | `MemoryArchive`, `MemoryCapacities`, `Prefix`, `archive_memory`, `restore_memory` |
 | `manabot.training.decks` | `UniformDecks` |
@@ -306,20 +309,12 @@ installed wheel names the same boundary as this table:
 | `manabot.backends.torch.collection` | `CollectionSession` |
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.policy.prepare` | `Prepared`, `reference_distribution` |
-| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `TrajectorySpan` |
+| `manabot.training.rollout.collection` | `open_collector`, `collect`, `close_collector`, `Collector`, `RolloutBatch`, `RecordedObservations` |
 | `manabot.training.rollout.actions` | `PackedActions`, `ActionRows` |
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
 (for example `managym.Env`, `managym.Deck`, `managym.catalog_tokens()`).
-
-`RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
-and the native `observation_selection`, including retained decision memory.
-Observations always follow `actions.ravel()`.
-Send these batches between processes with pickle and join them with
-`RolloutBatch.concatenate`. Use `batch.observations(indexes)` to select rows
-with their behavior log probabilities.
-[Training loops and transport](../docs/training-loop.md#play)
 
 **Stability promise.** Within a `0.Y.x` patch line, published symbols, callable
 signatures, dataclass/Pydantic fields, attributes, and `managym` enum values
@@ -476,17 +471,27 @@ relabels an existing experiment's receipts or registrations.
 
 ### Native frontier encoding
 
-A teacher passes the live branches to
+A v11 teacher passes the live branches to
 `managym.encode_observation_batch(envs, space.layout)`. The returned batch
 owns immutable typed rows and their int32 offsets in frontier order. Both
 backends bind the checkpoint's vocabulary and apply its saved readings to these
 rows through the shared host preparation. The teacher
 reads each branch's legal support from `batch.action_counts`. Search requires
-every legal action to fit the checkpoint's layout.
+every legal action to fit the checkpoint's layout. V9 and v10 teachers use
+`managym.encode_observations_into` with reusable dense buffers.
 
-A teacher owns its search state, so only one search may use it at a time; give
-each concurrent search its own teacher. Recorded search specs that set
-`"native_encoder": false` are refused naming `v0.2.7`.
+`LocalUpdateTeacher(..., native_encoder=False)`, or a top-level
+`"native_encoder": false` beside `"config"` in a `make_player` spec, instead
+allocates a fresh batch for each frontier forward and fills its rows with one
+`managym.encode_observation_into` call per branch. The same native encoder
+writes both, so the tensors are identical; the switch selects one batched call
+or one call per row, and its name is kept because saved specs carry it.
+
+A teacher owns its search state, so only one search may use it at a time; give each concurrent search its own teacher. An extension without the
+batch writer, or a buffer whose shape, dtype or writability does not match the
+selected observation space, raises before any inference. Search never falls
+back to per-row encoding: rebuild the extension, or select
+`native_encoder=False` explicitly.
 
 ### Inference threads
 
@@ -514,14 +519,163 @@ The [measurement record](../docs/benchmarks/local-update.md) separates the
 equal-work batching comparison from the later canonical-writer optimization,
 including the unresolved near-singleton latency target.
 
+## Closed-decklist beliefs and search
+
+In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
+decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
+isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
+rates per offered root action. Everything in this path is NumPy-only (no Torch
+import) and establishes no playing-strength claim. Registered search players
+(`make_player`, `LocalUpdatePlayer`) still require open decklists.
+
+Score a closed TLA root with the format-uniform baseline:
+
+```python
+import managym
+from managym.decision import Observation
+
+from manabot.belief.deck_belief import FormatDeckBelief
+from manabot.belief.state import ViewerHistory
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+players = [
+    managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+    for key in ("ur_lessons", "gw_allies")
+]
+game = managym.Env(seed=42)
+game.reset(managym.GameSetup(players, decklists="closed"))
+
+viewer = game.current_agent_index()
+assert viewer is not None
+history = ViewerHistory.from_observation(
+    Observation.from_json(game.semantic_observation_json(viewer))
+)
+fmt = managym.format.Limited.of_boosters(["tla"])
+belief = FormatDeckBelief(fmt)
+
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+assert len(result.scores) == game.action_count()
+assert all(0.0 <= score <= 1.0 for score in result.scores)
+```
+
+`ClosedScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
+action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
+effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
+rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
+accounting (`simulations`, `cap_hits`, `seconds`). The same viewer evidence,
+belief, and seed produce the same `DeckBatch` and scores regardless of the
+opponent's actual hidden deck.
+
+### Archetype mixture belief
+
+`fit_archetype_mixture` fits a Dirichlet-smoothed multinomial mixture over
+main-deck counts via EM, and `MixtureDeckBelief` conditions its exact posterior
+on the viewer's observed cards:
+
+```python
+from pathlib import Path
+
+from manabot.belief.deck_belief import deck_counts
+from manabot.belief.deck_data import corpus_decks
+from manabot.belief.deck_mixture import (
+    MixtureDeckBelief,
+    fit_archetype_mixture,
+    load_archetype_mixture,
+    save_archetype_mixture,
+)
+from manabot.pools import PoolCorpus
+
+corpus = PoolCorpus.read(Path("experiments/data/mtg409/pools-v2/corpus.json"))
+train = corpus_decks(corpus, "train")
+counts, keys = deck_counts([example.main for example in train], fmt)
+
+mixture = fit_archetype_mixture(counts, keys, components=64)
+path = Path("tla-mixture.safetensors")
+save_archetype_mixture(mixture, path)
+belief = MixtureDeckBelief(load_archetype_mixture(path), fmt)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+```
+
+Mixtures serialize to `.safetensors` keyed by card definition key, with a
+per-component `unseen_probability` so reloading reindexes cleanly when a format
+axis is reordered or adds cards the fit never saw. To compare the uniform
+floor, `components=1`, and `components=64` on held-out TLA trophy decks and
+inspect one closed root:
+
+```bash
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief baselines
+```
+
+The command prints held-out nats per draw at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
+known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
+~4.55 for `components=1`, ~3.73 for `components=64`), followed by one closed
+root's known cards, three sampled decks per belief (land count and nonland
+copies by printed color), and per-action scores with ESS and feasibility counts.
+
+### Evidence, protocols, and limits
+
+To sample decks or open branches directly without flat Monte Carlo:
+
+```python
+from manabot.belief.deck_belief import deck_evidence
+from manabot.sim.search.deck_worlds import hypothesized_worlds
+
+evidence = deck_evidence(game, history, fmt)
+batch = belief.sample(evidence, count=8, seed=7)
+worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
+```
+
+- **Format scope (`DeckFormat`).** Use a scoped Limited or Constructed format.
+  Both beliefs keep the observed main and sideboard sizes, even for custom
+  rosters. They retain every known copy, including off-format cards and copies
+  over the limit. Every known in-format main-deck copy informs the mixture
+  posterior. Additional picks obey the shared limit across both sections.
+- **Hidden-slot sightings.** `deck_evidence` records the difference between
+  `opponent.zone_counts[exile]` and visible opponent exile cards as
+  `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
+  top of `known_main` and updating the mixture posterior between draws. The
+  native engine only needs an additional bearer when the viewer's currently
+  located copies leave too few free bearers. `known_main` also remembers
+  sightings that have since become hidden, so a previously seen copy of
+  Sozin's Comet that was later foretold can make the belief require a second
+  copy. Non-foretold face-down opponent exile cards also contribute to this
+  count (none exist in TLA).
+- **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
+  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
+  `DeckSample.log_probability` is the log probability of the ordered draws
+  that completed the deck. `hypothesized_worlds` checks the bound
+  decklist and validates every sample before opening branches. Pass a
+  `SideboardFill` to `FormatDeckBelief` or `MixtureDeckBelief` to override the
+  default `pad_sideboard`, which fills missing sideboard slots with the
+  format's first unlimited basic by name.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
+  `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
+  `evidence.binding = None`. For a residual of `R` cards with counts `r_c`,
+  the belief returns its log probability mass minus `log(R! / ∏ r_c!)`.
+  Both baselines score uncapped main-deck draws without class sightings.
+  A fully known main deck has log probability `0.0`. Pass a positive `samples`
+  count to estimate inclusion calibration as well.
+
+| Condition | Result |
+| --- | --- |
+| `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
+| Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
+| Evidence belongs to another format | `ValueError` from `sample` |
+| Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
+| All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
+| `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
+| `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
+| Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
+| Short known sideboard with no unlimited basic under `pad_sideboard` | `ValueError` naming the fill |
+
 ## World identity
 
 Ordinary checkpoints require `world_binding` from
 `manabot.model.world.checkpoint_world(actual_player_configs, observation_space)`.
 When the binding records exact decks and sideboards, every binding field except
 the input schema must match exactly, including the content manifest. As with
-any checkpoint, the runtime input columns may extend the saved column prefixes
-and learned record rows bind by key.
+any checkpoint, the runtime input columns may extend the saved column prefixes.
 Without exact decks, the model can play any admitted deck. The card digest
 describes the cards of the writing revision.
 Loading compares input columns, token names and action kinds by name
@@ -582,17 +736,17 @@ self-play, evaluation, and promotion evidence over the authoritative managym
 world. The cross-package contracts are in the
 [README](../README.md#contracts-the-code-enforces).
 
-1. **`manabot.env`**: Gymnasium-compatible scalar wrapper around managym
-   (`Env`, `ObservationSpace`, `Match`, `Reward`); `Env` returns native
-   `managym.Observation` views directly without encoding tensors until a policy
-   prepares a batch
+1. **`manabot.env`**: Gymnasium-compatible wrapper around managym
+   (`VectorEnv`, `ObservationSpace`, `Match`, `Reward`)
 2. **`manabot.model`**: trainable policy and value models (`ActorCritic`);
    `manabot.training` owns the self-play loop and `Learner`
 3. **`manabot.sim`**: players and game runners.
    `sim/action` owns the structured-offer prototype decoder and its benchmark.
    `sim/search` owns frozen-policy planning, world sampling and search evidence:
    `puct.py` implements tree search; `conditional.py` compares its action estimates
-   under different hidden-information assumptions at the same decision.
+   under different hidden-information assumptions at the same decision;
+   `deck_worlds.py` materializes closed-decklist branches and pools flat Monte
+   Carlo scores.
 4. **`manabot.semantic`**: semantic-program projection and production encoders
 5. **`manabot.verify`**: competency scenarios, behavioral probes, and the
    run-provenance store
@@ -602,9 +756,8 @@ world. The cross-package contracts are in the
 
 Belief input is opt-in: schema-bound checkpoints load through the ordinary
 `checkpoint` player and update belief before each policy/value decision.
-`belief-demo` keeps the opening hands, then compares the same in-game choice
-under two beliefs about whether the opponent holds Lightning Bolt. It reports the
-change in each legal action’s probability. `belief-learn-demo` trains a belief scorer on one scripted population and holds
+`belief-demo` uses a freshly initialized policy to prove intervention wiring;
+`belief-learn-demo` trains a belief scorer on one scripted population and holds
 out whole episodes. Neither demonstrates strategic strength or opponent
 transfer. The generic PPO trainer does not yet produce the
 semantic belief inputs required to train a belief-enabled policy. Historical
@@ -649,7 +802,8 @@ value and update at each decision. Academy plays it again through the engine
 and steps through it with no policy, checkpoint or manabot. A loop of your own
 passes `games_path=` to its collector. Games cut off when the run stopped open
 as interrupted. A fresh game between current policies is an evaluation game,
-not a training game; evaluation records those the same way. The
+not a training game; evaluation records those the same way. `record_games(...)`
+and `manabot export-game` warn and are removed in 0.3.0. The
 [Academy guide](../docs/academy.md#watch-a-game-from-your-training-loop) covers
 selection, naming the seats and failures.
 
@@ -705,8 +859,8 @@ their gradients, including duplicate memberships. An unused continuation module
 keeps absent gradients so Adam does not update its momentum spuriously.
 
 The input version is explicit in saved observation and configuration
-identities. Main supports policy input v11 only; earlier v9/v10 checkpoints
-run from `v0.2.7`. See
+identities. Main defaults to v11 and loads deprecated v9/v10 checkpoints
+until 0.3.0; see
 [policy inputs](../docs/observation-and-model.md#policy-inputs) for the layout
 and the saved-checkpoint and world admission requirements. Text representation
 `manabot-text-10` renders each native payload once with exact public source and
@@ -881,15 +1035,12 @@ observed learning difficulty; chunking changes no checkpoint weights or buffers.
 
 Fresh models (`ModelConfig.record_vocabulary`,
 default `catalog`) embed fact and shared-effect ids through the same token
-embedding. After printed card tokens from `managym.catalog_tokens()`, any
-remaining tokens from `managym.runtime_tokens()` append their rows so the
-admitted [program-token vocabulary](../docs/engine.md#program-token-vocabulary)
-is `catalog_tokens()` ∪ `runtime_tokens()`. Native `record_vocabulary()` lists
-only the counter kinds, colors, subtypes, keywords, modifications, set names
-and combat restrictions the encoders hash; each aliases an existing
-program-token row (a granted `flying` and a printed `Keyword::flying` share one
-row) or appends a name row. Policies with decision memory enabled append
-`managym.decision_memory_names()` as name rows without adding program tokens.
+embedding. Native `record_vocabulary` lists every counter kind, color,
+subtype, keyword, modification, set name and combat restriction the encoders
+hash. Each reads the row of the card token for the same concept (a granted
+`flying` and a printed `Keyword::flying` share one row) or a row appended after
+the card tokens. Runtime program tokens use the printed and registered rows in
+the [program-token vocabulary](../docs/engine.md#program-token-vocabulary).
 Integers and booleans read one row per kind plus their exact value. Fact and
 effect sources read the card encoder's row for that definition, and ability
 or frame ordinals are numbers. Admission reports missing symbolic pairs as
@@ -984,8 +1135,8 @@ with those packages blocked.
   health. `loops/self_play.py` is the self-play loop and its resumable state;
   `learning.py` holds learning settings; `report.py` holds the report panels
   experiments share.
-- `training/rollout/`: on-policy collection from a recorded native vector,
-  matchups and complete-game accounting.
+- `training/rollout/`: on-policy collection, stream producers, matchups and
+  complete-game accounting.
 - `training/updates/`: an update learns from one collected batch. The damped
   policy update (`damped_policy.py`, the default), the PPO control (`ppo.py`)
   and their host-side pieces: numerical health and selection diagnostics.
@@ -997,7 +1148,9 @@ with those packages blocked.
 - `training/state/`: game-failure ledgers and numerical incidents.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
-  scores hand samplers and `checkpoint.py` persists them.
+  scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
+  `deck_mixture.py`, `deck_data.py` and `deck_fit.py` own closed-decklist deck
+  beliefs, EM archetype mixtures and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the
@@ -1034,17 +1187,13 @@ execution remain outside it.
 
 ### Managed evaluation inference
 
-Etude owns process allocation, model residency and batching for `--runner managed`.
-The loader in `manabot.eval.agents.AGENTS` returns deterministic masked logits from
-Prepared rows. Torch-free game agents prepare observations and sample from each
+Etude owns process allocation, model residency and batching. The loader in
+`manabot.eval.agents.AGENTS` returns deterministic masked logits from Prepared
+rows. Torch-free game agents prepare observations and sample from each
 decision seed. Native play and replay run in the Etude game process. TLA
 trophies use `play_many` to step and refill concurrent games, batching policy
-rows within each round. See [Etude agents](../docs/evaluation.md#etude-agents)
-for callback contracts and compute identities.
-
-For local evaluation, each Manabot worker steps its own vector and retains
-recently used policies across batches. See
-[in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
+rows within each round. See [evaluation](../docs/evaluation.md#etude-agents)
+for the async callback contracts and compute identities.
 
 ### Native decision text
 

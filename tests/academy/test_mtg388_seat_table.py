@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import warnings
 
 from fastapi.testclient import TestClient
 import pytest
@@ -24,10 +25,17 @@ from managym.settings_fit import (
 )
 
 
-def test_policy_factory_alias_removed_in_0_3_0() -> None:
+def test_policy_factory_alias_warns_targeting_0_3_0() -> None:
     import managym.policy as policy_mod
 
-    assert not hasattr(policy_mod, "PolicyFactory")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        alias = getattr(policy_mod, "PolicyFactory")
+    assert alias is Policy
+    assert any(
+        issubclass(w.category, DeprecationWarning) and "0.3.0" in str(w.message)
+        for w in caught
+    )
 
 
 def test_callable_policy_and_file_loader_play_legal_moves(tmp_path: Path) -> None:
