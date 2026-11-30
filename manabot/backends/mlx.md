@@ -65,7 +65,9 @@ MLX supports every `ModelConfig` the Torch `ActorCritic` builds: catalog and
 hashed record vocabularies (`world="world"` and `world=None`), scalar and
 `categorical_wdl` critics, every `value_aggregation` mode (`masked_mean`,
 `historical_mean`, `value_token`, `attention_readout`), table attention on or
-off (`attention_on`), stream normalization, focus and policy FiLM,
+off (`attention_on`), QK-RMSNorm and exclusive self-attention
+(`attention_qk_norm`, `attention_exclusive`), stream normalization, focus and
+policy FiLM,
 `recent_events`, belief rows (`BeliefPolicy.admit_belief`), and whole-game
 `decision_memory` (`gru` and `transformer`, 1 or 4 summaries, including
 `pretrained_memory_branch` warm starts). Policy input v11 uses the same
@@ -358,13 +360,15 @@ once in `manabot.policy.returns` in NumPy, and the surrogate ratio is float32
 protocol (`manabot.training.updates.health.StepRecorder`). On sampled steps (the
 first step of iteration 1 and every 25th iteration under `OptimizerHealth`),
 MLX retains zero-copy pre-step parameter references, computes per-leaf squared
-sums on device in float32 alongside the finite check, and reduces them in host
-float64 to record pre/post-clip gradient norms, critic readout (`value_head.`,
-`value_readout.`) and optional `value_token` norms, missing/zero/nonzero/frozen
-tensor counts, and absolute and relative L2 parameter displacement. MLX returns
+sums on device in float32 after the gradient finiteness check, and reduces them
+in host float64. The sample includes global pre/post-clip gradient norms,
+pre-clip gradient and pre-step parameter norms by module, critic readout
+(`value_head.`, `value_readout.`) and optional `value_token` gradient norms,
+and missing/zero/nonzero/frozen tensor counts. After a finite optimizer step,
+the sample includes absolute and relative L2 parameter displacement. MLX returns
 zero gradients for unused trainable leaves, which count as zero tensors. A
 missing tensor means the gradient tree has no entry for a trainable parameter.
-The recorder keeps the gradient sample if Adam produces a nonfinite parameter.
+The recorder keeps the pre-step sample if Adam produces a nonfinite parameter.
 Unsampled steps skip the measurement reductions and weight snapshots.
 Disabling sampling preserves the collected actions and learned weights.
 

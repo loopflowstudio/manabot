@@ -6,6 +6,7 @@ logical minibatch. Both operate directly on the learner's differentiable arrays.
 This module can also be used independently of game, rollout and model code.
 """
 
+import math
 from typing import Any, Protocol
 
 from manabot.training.updates.decision_weights import actor_term, critic_term
@@ -29,8 +30,18 @@ class LossTerms(Protocol):
     ) -> Array: ...
 
     def check_policy(
-        self, logits: Array, valid: Array, logs: Array, *, check: Require[Array]
+        self,
+        logits: Array,
+        valid: Array,
+        logs: Array,
+        *,
+        check: Require[Array],
+        log_partition: Array | None = None,
     ) -> None: ...
+
+    def policy_logs_and_partition(
+        self, logits: Array, valid: Array, *, check_numerics: bool = True
+    ) -> tuple[Array, Array]: ...
 
     def action_logs(self, logs: Array, actions: Array) -> Array: ...
 
@@ -100,14 +111,17 @@ def damped_policy_loss(
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
+    logit_z_loss: float = 0.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     logs: Array | None = None,
+    log_partition: Array | None = None,
     check_numerics: bool = True,
 ) -> Array:
     """The damped policy objective, equation (6), per row [B] over offers [B,A].
 
     An optional forward KL keeps a restoring gradient on rare legal offers.
+    Optional z-loss penalizes the squared log-partition of legal policy logits.
     An optional decaying kickstarting term (`teacher_policy_weight *
     KL(pi_teacher || pi_student)`) distills from a frozen teacher policy
     (Schmitt et al., 2018).
@@ -117,15 +131,17 @@ def damped_policy_loss(
     minibatches change the learner. The reverse KLs sum all legal actions.
     This is per-action reuse correction, not trajectory importance weighting.
     MPS combines these terms on the host to retain float64 surrogate range.
-    Callers can reuse precomputed `logs`. The training loop admits sampled
-    actions up front and sets `check_numerics=False` to check distributions at
-    the logical optimizer step.
+    Callers can reuse precomputed `logs` and their `log_partition` for z-loss.
+    The training loop admits sampled actions up front and sets
+    `check_numerics=False` to check distributions at the logical optimizer step.
     """
     valid = rl.legal_mask(valid)
     if logits.ndim != 2 or logits.shape != valid.shape:
         raise ValueError("policy logits require [B,A] legal support")
     if logs is not None and logs.shape != valid.shape:
         raise ValueError("policy logs require [B,A] legal support")
+    if log_partition is not None and log_partition.shape != logits.shape[:1]:
+        raise ValueError("policy log-partition requires [B]")
     if actions.shape != logits.shape[:1] or advantages.shape != actions.shape:
         raise ValueError("actions and advantages require [B]")
     if (
@@ -133,6 +149,8 @@ def damped_policy_loss(
         or collection_kl < 0
         or tau < 0
         or reference_forward_kl < 0
+        or logit_z_loss < 0
+        or not math.isfinite(logit_z_loss)
         or teacher_policy_weight < 0
     ):
         raise ValueError("invalid damping coefficients")
@@ -148,9 +166,16 @@ def damped_policy_loss(
     if check_numerics and not (chosen_behavior > -float("inf")).all():
         raise ValueError("sampled action is not legal")
     if logs is None:
-        logs = rl.policy_logs(logits, valid, check_numerics=check_numerics)
+        if logit_z_loss:
+            logs, log_partition = rl.policy_logs_and_partition(
+                logits, valid, check_numerics=check_numerics
+            )
+        else:
+            logs = rl.policy_logs(logits, valid, check_numerics=check_numerics)
     elif check_numerics:
-        rl.check_policy(logits, valid, logs, check=rl.require)
+        rl.check_policy(
+            logits, valid, logs, check=rl.require, log_partition=log_partition
+        )
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
     magnet_logs = rl.reference_logs(reference, valid)
@@ -163,6 +188,10 @@ def damped_policy_loss(
         loss = loss + reference_forward_kl * rl.float64_operand(
             rl.forward_kl(logs, magnet_logs, valid)
         )
+    if logit_z_loss:
+        if log_partition is None:
+            raise ValueError("z-loss requires a log-partition with precomputed logs")
+        loss = loss + logit_z_loss * rl.float64_operand(log_partition * log_partition)
     if teacher_policy_weight:
         if teacher_logs is None:
             raise ValueError("teacher policy weight requires teacher_logs")
@@ -191,6 +220,7 @@ def minibatch_objective(
     collection_kl: float,
     tau: float,
     reference_forward_kl: float = 0.0,
+    logit_z_loss: float = 0.0,
     teacher_logs: Array | None = None,
     teacher_policy_weight: float = 0.0,
     teacher_value_targets: Array | None = None,
@@ -199,6 +229,7 @@ def minibatch_objective(
     value_weight: float = 1.0,
     weights: Array | None = None,
     logs: Array | None = None,
+    log_partition: Array | None = None,
     check_numerics: bool = True,
 ) -> tuple[Array, Array, Array]:
     """The damped rule's loss on one minibatch: (loss, policy loss, value loss).
@@ -228,9 +259,11 @@ def minibatch_objective(
             collection_kl=collection_kl,
             tau=tau,
             reference_forward_kl=reference_forward_kl,
+            logit_z_loss=logit_z_loss,
             teacher_logs=teacher_logs,
             teacher_policy_weight=teacher_policy_weight,
             logs=logs,
+            log_partition=log_partition,
             check_numerics=check_numerics,
         ),
         actor_mask,

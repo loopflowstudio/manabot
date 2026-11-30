@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
+from copy import deepcopy
+import math
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
 import numpy as np
@@ -28,8 +30,6 @@ if TYPE_CHECKING:
     from manabot.training.updates.objective import Array
 
 HEALTH_INTERVAL = 25
-# Only these policy parameters are exclusive to the critic in every aggregation.
-CRITIC_READOUT_PREFIXES = ("value_head.", "value_readout.")
 
 
 class StepSample(TypedDict, total=False):
@@ -37,6 +37,8 @@ class StepSample(TypedDict, total=False):
 
     gradient_norm_before: float
     gradient_norm_after: float
+    module_gradient_norm: dict[str, float]
+    module_parameter_norm: dict[str, float]
     # Pre-clip norm over critic-only parameters (value_head, value_readout).
     # The rest of gradient_norm_before is shared encoder and actor; encoder
     # gradients from the value loss are not separated.
@@ -50,6 +52,7 @@ class StepSample(TypedDict, total=False):
     frozen_parameter_tensors: int
     parameter_delta_l2: float
     parameter_relative_delta: float
+    module_parameter_relative_delta_max: float
 
 
 class StepRecorder(Protocol):
@@ -58,7 +61,7 @@ class StepRecorder(Protocol):
     `track(section)` times "Backward and gradient clipping" and "Optimizer
     step". Each ends at a finite check that already waits for the device.
     `rejecting()` wraps the whole step, so it sees every `NumericalError`.
-    On a sampled step the learner reports clipped gradient measurements before
+    On a sampled step the learner reports gradient and parameter norms before
     Adam, then parameter displacement after its finite check. Every completed
     step calls `record_step`, including those without a sample.
     """
@@ -96,11 +99,67 @@ class UnrecordedStep:
 UNRECORDED_STEP: StepRecorder = UnrecordedStep()
 
 
-def parameter_movement(delta: float, scale: float) -> StepSample:
-    """A step's L2 displacement, relative to the pre-step weights when they are nonzero."""
+def health_module_of(name: str) -> str:
+    """Group policy parameters by top-level module, splitting object attention by layer."""
+    parts = name.split(".", 2)
+    if parts[0] == "attention" and len(parts) > 1:
+        return "attention_0"
+    if parts[0] == "extra_attention" and len(parts) == 3 and parts[1].isdecimal():
+        return f"attention_{int(parts[1]) + 1}"
+    return parts[0]
+
+
+def pre_step_norms(
+    gradient_squares: Mapping[str, float], parameter_squares: Mapping[str, float]
+) -> StepSample:
+    """Group pre-clip gradients and pre-step weights from per-tensor sums of squares."""
+    weights: dict[str, float] = {}
+    gradients: dict[str, float] = {}
+    critic_square = 0.0
+    for name, weight_square in parameter_squares.items():
+        module = health_module_of(name)
+        # Include every module even when the loss reaches none of its parameters.
+        grad_square = gradient_squares.get(name, 0.0)
+        weights[module] = weights.get(module, 0.0) + weight_square
+        gradients[module] = gradients.get(module, 0.0) + grad_square
+        if name.startswith(("value_head.", "value_readout.")):
+            critic_square += grad_square
+    sample = StepSample(
+        module_parameter_norm={
+            module: math.sqrt(total) for module, total in weights.items()
+        },
+        module_gradient_norm={
+            module: math.sqrt(total) for module, total in gradients.items()
+        },
+        gradient_norm_critic_readout=math.sqrt(critic_square),
+    )
+    if "value_token" in parameter_squares:
+        sample["gradient_norm_value_token"] = math.sqrt(
+            gradient_squares.get("value_token", 0.0)
+        )
+    return sample
+
+
+def parameter_movement(
+    delta_squares: Mapping[str, float],
+    module_parameter_norm: Mapping[str, float],
+) -> StepSample:
+    """Global and worst-module L2 displacement, relative to pre-step weights when nonzero."""
+    module_squares: dict[str, float] = {}
+    for name, square in delta_squares.items():
+        module = health_module_of(name)
+        module_squares[module] = module_squares.get(module, 0.0) + square
+    delta = math.sqrt(math.fsum(delta_squares.values()))
+    scale = math.hypot(*module_parameter_norm.values())
+    relative_deltas = [
+        math.sqrt(square) / norm if norm > 0 else math.sqrt(square)
+        for module, square in module_squares.items()
+        for norm in (module_parameter_norm.get(module, 0.0),)
+    ]
     return {
         "parameter_delta_l2": delta,
         "parameter_relative_delta": delta / scale if scale > 0 else delta,
+        "module_parameter_relative_delta_max": max(relative_deltas, default=0.0),
     }
 
 
@@ -188,7 +247,7 @@ class OptimizerHealth:
             yield
         except self._refusal as error:
             self.health["rejected_steps"] += 1
-            error.health = dict(self.health)  # type: ignore[attr-defined]
+            error.health = deepcopy(self.health)  # type: ignore[attr-defined]
             raise
 
     def sampling(self) -> bool:

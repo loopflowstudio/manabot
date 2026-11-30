@@ -128,6 +128,7 @@ def capture(out: Path, settings: SelfPlay, run: TrainingRun) -> None:
                 "clip": learning.clip,
                 "collection_kl": learning.collection_kl,
                 "reference_forward_kl": learning.reference_forward_kl,
+                **learning.model_dump(include={"logit_z_loss"}),
                 "reference": learning.reference,
                 "max_grad_norm": learning.max_grad_norm,
                 "time": time.perf_counter(),

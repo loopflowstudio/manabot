@@ -43,6 +43,7 @@ def learning(request: pytest.FixtureRequest) -> DampedPolicyLearning | Learning:
             advantage_quantile=0,
             filter_scope="actor",
             min_advantage=0,
+            logit_z_loss=0.002,
         )
     return Learning(epochs=1, minibatches=1, filter_scope="actor")
 
@@ -129,6 +130,8 @@ def test_one_readback_keeps_exact_eager_update(
     monkeypatch.setattr(backend.arrays, "read_scalars", record)
     actual = update(backend, folded, batch, learning)
     assert actual == expected
+    if isinstance(learning, DampedPolicyLearning):
+        assert actual["logit_z_loss"] > 0
     steps = actual["numerical"]["optimizer_steps"]
     assert steps == len(reads) == 1
     assert reads[0] > 16  # Several execution chunks, including their diagnostics.

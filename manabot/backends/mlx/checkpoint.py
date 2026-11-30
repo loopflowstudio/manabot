@@ -242,6 +242,14 @@ class MLXBackend:
         return importlib.import_module("manabot.backends.mlx.belief_fit")
 
     @property
+    def deck_hypothesis(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.deck_hypothesis")
+
+    @property
+    def deck_hypothesis_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.mlx.deck_hypothesis_fit")
+
+    @property
     def belief(self) -> ModuleType:
         return importlib.import_module("manabot.backends.mlx.belief")
 

@@ -2724,9 +2724,13 @@ impl Observation {
                         Action::ChooseMode { mode, .. },
                         Some(Decision::OrderReplacement { candidates, .. }),
                     ) => {
+                        let viewer = game.decision_controller(action.player());
                         return candidates
                             .get(*mode)
-                            .map(|candidate| game.observed_object_id(candidate.source()))
+                            .and_then(|candidate| {
+                                game.visible_reference(candidate.source(), viewer).object
+                            })
+                            .map(|id| PublicId(id as u32))
                             .into_iter()
                             .collect();
                     }
@@ -2746,7 +2750,7 @@ impl Observation {
                     ) => {
                         return questions
                             .get(*mode)
-                            .map(|q| game.state.entry_object(q.object).id)
+                            .map(|q| game.state.entry_object(q.entrant()).id)
                             .into_iter()
                             .collect()
                     }

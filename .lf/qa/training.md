@@ -70,22 +70,22 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   bytes with an uninterrupted run in another `ETUDE_HOME`: they are identical.
   `--until updates=1` then `--resume --until updates=3` is a quicker version of
   the same check. On `mps` two uninterrupted runs already differ in most tensors
-  after one update, so only CPU can show exact recovery. To reach a collection
-  learner numerical incident, give the `.runs/` recipe a `learning` dict that
+  after one update, so only CPU can show exact recovery. To reach a learner
+  numerical incident, give the `.runs/` recipe a `learning` dict that
   `model_copy`s `settings(config).learning` and pass
   `{"learning_rate_min": 1e30, "learning_rate_max": 1e30, "epochs": 2}` with
   exact quota: both backends fail update 1 with `nonfinite_legal_logits`,
   write `batch/*` and `minibatch_*` evidence, report `rejected_steps: 1`, and
   keep the incident's weights finite (the accepted first step reaches 1e30).
-  To reach a collection
-  numerical incident through `etude train`, give a `.runs/` recipe a
+  To reach a collection numerical incident through `etude train`, give a `.runs/` recipe a
   `pretrained` field: a NaN checkpoint is refused at load, but setting
   `value_head.5.weight` (or `policy_head.2.weight`) of an MLX-written
   `00000000-raw.safetensors` to 3e38 fails with `nonfinite_collection_values`
   (or `nonfinite_legal_logits` with `observation/*` tensors) under
   `out/numerical-incident/`. Do not name a `.runs/` script `mlx.py`: it shadows
-  the package for scripts beside it. Etude keeps the save before the final update, so `out/state/` of a finished
-  run may name an earlier update than its policies. Edit a seed in a copy's
+  the package for scripts beside it. Etude keeps the save before the final
+  update, so `out/state/` of a finished run may name an earlier update than
+  its policies. Edit a seed in a copy's
   `continuation.json`; resume must refuse naming `continuation_sha256` and leave
   `out/` byte-identical. To block Torch for a CLI and its children, put a
   directory holding `torch/__init__.py` (`raise ImportError`) on `PYTHONPATH`.
@@ -416,26 +416,32 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   workers, send each batch over a queue, `RolloutBatch.concatenate`, then
   `AdmittedRollout.admit_rows` before `with admitted.minibatches(...) as b`
   (it is a context manager); run with `-W error::DeprecationWarning`.
-- Collection pipeline and native policy preparation (`collection_pipeline`,
-  `manabot/policy/prepare.py`, `managym/src/policy_input/`): no shipped recipe
-  exposes the switch. Copy `manabot/recipes/local.py` into `.runs/` and
-  `model_copy` `learning_seats="both"`, `batch_closure="exact-quota"`,
-  `collection_pipeline=<config field>` into `settings(config)`; on CPU two
-  updates of 4 streams × 16 take about 3 s per mode. `coordinates/learner_transitions`
-  must be exactly streams × transitions per update with zero
-  `coordinates/idle_stream_steps`; `collection_kl` near 1e-8 shows rows were
-  sampled from the update's own weights; only pipelined runs log
-  `time/collection/inference_wait`. Local `etude train --resume` refuses any
-  recipe-config change (`run_identity_conflict`), so switching modes on a run
-  is reachable only through `etude continue` or collector snapshot restore.
-  `--seconds 1.5` gives a saved stop (exit 75); SIGINT exits 130 within a
-  second in both modes and Etude records `failed`; `--resume` continues.
-  Odd streams refuse in `SelfPlay` validation; MPS and MLX refuse before any
-  policy is written. `uv run python scripts/bench_policy_input.py` is the
-  host-preparation gate (about 2 s). Cross-read a checkpoint on
-  `resolve("torch")` and `resolve("mlx", precision="float32")` with
-  `policy.evaluate(policy.prepare(encode_policy_batch(space, raws), inference=True))`
-  over batches of 1, 37 and 120 rows. `manabot sim` calls `ActorCritic.sample`
-  outside `PolicyInference`, so it re-encodes card programs every decision
-  (about 88 ms against 2.9 ms through `inference_scope()` + `evaluate_observation`,
-  Academy's path); time Academy's path, not sim, when judging preparation.
+- Native policy preparation (`manabot/policy/prepare.py`, `managym/src/policy_input/`):
+  `uv run python scripts/bench_policy_input.py` measures the 256-row host
+  preparation cost at one, two and four threads. Compare the same checkpoint's
+  outputs on Torch and float32 MLX over batches of 1, 37 and 120 rows.
+- Model switches, learning-field switches and health metrics (per-module
+  norms, `logit_z_loss`): copy `local.py` into `.runs/` with config fields that
+  rebuild `settings(config).model` via `model_validate({**dump, **switches})`
+  (so validators run) and `learning.model_copy(...)`, and keep
+  `streams: 2, transitions: 16`. One update takes about 6 s on CPU and 11 s on
+  MLX. Health is sampled at update 1 and every 25th, so update 2 has no
+  `numerical/module_*` rows. Check sums against an independent source: parse
+  `out/policies/00000000-raw.safetensors` (F32 tensors, keys are bare module
+  paths) and group with `manabot.training.updates.health.health_module_of`;
+  it matched the logged pre-step module norms to every printed digit. For
+  default-numerics parity with `main`, run `local.py --config '{"updates":1}'`
+  from a merge-base worktree (copy `managym/_managym.*.so` in when the branch
+  leaves Rust untouched; `PYTHONPATH=$PWD ../../../.venv/bin/etude train`) and
+  compare tensor bytes. MLX on `device: "mps"` differs about 1e-7 between two
+  identical runs; use `device: "cpu"` for bit-identity. Cross-read switched
+  checkpoints by encoding about 60 random-play `managym.Env` observations of
+  `Match(selected_match())` with `encode_policy_batch` and evaluating on
+  `resolve("torch")` and `resolve("mlx", precision="float32")`.
+- Report screenshots without `academy/ui/node_modules`: Playwright's cached
+  `~/Library/Caches/ms-playwright/chromium-*/chrome-mac-arm64/Google Chrome
+  for Testing.app/.../Google Chrome for Testing --headless=new
+  --window-size=1400,9000 --virtual-time-budget=8000 --screenshot=<png>
+  file://<report.html>`, then crop with `sips -c`. Etude's log-scale charts
+  show "Nothing recorded for this selection" for a key whose only values are
+  0.0, so read zero module norms from the run, not the page.

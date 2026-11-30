@@ -192,6 +192,7 @@ def update_damped_iteration(
         "learning_rate": rate,
         "tau": tau,
         "reference_forward_kl_coefficient": learning.reference_forward_kl,
+        "logit_z_loss_coefficient": learning.logit_z_loss,
         "schedule_clock": (
             "learner_transitions"
             if learning.decision_schedule is not None
@@ -346,7 +347,9 @@ def update_damped_iteration(
                                 float32(logits),
                                 float32(value_logits),
                             )
-                            logs = rl.policy_logs(logits, valid, check_numerics=False)
+                            logs, log_partition = rl.policy_logs_and_partition(
+                                logits, valid, check_numerics=False
+                            )
                             return (
                                 *minibatch_objective(
                                     rl,
@@ -364,6 +367,7 @@ def update_damped_iteration(
                                     collection_kl=learning.collection_kl,
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
+                                    logit_z_loss=learning.logit_z_loss,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,
@@ -372,20 +376,28 @@ def update_damped_iteration(
                                     value_weight=value_weight,
                                     weights=coefficients,
                                     logs=logs,
+                                    log_partition=log_partition,
                                     check_numerics=False,
                                 ),
                                 logits,
                                 value_logits,
                                 logs,
+                                log_partition,
                             )
 
-                        loss, policy_loss, value_loss, logits, value_logits, logs = (
-                            learner.loss(_objective)
-                        )
+                        (
+                            loss,
+                            policy_loss,
+                            value_loss,
+                            logits,
+                            value_logits,
+                            logs,
+                            log_partition,
+                        ) = learner.loss(_objective)
 
                     with track("Minibatch diagnostics"), backend.learner.no_grad():
-                        logits, value_logits, logs = map(
-                            rl.constant, (logits, value_logits, logs)
+                        logits, value_logits, logs, log_partition = map(
+                            rl.constant, (logits, value_logits, logs, log_partition)
                         )
                         evidence = partial(
                             minibatch_evidence,
@@ -413,7 +425,15 @@ def update_damped_iteration(
                                 minibatch_advantages,
                             )
                         )
-                        checks.append(partial(rl.check_policy, logits, valid, logs))
+                        checks.append(
+                            partial(
+                                rl.check_policy,
+                                logits,
+                                valid,
+                                logs,
+                                log_partition=log_partition,
+                            )
+                        )
                         if teacher_logs is not None:
                             checks.append(partial(rl.check_logs, teacher_logs, valid))
                         checks.append(
@@ -427,6 +447,13 @@ def update_damped_iteration(
                             reference_forward_kl=actor_term(
                                 rl,
                                 rl.forward_kl(logs, magnet_logs, valid),
+                                actor_mask,
+                                policy_weight,
+                                coefficients,
+                            ),
+                            logit_z_loss=actor_term(
+                                rl,
+                                log_partition * log_partition,
                                 actor_mask,
                                 policy_weight,
                                 coefficients,
@@ -501,6 +528,7 @@ def update_damped_iteration(
                         policy_loss,
                         value_loss,
                         logs,
+                        log_partition,
                         teacher_logs,
                         teacher_value_targets,
                         _objective,

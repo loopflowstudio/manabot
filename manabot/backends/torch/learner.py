@@ -13,7 +13,7 @@ keeps the averaged model that evaluation and exports read. `forward_precision` a
 `no_grad` wraps work whose outputs are constants (targets, diagnostics).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import AbstractContextManager, nullcontext
 from typing import TYPE_CHECKING
 
@@ -24,9 +24,9 @@ from torch import Tensor, nn
 from manabot.backends.torch.rl import NumericalError, float64_operand, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
-    CRITIC_READOUT_PREFIXES,
     UNRECORDED_STEP,
     parameter_movement,
+    pre_step_norms,
 )
 
 if TYPE_CHECKING:
@@ -87,37 +87,37 @@ def gradient_step(
             except NumericalError:
                 optimizer.zero_grad(set_to_none=True)
                 raise
-        parameters = list(model.parameters())
+        named = dict(model.named_parameters())
+        parameters = named.values()
         if not accumulated:
             optimizer.zero_grad(set_to_none=True)
+        sample: StepSample | None = None
         with recorder.track("Backward and gradient clipping"):
             if not accumulated:
                 loss.backward()
-            if not any(p.grad is not None for p in parameters):
+            grads = {name: p.grad for name, p in named.items() if p.grad is not None}
+            if not grads:
                 raise NumericalError("missing_all_gradients", {"loss": loss})
-            critic_norms = critic_gradient_norms(model) if recorder.sampling() else None
             try:
                 # error_if_nonfinite reads the norm on the host: the device wait
-                # that ends the backward timer.
-                norm = torch.nn.utils.clip_grad_norm_(
-                    parameters, max_grad_norm, error_if_nonfinite=True
+                # that ends the backward timer. Keep PyTorch's clipping
+                # arithmetic while sampling between its check and in-place clip.
+                norm = torch.nn.utils.get_total_norm(
+                    grads.values(), error_if_nonfinite=True
                 )
             except RuntimeError as error:
                 raise NumericalError(
                     "nonfinite_gradients",
-                    {
-                        f"gradient/{name}": p.grad
-                        for name, p in model.named_parameters()
-                        if p.grad is not None
-                    },
+                    {f"gradient/{name}": grad for name, grad in grads.items()},
                 ) from error
-            if critic_norms is not None:
-                recorder.record_sample(gradient_health(model, norm, critic_norms))
+            pre = squared_sums(grads.values()) if recorder.sampling() else None
+            torch.nn.utils.clip_grads_with_norm_(parameters, max_grad_norm, norm)
+            if pre is not None:
+                sample = step_health(named, grads, norm, pre)
+                recorder.record_sample(sample)
         with recorder.track("Optimizer step"):
             before = (
-                [p.detach().clone() for p in parameters]
-                if critic_norms is not None
-                else []
+                [p.detach().clone() for p in parameters] if sample is not None else []
             )
             if learning_rate is not None:
                 set_learning_rate(optimizer, learning_rate)
@@ -128,10 +128,15 @@ def gradient_step(
             ).all():
                 raise NumericalError(
                     "nonfinite_parameters_after_step",
-                    {f"parameter/{name}": p for name, p in model.named_parameters()},
+                    {f"parameter/{name}": p for name, p in named.items()},
                 )
-            if before:
-                recorder.record_sample(parameter_health(parameters, before))
+            if sample is not None:
+                recorder.record_sample(
+                    parameter_movement(
+                        parameter_delta_squares(named, before),
+                        sample["module_parameter_norm"],
+                    )
+                )
             recorder.record_step()
     return norm
 
@@ -317,77 +322,50 @@ class Learner:
         }
 
 
-def _norm(tensors: list[Tensor]) -> float:
-    if not tensors:
-        return 0.0
-    return float(
-        torch.stack(
-            [float64_operand(t.detach()).double().square().sum() for t in tensors]
-        )
-        .sum()
-        .sqrt()
+def squared_sums(tensors: Iterable[Tensor]) -> Tensor:
+    """Sum squares per tensor, retaining the learner's diagnostic precision."""
+    return torch.stack(
+        [float64_operand(t.detach()).double().square().sum() for t in tensors]
     )
 
 
-def critic_gradient_norms(model: nn.Module) -> tuple[float, float | None]:
-    """Pre-clip norms of the critic-only readout and, if present, the value token."""
-    named = dict(model.named_parameters())
-    critic = _norm(
+def step_health(
+    parameters: dict[str, nn.Parameter],
+    grads: dict[str, Tensor],
+    norm_before: Tensor,
+    pre: Tensor,
+) -> "StepSample":
+    """Record pre-step weights and both sides of clipping on the sampled step."""
+    weights = squared_sums(parameters.values())
+    active = int(torch.stack([grad.any() for grad in grads.values()]).sum())
+    return {
+        **pre_step_norms(
+            dict(zip(grads, pre.tolist(), strict=True)),
+            dict(zip(parameters, weights.tolist(), strict=True)),
+        ),
+        "gradient_norm_before": float(norm_before),
+        "gradient_norm_after": float(squared_sums(grads.values()).sum().sqrt()),
+        "gradient_missing_tensors": sum(
+            p.requires_grad and p.grad is None for p in parameters.values()
+        ),
+        "gradient_zero_tensors": len(grads) - active,
+        "gradient_nonzero_tensors": active,
+        "frozen_parameter_tensors": sum(
+            not p.requires_grad for p in parameters.values()
+        ),
+    }
+
+
+def parameter_delta_squares(
+    parameters: dict[str, nn.Parameter], before: list[Tensor]
+) -> dict[str, float]:
+    """Per-tensor squared L2 displacement of a sampled step in float64 arithmetic."""
+    squares = torch.stack(
         [
-            p.grad
-            for name, p in named.items()
-            if p.grad is not None and name.startswith(CRITIC_READOUT_PREFIXES)
+            (float64_operand(p.detach()).double() - float64_operand(b).double())
+            .square()
+            .sum()
+            for p, b in zip(parameters.values(), before, strict=True)
         ]
     )
-    token = named.get("value_token")
-    if token is None:
-        return critic, None
-    return critic, _norm([] if token.grad is None else [token.grad])
-
-
-def gradient_health(
-    model: nn.Module, norm_before: Tensor, critic_norms: tuple[float, float | None]
-) -> "StepSample":
-    """A sampled clipped step's gradients, without changing them."""
-    critic_norm, token_norm = critic_norms
-    parameters = list(model.parameters())
-    grads = [p.grad for p in parameters if p.grad is not None]
-    health: StepSample = dict(
-        gradient_norm_before=float(norm_before),
-        gradient_norm_after=_norm(grads),
-        gradient_norm_critic_readout=critic_norm,
-        gradient_missing_tensors=sum(
-            p.requires_grad and p.grad is None for p in parameters
-        ),
-        gradient_zero_tensors=sum(not bool(g.any()) for g in grads),
-        gradient_nonzero_tensors=sum(bool(g.any()) for g in grads),
-        frozen_parameter_tensors=sum(not p.requires_grad for p in parameters),
-    )
-    if token_norm is not None:
-        health["gradient_norm_value_token"] = token_norm
-
-    return health
-
-
-def parameter_health(
-    parameters: list[nn.Parameter], before: list[Tensor]
-) -> "StepSample":
-    """Parameter displacement of a sampled step, with established float64 arithmetic."""
-    delta = (
-        torch.stack(
-            [
-                (float64_operand(p.detach()).double() - float64_operand(b).double())
-                .square()
-                .sum()
-                for p, b in zip(parameters, before, strict=True)
-            ]
-        )
-        .sum()
-        .sqrt()
-    )
-    scale = (
-        torch.stack([float64_operand(b).double().square().sum() for b in before])
-        .sum()
-        .sqrt()
-    )
-    return parameter_movement(float(delta), float(scale))
+    return dict(zip(parameters, squares.tolist(), strict=True))

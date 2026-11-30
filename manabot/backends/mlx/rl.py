@@ -26,7 +26,7 @@ import numpy as np
 from manabot.policy import returns
 
 if TYPE_CHECKING:
-    from manabot.training.updates.health import Require
+    from manabot.training.updates.health import NumericalHealth, Require
 
 # -- Numerical refusals --------------------------------------------------------
 
@@ -37,7 +37,7 @@ class NumericalError(ValueError):
     def __init__(self, invariant: str, tensors: Mapping[str, mx.array]) -> None:
         super().__init__(invariant)
         self.invariant = invariant
-        self.health: dict[str, int | float] = {}
+        self.health: "NumericalHealth" = {}
         self.tensors = {key: mx.stop_gradient(value) for key, value in tensors.items()}
 
 
@@ -88,18 +88,31 @@ def policy_logs(
     Collection checks numerical health with the draw and reruns a failed chunk
     with strict checks to recover its evidence. Shape errors are always eager.
     """
+    return policy_logs_and_partition(logits, valid, check_numerics=check_numerics)[0]
+
+
+def policy_logs_and_partition(
+    logits: mx.array, valid: mx.array, *, check_numerics: bool = True
+) -> tuple[mx.array, mx.array]:
+    """Return float32 legal logs [*,A] and their legal log-partition [*]."""
     logits = logits.astype(mx.float32)
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
     masked = mx.where(valid, logits, -mx.inf)
-    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+    partition = mx.logsumexp(masked, axis=-1, keepdims=True)
+    logs = masked - partition
     if check_numerics:
         check_policy(logits, valid, logs, check=require)
-    return logs
+    return logs, partition.squeeze(-1)
 
 
 def check_policy(
-    logits: mx.array, valid: mx.array, logs: mx.array, *, check: Require[mx.array]
+    logits: mx.array,
+    valid: mx.array,
+    logs: mx.array,
+    *,
+    check: Require[mx.array],
+    log_partition: mx.array | None = None,
 ) -> None:
     illegal = mx.logical_not(valid)
     check(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -109,13 +122,12 @@ def check_policy(
         logits=logits,
         valid=valid,
     )
-    check(
-        mx.isfinite(logs) | illegal,
-        "nonfinite_legal_logs",
-        logs=logs,
-        logits=logits,
-        valid=valid,
-    )
+    finite = mx.isfinite(logs) | illegal
+    evidence = dict(logs=logs, logits=logits, valid=valid)
+    if log_partition is not None:
+        finite = finite & mx.isfinite(log_partition)[..., None]
+        evidence["partition"] = log_partition
+    check(finite, "nonfinite_legal_logs", **evidence)
 
 
 def action_logs(logs: mx.array, actions: mx.array) -> mx.array:

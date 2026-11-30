@@ -6259,16 +6259,8 @@ impl Game {
 
     /// Whether `player` controls a permanent or emblem replacing mana loss (CR 614.1a).
     fn unspent_mana_becomes_red(&self, player: PlayerId) -> bool {
-        let mut found = false;
-        self.for_each_functioning_replacement(
-            crate::flow::functioning_abilities::ReplacementSourceOrder::ControlledBy(player),
-            |_, _, _, effect| {
-                if matches!(effect, ReplacementEffect::UnspentManaBecomesRed) {
-                    found = true;
-                }
-            },
-        );
-        found
+        self.functioning_replacements(Some(player))
+            .any(|(_, _, _, effect)| matches!(effect, ReplacementEffect::UnspentManaBecomesRed))
     }
 }
 
