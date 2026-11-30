@@ -1,0 +1,17 @@
+at: 97730b5d366b5b03bb6fa11907fd77e9dacd2580
+first:
+  - path: docs/deck-building.md
+    why: Explains printed exceptions and Limited pool counts
+  - path: managym/state/src/card.rs
+    why: Defines the construction metadata and its serialization boundary
+  - path: managym/cards/src/fdn.rs
+    why: Declares Hare Apparent's unlimited copy limit
+  - path: managym/src/cards/content_pack.rs
+    why: Keeps construction metadata out of copied objects
+  - path: managym/src/format/mod.rs
+    why: Reads printed exceptions over the eligible card axis
+  - path: managym/src/format/constructed.rs
+    why: Builds the copy limits shared by validation and offers
+  - path: tests/training/test_format_legality.py
+    why: Exercises the native behavior through the Python API
+hide: []
