@@ -15030,5 +15030,469 @@
     "power": null,
     "toughness": null,
     "type_line": "Artifact"
+  },
+  "Apex Witchstalker": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Landcycling",
+      "Menace",
+      "Basic landcycling",
+      "Typecycling",
+      "Cycling"
+    ],
+    "mana_cost": "{4}{B}{B}",
+    "name": "Apex Witchstalker",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters or dies, you gain 2 life.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)",
+    "power": "6",
+    "toughness": "4",
+    "type_line": "Creature — Wolf"
+  },
+  "Bloombrute": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}{W}",
+    "name": "Bloombrute",
+    "oracle_text": "Whenever you gain life, draw a card. This ability triggers only once each turn.\n{4}{G}{W}: Target creature gains trample and lifelink until end of turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Creature — Plant Elemental"
+  },
+  "Denzilore Fatehold": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Flash"
+    ],
+    "mana_cost": "{1}{W}{U}{U}",
+    "name": "Denzilore Fatehold",
+    "oracle_text": "Flash\nFlying\nWhenever you scry or surveil, put a +1/+1 counter on each creature you control.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Edgar, Moonlit Sovereign": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Flash"
+    ],
+    "mana_cost": "{3}{G}{G}",
+    "name": "Edgar, Moonlit Sovereign",
+    "oracle_text": "Flash\nAt the beginning of your end step, if you didn't cast a spell this turn, put two +1/+1 counters on Edgar.\n{4}{G}: Put a +1/+1 counter on each creature you control with a +1/+1 counter on it.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Werewolf Noble"
+  },
+  "Gardenize": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{G}{G}",
+    "name": "Gardenize",
+    "oracle_text": "Whenever a creature you control dies, put a charge counter on this enchantment.\nAt the beginning of your first main phase, add {G} for each charge counter on this enchantment.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Enchantment"
+  },
+  "Germinate Recruits": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{W}",
+    "name": "Germinate Recruits",
+    "oracle_text": "Create X 2/2 colorless Wizard Soldier creature tokens named Cadet, where X is the amount of life you gained this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Greenhouse Propagator": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Greenhouse Propagator",
+    "oracle_text": "Whenever another creature you control enters, you gain 1 life.\n{T}: Add {G}.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Cat Druid"
+  },
+  "Koth of the Homestead": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Landfall"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Koth of the Homestead",
+    "oracle_text": "Landfall — Whenever a land you control enters, you gain 1 life.\nWhenever a Plains you control enters, put a +1/+1 counter on target creature.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Citizen"
+  },
+  "Koth, the Geomancer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Reach",
+      "Landfall"
+    ],
+    "mana_cost": "{2}{R}",
+    "name": "Koth, the Geomancer",
+    "oracle_text": "Reach\nLandfall — Whenever a land you control enters, Koth deals 1 damage to each opponent. If that land is a Mountain, add {R}.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Warrior"
+  },
+  "Kwia Vigorbloom": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [
+      "Flying",
+      "Lifelink",
+      "Vigilance",
+      "Ward"
+    ],
+    "mana_cost": "{3}{G}{W}{W}",
+    "name": "Kwia Vigorbloom",
+    "oracle_text": "Flying, vigilance, lifelink, ward {2}\nWhenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn.",
+    "power": "6",
+    "toughness": "6",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Lyra, Archangel of Dawn": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Lyra, Archangel of Dawn",
+    "oracle_text": "Flying\nWhenever you gain life, put a +1/+1 counter on each Angel you control.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Angel Knight"
+  },
+  "Lyra, Tolarian Archangel": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}{U}",
+    "name": "Lyra, Tolarian Archangel",
+    "oracle_text": "Flying\nAt the beginning of each end step, if you've drawn three or more cards this turn, create a 3/3 blue Angel creature token with flying.\n{3}{U}{U}: Until end of turn, whenever Lyra deals combat damage to a player, draw two cards.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Angel Wizard"
+  },
+  "Master of Barbs": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{1}{R}",
+    "name": "Master of Barbs",
+    "oracle_text": "Menace\nWhenever one or more opponents are dealt noncombat damage, creatures you control get +1/+0 until end of turn.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Lizard Bard"
+  },
+  "Proft, Consulting Detective": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Proft, Consulting Detective",
+    "oracle_text": "Whenever you scry or surveil, you may pay {2}. If you do, put a +1/+1 counter on Proft and draw a card. (Draw after you scry or surveil.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Detective"
+  },
+  "Saheeli, Consul of Oversight": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{W}{W}",
+    "name": "Saheeli, Consul of Oversight",
+    "oracle_text": "Flying\nWhenever you scry or surveil, create a 1/1 colorless Thopter artifact creature token with flying. This ability triggers only once each turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Advisor"
+  },
+  "Solarium Sentry": {
+    "colors": [
+      "G",
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{G}{W}",
+    "name": "Solarium Sentry",
+    "oracle_text": "Whenever an opponent casts a spell with mana value 2 or less, you gain 2 life.",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Cat Soldier"
+  },
+  "Unflinching Hortimancer": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Ward"
+    ],
+    "mana_cost": "{1}{W}",
+    "name": "Unflinching Hortimancer",
+    "oracle_text": "Ward {1} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nWhenever you gain life, put a +1/+1 counter on this creature.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Command the Stage": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{R}",
+    "name": "Command the Stage",
+    "oracle_text": "Create a 2/2 colorless Wizard Soldier creature token named Cadet, then put a +1/+1 counter on each other Wizard token you control.\nAt the beginning of each upkeep, if an opponent was dealt noncombat damage last turn, return this card from your graveyard to your hand.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Cruel Calculations": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{U}",
+    "name": "Cruel Calculations",
+    "oracle_text": "Draw X cards, where X is the number of cards that were put into target player's graveyard from their library this turn.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Sorcery"
+  },
+  "Danitha, Spear of Agony": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Danitha, Spear of Agony",
+    "oracle_text": "First strike\nWhenever you cast a spell that targets an opponent or a creature an opponent controls, put a +1/+1 counter on Danitha.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Knight"
+  },
+  "Danitha, Sword of Hope": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "First strike"
+    ],
+    "mana_cost": "{2}{W}",
+    "name": "Danitha, Sword of Hope",
+    "oracle_text": "First strike\nWhenever you cast an Equipment spell or a spell that targets a creature you control, draw a card. This ability triggers only once each turn.",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Human Knight"
+  },
+  "Darklight Phoenix": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Flying",
+      "Haste"
+    ],
+    "mana_cost": "{3}{B}",
+    "name": "Darklight Phoenix",
+    "oracle_text": "Flying, haste\nAt the beginning of combat on your turn, if two or more creatures died this turn, return this card from your graveyard to the battlefield.",
+    "power": "3",
+    "toughness": "2",
+    "type_line": "Creature — Phoenix"
+  },
+  "Desperate Futurescribe": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{2}{W}{U}",
+    "name": "Desperate Futurescribe",
+    "oracle_text": "Flying\nAt the beginning of combat on your turn, another target creature you control gets +1/+1 until end of turn. If you've scried or surveilled this turn, put a +1/+1 counter on that creature instead.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Creature — Kor Scout"
+  },
+  "Grim Repriser": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Prowess"
+    ],
+    "mana_cost": "{B}{R}",
+    "name": "Grim Repriser",
+    "oracle_text": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{B}{R}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if an opponent has been dealt noncombat damage this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+    "power": "2",
+    "toughness": "2",
+    "type_line": "Creature — Zombie Bard"
+  },
+  "Ingris Stingerquill": {
+    "colors": [
+      "B",
+      "R"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{B}{R}{R}",
+    "name": "Ingris Stingerquill",
+    "oracle_text": "Flying\nWhenever a creature you control attacks, that creature deals 1 damage to each opponent.\n{4}: Create a 2/2 colorless Wizard Soldier creature token named Cadet. Then creatures you control gain haste until end of turn.",
+    "power": "1",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Elder Sphinx"
+  },
+  "Jiang Yanggu, Alone": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{4}{R}",
+    "name": "Jiang Yanggu, Alone",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever a creature you control attacks a player alone, discard a card, then draw a card. Then put a +1/+1 counter on that creature for each card you've discarded this turn.",
+    "power": "4",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Berserker"
+  },
+  "Proctor of Potential": {
+    "colors": [
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Surveil"
+    ],
+    "mana_cost": "{W}{U}",
+    "name": "Proctor of Potential",
+    "oracle_text": "Whenever this creature or another creature you control enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{W}{U}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if you've scried or surveilled this turn. (If a creature with a finality counter on it would die, exile it instead.)",
+    "power": "3",
+    "toughness": "1",
+    "type_line": "Creature — Human Cleric"
+  },
+  "Roiling Canopy": {
+    "colors": [],
+    "keywords": [],
+    "mana_cost": "",
+    "name": "Roiling Canopy",
+    "oracle_text": "This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Ruric Thar, Magecrusher": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach",
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{5}{G}{G}",
+    "name": "Ruric Thar, Magecrusher",
+    "oracle_text": "This spell can't be countered.\nReach, vigilance, trample\nRuric Thar has hexproof as long as they haven't dealt combat damage yet. (They can't be the target of spells or abilities your opponents control.)",
+    "power": "7",
+    "toughness": "7",
+    "type_line": "Legendary Creature — Ogre Warrior"
+  },
+  "Surveillance Phantasm": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying",
+      "Surveil",
+      "Vigilance",
+      "Defender"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Surveillance Phantasm",
+    "oracle_text": "Defender, flying, vigilance\nAs long as you've scried or surveilled this turn, this creature can attack as though it didn't have defender.\n{3}{U}: Surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Creature — Bird Illusion"
+  },
+  "Tetsuko Umezawa, Pursuer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess",
+      "Double strike"
+    ],
+    "mana_cost": "{3}{R}",
+    "name": "Tetsuko Umezawa, Pursuer",
+    "oracle_text": "Double strike\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever a creature an opponent controls with power or toughness 1 or less blocks, Tetsuko Umezawa deals 1 damage to that creature's controller.",
+    "power": "2",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Mercenary"
+  },
+  "Tinybones, Pocket Nuisance": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{B}",
+    "name": "Tinybones, Pocket Nuisance",
+    "oracle_text": "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Skeleton Rogue"
+  },
+  "Titanbones, Towering Heart": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [
+      "Reach"
+    ],
+    "mana_cost": "{3}{G}",
+    "name": "Titanbones, Towering Heart",
+    "oracle_text": "Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.",
+    "power": "4",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Skeleton Druid"
   }
 }

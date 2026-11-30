@@ -167,6 +167,23 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         gallia_the_merrymaker(),
         mabel_valley_hero(),
         solitary_cell(),
+        germinate_recruits(),
+        unflinching_hortimancer(),
+        apex_witchstalker(),
+        master_of_barbs(),
+        gardenize(),
+        greenhouse_propagator(),
+        bloombrute(),
+        denzilore_fatehold(),
+        kwia_vigorbloom(),
+        solarium_sentry(),
+        koth_of_the_homestead(),
+        lyra_archangel_of_dawn(),
+        saheeli_consul_of_oversight(),
+        lyra_tolarian_archangel(),
+        proft_consulting_detective(),
+        koth_the_geomancer(),
+        edgar_moonlit_sovereign(),
     ]
 }
 
@@ -1124,17 +1141,7 @@ fn hexhaven_battalion() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             text_box: text_box.into(),
             spell_effects: effects,
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                discard_source: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate::basic_land(),
-                    1.into(),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![basic_landcycling_two()],
             ..Default::default()
         },
         ..Default::default()
@@ -2815,17 +2822,7 @@ fn awaken_the_inferno() -> CardDefinition {
                     )],
                 },
             ],
-            activated_abilities: vec![ActivatedAbilityDefinition {
-                zone: ActivationZone::Hand,
-                discard_source: true,
-                mana_cost: ManaCost::parse("{2}"),
-                effects: vec![Effect::search_library(
-                    CardPredicate::basic_land(),
-                    1.into(),
-                    vec![Effect::return_to_hand(ObjectSelector::Selected)],
-                )],
-                ..Default::default()
-            }],
+            activated_abilities: vec![basic_landcycling_two()],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -4024,6 +4021,578 @@ fn solitary_cell() -> CardDefinition {
             text_box: text_box.into(),
             ..Default::default()
         },
+        ..Default::default()
+    }
+}
+
+fn germinate_recruits() -> CardDefinition {
+    let text_box = "Create X 2/2 colorless Wizard Soldier creature tokens named Cadet, where X is the amount of life you gained this turn.";
+    CardDefinition {
+        key: "fra.germinate_recruits",
+        scryfall_id: "1b5d7d19-b32a-4786-ae9a-00da5e6658ad",
+        printed: PrintedCharacteristics {
+            name: "Germinate Recruits".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::create_tokens(
+                "token.cadet",
+                EffectValue::LifeGainedThisTurn(PlayerSelector::You),
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn unflinching_hortimancer() -> CardDefinition {
+    let text_box = "Ward {1} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {1}.)\nWhenever you gain life, put a +1/+1 counter on this creature.";
+    CardDefinition {
+        key: "fra.unflinching_hortimancer",
+        scryfall_id: "63f82985-c9c2-4d0a-ac4f-560166bebd9f",
+        printed: PrintedCharacteristics {
+            name: "Unflinching Hortimancer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Cleric".into()],
+            power: Some(2),
+            toughness: Some(1),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{1}",
+            )))],
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::This,
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn apex_witchstalker() -> CardDefinition {
+    let text_box = "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters or dies, you gain 2 life.\nBasic landcycling {2} ({2}, Discard this card: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.)";
+    CardDefinition {
+        key: "fra.apex_witchstalker",
+        scryfall_id: "cd56f047-6bdc-4e83-8a7c-923ebad26302",
+        printed: PrintedCharacteristics {
+            name: "Apex Witchstalker".into(),
+            mana_cost: Some(ManaCost::parse("{4}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Wolf".into()],
+            power: Some(6),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::AnyOf(vec![
+                    TriggerCondition::EntersTheBattlefield {
+                        subject: TriggerSubject::This,
+                    },
+                    TriggerCondition::Dies {
+                        subject: TriggerSubject::This,
+                    },
+                ]),
+                intervening_if: None,
+                effects: vec![Effect::gain_life(2)],
+            }],
+            activated_abilities: vec![basic_landcycling_two()],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn master_of_barbs() -> CardDefinition {
+    let text_box = "Menace\nWhenever one or more opponents are dealt noncombat damage, creatures you control get +1/+0 until end of turn.";
+    CardDefinition {
+        key: "fra.master_of_barbs",
+        scryfall_id: "4404d9d4-9cdd-4dad-a4f6-574d90db5052",
+        printed: PrintedCharacteristics {
+            name: "Master of Barbs".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Lizard".into(), "Bard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::DealsDamage {
+                    kind: DamageKind::Noncombat,
+                    source: TriggerSubject::any(CardPredicate::default()),
+                    to: DamageRecipientFilter::Player(Actor::Opponent),
+                },
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    Modification::pump(1, 0),
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gardenize() -> CardDefinition {
+    let text_box = "Whenever a creature you control dies, put a charge counter on this enchantment.\nAt the beginning of your first main phase, add {G} for each charge counter on this enchantment.";
+    CardDefinition {
+        key: "fra.gardenize",
+        scryfall_id: "930b89c3-4433-48de-829f-20fc3dbfced9",
+        printed: PrintedCharacteristics {
+            name: "Gardenize".into(),
+            mana_cost: Some(ManaCost::parse("{1}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            abilities: vec![
+                Ability::Triggered {
+                    condition: TriggerCondition::Dies {
+                        subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::put_counters(
+                        ObjectSelector::This,
+                        CounterKind::Charge,
+                        1,
+                    )],
+                },
+                Ability::Triggered {
+                    condition: TriggerCondition::beginning_of(TurnStep::FirstMain, Actor::You),
+                    intervening_if: None,
+                    effects: vec![Effect::AddMana {
+                        mana: Mana::parse("G"),
+                        amount: ObjectSelector::This.property(
+                            ObjectProperty::Counters(CounterKind::Charge),
+                            Aggregate::Sum,
+                        ),
+                        until_end_of_combat: false,
+                    }],
+                },
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn greenhouse_propagator() -> CardDefinition {
+    let text_box = "Whenever another creature you control enters, you gain 1 life.\n{T}: Add {G}.";
+    CardDefinition {
+        key: "fra.greenhouse_propagator",
+        scryfall_id: "a56e0f91-b128-4693-a949-53cb403f4fbf",
+        printed: PrintedCharacteristics {
+            name: "Greenhouse Propagator".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Druid".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::another_you_control(CardPredicate::creature()),
+                vec![Effect::gain_life(1)],
+            )],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("G"),
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn bloombrute() -> CardDefinition {
+    let text_box = "Whenever you gain life, draw a card. This ability triggers only once each turn.\n{4}{G}{W}: Target creature gains trample and lifelink until end of turn.";
+    CardDefinition {
+        key: "fra.bloombrute",
+        scryfall_id: "6b804503-9c70-4b1f-bb13-a65fb6dd3ef8",
+        printed: PrintedCharacteristics {
+            name: "Bloombrute".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Plant".into(), "Elemental".into()],
+            power: Some(4),
+            toughness: Some(4),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::GainsLife {
+                        who: Actor::You,
+                        nth: None,
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{G}{W}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Trample, Keyword::Lifelink])),
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn denzilore_fatehold() -> CardDefinition {
+    let text_box = "Flash\nFlying\nWhenever you scry or surveil, put a +1/+1 counter on each creature you control.";
+    CardDefinition {
+        key: "fra.denzilore_fatehold",
+        scryfall_id: "986f9e98-9d8d-428b-9187-860745cf3269",
+        printed: PrintedCharacteristics {
+            name: "Denzilore Fatehold".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Sphinx".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flash, Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: when_you_scry_or_surveil(),
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::each_you_control(CardPredicate::creature()),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn kwia_vigorbloom() -> CardDefinition {
+    let text_box = "Flying, vigilance, lifelink, ward {2}\nWhenever you gain life, create a colorless artifact token named Lotus with \"{T}, Sacrifice this token: Add three mana of any one color.\" This ability triggers only once each turn.";
+    CardDefinition {
+        key: "fra.kwia_vigorbloom",
+        scryfall_id: "2d6ff182-a853-4898-895b-072c89324ca7",
+        printed: PrintedCharacteristics {
+            name: "Kwia Vigorbloom".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Sphinx".into()],
+            power: Some(6),
+            toughness: Some(6),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Vigilance, Keyword::Lifelink]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                "{2}",
+            )))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::GainsLife {
+                        who: Actor::You,
+                        nth: None,
+                    }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.lotus", 1)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn solarium_sentry() -> CardDefinition {
+    let text_box = "Whenever an opponent casts a spell with mana value 2 or less, you gain 2 life.";
+    CardDefinition {
+        key: "fra.solarium_sentry",
+        scryfall_id: "1ef12dcf-df50-4da6-8c4c-e2937ba9698e",
+        printed: PrintedCharacteristics {
+            name: "Solarium Sentry".into(),
+            mana_cost: Some(ManaCost::parse("{G}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Cat".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::casts(
+                    Actor::Opponent,
+                    CardPredicate {
+                        max_mana_value: Some(2),
+                        ..Default::default()
+                    },
+                ),
+                intervening_if: None,
+                effects: vec![Effect::gain_life(2)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn koth_of_the_homestead() -> CardDefinition {
+    let text_box = "Landfall — Whenever a land you control enters, you gain 1 life.\nWhenever a Plains you control enters, put a +1/+1 counter on target creature.";
+    CardDefinition {
+        key: "fra.koth_of_the_homestead",
+        scryfall_id: "920703fd-2a2f-454b-8829-af8f2afda4f4",
+        printed: PrintedCharacteristics {
+            name: "Koth of the Homestead".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Citizen".into()],
+            power: Some(2),
+            toughness: Some(3),
+            abilities: vec![
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                    vec![Effect::gain_life(1)],
+                ),
+                Ability::when_enters(
+                    TriggerSubject::you_control(CardPredicate::subtype("Plains")),
+                    vec![Effect::put_counters(
+                        ObjectSelector::Target(TargetSpec::Creature),
+                        CounterKind::PlusOnePlusOne,
+                        1,
+                    )],
+                ),
+            ],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lyra_archangel_of_dawn() -> CardDefinition {
+    let text_box = "Flying\nWhenever you gain life, put a +1/+1 counter on each Angel you control.";
+    CardDefinition {
+        key: "fra.lyra_archangel_of_dawn",
+        scryfall_id: "86a3866e-68a8-402c-baf0-1908e98e3995",
+        printed: PrintedCharacteristics {
+            name: "Lyra, Archangel of Dawn".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Angel".into(), "Knight".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::when_you_gain_life(Effect::put_counters(
+                ObjectSelector::each_you_control(CardPredicate::subtype("Angel")),
+                CounterKind::PlusOnePlusOne,
+                1,
+            ))],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn saheeli_consul_of_oversight() -> CardDefinition {
+    let text_box = "Flying\nWhenever you scry or surveil, create a 1/1 colorless Thopter artifact creature token with flying. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "fra.saheeli_consul_of_oversight",
+        scryfall_id: "07572be0-6610-493c-a21e-14b78e9805c9",
+        printed: PrintedCharacteristics {
+            name: "Saheeli, Consul of Oversight".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Advisor".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(when_you_scry_or_surveil()),
+                },
+                intervening_if: None,
+                effects: vec![Effect::create_tokens("token.thopter_1_1_c_flying", 1)],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn lyra_tolarian_archangel() -> CardDefinition {
+    let text_box = "Flying\nAt the beginning of each end step, if you've drawn three or more cards this turn, create a 3/3 blue Angel creature token with flying.\n{3}{U}{U}: Until end of turn, whenever Lyra deals combat damage to a player, draw two cards.";
+    CardDefinition {
+        key: "fra.lyra_tolarian_archangel",
+        scryfall_id: "a5183681-447b-4023-91f7-00e9338f4417",
+        printed: PrintedCharacteristics {
+            name: "Lyra, Tolarian Archangel".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Angel".into(), "Wizard".into()],
+            power: Some(3),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::AnyPlayer),
+                intervening_if: Some(Condition::CardsDrawnAtLeast { count: 3 }),
+                effects: vec![Effect::create_tokens("token.angel_3_3_u_flying", 1)],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{3}{U}{U}"),
+                effects: vec![Effect::CreateDelayedTrigger {
+                    event: DelayedEvent::Whenever(Box::new(TriggerCondition::DealsCombatDamage {
+                        subject: TriggerSubject::This,
+                        to: Some(Actor::AnyPlayer),
+                        per: Per::Object,
+                    })),
+                    frequency: DelayedFrequency::EachMatch,
+                    expiry: DelayedExpiry::ThisTurn,
+                    remember: None,
+                    effects: vec![Effect::DrawCards { count: 2.into() }],
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn proft_consulting_detective() -> CardDefinition {
+    let text_box = "Whenever you scry or surveil, you may pay {2}. If you do, put a +1/+1 counter on Proft and draw a card. (Draw after you scry or surveil.)";
+    CardDefinition {
+        key: "fra.proft_consulting_detective",
+        scryfall_id: "b8466593-40fe-4557-89b2-760c1c92087b",
+        printed: PrintedCharacteristics {
+            name: "Proft, Consulting Detective".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Detective".into()],
+            power: Some(2),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: when_you_scry_or_surveil(),
+                intervening_if: None,
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::Mana(ManaCost::parse("{2}")),
+                    if_paid: vec![
+                        Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 1),
+                        Effect::DrawCards { count: 1.into() },
+                    ],
+                    if_declined: Vec::new(),
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn koth_the_geomancer() -> CardDefinition {
+    let text_box = "Reach\nLandfall — Whenever a land you control enters, Koth deals 1 damage to each opponent. If that land is a Mountain, add {R}.";
+    CardDefinition {
+        key: "fra.koth_the_geomancer",
+        scryfall_id: "54f64e95-5a97-4d7c-9939-7f33a3165562",
+        printed: PrintedCharacteristics {
+            name: "Koth, the Geomancer".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Warrior".into()],
+            power: Some(3),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            abilities: vec![Ability::when_enters(
+                TriggerSubject::you_control(CardPredicate::card_type(CardType::Land)),
+                vec![
+                    Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 1.into(),
+                        by: None,
+                    },
+                    Effect::If {
+                        condition: Condition::TriggeringMatches(CardPredicate::subtype("Mountain")),
+                        then: vec![Effect::add_mana(Mana::parse("R"))],
+                        otherwise: Vec::new(),
+                    },
+                ],
+            )],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn edgar_moonlit_sovereign() -> CardDefinition {
+    let text_box = "Flash\nAt the beginning of your end step, if you didn't cast a spell this turn, put two +1/+1 counters on Edgar.\n{4}{G}: Put a +1/+1 counter on each creature you control with a +1/+1 counter on it.";
+    CardDefinition {
+        key: "fra.edgar_moonlit_sovereign",
+        scryfall_id: "dad6afc9-8505-4cdd-bf79-e9ba4670f2bb",
+        printed: PrintedCharacteristics {
+            name: "Edgar, Moonlit Sovereign".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Werewolf".into(), "Noble".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flash]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
+                intervening_if: Some(Condition::not(Condition::CastThisTurn(
+                    CardPredicate::default(),
+                ))),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}{G}"),
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::each_you_control(CardPredicate {
+                        with_counter: true,
+                        ..CardPredicate::creature()
+                    }),
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn when_you_scry_or_surveil() -> TriggerCondition {
+    TriggerCondition::Performs {
+        who: Actor::You,
+        any_of: vec![KeywordAction::Scry, KeywordAction::Surveil],
+    }
+}
+
+fn basic_landcycling_two() -> ActivatedAbilityDefinition {
+    ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        discard_source: true,
+        mana_cost: ManaCost::parse("{2}"),
+        effects: vec![Effect::search_library(
+            CardPredicate::basic_land(),
+            1.into(),
+            vec![Effect::return_to_hand(ObjectSelector::Selected)],
+        )],
         ..Default::default()
     }
 }
