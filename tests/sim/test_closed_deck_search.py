@@ -588,6 +588,9 @@ def test_hand_belief_rejects_memoryless_roots_and_invalid_draws(
         hypothesized_worlds(engine, batch, fmt, seed=7, hands=LearnedHandBelief(model))
     assert not model.observations
 
+    mismatched = _tla_root(
+        decision_memory=include_own, decision_memory_include_own=not include_own
+    )
     enabled = _tla_root(
         decision_memory=not include_own, decision_memory_include_own=include_own
     )
@@ -595,6 +598,16 @@ def test_hand_belief_rejects_memoryless_roots_and_invalid_draws(
     assert viewer is not None
     assert not any(counts[0] for counts in enabled.decision_memory_counts())
     opening = deck_evidence(enabled, _history(enabled, viewer), fmt)
+    mismatch_evidence = deck_evidence(mismatched, _history(mismatched, viewer), fmt)
+    with pytest.raises(ValueError, match=f"decision_memory_include_own={include_own}"):
+        hypothesized_worlds(
+            mismatched,
+            belief.sample(mismatch_evidence, count=1, seed=7),
+            fmt,
+            seed=7,
+            hands=LearnedHandBelief(model),
+        )
+    assert not model.observations
     worlds = hypothesized_worlds(
         enabled,
         belief.sample(opening, count=1, seed=7),

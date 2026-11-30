@@ -232,7 +232,9 @@ class HandBelief(Protocol):
     def identity(self) -> str: ...
 
     @property
-    def requires_decision_memory(self) -> bool: ...
+    def decision_memory_include_own(self) -> bool | None:
+        """Required capture setting, or None if the belief does not use memory."""
+        ...
 
     def sample(
         self,
@@ -277,9 +279,11 @@ class LearnedHandBelief[Encoding]:
         self.model = model
 
     @property
-    def requires_decision_memory(self) -> bool:
+    def decision_memory_include_own(self) -> bool | None:
         config = self.model.observation_space.config
-        return bool(config.max_decision_records or config.decision_memory_include_own)
+        if config.max_decision_records or config.decision_memory_include_own:
+            return config.decision_memory_include_own
+        return None
 
     def sample(
         self,

@@ -4885,6 +4885,14 @@ impl PyEnv {
         env.decision_memory_enabled().map_err(map_agent_err)
     }
 
+    fn decision_memory_include_own(&self) -> PyResult<bool> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.decision_memory_include_own().map_err(map_agent_err)
+    }
+
     fn decision_memory_counts(&self) -> PyResult<[[usize; 4]; 2]> {
         self.inner
             .lock()

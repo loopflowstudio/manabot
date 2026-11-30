@@ -1374,6 +1374,14 @@ impl Env {
             .ok_or_else(|| AgentError("env.decision_memory_enabled called before reset".into()))
     }
 
+    /// Whether decision memory includes the viewing player's own choices.
+    pub fn decision_memory_include_own(&self) -> Result<bool, AgentError> {
+        self.game
+            .as_ref()
+            .map(|game| game.decision_memory_include_own)
+            .ok_or_else(|| AgentError("env.decision_memory_include_own called before reset".into()))
+    }
+
     /// Transport-only counts for both viewer logs. Pair with capture_generation;
     /// neither seeds nor policy observations authorize append-only reuse.
     pub fn decision_memory_cursors(&self) -> Result<[[u64; 5]; 2], AgentError> {

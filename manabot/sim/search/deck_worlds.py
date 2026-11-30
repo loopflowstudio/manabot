@@ -167,8 +167,16 @@ def hypothesized_worlds(
     if hands is not None:
         if engine.is_game_over() or engine.current_agent_index() != known.viewer:
             raise ValueError("hand belief requires the viewer's active decision")
-        if hands.requires_decision_memory and not engine.decision_memory_enabled():
-            raise ValueError("hand belief requires an Env with decision memory enabled")
+        include_own = hands.decision_memory_include_own
+        if include_own is not None:
+            if not engine.decision_memory_enabled():
+                raise ValueError(
+                    "hand belief requires an Env with decision memory enabled"
+                )
+            if engine.decision_memory_include_own() != include_own:
+                raise ValueError(
+                    f"hand belief requires an Env with decision_memory_include_own={include_own}"
+                )
     for sample in batch.samples:
         validate_deck(sample, evidence, fmt)
 

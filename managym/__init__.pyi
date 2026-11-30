@@ -468,6 +468,8 @@ class Env:
     ) -> Tuple[List[float], int, int]: ...
     def decision_memory_enabled(self) -> bool:
         """Whether the current game captures decision memory."""
+    def decision_memory_include_own(self) -> bool:
+        """Whether that capture includes the viewing player's own choices."""
     def decision_memory_counts(self) -> list[list[int]]:
         """Record/detail/reference/member counts for each viewer, transport only."""
         ...

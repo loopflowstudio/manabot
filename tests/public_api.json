@@ -2043,6 +2043,10 @@
             "kind": "method",
             "signature": "(self)"
           },
+          "decision_memory_include_own": {
+            "kind": "method",
+            "signature": "(self)"
+          },
           "decision_observation": {
             "kind": "method",
             "signature": "(self)"

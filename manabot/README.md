@@ -722,7 +722,8 @@ checkpoint's SHA-256 in `result.hand_belief_identity`.
 If the checkpoint's observation space uses decision memory, construct
 `managym.Env(..., decision_memory=True)` and set
 `decision_memory_include_own` to match the checkpoint. Setting
-`decision_memory_include_own=True` also enables capture.
+`decision_memory_include_own=True` also enables capture. Search rejects
+missing capture or a mismatch in which choices it includes.
 Search keeps the branch's native deal when the opponent has no hidden hand
 cards, the root exceeds the checkpoint's observation capacity, or the branch
 has foretold cards, face-down exile, or a retained selection. Training
