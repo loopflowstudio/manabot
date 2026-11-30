@@ -131,7 +131,7 @@ def capture(
 ) -> None:
     ref = checkpoint_ref(checkpoint, ARENA)
     matches = trophy_matches(ref, deals)
-    specs = local_pairings(matches, "float32")
+    specs = local_pairings(matches)
     out.mkdir(parents=True, exist_ok=False)
     os.environ["MANABOT_EVAL_DEVICE"] = device
     os.environ["OMP_NUM_THREADS"] = "1"

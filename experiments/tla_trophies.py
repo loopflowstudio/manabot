@@ -19,6 +19,7 @@ from etude.eval.records import (
     Match,
     Seating,
 )
+from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input, Variable
@@ -28,7 +29,7 @@ from pydantic import Field
 from experiments.mana_taps import OBSERVATION
 from experiments.tla_frontier import HEURISTIC, learning, model
 from manabot.data import load_manifest
-from manabot.eval.batch_play import Emit, play_deals
+from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
@@ -229,13 +230,13 @@ def held_out_pairing(
     )
 
 
-def pairing_spec(match: Match) -> PairingSpec:
+def pairing_spec(match: Match[Deal]) -> PairingSpec:
     return held_out_pairing(
         Deal.model_validate(match.config), playable("held_out"), corpus_input().sha256
     )
 
 
-def play_batch(matches: Sequence[Match], emit: Emit) -> None:
+def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
     play_deals(matches, emit, pairing_spec)
 
 

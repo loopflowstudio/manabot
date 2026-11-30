@@ -44,42 +44,46 @@ the seeded checkpoint bytes across its comparisons.
 
 ## Etude synchronous worker smoke (MTG-527, November 29, 2026)
 
-On the M4 Max, the managed runner replay-verified all 512 games at 11,035
-games/hour, below the 31,000 target. Both workers picked MLX bf16 from
-`ETUDE_EVAL_DEVICE=metal` without `--device` or `MANABOT_EVAL_DEVICE`.
-Etude PR #161 at `ae1444ff2883f87dfea17edf13ff2a52a623353e` printed
-`etude: eval: 2 workers on metal for 93dfd7cfff0fe8fa (default), 1 bucket, 128 matches`.
-Each worker received one 64-deal assignment and used 64 game slots and two
-replay threads. The release engine was built from `f3172f095`. Both arms used
-MLX 0.32.4 and the trained raw update-2000 `w160l8` checkpoint
+The managed M4 Max runner replay-verified 512 games at 18,799 games/hour.
+The standalone two-worker reference ran immediately afterward at 20,608
+games/hour. Both fell below the 31,000 target. They ran from 19:11 to 19:14
+Pacific time with 64 game slots and two replay threads per worker.
+
+The managed CLI omitted `--device` with `MANABOT_EVAL_DEVICE=cpu` set in the
+parent. Both workers selected MLX bf16 from `ETUDE_EVAL_DEVICE=metal`.
+Etude PR #161 at `ae1444ff2883f87dfea17edf13ff2a52a623353e` reported two Metal
+workers and one 128-match bucket in run `d230743b7152278a`. Each worker
+received one 64-deal wave. The release engine was built from `f3172f095`.
+Both arms used MLX 0.32.4 and the trained raw update-2000 `w160l8` checkpoint
 (`26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`).
 
 | Arm | Wall (s) | Games/hour end to end / play | Forwards / decision rows | Mean / row-weighted batch | Worker forward seconds, summed | Slowest policy load (s) | Peak RSS per worker (GB) | One-minute load start → end |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Etude managed | 167.03 | 11,035 / 11,421 | 1,007 / 45,434 | 45.12 / 59.21 | 186.22 | 0.94 | 0.87, 1.02 | 35.39 → 24.60 |
-| Standalone vector, two workers | 193.56 | 9,523 / 9,650 | 973 / 44,505 | 45.74 / 60.24 | 210.23 | 0.55 | 0.83, 0.80 | 13.92 → 51.34 |
+| Etude managed | 98.05 | 18,799 / 20,521 | 972 / 44,352 | 45.63 / 60.25 | 103.53 | 0.69 | 0.92, 0.93 | 9.92 → 14.26 |
+| Standalone vector, two workers | 89.44 | 20,608 / 21,340 | 925 / 44,429 | 48.03 / 60.31 | 106.82 | 0.78 | 0.89, 0.85 | 13.60 → 17.39 |
 
-The same-hour standalone run used the same checkpoint, precision, hardware
-and 128 held-out pool pairs. Both arms replayed all 512 games. The managed
-`tla-trophies` and standalone `eval-throughput` arena identities seed their
-games separately. Host load also varied sharply during the comparison. The
-standalone rate fell below the target as well, so these runs establish
-successful routing and replay under load and leave the performance difference
-on a quiet host unresolved.
+The shared `eval-throughput` arena produced identical match keys, deck
+assignments, game seeds and player seeds on all 512 legs. Actions and state
+digests matched on 486 legs, terminal records on 487, and winners and scores
+on 509. All 26 action differences began at a checkpoint decision with the
+same pre-decision state digest and policy RNG seed. The arms made different
+forward batches and ran under varying host load. This pair leaves the source
+of the policy divergence and the pool's isolated overhead unresolved.
 
-The managed workers spent 162.33 and 161.49 seconds in their assignments,
-including 0.94 and 0.44 seconds verifying and loading the policy. Batch p50,
-p90 and maximum were 64 in both arms. Of the managed forwards, 596 used all
-64 slots and 171 used eight or fewer. Both workers replayed through their
-short final batches. At more than 128 deals in a shared two-worker bucket,
+The managed workers spent 90.51 and 90.01 seconds in their assignments.
+Batch p50, p90 and maximum were 64 in both arms. Of the managed forwards,
+596 used all 64 slots and 190 used eight or fewer. Both workers replayed
+through their one-row tails. At more than 128 deals in a shared two-worker bucket,
 Etude's 64-deal wave cap would add a drain before each worker can take more
 deals. This run exercised one wave per worker. CUDA's pool sizing considers
 CPU and host memory. The standalone pool also accounts for GPU free memory,
 a routing difference for PR #161. CUDA was outside this measurement.
 
-The two summaries, per-wave reports and replay receipts are under
-`.runs/eval-throughput/mtg527/`. The sealed Etude run is under
-`managed-m4-w160/etude/eval-throughput/93dfd7cfff0fe8fa/`.
+The two summaries, per-wave reports, replay receipts and leg comparison are
+under `.runs/eval-throughput/mtg527/` in the `*-shared-arena` arm directories
+and `shared-arena-leg-comparison.json`. The earlier `managed-m4-w160` and
+`vector-m4-w160` directories retain the first smoke, which ran at 11,035 and
+9,523 games/hour using separate arena identities.
 
 ## Manabot-owned evaluation workers (MTG-523)
 

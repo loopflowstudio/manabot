@@ -453,7 +453,7 @@ loading each one so seat 1 cannot evict seat 0:
 from etude.eval.records import Match
 from etude.eval.result import Result
 
-from manabot.eval.agents import scalar_players
+from manabot.eval.agents import scalar_checkpoint_reader, scalar_players
 from manabot.eval.pairing import play_pairing
 
 
@@ -466,11 +466,12 @@ def play(match: Match) -> Result:
         matchup_mode="cross",
         game_seconds=120,
         arena="my-experiment",
+        read=scalar_checkpoint_reader(match),
     )
 ```
 
 Each worker in `play_batch` opens one vector with a configurable slot ceiling
-(default 64), sized from the wave's deal count and first deal's leg count, and
+(default 64), sized from the remaining legs when a vector opens, and
 backfills finished slots as deals complete. When a seat is the built-in
 `heuristic` (an Etude `Code` player with no custom `registration`), the vector
 runner seats it natively with its declared `max_actions` cap (for example
@@ -497,8 +498,9 @@ loop continues stepping active slots. The runner yields each `(match, Result)`
 as its replay completes and pauses new leg seating while settled games waiting
 in replay reach the vector's slot count. If all live legs finish at that limit,
 the runner keeps the idle vector open until a replay completes. A checkpoint
-forward failure drops only the matches using that `(checkpoint, precision)`,
-emits their `ForwardError`, and backfills. Unrelated games continue.
+forward failure drops only the matches using that `(checkpoint, precision)`
+and backfills. The runner emits a `ForwardError` for ordinary failures and
+preserves `RetryRequested` for Etude to reschedule those matches.
 
 For a local Etude run, pass the callback to `active.play(play)` or
 `active.play_batch(play_batch)`. To evaluate throughput on the held-out trophy
@@ -526,16 +528,15 @@ default) to run the same deals through Manabot's standalone worker pool, or
 `--runner vector --workers 1` to compare a single worker on the same deals in a
 fresh output directory.
 
-The local runners (`vector` and `scalar`) use the `eval-throughput` arena. For
-a scalar reference, use `--device cpu --runner scalar`. For trace comparisons,
-use `--precision float32` and keep the runner and worker count fixed.
-`--runner managed` uses the `tla-trophies` arena and Etude's persistent worker
-pool.
+All three runners use the `eval-throughput` arena and derive the same game
+seeds for each deal. For a scalar reference, use `--device cpu --runner scalar`.
+For trace comparisons, use `--precision float32` and keep the runner and worker
+count fixed.
 
 | Option | Default and meaning |
 | --- | --- |
 | `--runner` | `vector` (default, standalone Manabot workers), `managed` (Etude persistent worker pool via `active.play_batch`), or `scalar` (single-process scalar reference). |
-| `--device` | Uses `MANABOT_EVAL_DEVICE` if set, then `ETUDE_EVAL_DEVICE` (`metal` → `mlx` when the MLX extra and Metal are usable, else `mps`; `cuda` and `cpu` as named; unknown values raise `ValueError`), then the first available device in the order CUDA, MLX, MPS, CPU. On `--runner managed`, omitting `--device` lets Etude's `ETUDE_EVAL_DEVICE` choose; passing `--device` explicitly exports `MANABOT_EVAL_DEVICE`. |
+| `--device` | With `--runner managed`, Etude picks the lane. Omit `--device` for the worker default, which ignores ambient `MANABOT_EVAL_DEVICE` and uses MLX on Metal when available, falling back to MPS. Explicit choices must belong to Etude's lane (`mlx` or `mps` on Metal, `cuda` on CUDA, `cpu` on CPU). Scalar and vector use `MANABOT_EVAL_DEVICE`, then `ETUDE_EVAL_DEVICE`, then the first available device in the order CUDA, MLX, MPS, CPU. |
 | `--workers` | Vector only. Maximum standalone Manabot workers. Defaults by device are below. On `--runner managed`, Etude sizes its pool from the host's hardware (overridable with `ETUDE_EVAL_WORKERS`). |
 | `--deals` | 128 for `vector` and `managed`, 32 for `scalar`. Each deal uses two distinct held-out pools. The corpus supports 436 deals from 873 playable pools. |
 | `--checkpoint` | Use a local v11 policy. Omitting it generates the seeded `w384l8` checkpoint. `--random-width 160` selects `w160l8`. |

@@ -259,6 +259,13 @@ def resident_policies() -> PolicyCache:
     return _resident[1]
 
 
+def scalar_checkpoint_reader(match: EtudeMatch) -> CheckpointReader | None:
+    """Share scalar seating's verified inputs without opening a cache for code."""
+    if any(isinstance(player, CheckpointPlayer) for player in match.players):
+        return resident_policies().read
+    return None
+
+
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
     """Admit and prepare the batch after its callers apply seat-level ablations."""
     admitted = admit(batch, spec, bucketed=False)

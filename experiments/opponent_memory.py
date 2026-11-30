@@ -8,7 +8,6 @@ Runs recorded in the report keep their original source commits and receipts.
 `census` and `probe` are the USD0 commands. Nothing runs on import.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from itertools import combinations
@@ -33,12 +32,14 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict
 
 from experiments.elemental_grid import DECKS, PACK
-from manabot.eval.agents import scalar_players
+from manabot.eval.agents import (
+    scalar_checkpoint_reader,
+    scalar_players,
+)
 from manabot.eval.pairing import play_pairing
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
-from manabot.sim.agent import GamePlayer
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup
 from manabot.training.decks import UniformDecks
@@ -446,11 +447,8 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
 
 
 def play(match: Match) -> Result:
-    return play_match(match, scalar_players(match))
-
-
-def play_match(match: Match, agents: Sequence[GamePlayer]) -> Result:
     """Validate pilot conditions and delegate the paired deal to the shared arena."""
+    agents = scalar_players(match)
     conditions = Conditions.model_validate(match.config)
     pairing = Pairing(
         role_a=conditions.role_a, role_b=conditions.role_b, deal=conditions.deal
@@ -471,6 +469,7 @@ def play_match(match: Match, agents: Sequence[GamePlayer]) -> Result:
         matchup_mode="cross",
         game_seconds=DESIGN.game_seconds,
         arena=DESIGN.name,
+        read=scalar_checkpoint_reader(match),
     )
 
 

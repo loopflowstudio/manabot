@@ -44,13 +44,16 @@ from experiments.tla_corpus import Corpus
 from experiments.tla_frontier import HEURISTIC, learning, model
 from manabot.data import load_manifest
 from manabot.eval.admission import register_anchor
-from manabot.eval.agents import registration, scalar_players
+from manabot.eval.agents import (
+    registration,
+    scalar_checkpoint_reader,
+    scalar_players,
+)
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256
-from manabot.sim.agent import GamePlayer
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS
@@ -366,10 +369,8 @@ def spot_check(record: GameRecord, leg: int, replay_sha256: str) -> list[Row]:
 
 
 def play(match: Match[Deals]) -> Result:
-    return play_match(match, scalar_players(match))
-
-
-def play_match(match: Match[Deals], agents: Sequence[GamePlayer]) -> Result:
+    agents = scalar_players(match)
+    read = scalar_checkpoint_reader(match)
     conditions = Deals.model_validate(match.config)
     if match.index is None or conditions != deals():
         raise ValueError("expected an indexed match on the fixed trophy pairs")
@@ -391,6 +392,7 @@ def play_match(match: Match[Deals], agents: Sequence[GamePlayer]) -> Result:
         role="challenger",
         match=matchup.match(),
         content_suite=matchup.content_suite,
+        read=read,
     )
     paths = {"candidate": str(a.checkpoint.path)}
     if isinstance(b, CheckpointPlayer):
@@ -400,6 +402,7 @@ def play_match(match: Match[Deals], agents: Sequence[GamePlayer]) -> Result:
             role="anchor",
             match=matchup.match(),
             content_suite=matchup.content_suite,
+            read=read,
         )
         paths["opponent"] = str(b.checkpoint.path)
     else:

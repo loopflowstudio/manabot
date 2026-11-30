@@ -134,6 +134,13 @@ def test_match_retry_preserves_failure_journal(
 
     policies = PolicyCache(lambda ref, precision: forward)
     monkeypatch.setattr(agents, "resident_policies", lambda: policies)
+    verified: list[Path] = []
+
+    def hash_checkpoint(checkpoint: Path) -> str:
+        verified.append(checkpoint)
+        return file_sha256(checkpoint)
+
+    monkeypatch.setattr(agents, "file_sha256", hash_checkpoint)
     native = error_type in (managym.AgentError, PanicException)
     with pytest.raises(
         ValueError if native else error_type,
@@ -149,6 +156,7 @@ def test_match_retry_preserves_failure_journal(
 
     failing = False
     result = elemental_play.play(match)
+    assert verified == [path]
     [behaviour] = result.tables["behaviour"]
     assert (behaviour["seat"], behaviour["game_seat"], behaviour["deal"]) == (0, 1, 7)
     assert behaviour["unit"] == match.config.kind and behaviour["games"] == 1

@@ -166,7 +166,9 @@ def play(match: Match) -> Tables:
     from manabot.eval.benchmark import play_match
 
     policies = measured_policies(select_device(), Path(os.environ["EXECUTION_BATCHES"]))
-    return play_match(match, scalar_players(match, policies=policies))
+    return play_match(
+        match, scalar_players(match, policies=policies), read=policies.read
+    )
 
 
 def evaluate(path: Path, out: Path) -> None:

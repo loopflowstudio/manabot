@@ -65,13 +65,17 @@ def cuda_total_memory_bytes() -> int:
     return torch.cuda.get_device_properties(0).total_memory
 
 
-def select_device(device: EvalTarget | None = None) -> EvalTarget:
+def select_device(
+    device: EvalTarget | None = None, *, etude_device: str | None = None
+) -> EvalTarget:
     """Use the requested device, the environment override, or the first available."""
     source = "--device" if device is not None else "MANABOT_EVAL_DEVICE"
-    requested = device or os.environ.get("MANABOT_EVAL_DEVICE")
+    requested = device
+    if requested is None and etude_device is None:
+        requested = os.environ.get("MANABOT_EVAL_DEVICE")
     if not requested:
         source = "ETUDE_EVAL_DEVICE"
-        requested = os.environ.get(source)
+        requested = etude_device or os.environ.get(source)
         if not requested:
             return next(target for target in EVAL_DEVICES if device_available(target))
         if requested == "metal":

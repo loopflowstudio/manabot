@@ -62,6 +62,10 @@ class PairingSpec:
     bootstrap_seed: int = 6510
     keep_game_logs: bool = False
 
+    @property
+    def legs(self) -> int:
+        return 4 if self.matchup_mode == "cross" else 8
+
 
 @dataclass(frozen=True)
 class AdmittedPairing:
@@ -79,9 +83,8 @@ def admit_pairing(
     read: CheckpointReader | None = None,
 ) -> AdmittedPairing:
     """Validate the pairing and register each participant."""
-    legs = 4 if spec.matchup_mode == "cross" else 8
     # An indexed Etude match is one deal. A legacy multi-game match declares legs.
-    expected_games = legs if match.index is None else 1
+    expected_games = spec.legs if match.index is None else 1
     if match.games != expected_games or len(match.players) != 2:
         raise ValueError("a pairing requires two players and every declared leg")
     players: list[PlayerRegistration] = []

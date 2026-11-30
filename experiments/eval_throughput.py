@@ -20,7 +20,8 @@ from uuid import uuid4
 
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import Environment, Match, checkpoint_player
-from etude.eval.result import Result
+from etude.eval.resources import detect_accelerator
+from etude.eval.result import Emit, Result, Tables
 from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 import numpy as np
@@ -49,7 +50,7 @@ from manabot.eval.agent_loader import (
     validate_eval_precision,
 )
 from manabot.eval.agents import PolicyCache, scalar_players
-from manabot.eval.batch_play import BatchReport, Emit, play_deals
+from manabot.eval.batch_play import BatchReport, play_deals
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
@@ -125,30 +126,25 @@ def trophy_matches(
 ) -> list[Match]:
     candidate = checkpoint_player(ref)
     heuristic = trophy_heuristic(HEURISTIC_VERSION)
-    # Etude pickles each Match for transport and specializes its type in the worker.
     return [
         Match(players=(candidate, heuristic), config=held_out_deal(i, precision))
         for i in range(count)
     ]
 
 
-def local_pairings(
-    matches: Sequence[Match], precision: EvalPrecision
-) -> dict[str, PairingSpec]:
+def sweep_pairing_spec(match: Match) -> PairingSpec:
+    return held_out_pairing(
+        Deal.model_validate(match.config),
+        playable("held_out"),
+        corpus_input().sha256,
+        arena=ARENA,
+    )
+
+
+def local_pairings(matches: Sequence[Match]) -> dict[str, PairingSpec]:
     """Prepare the deck pairings before timing gameplay."""
-    digest = verified_corpus_sha256(len(matches))
-    pools = playable("held_out")
-    return {
-        match.key: held_out_pairing(
-            Deal.model_validate(match.config).model_copy(
-                update={"precision": precision}
-            ),
-            pools,
-            digest,
-            arena=ARENA,
-        )
-        for match in matches
-    }
+    verified_corpus_sha256(len(matches))
+    return {match.key: sweep_pairing_spec(match) for match in matches}
 
 
 def completed_games(match: Match, result: Result) -> int:
@@ -173,7 +169,7 @@ def play_sweep(matches: Sequence[Match], emit: Emit) -> None:
     report = play_deals(
         matches,
         emit,
-        tla_trophies.pairing_spec,
+        sweep_pairing_spec,
         slots=int(os.environ.get(SLOTS_ENV, VECTOR_SLOTS)),
         replay_workers=int(os.environ.get(REPLAY_WORKERS_ENV, REPLAY_WORKERS)),
     )
@@ -217,6 +213,19 @@ def managed_reports(out: Path, deals: int) -> tuple[EvalTarget, list[BatchReport
     return devices.pop(), reports
 
 
+def select_managed_device(device: EvalTarget | None) -> EvalTarget:
+    """Resolve precision against the same checkpoint lane Etude will open."""
+    detected = detect_accelerator()
+    lane = detected if detected in ("cuda", "metal") else "cpu"
+    allowed = ("mlx", "mps") if lane == "metal" else (lane,)
+    if device is not None and device not in allowed:
+        raise ValueError(
+            f"--device {device} is outside Etude's {lane} lane "
+            f"(expected {' or '.join(allowed)})"
+        )
+    return select_device(device, etude_device=lane)
+
+
 def run_managed(
     matches: Sequence[Match],
     out: Path,
@@ -234,13 +243,19 @@ def run_managed(
         files=tla_trophies.ENVIRONMENT_FILES,
         config={"pools": verified_corpus_sha256(len(matches)), "precision": precision},
     )
-    overrides = {SLOTS_ENV: str(slots), REPLAY_WORKERS_ENV: str(replay_workers)}
-    if device is not None:
-        overrides["MANABOT_EVAL_DEVICE"] = device
+    overrides = {
+        SLOTS_ENV: str(slots),
+        REPLAY_WORKERS_ENV: str(replay_workers),
+        "MANABOT_EVAL_DEVICE": device,
+    }
     previous = {key: os.environ.get(key) for key in overrides}
     started = time.perf_counter()
     try:
-        os.environ.update(overrides)
+        for key, value in overrides.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         with evaluating(
             environment, experiment=ARENA, matches=matches, directory=out / "etude"
         ) as active:
@@ -270,7 +285,7 @@ def run_scalar(
     device: EvalTarget,
     precision: EvalPrecision,
 ) -> ScalarTiming:
-    specs = local_pairings(matches, precision)
+    specs = local_pairings(matches)
     forward_rows: list[int] = []
     forward_seconds = 0.0
 
@@ -313,22 +328,23 @@ def run_vector(
     out: Path,
     *,
     device: EvalTarget,
-    precision: EvalPrecision,
     workers: int,
     slots: int,
     replay_workers: int,
 ) -> tuple[float, list[BatchReport]]:
-    specs = local_pairings(matches, precision)
+    specs = local_pairings(matches)
     failures: list[tuple[str, Exception]] = []
     games = 0
 
-    def emit(match: Match, outcome: Result | Exception) -> None:
+    def emit(match: Match, outcome: Tables | Result | Exception) -> None:
         nonlocal games
         if isinstance(outcome, Exception):
             failures.append((match.key, outcome))
         else:
             try:
-                games += completed_games(match, outcome)
+                games += completed_games(
+                    match, outcome if isinstance(outcome, Result) else Result(outcome)
+                )
             except ValueError as error:
                 failures.append((match.key, error))
 
@@ -446,7 +462,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
-        "--device", choices=EVAL_DEVICES, help="default: first available device"
+        "--device",
+        choices=EVAL_DEVICES,
+        help="default: Etude's lane for managed, first available device otherwise",
     )
     parser.add_argument(
         "--runner", choices=("scalar", "vector", "managed"), default="vector"
@@ -494,7 +512,8 @@ def main() -> None:
     if deals < 1:
         parser.error("--deals must be positive")
     try:
-        device = select_device(args.device)
+        select = select_managed_device if args.runner == "managed" else select_device
+        device = select(args.device)
         if args.precision != "auto":
             validate_eval_precision(device, args.precision)
     except ValueError as error:
@@ -538,10 +557,7 @@ def main() -> None:
     parameters = sum(int(value.size) for value in checkpoint.parameters.values())
     del checkpoint
 
-    # Local arms compare precisions under the same scheduled match keys.
-    matches = trophy_matches(
-        ref, deals, precision if args.runner == "managed" else "float32"
-    )
+    matches = trophy_matches(ref, deals, precision)
     load_before = os.getloadavg()
     if args.runner == "managed":
         seconds, run = run_managed(
@@ -583,7 +599,6 @@ def main() -> None:
             matches,
             out,
             device=device,
-            precision=precision,
             workers=workers,
             slots=slots,
             replay_workers=replay_workers,

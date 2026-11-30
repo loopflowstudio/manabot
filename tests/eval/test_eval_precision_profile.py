@@ -20,7 +20,6 @@ from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.batching import concatenate
 from manabot.sim.matchup import DeckMatchup
-from manabot.sim.registration import EvalPrecision
 import managym
 
 
@@ -69,9 +68,7 @@ def test_cuda_trace_charges_nested_casts_to_attention_and_kernel_overlap_once() 
 def test_capture_replays_arena_logits_and_builds_grid(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def deal_fixture(
-        matches: Sequence[Match], precision: EvalPrecision
-    ) -> dict[str, PairingSpec]:
+    def deal_fixture(matches: Sequence[Match]) -> dict[str, PairingSpec]:
         (match,) = matches
         roles = ("ur_lessons", "gw_allies")
         a, b = (
@@ -93,7 +90,6 @@ def test_capture_replays_arena_logits_and_builds_grid(
             matchup_mode="cross",
             game_seconds=60,
             arena="profile-fixture",
-            precision=precision,
         )
         return {match.key: spec}
 

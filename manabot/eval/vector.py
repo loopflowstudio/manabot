@@ -25,6 +25,7 @@ import traceback
 from typing import Any, Literal, NamedTuple
 from uuid import uuid4
 
+from etude.errors import RetryRequested
 from etude.eval.records import CheckpointPlayer, Match
 from etude.eval.result import Result
 import numpy as np
@@ -99,8 +100,8 @@ class CodeDecisionEnv:
 
 
 @dataclass
-class PendingLeg:
-    active_match: ActiveMatch
+class PendingLeg[M: Match]:
+    active_match: ActiveMatch[M]
     game: dict[str, Any]
     setup: managym.GameSetup
     player_policies: tuple[str, str]
@@ -108,8 +109,8 @@ class PendingLeg:
 
 
 @dataclass(eq=False)
-class ActiveMatch:
-    match: Match
+class ActiveMatch[M: Match]:
+    match: M
     keep_game_logs: bool
     admitted: AdmittedPairing
     keys: frozenset[PolicyKey]
@@ -122,9 +123,9 @@ class ActiveMatch:
 
 
 @dataclass
-class SlotState:
+class SlotState[M: Match]:
     slot: int
-    leg: PendingLeg
+    leg: PendingLeg[M]
     gameplay_started: float
     decision_counts: dict[str, int]
     cutoffs: PolicyActionCutoffs = field(default_factory=PolicyActionCutoffs)
@@ -153,15 +154,15 @@ def vector_layout_key(space: ObservationSpace) -> VectorLayout:
     )
 
 
-def admit_active_match(
-    match: Match,
+def admit_active_match[M: Match](
+    match: M,
     spec: PairingSpec,
     keys: frozenset[PolicyKey],
     *,
     output_dir: Path | None,
     policies: PolicyCache,
     active: set[PolicyKey],
-) -> tuple[ActiveMatch, deque[PendingLeg]]:
+) -> tuple[ActiveMatch[M], deque[PendingLeg[M]]]:
     """Admit players, resolve per-seat decision settings and construct leg work."""
     admitted = admit_pairing(
         match,
@@ -221,7 +222,7 @@ def admit_active_match(
         name: bool(checkpoint_player_spec(player).get("allow_deck_repetition", False))
         for name, player in checkpoints.items()
     }
-    legs: deque[PendingLeg] = deque()
+    legs: deque[PendingLeg[M]] = deque()
     for item in plan.work:
         game = item.game
         # Vector capture has no viewer projection to audit.
@@ -278,8 +279,8 @@ def choose_code_action(
     return action, time.perf_counter() - started
 
 
-def settle_leg(
-    slot_state: SlotState,
+def settle_leg[M: Match](
+    slot_state: SlotState[M],
     record: managym.recording.GameRecord,
     vector: RecordedVectorEnv,
     seconds: float,
@@ -302,7 +303,7 @@ def settle_leg(
     bind_record(game, record)
 
 
-def finalize_match(active_match: ActiveMatch) -> Result:
+def finalize_match[M: Match](active_match: ActiveMatch[M]) -> Result:
     """Replay and retain the completed deal in the shared attempt format."""
     admitted = active_match.admitted
     request = admitted.request
@@ -384,15 +385,17 @@ class ForwardTiming:
 def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
     try:
         return checked_logits(sampler.forward(batch), batch)
+    except RetryRequested:
+        raise
     except Exception as error:
         message = str(error)
     # A backend traceback can hold weights after eviction.
     raise ForwardError(sampler.checkpoint_key, message)
 
 
-def step_round(
+def step_round[M: Match](
     vector: RecordedVectorEnv,
-    states: list[SlotState | None],
+    states: list[SlotState[M] | None],
     space: ObservationSpace,
     observe_prepared: ObservePrepared | None,
     timing: ForwardTiming | None,
@@ -402,7 +405,7 @@ def step_round(
     active = [state is not None for state in states]
     actors = vector.current_agent_indices()
     turns: dict[int, DecisionIdentity] = {}
-    groups: dict[PolicyKey, list[tuple[SlotState, Sampler]]] = defaultdict(list)
+    groups: dict[PolicyKey, list[tuple[SlotState[M], Sampler]]] = defaultdict(list)
     code: dict[int, GameChoice] = {}
     for state in states:
         if state is None:
@@ -430,7 +433,7 @@ def step_round(
         blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
 
         def prepare_group(
-            members: list[tuple[SlotState, Sampler]],
+            members: list[tuple[SlotState[M], Sampler]],
         ) -> Prepared[np.ndarray]:
             first, _ = members[0]
             spec = first.leg.active_match.inputs[turns[first.slot].player_id].spec
@@ -530,8 +533,8 @@ VECTOR_SLOTS = 64
 REPLAY_WORKERS = 2
 
 
-def play_pairings(
-    batch: Sequence[tuple[Match, PairingSpec]],
+def play_pairings[M: Match](
+    batch: Sequence[tuple[M, PairingSpec]],
     *,
     policies: PolicyCache,
     slots: int = VECTOR_SLOTS,
@@ -539,7 +542,7 @@ def play_pairings(
     observe_prepared: ObservePrepared | None = None,
     replay_workers: int = REPLAY_WORKERS,
     timing: ForwardTiming | None = None,
-) -> Generator[tuple[Match, Result | Exception], None, None]:
+) -> Generator[tuple[M, Result | Exception], None, None]:
     """Step paired deals together and yield each replay-checked result or error.
 
     Only deals whose policies fit alongside live gameplay are admitted. Each
@@ -551,8 +554,8 @@ def play_pairings(
         raise ValueError("slots must be at least 1")
 
     policies.reserve_inputs(slots)
-    pending: dict[frozenset[PolicyKey], deque[tuple[Match, PairingSpec]]] = {}
-    ready_errors: deque[tuple[Match, Exception]] = deque()
+    pending: dict[frozenset[PolicyKey], deque[tuple[M, PairingSpec]]] = {}
+    ready_errors: deque[tuple[M, Exception]] = deque()
     for match, spec in batch:
         try:
             keys = frozenset(
@@ -571,24 +574,24 @@ def play_pairings(
             pending.setdefault(keys, deque()).append((match, spec))
 
     # A held deal owns its unseated legs until its last slot finishes or fails.
-    held: dict[ActiveMatch, deque[PendingLeg]] = {}
+    held: dict[ActiveMatch[M], deque[PendingLeg[M]]] = {}
     replay_pool = ThreadPoolExecutor(
         max_workers=replay_workers, thread_name_prefix="eval-replay"
     )
-    replays: dict[Future[Result], tuple[Match, int]] = {}
+    replays: dict[Future[Result], tuple[M, int]] = {}
     current_space: ObservationSpace | None = None
     # Replay, result delivery and admission do not count against a live game.
     gameplay_seconds = 0.0
     vector: RecordedVectorEnv | None = None
     state_buffers: dict[str, np.ndarray] | None = None
-    slot_states: list[SlotState | None] = []
+    slot_states: list[SlotState[M] | None] = []
 
-    def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg]:
+    def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg[M]]:
         """Fill a new vector from the oldest held layout or backfill its slots."""
         layout = vector_layout_key(space) if space is not None else None
-        selected: list[PendingLeg] = []
+        selected: list[PendingLeg[M]] = []
 
-        def select(match: ActiveMatch, queue: deque[PendingLeg]) -> bool:
+        def select(match: ActiveMatch[M], queue: deque[PendingLeg[M]]) -> bool:
             nonlocal layout
             if not queue:
                 return True
@@ -637,7 +640,7 @@ def play_pairings(
         return selected
 
     def complete_leg(
-        slot_state: SlotState,
+        slot_state: SlotState[M],
         *,
         end: GameEnd | None = None,
     ) -> None:
@@ -656,7 +659,7 @@ def play_pairings(
             future = replay_pool.submit(finalize_match, active_match)
             replays[future] = (active_match.match, games)
 
-    def complete_failed_leg(slot_state: SlotState, info: dict[str, Any]) -> None:
+    def complete_failed_leg(slot_state: SlotState[M], info: dict[str, Any]) -> None:
         game = slot_state.leg.game
         error_class = str(info.get("game_error_class", "AgentError"))
         if error_class == "ObservationCapacity":
@@ -677,7 +680,7 @@ def play_pairings(
             )
         complete_leg(slot_state)
 
-    def seat_legs(free: Sequence[int], legs: list[PendingLeg]) -> list[SlotState]:
+    def seat_legs(free: Sequence[int], legs: list[PendingLeg[M]]) -> list[SlotState[M]]:
         seated = []
         for slot, leg in zip(free, legs):
             state = SlotState(
@@ -690,7 +693,7 @@ def play_pairings(
             seated.append(state)
         return seated
 
-    def settle_openings(seated: Sequence[SlotState]) -> bool:
+    def settle_openings(seated: Sequence[SlotState[M]]) -> bool:
         assert vector is not None and state_buffers is not None
         actors = vector.current_agent_indices()
         ended = [
@@ -773,8 +776,11 @@ def play_pairings(
                     continue
 
                 current_space = legs[0].active_match.space
-                share = len(batch) * len(legs[0].active_match.plan.work)
-                capacity = min(slots, max(len(legs), share))
+                remaining = len(legs) + sum(len(queue) for queue in held.values())
+                remaining += sum(
+                    spec.legs for queue in pending.values() for _, spec in queue
+                )
+                capacity = min(slots, remaining)
                 vector, state_buffers = open_vector(capacity, current_space)
                 slot_states = [None] * capacity
                 seated = seat_legs(range(capacity), legs)

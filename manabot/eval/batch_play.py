@@ -1,6 +1,6 @@
 """Resolve and emit paired deals over one worker's resident policy cache."""
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +9,8 @@ import sys
 from time import perf_counter
 
 from etude.eval.records import Match
-from etude.eval.result import Result
+from etude.eval.result import Emit
+from pydantic import BaseModel, JsonValue
 
 from manabot.eval.agents import PolicyCache, resident_policies
 from manabot.eval.pairing import PairingSpec
@@ -20,9 +21,9 @@ from manabot.eval.vector import (
     play_pairings,
 )
 
-type Emit = Callable[[Match, Result | Exception], None]
-type SpecFor = Callable[[Match], PairingSpec]
-type Batch = list[tuple[Match, PairingSpec]]
+type MatchConfig = BaseModel | Mapping[str, JsonValue]
+type SpecFor[C: MatchConfig] = Callable[[Match[C]], PairingSpec]
+type Batch[C: MatchConfig] = list[tuple[Match[C], PairingSpec]]
 
 
 def require_distinct_matches(matches: Iterable[Match]) -> None:
@@ -34,9 +35,11 @@ def require_distinct_matches(matches: Iterable[Match]) -> None:
         seen.add(key)
 
 
-def resolve_pairings(matches: Sequence[Match], emit: Emit, spec_for: SpecFor) -> Batch:
+def resolve_pairings[C: MatchConfig](
+    matches: Sequence[Match[C]], emit: Emit[C], spec_for: SpecFor[C]
+) -> Batch[C]:
     require_distinct_matches(matches)
-    batch: Batch = []
+    batch: Batch[C] = []
     for match in matches:
         try:
             spec = spec_for(match)
@@ -58,9 +61,9 @@ class BatchReport:
     process_peak_rss_bytes: int
 
 
-def play_batch(
-    batch: Sequence[tuple[Match, PairingSpec]],
-    emit: Emit,
+def play_batch[C: MatchConfig](
+    batch: Sequence[tuple[Match[C], PairingSpec]],
+    emit: Emit[C],
     *,
     policies: PolicyCache,
     slots: int = VECTOR_SLOTS,
@@ -69,6 +72,26 @@ def play_batch(
 ) -> BatchReport:
     """Play and emit each settled match, including match-local failures."""
     require_distinct_matches(match for match, _ in batch)
+    return play_resolved(
+        batch,
+        emit,
+        policies=policies,
+        slots=slots,
+        replay_workers=replay_workers,
+        output_dir=output_dir,
+    )
+
+
+def play_resolved[C: MatchConfig](
+    batch: Sequence[tuple[Match[C], PairingSpec]],
+    emit: Emit[C],
+    *,
+    policies: PolicyCache,
+    slots: int,
+    replay_workers: int,
+    output_dir: Path | None = None,
+) -> BatchReport:
+    """Play a resolved wave whose match keys have been checked."""
     started = perf_counter()
     load_start = policies.load_seconds
 
@@ -102,17 +125,17 @@ def play_batch(
     )
 
 
-def play_deals(
-    matches: Sequence[Match],
-    emit: Emit,
-    spec_for: SpecFor,
+def play_deals[C: MatchConfig](
+    matches: Sequence[Match[C]],
+    emit: Emit[C],
+    spec_for: SpecFor[C],
     *,
     slots: int = VECTOR_SLOTS,
     replay_workers: int = REPLAY_WORKERS,
 ) -> BatchReport:
     """Resolve each deal and run the wave using this worker's checkpoint cache."""
     batch = resolve_pairings(matches, emit, spec_for)
-    return play_batch(
+    return play_resolved(
         batch,
         emit,
         policies=resident_policies(),

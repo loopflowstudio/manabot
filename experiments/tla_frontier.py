@@ -83,7 +83,12 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
-from manabot.eval.agents import registration, scalar_players
+from manabot.eval.agents import (
+    CheckpointReader,
+    registration,
+    scalar_checkpoint_reader,
+    scalar_players,
+)
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
 from manabot.experiment.setup import machine_setup
@@ -91,8 +96,6 @@ from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.infra.runtime import regime_tag
-from manabot.policy.checkpoint import read_container
-from manabot.sim.agent import GamePlayer
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -1015,6 +1018,8 @@ def _registration(
     name: Literal["candidate", "opponent"],
     matchup: DeckMatchup,
     observation: ObservationConfig,
+    *,
+    read: CheckpointReader | None,
 ) -> tuple[PlayerRegistration, Path | None]:
     setup = matchup.match()
     role: Literal["challenger", "anchor"] = (
@@ -1044,30 +1049,34 @@ def _registration(
             ),
         ), None
     path = player.checkpoint.path
-    checkpoint = read_container(path)
+    assert read is not None
+    checkpoint = read(player.checkpoint)
     if checkpoint.space.config != observation:
         raise ValueError("checkpoint observation differs from frontier protocol")
     return registration(
-        player, name=name, match=setup, content_suite=matchup.content_suite, role=role
+        player,
+        name=name,
+        match=setup,
+        content_suite=matchup.content_suite,
+        role=role,
+        read=read,
     ), path
 
 
 def play(match: Match[Pair]) -> Tables:
-    return play_match(match, scalar_players(match))
-
-
-def play_match(match: Match[Pair], agents: Sequence[GamePlayer]) -> Tables:
     """One sampled pair/deal, four policy/deck/seat legs, with failure denominators."""
+    agents = scalar_players(match)
+    read = scalar_checkpoint_reader(match)
     protocol = PROTOCOL
     pair = Pair.model_validate(match.config)
     if pair not in protocol.pairs:
         raise ValueError("evaluation conditions differ from frozen schedule")
     matchup = deck_matchup(corpus(), protocol, pair)
     candidate, candidate_path = _registration(
-        match.players[0], "candidate", matchup, OBSERVATION
+        match.players[0], "candidate", matchup, OBSERVATION, read=read
     )
     opponent, opponent_path = _registration(
-        match.players[1], "opponent", matchup, OBSERVATION
+        match.players[1], "opponent", matchup, OBSERVATION, read=read
     )
     paths = {
         name: str(path)

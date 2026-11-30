@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from etude.eval.records import (
     Benchmark,
+    CheckpointPlayer,
     CheckpointRef,
     CheckpointSlot,
     Code,
@@ -28,7 +29,12 @@ from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 from pydantic import BaseModel
 
-from manabot.eval.agents import etude_registration, scalar_players
+from manabot.eval.agents import (
+    CheckpointReader,
+    etude_registration,
+    scalar_checkpoint_reader,
+    scalar_players,
+)
 from manabot.eval.behaviour import checkpoint_counts
 from manabot.eval.evaluation import (
     EvaluationRequest,
@@ -41,7 +47,7 @@ from manabot.eval.models import EvaluationKey
 from manabot.eval.results import EvaluationRow
 from manabot.infra.artifacts import verify_file
 from manabot.infra.files import atomic_json
-from manabot.infra.identity import canonical_sha256, file_sha256
+from manabot.infra.identity import canonical_sha256
 from manabot.sim.agent import GamePlayer
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup, selected_decks
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
@@ -133,22 +139,33 @@ def benchmark(manifest: MonitorResult) -> Benchmark:
 
 
 def play(match: Match) -> Tables:
-    return play_match(match, scalar_players(match))
+    return play_match(
+        match, scalar_players(match), read=scalar_checkpoint_reader(match)
+    )
 
 
-def play_match(match: Match, agents: Sequence[GamePlayer]) -> Tables:
+def play_match(
+    match: Match,
+    agents: Sequence[GamePlayer],
+    *,
+    read: CheckpointReader | None,
+) -> Tables:
     """Etude game callback: one eight-leg deal of the checkpoint against its anchor."""
-    if len(match.players) != 2:
+    if (
+        len(match.players) != 2
+        or not isinstance(match.players[0], CheckpointPlayer)
+        or read is None
+    ):
         raise ValueError("expected one eight-leg checkpoint/heuristic deal")
     checkpoint, anchor = match.players
     path = checkpoint.checkpoint.path
-    sha256 = file_sha256(path)
+    inputs = read(checkpoint.checkpoint)
     candidate = PlayerRegistration.model_validate(checkpoint.config["registration"])
     candidate = candidate.model_copy(
         update={
-            "checkpoint_sha256": sha256,
-            "checkpoint_bytes": path.stat().st_size,
-            "artifact_id": f"monitor/{sha256}",
+            "checkpoint_sha256": inputs.sha256,
+            "checkpoint_bytes": inputs.size_bytes,
+            "artifact_id": f"monitor/{inputs.sha256}",
         }
     )
     opponent = PlayerRegistration.model_validate(anchor.config["registration"])
@@ -164,7 +181,7 @@ def play_deal(
     checkpoint_paths: dict[str, str],
     agents: Sequence[GamePlayer],
 ) -> Tables:
-    """Play or continue the match's deal with Etude's agents, in seating order.
+    """Play or continue the deal with the worker's players in seating order.
 
     Failed integrity leaves the arena evidence under the match's output
     directory and fails the Etude match.

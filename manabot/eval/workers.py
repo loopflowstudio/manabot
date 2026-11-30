@@ -15,16 +15,16 @@ import subprocess
 from time import monotonic
 
 from etude.eval.records import CheckpointPlayer, Match
-from etude.eval.result import Result
+from etude.eval.result import Emit, Result, Tables
 
 from manabot.eval.agent_loader import EvalTarget, cuda_total_memory_bytes
 from manabot.eval.agents import policy_cache
 from manabot.eval.batch_play import (
     Batch,
     BatchReport,
-    Emit,
+    MatchConfig,
     SpecFor,
-    play_batch,
+    play_resolved,
     resolve_pairings,
 )
 from manabot.eval.pairing import PairingSpec
@@ -32,7 +32,9 @@ from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
 
-type PlayBatches = Callable[[Sequence[Match], Emit, SpecFor], list[BatchReport]]
+type PlayBatches = Callable[
+    [Sequence[Match], Emit, SpecFor[MatchConfig]], list[BatchReport]
+]
 
 
 def recommended_workers(
@@ -115,7 +117,7 @@ def cuda_memory_bytes() -> int:
         return cuda_total_memory_bytes()
 
 
-def shard_batch(batch: Batch, count: int) -> list[Batch]:
+def shard_batch(batch: Batch[MatchConfig], count: int) -> list[Batch[MatchConfig]]:
     """Balance deal counts while keeping checkpoint and precision groups adjacent."""
 
     def locality(item: tuple[Match, PairingSpec]) -> tuple[list[str], EvalPrecision]:
@@ -129,7 +131,7 @@ def shard_batch(batch: Batch, count: int) -> list[Batch]:
 
     ordered = sorted(batch, key=locality)
     size, extra = divmod(len(ordered), count)
-    shards: list[Batch] = []
+    shards: list[Batch[MatchConfig]] = []
     start = 0
     for index in range(count):
         end = start + size + (index < extra)
@@ -141,7 +143,7 @@ def shard_batch(batch: Batch, count: int) -> list[Batch]:
 @dataclass(frozen=True)
 class MatchOutcome:
     key: str
-    outcome: Result | Exception
+    outcome: Tables | Result | Exception
 
 
 def serve(
@@ -155,7 +157,7 @@ def serve(
     """Keep policies resident while serving batches on a child connection."""
     policies = policy_cache(device, cache)
 
-    def emit(match: Match, outcome: Result | Exception) -> None:
+    def emit(match: Match, outcome: Tables | Result | Exception) -> None:
         if isinstance(outcome, Exception):
             try:
                 # Check decoding too, since some exceptions need extra constructor arguments.
@@ -166,10 +168,10 @@ def serve(
 
     while True:
         try:
-            batch: Batch = connection.recv()
+            batch: Batch[MatchConfig] = connection.recv()
         except EOFError:
             return
-        report = play_batch(
+        report = play_resolved(
             batch,
             emit,
             policies=policies,
@@ -187,7 +189,7 @@ class PendingShard:
 
 
 def play_shards(
-    shards: Sequence[Batch], children: dict[int, ChildProcess], emit: Emit
+    shards: Sequence[Batch[MatchConfig]], children: dict[int, ChildProcess], emit: Emit
 ) -> list[BatchReport]:
     """Deliver each outcome once, including unfinished deals on a lost connection."""
     pending: dict[Connection, PendingShard] = {}
@@ -261,14 +263,14 @@ def eval_workers(
     policies = policy_cache(device, cache) if count == 1 else None
 
     def play(
-        matches: Sequence[Match], emit: Emit, spec_for: SpecFor
+        matches: Sequence[Match], emit: Emit, spec_for: SpecFor[MatchConfig]
     ) -> list[BatchReport]:
         batch = resolve_pairings(matches, emit, spec_for)
         if not batch:
             return []
         if policies is not None:
             return [
-                play_batch(
+                play_resolved(
                     batch,
                     emit,
                     policies=policies,

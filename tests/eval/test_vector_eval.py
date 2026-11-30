@@ -11,6 +11,7 @@ from threading import Event, Thread
 from typing import Any, Literal
 
 from etude.checkpoints import CheckpointRef
+from etude.errors import RetryRequested
 from etude.eval.records import (
     Benchmark,
     Code,
@@ -957,9 +958,15 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
     def malformed_logits(batch: Prepared[np.ndarray]) -> np.ndarray:
         return np.full(batch.legal.shape, np.nan)
 
-    for forward, message in (
-        (broken_checkpoint, "checkpoint unavailable"),
-        (malformed_logits, "forward returned malformed legal logits"),
+    retry = RetryRequested("temporary inference failure")
+
+    def retry_checkpoint(batch: Prepared[np.ndarray]) -> np.ndarray:
+        raise retry
+
+    for forward, message, error_type in (
+        (broken_checkpoint, "checkpoint unavailable", ForwardError),
+        (malformed_logits, "forward returned malformed legal logits", ForwardError),
+        (retry_checkpoint, str(retry), RetryRequested),
     ):
         policies = PolicyCache(
             lambda ref, precision: (
@@ -976,8 +983,11 @@ def test_vector_runner_isolates_admission_and_checkpoint_failures(
         outcomes = {match.key: outcome for match, outcome in settled}
         assert len(settled) == 2
         failure = outcomes[failed_match.key]
-        assert isinstance(failure, ForwardError)
-        assert failure.checkpoint == failed_ref.key
+        assert isinstance(failure, error_type)
+        if isinstance(failure, ForwardError):
+            assert failure.checkpoint == failed_ref.key
+        else:
+            assert failure is retry
         assert str(failure) == message
         assert failure.__context__ is None
         assert isinstance(outcomes[good_match.key], Result)
@@ -1056,20 +1066,29 @@ def test_vector_runner_yields_replay_error_and_joins_running_replay_on_close(
     assert finished.is_set()
 
 
-@pytest.mark.parametrize(("deals", "capacity"), [(1, 4), (2, 8)])
-def test_vector_sizes_to_worker_assignment(
+@pytest.mark.parametrize(
+    ("action_limits", "capacities"), [([64], [4]), ([64, 64], [8]), ([64, 32], [8, 4])]
+)
+def test_vector_sizes_to_remaining_games(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    deals: int,
-    capacity: int,
+    action_limits: list[int],
+    capacities: list[int],
 ) -> None:
-    ref = _fixture_checkpoint(tmp_path, 50, ObservationSpace())
+    refs = {
+        limit: _fixture_checkpoint(
+            tmp_path, limit, ObservationSpace(ObservationConfig(max_actions=limit))
+        )
+        for limit in set(action_limits)
+    }
     heuristic = Code(name="heuristic", config={"version": HEURISTIC_VERSION})
     matches = [
         Match(
-            players=(checkpoint_player(ref), heuristic), games=4, config={"deal": deal}
+            players=(checkpoint_player(refs[limit]), heuristic),
+            games=4,
+            config={"deal": deal},
         )
-        for deal in range(deals)
+        for deal, limit in enumerate(action_limits)
     ]
     slot_counts: list[int] = []
     open_vector = vector_runner.open_vector
@@ -1097,7 +1116,7 @@ def test_vector_sizes_to_worker_assignment(
     assert {match.key for match, result in settled if isinstance(result, Result)} == {
         match.key for match in matches
     }
-    assert slot_counts == [capacity]
+    assert slot_counts == capacities
 
 
 def test_vector_runner_bounds_deferred_layouts_before_play(

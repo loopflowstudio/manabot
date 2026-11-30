@@ -27,7 +27,11 @@ from experiments.elemental_grid import (
 )
 from experiments.elemental_long import H2HGame
 from manabot.eval.admission import register_anchor
-from manabot.eval.agents import registration, scalar_players
+from manabot.eval.agents import (
+    registration,
+    scalar_checkpoint_reader,
+    scalar_players,
+)
 from manabot.eval.behaviour import Play, checkpoint_counts
 from manabot.eval.card_evaluation import trace_card_tables
 from manabot.eval.evaluation import attempt_play_counts
@@ -35,7 +39,6 @@ from manabot.eval.match import play_cell
 from manabot.eval.models import EvaluationKey
 from manabot.eval.results import EvaluationRow
 from manabot.infra.identity import canonical_sha256
-from manabot.sim.agent import GamePlayer
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS
@@ -147,10 +150,8 @@ def rows(kind: Kind, found: Sequence[Group]) -> list[Conditions]:
 
 
 def play(match: Match[Conditions]) -> Result:
-    return play_match(match, scalar_players(match))
-
-
-def play_match(match: Match[Conditions], agents: Sequence[GamePlayer]) -> Result:
+    agents = scalar_players(match)
+    read = scalar_checkpoint_reader(match)
     conditions = Conditions.model_validate(match.config)
     if len(conditions.groups) != 1:
         raise ValueError("new Elemental matches contain exactly one group")
@@ -170,6 +171,7 @@ def play_match(match: Match[Conditions], agents: Sequence[GamePlayer]) -> Result
         match=matchup.match(),
         content_suite=matchup.content_suite,
         role="challenger",
+        read=read,
     )
     if pair:
         second = match.players[1]
@@ -181,6 +183,7 @@ def play_match(match: Match[Conditions], agents: Sequence[GamePlayer]) -> Result
             match=matchup.match(),
             content_suite=matchup.content_suite,
             role="anchor",
+            read=read,
         )
     else:
         opponent = register_anchor(candidate, "heuristic", player_id=names[1])
