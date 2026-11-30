@@ -49,7 +49,6 @@ UPDATES = 5
 EXACT_TRANSITIONS = 186
 
 type BenchSize = Literal["w160l8", "w384l8"]
-type SerialStage = Literal["native", "forward"]
 
 
 @dataclass(frozen=True)
@@ -216,7 +215,7 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
-    serial: SerialStage | None = None,
+    serial: Literal["native", "forward"] | None = None,
 ) -> list[TrainingJob]:
     arms = (
         ARMS
