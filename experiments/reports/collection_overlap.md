@@ -562,7 +562,11 @@ and 3.
 | Deferred | 43.639 | 28.142 | 71.782 | 2,182 | 1,327 |
 | Change in rate | | | | +0.75% | −0.45% |
 
-Both L4 rates were within 1% in the pooled updates. The deferred arm
-took 88 additional environment decisions to reach the same learner quota.
+Both L4 rates were within 1% in the pooled updates. The deferred arm took
+88 additional environment decisions in update 3 to reach the same learner
+quota. In update 2, where both arms took exactly 47,616 environment
+decisions, learner throughput changed by −0.51% and active update throughput
+by −1.53%. Mean one-minute host load across updates 2 and 3 was 23.8 in
+the eager arm and 5.1 in the deferred arm.
 Etude reported about $0.05 per arm under the $1 experiment cap and released
 both rentals. The two CUDA sync-debug regressions require a CUDA test runner.
