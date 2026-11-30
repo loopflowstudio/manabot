@@ -78,3 +78,21 @@ Kickoff choices made with nobody present; each is reversible.
   or a hidden-exile sighting do not supply a density target.
 - The 12 CPU run declarations carry a USD 0.80 limit each (USD 9.60
   total). This pass ran them locally with zero rental cost.
+
+Report choices made before scoring:
+
+- Use the admitted frozen w64 checkpoint's highest-scored action with its
+  saved 64-slot observation configuration. Scoring batches 16 active games
+  per forward on CPU.
+- Density includes every distinct state without hidden-exile sightings and
+  averages learned losses across the three fits. Calibration uses seed 0,
+  the first sighting-free root per target at each exact K, and 128 proposals.
+- Check feasibility at up to four roots per game, one in each band starting
+  at K = 0, 4, 12 and 20. Prefer the first hidden-exile root where one occurs
+  in that band. Use seed 0 and 16 proposals per belief at each root.
+- Read published, manifest-verified checkpoints when installed and local
+  Etude receipts otherwise. Keep the EM fit on the original full train
+  split to reproduce the established comparator.
+- A deck's colour pair consists of its two most represented printed colours
+  among nonland copies. Ties use WUBRG order. The categorical 80% set
+  includes tied categories at its cutoff.

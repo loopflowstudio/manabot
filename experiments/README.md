@@ -47,7 +47,7 @@ has not been run, so typing the command again launches what is new.
 | [tla_frontier](tla_frontier.py) | comparing model sizes on a deck corpus | one wall-bounded job per size, named for the regime record whose settings it restates | each size against its earlier self, the heuristic and the other size | progress curves and head to head |
 | [batched_baseline](batched_baseline.py) | one GPU recipe ([size and batching study](reports/longer-learning-017.md)) | `batched_baseline` | — | self-play performance and learning curves |
 | [belief](belief.py) | a job that starts from another run | `policy`, then `sampler` from its final checkpoint once state shows it finished ([guide](../docs/training.md#a-recipe-that-starts-from-another-run)) | — | self-play curves and sampler metrics |
-| [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | — | — |
+| [deck_belief](deck_belief.py) | closed-decklist deck-completion arms on TLA trophy pools | `uniform`, `trajectory`, `mix` (scratch encoder) and `uniform-frozen` (frozen w64 encoder), three seeds each on local CPU | [report](reports/deck_belief.md) | — |
 
 [`llm_claude`](llm_claude.py) and [`llm_qwen`](llm_qwen.py) are eval-only files,
 a language model against a frozen checkpoint over the Elemental decks; they are
@@ -87,15 +87,19 @@ uv run python -m experiments.deck_belief demo --seed 7    # closed root readout 
   The `uniform-frozen` arm needs R2 credentials to fetch its teacher. If
   needed, run Etude through `doppler run -p manabot -c prd --`. The arm
   initializes its card encoder from the frozen w64 teacher
-  (`tla_trophies_floor/tau-x2@40902` update 800); if that checkpoint cannot
-  open on the current engine, training and scoring fall back to scratch-only
-  arms and the native `random` policy for the cross-policy surface.
+  (`tla_trophies_floor/tau-x2@40902` update 800). Scoring uses that same
+  checkpoint on both seats of the w64 games and chooses the highest-scored
+  action from its saved 64-slot policy input.
 - `score` evaluates every arm and `EM (64)` on all 873 held-out pools across
   three surfaces — uniform reveal prefixes (`K ∈ {0, 4, 8, 12, 16, 20, 28}`),
   heuristic closed games, and w64 closed games — recording nats per draw, total
   multiset NLL, paired pool-bootstrap deltas against `EM (64)`, 128-sample
   inclusion calibration and summary-statistic coverage at `K ∈ {0, 12}`,
-  world-materialization feasibility, and collection/fit wall-clock seconds.
+  world-materialization feasibility, and collection and fit wall-clock seconds.
+  Fetch the published snapshots, collection receipt, checkpoints, and scored
+  tables with `uv run --extra artifacts python -m manabot.data fetch
+  experiments/data/deck_belief`. `score` uses installed manifest-verified
+  checkpoints first and otherwise reads the matching local Etude receipts.
 - `demo --seed 7` replays a closed TLA decision, printing the known opponent
   cards, three sampled decks per belief (land count and nonland copies by
   printed color), per-action flat Monte Carlo scores with ESS and feasibility

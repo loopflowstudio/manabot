@@ -3202,6 +3202,62 @@
    "sha256": "08b6639d7857ca928001b0a97339a19101d8db4cc502080cb57c2fcf614f0434",
    "bytes": 28470
   },
+  "experiments/data/deck_belief/checkpoints/mix@0/deck-completer.safetensors": {
+   "sha256": "3f39bf5b0474d5afb42937b78b24858d72540956cfdea4c679786d2093e483fb",
+   "bytes": 8209656
+  },
+  "experiments/data/deck_belief/checkpoints/mix@1/deck-completer.safetensors": {
+   "sha256": "6489ba7dfd822e99c718b0a7eae98745052e847cb19dd282ecdd02dbec92e809",
+   "bytes": 8209656
+  },
+  "experiments/data/deck_belief/checkpoints/mix@2/deck-completer.safetensors": {
+   "sha256": "714d36327878e579a57ab5481dca5abbf6619eb193a476beec47579f3a9c1ee1",
+   "bytes": 8209656
+  },
+  "experiments/data/deck_belief/checkpoints/trajectory@0/deck-completer.safetensors": {
+   "sha256": "98b07328b63edfe9607f1861bc13419503b827c3d3a482c695cead262e29cc63",
+   "bytes": 8209664
+  },
+  "experiments/data/deck_belief/checkpoints/trajectory@1/deck-completer.safetensors": {
+   "sha256": "ef1131856d65a662c498bb550a2634eba16bb6e5958f7be25deae1a675bf0fa1",
+   "bytes": 8209664
+  },
+  "experiments/data/deck_belief/checkpoints/trajectory@2/deck-completer.safetensors": {
+   "sha256": "7aa26df0d77bee0721b40c7fd85c10650426c9a1fd96e4e72fe4311b15cb50e8",
+   "bytes": 8209664
+  },
+  "experiments/data/deck_belief/checkpoints/uniform-frozen@0/deck-completer.safetensors": {
+   "sha256": "289b47468fe841e8f93b63ebe9557b0f336eb5b690757ff03bcf182f38822258",
+   "bytes": 9013784
+  },
+  "experiments/data/deck_belief/checkpoints/uniform-frozen@1/deck-completer.safetensors": {
+   "sha256": "ccf97acb49ba0b2cf09a054cbe604ddee99e26f9dda8f95db020044a7d076c2b",
+   "bytes": 9013784
+  },
+  "experiments/data/deck_belief/checkpoints/uniform-frozen@2/deck-completer.safetensors": {
+   "sha256": "2f2d46fb23f896f331758727d385b9103889fade439e364432d67285890960f6",
+   "bytes": 9013784
+  },
+  "experiments/data/deck_belief/checkpoints/uniform@0/deck-completer.safetensors": {
+   "sha256": "dca00a8369b1ed85d904e1aa8422cdd1cc985b292f3b224d69ad19dfecc7283d",
+   "bytes": 8209656
+  },
+  "experiments/data/deck_belief/checkpoints/uniform@1/deck-completer.safetensors": {
+   "sha256": "1b56cb306c5399075c3cbdc123da0ae0cbeb69b8f3fab66f4113882d58516821",
+   "bytes": 8209664
+  },
+  "experiments/data/deck_belief/checkpoints/uniform@2/deck-completer.safetensors": {
+   "sha256": "590f65098494b6176c6ee264ac44205fb37c22a40398f05010ba240d3c98945a",
+   "bytes": 8209664
+  },
+  "experiments/data/deck_belief/collection.json": {
+   "sha256": "e296035be107786b86bb3e651f542e68c24e7b1c1c664811c022651a2ebd894e",
+   "bytes": 504
+  },
+  "experiments/data/deck_belief/snapshots.jsonl.gz": {
+   "sha256": "adb01a9e48538a6cf4016acbdbe7966e75e62b8437b81de35914e0a61ef22680",
+   "bytes": 2618665
+  },
   "experiments/data/environment-complexity/comparison.analysis.json": {
    "sha256": "c8621a66d064e10c0d8c8532dce6193fc37d336cc2ea593766f8a67160ed757d",
    "bytes": 101333
