@@ -1,6 +1,3 @@
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
-import json
 import math
 from pathlib import Path
 
@@ -9,9 +6,7 @@ import pytest
 from experiments import deck_belief
 from experiments.deck_belief import main
 from manabot.belief.deck_belief import DeckBelief, Format, UniformDeckBelief
-from manabot.belief.deck_data import DeckSnapshotBatchPolicy
 from manabot.belief.state import ViewerHistory
-from manabot.infra.identity import file_sha256
 from manabot.pools import Pool, PoolCorpus, PoolProvenance, held_out_ids
 from manabot.sim.search.deck_worlds import ClosedFlatMCScores
 import managym
@@ -71,20 +66,14 @@ def test_baselines_prints_held_out_table_and_closed_root(
     )
 
 
-def test_demo_compares_seed_zero_arms_to_the_open_root(
+def test_demo_compares_hypothesizer_and_baselines_to_open_root(
     tiny_corpus: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    def learners(
-        fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
-    ) -> tuple[dict[str, list[UniformDeckBelief]], dict[str, object]]:
-        assert seeds == (0,)
-        assert corpus_digest == file_sha256(tiny_corpus)
-        return {
-            name: [UniformDeckBelief(fmt)]
-            for name in ("uniform", "trajectory", "mix", "uniform-frozen")
-        }, {}
+    def fake_hypothesizer(fmt: Format, checkpoint: Path | None) -> DeckBelief:
+        assert checkpoint is None
+        return UniformDeckBelief(fmt)
 
     search = deck_belief.closed_flat_mc_scores
 
@@ -101,7 +90,7 @@ def test_demo_compares_seed_zero_arms_to_the_open_root(
         assert not game.known_decklist(history.viewer).complete
         return search(game, belief, history, decks=decks, rollouts=rollouts, seed=seed)
 
-    monkeypatch.setattr(deck_belief, "learned_arms", learners)
+    monkeypatch.setattr(deck_belief, "load_demo_hypothesizer", fake_hypothesizer)
     monkeypatch.setattr(deck_belief, "closed_flat_mc_scores", score_closed)
     main(["demo", "--seed", "23"])
 
@@ -112,10 +101,7 @@ def test_demo_compares_seed_zero_arms_to_the_open_root(
     assert [arm.split(" | ", 1)[0] for arm in arms] == [
         "Uniform",
         "EM (64)",
-        "uniform@0",
-        "trajectory@0",
-        "mix@0",
-        "uniform-frozen@0",
+        "Hypothesizer (live)",
     ]
     actions = ["Cast Fire Nation Cadets", "Pass priority"]
     for arm in arms:
@@ -133,59 +119,3 @@ def test_demo_compares_seed_zero_arms_to_the_open_root(
             for action, score in zip(actions, scores, strict=True)
         ),
     ]
-
-
-def test_score_writes_paired_surfaces(
-    tiny_corpus: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    root = tiny_corpus.parent
-    monkeypatch.setattr(deck_belief, "SNAPSHOTS", root / "snapshots.jsonl.gz")
-    (root / "collection.json").write_text(
-        json.dumps({"corpus_digest": file_sha256(tiny_corpus)}), encoding="utf-8"
-    )
-
-    def learners(
-        fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
-    ) -> tuple[dict[str, list[UniformDeckBelief]], dict[str, object]]:
-        assert seeds == (0, 1, 2)
-        assert corpus_digest == file_sha256(tiny_corpus)
-        return {"uniform": [UniformDeckBelief(fmt) for _ in seeds]}, {}
-
-    @contextmanager
-    def trained_policy() -> Iterator[DeckSnapshotBatchPolicy]:
-        heuristic = managym.Heuristic(max_actions=64)
-
-        def act_batch(observations: Sequence[managym.Observation]) -> list[int]:
-            return [heuristic.select_action(obs) for obs in observations]
-
-        yield act_batch
-
-    monkeypatch.setattr(deck_belief, "learned_arms", learners)
-    monkeypatch.setattr(deck_belief, "w64_snapshot_policy", trained_policy)
-    out = root / "scores.json"
-    main(["score", "--out", str(out)])
-
-    scores = json.loads(out.read_text(encoding="utf-8"))
-    surfaces = scores["surfaces"]
-    assert scores["held_out_pools"] == 1
-    assert set(surfaces) == {"uniform", "heuristic", "w64"}
-    synthetic = surfaces["uniform"]
-    cell = synthetic["buckets"]["12"]
-    assert (cell["states"], cell["pools"], cell["residual_cards"]) == (1, 1, 28)
-    learned = cell["arms"]["uniform"]
-    assert len(learned["by_seed"]) == 3
-    assert math.isfinite(learned["nats_per_draw"])
-    assert learned["multiset_nll"] == pytest.approx(28 * learned["nats_per_draw"])
-    delta = learned["nats_per_draw"] - cell["arms"]["EM (64)"]["nats_per_draw"]
-    assert learned["vs_em"]["ci95"] == pytest.approx([delta, delta])
-    quality = synthetic["calibration"]["12"]["uniform"]
-    assert quality["samples_per_root"] == 128
-    assert sum(quality["deck_statistics"]["basics"]["rank_histogram"]) == 1
-    for name in ("heuristic", "w64"):
-        result = surfaces[name]
-        assert result["collection"]["pools"] == 1
-        assert result["collection"]["errors"] == result["collection"]["capped"] == 0
-        assert result["pooled"]["states"] > 0
-        worlds = result["feasibility"]["uniform"]
-        assert 1 <= worlds["roots"] <= 4
-        assert worlds["proposals"] == 16 * worlds["roots"]

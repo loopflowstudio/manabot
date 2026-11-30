@@ -60,64 +60,34 @@ deck corpus; they declare no jobs.
 
 ### Closed-decklist belief experiment
 
-`experiments/deck_belief.py` compares the format-uniform floor, `EM (64)`, and
-learned `DeckCompleter` arms on the TLA trophy split (7,859 train pools split
-into fit/validation, 873 held-out pools):
+`experiments/deck_belief.py` compares the format-uniform floor, Full-Corpus
+`EM (64)`, Same-Stream `EM (64)`, and live-gameplay-trained
+`OpponentDeckHypothesizer` on the TLA trophy split (7,859 train pools split into
+fit/validation, 873 held-out pools):
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 uv run python -m experiments.deck_belief baselines        # Uniform, EM (1), EM (64) + closed root
-uv run python -m experiments.deck_belief collect          # heuristic snapshots → experiments/data/deck_belief/snapshots.jsonl.gz
-uv run etude train experiments/deck_belief.py             # train uniform, trajectory, mix, uniform-frozen (seeds 0–2, local CPU)
-uv run python -m experiments.deck_belief score            # held-out surfaces → experiments/data/deck_belief/scores.json
+uv run python -m experiments.deck_belief live --games 3600 --policy w64 --steps 3000
 uv run python -m experiments.deck_belief demo --seed 7    # closed root readout with open-decklist ceiling
 ```
 
-- `collect` plays closed heuristic-vs-heuristic games (`managym.Heuristic(max_actions=64)`)
-  across fit and validation pools, keeping distinct viewer `DeckSnapshot`
-  states (main deck, sideboard, and native hidden-slot counts) and writing a timing
-  and game-error sidecar (`collection.json`) beside `snapshots.jsonl.gz`.
-  Both seats come from the same split. Training draws uniformly from
-  distinct snapshots that have a residual and no additional hidden-slot requirement.
-  `collect_deck_snapshots(pairs, policy, *, seed, batch_size=1)` calls one
-  policy with the active games' observations and expects one action per
-  observation. Collection timing excludes feasibility inspection callbacks.
-- `etude train` fits each declared arm on local CPU (pass `--job <name> --seed <0|1|2>`
-  for a single run). Every arm uses the corpus. `trajectory` and `mix` also
-  read `snapshots.jsonl.gz`. Each fit uses 3,000
-  updates and retains the weights with the lowest validation nats per draw.
-  The `mix` arm gets half its examples from each path, including at validation.
-  The `uniform-frozen` arm needs R2 credentials to fetch its teacher. If
-  needed, run Etude through `doppler run -p manabot -c prd --`. The arm
-  initializes its card encoder from the frozen w64 teacher
-  (`tla_trophies_floor/tau-x2@40902` update 800). Scoring uses that same
-  checkpoint on both seats of the w64 games and chooses the highest-scored
-  action from its saved 64-slot policy input.
-- `score` evaluates every arm and `EM (64)` on all 873 held-out pools across
-  three surfaces — uniform reveal prefixes (`K ∈ {0, 4, 8, 12, 16, 20, 28}`),
-  heuristic closed games, and w64 closed games — recording nats per draw, total
-  multiset NLL, paired pool-bootstrap deltas against `EM (64)`, 128-sample
-  inclusion calibration and summary-statistic coverage at `K ∈ {0, 12}`,
-  world-materialization feasibility, and collection and fit wall-clock seconds.
-  Fetch the published snapshots, collection receipt, checkpoints, and scored
-  tables with `uv run --extra artifacts python -m manabot.data fetch
-  experiments/data/deck_belief`. `score` uses installed manifest-verified
-  checkpoints first and otherwise reads the matching local Etude receipts.
-- `demo --seed 7` replays one authored TLA decision. It compares Uniform,
-  EM (64), and seed 0 of all four learned arms. It prints known opponent
-  cards, three sampled decks per belief (land count and nonland copies by
-  printed color), and per-action flat Monte Carlo scores with effective
-  sample size and feasibility counts. The open-decklist ceiling replays
-  the same decision with the true decklist. Each comparison uses a budget of
-  12 random rollouts per action. `--seed` controls sampling and rollouts. Fetch
-  the checkpoints with
-  `uv run --extra artifacts python -m manabot.data fetch
-  experiments/data/deck_belief/checkpoints`. The demo uses manifest-verified
-  checkpoints first and otherwise reads the matching local Etude receipts.
-- Missing corpus, snapshot, or checkpoint files fail with a CLI error naming
-  the `uv run --extra artifacts python -m manabot.data fetch ...` command.
-  Snapshots, trained checkpoints, and `scores.json` stay untracked under
-  `experiments/data/deck_belief/` and publish through `manabot.data publish`.
+- `live` plays closed-decklist TLA games on the train split (`fit` pools only)
+  using `w64` or `heuristic`, recording completed games to `games/live.jsonl` in
+  `managym.recording` format. `DeckHypothesisTrainer` ingests newly completed
+  games incrementally via `JournalCursor`, updates online empirical
+  `CardFrequency` statistics, and trains `OpponentDeckHypothesizer` with
+  Rao-Blackwellized random-order cross-entropy (50/50 live trajectory roots with
+  viewer-safe `DeckGameplayContext` and uniform reveals from the same realized
+  starts — zero external corpus passed to the learner). It then evaluates
+  Full-Corpus `EM (64)`, Same-Stream `EM (64)`, `Hypothesizer (live+context)`,
+  `Hypothesizer (counts-only)`, and a within-K `shuffled-context` control on all
+  873 sequestered held-out pools across uniform reveals, `w64` closed games, and
+  `heuristic` closed games, recording order-averaged IWAE upper bounds, paired
+  pool-bootstrap deltas, 128-sample land/curve/Brier calibration, and
+  `hypothesize_decklist` world feasibility into `live_scores.json`.
+- `demo --seed 7` replays one authored TLA decision, comparing Uniform,
+  `EM (64)`, and `Hypothesizer (live)` against the open-decklist ceiling.
 
 Perf and ML details draw self-play's own keys ([`manabot.training.panels`](../manabot/training/panels.py)),
 including a flame graph of each update's `time/` seconds. The two-deck

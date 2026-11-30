@@ -126,11 +126,13 @@ def test_closed_tla_search_repeats_without_mutating_root(
 
 
 def test_learned_proposals_open_closed_search_worlds() -> None:
-    from manabot.backends.torch.deck_completion import DeckCompleter
-    from manabot.belief.deck_completion import LearnedDeckBelief
+    from manabot.backends.torch.deck_hypothesis import OpponentDeckHypothesizer
+    from manabot.belief.deck_hypothesis import LearnedDeckBelief
 
     fmt = managym.format.Limited.of_boosters(["tla"])
-    model = DeckCompleter(fmt, hidden_dim=8).eval()
+    model = OpponentDeckHypothesizer(
+        fmt, sem_dim=8, card_dim=16, hidden_dim=32, context_dim=16
+    ).eval()
     belief = LearnedDeckBelief(model, fmt)
     engine = _tla_root()
     viewer = engine.current_agent_index()

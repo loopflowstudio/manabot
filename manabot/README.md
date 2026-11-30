@@ -610,58 +610,57 @@ known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
 root's known cards, three sampled decks per belief (land count and nonland
 copies by printed color), and per-action scores with ESS and feasibility counts.
 
-### Learned deck-completion belief
+### Learned opponent deck hypothesizer
 
-`LearnedDeckBelief` wraps any `DeckCompletion` model on a format's card axis,
+`LearnedDeckBelief` wraps any `DeckHypothesisModel` on a format's card axis,
 applying the format's copy capacities, hidden-slot requirements and sideboard
-fill while keeping `manabot.belief.deck_completion` Torch-free. The Torch backend's `DeckCompleter` models the unknown residual as
-a sorted multiset in three exact stages — basic-land total, non-basics in
-printed-colour / mana-value / key order, and basics in key order — scoring
-cards through a `SemanticCardEncoder` with no per-card parameters so cards
-unseen at training time encode from their catalog programs.
+fill while keeping `manabot.belief.deck_hypothesis` and
+`manabot.belief.deck_gameplay` Torch-free. The Torch backend's
+`OpponentDeckHypothesizer` generates complete opponent main decks sequentially
+over arbitrary draw orders with zero parametric distributional assumptions,
+trained with Rao-Blackwellized random-order cross-entropy. Per-card residuals
+and online empirical `CardFrequency` counts bind strictly by definition key and
+use whole-card dropout so unseen cards fall back cleanly to
+`SemanticCardEncoder` and its semantic frequency prior. A self-contained
+`GameplayContextEncoder` summarizes viewer-safe board state and public
+commitment history with null-context dropout so the same weights operate in both
+live gameplay and counts-only mode.
 
-Load a `deck-completer/v1` safetensors checkpoint in a composition root, bind
-it to the format, and score a closed root:
+Inside `self_play`, setting `SelfPlay.deck_belief` (`DeckBeliefTraining`)
+co-trains `OpponentDeckHypothesizer` from recorded closed-decklist games
+(`games/*.jsonl`) in a decoupled step after each policy update, leaving policy
+weights, EMA and RL RNG bit-identical and saving sibling checkpoints under
+`beliefs/<update>.safetensors`.
+
+Load an `opponent-deck-hypothesizer/v1` safetensors checkpoint in a composition
+root, bind it to the format, and score a closed root:
 
 ```python
 from pathlib import Path
 
 from manabot.backends import resolve
-from manabot.belief.deck_completion import (
+from manabot.belief.deck_hypothesis import (
     LearnedDeckBelief,
-    read_deck_completer_metadata,
+    read_deck_hypothesizer_metadata,
 )
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
-path = Path("experiments/data/deck_belief/checkpoints/mix@0/deck-completer.safetensors")
-meta = read_deck_completer_metadata(path)  # Torch-free header read
+path = Path("experiments/data/deck_belief/live_run/opponent-deck-hypothesizer.safetensors")
+meta = read_deck_hypothesizer_metadata(path)  # Torch-free header read
 
 backend = resolve("torch")
-completer = backend.deck_completion.load_deck_completer(path, fmt)
-belief = LearnedDeckBelief(completer, fmt)
+model = backend.deck_hypothesis.load_deck_hypothesizer(path, fmt)
+belief = LearnedDeckBelief(model, fmt)
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 ```
 
-`read_deck_completer_metadata` inspects a checkpoint's header (ordered keys,
-basic flags, training format identity, corpus digest, encoder arm, data path,
-seed, and fit metrics) without importing Torch. `load_deck_completer(path, fmt)`
-binds weights and token tables by definition key rather than pinning to the
-training `format_identity` (which stays as provenance): cards present in `fmt`
-but absent from the checkpoint are encoded from their catalog programs and
-inserted at their sort keys, and card embeddings are cached outside training.
-An unchanged loaded completer identifies itself by the checkpoint's SHA-256.
-An in-memory completer can be used before saving because it identifies itself
-from its weights and card programs. To write a checkpoint, build metadata for
-the bound model with `deck_completer_metadata` and pass it to
-`save_deck_completer(completer, path, metadata)`. `DeckCompleter` defaults its
-residual basic-land limit to the format's minimum deck size.
+`read_deck_hypothesizer_metadata` inspects a checkpoint's header without
+importing Torch. `load_deck_hypothesizer(path, fmt)` binds keyed parameters,
+empirical frequency buffers and program token tables by definition key so unseen
+format cards encode from catalog programs cleanly.
 
-On 873 held-out TLA pools, EM (64) had the lowest loss in all 21 comparisons.
-At 12 uniformly revealed cards, the best learned arm scored 3.841 nats per
-unknown card and EM scored 3.733. [Held-out report](../experiments/reports/deck_belief.md)
-
-To fetch a fitted checkpoint, train the four arms, or compare proposals with
-the open-decklist ceiling at one decision, follow the
+To run the live closed-game benchmark or compare proposals with the
+open-decklist ceiling at one decision, follow the
 [experiment commands](../experiments/README.md#closed-decklist-belief-experiment).
 
 ### Evidence, protocols, and limits
@@ -692,23 +691,21 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   hypothesis actually needs. The mixture updates its posterior between draws.
   The learned belief adds each bearer to the context for the next draw.
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
-  (`kind`, `identity`, `format`, `log_probability(evidence, residual)`,
-  `sample(evidence, *, count, seed, check=None)`). Each `DeckSample` carries
+  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
+  Exact-density baselines additionally implement `ExactDeckDensity`
+  (`log_probability`, `log_probabilities`). Each `DeckSample` carries
   its proposed `deck` and positive pooling `weight`. `hypothesized_worlds`
   checks the bound `KnownDecklist` and validates every sample before opening
   branches. Missing sideboard slots are padded with the format's first
-  unlimited basic by name. To supply a completer, implement the Torch-free
-  `DeckCompletion` protocol and pass it to `LearnedDeckBelief`.
-- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
-  `DeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.known = None`, which returns the multiset log probability
-  `log P(residual | evidence)`. `score_deck_arm` converts multiset NLL to
-  ordered-draw nats per unknown card by adding `log(R! / ∏ r_c!)`. Both
-  baselines score uncapped main-deck draws. The learned belief also scores
-  capped formats. Each belief requires a nonempty residual to have no hidden
-  slots and returns `0.0` for an empty residual. The report batches scoring with
-  `log_probabilities(rows)`. Pass a positive `samples` count to estimate
-  inclusion calibration.
+  unlimited basic by name. To supply a learned model, implement the Torch-free
+  `DeckHypothesisModel` protocol and pass it to `LearnedDeckBelief`.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls an
+  `ExactDeckDensity`'s `log_probability(evidence, residual)` with
+  `evidence.known = None`, converting multiset NLL to ordered-draw nats per
+  unknown card by adding `log(R! / ∏ r_c!)`. Sequential learned models are
+  scored on the exact same ordered-draw scale via `LearnedDeckBelief.order_bound_nll`
+  (a provably conservative multi-permutation upper bound) alongside sample-based
+  calibration (land-count spread, curve, color-pair coverage, and inclusion Brier).
 
 | Condition | Result |
 | --- | --- |
@@ -1211,10 +1208,10 @@ with those packages blocked.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
   scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
-  `deck_mixture.py`, `deck_completion.py`, `deck_data.py` and `deck_eval.py` own
-  closed-decklist deck beliefs, EM archetype mixtures, Torch-free learned
-  completer wrapping and containers, snapshot data and offline deck-belief
-  scoring.
+  `deck_mixture.py`, `deck_hypothesis.py`, `deck_gameplay.py`, `deck_data.py`
+  and `deck_eval.py` own closed-decklist deck beliefs, EM archetype mixtures,
+  Torch-free learned hypothesizer wrapping and gameplay replay extraction,
+  snapshot data and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the

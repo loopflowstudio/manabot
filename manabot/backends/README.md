@@ -70,9 +70,9 @@ are one module each (`semantic_cards.py`, `facts.py`, `shared_effects.py`,
 `records.py`, `recent_events.py`, `name_candidates.py`, `continuation.py`),
 with `numerics.py` for device arithmetic boundaries; it also holds the
 reference tools `bot.py`, `capture.py`, `decision_memory_probe.py` and
-`verify_decision_memory.py`, and the lazy closed-decklist completer modules
-`deck_completion.py` and `deck_completion_fit.py` (exposed as
-`backend.deck_completion` and `backend.deck_completion_fit`). MLX's forward runs
+`verify_decision_memory.py`, and the lazy closed-decklist hypothesizer modules
+`deck_hypothesis.py` and `deck_hypothesis_fit.py` (exposed as
+`backend.deck_hypothesis` and `backend.deck_hypothesis_fit`). MLX's forward runs
 these encoders over packed
 rows inside `policy.py`, whose parameter containers mirror the torch modules'
 names; `gru.py` holds the packed GRU with its hand-written gradient.
@@ -248,13 +248,12 @@ legacy `.pt` archives) are refused on both backends with
 a `ValueError` naming "unknown sampler checkpoint format" and the recovery.
 `manabot.reports.belief` reads sampler metadata without raw `torch.load`, while
 the host pools calibration, Brier scores and support violations per decision.
-Closed-decklist deck completion is Torch-only today: `backend.deck_completion`
-holds `DeckCompleter` and checkpoint loading/saving against the Torch-free
-`deck-completer/v1` safetensors container and `LearnedDeckBelief` wrapper in
-`manabot.belief.deck_completion`, and `backend.deck_completion_fit` holds
-`fit_deck_completer`. Build a checkpoint header with `deck_completer_metadata`
-and pass it explicitly to `save_deck_completer(completer, path, metadata)`.
-The writer verifies that the header describes the current bound card axis.
+Closed-decklist deck hypothesis is Torch-only today: `backend.deck_hypothesis`
+holds `OpponentDeckHypothesizer` and key-bound checkpoint loading/saving against
+the Torch-free `opponent-deck-hypothesizer/v1` safetensors container and
+`LearnedDeckBelief` wrapper in `manabot.belief.deck_hypothesis`, and
+`backend.deck_hypothesis_fit` holds the decoupled `DeckHypothesisTrainer` stream
+trainer wired into `self_play.step`.
 
 Health reporting keeps step and rejection counters on the host behind one
 `StepRecorder` protocol (`manabot.training.updates.health.StepRecorder`). Both
@@ -394,8 +393,8 @@ and replay historical dense captures at the revision that recorded them.
 | `manabot.backends.torch.rollout` | `AdmittedRollout` |
 | `manabot.backends.torch.arrays` | `from_numpy`, `to_numpy`, `float32`, `device_of`, `on_device` |
 | `manabot.backends.torch.checkpoint` | `load_checkpoint`, `save_checkpoint`, `assemble`, `BACKEND` |
-| `manabot.backends.torch.deck_completion` | `DeckCompleter`, `load_deck_completer`, `save_deck_completer` |
-| `manabot.backends.torch.deck_completion_fit` | `fit_deck_completer`, `DeckCompleterFit` |
+| `manabot.backends.torch.deck_hypothesis` | `OpponentDeckHypothesizer`, `load_deck_hypothesizer`, `save_deck_hypothesizer` |
+| `manabot.backends.torch.deck_hypothesis_fit` | `DeckHypothesisTrainer`, `create_deck_hypothesis_trainer`, `step_from_games`, `train_steps` |
 
 `ActorCritic` is the torch `BackendPolicy`: `load_checkpoint` returns it, and
 `prepare` and `evaluate` are its methods. `evaluate` takes the NumPy batch,

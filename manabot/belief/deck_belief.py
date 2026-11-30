@@ -1,22 +1,28 @@
 """Viewer-bound opponent deck evidence and format-constrained proposals.
 
-A DeckBelief scores and samples complete opponent decks from viewer evidence
-alone. When built from a live game, DeckEvidence carries the native
-KnownDecklist so search can hand the same evidence back to the engine.
+A DeckBelief samples complete opponent decks from viewer evidence alone.
+Exact-density baselines additionally implement ExactDeckDensity. When built
+from a live game, DeckEvidence carries the native KnownDecklist so search
+can hand the same evidence back to the engine.
 """
+
+from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from functools import cache
 import math
 from types import MappingProxyType
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 import numpy as np
 
 from manabot.belief.sampling_types import sampling_digest
 from manabot.belief.state import ViewerHistory
 import managym
+
+if TYPE_CHECKING:
+    from manabot.belief.deck_gameplay import DeckGameplayContext
 
 
 class Format(Protocol):
@@ -94,6 +100,7 @@ class DeckEvidence:
     known_sideboard: Mapping[str, int]
     hidden_slots: tuple[HiddenSlot, ...] = ()
     known: managym.KnownDecklist | None = None
+    gameplay: DeckGameplayContext | None = None
 
     def __post_init__(self) -> None:
         for name, counts, size in (
@@ -115,17 +122,18 @@ class DeckEvidence:
 
     @property
     def digest(self) -> str:
-        return sampling_digest(
-            {
-                "format": self.format_identity,
-                "main_size": self.main_size,
-                "sideboard_size": self.sideboard_size,
-                "known_main": dict(self.known_main),
-                "known_sideboard": dict(self.known_sideboard),
-                "hidden_slots": [asdict(slot) for slot in self.hidden_slots],
-                "known": self.known.to_dict() if self.known is not None else None,
-            }
-        )
+        payload: dict[str, object] = {
+            "format": self.format_identity,
+            "main_size": self.main_size,
+            "sideboard_size": self.sideboard_size,
+            "known_main": dict(self.known_main),
+            "known_sideboard": dict(self.known_sideboard),
+            "hidden_slots": [asdict(slot) for slot in self.hidden_slots],
+            "known": self.known.to_dict() if self.known is not None else None,
+        }
+        if self.gameplay is not None:
+            payload["gameplay"] = self.gameplay.digest
+        return sampling_digest(payload)
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +159,8 @@ def pooling_weights(weights: Sequence[float]) -> np.ndarray:
 
 
 class DeckBelief(Protocol):
+    """Samples complete opponent decks conditioned on viewer-safe evidence."""
+
     @property
     def kind(self) -> str: ...
 
@@ -159,6 +169,19 @@ class DeckBelief(Protocol):
 
     @property
     def format(self) -> Format: ...
+
+    def sample(
+        self,
+        evidence: DeckEvidence,
+        *,
+        count: int,
+        seed: int,
+        check: Callable[[], None] | None = None,
+    ) -> DeckBatch: ...
+
+
+class ExactDeckDensity(DeckBelief, Protocol):
+    """A DeckBelief that also provides exact closed-form multiset likelihoods."""
 
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
@@ -171,15 +194,6 @@ class DeckBelief(Protocol):
     ) -> np.ndarray:
         """Score multiset log probabilities in input row order."""
         ...
-
-    def sample(
-        self,
-        evidence: DeckEvidence,
-        *,
-        count: int,
-        seed: int,
-        check: Callable[[], None] | None = None,
-    ) -> DeckBatch: ...
 
 
 @cache

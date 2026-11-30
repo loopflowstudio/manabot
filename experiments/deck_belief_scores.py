@@ -19,6 +19,7 @@ from manabot.belief.deck_belief import (
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckSnapshotRoot, reveal, reveal_at
+from manabot.belief.deck_hypothesis import LearnedDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import EmptyDeckSupport, hypothesized_worlds
 import managym
@@ -83,16 +84,34 @@ def uniform_rows(
     return rows
 
 
-def deck_losses(belief: DeckBelief, rows: Sequence[HeldOutDeck]) -> np.ndarray:
-    pairs = ((row.evidence, row.residual) for row in rows)
-    return -np.concatenate(
-        [belief.log_probabilities(batch) for batch in batched(pairs, 128)]
-    )
+def ordered_deck_losses(
+    belief: DeckBelief,
+    rows: Sequence[HeldOutDeck],
+    log_orders: np.ndarray,
+    *,
+    perms: int = 8,
+    seed: int = 0,
+) -> np.ndarray:
+    """Per-row ordered-draw NLL (exact for ExactDeckDensity; IWAE upper bound for LearnedDeckBelief)."""
+    pairs = [(row.evidence, row.residual) for row in rows]
+    if isinstance(belief, LearnedDeckBelief):
+        _, iwae = belief.order_bound_nll(pairs, perms=perms, seed=seed)
+        return iwae
+    log_probs = getattr(belief, "log_probabilities", None)
+    if log_probs is None:
+        raise TypeError(
+            f"belief {type(belief).__name__} provides neither order_bound_nll nor log_probabilities"
+        )
+    multiset = -np.concatenate([log_probs(batch) for batch in batched(pairs, 128)])
+    return multiset + log_orders
 
 
 def density_tables(
     arms: Mapping[str, Sequence[DeckBelief]],
     rows: Sequence[HeldOutDeck],
+    *,
+    perms: int = 8,
+    seed: int = 0,
 ) -> tuple[dict[int, object], dict[str, object]]:
     """Keep rows paired by pool, including every distinct state within a pool."""
     if not rows:
@@ -111,19 +130,21 @@ def density_tables(
         print(
             f"  Density {arm}: {len(rows):,} states × {len(beliefs)} fit(s)", flush=True
         )
-        losses[arm] = np.stack([deck_losses(belief, rows) for belief in beliefs])
+        losses[arm] = np.stack(
+            [
+                ordered_deck_losses(belief, rows, log_orders, perms=perms, seed=seed)
+                for belief in beliefs
+            ]
+        )
     return (
         {
-            k: density_cell(
-                losses, cells == index, sizes, log_orders, pool_indexes, len(pools)
-            )
+            k: density_cell(losses, cells == index, sizes, pool_indexes, len(pools))
             for index, k in enumerate(REVEAL_COUNTS)
         },
         density_cell(
             losses,
             np.ones(len(rows), dtype=bool),
             sizes,
-            log_orders,
             pool_indexes,
             len(pools),
         ),
@@ -134,7 +155,6 @@ def density_cell(
     losses: Mapping[str, np.ndarray],
     include: np.ndarray,
     sizes: np.ndarray,
-    log_orders: np.ndarray,
     pool_indexes: np.ndarray,
     pool_count: int,
 ) -> dict[str, object]:
@@ -149,14 +169,11 @@ def density_cell(
     supported = denominators > 0
     draws = draws[supported]
     denominators = denominators[supported]
-    orders = log_orders[include]
-    baseline = losses[BASELINE][:, include].mean(axis=0) + orders
+    baseline = losses[BASELINE][:, include].mean(axis=0)
     results = {}
     for name, loss in losses.items():
-        multiset_loss = loss[:, include]
-        ordered = multiset_loss + orders
+        ordered = loss[:, include]
         total = ordered.sum(axis=1)
-        multiset = multiset_loss.sum(axis=1)
         finite = np.isfinite(total).all()
         delta = None
         if count and finite and np.isfinite(baseline).all():
@@ -169,18 +186,14 @@ def density_cell(
             }
         results[name] = {
             "nats_per_draw": float(total.mean() / count) if count and finite else None,
-            "multiset_nll": float(multiset.mean()) if finite else None,
             "by_seed": [
                 {
                     "nats_per_draw": float(nll / count)
                     if count and math.isfinite(nll)
                     else None,
-                    "multiset_nll": float(mass) if math.isfinite(mass) else None,
                     "zero_support": int((~np.isfinite(state_losses)).sum()),
                 }
-                for nll, mass, state_losses in zip(
-                    total, multiset, ordered, strict=True
-                )
+                for nll, state_losses in zip(total, ordered, strict=True)
             ],
             "vs_em": delta,
         }
@@ -261,6 +274,8 @@ def calibration_scores(
     overall, shortlist = InclusionCalibration(), InclusionCalibration()
     histograms: dict[str, list[int]] = {}
     coverage: Counter[str] = Counter()
+    true_vals: dict[str, list[float]] = {}
+    sample_vals: dict[str, list[float]] = {}
     seeds, ties = np.random.default_rng(0), np.random.default_rng(1)
     for row in rows:
         batch = belief.sample(
@@ -287,6 +302,9 @@ def calibration_scores(
             )
             coverage[name] += covered
             histograms.setdefault(name, [0] * 10)[rank] += 1
+            if name != "color_pair":
+                true_vals.setdefault(name, []).append(float(values[0]))
+                sample_vals.setdefault(name, []).extend(float(v) for v in values[1:])
 
     def inclusion(calibration: InclusionCalibration) -> dict[str, object]:
         return {
@@ -301,7 +319,20 @@ def calibration_scores(
         "overall": inclusion(overall),
         "named": inclusion(shortlist),
         "deck_statistics": {
-            name: {"coverage": coverage[name] / len(rows), "rank_histogram": counts}
+            name: {
+                "coverage": coverage[name] / len(rows),
+                "rank_histogram": counts,
+                **(
+                    {
+                        "mean": float(np.mean(sample_vals[name])),
+                        "std": float(np.std(sample_vals[name])),
+                        "true_mean": float(np.mean(true_vals[name])),
+                        "true_std": float(np.std(true_vals[name])),
+                    }
+                    if name in sample_vals
+                    else {}
+                ),
+            }
             for name, counts in histograms.items()
         },
     }

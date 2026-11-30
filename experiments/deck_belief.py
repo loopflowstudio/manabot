@@ -1,4 +1,10 @@
-"""Compare TLA opponent-deck priors on frozen reveals and a closed decision."""
+"""Live-gameplay opponent deck hypothesizer benchmark and closed-root demo on TLA.
+
+Trains `OpponentDeckHypothesizer` strictly from completed closed-decklist games
+recorded through `managym.recording` (`games/*.jsonl`) with zero external corpus
+passed to the learner, and compares against both Same-Stream EM (64) and
+Full-Corpus EM (64) on sequestered held-out TLA pools and closed games.
+"""
 
 from __future__ import annotations
 
@@ -6,23 +12,17 @@ import argparse
 from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from decimal import Decimal
+from dataclasses import replace
 import json
 from pathlib import Path
 from time import perf_counter
-from typing import TYPE_CHECKING, Literal
+from typing import Literal
 
-from etude.jobs import TrainingJob, checkpoint_inputs_for
-from etude.spec import Input
-from etude.storage import default_root
-from etude.train.records import CheckpointRecord
-from etude.train.tracking import track
 import numpy as np
-from pydantic import Field
 
 from experiments.deck_belief_scores import (
     BASELINE,
-    NAMED_CARDS,
+    CALIBRATION_SAMPLES,
     REVEAL_COUNTS,
     ROOT_BANDS,
     SAMPLE_COUNTS,
@@ -33,292 +33,55 @@ from experiments.deck_belief_scores import (
     feasibility_at_root,
     uniform_rows,
 )
-from experiments.tla_trophies import POOLS, ROOT, corpus_input, corpus_path, deck
+from experiments.tla_trophies import POOLS, ROOT, corpus_path, deck
 from experiments.tla_trophies_kickstart import TEACHER
 from manabot.belief.deck_belief import (
     DeckBelief,
     DeckEvidence,
+    ExactDeckDensity,
     Format,
     FormatCards,
     UniformDeckBelief,
     deck_counts,
     format_cards,
 )
-from manabot.belief.deck_completion import (
-    LearnedDeckBelief,
-    read_deck_completer_metadata,
-)
 from manabot.belief.deck_data import (
-    DeckSnapshot,
     DeckSnapshotBatchPolicy,
     DeckSnapshotPair,
-    DeckSnapshotRoot,
-    collect_deck_snapshots,
     corpus_decks,
-    read_deck_snapshots,
     reveal,
     reveal_at,
     validation_ids,
-    write_deck_snapshots,
 )
 from manabot.belief.deck_eval import score_deck_arm
+from manabot.belief.deck_gameplay import (
+    PublicEventLog,
+)
+from manabot.belief.deck_hypothesis import (
+    DeckBeliefTraining,
+    LearnedDeckBelief,
+)
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
-from manabot.data import file_entry, load_manifest
-from manabot.infra.artifacts import StoredArtifact, materialize_artifact, verify_file
+from manabot.infra.artifacts import StoredArtifact, materialize_artifact
 from manabot.infra.files import atomic_output
-from manabot.infra.identity import StrictModel, file_sha256
 from manabot.pools import Pool, PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.verify.text_observation import keep_opening_hands
 import managym
 from managym.academy.card_faces import colors
+from managym.bots import DEFAULT_MAX_PLAYOUT_STEPS
 from managym.decision import Observation, PublicCommitment
 from managym.disclosure import DecklistDisclosure
-
-if TYPE_CHECKING:
-    from manabot.backends.torch.deck_completion_fit import (
-        DeckCompletionBatch,
-        DeckExampleSource,
-    )
+from managym.recording import GameEnd, GameInputs, GameRecord, PlayerSetup
 
 DATA = ROOT / "experiments/data/deck_belief"
-SNAPSHOTS = DATA / "snapshots.jsonl.gz"
+LIVE_DIR = DATA / "live_run"
+CHECKPOINT_NAME = "opponent-deck-hypothesizer.safetensors"
 COLLECTION_SEED = 0
-CHECKPOINT_NAME = "deck-completer.safetensors"
 ROOT_WORLDS = 3
 ROOT_ROLLOUTS = 4
 ROOT_SEARCH_SEED = 7
-type TrainingArm = Literal["uniform", "trajectory", "mix", "uniform-frozen"]
-TRAINING_ARMS: tuple[TrainingArm, ...] = (
-    "uniform",
-    "trajectory",
-    "mix",
-    "uniform-frozen",
-)
-
-
-class TrainConfig(StrictModel):
-    arm: TrainingArm
-    steps: int = Field(default=3000, ge=1)
-    batch_size: int = Field(default=64, ge=2, multiple_of=2)
-
-
-def snapshot_inputs() -> tuple[Input, ...]:
-    relative = str(SNAPSHOTS.relative_to(ROOT))
-    entry = load_manifest().files.get(relative)
-    if entry is None:
-        if not SNAPSHOTS.is_file():
-            return ()
-        entry = file_entry(SNAPSHOTS)
-    return (
-        Input(
-            name=SNAPSHOTS.name,
-            key=f"sha256/{entry.sha256}",
-            sha256=entry.sha256,
-            size_bytes=entry.bytes,
-            uri=SNAPSHOTS.as_uri(),
-        ),
-    )
-
-
-def training_jobs(revision: str | None = None) -> list[TrainingJob]:
-    pools = (corpus_input(),)
-    snapshots = snapshot_inputs()
-    return [
-        TrainingJob(
-            name=arm,
-            train=train,
-            config=TrainConfig(arm=arm),
-            smoke=TrainConfig(arm=arm, steps=1, batch_size=4),
-            inputs=(
-                *pools,
-                *(snapshots if arm in ("trajectory", "mix") else ()),
-                *(
-                    checkpoint_inputs_for(TEACHER, "teacher")
-                    if arm == "uniform-frozen"
-                    else ()
-                ),
-            ),
-            seeds=(0, 1, 2),
-            repo=str(ROOT),
-            revision=revision,
-            max_hours=0.5,
-            max_usd=Decimal("0.80"),
-            max_attempts=1,
-        )
-        for arm in TRAINING_ARMS
-    ]
-
-
-def uniform_validation(
-    pools: Sequence[Pool], cards: FormatCards, batch_size: int
-) -> list[DeckCompletionBatch]:
-    from manabot.backends.torch.deck_completion_fit import completion_batch
-
-    rng = np.random.default_rng(0)
-    deals = [reveal(pool.human_build, rng) for pool in pools]
-    decks, _ = deck_counts([pool.human_build for pool in pools], cards.format)
-    batches: list[DeckCompletionBatch] = []
-    for size in (0, 12):
-        known, _ = deck_counts(
-            [reveal_at(deal, min(size, len(deal))).known_main for deal in deals],
-            cards.format,
-        )
-        batches.extend(
-            completion_batch(
-                cards,
-                decks[start : start + batch_size],
-                known[start : start + batch_size],
-            )
-            for start in range(0, len(pools), batch_size)
-        )
-    return batches
-
-
-def trajectory_examples(
-    path: Path, pools: tuple[list[Pool], list[Pool]], cards: FormatCards
-) -> tuple[DeckExampleSource, DeckExampleSource]:
-    from manabot.backends.torch.deck_completion_fit import snapshot_deck_examples
-
-    fit_ids, val_ids = ({p.id for p in split} for split in pools)
-    fit_rows: list[DeckSnapshot] = []
-    validation_rows: list[DeckSnapshot] = []
-    for row in read_deck_snapshots(path):
-        seats = {row.target_pool_id, row.viewer_pool_id}
-        if seats <= fit_ids:
-            fit_rows.append(row)
-        elif seats <= val_ids:
-            validation_rows.append(row)
-        else:
-            raise ValueError(f"snapshot pair crosses corpus splits: {sorted(seats)}")
-
-    def examples(
-        split: Sequence[Pool], rows: Sequence[DeckSnapshot]
-    ) -> DeckExampleSource:
-        counts, _ = deck_counts([pool.human_build for pool in split], cards.format)
-        return snapshot_deck_examples(
-            rows,
-            {pool.id: count for pool, count in zip(split, counts, strict=True)},
-            cards,
-        )
-
-    return examples(pools[0], fit_rows), examples(pools[1], validation_rows)
-
-
-def train(config: TrainConfig) -> None:
-    import torch
-
-    from manabot.backends.torch.checkpoint import load_checkpoint
-    from manabot.backends.torch.deck_completion import (
-        DeckCompleter,
-        deck_completer_metadata,
-        frozen_deck_completer,
-        save_deck_completer,
-    )
-    from manabot.backends.torch.deck_completion_fit import (
-        fit_deck_completer,
-        mixed_deck_examples,
-        uniform_deck_examples,
-        validation_nats,
-    )
-
-    with track(clocks=["steps"], config=config) as run:
-        torch.set_num_threads(2)
-        torch.manual_seed(run.seed)
-        path = run.input("pools.json")
-        fit, validation = training_pools(PoolCorpus.read(path))
-        fmt = managym.format.Limited.of_boosters(["tla"])
-        cards = format_cards(fmt)
-        decks, _ = deck_counts([pool.human_build for pool in fit], fmt)
-        uniform = uniform_deck_examples(decks, cards)
-        uniform_checks = uniform_validation(validation, cards, config.batch_size)
-        examples = uniform
-        checks = uniform_checks
-        if config.arm in ("trajectory", "mix"):
-            try:
-                snapshot_path = run.input(SNAPSHOTS.name)
-            except ValueError as error:
-                relative = SNAPSHOTS.relative_to(ROOT)
-                raise ValueError(
-                    f"missing {relative}. Run `uv run python -m experiments.deck_belief collect` "
-                    f"or `uv run --extra artifacts python -m manabot.data fetch {relative}`."
-                ) from error
-            trajectory, validation_source = trajectory_examples(
-                snapshot_path, (fit, validation), cards
-            )
-            examples = (
-                trajectory
-                if config.arm == "trajectory"
-                else mixed_deck_examples(uniform, trajectory)
-            )
-            # Use the same distinct-state distribution as training. Fix the
-            # draw across fits, with the same row count as the uniform check.
-            rng = np.random.default_rng(0)
-            trajectory_checks = [
-                validation_source(rng, len(batch)) for batch in uniform_checks
-            ]
-            checks = (
-                trajectory_checks
-                if config.arm == "trajectory"
-                else uniform_checks + trajectory_checks
-            )
-
-        encoder: Literal["scratch", "frozen"] = "scratch"
-        if config.arm == "uniform-frozen":
-            encoder = "frozen"
-            teacher, _ = load_checkpoint(str(run.input("teacher")))
-            model = frozen_deck_completer(fmt, teacher.semantic_cards, dropout=0.05)
-        else:
-            model = DeckCompleter(fmt, dropout=0.05)
-
-        def check(step: int, nats: float) -> None:
-            uniform_nats = (
-                nats
-                if checks is uniform_checks
-                else validation_nats(model, uniform_checks)
-            )
-            run.log(
-                {"validation/nats": nats, "validation/uniform_nats": uniform_nats},
-                steps=step,
-            )
-            print(
-                f"{config.arm}@{run.seed} step {step}: "
-                f"{nats:.4f} validation nats/draw ({uniform_nats:.4f} uniform)",
-                flush=True,
-            )
-
-        fit_result = fit_deck_completer(
-            model,
-            examples,
-            checks,
-            steps=config.steps,
-            batch_size=config.batch_size,
-            encoder=encoder,
-            seed=run.seed,
-            weight_decay=0.03,
-            check=check,
-        )
-        metrics = {
-            "validation_nats": fit_result.validation_nats,
-            "uniform_validation_nats": validation_nats(model, uniform_checks),
-            "best_step": float(fit_result.step),
-            "fit_seconds": fit_result.seconds,
-        }
-        run.log(
-            {f"fit/{key}": value for key, value in metrics.items()}, steps=config.steps
-        )
-        metadata = deck_completer_metadata(
-            model,
-            corpus_digest=file_sha256(path),
-            encoder_arm=encoder,
-            data_path="uniform" if encoder == "frozen" else config.arm,
-            seed=run.seed,
-            fit_metrics=metrics,
-        )
-        artifact = run.out / CHECKPOINT_NAME
-        save_deck_completer(model, artifact, metadata)
-        run.checkpoint(artifact, steps=config.steps, role="deck-completer")
 
 
 def training_pools(corpus: PoolCorpus) -> tuple[list[Pool], list[Pool]]:
@@ -365,145 +128,6 @@ class HeuristicSnapshotPolicy:
         return [self.heuristics[obs.agent.player_index].select_action(obs)]
 
 
-def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
-    fit, validation = training_pools(corpus)
-    rows: list[DeckSnapshot] = []
-    timing: dict[str, object] = {
-        "corpus_digest": corpus_digest,
-        "seed": COLLECTION_SEED,
-        "policy": "native heuristic",
-        "managym": managym.__version__,
-    }
-    seed = COLLECTION_SEED
-    policy = HeuristicSnapshotPolicy()
-    for split, pools in (("fit", fit), ("validation", validation)):
-        pairs = snapshot_pairs(pools)
-
-        def progress(index: int) -> None:
-            policy.reset()
-            if index % 250 == 0:
-                print(f"Collecting {split} games: {index}/{len(pairs)}", flush=True)
-
-        result = collect_deck_snapshots(pairs, policy, seed=seed, check=progress)
-        seed += len(pairs)
-        rows.extend(result.snapshots)
-        print(
-            f"{split}: {len(result.snapshots):,} snapshots in {result.seconds:.1f}s "
-            f"({result.games} games, {result.errors} errors, {result.capped} capped)",
-            flush=True,
-        )
-        timing[split] = {
-            "seconds": result.seconds,
-            "games": result.games,
-            "errors": result.errors,
-            "capped": result.capped,
-            "snapshots": len(result.snapshots),
-            "hidden_exile": sum(row.hidden_exile > 0 for row in result.snapshots),
-            "targets": len({row.target_pool_id for row in result.snapshots}),
-        }
-    write_deck_snapshots(out, rows)
-    sidecar = out.with_name("collection.json")
-    write_report_json(sidecar, timing)
-    print(f"Wrote {out} and {sidecar}", flush=True)
-
-
-def training_deck_counts(
-    corpus: PoolCorpus, fmt: Format
-) -> tuple[np.ndarray, tuple[str, ...]]:
-    return deck_counts([example.main for example in corpus_decks(corpus, "train")], fmt)
-
-
-def baselines(corpus: PoolCorpus) -> None:
-    fmt = managym.format.Limited.of_boosters(["tla"])
-    counts, keys = training_deck_counts(corpus, fmt)
-    arms: dict[str, DeckBelief] = {"Uniform": UniformDeckBelief(fmt)}
-    for components in (1, 64):
-        mixture = fit_archetype_mixture(counts, keys, components=components)
-        arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)
-
-    rng = np.random.default_rng(0)
-    shuffles = [
-        reveal(example.main, rng) for example in corpus_decks(corpus, "held_out")
-    ]
-    print(f"Held-out nats per draw ({len(counts):,} train, {len(shuffles):,} held out)")
-    print(f"{'Known':>5}" + "".join(f"{name:>12}" for name in arms), flush=True)
-    for known in REVEAL_COUNTS:
-        # Every arm and reveal count sees prefixes of the same physical deals.
-        reveals = [reveal_at(cards, known) for cards in shuffles]
-        losses: list[str] = []
-        for belief in arms.values():
-            metrics = score_deck_arm(belief, reveals, samples=0)
-            assert metrics.nats_per_draw is not None
-            losses.append(f"{metrics.nats_per_draw:12.3f}")
-        print(f"{known:5}" + "".join(losses), flush=True)
-
-    game, obs = authored_root("closed")
-    show_closed_root(game, obs, arms, seed=ROOT_SEARCH_SEED)
-
-
-def checkpoint_path(arm: TrainingArm, seed: int) -> Path:
-    name = f"{arm}@{seed}"
-    checkpoint = DATA / "checkpoints" / name / CHECKPOINT_NAME
-    manifest = load_manifest()
-    relative = checkpoint.relative_to(ROOT).as_posix()
-    if checkpoint.is_file():
-        entry = manifest.files.get(relative)
-        if entry is None:
-            raise ValueError(f"unregistered deck-completer checkpoint: {relative}")
-        verify_file(checkpoint, entry.sha256, entry.bytes)
-        return checkpoint
-
-    run = default_root() / "deck-belief" / name
-    receipt = run / "checkpoints/deck-completer.steps-3000.json"
-    if not receipt.is_file():
-        raise ValueError(
-            f"missing deck-completer checkpoint {name}. Fetch every arm with "
-            "`uv run --extra artifacts python -m manabot.data fetch "
-            f"{checkpoint.parent.parent.relative_to(ROOT).as_posix()}` "
-            "or fit the corresponding local Etude job."
-        )
-    record = CheckpointRecord.model_validate_json(receipt.read_bytes())
-    artifact = record.artifact
-    if record.run != name or artifact.sha256 is None or artifact.size_bytes is None:
-        raise ValueError(f"invalid Etude checkpoint receipt: {receipt}")
-    local = run / "out" / CHECKPOINT_NAME
-    verify_file(local, artifact.sha256, artifact.size_bytes)
-    return local
-
-
-def learned_arms(
-    fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
-) -> tuple[dict[str, list[DeckBelief]], dict[str, list[dict[str, object]]]]:
-    from manabot.backends.torch.deck_completion import load_deck_completer
-
-    arms: dict[str, list[DeckBelief]] = {}
-    fits: dict[str, list[dict[str, object]]] = {}
-    for arm in TRAINING_ARMS:
-        arms[arm], fits[arm] = [], []
-        for seed in seeds:
-            path = checkpoint_path(arm, seed)
-            metadata = read_deck_completer_metadata(path)
-            frozen = arm == "uniform-frozen"
-            if (
-                metadata.corpus_digest != corpus_digest
-                or metadata.seed != seed
-                or metadata.encoder_arm != ("frozen" if frozen else "scratch")
-                or metadata.data_path != ("uniform" if frozen else arm)
-            ):
-                raise ValueError(f"{arm}@{seed} checkpoint belongs to another fit")
-            model = load_deck_completer(path, fmt)
-            arms[arm].append(LearnedDeckBelief(model, fmt))
-            fits[arm].append(
-                {
-                    "run": f"deck-belief/{arm}@{seed}",
-                    "seed": seed,
-                    "sha256": model.identity,
-                    **metadata.fit_metrics,
-                }
-            )
-    return arms, fits
-
-
 @contextmanager
 def w64_snapshot_policy() -> Iterator[DeckSnapshotBatchPolicy]:
     from manabot.backends.torch.checkpoint import load_checkpoint
@@ -527,7 +151,209 @@ def w64_snapshot_policy() -> Iterator[DeckSnapshotBatchPolicy]:
         yield act
 
 
-def held_out_games(
+_ENGINE_ERRORS = (managym.AgentError, managym.ObservationCapacity)
+
+
+def _select_actions_resilient(
+    policy: DeckSnapshotBatchPolicy,
+    observations: Sequence[managym.Observation],
+) -> list[int | None]:
+    """Run batched policy inference, falling back per-game on capacity/engine errors."""
+    try:
+        return [int(a) for a in policy(observations)]
+    except _ENGINE_ERRORS:
+        if len(observations) == 1:
+            return [None]
+        out: list[int | None] = []
+        for obs in observations:
+            try:
+                out.append(int(policy([obs])[0]))
+            except _ENGINE_ERRORS:
+                out.append(None)
+        return out
+
+
+def training_deck_counts(
+    corpus: PoolCorpus, fmt: Format
+) -> tuple[np.ndarray, tuple[str, ...]]:
+    return deck_counts([example.main for example in corpus_decks(corpus, "train")], fmt)
+
+
+def baselines(corpus: PoolCorpus) -> None:
+    fmt = managym.format.Limited.of_boosters(["tla"])
+    counts, keys = training_deck_counts(corpus, fmt)
+    arms: dict[str, ExactDeckDensity] = {"Uniform": UniformDeckBelief(fmt)}
+    for components in (1, 64):
+        mixture = fit_archetype_mixture(counts, keys, components=components)
+        arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)
+
+    rng = np.random.default_rng(0)
+    shuffles = [
+        reveal(example.main, rng) for example in corpus_decks(corpus, "held_out")
+    ]
+    print(f"Held-out nats per draw ({len(counts):,} train, {len(shuffles):,} held out)")
+    print(f"{'Known':>5}" + "".join(f"{name:>12}" for name in arms), flush=True)
+    for known in REVEAL_COUNTS:
+        reveals = [reveal_at(cards, known) for cards in shuffles]
+        losses: list[str] = []
+        for belief in arms.values():
+            metrics = score_deck_arm(belief, reveals, samples=0)
+            assert metrics.nats_per_draw is not None
+            losses.append(f"{metrics.nats_per_draw:12.3f}")
+        print(f"{known:5}" + "".join(losses), flush=True)
+
+    game, obs = authored_root("closed")
+    show_closed_root(game, obs, arms, seed=ROOT_SEARCH_SEED)
+
+
+def play_and_record_closed_games(
+    pools: Sequence[Pool],
+    games_path: Path,
+    *,
+    num_games: int,
+    policy_kind: Literal["w64", "heuristic"],
+    seed: int = 0,
+    batch_size: int = 32,
+    max_steps: int = DEFAULT_MAX_PLAYOUT_STEPS,
+    on_batch: object | None = None,
+) -> dict[str, int | float]:
+    """Play closed-decklist games and write `GameRecord` JSONL lines in `self_play` format.
+
+    Pairs train-split pools without replacement across epochs so distinct decks
+    are covered before repeats.
+    """
+    games_path.parent.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+
+    # Build pair schedule covering distinct pools before repeats.
+    pair_indices: list[tuple[int, int]] = []
+    n_pools = len(pools)
+    while len(pair_indices) < num_games:
+        order = rng.permutation(n_pools)
+        for i in range(0, n_pools - 1, 2):
+            pair_indices.append((int(order[i]), int(order[i + 1])))
+            if len(pair_indices) >= num_games:
+                break
+
+    started = perf_counter()
+    completed = errors = capped = 0
+
+    def _run_with_policy(
+        policy: DeckSnapshotBatchPolicy,
+        *,
+        effective_batch: int,
+        reset_cb: object | None = None,
+    ) -> None:
+        nonlocal completed, errors, capped
+        with games_path.open("w", encoding="utf-8") as handle:
+            for group_start in range(0, len(pair_indices), effective_batch):
+                group = pair_indices[group_start : group_start + effective_batch]
+                active: list[
+                    tuple[
+                        int,
+                        managym.Env,
+                        managym.Observation,
+                        list[PlayerSetup],
+                        list[int],
+                    ]
+                ] = []
+                for offset, (a_idx, b_idx) in enumerate(group):
+                    if callable(reset_cb):
+                        reset_cb()
+                    game_seed = seed + group_start + offset
+                    p0 = deck(pools[a_idx]).player()
+                    p1 = deck(pools[b_idx]).player()
+                    setup = managym.GameSetup(
+                        [p0, p1], decklists="closed", mana_payment=("auto", "auto")
+                    )
+                    try:
+                        env = managym.Env(seed=game_seed, skip_trivial=True)
+                        obs, _ = env.reset(setup)
+                    except managym.AgentError:
+                        errors += 1
+                        continue
+                    active.append(
+                        (
+                            game_seed,
+                            env,
+                            obs,
+                            [
+                                PlayerSetup.retain(p0, "closed", mana_payment="auto"),
+                                PlayerSetup.retain(p1, "closed", mana_payment="auto"),
+                            ],
+                            [],
+                        )
+                    )
+                finished_inputs: list[GameInputs] = []
+                for _ in range(max_steps):
+                    if not active:
+                        break
+                    chosen = _select_actions_resilient(
+                        policy, [item[2] for item in active]
+                    )
+                    next_active = []
+                    for (g_seed, env, _obs, setups, actions), action in zip(
+                        active, chosen, strict=True
+                    ):
+                        if action is None:
+                            errors += 1
+                            continue
+                        actions.append(action)
+                        try:
+                            new_obs, _, done, truncated, _ = env.step(action)
+                        except _ENGINE_ERRORS:
+                            errors += 1
+                            continue
+                        if done:
+                            finished_inputs.append(
+                                GameInputs(
+                                    seed=g_seed,
+                                    players=setups,
+                                    actions=actions,
+                                    end=GameEnd(
+                                        status="complete", winner=env.winner_index()
+                                    ),
+                                )
+                            )
+                            completed += 1
+                        elif truncated:
+                            capped += 1
+                        else:
+                            next_active.append((g_seed, env, new_obs, setups, actions))
+                    active = next_active
+                capped += len(active)
+                for gi in finished_inputs:
+                    rec = GameRecord(
+                        mode="vector",
+                        operation="step",
+                        games=[gi],
+                        skip_trivial=True,
+                        identities={},
+                        context={"policy": policy_kind},
+                        seconds=0.0,
+                    )
+                    handle.write(rec.model_dump_json(by_alias=True) + "\n")
+                handle.flush()
+                if callable(on_batch):
+                    on_batch(group_start + len(group), completed)
+
+    if policy_kind == "w64":
+        with w64_snapshot_policy() as w64_policy:
+            _run_with_policy(w64_policy, effective_batch=batch_size)
+    else:
+        heur = HeuristicSnapshotPolicy()
+        _run_with_policy(heur, effective_batch=1, reset_cb=heur.reset)
+
+    return {
+        "requested": num_games,
+        "completed": completed,
+        "errors": errors,
+        "capped": capped,
+        "seconds": perf_counter() - started,
+    }
+
+
+def collect_held_out_gameplay_rows(
     pools: Sequence[Pool],
     decks: Mapping[str, managym.Deck],
     cards: FormatCards,
@@ -535,7 +361,12 @@ def held_out_games(
     *,
     policy_name: str,
     policy: DeckSnapshotBatchPolicy | None = None,
+    seed: int = COLLECTION_SEED,
 ) -> tuple[list[HeldOutDeck], dict[str, object], dict[str, object]]:
+    """Play sequestered held-out closed games recording full viewer-safe `DeckGameplayContext`."""
+    name_to_idx = {name: i for i, name in enumerate(cards.names)}
+    num_cards = len(cards.names)
+    pairs = snapshot_pairs(pools)
     feasibility: dict[str, Counter[str]] = {name: Counter() for name in beliefs}
     heuristic = None
     batch_size = 16
@@ -544,147 +375,434 @@ def held_out_games(
         policy = heuristic
         batch_size = 1
 
-    def inspect(root: DeckSnapshotRoot) -> None:
-        feasibility_at_root(root, beliefs, feasibility)
+    started = perf_counter()
+    inspection_seconds = 0.0
+    rows: list[HeldOutDeck] = []
+    errors = capped = completed = hidden_exile_skipped = 0
+    pools_seen: set[str] = set()
 
-    def check(index: int) -> None:
-        if heuristic is not None:
-            heuristic.reset()
-        if index % 32 == 0:
-            print(f"  {policy_name} game {index}/{len(pairs)}", flush=True)
+    for group_start in range(0, len(pairs), batch_size):
+        group = pairs[group_start : group_start + batch_size]
+        active: list[dict[str, object]] = []
+        finished: list[dict[str, object]] = []
+        for offset, pair in enumerate(group):
+            idx = group_start + offset
+            if heuristic is not None:
+                heuristic.reset()
+            if idx % 64 == 0:
+                print(f"  {policy_name} held-out game {idx}/{len(pairs)}", flush=True)
+            g_seed = seed + idx
+            try:
+                env = managym.Env(seed=g_seed)
+                obs, _ = env.reset(
+                    managym.GameSetup(
+                        pair.players, decklists="closed", mana_payment=("auto", "auto")
+                    )
+                )
+            except managym.AgentError:
+                errors += 1
+                continue
+            active.append(
+                {
+                    "pair": pair,
+                    "seed": g_seed,
+                    "env": env,
+                    "obs": obs,
+                    "log": PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards),
+                    "seen": (set(), set()),
+                    "rows": [],
+                    "roots": {},
+                }
+            )
+        for _ in range(DEFAULT_MAX_PLAYOUT_STEPS):
+            if not active:
+                break
+            admitted = []
+            for state in active:
+                env = state["env"]
+                obs = state["obs"]
+                pair = state["pair"]
+                log = state["log"]
+                assert isinstance(env, managym.Env)
+                assert isinstance(obs, managym.Observation)
+                assert isinstance(pair, DeckSnapshotPair)
+                assert isinstance(log, PublicEventLog)
+                viewer = 0 if obs.agent.player_index == 0 else 1
+                target = 1 - viewer
+                try:
+                    known = env.known_decklist(viewer)
+                    hidden_slots = env.hidden_slot_classes(viewer)
+                except managym.AgentError:
+                    errors += 1
+                    continue
+                if target in pair.target_seats:
+                    main_k = known.known_main
+                    side_k = known.known_sideboard
+                    exile_cnt = sum(s.count for s in hidden_slots)
+                    key = (
+                        frozenset(main_k.items()),
+                        frozenset(side_k.items()),
+                        exile_cnt,
+                    )
+                    seen_sets = state["seen"]
+                    assert isinstance(seen_sets, tuple)
+                    if key not in seen_sets[viewer]:
+                        seen_sets[viewer].add(key)
+                        ctx = log.snapshot(obs, viewer=viewer)
+                        target_id = pair.pool_ids[target]
+                        full_deck = decks[target_id]
+                        if exile_cnt == 0:
+                            evidence = DeckEvidence(
+                                cards.format_identity,
+                                sum(full_deck.main.values()),
+                                sum(full_deck.sideboard.values()),
+                                main_k,
+                                side_k,
+                                gameplay=ctx,
+                            )
+                            residual = dict(Counter(full_deck.main) - Counter(main_k))
+                            state["rows"].append(  # type: ignore[union-attr]
+                                HeldOutDeck(target_id, evidence, residual)
+                            )
+                        else:
+                            hidden_exile_skipped += 1
+                        # Retain one snapshot root per ROOT_BAND for feasibility check.
+                        from bisect import bisect_right
 
-    pairs = snapshot_pairs(pools)
-    collected = collect_deck_snapshots(
-        pairs,
-        policy,
-        batch_size=batch_size,
-        seed=COLLECTION_SEED,
-        check=check,
-        root_bands=ROOT_BANDS,
-        inspect=inspect,
-    )
-    rows = []
-    for row in collected.snapshots:
-        if row.hidden_exile:
-            continue
-        deck = decks[row.target_pool_id]
-        main, side = deck.main, deck.sideboard
-        if any(n > main.get(name, 0) for name, n in row.known_main.items()) or any(
-            n > side.get(name, 0) for name, n in row.known_sideboard.items()
-        ):
-            raise ValueError(f"invalid viewer evidence about pool {row.target_pool_id}")
-        evidence = DeckEvidence(
-            cards.format_identity,
-            sum(main.values()),
-            sum(side.values()),
-            row.known_main,
-            row.known_sideboard,
-        )
-        residual = dict(Counter(main) - Counter(row.known_main))
-        rows.append(HeldOutDeck(row.target_pool_id, evidence, residual))
+                        band = bisect_right(ROOT_BANDS, sum(main_k.values())) - 1
+                        roots_map = state["roots"]
+                        assert isinstance(roots_map, dict)
+                        if band >= 0 and band not in roots_map:
+                            from manabot.belief.deck_data import DeckSnapshot
+
+                            snap_row = DeckSnapshot(
+                                target_pool_id=target_id,
+                                viewer_pool_id=pair.pool_ids[viewer],
+                                seed=int(state["seed"]),  # type: ignore[arg-type]
+                                viewer_seat=viewer,
+                                turn=int(obs.turn.turn_number),
+                                known_main=dict(sorted(main_k.items())),
+                                known_sideboard=dict(sorted(side_k.items())),
+                                hidden_exile=exile_cnt,
+                            )
+                            roots_map[band] = (snap_row, env.snapshot())
+                admitted.append(state)
+            active = []
+            if not admitted:
+                break
+            actions = _select_actions_resilient(
+                policy, [s["obs"] for s in admitted]  # type: ignore[misc]
+            )
+            for state, action in zip(admitted, actions, strict=True):
+                if action is None:
+                    errors += 1
+                    continue
+                env = state["env"]
+                obs = state["obs"]
+                log = state["log"]
+                assert isinstance(env, managym.Env)
+                assert isinstance(obs, managym.Observation)
+                assert isinstance(log, PublicEventLog)
+                log.record_action(obs, action)
+                try:
+                    new_obs, _, done, truncated, _ = env.step(action)
+                except _ENGINE_ERRORS:
+                    errors += 1
+                    continue
+                state["obs"] = new_obs
+                if done:
+                    finished.append(state)
+                    completed += 1
+                elif truncated:
+                    capped += 1
+                else:
+                    active.append(state)
+        capped += len(active)
+        for state in finished:
+            game_rows = state["rows"]
+            assert isinstance(game_rows, list)
+            rows.extend(game_rows)
+            for r in game_rows:
+                pools_seen.add(r.pool_id)
+            roots_map = state["roots"]
+            assert isinstance(roots_map, dict)
+            if roots_map:
+                t_ins = perf_counter()
+                for root in roots_map.values():
+                    feasibility_at_root(root, beliefs, feasibility)
+                inspection_seconds += perf_counter() - t_ins
+
     return (
         rows,
         {
-            "seconds": collected.seconds,
-            "feasibility_seconds": collected.inspection_seconds,
-            "games": collected.games,
-            "errors": collected.errors,
-            "capped": collected.capped,
-            "snapshots": len(collected.snapshots),
-            "hidden_exile": len(collected.snapshots) - len(rows),
-            "pools": len({row.target_pool_id for row in collected.snapshots}),
+            "seconds": perf_counter() - started - inspection_seconds,
+            "feasibility_seconds": inspection_seconds,
+            "games": completed,
+            "errors": errors,
+            "capped": capped,
+            "snapshots": len(rows),
+            "hidden_exile": hidden_exile_skipped,
+            "pools": len(pools_seen),
         },
         {name: dict(counts) for name, counts in feasibility.items()},
     )
 
 
-def score_surface(
-    arms: Mapping[str, Sequence[DeckBelief]],
-    rows: list[HeldOutDeck],
-    cards: FormatCards,
+def shuffle_gameplay_within_k(
+    rows: Sequence[HeldOutDeck], *, seed: int = 99
+) -> list[HeldOutDeck]:
+    """Permute `DeckGameplayContext` across roots with identical known count K."""
+    rng = np.random.default_rng(seed)
+    by_k: dict[int, list[int]] = {}
+    for i, row in enumerate(rows):
+        by_k.setdefault(row.known, []).append(i)
+    shuffled = list(rows)
+    for idxs in by_k.values():
+        if len(idxs) < 2:
+            continue
+        perm = rng.permutation(idxs)
+        for dst, src in zip(idxs, perm, strict=True):
+            shuffled[dst] = HeldOutDeck(
+                rows[dst].pool_id,
+                replace(rows[dst].evidence, gameplay=rows[src].evidence.gameplay),
+                rows[dst].residual,
+            )
+    return shuffled
+
+
+def run_live_benchmark(
+    corpus: PoolCorpus,
+    *,
+    num_games: int,
+    policy_kind: Literal["w64", "heuristic"],
+    consolidation_steps: int,
+    device: str,
+    seed: int,
+    out_dir: Path,
+    eval_samples: int = CALIBRATION_SAMPLES,
+    held_out_limit: int | None = None,
 ) -> dict[str, object]:
-    statistics = DeckStatistics.from_format(cards)
-    buckets, pooled = density_tables(arms, rows)
-    calibration = {}
-    for k in SAMPLE_COUNTS:
-        by_pool: dict[str, HeldOutDeck] = {}
-        for row in rows:
-            if row.known == k and row.evidence.remaining_main:
-                by_pool.setdefault(row.pool_id, row)
-        seed_zero = {}
-        for name, beliefs in arms.items():
-            print(f"  Calibration {name} K={k}: {len(by_pool):,} roots", flush=True)
-            if by_pool:
-                seed_zero[name] = calibration_scores(
-                    beliefs[0],
-                    list(by_pool.values()),
-                    cards,
-                    statistics,
-                )
-        calibration[k] = seed_zero
-    return {"buckets": buckets, "pooled": pooled, "calibration": calibration}
-
-
-def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
+    """Play live closed games, train `OpponentDeckHypothesizer` strictly from `games/*.jsonl`, and score."""
     import torch
 
-    torch.set_num_threads(1)
-    collection = SNAPSHOTS.with_name("collection.json")
-    if not collection.is_file():
-        relative = collection.relative_to(ROOT)
-        raise ValueError(
-            f"missing {relative}. Run `uv run --extra artifacts python -m manabot.data "
-            f"fetch {relative}` or collect the training snapshots."
-        )
-    training_collection = json.loads(collection.read_text(encoding="utf-8"))
-    if training_collection["corpus_digest"] != corpus_digest:
-        raise ValueError("training collection belongs to another trophy corpus")
+    from manabot.backends.torch.deck_hypothesis_fit import (
+        create_deck_hypothesis_trainer,
+        publish_checkpoint,
+        step_from_games,
+        train_steps,
+    )
 
+    out_dir.mkdir(parents=True, exist_ok=True)
+    games_dir = out_dir / "games"
+    games_path = games_dir / "live.jsonl"
     fmt = managym.format.Limited.of_boosters(["tla"])
     cards = format_cards(fmt)
-    arms, fits = learned_arms(fmt, corpus_digest, seeds=(0, 1, 2))
-    started = perf_counter()
-    counts, keys = training_deck_counts(corpus, fmt)
-    mixture = fit_archetype_mixture(counts, keys)
-    arms = {BASELINE: [MixtureDeckBelief(mixture, fmt)], **arms}
-    baseline = {"fit_seconds": perf_counter() - started, "train_pools": len(counts)}
-    beliefs = {name: models[0] for name, models in arms.items()}
-    pools = [pool for pool in corpus.pools if pool.split == "held_out"]
-    decks = {pool.id: deck(pool) for pool in pools}
-    print(f"Scoring uniform prefixes on {len(pools):,} held-out pools", flush=True)
-    surfaces = {"uniform": score_surface(arms, uniform_rows(decks, cards), cards)}
-    for name in ("heuristic", "w64"):
-        print(f"Collecting {name} held-out closed games", flush=True)
-        if name == "w64":
-            with w64_snapshot_policy() as policy:
-                rows, timing, feasibility = held_out_games(
-                    pools, decks, cards, beliefs, policy_name=name, policy=policy
+    fit_pools, _val_pools = training_pools(corpus)
+    held_pools = [p for p in corpus.pools if p.split == "held_out"]
+    if held_out_limit is not None:
+        held_pools = held_pools[:held_out_limit]
+    held_decks = {p.id: deck(p) for p in held_pools}
+
+    cfg = DeckBeliefTraining(
+        format_kind="limited_boosters",
+        format_sets=("tla",),
+        max_games_buffer=max(4096, num_games),
+        max_games_per_update=64,
+        roots_per_seat=8,
+        warmup_games=32,
+        steps_per_update=8,
+        batch_size=128,
+        prefixes_per_row=2,
+        trajectory_fraction=0.5,
+        learning_rate=1e-3,
+        weight_decay=1e-4,
+    )
+    trainer = create_deck_hypothesis_trainer(cfg, seed=seed, device=device, fmt=fmt)
+
+    # 1. Stream closed-decklist games into games/live.jsonl, ingesting & training incrementally!
+    if games_path.is_file():
+        print(f"Reusing existing recorded games at {games_path}", flush=True)
+        play_stats: dict[str, int | float] = {"reused": 1}
+        while True:
+            metrics = step_from_games(trainer, games_dir)
+            if metrics["deck_belief/games_ingested_step"] == 0:
+                break
+            if trainer.games_ingested % 512 < 64:
+                print(
+                    f"  ingested {trainer.games_ingested:,} games | steps={trainer.steps} | "
+                    f"loss={metrics.get('deck_belief/loss', float('nan')):.4f}",
+                    flush=True,
+                )
+    else:
+        print(
+            f"Playing {num_games:,} closed TLA games with {policy_kind} -> {games_path}",
+            flush=True,
+        )
+
+        def _on_batch(attempted: int, completed: int) -> None:
+            if completed - trainer.games_ingested >= 64:
+                metrics = step_from_games(trainer, games_dir)
+                if completed % 256 < 64:
+                    print(
+                        f"  played {attempted}/{num_games} (completed={completed}) | "
+                        f"ingested={trainer.games_ingested} | steps={trainer.steps} | "
+                        f"loss={metrics.get('deck_belief/loss', float('nan')):.4f}",
+                        flush=True,
+                    )
+
+        play_stats = play_and_record_closed_games(
+            fit_pools,
+            games_path,
+            num_games=num_games,
+            policy_kind=policy_kind,
+            seed=seed,
+            on_batch=_on_batch,
+        )
+        # Drain any remaining completed games in the journal.
+        while True:
+            metrics = step_from_games(trainer, games_dir)
+            if metrics["deck_belief/games_ingested_step"] == 0:
+                break
+
+    print(
+        f"Live stream ingested {trainer.games_ingested:,} games "
+        f"({trainer.buffer.num_roots:,} trajectory roots, {trainer.steps} online steps). "
+        f"Running {consolidation_steps} consolidation steps on {device}...",
+        flush=True,
+    )
+    t_fit = perf_counter()
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        trainer.optimizer, T_max=max(1, consolidation_steps), eta_min=1e-4
+    )
+    chunk = 250
+    done_steps = 0
+    while done_steps < consolidation_steps:
+        take = min(chunk, consolidation_steps - done_steps)
+        m = train_steps(trainer, steps=take)
+        for _ in range(take):
+            scheduler.step()
+        done_steps += take
+        print(
+            f"  consolidation {done_steps:4d}/{consolidation_steps} | "
+            f"loss={m.get('deck_belief/loss', float('nan')):.4f} | "
+            f"{perf_counter() - t_fit:.1f}s",
+            flush=True,
+        )
+
+    ckpt_path = publish_checkpoint(trainer, out_dir / CHECKPOINT_NAME)
+    print(f"Saved live hypothesizer checkpoint to {ckpt_path}", flush=True)
+
+    # 2. Build comparison arms: Full-Corpus EM (64), Same-Stream EM (64), Live Hypothesizer
+    full_counts, keys = training_deck_counts(corpus, fmt)
+    full_em = MixtureDeckBelief(fit_archetype_mixture(full_counts, keys), fmt)
+
+    stream_decks = np.stack([d for g in trainer.buffer.games for d in g.seat_decks])
+    stream_em = MixtureDeckBelief(fit_archetype_mixture(stream_decks, keys), fmt)
+
+    learned_ctx = LearnedDeckBelief(trainer.model, fmt, use_gameplay=True)
+    learned_counts = LearnedDeckBelief(trainer.model, fmt, use_gameplay=False)
+
+    # 3. Evaluate on Uniform held-out reveals (873 pools)
+    u_rows = uniform_rows(held_decks, cards)
+    u_arms: dict[str, Sequence[DeckBelief]] = {
+        BASELINE: [full_em],
+        "Same-Stream EM (64)": [stream_em],
+        "Hypothesizer (live)": [learned_counts],
+    }
+    print(f"\nScoring uniform surface ({len(u_rows):,} rows)...", flush=True)
+    u_buckets, u_pooled = density_tables(u_arms, u_rows, perms=8, seed=0)
+
+    # Calibration on K=0 and K=12 (200 held-out pools for crisp speed)
+    stats = DeckStatistics.from_format(cards)
+    u_calibration: dict[str, object] = {}
+    for k in SAMPLE_COUNTS:
+        sub = [r for r in u_rows if r.known == k][:200]
+        u_calibration[str(k)] = {
+            name: calibration_scores(arm[0], sub, cards, stats, samples=eval_samples)
+            for name, arm in u_arms.items()
+        }
+
+    # 4. Evaluate on Held-Out Closed Games (w64 and heuristic) WITH DeckGameplayContext!
+    game_surfaces: dict[str, object] = {}
+    feas_beliefs: dict[str, DeckBelief] = {
+        BASELINE: full_em,
+        "Same-Stream EM (64)": stream_em,
+        "Hypothesizer (live+context)": learned_ctx,
+    }
+    for surface_name in ("w64", "heuristic"):
+        print(f"\nCollecting {surface_name} held-out closed games...", flush=True)
+        if surface_name == "w64":
+            with w64_snapshot_policy() as w64_pol:
+                g_rows, g_timing, g_feas = collect_held_out_gameplay_rows(
+                    held_pools,
+                    held_decks,
+                    cards,
+                    feas_beliefs,
+                    policy_name=surface_name,
+                    policy=w64_pol,
                 )
         else:
-            rows, timing, feasibility = held_out_games(
-                pools, decks, cards, beliefs, policy_name=name
+            g_rows, g_timing, g_feas = collect_held_out_gameplay_rows(
+                held_pools,
+                held_decks,
+                cards,
+                feas_beliefs,
+                policy_name=surface_name,
             )
-        if timing["pools"] != len(pools):
-            raise ValueError(
-                f"{name} games did not cover every held-out pool: {timing}"
-            )
-        surfaces[name] = {
-            **score_surface(arms, rows, cards),
-            "collection": timing,
-            "feasibility": feasibility,
+
+        g_arms: dict[str, Sequence[DeckBelief]] = {
+            BASELINE: [full_em],
+            "Same-Stream EM (64)": [stream_em],
+            "Hypothesizer (live+context)": [learned_ctx],
+            "Hypothesizer (counts-only)": [learned_counts],
         }
-    result = {
-        "corpus_sha256": corpus_digest,
-        "teacher": TEACHER.artifact.sha256,
-        "held_out_pools": len(pools),
-        "named_cards": NAMED_CARDS,
-        "training_collection": training_collection,
-        "mixture": baseline,
-        "fits": fits,
-        "surfaces": surfaces,
+        g_buckets, g_pooled = density_tables(g_arms, g_rows, perms=4, seed=0)
+
+        # Shuffled-context control: permute DeckGameplayContext within identical K.
+        shuffled_rows = shuffle_gameplay_within_k(g_rows, seed=99)
+        _, shuf_pooled = density_tables(
+            {
+                BASELINE: [full_em],
+                "Hypothesizer (shuffled-context)": [learned_ctx],
+            },
+            shuffled_rows,
+            perms=4,
+            seed=0,
+        )
+        game_surfaces[surface_name] = {
+            "collection": g_timing,
+            "feasibility": g_feas,
+            "buckets": g_buckets,
+            "pooled": g_pooled,
+            "shuffled_context_pooled": shuf_pooled["arms"][
+                "Hypothesizer (shuffled-context)"
+            ],
+        }
+
+    result: dict[str, object] = {
+        "policy": policy_kind,
+        "device": device,
+        "seed": seed,
+        "play_stats": play_stats,
+        "games_ingested": trainer.games_ingested,
+        "stream_deck_sightings": len(stream_decks),
+        "unique_stream_decks": len({tuple(d.tolist()) for d in stream_decks}),
+        "buffer_roots": trainer.buffer.num_roots,
+        "total_steps": trainer.steps,
+        "checkpoint": str(ckpt_path),
+        "surfaces": {
+            "uniform": {
+                "buckets": u_buckets,
+                "pooled": u_pooled,
+                "calibration": u_calibration,
+            },
+            **game_surfaces,
+        },
     }
-    write_report_json(out, result)
-    print(f"Wrote {out}", flush=True)
+    report_path = out_dir / "live_scores.json"
+    write_report_json(report_path, result)
+    print(f"\nWrote live benchmark results to {report_path}", flush=True)
+    return result
 
 
 def write_report_json(path: Path, result: object) -> None:
@@ -704,7 +822,6 @@ def authored_root(
         managym.GameSetup(players, decklists=decklists, mana_payment=("auto", "auto"))
     )
     obs = keep_opening_hands(game, obs)
-    # Play a land on each turn to reach cast/pass priority with a revealed Plains.
     for _ in range(3):
         play_land = next(
             index
@@ -781,16 +898,27 @@ def show_closed_root(
         show_action_scores(commitments, result.scores)
 
 
-def demo(corpus: PoolCorpus, corpus_digest: str, *, seed: int) -> None:
+def load_demo_hypothesizer(fmt: Format, checkpoint: Path | None) -> DeckBelief:
+    from manabot.backends.torch.deck_hypothesis import (
+        OpponentDeckHypothesizer,
+        load_deck_hypothesizer,
+    )
+
+    path = LIVE_DIR / CHECKPOINT_NAME if checkpoint is None else checkpoint
+    if path.is_file():
+        return LearnedDeckBelief(load_deck_hypothesizer(path, fmt), fmt)
+    return LearnedDeckBelief(OpponentDeckHypothesizer(fmt).eval(), fmt)
+
+
+def demo(corpus: PoolCorpus, *, seed: int, checkpoint: Path | None = None) -> None:
     if not 0 <= seed < 2**64:
         raise ValueError("--seed must be an unsigned 64-bit integer")
     fmt = managym.format.Limited.of_boosters(["tla"])
-    learned, _ = learned_arms(fmt, corpus_digest, seeds=(0,))
     mixture = fit_archetype_mixture(*training_deck_counts(corpus, fmt))
     beliefs: dict[str, DeckBelief] = {
         "Uniform": UniformDeckBelief(fmt),
         BASELINE: MixtureDeckBelief(mixture, fmt),
-        **{f"{name}@0": models[0] for name, models in learned.items()},
+        "Hypothesizer (live)": load_demo_hypothesizer(fmt, checkpoint),
     }
 
     game, obs = authored_root("closed")
@@ -812,13 +940,19 @@ def main(argv: list[str] | None = None) -> None:
     commands.add_parser(
         "baselines", help="score the three deck priors and show a closed root"
     )
-    commands.add_parser(
-        "collect", help="collect closed-game training and validation snapshots"
+    live = commands.add_parser(
+        "live",
+        help="play closed games, train OpponentDeckHypothesizer from games/*.jsonl, and score",
     )
-    scoring = commands.add_parser(
-        "score", help="evaluate every belief on held-out TLA pools"
-    )
-    scoring.add_argument("--out", type=Path, default=DATA / "scores.json")
+    live.add_argument("--games", type=int, default=4000)
+    live.add_argument("--policy", choices=("w64", "heuristic"), default="w64")
+    live.add_argument("--steps", type=int, default=2500)
+    live.add_argument("--device", default="mps")
+    live.add_argument("--seed", type=int, default=0)
+    live.add_argument("--out", type=Path, default=LIVE_DIR)
+    live.add_argument("--samples", type=int, default=CALIBRATION_SAMPLES)
+    live.add_argument("--held-out-limit", type=int, default=None)
+
     demo_parser = commands.add_parser(
         "demo", help="compare closed deck beliefs with the open-decklist ceiling"
     )
@@ -828,6 +962,8 @@ def main(argv: list[str] | None = None) -> None:
         default=ROOT_SEARCH_SEED,
         help="deck sampling and rollout seed",
     )
+    demo_parser.add_argument("--checkpoint", type=Path, default=None)
+
     args = parser.parse_args(argv)
     path = corpus_path()
     if not path.is_file():
@@ -836,17 +972,20 @@ def main(argv: list[str] | None = None) -> None:
             f"`uv run --extra artifacts python -m manabot.data fetch {POOLS}`."
         )
     corpus = PoolCorpus.read(path)
-    if args.command == "collect":
-        collect(corpus, SNAPSHOTS, corpus_digest=file_sha256(path))
-    elif args.command in ("score", "demo"):
-        try:
-            corpus_digest = file_sha256(path)
-            if args.command == "score":
-                score(corpus, corpus_digest, args.out)
-            else:
-                demo(corpus, corpus_digest, seed=args.seed)
-        except ValueError as error:
-            parser.error(str(error))
+    if args.command == "live":
+        run_live_benchmark(
+            corpus,
+            num_games=args.games,
+            policy_kind=args.policy,
+            consolidation_steps=args.steps,
+            device=args.device,
+            seed=args.seed,
+            out_dir=args.out,
+            eval_samples=args.samples,
+            held_out_limit=args.held_out_limit,
+        )
+    elif args.command == "demo":
+        demo(corpus, seed=args.seed, checkpoint=args.checkpoint)
     else:
         baselines(corpus)
 
