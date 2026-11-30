@@ -1,4 +1,4 @@
-at: 7b9c88c86df396e0acd7dcc8ec3f2b19d3d89feb
+at: 379cb3f415477b0ea59bfbc75cb82ae82bab897f
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -33,7 +33,11 @@ first:
   - path: manabot/training/updates/health.py
     why: Reads chunk flags together and diagnoses the first failure.
   - path: manabot/backends/torch/arrays.py
-    why: Groups device transfers and preserves metric precision.
+    why: Shares CPU views and groups accelerator transfers and readbacks.
+  - path: manabot/backends/torch/numerics.py
+    why: Aligns feature views before CPU linear projections.
+  - path: manabot/backends/torch/capture.py
+    why: Records learner chunks at their deferred readback boundary.
   - path: manabot/training/updates/objective.py
     why: Validates the distributions used in the damped objective.
   - path: manabot/training/updates/damped_policy.py
@@ -47,7 +51,9 @@ first:
   - path: managym/academy/opponent.py
     why: Shares policy registration between listing and launch.
   - path: tests/model/test_prepare_rows.py
-    why: Verifies joins, readings, layouts and device copies.
+    why: Verifies preparation, CPU alignment and accelerator slab copies.
+  - path: tests/eval/test_eval_precision_profile.py
+    why: Checks captured arena logits exactly on replay.
   - path: tests/training/test_batch_closure.py
     why: Checks quota cuts, failure recovery and snapshot restoration.
   - path: tests/training/test_collection_readback.py
@@ -58,6 +64,8 @@ first:
     why: Verifies readback counts, eager parity and optimizer rollback.
   - path: tests/training/test_phase_timing.py
     why: Verifies the readback timer and identical learning with profiling.
+  - path: tests/model/test_backend_capture.py
+    why: Replays captured chunks, including interned decision memory.
   - path: tests/sim/test_tracking.py
     why: Tests shared catalog lifetime through worker success and failure.
   - path: tests/academy/test_mtg388_seat_table.py

@@ -331,6 +331,27 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
 
 **12. Protocol test** completed in `8e24af2e6`. The conformance assertions match `Arrays` and `LearnerFile`, and all eight tests in `tests/training/test_update_backend_protocols.py` passed. Advance to ship review with the CUDA-only checks deferred to CI.
 
+**13a. Backend parity capture** repaired in `9e92997a6`. The Ubuntu model
+suite found the recorder still hooked the removed `OptimizerHealth.check`.
+It now reads the damped learner's staged chunks at `MinibatchReadback.add`.
+All seven capture tests passed on macOS. Linux AVX2 passed the five CPU
+cases and skipped the two Metal cases.
+
+**13b. Exact CPU evaluation capture replay** implemented in `379cb3f41`.
+The hosted AVX-512 trace found the first difference in `aten.linear` on a
+three-row player-feature view at address offset 56 modulo 64. Host arrays
+were equal and model instances agreed with the same storage. Alignment at CPU
+transfer passed exact replay on Ubuntu but broke writable storage sharing.
+CPU feature and fact projections now align only their misaligned inputs.
+The original exact assertion, zero-copy transfer tests and a constructed
+unaligned projection test passed locally.
+[Ubuntu trace](https://github.com/loopflowstudio/manabot/actions/runs/46522614763/job/142215488325)
+
+Ubuntu CI on `379cb3f41` passed model (1,287 tests), training (598) and
+evaluation (381), including exact capture replay and the native slab sharing
+checks. The release package workflow passed on the same head.
+[Ubuntu integration run](https://github.com/loopflowstudio/manabot/actions/runs/46525591442)
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
@@ -349,6 +370,8 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
   evidence preserved, and the CUDA learner sync test guarding the chunk loop.
 - `tests/training/test_update_backend_protocols.py` passes against the Pass 9
   protocols (Pass 12).
+- Backend parity captures replay the same learner data, and CPU evaluation
+  capture replay passes the exact arena-logit assertion on hosted Ubuntu.
 
 ## Deferred findings
 

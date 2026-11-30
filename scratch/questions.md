@@ -143,3 +143,13 @@
 - Headless ship review left MTG-553 in the Infrastructure backlog (review
   question 1a). QA's local Torch thread override remains documented because the
   timing difference came from one loaded host.
+
+- Keep the backend parity recorder on the learner's bounded chunk boundary.
+  `MinibatchReadback.add` exposes the same rows and objective the old
+  optimizer health hook recorded. The parity receipt and training path can
+  keep their current interfaces.
+
+- Align inputs at the Torch CPU feature and fact projections. Shared transfer
+  alignment restored exact replay on hosted Ubuntu but broke storage sharing
+  for writable NumPy views. The projections can copy their misaligned input
+  where the kernel depends on it and reuse inputs Torch already aligned.
