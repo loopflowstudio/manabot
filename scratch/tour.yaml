@@ -1,9 +1,11 @@
-at: 3e92e36bfe5c11a7b8adab56b9fdbc422fb25391
+at: 68d004dd912eef0bf97dde64e373bc9ae82b2c0f
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Records L4 synchronization counts and paired collection rates.
+    why: Records the synchronization counts and L4 throughput gate.
   - path: docs/training.md
     why: Describes two-cohort self-play and continuation.
+  - path: experiments/collection_overlap.py
+    why: Selects the paired benchmark sizes and seeds.
   - path: manabot/policy/README.md
     why: Explains the packed policy input contract.
   - path: manabot/training/loops/self_play.py
