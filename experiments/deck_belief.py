@@ -36,13 +36,13 @@ from experiments.deck_belief_scores import (
 from experiments.tla_trophies import POOLS, ROOT, corpus_input, corpus_path, deck
 from experiments.tla_trophies_kickstart import TEACHER
 from manabot.belief.deck_belief import (
-    DeckAxis,
     DeckBelief,
     DeckEvidence,
     Format,
+    FormatCards,
     UniformDeckBelief,
-    deck_axis,
     deck_counts,
+    format_cards,
 )
 from manabot.belief.deck_completion import (
     LearnedDeckBelief,
@@ -61,7 +61,7 @@ from manabot.belief.deck_data import (
     validation_ids,
     write_deck_snapshots,
 )
-from manabot.belief.deck_eval import ScorableDeckBelief, score_deck_arm
+from manabot.belief.deck_eval import score_deck_arm
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.data import file_entry, load_manifest
@@ -152,22 +152,22 @@ def training_jobs(revision: str | None = None) -> list[TrainingJob]:
 
 
 def uniform_validation(
-    pools: Sequence[Pool], axis: DeckAxis, batch_size: int
+    pools: Sequence[Pool], cards: FormatCards, batch_size: int
 ) -> list[DeckCompletionBatch]:
     from manabot.backends.torch.deck_completion_fit import completion_batch
 
     rng = np.random.default_rng(0)
     deals = [reveal(pool.human_build, rng) for pool in pools]
-    decks, _ = deck_counts([pool.human_build for pool in pools], axis.format)
+    decks, _ = deck_counts([pool.human_build for pool in pools], cards.format)
     batches: list[DeckCompletionBatch] = []
     for size in (0, 12):
         known, _ = deck_counts(
-            [reveal_at(cards, min(size, len(cards))).known_main for cards in deals],
-            axis.format,
+            [reveal_at(deal, min(size, len(deal))).known_main for deal in deals],
+            cards.format,
         )
         batches.extend(
             completion_batch(
-                axis,
+                cards,
                 decks[start : start + batch_size],
                 known[start : start + batch_size],
             )
@@ -177,7 +177,7 @@ def uniform_validation(
 
 
 def trajectory_examples(
-    path: Path, pools: tuple[list[Pool], list[Pool]], axis: DeckAxis
+    path: Path, pools: tuple[list[Pool], list[Pool]], cards: FormatCards
 ) -> tuple[DeckExampleSource, DeckExampleSource]:
     from manabot.backends.torch.deck_completion_fit import snapshot_deck_examples
 
@@ -196,11 +196,11 @@ def trajectory_examples(
     def examples(
         split: Sequence[Pool], rows: Sequence[DeckSnapshot]
     ) -> DeckExampleSource:
-        counts, _ = deck_counts([pool.human_build for pool in split], axis.format)
+        counts, _ = deck_counts([pool.human_build for pool in split], cards.format)
         return snapshot_deck_examples(
             rows,
             {pool.id: count for pool, count in zip(split, counts, strict=True)},
-            axis,
+            cards,
         )
 
     return examples(pools[0], fit_rows), examples(pools[1], validation_rows)
@@ -229,10 +229,10 @@ def train(config: TrainConfig) -> None:
         path = run.input("pools.json")
         fit, validation = training_pools(PoolCorpus.read(path))
         fmt = managym.format.Limited.of_boosters(["tla"])
-        axis = deck_axis(fmt)
+        cards = format_cards(fmt)
         decks, _ = deck_counts([pool.human_build for pool in fit], fmt)
-        uniform = uniform_deck_examples(decks, axis)
-        uniform_checks = uniform_validation(validation, axis, config.batch_size)
+        uniform = uniform_deck_examples(decks, cards)
+        uniform_checks = uniform_validation(validation, cards, config.batch_size)
         examples = uniform
         checks = uniform_checks
         if config.arm in ("trajectory", "mix"):
@@ -245,7 +245,7 @@ def train(config: TrainConfig) -> None:
                     f"or `uv run --extra artifacts python -m manabot.data fetch {relative}`."
                 ) from error
             trajectory, validation_source = trajectory_examples(
-                snapshot_path, (fit, validation), axis
+                snapshot_path, (fit, validation), cards
             )
             examples = (
                 trajectory
@@ -416,7 +416,7 @@ def training_deck_counts(
 def baselines(corpus: PoolCorpus) -> None:
     fmt = managym.format.Limited.of_boosters(["tla"])
     counts, keys = training_deck_counts(corpus, fmt)
-    arms: dict[str, ScorableDeckBelief] = {"Uniform": UniformDeckBelief(fmt)}
+    arms: dict[str, DeckBelief] = {"Uniform": UniformDeckBelief(fmt)}
     for components in (1, 64):
         mixture = fit_archetype_mixture(counts, keys, components=components)
         arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)
@@ -473,10 +473,10 @@ def checkpoint_path(arm: TrainingArm, seed: int) -> Path:
 
 def learned_arms(
     fmt: Format, corpus_digest: str, *, seeds: tuple[int, ...]
-) -> tuple[dict[str, list[ScorableDeckBelief]], dict[str, list[dict[str, object]]]]:
+) -> tuple[dict[str, list[DeckBelief]], dict[str, list[dict[str, object]]]]:
     from manabot.backends.torch.deck_completion import load_deck_completer
 
-    arms: dict[str, list[ScorableDeckBelief]] = {}
+    arms: dict[str, list[DeckBelief]] = {}
     fits: dict[str, list[dict[str, object]]] = {}
     for arm in TRAINING_ARMS:
         arms[arm], fits[arm] = [], []
@@ -530,7 +530,7 @@ def w64_snapshot_policy() -> Iterator[DeckSnapshotBatchPolicy]:
 def held_out_games(
     pools: Sequence[Pool],
     decks: Mapping[str, managym.Deck],
-    axis: DeckAxis,
+    cards: FormatCards,
     beliefs: Mapping[str, DeckBelief],
     *,
     policy_name: str,
@@ -574,7 +574,7 @@ def held_out_games(
         ):
             raise ValueError(f"invalid viewer evidence about pool {row.target_pool_id}")
         evidence = DeckEvidence(
-            axis.format_identity,
+            cards.format_identity,
             sum(main.values()),
             sum(side.values()),
             row.known_main,
@@ -599,11 +599,11 @@ def held_out_games(
 
 
 def score_surface(
-    arms: Mapping[str, Sequence[ScorableDeckBelief]],
+    arms: Mapping[str, Sequence[DeckBelief]],
     rows: list[HeldOutDeck],
-    axis: DeckAxis,
+    cards: FormatCards,
 ) -> dict[str, object]:
-    statistics = DeckStatistics.from_format(axis)
+    statistics = DeckStatistics.from_format(cards)
     buckets, pooled = density_tables(arms, rows)
     calibration = {}
     for k in SAMPLE_COUNTS:
@@ -618,7 +618,7 @@ def score_surface(
                 seed_zero[name] = calibration_scores(
                     beliefs[0],
                     list(by_pool.values()),
-                    axis,
+                    cards,
                     statistics,
                 )
         calibration[k] = seed_zero
@@ -641,7 +641,7 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
         raise ValueError("training collection belongs to another trophy corpus")
 
     fmt = managym.format.Limited.of_boosters(["tla"])
-    axis = deck_axis(fmt)
+    cards = format_cards(fmt)
     arms, fits = learned_arms(fmt, corpus_digest, seeds=(0, 1, 2))
     started = perf_counter()
     counts, keys = training_deck_counts(corpus, fmt)
@@ -652,24 +652,24 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
     pools = [pool for pool in corpus.pools if pool.split == "held_out"]
     decks = {pool.id: deck(pool) for pool in pools}
     print(f"Scoring uniform prefixes on {len(pools):,} held-out pools", flush=True)
-    surfaces = {"uniform": score_surface(arms, uniform_rows(decks, axis), axis)}
+    surfaces = {"uniform": score_surface(arms, uniform_rows(decks, cards), cards)}
     for name in ("heuristic", "w64"):
         print(f"Collecting {name} held-out closed games", flush=True)
         if name == "w64":
             with w64_snapshot_policy() as policy:
                 rows, timing, feasibility = held_out_games(
-                    pools, decks, axis, beliefs, policy_name=name, policy=policy
+                    pools, decks, cards, beliefs, policy_name=name, policy=policy
                 )
         else:
             rows, timing, feasibility = held_out_games(
-                pools, decks, axis, beliefs, policy_name=name
+                pools, decks, cards, beliefs, policy_name=name
             )
         if timing["pools"] != len(pools):
             raise ValueError(
                 f"{name} games did not cover every held-out pool: {timing}"
             )
         surfaces[name] = {
-            **score_surface(arms, rows, axis),
+            **score_surface(arms, rows, cards),
             "collection": timing,
             "feasibility": feasibility,
         }

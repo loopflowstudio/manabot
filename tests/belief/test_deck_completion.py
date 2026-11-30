@@ -7,14 +7,15 @@ import numpy as np
 import pytest
 
 from manabot.belief.deck_belief import (
+    DeckBelief,
     DeckEvidence,
     HiddenSlot,
     UniformDeckBelief,
-    deck_axis,
     deck_counts,
+    format_cards,
+    format_identity,
 )
 from manabot.belief.deck_completion import LearnedDeckBelief
-from manabot.belief.deck_eval import ScorableDeckBelief
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 import managym
 
@@ -23,10 +24,10 @@ class FixedCompletion:
     identity = "fixed"
 
     def __init__(self, fmt: managym.format.Constructed) -> None:
-        axis = deck_axis(fmt)
-        self.keys = axis.keys
-        self.basics = axis.basics
-        self.names = axis.names
+        cards = format_cards(fmt)
+        self.keys = cards.keys
+        self.basics = cards.basics
+        self.names = cards.names
 
     def next_card(self, known: np.ndarray, capacities: np.ndarray) -> np.ndarray:
         return capacities > 0
@@ -57,7 +58,7 @@ def test_hidden_slot_reserves_copies_before_completing_the_deck() -> None:
     model = FixedCompletion(fmt)
     belief = LearnedDeckBelief(model, fmt)
     evidence = DeckEvidence(
-        belief.axis.format_identity,
+        format_identity(fmt),
         4,
         2,
         {"Plains": 1},
@@ -77,12 +78,12 @@ def test_all_scorable_beliefs_batch_residuals_and_score_completed_sightings() ->
     comet = "Sozin's Comet"
     fmt = managym.format.Constructed([comet], min_cards=4, unlimited=[comet])
     counts, keys = deck_counts([{"Forest": 3, comet: 1}], fmt)
-    beliefs: tuple[ScorableDeckBelief, ...] = (
+    beliefs: tuple[DeckBelief, ...] = (
         UniformDeckBelief(fmt),
         MixtureDeckBelief(fit_archetype_mixture(counts, keys, components=1), fmt),
         LearnedDeckBelief(FixedCompletion(fmt), fmt),
     )
-    partial = DeckEvidence(deck_axis(fmt).format_identity, 4, 0, {comet: 1}, {})
+    partial = DeckEvidence(format_identity(fmt), 4, 0, {comet: 1}, {})
     complete = replace(
         partial,
         known_main={comet: 1, "Forest": 3},
@@ -106,7 +107,7 @@ def test_capped_scoring_preserves_off_format_known_and_excuses_public_main_size(
     fmt = managym.format.Constructed(["Sozin's Comet"], min_cards=4, max_copies=1)
     belief = LearnedDeckBelief(FixedCompletion(fmt), fmt)
     evidence = DeckEvidence(
-        belief.axis.format_identity,
+        format_identity(fmt),
         3,
         1,
         {"Elemental Teachings": 1},

@@ -11,15 +11,15 @@ import numpy as np
 from pydantic import model_validator
 
 from manabot.belief.deck_belief import (
-    DeckAxis,
     DeckBatch,
     DeckEvidence,
     Format,
+    FormatCards,
     completion_capacities,
-    deck_axis,
     deck_sampling_rng,
     draw_hidden_slots,
     finish_deck_batch,
+    format_cards,
     known_format_counts,
     project_residual,
 )
@@ -125,28 +125,30 @@ def printed_sort_keys() -> tuple[tuple[int, int], ...]:
 
 
 def completion_sort_keys(
-    axis: DeckAxis, stored: Mapping[str, tuple[int, int]] | None = None
+    cards: FormatCards, stored: Mapping[str, tuple[int, int]] | None = None
 ) -> tuple[tuple[int, int], ...]:
     """Read stored sort keys for known cards and printed keys for new cards."""
     printed = printed_sort_keys()
     stored = {} if stored is None else stored
     return tuple(
         (0, 0) if basic else stored.get(key, printed[column])
-        for basic, key, column in zip(axis.basics, axis.keys, axis.columns, strict=True)
+        for basic, key, column in zip(
+            cards.basics, cards.keys, cards.columns, strict=True
+        )
     )
 
 
 def completion_order(
-    axis: DeckAxis, sort_keys: tuple[tuple[int, int], ...]
+    cards: FormatCards, sort_keys: tuple[tuple[int, int], ...]
 ) -> np.ndarray:
     """Nonbasics in printed colour, mana value and key order, then basics by key."""
     return np.asarray(
         sorted(
-            range(len(axis.keys)),
+            range(len(cards.keys)),
             key=lambda i: (
-                bool(axis.basics[i]),
+                bool(cards.basics[i]),
                 sort_keys[i],
-                axis.keys[i],
+                cards.keys[i],
             ),
         ),
         dtype=np.int64,
@@ -165,11 +167,11 @@ class LearnedDeckBelief:
     ) -> None:
         self.completion = completion
         self.format = fmt
-        self.axis = deck_axis(fmt)
-        if completion.keys != self.axis.keys or not np.array_equal(
-            completion.basics, self.axis.basics
+        self._cards = format_cards(fmt)
+        if completion.keys != self._cards.keys or not np.array_equal(
+            completion.basics, self._cards.basics
         ):
-            raise ValueError("deck completion must be bound to the current format axis")
+            raise ValueError("deck completion must be bound to the current format")
 
     @property
     def identity(self) -> str:
@@ -177,7 +179,7 @@ class LearnedDeckBelief:
             [
                 FORMAT,
                 self.completion.identity,
-                self.axis.format_identity,
+                self._cards.format_identity,
             ]
         )
 
@@ -189,7 +191,7 @@ class LearnedDeckBelief:
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
-        known = self.axis.counts(evidence.known_main)
+        known = self._cards.counts(evidence.known_main)
         identity = self.identity
         rng = deck_sampling_rng(identity, evidence, seed, count)
 
@@ -199,7 +201,7 @@ class LearnedDeckBelief:
             return self.completion.next_card(known + picks, capacities)
 
         sightings = draw_hidden_slots(
-            self.axis, evidence, count, rng, predictive, check
+            self._cards, evidence, count, rng, predictive, check
         )
         if check is not None:
             check()
@@ -210,7 +212,7 @@ class LearnedDeckBelief:
             seed=int(rng.integers(2**63)),
         )
         return finish_deck_batch(
-            self.axis, evidence, identity, seed, draws + sightings.counts
+            self._cards, evidence, identity, seed, draws + sightings.counts
         )
 
     def log_probability(
@@ -228,7 +230,7 @@ class LearnedDeckBelief:
         draws: list[np.ndarray] = []
         taken: list[np.ndarray] = []
         for index, (evidence, residual) in enumerate(rows):
-            counts = project_residual(self.axis, evidence, residual)
+            counts = project_residual(self._cards, evidence, residual)
             if evidence.remaining_main == 0:
                 scores[index] = 0.0
                 continue
@@ -237,13 +239,13 @@ class LearnedDeckBelief:
             if counts is None:
                 continue
             indices.append(index)
-            known_rows.append(self.axis.counts(evidence.known_main))
+            known_rows.append(self._cards.counts(evidence.known_main))
             draws.append(counts)
-            taken.append(known_format_counts(self.axis, evidence))
+            taken.append(known_format_counts(self._cards, evidence))
         if indices:
             residuals = np.stack(draws)
             capacities = completion_capacities(
-                self.axis, np.stack(taken), residuals.sum(axis=1)
+                self._cards, np.stack(taken), residuals.sum(axis=1)
             )
             supported = (residuals <= capacities).all(axis=1)
             if supported.any():

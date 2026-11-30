@@ -18,7 +18,7 @@ from torch.nn import functional as F
 
 from manabot.backends.torch import arrays
 from manabot.backends.torch.semantic_cards import SemanticCardEncoder
-from manabot.belief.deck_belief import Format, deck_axis
+from manabot.belief.deck_belief import Format, format_cards
 from manabot.belief.deck_completion import (
     FORMAT,
     DeckCompleterMetadata,
@@ -101,12 +101,12 @@ class DeckCompleter(nn.Module):
         sort_keys_by_card: Mapping[str, tuple[int, int]] | None = None,
     ) -> None:
         super().__init__()
-        axis = deck_axis(fmt)
-        self.format_identity = axis.format_identity
-        self.keys = axis.keys
-        self.basics = axis.basics
-        self.sort_keys = completion_sort_keys(axis, sort_keys_by_card)
-        self.order = completion_order(axis, self.sort_keys)
+        cards = format_cards(fmt)
+        self.format_identity = cards.format_identity
+        self.keys = cards.keys
+        self.basics = cards.basics
+        self.sort_keys = completion_sort_keys(cards, sort_keys_by_card)
+        self.order = completion_order(cards, self.sort_keys)
         self.inverse_order = np.argsort(self.order)
         self.nonbasics = len(self.keys) - int(self.basics.sum())
         self.max_basics = fmt.min_cards if max_basics is None else max_basics
@@ -114,7 +114,7 @@ class DeckCompleter(nn.Module):
         self.catalog = completion_catalog() if catalog is None else catalog
         self.card_encoder = SemanticCardEncoder(self.catalog, hidden_dim)
         definition_rows = self.catalog.buffers["definition_rows"][
-            axis.columns[self.order] + 1
+            cards.columns[self.order] + 1
         ]
         if (definition_rows <= 0).any():
             raise ValueError("the catalog has no program for a card in the deck format")
@@ -601,8 +601,8 @@ def load_deck_completer(path: Path, fmt: Format) -> DeckCompleter:
     metadata = parse_deck_completer_metadata(header)
     catalog = completion_catalog()
     now = writer_catalog()["definition_keys"]
-    axis = deck_axis(fmt)
-    current_basics = dict(zip(axis.keys, axis.basics, strict=True))
+    cards = format_cards(fmt)
+    current_basics = dict(zip(cards.keys, cards.basics, strict=True))
     if any(
         key in current_basics and current_basics[key] != basic
         for key, basic in zip(metadata.keys, metadata.basics, strict=True)

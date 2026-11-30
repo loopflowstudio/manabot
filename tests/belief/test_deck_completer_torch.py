@@ -23,7 +23,12 @@ from manabot.backends.torch.deck_completion_fit import (
     uniform_deck_examples,
     validation_nats,
 )
-from manabot.belief.deck_belief import DeckEvidence, deck_axis, deck_counts
+from manabot.belief.deck_belief import (
+    DeckEvidence,
+    deck_counts,
+    format_cards,
+    format_identity,
+)
 from manabot.belief.deck_completion import (
     DeckCompleterMetadata,
     LearnedDeckBelief,
@@ -66,9 +71,9 @@ def test_residual_probabilities_sum_to_one_and_sampling_uses_same_conditionals(
         max_copies=cap,
         min_cards=3,
     )
-    axis = deck_axis(fmt)
+    cards = format_cards(fmt)
     model = DeckCompleter(fmt, hidden_dim=8, max_basics=3).eval()
-    width = len(axis.keys)
+    width = len(cards.keys)
     counts = np.stack(
         [
             np.bincount(order, minlength=width)
@@ -152,9 +157,10 @@ def test_checkpoint_round_trip_and_inserted_card(tmp_path: Path) -> None:
         target = loaded.inverse_order[loaded.keys.index(card)]
         np.testing.assert_allclose(left[source], right[target], atol=1e-6)
     belief = LearnedDeckBelief(loaded, expanded)
-    evidence = DeckEvidence(belief.axis.format_identity, 2, 0, {}, {})
+    expanded_cards = format_cards(expanded)
+    evidence = DeckEvidence(format_identity(expanded), 2, 0, {}, {})
     for sample in belief.sample(evidence, count=12, seed=3).samples:
-        residual = belief.axis.counts(sample.deck.main)[None, :]
+        residual = expanded_cards.counts(sample.deck.main)[None, :]
         capacities = np.full_like(residual, 2)
         expected = loaded.log_probability(np.zeros_like(residual), residual, capacities)
         assert belief.log_probability(evidence, sample.deck.main) == pytest.approx(
@@ -200,11 +206,11 @@ def test_weight_changes_refresh_eval_identity_and_embeddings() -> None:
 
 def test_constructed_default_scores_sixty_basic_lands() -> None:
     fmt = managym.format.Constructed(SPELLS[:1], min_cards=60)
-    axis = deck_axis(fmt)
+    cards = format_cards(fmt)
     model = DeckCompleter(fmt, hidden_dim=8).eval()
-    assert not axis.basics.flags.writeable
+    assert not cards.basics.flags.writeable
     assert model.max_basics == fmt.min_cards
-    evidence = DeckEvidence(axis.format_identity, 60, 0, {}, {})
+    evidence = DeckEvidence(cards.format_identity, 60, 0, {}, {})
     assert np.isfinite(
         LearnedDeckBelief(model, fmt).log_probability(evidence, {"Mountain": 60})
     )
@@ -215,7 +221,7 @@ def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> No
     fmt = managym.format.Constructed(
         SPELLS, include_basics=False, max_copies=1, min_cards=2
     )
-    axis = deck_axis(fmt)
+    cards = format_cards(fmt)
     decks, _ = deck_counts([{first: 1, second: 1}], fmt)
     snapshot = DeckSnapshot(
         target_pool_id="opponent",
@@ -230,16 +236,16 @@ def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> No
     trajectory = snapshot_deck_examples(
         [snapshot, snapshot.model_copy(update={"hidden_exile": 1, "known_main": {}})],
         {"opponent": decks[0]},
-        axis,
+        cards,
     )
     rng = np.random.default_rng(0)
     rows = trajectory(rng, 4)
-    assert rows.known[:, axis.names.index(first)].tolist() == [1] * 4
-    assert rows.residual[:, axis.names.index(second)].tolist() == [1] * 4
-    assert rows.capacities[:, axis.names.index(side)].tolist() == [0] * 4
-    assert rows.capacities[:, axis.names.index(second)].tolist() == [1] * 4
-    mixed = mixed_deck_examples(uniform_deck_examples(decks, axis), trajectory)(rng, 8)
-    assert mixed.capacities[:, axis.names.index(side)].tolist() == [1] * 4 + [0] * 4
+    assert rows.known[:, cards.names.index(first)].tolist() == [1] * 4
+    assert rows.residual[:, cards.names.index(second)].tolist() == [1] * 4
+    assert rows.capacities[:, cards.names.index(side)].tolist() == [0] * 4
+    assert rows.capacities[:, cards.names.index(second)].tolist() == [1] * 4
+    mixed = mixed_deck_examples(uniform_deck_examples(decks, cards), trajectory)(rng, 8)
+    assert mixed.capacities[:, cards.names.index(side)].tolist() == [1] * 4 + [0] * 4
 
 
 def test_trajectory_fit_rejects_a_mixed_split_pair(tmp_path: Path) -> None:
@@ -265,7 +271,7 @@ def test_trajectory_fit_rejects_a_mixed_split_pair(tmp_path: Path) -> None:
     )
     fmt = managym.format.Limited.of_boosters(["tla"])
     with pytest.raises(ValueError, match="snapshot pair crosses corpus splits"):
-        trajectory_examples(path, ([fit], [validation]), deck_axis(fmt))
+        trajectory_examples(path, ([fit], [validation]), format_cards(fmt))
 
 
 def test_fit_learns_a_planted_archetype_from_one_known_card() -> None:
@@ -275,13 +281,13 @@ def test_fit_learns_a_planted_archetype_from_one_known_card() -> None:
         min_cards=4,
         max_copies=4,
     )
-    axis = deck_axis(fmt)
+    cards = format_cards(fmt)
     model = DeckCompleter(fmt, hidden_dim=8, max_basics=4)
     decks, _ = deck_counts([{card: 4} for card in SPELLS[:2]], fmt)
-    validation = [completion_batch(axis, decks, decks // 4)]
+    validation = [completion_batch(cards, decks, decks // 4)]
     fit_deck_completer(
         model,
-        uniform_deck_examples(decks, axis),
+        uniform_deck_examples(decks, cards),
         validation,
         steps=45,
         batch_size=16,

@@ -11,15 +11,14 @@ import numpy as np
 
 from manabot.belief.calibration import InclusionCalibration, calibration_error
 from manabot.belief.deck_belief import (
-    DeckAxis,
     DeckBelief,
     DeckEvidence,
+    FormatCards,
     deck_evidence,
     log_multinomial_orders,
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckSnapshotRoot, reveal, reveal_at
-from manabot.belief.deck_eval import ScorableDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import EmptyDeckSupport, hypothesized_worlds
 import managym
@@ -69,22 +68,22 @@ class HeldOutDeck:
 
 
 def uniform_rows(
-    decks: Mapping[str, managym.Deck], axis: DeckAxis
+    decks: Mapping[str, managym.Deck], cards: FormatCards
 ) -> list[HeldOutDeck]:
     rng = np.random.default_rng(0)
     rows = []
     for pool_id, deck in decks.items():
-        cards = reveal(deck.main, rng)
+        revealed = reveal(deck.main, rng)
         for known in REVEAL_COUNTS:
-            row = reveal_at(cards, known)
+            row = reveal_at(revealed, known)
             evidence = DeckEvidence(
-                axis.format_identity, len(cards), 0, row.known_main, {}
+                cards.format_identity, len(revealed), 0, row.known_main, {}
             )
             rows.append(HeldOutDeck(pool_id, evidence, row.residual))
     return rows
 
 
-def deck_losses(belief: ScorableDeckBelief, rows: Sequence[HeldOutDeck]) -> np.ndarray:
+def deck_losses(belief: DeckBelief, rows: Sequence[HeldOutDeck]) -> np.ndarray:
     pairs = ((row.evidence, row.residual) for row in rows)
     return -np.concatenate(
         [belief.log_probabilities(batch) for batch in batched(pairs, 128)]
@@ -92,7 +91,7 @@ def deck_losses(belief: ScorableDeckBelief, rows: Sequence[HeldOutDeck]) -> np.n
 
 
 def density_tables(
-    arms: Mapping[str, Sequence[ScorableDeckBelief]],
+    arms: Mapping[str, Sequence[DeckBelief]],
     rows: Sequence[HeldOutDeck],
 ) -> tuple[dict[int, object], dict[str, object]]:
     """Keep rows paired by pool, including every distinct state within a pool."""
@@ -201,17 +200,17 @@ class DeckStatistics:
     colors: np.ndarray
 
     @classmethod
-    def from_format(cls, axis: DeckAxis) -> "DeckStatistics":
+    def from_format(cls, cards: FormatCards) -> "DeckStatistics":
         definitions = json.loads(managym.card_definitions_json())
-        cards = [definitions[column] for column in axis.columns]
-        land = np.asarray(["Land" in c["types"]["types"] for c in cards])
+        printed = [definitions[column] for column in cards.columns]
+        land = np.asarray(["Land" in c["types"]["types"] for c in printed])
         return cls(
-            axis.basics,
+            cards.basics,
             np.asarray(
-                [(c.get("mana_cost") or {}).get("mana_value", 0) for c in cards]
+                [(c.get("mana_cost") or {}).get("mana_value", 0) for c in printed]
             ),
-            np.asarray(["Creature" in c["types"]["types"] for c in cards]),
-            np.asarray([[symbol in colors(c) for symbol in "WUBRG"] for c in cards])
+            np.asarray(["Creature" in c["types"]["types"] for c in printed]),
+            np.asarray([[symbol in colors(c) for symbol in "WUBRG"] for c in printed])
             & ~land[:, None],
         )
 
@@ -252,12 +251,12 @@ def statistic_forecast(
 def calibration_scores(
     belief: DeckBelief,
     rows: Sequence[HeldOutDeck],
-    axis: DeckAxis,
+    cards: FormatCards,
     statistics: DeckStatistics,
     *,
     samples: int = CALIBRATION_SAMPLES,
 ) -> dict[str, object]:
-    indexes = {name: i for i, name in enumerate(axis.names)}
+    indexes = {name: i for i, name in enumerate(cards.names)}
     named = np.asarray([indexes[name] for name in NAMED_CARDS])
     overall, shortlist = InclusionCalibration(), InclusionCalibration()
     histograms: dict[str, list[int]] = {}
@@ -270,13 +269,13 @@ def calibration_scores(
         counts = np.zeros((samples + 1, len(indexes)), dtype=np.int32)
         main = Counter(row.evidence.known_main)
         main.update(row.residual)
-        for dest, cards in zip(
+        for dest, deck_main in zip(
             counts, (main, *(s.deck.main for s in batch.samples)), strict=True
         ):
-            for name, count in cards.items():
+            for name, count in deck_main.items():
                 if name in indexes:
                     dest[indexes[name]] = count
-        known = axis.counts(row.evidence.known_main)
+        known = cards.counts(row.evidence.known_main)
         presence = counts > known
         weights = pooling_weights([s.weight for s in batch.samples])
         probabilities = weights @ presence[1:]

@@ -18,7 +18,7 @@ from manabot.belief.deck_belief import (
     DeckBatch,
     DeckEvidence,
     Format,
-    deck_axis,
+    format_cards,
     log_multinomial_orders,
     normalise_log_weights,
     residual_counts,
@@ -228,19 +228,19 @@ class MixtureDeckBelief:
 
     def __init__(self, mixture: ArchetypeMixture, fmt: Format) -> None:
         self.format = fmt
-        self.axis = deck_axis(fmt)
-        self.probabilities = mixture.reindex(self.axis.keys)
+        self._cards = format_cards(fmt)
+        self.probabilities = mixture.reindex(self._cards.keys)
         self.log_weights = np.log(mixture.weights)
         self.log_card_probabilities = np.log(self.probabilities)
         self.identity = sampling_digest(
-            [FORMAT, mixture.identity, self.axis.format_identity]
+            [FORMAT, mixture.identity, self._cards.format_identity]
         )
 
     def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
-        """Log π(z | known main) using counts on the format's card axis."""
-        if evidence.format_identity != self.axis.format_identity:
+        """Log π(z | known main) using counts on the format's card catalog."""
+        if evidence.format_identity != self._cards.format_identity:
             raise ValueError("deck evidence belongs to another format")
-        known = self.axis.counts(evidence.known_main)
+        known = self._cards.counts(evidence.known_main)
         return normalise_log_weights(
             self.log_weights + self.log_card_probabilities @ known
         )
@@ -249,7 +249,7 @@ class MixtureDeckBelief:
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
         """Score multiset log P(residual | evidence) marginalized over archetypes."""
-        counts = residual_counts(self.axis, evidence, residual)
+        counts = residual_counts(self._cards, evidence, residual)
         if counts is None:
             return -math.inf
         if not counts.any():
@@ -272,7 +272,7 @@ class MixtureDeckBelief:
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
         return sample_decks(
-            self.axis,
+            self._cards,
             evidence,
             identity=self.identity,
             count=count,

@@ -1,8 +1,7 @@
 """Held-out main-deck likelihood and inclusion calibration from uniform reveals."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Protocol
 
 import numpy as np
 
@@ -20,14 +19,6 @@ from manabot.belief.deck_belief import (
     pooling_weights,
 )
 from manabot.belief.deck_data import DeckReveal
-
-
-class ScorableDeckBelief(DeckBelief, Protocol):
-    def log_probabilities(
-        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
-    ) -> np.ndarray:
-        """Score multiset log probabilities in input row order."""
-        ...
 
 
 @dataclass(frozen=True, slots=True)

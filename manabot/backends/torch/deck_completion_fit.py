@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from manabot.backends.torch.deck_completion import DeckCompleter
-from manabot.belief.deck_belief import DeckAxis, completion_capacities
+from manabot.belief.deck_belief import FormatCards, completion_capacities
 from manabot.belief.deck_data import DeckSnapshot
 
 
@@ -36,7 +36,7 @@ class DeckCompleterFit:
 
 def uniform_deck_examples(
     decks: np.ndarray,
-    axis: DeckAxis,
+    cards: FormatCards,
 ) -> DeckExampleSource:
     """Draw training decks and uniformly reveal a prefix with a live residual."""
     shuffles = tuple(np.repeat(np.arange(decks.shape[1]), deck) for deck in decks)
@@ -54,7 +54,7 @@ def uniform_deck_examples(
                 for i in rows
             ]
         )
-        return completion_batch(axis, decks[rows], known)
+        return completion_batch(cards, decks[rows], known)
 
     return sample
 
@@ -62,7 +62,7 @@ def uniform_deck_examples(
 def snapshot_deck_examples(
     snapshots: Sequence[DeckSnapshot],
     decks: Mapping[str, np.ndarray],
-    axis: DeckAxis,
+    cards: FormatCards,
 ) -> DeckExampleSource:
     """Keep density-scorable states and draw every distinct state with equal weight."""
     rows = [
@@ -74,9 +74,9 @@ def snapshot_deck_examples(
     row_count = len(rows)
     if not row_count:
         raise ValueError("deck completer needs snapshots with a scorable residual")
-    known = np.zeros((len(rows), len(axis.names)), dtype=np.int32)
+    known = np.zeros((len(rows), len(cards.names)), dtype=np.int32)
     sides = np.zeros_like(known)
-    columns = {name: index for index, name in enumerate(axis.names)}
+    columns = {name: index for index, name in enumerate(cards.names)}
     ids = {pool_id: i for i, pool_id in enumerate(decks)}
     truth = np.stack(tuple(decks.values()))
     target = np.empty(len(rows), dtype=np.intp)
@@ -94,7 +94,7 @@ def snapshot_deck_examples(
     def sample(rng: np.random.Generator, count: int) -> DeckCompletionBatch:
         indices = rng.integers(row_count, size=count)
         return completion_batch(
-            axis, truth[target[indices]], known[indices], sides[indices]
+            cards, truth[target[indices]], known[indices], sides[indices]
         )
 
     return sample
@@ -116,7 +116,7 @@ def mixed_deck_examples(
 
 
 def completion_batch(
-    axis: DeckAxis,
+    cards: FormatCards,
     decks: np.ndarray,
     known: np.ndarray,
     known_sideboard: np.ndarray | None = None,
@@ -124,7 +124,7 @@ def completion_batch(
     """Apply the shared format copy budget to the proven main and sideboard."""
     taken = known if known_sideboard is None else known + known_sideboard
     residual = decks - known
-    capacities = completion_capacities(axis, taken, residual.sum(1))
+    capacities = completion_capacities(cards, taken, residual.sum(1))
     return DeckCompletionBatch(known, residual, capacities)
 
 
