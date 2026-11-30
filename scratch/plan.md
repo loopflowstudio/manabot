@@ -25,39 +25,13 @@ All 10 missing Foundations Special Guests (`SPG`, collector numbers `74`–`83`,
 
 ---
 
-## 2. X-Cost Activation Sacrifice Reservation (`activation_x_payable`)
-
-- **CR ownership**: CR 602.2b / 601.2b, 601.2f–h (announcing `X` for an activated ability with a sacrifice cost must leave a valid sacrifice candidate that is not already consumed by sacrificing itself for mana).
-- **Engine fix** (`managym/src/flow/mana.rs` `activation_x_payable`):
-  - Currently `activation_x_payable` checks `announced_obligations` (mana/life/help) without reserving `ability.sacrifice`, unlike `action.rs:826–845` (`can_pay_announced_activation`).
-  - Update `activation_x_payable` so when `ability.sacrifice` is `Some(cost)`, it checks whether at least one candidate from `self.payment_candidates(player, &operation, cost)` leaves `obligations` payable with `model.reserve(SourceReservation::owed(id, false, true))` (or `cost.or_mana` is payable when present).
-  - Preserves tapping a mana dork for mana and then sacrificing that same creature (since `SourceReservation::owed(id, false, true)` reserves sacrifice, not tap), while preventing a self-sacrificing mana creature (e.g. Blood Pet / Skirk Prospector / Treasure-animated creature) from being double-counted for both `{X}` mana and the sacrifice cost.
-- **Wire / observation / text / heuristic surfaces**: None (pure payment-feasibility correctness fix; keeps legal `ActivationX` offers complete and dead-end-free).
-
----
-
-## 3. Build Slices (Mechanism-Ordered, Riskiest First)
+## 2. Build Slices (Mechanism-Ordered, Riskiest First)
 
 Slice 1 completed in `669c7a7da`. Bloom Tender uses effective colors through `Effect::AddManaPerColor`. All 23 focused Rust checks passed across the initial run and payment fixture rerun, covering layered output, mana triggers, coupled payment, exact forks and learning tokens.
 
 Slice 2 completed in `80b2d064c`. Sphinx's Tutelage repeats on public mill arrivals under CR 701.17c. All 114 focused Rust checks passed across the initial run and the two fixture reruns, including both Dryad Militant replacement choices, a semantic Command fork, Progenitus, short libraries and runtime tokens.
 
-### Slice 3: `activation_x_payable` Sacrifice Reservation + `Fiend Artisan` (`iko.rs`)
-- **Scope**:
-  - Update `activation_x_payable` in `managym/src/flow/mana.rs` to reserve a `sacrifice` candidate (or pay `or_mana`) so `announces_x()` + `sacrifice` never offers unpayable `X` values when a creature sacrifices itself for mana.
-  - Add `iko.fiend_artisan` (`6cd9d800-6d31-42e2-87d2-772db0ff95ed`) to `managym/cards/src/iko.rs` and tests to `managym/cards/tests/cards/iko.rs` (plus a unit test in `managym/src/flow/mana/` if helpful for self-sacrificing mana creatures).
-- **Focused `cargo test` filter**:
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(iko::fiend_artisan)'`
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym --lib -E 'test(mana::)'`
-- **Constructed interactions**:
-  - Hybrid `{B/G}{B/G}` casting paid with `{B}{B}`, `{G}{G}`, or `{B}{G}`.
-  - Layer-7c P/T scaling: 1/1 with 0 creatures in GY, 4/4 with 3 creatures in GY (noncreature cards and opponent's GY ignored); nonlethal marked damage becomes lethal if a creature card is exiled from controller's GY the same turn (2020-04-17 ruling).
-  - Activated ability `{X}{B/G}, {T}, Sacrifice another creature`: sorcery-only, requires another creature (cannot sacrifice itself), summoning sickness blocks `{T}`, searches library for creature with `MV <= X` (including a creature with `{X}` in mana cost treated as `0`, CR 202.3e), puts onto battlefield, shuffles; fail-to-find (`min: 0`) still shuffles and triggers `KeywordAction::Search`.
-  - Mana + sacrifice coupling: tapping `Llanowar Elves` for `{G}` and sacrificing it to pay `X = 0` IS legal; with only a self-sacrificing mana creature (e.g. `Skirk Prospector` / animated Treasure) + 1 Swamp, `X = 1` is NOT offered (proving the `activation_x_payable` fix).
-  - Cross-card SPG synergy: `Fiend Artisan` putting `Goblin Bushwhacker` onto the battlefield without casting it does NOT trigger Bushwhacker's kicked ETB.
-  - Viewer privacy: opponent cannot see unchosen library cards during `SelectCards` search; replay/fork holds across X selection, sacrifice, and search.
-- **Surfaces changed**: Native `managym` payment feasibility (`flow/mana.rs`), `managym-cards` catalog. No new rules enum variants, no LLM-text/token schema changes, no Python API or v11 layout change.
-- **Obsolete symbols deleted**: None (pure addition + payment-feasibility fix).
+Slice 3 completed in `9fd2bfa2e`. Fiend Artisan reserves a sacrifice while pricing X and carries that X into its private library search. All 116 focused Rust checks passed across the initial run and the Llanowar Elves fixture rerun, including Scryfall conformance with the missing Sphinx's Tutelage row restored.
 
 ### Slice 4: Remaining 7 Composing SPG Cards (`fut`, `war`, `eld`, `zen`, `dis`, `p02`, `s99`)
 - **Scope**:
@@ -75,6 +49,7 @@ Slice 2 completed in `80b2d064c`. Sphinx's Tutelage repeats on public mill arriv
   - **Paradise Druid**: untapped has hexproof (opponent removal rejected), tapping for any of 5 colors or attacking removes hexproof immediately (opponent removal now legal; debug layer recomputation oracle passes), untapping next turn restores hexproof.
   - **Embercleave**: cost reduced by `{1}` per attacking creature you control, floored at `{R}{R}` with >=4 attackers (MV remains 6); flash-cast after blockers are declared attaches via ETB trigger and deals first-strike + regular trample damage; `Equip {3}` at sorcery speed; legendary rule applies with a second copy; **Embercleave + Condemn** (Condemn removes attacking equipped creature -> creature goes to bottom of owner's library, controller gains life equal to pumped toughness including Embercleave's +1/+1, Embercleave stays unattached on battlefield).
   - **Goblin Bushwhacker**: unkicked enters as plain 1/1 without trigger; kicked (`{R}{R}` total) triggers ETB giving all creatures currently controlled (including Bushwhacker) +1/+0 and haste until EOT so Bushwhacker can attack immediately; creatures entering after resolution do not gain +1/+0/haste (CR 611.2c); removing Bushwhacker with trigger on stack still buffs remaining creatures; **Goblin Bushwhacker + Embercleave** (kicked Bushwhacker attacks alongside hasty creatures to discount Embercleave).
+  - **Fiend Artisan + Goblin Bushwhacker**: search for Bushwhacker with X = 1 and verify that it enters without a kicked trigger.
   - **Condemn**: targets only attacking creatures (non-attacking rejected); puts target on bottom of *owner's* library and *controller* gains life equal to last-known effective toughness (tested with stolen creature under opponent's control + pump/+1/+1 counters); fizzles with no life gain if target becomes illegal.
   - **Temporal Manipulation**: grants extra turn immediately after current turn; resolving two extra-turn spells in one turn executes in LIFO order (CR 500.7).
   - **Grim Tutor**: mandatory selection (`min: 1`) when library is non-empty (no `Decline` offered, CR 701.23b); `unrevealed: true` keeps tutored card private from opponent's observation/viewer-safe state; shuffles library; loses 3 life even if library is empty; triggers `KeywordAction::Search`.
@@ -102,7 +77,7 @@ Slice 2 completed in `80b2d064c`. Sphinx's Tutelage repeats on public mill arriv
 
 ---
 
-## 4. Large-Board Stress Shapes for `card-perf`
+## 3. Large-Board Stress Shapes for `card-perf`
 
 Per `docs/development.md#stress-states`, random play rarely builds the wide boards that stress these mechanisms. `card-perf` should benchmark these constructed shapes (`managym/examples/bench_states.rs`) before and after:
 
@@ -115,7 +90,7 @@ Per `docs/development.md#stress-states`, random play rarely builds the wide boar
 
 ---
 
-## 5. Author Synergies & Cross-Card Interaction Checklist
+## 4. Author Synergies & Cross-Card Interaction Checklist
 
 - **Akroma's Memorial + Embercleave**: `Embercleave` is red; when `Akroma's Memorial` enters, any `Embercleave` already attached to a creature you control falls off via SBA (CR 704.5n / protection from red), and `Embercleave` can no longer target/equip creatures you control while Memorial is out.
 - **Embercleave + Condemn**: Flash-casting `Embercleave` onto an attacking creature and then receiving `Condemn` puts the creature on the bottom of its owner's library while its controller gains life equal to the pumped toughness (`base + 1`, LKI), leaving `Embercleave` unattached on the battlefield.
