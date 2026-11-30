@@ -21,6 +21,7 @@ Training-time monitoring that calls this machinery is in
 - [Performance evidence and calibration](#performance-evidence-and-calibration)
 - [Card data](#card-data)
 - [Checkpoint scenarios](#checkpoint-scenarios)
+- [Tactics ingestion](#tactics-ingestion)
 - [Frozen-policy attacks](#frozen-policy-attacks)
 - [Open direction](#open-direction)
 - [Ownership](#ownership)
@@ -927,6 +928,133 @@ score. These are local behaviors against a scripted continuation, not
 strength, and must not be pooled. `results.json` and `traces.jsonl.gz` retain premises, attempts, digests
 and Commands; `--report-only` regenerates the report by replay without
 weights. Tests: `tests/verify/test_checkpoint_scenarios.py`.
+
+## Tactics ingestion
+
+`manabot.tactics.ingest` (internal, Torch-free) extracts candidate lethal
+tactical positions from real games, checks whether `managym` can replay and
+prove them through `manabot.tactics.proof.prove`, writes verified positions in
+the tactics `Position` schema, and ranks the card, mechanic, and engine
+injection gaps that block the rest.
+
+### Ingest from public 17Lands replays
+
+```sh
+uv run python -m manabot.tactics.ingest run \
+  --source 17lands \
+  --set TLA \
+  --rank mythic \
+  --max-bytes 6000000 \
+  --out .runs/tactics-ingest
+```
+
+```text
+Source: 17lands (TLA PremierDraft, rank=mythic, max_bytes=6000000)
+Funnel:
+  games read          867
+  turning points      101  (skipped: conceded=176)
+  reconstructed        42  (rejected: missing_card=12, token_variant=19, animated_permanent=28)
+  replay-consistent    18  (replay_inconsistent=21, search_incomplete=3)
+  verified              9  (no_trap=6, cooked=3)
+Wrote .runs/tactics-ingest/{candidates.jsonl,positions/,gaps.json}
+```
+
+`--source 17lands` streams public 17Lands replay archives
+(`replay_data_public.<SET>.<EVENT>.csv.gz`, `--event` defaulting to
+`PremierDraft`, plus `cards.csv` for id-to-name lookup) by HTTP byte range up
+to `--max-bytes`. It runs deterministically with no language-model calls. Only
+games the recorded player won on their own attack with `eot_oppo_life <= 0`
+become turning points; concessions (`eot_oppo_life > 0`) are counted under
+`source: conceded`. Turn-entry state comes from the preceding opponent turn's
+end-of-turn snapshot plus the turn's first draw (`cards_drawn[0]`), with
+opponent lands tapped to cover the previous turn's spent mana and the
+opponent's hidden hand filled with basic lands. Public 17Lands data is
+attributed under CC BY 4.0.
+
+### Ingest from written Pro Tour coverage
+
+```sh
+uv run python -m manabot.tactics.ingest run \
+  --source coverage \
+  --cache-dir .runs/tactics-ingest-cache \
+  --out .runs/tactics-ingest-coverage
+```
+
+`--source coverage` fetches archived Wizards of the Coast Pro Tour match
+reports and Top 8 decklists from the Wayback Machine (`web.archive.org`) and
+extracts prose turn fields via the `claude` CLI (`claude -p --model haiku
+--output-format json`), requiring `claude` on `PATH` when a source is not
+already cached. Fetched sources and model replies are cached outside `--out` in
+`--cache-dir` (default `.runs/tactics-ingest-cache`) — model replies keyed by
+source digest, prompt digest, and model — so re-running to a fresh `--out`
+reproduces identical outputs without repeating downloads or model calls.
+Because prose coverage omits full board states and older formats fall outside
+the card catalog, coverage runs primarily populate `candidates.jsonl` and
+`gaps.json` (with resolved model ids and token usage receipts) rather than
+verified positions.
+
+### Verify an emitted position offline
+
+```sh
+uv run python -m manabot.tactics.ingest verify \
+  .runs/tactics-ingest/positions/tla_a1b2c3_t8.json
+```
+
+```text
+Position: lethal/tla_a1b2c3_t8 (seed 0)
+  prove: PASS (win_control=PASS, traps=2/2 refuted, cook_check=PASS, nodes=1842)
+  diagnostics (recorded, not gating):
+    forced_all_responses: true (6/6 villain responses)
+    random_rate: 0.09 (3/32 seeds)
+    heuristic_solved: false
+```
+
+`verify` requires no network. Every file under `positions/` is a standard
+`manabot.tactics` `Position` (`family: "lethal"`, `goal: {"kind": "win_by",
+"turn": 1}`), so `uv run python -m manabot.tactics validate <file>` reads it
+directly and applies the suite's additional difficulty bar (`random <= 0.20`).
+Token permanents use `PermanentSetup.token` — a catalog key from
+`managym.token_definitions()` such as `"token.ally"`, `"token.clue"`, or
+`"token.food"`, exclusive with `name` — injected through
+`GameStateEdit.create_token`.
+
+### Outputs, verification rules, and limits
+
+- **`candidates.jsonl`** keeps one record per extracted turn with provenance
+  (source, locator, retrieval time, extractor, resolved model id and usage when
+  used, `source_sha256`), verbatim board, deck, and recorded turn actions,
+  `gaps`, status (`verified`, `replay_consistent`, `replay_inconsistent`, or
+  `rejected`), rejection reason, and diagnostics. Retaining every turn keeps
+  card-overlap and gap counts exact.
+- **`positions/<name>.json`** contains only turns that passed `prove`.
+- **`gaps.json`** ranks every blocking gap by how many candidates it affects,
+  across five kinds: `missing_card`, `missing_mechanic`, `injection`
+  (`graveyard_spell`, `animated_permanent`, `library_order`, `stack`,
+  `mana_pool`, `phase`, `turn_number`), `ambiguous` (`token_variant`,
+  `mid_turn_draw`, `opponent_mana`, `attachment`, `counters`, `tapped`,
+  `face_down`, `hidden_hand`), and `source` (`conceded`, `prose_only`,
+  `inconsistent`).
+- **Verification steps.** After building the position in `managym`, replay
+  consistency searches the hero's turn (50,000-node budget; overflow marks
+  `search_incomplete`) for a legal line using the recorded lands, casts,
+  abilities, and attackers that wins that turn. Ablations of that line plus the
+  native heuristic's line supply trap candidates; when a legal block refutes a
+  trap the heuristic villain misses, that block is placed in `villain.script`.
+  `prove` then checks win control, exhaustive hero continuation search after
+  each trap, and the root cook check; traps the hero can recover from are
+  dropped (`no_trap` if none remain, `cooked` on an unintended winning line).
+  `forced_all_responses` (win holds against every legal villain block and board
+  ability under a blank hand), `random_rate` (32 seeds), and `heuristic_solved`
+  are recorded without gating.
+- **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
+  card names without proxy substitution. Verified means a forced win in
+  `managym` against a blank villain hand, not that the real opponent held no
+  answer. Network failure during `run` on an uncached source fails naming the
+  URL; Wayback offline pages, truncated gzip tails, and short CSV rows are
+  skipped and counted while the run continues, and invalid extractor JSON marks
+  that turn `rejected` (`extractor_invalid`) while keeping the raw reply in
+  `--cache-dir`. Source rankings, measured catalog overlap, yield numbers, and
+  the scale-up design live in `experiments/reports/pro_game_ingest.md`.
 
 ## Frozen-policy attacks
 
