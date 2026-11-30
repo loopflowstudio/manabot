@@ -328,26 +328,11 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    Rust tests, the MLX incident budget smoke and the public API check passed.
    The full debug Rust suite and Engine Budget remain for CI.
 
-5. **Close producer-layout ownership on `ObservationSelection`** — next.
-   The concept review at `ed98c8b5b` confirmed pass 4 and found two edges
-   still reading `space` instead of the producer layout (both verified in code):
-   - `MemoryStore.capture` (`manabot/env/memory_store.py:478`) checks
-     `buffers.space.shapes[key][0]` against its capacities, while
-     `unpack_observation` and `admission.check_memory_contract` read
-     `batch.layout`. A batch with widened `decision_*` limits is refused by a
-     store sized to it. Fix: read `buffers.layout.shapes`; test a widened
-     decision-memory capture in `tests/env/test_observation_limits.py`.
-   - `ObservationSelection.select` (`manabot/policy/spans.py:301`) returning
-     zero rows loses the producer layout (`layout` falls back to
-     `space.layout`), so `concatenate([s[:0], s])` raises "native observation
-     layouts differ". Fix (review option 1a, taken headless): an optional
-     trailing `producer_layout` field kept by `select()` and pickling, and
-     `layout` resolving it first; the test at
-     `test_observation_limits.py:182` asserts `empty.layout == narrow.layout`
-     and that the concatenation succeeds. Passed over: keeping the fallback
-     (1b), which leaves `s.layout` varying with slicing.
-   Delivers: `s.layout` invariant under slicing and one owner for every
-   selection consumer. After this, no implementation work remains in scope.
+5. **Close producer-layout ownership on `ObservationSelection`** — complete
+   in `de0202d97`. Empty slices, pickles and concatenations retain the producer
+   layout. `MemoryStore.capture` admits widened decision-memory rows against
+   that layout. Both regressions reproduced before the fix. Four focused
+   Python tests, Ruff and the public API check passed.
 
 ## Deferred findings
 

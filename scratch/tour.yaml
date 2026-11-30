@@ -1,4 +1,4 @@
-at: 73558e521f5c51d67fb2ced0fd1739bd3910d8ba
+at: de0202d972c74e6be31bbd0155d4af801f5fab7c
 first:
   - path: docs/engine.md
     why: The native API, capacities and compatibility promises
@@ -21,7 +21,9 @@ first:
   - path: manabot/sim/replay.py
     why: Applies checkpoint compatibility to retained scenario traces
   - path: manabot/policy/spans.py
-    why: Owns the selection layout and prepares native rows
+    why: Keeps producer layouts through selection and transport
+  - path: manabot/env/memory_store.py
+    why: Checks capture capacity against the producing layout
   - path: manabot/backends/torch/bot.py
     why: Widens action capacity for full legal scoring
   - path: tests/env/test_observation_limits.py
