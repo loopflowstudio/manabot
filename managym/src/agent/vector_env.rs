@@ -5,6 +5,8 @@ use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
 #[cfg(feature = "python")]
+pub(crate) use slots::SlotLoadError;
+#[cfg(feature = "python")]
 pub(crate) use slots::SlotReplacement;
 pub use slots::{SlotLoad, SlotLoadResult};
 
@@ -148,6 +150,92 @@ impl SlotState {
     }
 }
 
+/// The same partition owns gameplay and the corresponding packed output rows.
+#[derive(Clone, Copy)]
+pub(crate) struct SlotRanges {
+    threads: usize,
+    width: usize,
+    wider: usize,
+}
+
+impl SlotRanges {
+    #[cfg(feature = "python")]
+    pub(crate) fn len(self) -> usize {
+        self.threads
+    }
+
+    fn start(self, range: usize) -> usize {
+        range * self.width + range.min(self.wider)
+    }
+
+    fn slots(self, chunk: usize) -> std::ops::Range<usize> {
+        self.start(chunk)..self.start(chunk + 1)
+    }
+
+    fn any_active(self, chunk: usize, mask: &[bool]) -> bool {
+        mask[self.slots(chunk)].iter().any(|&active| active)
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn active_count(self, mask: &[bool]) -> usize {
+        (0..self.threads)
+            .filter(|&chunk| self.any_active(chunk, mask))
+            .count()
+    }
+
+    #[cfg(feature = "python")]
+    pub(crate) fn owner(self, slot: usize) -> usize {
+        let wide_slots = self.start(self.wider);
+        if slot < wide_slots {
+            slot / (self.width + 1)
+        } else {
+            self.wider + (slot - wide_slots) / self.width
+        }
+    }
+
+    fn split<T>(self, mut items: &mut [T]) -> impl ExactSizeIterator<Item = &mut [T]> {
+        (0..self.threads).map(move |range| {
+            let width = self.width + usize::from(range < self.wider);
+            let (head, tail) = std::mem::take(&mut items).split_at_mut(width);
+            items = tail;
+            head
+        })
+    }
+}
+
+/// Run disjoint contiguous ranges and rejoin in range order. The calling
+/// thread owns the first range, including the entire serial path.
+fn map_chunks<I: Send, T: Send>(
+    chunks: impl Iterator<Item = I>,
+    run: impl Fn(I) -> T + Sync,
+) -> Vec<T> {
+    let mut chunks = chunks.peekable();
+    let Some(first) = chunks.next() else {
+        return Vec::new();
+    };
+    if chunks.peek().is_none() {
+        return vec![run(first)];
+    }
+    std::thread::scope(|scope| {
+        let run = &run;
+        let siblings: Vec<_> = chunks
+            .map(|chunk| scope.spawn(move || run(chunk)))
+            .collect();
+        std::iter::once(run(first))
+            .chain(siblings.into_iter().map(|task| task.join().unwrap()))
+            .collect()
+    })
+}
+
+fn join_rows<T, E>(chunks: Vec<Result<Vec<T>, E>>) -> Result<Vec<T>, E> {
+    let mut chunks = chunks.into_iter();
+    let mut rows = chunks.next().transpose()?.unwrap_or_default();
+    for chunk in chunks {
+        rows.append(&mut chunk?);
+    }
+    Ok(rows)
+}
+
 #[derive(Debug)]
 pub struct VectorEnv {
     envs: Vec<Env>,
@@ -155,6 +243,7 @@ pub struct VectorEnv {
     player_policies: [PlayerPolicy; 2],
     next_seeds: Vec<u64>,
     seed_stride: u64,
+    threads: usize,
     uniform_roster: RootRoster,
     skip_trivial: bool,
     decision_memory_enabled: bool,
@@ -200,7 +289,7 @@ impl VectorEnv {
     ) -> Self {
         let envs = (0..num_envs)
             .map(|idx| {
-                Env::new(seed.saturating_add(idx as u64), skip_trivial, false, false)
+                Env::new(seed.saturating_add(idx as u64), skip_trivial, false)
                     .with_player_policies(player_policies)
             })
             .collect();
@@ -214,19 +303,13 @@ impl VectorEnv {
             player_policies,
             next_seeds,
             seed_stride: num_envs.max(1) as u64,
+            threads: 1,
             uniform_roster: RootRoster::default(),
             skip_trivial,
             decision_memory_enabled: false,
             decision_memory_include_own: false,
             slots: vec![SlotState::Unset; num_envs],
         }
-    }
-
-    #[cfg(feature = "python")]
-    pub(crate) fn parked_slots(&self) -> impl Iterator<Item = usize> + '_ {
-        self.slots.iter().enumerate().filter_map(|(slot, state)| {
-            matches!(state, SlotState::Terminal | SlotState::Poisoned).then_some(slot)
-        })
     }
 
     pub fn next_fresh_seeds(&self) -> &[u64] {
@@ -481,8 +564,23 @@ impl VectorEnv {
         self.envs.len()
     }
 
-    /// Preserve global stream reset identities when this vector owns a shard.
-    /// Configure before resetting; ordinary vectors retain their local stride.
+    pub fn with_threads(mut self, threads: usize) -> Result<Self, AgentError> {
+        if threads == 0 || threads > self.len().max(1) {
+            return Err(AgentError("threads must be between 1 and num_envs".into()));
+        }
+        self.threads = threads;
+        Ok(self)
+    }
+
+    pub(crate) fn slot_ranges(&self) -> SlotRanges {
+        SlotRanges {
+            threads: self.threads,
+            width: self.len() / self.threads,
+            wider: self.len() % self.threads,
+        }
+    }
+
+    /// Override the reset stride before dealing the first vector roots.
     pub fn with_seed_stride(mut self, stride: u64) -> Result<Self, AgentError> {
         if stride < self.envs.len().max(1) as u64 {
             return Err(AgentError(
@@ -589,14 +687,46 @@ impl VectorEnv {
         players: &[Option<usize>],
         write: impl FnMut(usize, &Observation) -> Result<(), AgentError>,
     ) -> Result<Vec<ObservationRead>, AgentError> {
-        self.read_observations_for_players(players, write)
+        let reads = self.observation_reads(players)?;
+        let mut write = write;
+        for read in &reads {
+            write(
+                read.slot,
+                &self.envs[read.slot].observation_for_player(read.player)?,
+            )?;
+        }
+        Ok(reads)
     }
 
-    pub(crate) fn read_observations_for_players<E: From<AgentError>>(
+    #[cfg(feature = "python")]
+    pub(crate) fn read_observations_for_players(
+        &mut self,
+        players: &[Option<usize>],
+        write: impl Fn(usize, &Observation) -> Result<(), ObservationWriteError> + Sync,
+    ) -> Result<Vec<ObservationRead>, ObservationWriteError> {
+        let reads = self.observation_reads(players)?;
+        let ranges = self.slot_ranges();
+        let chunks = ranges
+            .split(&mut self.envs)
+            .enumerate()
+            .filter(|(chunk, _)| players[ranges.slots(*chunk)].iter().any(Option::is_some));
+        map_chunks(chunks, |(chunk, envs)| {
+            for (slot, env) in ranges.slots(chunk).zip(envs) {
+                if let Some(player) = players[slot] {
+                    write(slot, &env.observation_for_player(player)?)?;
+                }
+            }
+            Ok::<_, ObservationWriteError>(())
+        })
+        .into_iter()
+        .collect::<Result<(), _>>()?;
+        Ok(reads)
+    }
+
+    fn observation_reads(
         &self,
         players: &[Option<usize>],
-        mut write: impl FnMut(usize, &Observation) -> Result<(), E>,
-    ) -> Result<Vec<ObservationRead>, E> {
+    ) -> Result<Vec<ObservationRead>, AgentError> {
         if players.len() != self.len() {
             return Err(AgentError(format!(
                 "expected {} observation players, got {}",
@@ -608,7 +738,7 @@ impl VectorEnv {
         if players.iter().flatten().any(|&player| player > 1) {
             return Err(AgentError("observation player must be 0 or 1".into()).into());
         }
-        let reads = players
+        players
             .iter()
             .enumerate()
             .filter_map(|(slot, player)| player.map(|player| (slot, player)))
@@ -623,14 +753,7 @@ impl VectorEnv {
                     revision: env.selected_revision()?,
                 })
             })
-            .collect::<Result<Vec<_>, AgentError>>()?;
-        for read in &reads {
-            write(
-                read.slot,
-                &self.envs[read.slot].observation_for_player(read.player)?,
-            )?;
-        }
-        Ok(reads)
+            .collect()
     }
 
     /// Retain the exact surfaced offers before a strict batch can mutate any row.
@@ -664,7 +787,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.reset_seeds_with_writer(seeds, |index, obs, reward, done, cut| {
             write(index, obs, reward, done, cut).map_err(Into::into)
@@ -675,7 +798,7 @@ impl VectorEnv {
     pub(crate) fn reset_seeds_with_writer(
         &mut self,
         seeds: Vec<u64>,
-        write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError>,
+        write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
     ) -> Result<Vec<InfoDict>, ObservationWriteError> {
         self.validate_ready_for_step()?;
         self.reset_with_writer(
@@ -721,21 +844,18 @@ impl VectorEnv {
         Self::validate_player_configs(player_configs.len())?;
 
         self.player_configs = vec![player_configs; self.envs.len()];
-        (0..self.len())
-            .map(|slot| {
-                let (obs, info) = self.reset_slot(slot, self.player_policies, false)?;
-                Ok((obs.expect("strict reset"), info))
-            })
-            .collect()
+        self.reset_slots(None, false, |_, obs, _, info| {
+            Ok((obs.expect("strict reset"), info))
+        })
     }
 
     pub fn step(&mut self, actions: &[i64]) -> Result<Vec<StepResult>, AgentError> {
         self.validate_step(actions, None)?;
-        actions
-            .iter()
-            .enumerate()
-            .map(|(slot, &action)| self.step_slot(slot, action))
-            .collect()
+        self.map_active_slots(
+            None,
+            || unreachable!("unmasked step has no inactive slots"),
+            |slot, env, state| Self::step_slot(env, state, actions[slot]),
+        )
     }
 
     pub fn reset_all_into<F>(
@@ -744,7 +864,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.reset_each_into(vec![player_configs.into(); self.envs.len()], write)
     }
@@ -756,7 +876,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.reset_each_into_at(player_configs, None, write)
     }
@@ -769,7 +889,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.reset_with_writer(player_configs, seeds, None, false, |i, obs, terminal| {
             write(i, obs.expect("strict reset"), 0.0, terminal, false).map_err(Into::into)
@@ -786,7 +906,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, ObservationWriteError>
     where
-        F: Fn(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError>,
+        F: Fn(usize, Option<&Observation>, bool) -> Result<(), ObservationWriteError> + Sync,
     {
         let player_configs: Vec<GameSetup> = player_configs.into_iter().map(Into::into).collect();
         self.validate_actions_len(player_configs.len())?;
@@ -802,16 +922,111 @@ impl VectorEnv {
         }
         self.player_configs = player_configs;
 
-        (0..self.len())
-            .map(|slot| {
-                let policies = player_policies
-                    .as_ref()
-                    .map_or(self.player_policies, |pairs| pairs[slot]);
-                let (obs, info) = self.reset_slot(slot, policies, isolated)?;
-                write(slot, obs.as_ref(), self.slots[slot] == SlotState::Terminal)?;
+        self.reset_slots(
+            player_policies.as_deref(),
+            isolated,
+            |slot, obs, terminal, info| {
+                write(slot, obs.as_ref(), terminal)?;
                 Ok(info)
-            })
-            .collect()
+            },
+        )
+    }
+
+    fn reset_slots<T: Send, E: From<AgentError> + Send>(
+        &mut self,
+        player_policies: Option<&[[PlayerPolicy; 2]]>,
+        isolated: bool,
+        write: impl Fn(usize, Option<Observation>, bool, InfoDict) -> Result<T, E> + Sync,
+    ) -> Result<Vec<T>, E> {
+        let ranges = self.slot_ranges();
+        let roster = &self.uniform_roster;
+        let setups = &self.player_configs;
+        let default_policies = self.player_policies;
+        let seed_stride = self.seed_stride;
+        let chunks = ranges
+            .split(&mut self.envs)
+            .zip(ranges.split(&mut self.slots))
+            .zip(ranges.split(&mut self.next_seeds))
+            .enumerate();
+        join_rows(map_chunks(chunks, |(chunk, ((envs, states), seeds))| {
+            envs.iter_mut()
+                .zip(states)
+                .zip(seeds)
+                .enumerate()
+                .map(|(offset, ((env, state), next_seed))| {
+                    let slot = ranges.start(chunk) + offset;
+                    let policies = player_policies.map_or(default_policies, |pairs| pairs[slot]);
+                    if *state == SlotState::Poisoned {
+                        env.replace_slot(
+                            env.replacement_root(*next_seed, policies),
+                            Default::default(),
+                        );
+                    }
+                    let (obs, info) = Self::deal_fresh_game(
+                        roster,
+                        env,
+                        next_seed,
+                        seed_stride,
+                        &setups[slot],
+                        policies,
+                        isolated,
+                    )?;
+                    let terminal = env.is_game_over();
+                    *state = if obs.is_none() {
+                        SlotState::Poisoned
+                    } else if terminal {
+                        SlotState::Terminal
+                    } else {
+                        SlotState::FreshOpening {
+                            automatic_seed: true,
+                        }
+                    };
+                    write(slot, obs, *state == SlotState::Terminal, info)
+                })
+                .collect()
+        }))
+    }
+
+    fn map_active_slots<T: Send, E: Send>(
+        &mut self,
+        active: Option<&[bool]>,
+        inactive: impl Fn() -> T + Sync,
+        run: impl Fn(usize, &mut Env, &mut SlotState) -> Result<T, E> + Sync,
+    ) -> Result<Vec<T>, E> {
+        let count = self.envs.len();
+        let ranges = self.slot_ranges();
+        let chunks = ranges
+            .split(&mut self.envs)
+            .zip(ranges.split(&mut self.slots))
+            .enumerate()
+            .filter(|(chunk, _)| active.is_none_or(|mask| ranges.any_active(*chunk, mask)));
+        let chunks = map_chunks(chunks, |(chunk, (envs, states))| {
+            let rows = ranges
+                .slots(chunk)
+                .zip(envs.iter_mut().zip(states))
+                .map(|(slot, (env, state))| {
+                    if active.is_none_or(|mask| mask[slot]) {
+                        run(slot, env, state)
+                    } else {
+                        Ok(inactive())
+                    }
+                })
+                .collect::<Result<Vec<_>, _>>();
+            (ranges.start(chunk), rows)
+        });
+        // Preserve one outcome per slot, including gaps between active chunks.
+        let mut rows = Vec::new();
+        for (start, chunk) in chunks {
+            let mut chunk = chunk?;
+            if start == 0 {
+                rows = chunk;
+            } else {
+                rows.resize_with(start, &inactive);
+                rows.append(&mut chunk);
+            }
+        }
+        rows.resize_with(count, inactive);
+        Ok(rows)
     }
 
     pub fn step_into<F>(
@@ -821,36 +1036,31 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), AgentError> + Sync,
     {
         self.step_with_writer(actions, active, write)
+            .map(|(infos, _)| infos)
     }
 
-    pub(crate) fn step_with_writer<E: From<AgentError>>(
+    pub(crate) fn step_with_writer<T: Default + Send, E: From<AgentError> + Send>(
         &mut self,
         actions: &[i64],
         active: Option<&[bool]>,
-        mut write: impl FnMut(usize, &Observation, f64, bool, bool) -> Result<(), E>,
-    ) -> Result<Vec<InfoDict>, E> {
+        write: impl Fn(usize, &Observation, f64, bool, bool) -> Result<T, E> + Sync,
+    ) -> Result<(Vec<InfoDict>, Vec<T>), E> {
         self.validate_step(actions, active)?;
-        actions
-            .iter()
-            .enumerate()
-            .map(|(slot, &action)| {
-                if active.is_some_and(|mask| !mask[slot]) {
-                    return Ok(InfoDict::new());
-                }
-                let result = self.step_slot(slot, action)?;
-                write(
-                    slot,
-                    &result.obs,
-                    result.reward,
-                    result.terminated,
-                    result.truncated,
-                )?;
-                Ok(result.info)
-            })
-            .collect()
+        let rows = self.map_active_slots(active, Default::default, |slot, env, state| {
+            let result = Self::step_slot(env, state, actions[slot])?;
+            let written = write(
+                slot,
+                &result.obs,
+                result.reward,
+                result.terminated,
+                result.truncated,
+            )?;
+            Ok::<_, E>((result.info, written))
+        })?;
+        Ok(rows.into_iter().unzip())
     }
 
     /// Settle each active gameplay call independently. Failed games are poisoned:
@@ -865,7 +1075,7 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, AgentError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
     {
         self.step_isolated_with_writer(actions, active, recover_capacity, write)
             .map_err(Into::into)
@@ -879,52 +1089,45 @@ impl VectorEnv {
         write: F,
     ) -> Result<Vec<InfoDict>, ObservationWriteError>
     where
-        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError>,
+        F: Fn(usize, &Observation, f64, bool, bool) -> Result<(), ObservationWriteError> + Sync,
     {
         self.validate_step(actions, Some(active))?;
-        actions
-            .iter()
-            .enumerate()
-            .map(|(index, &action)| {
-                if !active[index] {
-                    return Ok(InfoDict::new());
+        self.map_active_slots(Some(active), InfoDict::new, |index, env, state| {
+            let frame = serde_json::to_string(&env.semantic_decision_frame()?)
+                .map_err(|error| AgentError(error.to_string()))?;
+            // A Rust unwind is contained only around gameplay of a disposable
+            // stream. Buffer errors and invalid setup must never be tolerated.
+            let out = match isolate_gameplay(|| Self::step_slot(env, state, actions[index])) {
+                Ok(out) => out,
+                Err(mut info) => {
+                    *state = SlotState::Poisoned;
+                    record_failure_seat(&mut info, env);
+                    info.insert("game_error_frame".into(), InfoValue::String(frame));
+                    return Ok(info);
                 }
-                let frame = serde_json::to_string(&self.envs[index].semantic_decision_frame()?)
-                    .map_err(|error| AgentError(error.to_string()))?;
-                // A Rust unwind is contained only around gameplay of a disposable
-                // stream. Buffer errors and invalid setup must never be tolerated.
-                let out = match isolate_gameplay(|| self.step_slot(index, action)) {
-                    Ok(out) => out,
-                    Err(mut info) => {
-                        self.slots[index] = SlotState::Poisoned;
-                        record_failure_seat(&mut info, &self.envs[index]);
-                        info.insert("game_error_frame".into(), InfoValue::String(frame));
-                        return Ok(info);
-                    }
-                };
-                match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
-                    Ok(()) => Ok(out.info),
-                    Err(ObservationWriteError::Encoding(
-                        error @ ObservationEncodeError::Capacity { .. },
-                    )) if recover_capacity && !out.terminated && !out.truncated => {
-                        self.slots[index] = SlotState::Poisoned;
-                        Ok(InfoDict::from([
-                            ("game_error".into(), InfoValue::String(error.to_string())),
-                            (
-                                "game_error_class".into(),
-                                InfoValue::String("ObservationCapacity".into()),
-                            ),
-                            (
-                                "game_error_kind".into(),
-                                InfoValue::String("resource_limit".into()),
-                            ),
-                            ("game_error_frame".into(), InfoValue::String(frame)),
-                        ]))
-                    }
-                    Err(error) => Err(error),
+            };
+            match write(index, &out.obs, out.reward, out.terminated, out.truncated) {
+                Ok(()) => Ok(out.info),
+                Err(ObservationWriteError::Encoding(
+                    error @ ObservationEncodeError::Capacity { .. },
+                )) if recover_capacity => {
+                    *state = SlotState::Poisoned;
+                    Ok(InfoDict::from([
+                        ("game_error".into(), InfoValue::String(error.to_string())),
+                        (
+                            "game_error_class".into(),
+                            InfoValue::String("ObservationCapacity".into()),
+                        ),
+                        (
+                            "game_error_kind".into(),
+                            InfoValue::String("resource_limit".into()),
+                        ),
+                        ("game_error_frame".into(), InfoValue::String(frame)),
+                    ]))
                 }
-            })
-            .collect()
+                Err(error) => Err(error),
+            }
+        })
     }
 
     fn validate_player_configs(config_len: usize) -> Result<(), AgentError> {
@@ -976,9 +1179,12 @@ impl VectorEnv {
         Ok(())
     }
 
-    fn step_slot(&mut self, slot: usize, action: i64) -> Result<StepResult, AgentError> {
-        self.slots[slot] = SlotState::Playing;
-        let env = &mut self.envs[slot];
+    fn step_slot(
+        env: &mut Env,
+        state: &mut SlotState,
+        action: i64,
+    ) -> Result<StepResult, AgentError> {
+        *state = SlotState::Playing;
         let (obs, reward, terminated, truncated, mut info) = env.step(action).map_err(|error| {
             AgentError(format!(
                 "{}; native_failure={}",
@@ -987,7 +1193,7 @@ impl VectorEnv {
             ))
         })?;
         if terminated || truncated {
-            self.slots[slot] = SlotState::Terminal;
+            *state = SlotState::Terminal;
             info.insert(
                 "skipped_decisions".into(),
                 InfoValue::Int(env.skip_trivial_count() as i64),
@@ -1006,41 +1212,6 @@ impl VectorEnv {
             truncated,
             info,
         })
-    }
-
-    fn reset_slot(
-        &mut self,
-        slot: usize,
-        policies: [PlayerPolicy; 2],
-        isolated: bool,
-    ) -> Result<(Option<Observation>, InfoDict), AgentError> {
-        let env = &mut self.envs[slot];
-        let next_seed = &mut self.next_seeds[slot];
-        if self.slots[slot] == SlotState::Poisoned {
-            env.replace_slot(
-                env.replacement_root(*next_seed, policies),
-                Default::default(),
-            );
-        }
-        let opening = Self::deal_fresh_game(
-            &self.uniform_roster,
-            env,
-            next_seed,
-            self.seed_stride,
-            &self.player_configs[slot],
-            policies,
-            isolated,
-        )?;
-        self.slots[slot] = if opening.0.is_none() {
-            SlotState::Poisoned
-        } else if env.is_game_over() {
-            SlotState::Terminal
-        } else {
-            SlotState::FreshOpening {
-                automatic_seed: true,
-            }
-        };
-        Ok(opening)
     }
 
     fn deal_fresh_game(
@@ -1089,7 +1260,7 @@ fn uniform_pair(seed: u64, size: usize) -> (usize, usize) {
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, collections::BTreeMap};
+    use std::{collections::BTreeMap, sync::Mutex};
 
     use crate::{
         agent::{
@@ -1267,9 +1438,9 @@ mod tests {
             let branch = || SlotLoad::Snapshot(0, root.clone(), Default::default());
             load(&mut vector, branch());
             assert_eq!(vector.next_fresh_seeds(), [u64::MAX]);
-            let writes = std::cell::Cell::new(0);
+            let writes = Mutex::new(0);
             let observe = |obs: &crate::agent::observation::Observation, done| {
-                writes.set(writes.get() + 1);
+                *writes.lock().unwrap() += 1;
                 assert_eq!(obs.action_space.actions.is_empty(), done);
             };
             for steps in 1..=64 {
@@ -1288,7 +1459,7 @@ mod tests {
                         })
                         .unwrap();
                 }
-                assert_eq!(writes.get(), steps);
+                assert_eq!(*writes.lock().unwrap(), steps);
                 if vector.current_agent_indices() == [-1] {
                     break;
                 }
@@ -1331,7 +1502,7 @@ mod tests {
         let players = sample_player_configs();
         let mut vector = VectorEnv::new(2, 42, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(players.clone()).unwrap();
-        let mut scalar = Env::new(42, true, false, false);
+        let mut scalar = Env::new(42, true, false);
         scalar.reset(players).unwrap();
         let before = scalar.state_digest().unwrap();
         assert_eq!(
@@ -1526,7 +1697,10 @@ mod tests {
 
     #[test]
     fn first_legal_policy_prefix_keeps_vector_execution_identity() {
-        use crate::agent::observation_encoder::{encode, ActionOverflow, ObservationEncoderConfig};
+        use crate::agent::{
+            observation_encoder::{ActionOverflow, ObservationEncoderConfig},
+            observation_rows::InputRows,
+        };
         let land_names: Vec<String> = crate::cards::content_pack::default_content_pack()
             .definitions()
             .filter(|def| {
@@ -1564,8 +1738,8 @@ mod tests {
             action_overflow: ActionOverflow::FirstLegal,
             ..ObservationEncoderConfig::default()
         };
-        let encoded = encode(&observation, &config).unwrap();
-        assert_eq!(encoded.actions_valid, vec![1.0; 64]);
+        let encoded = InputRows::read(&observation, &config).unwrap();
+        assert_eq!(encoded.count("actions"), 64);
         assert_eq!(
             vector.current_action_summaries(),
             vec![(71, "Priority".into())]
@@ -1576,8 +1750,8 @@ mod tests {
             .step_into(&[63], None, |_, obs, _, _, _| {
                 assert_eq!(obs.to_json(), expected.to_json());
                 assert_eq!(
-                    encode(obs, &config).unwrap().actions,
-                    encode(&expected, &config).unwrap().actions
+                    InputRows::read(obs, &config).unwrap().rows("actions"),
+                    InputRows::read(&expected, &config).unwrap().rows("actions")
                 );
                 Ok(())
             })
@@ -1607,7 +1781,7 @@ mod tests {
         let actual = vector.current_player_configs();
         for (index, players) in actual.iter().enumerate() {
             assert_ne!(players[0].deck.main, players[1].deck.main);
-            let mut scalar = Env::new(seeds[index], true, false, false);
+            let mut scalar = Env::new(seeds[index], true, false);
             scalar.reset(players.clone()).unwrap();
             assert_eq!(
                 scalar.state_digest().unwrap(),
@@ -1728,22 +1902,22 @@ mod tests {
         vector.reset_all(roster[..2].to_vec()).unwrap();
         for seed in 0..2000_u64 {
             let seeds = vec![seed * 2, seed * 2 + 1];
-            let observed = RefCell::new(vec![String::new(); 2]);
+            let observed = Mutex::new(vec![String::new(); 2]);
             vector
                 .reset_seeds_into(seeds.clone(), |index, obs, _, _, _| {
-                    observed.borrow_mut()[index] = format!("{obs:?}");
+                    observed.lock().unwrap()[index] = format!("{obs:?}");
                     Ok(())
                 })
                 .unwrap();
             for (seat, pair) in vector.current_matchup_indices().into_iter().enumerate() {
                 reached[seat].insert(pair);
                 if seed < 100 {
-                    let mut scalar = Env::new(seeds[seat], true, false, false);
+                    let mut scalar = Env::new(seeds[seat], true, false);
                     let obs = scalar
                         .reset(vec![roster[pair.0].clone(), roster[pair.1].clone()])
                         .unwrap()
                         .0;
-                    assert_eq!(format!("{obs:?}"), observed.borrow()[seat]);
+                    assert_eq!(format!("{obs:?}"), observed.lock().unwrap()[seat]);
                 }
             }
         }
@@ -1756,7 +1930,7 @@ mod tests {
             .iter()
             .zip(vector.current_matchup_indices())
             .map(|(seed, (a, b))| {
-                let mut env = Env::new(*seed, true, false, false);
+                let mut env = Env::new(*seed, true, false);
                 env.reset(vec![roster[a].clone(), roster[b].clone()])
                     .unwrap();
                 env
@@ -1884,7 +2058,7 @@ mod tests {
         assert_eq!(loaded[0].0.seed, explicit_seed);
         assert_eq!(vector.current_game_seeds(), [10, explicit_seed]);
         assert_eq!(vector.next_fresh_seeds(), [12, 13]);
-        let mut scalar = Env::new(explicit_seed, true, false, false);
+        let mut scalar = Env::new(explicit_seed, true, false);
         scalar.reset(swapped).unwrap();
         assert_eq!(
             vector.state_digests(Some(&[false, true])).unwrap()[1],
@@ -1985,6 +2159,45 @@ mod tests {
     }
 
     #[test]
+    fn isolated_encoding_recovers_capacity_error_on_terminal_step() {
+        let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
+        vector.reset_all(sample_player_configs()).unwrap();
+        let mut saw_terminal = false;
+        for _ in 0..500 {
+            let infos = vector
+                .step_isolated_into(
+                    &[0],
+                    &[true],
+                    true,
+                    |_index, _obs, _reward, terminated, truncated| {
+                        if terminated || truncated {
+                            Err(ObservationEncodeError::Capacity {
+                                field: "damage relations",
+                                capacity: 64,
+                                actual: 65,
+                            }
+                            .into())
+                        } else {
+                            Ok(())
+                        }
+                    },
+                )
+                .unwrap();
+            if matches!(
+                infos[0].get("game_error_class"),
+                Some(InfoValue::String(class)) if class == "ObservationCapacity"
+            ) {
+                saw_terminal = true;
+                assert_eq!(vector.slots[0], super::SlotState::Poisoned);
+                load_fresh(&mut vector, 0, None);
+                assert_ne!(vector.slots[0], super::SlotState::Poisoned);
+                break;
+            }
+        }
+        assert!(saw_terminal, "expected to reach a terminal step");
+    }
+
+    #[test]
     fn empty_non_terminal_action_space_is_a_slot_error() {
         use crate::flow::decision::{Decision, ManaProduction};
 
@@ -2019,16 +2232,16 @@ mod tests {
             assert!(!strict.envs[0].is_game_over());
 
             let mut isolated = prepared_vector();
-            let writes = RefCell::new(Vec::new());
+            let writes = Mutex::new(Vec::new());
             let outcomes = isolated
                 .step_isolated_into(&[0, 0], &[true; 2], false, |slot, obs, _, done, _| {
-                    writes.borrow_mut().push(slot);
+                    writes.lock().unwrap().push(slot);
                     assert!(!done);
                     assert!(!obs.action_space.actions.is_empty());
                     Ok(())
                 })
                 .unwrap();
-            assert_eq!(*writes.borrow(), [1]);
+            assert_eq!(*writes.lock().unwrap(), [1]);
             assert_eq!(
                 outcomes[0]["game_error_class"],
                 InfoValue::String("AgentError".into())
@@ -2063,7 +2276,7 @@ mod tests {
             ),
             PlayerConfig::new("opponent", BTreeMap::from([("Forest".into(), 40)])),
         ];
-        let mut payer = Env::new(seed, true, false, false);
+        let mut payer = Env::new(seed, true, false);
         payer.reset(configs.clone()).unwrap();
         let game = payer.fixture_game_mut();
         game.keep_opening_hands();
@@ -2092,7 +2305,7 @@ mod tests {
 
         let mut vector = VectorEnv::new(2, seed, true, [PlayerPolicy::Agent; 2]);
         vector.reset_all(configs.clone()).unwrap();
-        let mut sibling = Env::new(seed + 1, true, false, false);
+        let mut sibling = Env::new(seed + 1, true, false);
         sibling.reset(configs).unwrap();
         vector
             .load_slots_into(
@@ -2130,14 +2343,15 @@ mod tests {
                 .position(|offer| *offer == action)
                 .unwrap_or_else(|| panic!("missing payment action: {action:?}"));
             let actions = [index as i64, 0];
-            let rows = RefCell::new(Vec::new());
+            let rows = Mutex::new(Vec::new());
             let info = vector
                 .step_isolated_into(
                     &actions,
                     &[true; 2],
                     false,
                     |slot, obs, reward, done, truncated| {
-                        rows.borrow_mut()
+                        rows.lock()
+                            .unwrap()
                             .push((slot, obs.to_json(), reward, done, truncated));
                         Ok(())
                     },
@@ -2148,7 +2362,7 @@ mod tests {
             let (next, next_reward, next_done, next_truncated, _) =
                 sibling.step(actions[1]).unwrap();
             assert_eq!(
-                rows.into_inner(),
+                rows.into_inner().unwrap(),
                 [
                     (0, obs.to_json(), reward, done, truncated),
                     (1, next.to_json(), next_reward, next_done, next_truncated),
@@ -2179,14 +2393,14 @@ mod tests {
         vector.reset_all(sample_player_configs()).unwrap();
         let mut control = VectorEnv::new(3, 7, true, [PlayerPolicy::Agent; 2]);
         control.reset_all(sample_player_configs()).unwrap();
-        let rows = RefCell::new(Vec::new());
+        let rows = Mutex::new(Vec::new());
         let outcomes = vector
             .step_isolated_into(&[0, -1, 0], &[true; 3], false, |index, _, _, _, _| {
-                rows.borrow_mut().push(index);
+                rows.lock().unwrap().push(index);
                 Ok(())
             })
             .unwrap();
-        assert_eq!(*rows.borrow(), vec![0, 2]);
+        assert_eq!(*rows.lock().unwrap(), vec![0, 2]);
         assert!(!outcomes[0].contains_key("game_error"));
         assert!(outcomes[1].contains_key("game_error_frame"));
         assert!(!outcomes[2].contains_key("game_error"));
@@ -2270,16 +2484,27 @@ mod tests {
 
     #[test]
     fn masked_step_preserves_paused_stream_and_ignores_its_action() {
-        let mut paused = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2]);
+        let mut paused = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2])
+            .with_threads(2)
+            .unwrap();
         let mut control = VectorEnv::new(2, 99, true, [PlayerPolicy::Agent; 2]);
         paused.reset_all(sample_player_configs()).unwrap();
         control.reset_all(sample_player_configs()).unwrap();
-        paused
+        let infos = paused
             .step_into(&[-999, 0], Some(&[false, true]), |index, _, _, _, _| {
                 assert_eq!(index, 1);
                 Ok(())
             })
             .unwrap();
+        assert_eq!(infos.len(), 2);
+        assert!(infos[0].is_empty());
+        let infos = paused
+            .step_into(&[-999, -999], Some(&[false; 2]), |_, _, _, _, _| {
+                panic!("no rows should be written");
+            })
+            .unwrap();
+        assert_eq!(infos.len(), 2);
+        assert!(infos.iter().all(|info| info.is_empty()));
         let actual = paused.step(&[0, 0]).unwrap();
         let expected = control.step(&[0, 0]).unwrap();
         assert_eq!(
@@ -2299,7 +2524,7 @@ mod tests {
         vector
             .reset_seeds_into(seeds.to_vec(), |_, _, _, _, _| Ok(()))
             .unwrap();
-        let mut scalar = seeds.map(|seed| Env::new(seed, true, false, false));
+        let mut scalar = seeds.map(|seed| Env::new(seed, true, false));
         for env in &mut scalar {
             env.reset(sample_player_configs()).unwrap();
         }
@@ -2339,7 +2564,7 @@ mod tests {
             serde_json::to_value(&configs).unwrap()
         );
         assert_eq!(context["failed_action_index"], 999_999);
-        let mut scalar = Env::new(context["seed"].as_u64().unwrap(), true, false, false);
+        let mut scalar = Env::new(context["seed"].as_u64().unwrap(), true, false);
         scalar.reset(configs).unwrap();
         for action in context["trace"]["actions"].as_array().unwrap() {
             scalar.step(action.as_i64().unwrap()).unwrap();
@@ -2382,7 +2607,7 @@ mod tests {
             })
             .collect();
         let mut seeds = [33_u64, 34, 35];
-        let mut scalar = seeds.map(|seed| Env::new(seed, true, false, false));
+        let mut scalar = seeds.map(|seed| Env::new(seed, true, false));
         for (env, setup) in scalar.iter_mut().zip(&configs) {
             env.reset(setup.clone()).unwrap();
         }
@@ -2394,13 +2619,13 @@ mod tests {
         for step in 0..1000 {
             let active = [step % 3 != 0, true, step % 2 == 0];
             let actions = active.map(|enabled| if enabled { 0 } else { -999 });
-            let observed = RefCell::new(Vec::new());
+            let observed = Mutex::new(Vec::new());
             vector
                 .step_into(
                     &actions,
                     Some(&active),
                     |index, obs, reward, done, trunc| {
-                        observed.borrow_mut().push((
+                        observed.lock().unwrap().push((
                             index,
                             format!("{obs:?}"),
                             reward,
@@ -2412,10 +2637,10 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(
-                observed.borrow().len(),
+                observed.lock().unwrap().len(),
                 active.iter().filter(|x| **x).count()
             );
-            for (index, actual, reward, done, trunc) in observed.into_inner() {
+            for (index, actual, reward, done, trunc) in observed.into_inner().unwrap() {
                 let (obs, expected_reward, expected_done, expected_trunc, _) =
                     scalar[index].step(0).unwrap();
                 assert_eq!(

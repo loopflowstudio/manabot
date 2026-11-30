@@ -225,7 +225,7 @@ statistics; add `statistics_path` to collect those independently.
 
 | Option | Meaning |
 |---|---|
-| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each producer its own file. |
+| `games_path` | File that receives one row per finished game. Without it nothing is written at game end. Give each vector its own file. |
 | `record_fraction` | Share of games to record, `1.0` by default. A game is selected at reset from its seed and stream, never from engine or policy randomness, so the same run selects the same games. An unselected game costs no extra native read. |
 | `statistics_path` | Private native summaries for every game, independent of record selection. |
 | `journal_path` | [Durable journal](#keep-a-durable-journal) of the game in progress. When supplied before reset, it records digests and annotations at the default fraction, without requiring a games file. A journal enabled mid-game keeps diagnostic inputs for that root and starts full recording at the next root. Set `record_fraction=0` for diagnostic cursors without digest reads. |
@@ -237,10 +237,12 @@ statistics; add `statistics_path` to collect those independently.
 marks an absent one "not retained"; it never recomputes them.
 
 For native batches, `managym.recording.RecordedVectorEnv` owns its `VectorEnv`
-and takes the same options. Construct it with `num_envs` and `seed`, use
-`reset_all(players)` and `step(actions)` or the buffered methods, and pass
-`annotations=` with one entry (or `None`) per stream. Use `stream_offset` for
-global stream identities across producers. A game recorded from a batch opens
+and takes the same options. Construct it with `num_envs`, `seed` and
+optionally `threads`. Use `reset_all(players)` and `step(actions)` or the
+buffered methods, and pass `annotations=` with one entry (or `None`) per
+stream. One vector writes to the supplied `games_path` and uses one journal
+cursor at any thread count. Use `stream_offset` when several independent
+vectors need distinct stream identities. A game recorded from a batch opens
 exactly like a scalar one.
 
 To reopen buffered streams at saved game seeds or per-slot policies, call
@@ -353,9 +355,6 @@ read through the same functions. Private snapshot replays (`managym-snapshot-v1`
 exported by `GameSnapshot.to_replay_json()`) also open directly through
 `read_record`, `read_records`, `records_from_source`, `walk`, and
 `managym academy replay`, executing any recorded boundary interventions natively.
-`FailureEvidence` and `read_failure` are the
-former names of `GameRecord` and `read_record`; they warn and are removed in
-0.3.0.
 
 ### Keep a durable journal
 
@@ -397,10 +396,9 @@ the known prefix and, for this diagnostic command only, can attempt a pending
 indexed action with its retained fresh binding; Academy and `walk` never
 attempt a pending call and show the game as interrupted there. Unknown setup or
 binding is reported as unavailable, and the original interrupted outcome stays
-unknown even if replay succeeds. Older manabot receipts keep their original
-source-digest meaning; when legacy source verification requires manabot, use
-its [replay command](training.md#inspect-and-replay-a-journal) in the original
-environment. Replay does not restore a process or optimizer.
+unknown even if replay succeeds. Older receipts with a legacy source digest
+require `--allow-changed-runtime` or the revision that wrote them. Replay does
+not restore a process or optimizer.
 
 Each boundary requires serialization and fsync, which can reduce throughput;
 no training measurement of that cost exists yet. Automatic atomic compaction
@@ -442,7 +440,7 @@ game.reset(managym.GameSetup(players, decklists="closed"))
 snapshot = game.snapshot()
 meta = snapshot.metadata()
 print(meta.turn, meta.phase, meta.action_count, meta.terminal)
-# 1 PhaseEnum.PrecombatMain 6 False
+# 0 PhaseEnum.Beginning 2 False
 
 del game
 branch_a = snapshot.restore(
@@ -483,7 +481,10 @@ recording sinks. Use `snapshot.restore()` for exact continuation, or pass
 |---|---|
 | `RestoreOptions()` / `RestoreOptions.exact(*, reseed=None, ...)` | Preserves full game authority state. Supply `reseed` to replace only future rules RNG. |
 | `RestoreOptions.shuffle_libraries(seed, ...)` | Permutes only exchangeable slots in each player's library using a local seeded RNG, on open or closed decks. Preserves both hands, face-down exile, future rules RNG, and every inspected, revealed, or positioned library card until a genuine rules shuffle. Reusing `seed` across sibling branches gives Common Random Numbers. |
-| `RestoreOptions.determinize(viewer, seed, ...)` | Redraws hidden opponent cards consistently with what the chosen seat can see. The constructor requires `viewer` to be 0 or 1. Restore requires an open opponent decklist. |
+| `RestoreOptions.determinize(viewer, seed, ...)` | Redraws hidden opponent cards consistently with what the chosen seat can see. The constructor requires `viewer` to be 0 or 1. Restore requires an open opponent decklist, or a branch created with [`Env.hypothesize_decklist`](engine.md#closed-decklist-hypotheses) for `viewer`. |
+
+If a redraw exhausts the seeded attempts, snapshot restore and vector slot
+loading raise `managym.SamplingExhausted`.
 
 The three named constructors also accept these keyword arguments.
 
@@ -544,14 +545,13 @@ import numpy as np
 import managym
 
 layout = managym.ObservationLayout()
-buffers = {
-    **layout.allocate(2),
+state = {
     "rewards": np.zeros(2, dtype=np.float64),
     "terminated": np.zeros(2, dtype=np.uint8),
     "truncated": np.zeros(2, dtype=np.uint8),
 }
 games = managym.VectorEnv(num_envs=2, seed=42)
-games.set_buffers(buffers, layout=layout)
+games.set_observation_layout(state, layout)
 players = [
     managym.PlayerConfig(f"p{seat}", {"Mountain": 8, "Gray Ogre": 4})
     for seat in (0, 1)
@@ -609,11 +609,10 @@ and poisoned slots.
   Replacing an untouched fresh opening with a snapshot refunds that opening's
   seed. Other snapshot loads leave the seed sequence unchanged.
 - `SlotLoad.slot`, `SlotLoad.with_slot(slot)` and `SlotLoadResult.with_slot(slot)`
-  map requests and results between local and global shard coordinates.
+  remap requests and results when callers organize several independent vectors.
 
 The loader checks distinct slot indices, setups, restore options and encoding
-capacity across all participating shards before writing any row or spending a
-seed. You can correct a rejected request and retry it. Results follow request
+capacity across the request before writing any row or spending a seed. You can correct a rejected request and retry it. Results follow request
 order and carry the slot, generation, seed, acting player, terminal flag and
 source digest. `next_fresh_seeds()` gives each slot's next unspent seed.
 
@@ -648,10 +647,16 @@ journaling use the same replay inputs.
 ### Counterfactual state edits
 
 At a `Priority`, `DeclareAttacker`, or `DeclareBlocker` decision, apply a batch
-of `GameStateEdit` values to compare choices on a different board. Use the
-observed `Permanent.id` for a permanent and `permanent.characteristics.name`
-for its effective name. For a player, use the native seat index from
-`obs.agent.player_index` or `obs.opponent.player_index`.
+of `GameStateEdit` values to compare choices on a different board. Address an
+existing permanent by its observed `Permanent.id` (`permanent.characteristics.name`
+gives its effective name) and an off-battlefield card by the seat whose zone
+contains it and its deck-entry name. The source zone is optional. Use native
+seat indices (`obs.agent.player_index` or `obs.opponent.player_index`). Use
+`managym.token_definitions()` to find the catalog key for `create_token`. Each
+entry includes `key`, `name`, `power`, `toughness`, `colors` (mana symbols such
+as `"W"`), `types`, `supertypes`, `subtypes`, `keywords`, and `text_box`.
+For example, the Spirit keyed `"token.spirit"` has a blocking restriction in
+its rules text, while `"token.plain_spirit"` has an empty text box.
 
 ```python
 import managym
@@ -660,13 +665,22 @@ blocker = next(
     p for p in obs.opponent_permanents if p.characteristics.name == "Gray Ogre"
 )
 edits = [
-    managym.GameStateEdit.move_permanent(blocker.id, to="library_bottom"),
+    managym.GameStateEdit.create_token("token.spirit", obs.agent.player_index),
+    managym.GameStateEdit.move_to_battlefield(
+        obs.agent.player_index, "Pacifism", zone="hand", attached_to=blocker.id
+    ),
+    managym.GameStateEdit.move_to_battlefield(
+        obs.opponent.player_index, "Gray Ogre", zone="library", ready=False
+    ),
     managym.GameStateEdit.set_life(obs.opponent.player_index, 5),
 ]
 
 # Probe a live decision. The clone retains decision memory and freezes capture.
 probe = game.clone_env()
 edited_obs = probe.edit_game_state(edits)
+# edited_obs shows the Spirit, Pacifism attached to the blocker, and a
+# summoning-sick Gray Ogre with fresh Permanent.id values and active static
+# abilities. The agent's hand and opponent's library each shrink by one card.
 
 # Fork the same decision with its original memory capture setting.
 options = managym.RestoreOptions.exact(game_state_edits=edits)
@@ -677,6 +691,8 @@ assert managym.GameSnapshot.from_replay_json(replay).state_digest == branch.stat
 
 | Constructor | Effect |
 |---|---|
+| `create_token(key, controller, *, ready=True, tapped=False)` | Creates one token per edit under `controller`, using its catalog key (for example `"token.spirit"`). |
+| `move_to_battlefield(player, name, zone=None, *, controller=None, ready=True, tapped=False, attached_to=None)` | Moves one copy with the deck-entry `name` from `player`'s library, hand, graveyard, or exile. Pass a zone to search only there. |
 | `move_permanent(permanent, to="graveyard")` | Moves a card to its owner's `"graveyard"`, `"exile"`, or `"library_bottom"`. A melded permanent moves both cards. Tokens cease to exist. Cards exiled until the permanent leaves stay in exile. A bottom placement stays pinned through `shuffle_libraries`. |
 | `set_tapped(permanent, tapped)` | Sets tap state directly, bypassing stun counters and tap or untap triggers. |
 | `set_damage(permanent, damage)` | Sets nonnegative marked damage. Zero also clears the deathtouch mark. `dealt_damage_this_turn` keeps its value. |
@@ -690,22 +706,80 @@ previous revision become stale. Opening hands, pending choices, suspended
 decisions and finished games cannot be edited. An empty live batch at a
 supported decision returns its observation and preserves the revision.
 
-Edits preserve turn, stack, mana, decision memory and the 32-row policy-history
-window. A moved permanent's history rows lose their live object links. Quiet
-moves produce no departure or arrival events. State-based actions, including
-lethal damage and unattached Auras, wait until the next ordinary check.
+`move_to_battlefield` uses the card's owner as controller unless you pass
+`controller`. It chooses among copies present before the batch, skipping
+those already moved.
 
-During declarations, newly eligible creatures join the remaining prompts.
-The current declarer must stay eligible and retain a legal action. An invalid
-batch raises `managym.AgentError` and preserves the original state and journal.
-This includes a phased-out or unknown permanent, a second edit to a permanent
-already moved in the batch, and an unknown destination or counter kind.
+| Source zone | Copy selected |
+|---|---|
+| Hand or graveyard | First in zone order. |
+| Library | Bottom-most unpinned copy unknown to both players, falling back to the bottom-most copy. |
+| Exile | First unmarked copy, falling back to the first copy. An exile link, active play grant (such as foretell), object counters, or a trigger that remembers the card (such as Kykar’s end-step return) marks it. Moving a linked copy clears its exile link. |
+
+Omit the zone or pass `None` to search in this order.
+
+1. Library, using the selection above.
+2. Hand, if the remaining matching copies outnumber the publicly known copies.
+   The known count is preserved.
+3. Unmarked exile copies.
+4. Graveyard.
+5. The remaining hand copies, decreasing the known count.
+6. Marked exile copies.
+
+Replay journals write the automatic source as `"zone": null`.
+
+When automatic selection takes a hand card, the engine refills the hand after
+the batch. It chooses at random among remaining pre-batch library cards,
+preferring unpinned cards unknown to both players. If every candidate is
+known or pinned, all are eligible. If the batch leaves no candidate, the
+hand shrinks by one. Replay reproduces the choice and records it as a quiet
+library selection. An explicit `zone="hand"` takes the card without a refill.
+
+Pass a permanent card's front-face name. The constructor raises
+`managym.AgentError` for an unknown name, catalog key, token name, back face,
+meld result, instant, or sorcery. An Aura requires its host's observed
+`Permanent.id` as `attached_to`. Other cards reject that argument.
+Each addition gets a fresh `Permanent.id` and timestamp in batch order. To
+edit a new permanent or attach an Aura to it, use its id from the returned
+observation in a second batch.
+
+Static abilities apply immediately. With `ready=True`, added permanents count
+as on the board since before this turn. With `ready=False`, they have
+summoning sickness and `entered_this_turn` is true. They enter without
+attacking or blocking. Cards enter face up on their printed front face, even
+from face-down exile. Planeswalkers get printed loyalty, Sagas get one lore
+counter, and Equipment enters unattached.
+
+Quiet entry skips replacement effects (including “as this enters” choices),
+arrival and counter events, and triggers such as landfall, constellation and
+Saga chapter I. A Clone enters as a 0/0. Lands played and other turn history
+keep their values.
+
+Edits preserve turn, stack, mana, decision memory and the 32-row policy-history
+window. Moving a permanent or a card expires its live object links in policy
+history. Native card capture records quiet zone changes when enabled,
+including during replay with `walk(record, capture_cards=True)`. The engine
+checks added Auras against the state-based Aura rule on the layered board
+after the whole batch. Other state-based actions, including lethal damage,
+0 toughness, the legend rule, and existing Auras whose host moved, wait until
+the next ordinary check.
+
+During declarations, newly eligible creatures (including ready creatures added
+in the batch) join the remaining prompts. The current declarer must stay
+eligible and retain a legal action. Constructors also reject unknown token
+keys, zones, destinations or counter kinds, invalid seats, and negative damage
+or counter counts. Applying a batch raises `managym.AgentError` and preserves
+the original state and journal if a source zone runs out of copies, a referenced
+permanent is unknown, phased out or already moved, or an added Aura has an
+illegal attachment.
 
 Snapshot restore applies edits before reseeding, shuffling or determinizing.
+Omit the zone with `RestoreOptions.determinize` when the named card's source
+zone is uncertain in the original snapshot.
 `SlotLoad.snapshot` accepts the same options for a vector slot. A non-empty
-batch excludes `forced_first_action` because the action indices can change.
-For recorded counterfactuals, export via `snapshot().to_replay_json()` or load
-into `RecordedVectorEnv` with `SlotLoad.snapshot` rather than calling
+batch excludes `forced_first_action` because the action indices can
+change. For recorded counterfactuals, export via `snapshot().to_replay_json()`
+or load into `RecordedVectorEnv` with `SlotLoad.snapshot` rather than calling
 `env.edit_game_state` directly on a `ScalarCapture`-tracked `Env`, which does
 not record mid-game branch interventions. Cold replay and `walk` reapply
 journaled edits. Academy Replay labels the choice recorded after the edit
@@ -968,9 +1042,9 @@ Engine-only projects should depend on `managym` and use `import managym`.
 Projects using `from manabot import managym` or `manabot.managym` can keep those
 imports when `manabot` is installed: they reach the same engine classes and
 submodules, without a second extension or game state. Installing `managym`
-alone does not provide the `manabot` namespace. Python training wrappers such
-as `manabot.env.vector_env.VectorEnv` still require `manabot`; the native
-batch class is `managym.VectorEnv`.
+alone does not provide the `manabot` namespace. The native batch class is `managym.VectorEnv`. Training uses
+`manabot.env.failures.RecordedVectorEnv`. The legacy Torch tensor wrapper
+`manabot.env.vector_env.VectorEnv` is deprecated for removal in 0.3.0.
 
 The two packages release together at the same version. Package upgrades do
 not change frozen observation layouts. Retain the package versions, configuration

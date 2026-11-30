@@ -112,7 +112,7 @@ impl Game {
             .first()
             .map(|action| action.player())
             .map(|player| self.decision_controller(player));
-        self.remember_controlled_hands();
+        self.remember_player_information(self.state.suspended_decision.is_some());
         let aliases = if action_space.kind == ActionSpaceKind::GameOver {
             None
         } else {
@@ -248,6 +248,7 @@ impl Game {
             && self.skips_combat_phases(self.active_player())
         {
             self.state.turn.current_step = PHASE_STEPS[PhaseKind::Combat as usize].len() - 1;
+            self.remember_player_information(false);
             self.state.advance_step();
         }
     }
@@ -315,7 +316,32 @@ impl Game {
             self.finish_combat_capture();
             self.state.combat = None;
         }
-        self.remember_controlled_hands();
+        self.remember_player_information(false);
+    }
+
+    /// Keep exact printing evidence from temporary visibility while it holds.
+    fn remember_player_information(&mut self, inspections: bool) {
+        let temporary_visibility = inspections
+            || self
+                .state
+                .cast_permissions
+                .grants
+                .iter()
+                .any(|grant| grant.face_down)
+            || self.captured_bindings().any(|binding| {
+                binding.known_to.contains(&true)
+                    && self.state.live(binding.object) == Some(binding.object)
+            });
+        if !temporary_visibility && self.state.turn.player_controls.is_empty() {
+            return;
+        }
+        for owner in [PlayerId(0), PlayerId(1)] {
+            if self.decision_controller(owner) != owner {
+                self.remember_hand(owner);
+            } else if temporary_visibility {
+                self.remember_decklist(owner, &[]);
+            }
+        }
     }
 
     fn perform_turn_based_actions(&mut self, step: StepKind) -> Option<ActionSpace> {

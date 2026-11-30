@@ -47,8 +47,13 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   through `agent_cards` rows that have the same `registry_key`.
 - Policy vocabulary/admission changes (`record_vocabulary.rs`, token kinds,
   `manabot/policy/admission.py`): the consumer is training's catalog policy.
+  Check that fresh program keys equal `catalog_tokens()` ∪ `runtime_tokens()`
+  with decision memory enabled and disabled. Use `record_vocabulary()` for
+  fact and shared-effect name keys and `decision_memory_names()` for memory
+  keys. To trace a checkpoint's keys at its writer revision, run
+  `uv run python scripts/pinned_pilot.py names --at <revision>`.
   Script a directed `managym.Env` game that reaches the runtime program,
-  `encode_observation(space, obs)` each decision at `ObservationConfig(policy_input_version=10)`
+  `encode_policy_batch(space, [obs])` each decision
   and pass it through `manabot.verify.record_coverage._embed` with a tiny
   catalog `ActorCritic`, as `coverage_sweep` does. Find decisions carrying a
   token by scanning encoded buffers for its u32 as adjacent 16-bit halves
@@ -192,11 +197,63 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   (38 steps), then run each edit on `env.clone_env()` and step 30 random
   actions after it; the original `state_digest()` must not move. Gray Ogre /
   Hill Giant mirrors (seed 11, always attack) reach `DeclareBlocker` by turn 7.
+  At `DeclareAttacker`, batch `create_token("token.spirit", seat)` with a
+  tapped creature via `move_to_battlefield(seat, name, "hand", tapped=True)`
+  and an unready creature via
+  `move_to_battlefield(opponent, name, "library", controller=seat, ready=False)`.
+  Decline each attack to see the Spirit offered in the remaining prompts.
+  The tapped and unready creatures should stay out of those prompts.
+  If an Aura is in hand, move it with `attached_to` set to a surviving
+  host's `Permanent.id`. Try `zone="graveyard"` and `zone="exile"` at Priority.
+  Confirm a batch that requests more copies than the zone holds leaves the
+  replay unchanged. Restore the combat batch with `RestoreOptions.determinize`
+  in both a scalar fork and `SlotLoad.snapshot`; compare digests before and
+  after the same action. With the only copy in the opponent's hidden hand,
+  omitting the zone moves it to the board before determinizing, preserving
+  hand size by taking a random remaining pre-batch library card. Cold replay
+  should reproduce the same digest, with a quiet library-to-hand movement in
+  capture. In a batch, take the last library card with a second edit and
+  confirm the hand refill yields to that edit.
+  To reach a hand-only copy in a real game, give each deck one off-color
+  singleton (Lotus Cobra in a Forest-free hero deck and in a mono-Mountain
+  villain deck): a land/cast/pass policy reached both Cobras in hand at a
+  turn-15 hero Priority at seed 12. `move_to_battlefield(0, "Lotus Cobra")`
+  then keeps hand size, drops the library by one and journals `"zone":null`;
+  `determinize(0, s, game_state_edits=[move_to_battlefield(1, "Lotus Cobra")])`
+  does the same for the villain's hidden hand, while `zone="library"` is
+  refused against the original snapshot. To empty a library, compute what is
+  left from the decklist minus `agent_cards` and non-token `agent_permanents`
+  (battlefield cards are not in `agent_cards`) and move each with
+  `zone="library"`; instants cannot move, so the refill lands on one.
+  Marked exile from a real card: 12 Plains / 12 Mountain / 12 Charming Prince /
+  12 Gray Ogre against Mountains, random mode and target choices, reached a
+  Prince-exiled Ogre at a hero Priority at seed 24. `move_permanent` another
+  Ogre to exile, then `move_to_battlefield(0, "Gray Ogre", "exile")` takes
+  that plain copy and the Prince's copy still returns at end step.
   For Academy, a snapshot replay that ends at the edit shows the edited board
   but no branch note (the note rides the next recorded choice): step 25
   actions past the edit before `to_replay_json()`, then the History panel
   shows **Branch · game state edited**. Only the branch kind reaches the
   browser, never edit ids or destinations.
+  For battlefield-adding edits, a hero deck with Pacifism, Lotus Cobra, Leaves
+  from the Vine (Saga), Lightning Bolt and Liliana, Dreadhorde General against
+  Mountain/Gray Ogre/Hill Giant reached a turn-9 hero `DeclareAttacker` with
+  Pacifism in hand at seed 6 (play land, cast, pass; decline other attacks).
+  Read new permanents by ids absent before the edit: `controller_id`,
+  `is_token`, `is_summoning_sick`, `attached_to`, `counters` (`loyalty`,
+  `lore`). A battlefield card's `Card.id` is its `Permanent.object_id`;
+  `Permanent.card` is a `Card` object. Mana abilities are never standalone
+  Priority offers, so an added Treasure shows up as newly castable spells.
+  A random-batch sweep (1–4 edits at 8% of supported decisions, cold
+  `from_replay_json` after each accepted batch) ran 200 games in about 15 min
+  on the debug wheel, mostly in those replays; 10 games take about 10 s.
+  Run these scripts from `.runs/<dir>` as `PYTHONPATH=site:. ../../.venv/bin/python -P x.py`:
+  `-I` ignores `PYTHONPATH` and silently loads the checkout's editable `managym`
+  (print `managym.__file__`). `managym.token_definitions()` lists token keys
+  with their names and printed characteristics. A 30-game sweep took about 22 s.
+  For the Academy view, `npm --prefix academy/ui ci` and the static build
+  take about a minute; a Playwright script must sit inside `academy/ui` to
+  resolve `@playwright/test`.
 - Hidden-zone sampling (`determinize`, `materialize_possible_world`, the
   prepared materializer, `RestoreOptions.determinize`): play a seeded game
   where seat 1 (`30 Mountain / 15 Sozin's Comet / 15 Gray Ogre`) takes any
@@ -217,3 +274,36 @@ Read when the change touches the rules engine (`managym/src`, `managym/state`, `
   the list and the loop variable). For seed-for-seed claims, hash
   `state_digest()` per seed on roots without hidden slots against a base
   wheel at `.runs/<dir>/base-site`.
+- Closed-decklist identity (card `PublicId`/slot allocation, what a viewer
+  can infer from ids): give seat 1 `{Forest: 20, X: 20}` with `X` sorting
+  before ("Evolving Wilds") and after ("Island") Forest, seat 0 40 Forest,
+  `GameSetup(players, decklists="closed")`, and play 40 random seeds per case,
+  collecting `observation_for_player(0).opponent_permanents[].object_id` and
+  `opponent_cards[].id` for Forests. Subtract the opponent block start
+  (`2 + seat-0 deck size`). Open games give lower-half shares of 0.00 / 1.00
+  (the leak); closed games should give about 0.50 for both. 160 debug games
+  took about 55 s. The checkout's venv has an editable `managym`, so a script run
+  with `-I` from `.runs/` still loads the checkout's `managym/` and its `.so`
+  and ignores `PYTHONPATH`. Replace that `.so` atomically before you run the script.
+  Default `managym academy play` (no `--deck`) uses TLA Trophy pools with
+  closed decklists against a non-search opponent. Restarting the server and
+  reopening `/?game=<id>` or "Review this game" rebuilds the closed game
+  from its record.
+- Closed-decklist hypotheses (`Env.known_decklist`, `Env.hypothesize_decklist`).
+  Build a debug wheel with `CARGO_TARGET_DIR=.runs/target` into `.runs/qa/wheels`,
+  extract it to `.runs/qa/site` and run scripts from `/tmp` with that site on
+  `PYTHONPATH`. Play closed `ur-lessons-vs-gw-allies` games with random actions.
+  At every step for both seats, assert that each `known_main[name]` stays at
+  or below the opponent's true `PlayerConfig.deck.main` count and never
+  decreases. `known_sideboard` fills when the UR seat learns (Firebending
+  Lesson, Accumulate Wisdom, It'll Quench Ya!). Every 25 steps branch with the
+  true deck and with "known cards + Island filler". Check the viewer state
+  hash and, when the viewer is choosing, the decision frame. Check that the
+  opponent's hand draws only from the proposal (including sideboard cards
+  brought into the game), then exercise `flat_mc_scores`, `rollout_pool` and
+  `possible_world_space_json` for the seat that supplied the hypothesis.
+  Verify that either seat gets an error when proposing a deck on the branch.
+  Twenty games took about 50 s in debug. About 10% of roots refuse sampling
+  while the opponent is casting or activating. Rust tests in
+  `managym/tests/rules/hypothesize_decklist.rs` cover `InfeasibleHypothesis`
+  and `SamplingExhausted` with foretell and retained selections.

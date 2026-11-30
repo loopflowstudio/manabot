@@ -343,20 +343,25 @@ impl Game {
         // otherwise hidden objects need the prospective-entry permission.
         let visible = matches!(
             zone,
-            Some(
-                ZoneType::Battlefield
-                    | ZoneType::Graveyard
-                    | ZoneType::Stack
-                    | ZoneType::Exile
-                    | ZoneType::Command
-            )
-        ) || (zone == Some(ZoneType::Hand)
-            && self.shares_information(viewer, record.owner))
-            || (matches!(zone, Some(ZoneType::Hand | ZoneType::Library))
-                && (self.searches_private_zones(viewer, record.owner)
-                    || self.decision_reveals(object, viewer)))
-            || self.pending_public_entries().contains(&object);
-        if !visible || self.hides_face_down_exile(object, viewer) {
+            Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack | ZoneType::Command)
+        ) || match zone {
+            Some(ZoneType::Exile) => !self.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Hand) => {
+                self.shares_information(viewer, record.owner)
+                    || self.exposed_opponent_hand(viewer).contains(&object)
+            }
+            Some(ZoneType::Library) => self
+                .exposed_library(viewer, record.owner)
+                .binary_search(&object)
+                .is_ok(),
+            _ => false,
+        };
+        if !visible
+            && self
+                .pending_public_entries()
+                .binary_search(&object)
+                .is_err()
+        {
             return VisibleReference::default();
         }
         let permanent = self
@@ -375,24 +380,6 @@ impl Game {
         }
     }
 
-    /// A hidden-zone card a suspended decision shows its chooser: the exact
-    /// cards it looks at, orders or has revealed, or the whole zone a card
-    /// selection reads. The observation lists these same cards for that viewer,
-    /// so their reference slots join its rows instead of reading as unrevealed.
-    fn decision_reveals(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let Some(suspended) = &self.state.suspended_decision else {
-            return false;
-        };
-        let (owner, zone) = (self.state[object].owner, self.state.zones.zone_of(object));
-        suspended.decisions().any(|decision| {
-            matches!(decision, Decision::ChoosePile { owner, looked, .. } if self.shares_information(viewer, *owner) && looked.contains(&object))
-                || self.shares_information(viewer, decision.player())
-                && (decision.revealed_objects().contains(&object)
-                    || matches!(decision, Decision::SelectCards { from: Some(source), .. }
-                        if source.owner == owner && Some(source.zone) == zone))
-        })
-    }
-
     pub(crate) fn object_reference(
         &self,
         object_id: ObjectId,
@@ -402,6 +389,14 @@ impl Game {
             .live(object_id)
             .map(|object| self.visible_reference(object, viewer))
             .unwrap_or_default()
+    }
+
+    pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
+        let reference = self.visible_reference(object, viewer);
+        // A face-up copy of a nameless permanent still has a physical printing.
+        // A face-down permanent's public identity alone reveals no printing.
+        reference.definition.is_some()
+            || (reference.object.is_some() && !self.state[object].is_face_down())
     }
 
     fn activation_reference(&self, source: ActivationSource, viewer: PlayerId) -> VisibleReference {
@@ -1261,42 +1256,28 @@ pub fn decision_code(decision: &Decision) -> u8 {
     }
 }
 
-/// Write directly into the caller's reusable tensor. References use the same
-/// padded object table as action focus; absent/expired links encode as zero.
-pub fn encode_into(
+pub fn encode_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
-    out: &mut [f32],
-) -> Result<usize, super::observation_encoder::ObservationEncodeError> {
-    if out.len() != RELATION_ROWS * RELATION_DIM {
-        return Err(ObservationEncodeError::InvalidLength {
-            field: "relations",
-            expected: RELATION_ROWS * RELATION_DIM,
-            actual: out.len(),
-        });
-    }
-    out.fill(0.0);
-    let mut rows = out.as_chunks_mut::<RELATION_DIM>().0.iter_mut();
+) -> Result<Vec<[i64; RELATION_DIM]>, ObservationEncodeError> {
+    let mut rows = Vec::new();
     relation_rows(frames, viewer, objects, |row| {
-        let dst = rows.next().unwrap();
-        for (dst, n) in dst.iter_mut().zip(row) {
-            *dst = *n as f32;
-        }
+        rows.push(*row);
         Ok(())
-    })
+    })?;
+    Ok(rows)
 }
 
 pub(super) fn write_rows(
     frames: &[ContinuationFrame],
     viewer: usize,
     objects: &std::collections::HashMap<i32, i32>,
-    width: usize,
     out: &mut impl RowWriter,
 ) -> Result<usize, ObservationEncodeError> {
     let mut slot = 0;
     relation_rows(frames, viewer, objects, |row| {
-        out.write(Table::Relations, 0, slot, &row.map(Cell::Integer)[..width])?;
+        out.write(Table::Relations, 0, slot, &row.map(Cell::Integer))?;
         slot += 1;
         Ok(())
     })
@@ -1802,9 +1783,9 @@ mod tests {
     #[test]
     fn relation_capacity_rejects_instead_of_truncating() {
         let frames = vec![ContinuationFrame::default(); RELATION_ROWS + 1];
-        let mut out = vec![0.0; RELATION_ROWS * RELATION_DIM];
+        let mut out = super::super::observation_rows::InputRows::default();
         assert!(matches!(
-            encode_into(&frames, 0, &HashMap::new(), &mut out),
+            write_rows(&frames, 0, &HashMap::new(), &mut out),
             Err(super::super::observation_encoder::ObservationEncodeError::Capacity { .. })
         ));
     }
@@ -1838,19 +1819,20 @@ mod tests {
             ],
             ..ContinuationFrame::default()
         }];
-        let mut left = vec![0.0; RELATION_ROWS * RELATION_DIM];
-        encode_into(&frames, 0, &HashMap::new(), &mut left).unwrap();
+        let mut left = super::super::observation_rows::InputRows::default();
+        write_rows(&frames, 0, &HashMap::new(), &mut left).unwrap();
         frames[0].targets.reverse();
-        let mut right = left.clone();
-        encode_into(&frames, 0, &HashMap::new(), &mut right).unwrap();
-        assert_ne!(left, right);
-        assert_eq!(&left[12..19], &[0., 1., 0., 0., 0., 0., 3.]);
-        assert_eq!(left[19], 1.);
+        let mut right = super::super::observation_rows::InputRows::default();
+        write_rows(&frames, 0, &HashMap::new(), &mut right).unwrap();
+        assert_ne!(left.rows("relations"), right.rows("relations"));
         assert_eq!(
-            &left[3 * RELATION_DIM + 26..3 * RELATION_DIM + 28],
-            &[1., 3.]
+            &left.row("relations", 0)[12..19],
+            &[0., 1., 0., 0., 0., 0., 3.]
         );
-        encode_into(&[], 0, &HashMap::new(), &mut right).unwrap();
-        assert!(right.iter().all(|value| *value == 0.));
+        assert_eq!(left.row("relations", 0)[19], 1.);
+        assert_eq!(&left.row("relations", 3)[26..28], &[1., 3.]);
+        let mut empty = super::super::observation_rows::InputRows::default();
+        write_rows(&[], 0, &HashMap::new(), &mut empty).unwrap();
+        assert_eq!(empty.count("relations"), 0);
     }
 }

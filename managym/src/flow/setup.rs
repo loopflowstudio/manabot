@@ -1,7 +1,7 @@
 // setup.rs
 // Game construction and initialization.
 
-use rand::SeedableRng;
+use rand::{seq::SliceRandom, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 
 use crate::{
@@ -15,8 +15,8 @@ use crate::{
         turn::TurnState,
     },
     state::{
-        game_object::{Card, CardVec, IdGenerator, ObjectVec, PermanentVec, PlayerId},
-        player::{GameSetup, Player},
+        game_object::{Card, CardId, CardVec, IdGenerator, ObjectVec, PermanentVec, PlayerId},
+        player::{DecklistDisclosure, GameSetup, Player},
         zone::{ZoneManager, ZoneType},
     },
 };
@@ -78,60 +78,48 @@ impl Game {
         let mut object_to_permanent = ObjectVec::default();
         let mut zones = ZoneManager::default();
 
-        for (player_index, config) in player_configs.iter().enumerate() {
-            for (name, qty) in &config.deck.main {
-                for _ in 0..*qty {
+        // Allocate both main decks before either sideboard. Each section and
+        // seat has a fixed stream, independent of the other rosters' sizes.
+        for sideboard in [false, true] {
+            for (seat, config) in player_configs.iter().enumerate() {
+                let (counts, roster, stream) = if sideboard {
+                    (
+                        &config.deck.sideboard,
+                        &mut players[seat].sideboard,
+                        2 + seat,
+                    )
+                } else {
+                    (&config.deck.main, &mut players[seat].deck, seat)
+                };
+                let names = counts.iter().flat_map(|(name, &qty)| {
+                    assert!(
+                        !sideboard || qty > 0,
+                        "sideboard count must be positive: {name}"
+                    );
+                    std::iter::repeat_n(name.as_str(), qty)
+                });
+                *roster = allocate_roster(names, disclosure, seed, stream as u64, |name| {
                     let object = content
-                        .instantiate(name, PlayerId(player_index), id_gen.next_id())
-                        .unwrap_or_else(|| panic!("unknown card in decklist: {name}"));
+                        .instantiate(name, PlayerId(seat), id_gen.next_id())
+                        .unwrap_or_else(|| {
+                            let section = if sideboard { "sideboard" } else { "decklist" };
+                            panic!("unknown card in {section}: {name}")
+                        });
                     let object_id = zones.allocate();
                     cards.push(Card::of(&object));
                     objects.push(object);
-                    let card_id = objects
-                        .card_id(object_id)
-                        .expect("deck entries must be cards");
                     object_to_permanent.push(None);
-                    players[player_index].deck.push(card_id);
-                }
-            }
-        }
-
-        // Allocate outside copies after both main decks so setup preserves deal identity.
-        for (player_index, config) in player_configs.iter().enumerate() {
-            for (name, qty) in &config.deck.sideboard {
-                assert!(*qty > 0, "sideboard count must be positive: {name}");
-                let definition_id = content
-                    .definition_id(name)
-                    .unwrap_or_else(|| panic!("unknown card in sideboard: {name}"));
-                assert!(
-                    content
-                        .definition(definition_id)
-                        .expect("resolved definition")
-                        .kind
-                        == crate::state::game_object::ObjectKind::Card,
-                    "token cannot be a sideboard card: {name}"
-                );
-                for _ in 0..*qty {
-                    let object = content
-                        .instantiate(name, PlayerId(player_index), id_gen.next_id())
-                        .expect("validated sideboard definition");
-                    let object_id = zones.allocate();
-                    cards.push(Card::of(&object));
-                    objects.push(object);
-                    let card_id = objects
+                    objects
                         .card_id(object_id)
-                        .expect("deck entries must be cards");
-                    object_to_permanent.push(None);
-                    players[player_index].sideboard.push(card_id);
-                }
+                        .expect("deck entries must be cards")
+                });
             }
         }
 
         let mut rng = ChaCha8Rng::seed_from_u64(seed);
 
         for player in [PlayerId(0), PlayerId(1)] {
-            let deck = players[player.0].deck.clone();
-            for card in deck {
+            for &card in &players[player.0].deck {
                 zones.place(&objects, zones.object_of(card), player, ZoneType::Library);
             }
             zones.shuffle(ZoneType::Library, player, &mut rng);
@@ -183,6 +171,8 @@ impl Game {
             decision_memory: Default::default(),
             decision_memory_enabled: false,
             decision_memory_include_own: false,
+            hypothesized_for: Default::default(),
+            seen: None,
             skip_trivial,
             mana_floats: player_configs.mana_floats,
             mana_payment: player_configs.mana_payment,
@@ -217,4 +207,32 @@ impl Game {
         game.tick()?;
         Ok(game)
     }
+}
+
+/// Allocate physical cards in viewer-safe order and return the canonical name
+/// order used to deal libraries and offer sideboard choices.
+fn allocate_roster<'a>(
+    names: impl Iterator<Item = &'a str>,
+    disclosure: DecklistDisclosure,
+    seed: u64,
+    stream: u64,
+    mut allocate: impl FnMut(&'a str) -> CardId,
+) -> Vec<CardId> {
+    if disclosure.is_open() {
+        return names.map(allocate).collect();
+    }
+
+    let mut copies: Vec<_> = names.enumerate().collect();
+    let mut rng = ChaCha8Rng::seed_from_u64(seed ^ u64::from_be_bytes(*b"cardslot"));
+    rng.set_stream(stream);
+    copies.shuffle(&mut rng);
+
+    let mut roster = vec![None; copies.len()];
+    for (index, name) in copies {
+        roster[index] = Some(allocate(name));
+    }
+    roster
+        .into_iter()
+        .map(|card| card.expect("every roster entry allocated"))
+        .collect()
 }

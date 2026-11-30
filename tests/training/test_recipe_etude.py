@@ -1,6 +1,7 @@
 """Recipes use Etude run inputs and keep downstream policy provenance."""
 
 from collections.abc import Callable
+from contextlib import nullcontext
 import hashlib
 import math
 from pathlib import Path
@@ -13,9 +14,14 @@ import pytest
 from experiments import belief
 from manabot.backends.torch.checkpoint import BACKEND as TORCH
 from manabot.belief.sampling_data import read_dataset
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.recipes import elemental
 from manabot.recipes.belief_sampler import BeliefConfig, train
-from manabot.recipes.builders import gray_ogre_self_play
+from manabot.recipes.builders import (
+    gray_ogre_match,
+    gray_ogre_self_play,
+    sampled_self_play,
+)
 from manabot.recipes.local import LocalConfig
 from manabot.training.loops.self_play import (
     CLOCKS,
@@ -34,6 +40,7 @@ from manabot.training.rollout.selection_data import (
     selection_prediction,
 )
 from tests.fixtures.training_records import recording
+from tests.training.offer_positions import three_offers
 
 
 def test_elemental_records_games_for_one_update(
@@ -68,6 +75,36 @@ def test_recipe_refuses_backend_device_before_opening_a_run(
     # A refusal inside `track` would leave a failed run the corrected config cannot reuse.
     with pytest.raises(ValueError):
         config()
+
+
+@pytest.mark.parametrize(
+    ("width", "heads", "attention", "accepted"),
+    [
+        (160, 5, True, True),
+        (160, 8, True, False),
+        (64, 16, True, False),
+        (160, 8, False, True),
+        (16, 2, True, True),
+    ],
+)
+def test_sampled_recipe_validates_new_attention_head_widths(
+    width: int, heads: int, attention: bool, accepted: bool
+) -> None:
+    model = ModelConfig(
+        hidden_dim=width, num_attention_heads=heads, attention_on=attention
+    )
+
+    error = "training attention head width must be divisible by 8"
+    with nullcontext() if accepted else pytest.raises(ValueError, match=error):
+        settings = sampled_self_play(
+            world="world",
+            agent=model,
+            observation=ObservationConfig(),
+            match=gray_ogre_match(),
+            wall_seconds=60,
+            seconds_per_update=1,
+        )
+        assert settings.model == model
 
 
 def test_torch_live_tokens_refused_before_creating_run(
@@ -137,13 +174,9 @@ def test_selection_statistics_follow_the_draw_and_legal_offer_types(
     reference: Literal["uniform", "action_type_uniform"], expected_kl: float
 ) -> None:
     # The first two offers share a type. The final slot is padding.
-    encoded = {
-        "actions": np.eye(2)[[0, 0, 1, 1]],
-        "actions_valid": np.array([1, 1, 1, 0]),
-    }
     prediction = selection_prediction(
         SelectionDraw(2, -0.75, np.array([0.5, 0.25, 0.25, 0], dtype=np.float32)),
-        encoded,
+        three_offers(),
         reference,
     )
     assert (prediction.action, prediction.value, prediction.probability) == (

@@ -143,9 +143,6 @@ pub struct PlayGrant {
     pub condition: Option<crate::state::ability::Condition>,
 }
 
-#[deprecated(note = "use PlayGrant; ExileCastGrant will be removed in 0.4.0")]
-pub type ExileCastGrant = PlayGrant;
-
 impl PlayGrant {
     /// A grant with no further terms: cast for the card's mana cost, any time
     /// its timing allows.
@@ -321,7 +318,7 @@ impl Game {
     }
 
     /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
-    /// order. These are unseen cards: determinization refills them.
+    /// order. The sampler further excludes exact captured subjects.
     pub(crate) fn hidden_face_down_exile(
         &self,
         owner: PlayerId,
@@ -334,17 +331,6 @@ impl Game {
             .copied()
             .filter(|object| self.hides_face_down_exile(*object, viewer))
             .collect()
-    }
-
-    /// Counts of `owner`'s hidden face-down exile slots for `viewer`:
-    /// (foretold, any other face down).
-    pub(crate) fn hidden_face_down_counts(&self, owner: PlayerId, viewer: PlayerId) -> (u32, u32) {
-        let hidden = self.hidden_face_down_exile(owner, viewer);
-        let foretold = hidden
-            .iter()
-            .filter(|object| self.is_foretold(**object))
-            .count() as u32;
-        (foretold, hidden.len() as u32 - foretold)
     }
 
     /// Link the exiled arrival `exiled` to `source`: while `player` controls

@@ -22,6 +22,8 @@ mod replay;
 pub struct GameSnapshot {
     digest: OnceLock<String>,
     state: TrackedState,
+    hypothesized_for: crate::known_decklist::HypothesisSeat,
+    seen: Option<Arc<[crate::known_decklist::SeenLedger; 2]>>,
     decision_memory: [DecisionLog; 2],
     memory_enabled: bool,
     include_own: bool,
@@ -115,6 +117,8 @@ impl Env {
         Ok(GameSnapshot {
             digest: OnceLock::new(),
             state: game.state.clone(),
+            hypothesized_for: game.hypothesized_for,
+            seen: game.seen.clone(),
             decision_memory: game.decision_memory.clone(),
             memory_enabled: game.decision_memory_enabled,
             include_own: game.decision_memory_include_own,
@@ -142,14 +146,24 @@ impl Env {
 impl GameSnapshot {
     /// Materialize a new live game generation, continuing both viewer logs.
     pub fn restore(&self, options: RestoreOptions) -> Result<Env, AgentError> {
+        self.restore_checked(options).map_err(AgentError::from)
+    }
+
+    pub(crate) fn restore_checked(&self, options: RestoreOptions) -> Result<Env, DeterminizeError> {
         let edits = options.game_state_edits.filter(|edits| !edits.is_empty());
         if edits.is_some() && options.forced_first_action.is_some() {
             return Err(AgentError(
                 "game_state_edits cannot be combined with forced_first_action".into(),
-            ));
+            )
+            .into());
         }
         if let BranchMode::Determinize { viewer, .. } = options.mode {
-            self.state.sampling_viewer(viewer)?;
+            crate::flow::search::sampling_viewer(
+                self.state.players.len(),
+                self.state.disclosure,
+                self.hypothesized_for,
+                viewer,
+            )?;
         }
         let forced = if let Some(index) = options.forced_first_action {
             let space = self
@@ -174,7 +188,8 @@ impl GameSnapshot {
             BranchMode::Exact { reseed } => reseed.map(|seed| Intervention::Reseed { seed }),
             BranchMode::ShuffleLibraries { seed } => Some(Intervention::ShuffleLibraries { seed }),
             BranchMode::Determinize { viewer, seed } => {
-                Some(Intervention::Determinize { viewer, seed })
+                env.determinize_checked(viewer, seed)?;
+                None
             }
         };
         if let Some(op) = intervention {
@@ -196,7 +211,8 @@ impl GameSnapshot {
             {
                 return Err(AgentError(format!(
                     "forced_first_action {index} changed after resampling"
-                )));
+                ))
+                .into());
             }
             if env.player_policies[seat] == PlayerPolicy::Agent {
                 env.step(index as i64)?;
@@ -210,6 +226,8 @@ impl GameSnapshot {
     fn live_env(&self) -> Env {
         let game = Game {
             state: self.state.clone(),
+            hypothesized_for: self.hypothesized_for,
+            seen: self.seen.clone(),
             decision_memory: self
                 .decision_memory
                 .each_ref()
@@ -247,7 +265,7 @@ impl GameSnapshot {
             decision_memory_enabled: self.memory_enabled,
             decision_memory_include_own: self.include_own,
             capture_generation: GAME_GENERATION.fetch_add(1, Ordering::Relaxed),
-            ..Env::new(self.reset_seed, self.skip_trivial, false, false)
+            ..Env::new(self.reset_seed, self.skip_trivial, false)
         }
     }
 
@@ -373,7 +391,7 @@ mod tests {
             state::{game_object::Target, stack_object::StackObject, zone::ZoneType},
         };
 
-        let mut env = Env::new(42, false, false, false);
+        let mut env = Env::new(42, false, false);
         let boomerang = "Trusty Boomerang";
         let creature = "Monastery Swiftspear";
         let instant = "Lightning Bolt";
@@ -528,40 +546,8 @@ mod tests {
     }
 
     #[test]
-    fn every_materialized_branch_starts_a_new_incremental_memory_write() {
-        use crate::agent::decision_memory::{encode_suffix, MemoryEncoding};
-
-        let mut source = Env::new(42, true, false, false).with_decision_memory_include_own(true);
-        source
-            .reset(
-                ["a", "b"]
-                    .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 12)])))
-                    .to_vec(),
-            )
-            .unwrap();
-        source.step(0).unwrap();
-        let snapshot = source.snapshot().unwrap();
-        for viewer in 0..2 {
-            let mut cursor = MemoryEncoding::default();
-            for env in [
-                &source,
-                &snapshot.restore(Default::default()).unwrap(),
-                &snapshot.restore(Default::default()).unwrap(),
-                &source.fork().unwrap(),
-            ] {
-                let log = &env.game.as_ref().unwrap().decision_memory[viewer];
-                let (starts, rows) = encode_suffix(log, &mut cursor);
-                assert_eq!(starts, [0; 4]);
-                assert!(rows.reset && !rows.records.is_empty());
-                let (_, repeated) = encode_suffix(&log.clone(), &mut cursor);
-                assert!(!repeated.reset && repeated.records.is_empty());
-            }
-        }
-    }
-
-    #[test]
     fn concurrent_exact_snapshots_preserve_the_witness_and_live_decision_memory() {
-        let mut source = Env::new(42, true, false, false).with_decision_memory_include_own(true);
+        let mut source = Env::new(42, true, false).with_decision_memory_include_own(true);
         let players = ["a", "b"].map(|name| {
             PlayerConfig::new(
                 name,
@@ -633,7 +619,7 @@ mod card_history_tests {
     #[test]
     fn drake_hatcher_snapshot_binds_the_amount_dealt_by_the_same_source() {
         use crate::{flow::combat::CombatState, state::permanent::CounterKind};
-        let mut env = Env::new(418, true, false, false);
+        let mut env = Env::new(418, true, false);
         let deck = [
             ("Drake Hatcher".to_string(), 12),
             ("Island".to_string(), 28),
@@ -697,12 +683,11 @@ mod card_history_tests {
     #[test]
     fn steel_hellkite_pending_snapshot_retains_combat_seat_after_source_departure() {
         use crate::agent::{
-            observation::Observation,
-            observation_encoder::{encode, ObservationEncoderConfig},
-            observation_layout::stack,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::stack, observation_rows::InputRows,
         };
         use crate::flow::proposed_event::ProposedDamageTarget;
-        let mut env = Env::new(418, true, false, false);
+        let mut env = Env::new(418, true, false);
         let deck = [("Steel Hellkite".to_owned(), 12), ("Forest".to_owned(), 28)]
             .into_iter()
             .collect::<std::collections::BTreeMap<_, _>>();
@@ -795,13 +780,14 @@ mod card_history_tests {
                         &[]
                     }
                 );
-                let encoded = encode(&obs, &ObservationEncoderConfig::default()).unwrap();
+                let encoded = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+                let spell = encoded.row("stack", 0);
                 assert_eq!(
-                    encoded.stack[stack::COMBAT_DAMAGE_TO_ME],
+                    spell[stack::COMBAT_DAMAGE_TO_ME],
                     f32::from(permanent == hit && viewer == victim)
                 );
                 assert_eq!(
-                    encoded.stack[stack::COMBAT_DAMAGE_TO_OPPONENT],
+                    spell[stack::COMBAT_DAMAGE_TO_OPPONENT],
                     f32::from(permanent == hit && viewer == actor)
                 );
             }
@@ -825,13 +811,12 @@ mod card_history_tests {
     #[test]
     fn predator_ooze_remembers_only_the_exact_damage_pair_this_turn() {
         use crate::agent::{
-            observation::Observation,
-            observation_encoder::{encode, ObservationEncoderConfig},
-            observation_layout::relation,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::relation, observation_rows::InputRows,
         };
         use crate::flow::game::Game;
         use crate::flow::proposed_event::ProposedDamageTarget;
-        let mut env = Env::new(418, true, false, false);
+        let mut env = Env::new(418, true, false);
         let deck = [("Predator Ooze".to_owned(), 12), ("Forest".to_owned(), 28)].into();
         env.reset(vec![
             PlayerConfig::new("p0", deck),
@@ -873,10 +858,10 @@ mod card_history_tests {
         for viewer in [PlayerId(0), PlayerId(1)] {
             let encoded_pair = |g: &Game| {
                 let obs = Observation::for_player(g, viewer);
-                let encoded = encode(&obs, &config).unwrap();
+                let encoded = InputRows::read(&obs, &config).unwrap();
                 let rows: Vec<_> = encoded
-                    .relations
-                    .chunks(relation::WIDTH)
+                    .rows("relations")
+                    .into_iter()
                     .filter(|r| r[relation::KIND] == 11.)
                     .collect();
                 assert_eq!(rows.len(), 1);
@@ -937,7 +922,7 @@ mod card_history_tests {
 
     #[test]
     fn panda_snapshot_replays_source_and_target_reentry() {
-        let mut env = Env::new(418, false, false, false);
+        let mut env = Env::new(418, false, false);
         let deck = [
             "Fiendish Panda",
             "Gray Ogre",

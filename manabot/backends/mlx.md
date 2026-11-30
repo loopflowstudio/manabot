@@ -12,8 +12,9 @@ those checks. The [MPS retest](../../experiments/reports/mps_retest.md) explicit
 measures approximate half-precision arms too; it reports failing tolerances
 alongside timing and does not treat execution as numerical equivalence. Local
 evaluation and baseline verification can also run through MLX in explicit CPU
-float32 without importing PyTorch; PyTorch remains the default for evaluation
-and the numerical parity reference.
+float32 without importing PyTorch. The shared evaluation loader selects MLX on
+Apple Silicon when the extra and Metal are available.
+[Etude agents](../../docs/evaluation.md#etude-agents)
 
 ```python
 from manabot.backends import resolve
@@ -67,7 +68,7 @@ hashed record vocabularies (`world="world"` and `world=None`), scalar and
 off (`attention_on`), stream normalization, focus and policy FiLM,
 `recent_events`, belief rows (`BeliefPolicy.admit_belief`), and whole-game
 `decision_memory` (`gru` and `transformer`, 1 or 4 summaries, including
-`pretrained_memory_branch` warm starts). Inputs v9 through v11 use the same
+`pretrained_memory_branch` warm starts). Policy input v11 uses the same
 saved column readings as Torch. Collection and learning support both updates
 (`damped_policy` and `ppo`), bucketed shapes, bounded execution chunks, and
 `live_tokens=True` on both `mps` and `cpu`. All five shipped recipes (`local`,
@@ -178,10 +179,11 @@ MLX restores its original moments and uses its own update count for bias
 correction, including on its first gradient. The first resumed update reports
 the number of these parameters in `run/adam_steps_aligned`.
 
-Legacy Torch saves (`learner.pt` / `optimizer.pt` / `ema.pt`) are refused on MLX
-with `"this save was written by Torch object registration; resume once on Torch
-to write a portable save"`. Pre-unification MLX `training.safetensors` saves are
-refused explicitly on both backends. A missing file, digest mismatch or
+Legacy Torch saves (`learner.pt`) are refused on both backends before
+model/reading diffing or tensor loading with a message pointing to manabot
+0.2.5 or warm-starting a new run from the run's published policy.
+Pre-unification MLX `training.safetensors` saves are refused explicitly on both
+backends. A missing file, digest mismatch or
 nonfinite Adam state fails admission before the loop installs learner tensors.
 A corrupt action prefix or incompatible stream geometry fails during collector
 reconstruction, before the loop can update `state/current.json` or publish a
@@ -229,10 +231,10 @@ report = evaluate(
 print(report.learning.verdict, report.learning.gain)
 ```
 
-Both resolve MLX with explicit `precision="float32"` on CPU so width ≥ 256
-checkpoints do not switch to `bfloat16` during CPU verification. `backend_name`
-is execution-only and does not enter `EvaluationRequest` or `EvaluationKey`, so
-registration digests and existing evaluation directories stay unchanged.
+Both resolve MLX with explicit `precision="float32"` for CPU verification
+at every checkpoint width. `backend_name` is execution-only and does not enter
+`EvaluationRequest` or `EvaluationKey`, so registration digests and existing
+evaluation directories stay unchanged.
 
 ### PPO and belief sampling
 
@@ -254,9 +256,10 @@ Both Torch and MLX write `belief.safetensors` in one portable container holding
 float32 parameters under canonical names alongside the format, schema, dataset,
 policy, world, hyperparameter and metric metadata. `load_belief_sampler` checks
 exact bytes and every binding identity, so a sampler trained on MLX loads in
-Torch (and vice versa) with matching `log_prob`. MLX refuses legacy `.pt`
-belief samplers (`PK\x03\x04`) naming the Torch backend; Torch keeps a legacy
-`.pt` read fallback.
+Torch (and vice versa) with matching `log_prob`. Both backends accept only
+`belief.safetensors` and refuse legacy `.pt` archives or other non-safetensors
+payloads with a `ValueError` naming "unknown sampler checkpoint format", which
+says to fit the sampler again or read it with manabot 0.2.5.
 
 ### Architecture mirror and execution
 
@@ -285,7 +288,10 @@ anywhere in the batch. It restores the
 bucket's object coordinates before the critic and action focus lookups.
 Bucketed learner batches also encode only live fact rows, scattering each into
 its own observation's objects.
-Inference can cache the full catalog while the weights are fixed.
+For fixed-weight inference, `policy.prepare_inference()` casts weights once to
+the selected compute dtype and caches the full encoded catalog. Attention runs
+eagerly. `clear_cache()`, a device change via `to(device)`, and a precision
+change via `set_precision(...)` invalidate the cached catalog encodings.
 
 The clipped surrogate computes its likelihood ratio in float32 on MLX and
 float64 on PyTorch. The Apple GPU lacks float64. Ordinary ratios can differ
@@ -393,11 +399,13 @@ Results, machine and cost are in
 
 ## Compute precision
 
-A policy built without a precision follows the
-[one width rule](../../docs/training.md#reduced-precision) every GPU backend
-shares: bfloat16 at `hidden_dim` 256 or more (`BF16_MIN_HIDDEN_DIM`), float32
-below it (`manabot.backends.mlx.arrays.default_precision`). An explicit
-precision always wins. Fresh and tracked self-play use `SelfPlay.precision`,
+A policy built without a precision uses bfloat16 at `hidden_dim >= 160` and
+float32 below it (`manabot.backends.mlx.arrays.default_precision`). The
+automatic evaluation probe uses the same width floor and checks Metal support.
+Managed evaluations declare a precision in the experiment.
+([Etude agents](../../docs/evaluation.md#etude-agents))
+
+Fresh and tracked self-play use `SelfPlay.precision`,
 including when starting from a portable checkpoint. An explicit precision on
 `resolve("mlx", precision=...)` must agree with the recipe. Resuming any tracked
 run requires the precision recorded in `learner.safetensors`.
@@ -417,7 +425,8 @@ learner = Learner(policy, minibatch_rows=64)  # inherits the policy's precision
 `runtime.create_policy` also accepts the training spelling `bf16`. The parity command always names its precision (float32 unless
 `--precision` says otherwise). It is an execution option, not a change
 to the checkpoint's stored float32 weights. `policy.set_precision(...)` changes
-both inference and learning and invalidates cached catalog encodings.
+the compute dtype for inference and learning. It raises after an in-place
+bfloat16 `prepare_inference()`.
 
 Weights and floating activations use the selected compute dtype inside the
 forward; gradients return through those casts to float32 master weights.

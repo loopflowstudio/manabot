@@ -7,10 +7,9 @@ evidence and a summary of completed games, loader batching and wall time.
 from __future__ import annotations
 
 import argparse
-import asyncio
 from collections.abc import AsyncIterable, AsyncIterator, Iterator, Sequence
 from contextlib import aclosing, contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from importlib.metadata import version
 import json
 from math import ceil
@@ -20,10 +19,9 @@ import platform
 import time
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.agents import ModelForward
 from etude.eval.batching import Batch
 from etude.eval.game import GameReport, MatchStream, PlayMany
-from etude.eval.records import Code, Environment, Match, checkpoint_player
+from etude.eval.records import Environment, Match, checkpoint_player
 from etude.eval.result import Result
 from etude.eval.tournament import evaluating
 from etude.jobs import Agents
@@ -32,7 +30,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from experiments import tla_trophies
 from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import HEURISTIC, model
+from experiments.tla_frontier import model
 from experiments.tla_trophies import (
     Deal,
     corpus_input,
@@ -40,55 +38,39 @@ from experiments.tla_trophies import (
     held_out_deal,
     held_out_pairing,
     playable,
+    trophy_heuristic,
 )
 from manabot.env.observation import ObservationSpace
 from manabot.eval.agent_loader import (
     EVAL_DEVICES,
     EvalTarget,
-    device_available,
     load_with_precision,
+    resolve_eval_precision,
+    select_device,
+    validate_eval_precision,
 )
-from manabot.eval.agents import agents_for, build, local_forward
+from manabot.eval.agents import agents_for, build
+from manabot.eval.batch_play import BatchReport
 from manabot.eval.pairing import PairingSpec, play_pairing
 from manabot.eval.results import EvaluationRow
-from manabot.eval.vector import (
-    REPLAY_WORKERS,
-    VECTOR_SLOTS,
-    LocalMatches,
-    play_pairings,
+from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS, play_pairings
+from manabot.eval.workers import (
+    cuda_memory_bytes,
+    eval_workers,
+    recommended_workers,
+    usable_cpus,
 )
 from manabot.infra.files import atomic_json
 from manabot.infra.identity import file_sha256
 from manabot.policy.checkpoint import read_container
 from manabot.policy.prepare import Prepared
-from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
+from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
 
 ARENA = "eval-throughput"
-DEALS = 32
-MANAGED_DEALS = 128
 RANDOM_SEED = 1
 SLOTS_ENV = "MANABOT_EVAL_THROUGHPUT_SLOTS"
 REPLAY_WORKERS_ENV = "MANABOT_EVAL_THROUGHPUT_REPLAY_WORKERS"
-
-
-@dataclass(frozen=True)
-class ForwardCall:
-    rows: int
-    seconds: float
-
-
-def timed_forward(forward: ModelForward, calls: list[ForwardCall]) -> ModelForward:
-    """Append one timing per completed loader call."""
-
-    def call(inputs: list[object]) -> list[object]:
-        rows = sum(item.batch for item in inputs if isinstance(item, Prepared))
-        start = time.perf_counter()
-        output = forward(inputs)
-        calls.append(ForwardCall(rows, time.perf_counter() - start))
-        return output
-
-    return call
 
 
 def random_checkpoint(
@@ -143,11 +125,7 @@ def trophy_matches(
     ref: CheckpointRef, count: int, precision: EvalPrecision = "float32"
 ) -> list[Match]:
     candidate = checkpoint_player(ref)
-    heuristic = Code(
-        name="heuristic",
-        source=heuristic_source_paths(),
-        config={**HEURISTIC, "version": HEURISTIC_VERSION},
-    )
+    heuristic = trophy_heuristic(HEURISTIC_VERSION)
     # Etude pickles each Match for transport and specializes its type in the worker.
     return [
         Match(players=(candidate, heuristic), config=held_out_deal(i, precision))
@@ -193,10 +171,6 @@ async def count_vector_games(
             raise RuntimeError(f"deal {match.key} failed") from outcome
         games += completed_games(match, outcome)
     return games
-
-
-def default_precision(device: EvalTarget, head_width: int) -> EvalPrecision:
-    return "bf16" if device == "cuda" and head_width % 8 == 0 else "float32"
 
 
 async def play_sweep(
@@ -265,52 +239,93 @@ def run_managed(
     return time.perf_counter() - started, artifacts
 
 
-def run_local(
+@dataclass(frozen=True)
+class ScalarTiming:
+    seconds: float
+    forward_seconds: float
+    forward_rows: list[int]
+
+
+def run_scalar(
+    matches: Sequence[Match],
+    *,
+    ref: CheckpointRef,
+    device: EvalTarget,
+    precision: EvalPrecision,
+) -> ScalarTiming:
+    specs = local_pairings(matches, precision)
+    forward_rows: list[int] = []
+    forward_seconds = 0.0
+    forward = load_with_precision(ref, precision, device=device)
+    opponent = build(matches[0].players[1], {})
+
+    def timed(inputs: list[object]) -> list[object]:
+        nonlocal forward_seconds
+        started = time.perf_counter()
+        output = forward(inputs)
+        forward_seconds += time.perf_counter() - started
+        forward_rows.append(
+            sum(item.batch for item in inputs if isinstance(item, Prepared))
+        )
+        return output
+
+    started = time.perf_counter()
+    for match in matches:
+        spec = specs[match.key]
+        result = play_pairing(
+            match,
+            (timed, opponent),
+            matchup=spec.matchup,
+            deal=spec.deal,
+            matchup_mode=spec.matchup_mode,
+            game_seconds=spec.game_seconds,
+            arena=spec.arena,
+            precision=spec.precision,
+        )
+        completed_games(match, result)
+    return ScalarTiming(time.perf_counter() - started, forward_seconds, forward_rows)
+
+
+def run_vector(
     matches: Sequence[Match],
     out: Path,
     *,
-    ref: CheckpointRef,
+    device: EvalTarget,
     precision: EvalPrecision,
-    runner: str,
+    workers: int,
     slots: int,
     replay_workers: int,
-) -> tuple[float, list[ForwardCall]]:
+) -> tuple[float, list[BatchReport]]:
     specs = local_pairings(matches, precision)
-    calls: list[ForwardCall] = []
-    forward = timed_forward(load_with_precision(ref, precision), calls)
-    opponent = build(matches[0].players[1], {})
+    failures: list[tuple[str, Exception]] = []
+    games = 0
+
+    def emit(match: Match, outcome: Result | Exception) -> None:
+        nonlocal games
+        if isinstance(outcome, Exception):
+            failures.append((match.key, outcome))
+        else:
+            try:
+                games += completed_games(match, outcome)
+            except ValueError as error:
+                failures.append((match.key, error))
+
     started = time.perf_counter()
-    if runner == "scalar":
-        games = 0
-        for match in matches:
-            spec = specs[match.key]
-            result = play_pairing(
-                match,
-                (forward, opponent),
-                matchup=spec.matchup,
-                deal=spec.deal,
-                matchup_mode=spec.matchup_mode,
-                game_seconds=spec.game_seconds,
-                arena=spec.arena,
-                precision=spec.precision,
-            )
-            games += completed_games(match, result)
-    else:
-        vector_agents = (local_forward(forward), opponent)
-        source = LocalMatches([(match, vector_agents) for match in matches])
-        results = play_pairings(
-            source,
-            lambda match: specs[match.key],
-            slots=slots,
-            output_dir=out,
-            replay_workers=replay_workers,
-        )
-        games = asyncio.run(count_vector_games(results))
+    with eval_workers(
+        workers,
+        device=device,
+        slots=slots,
+        output_dir=out,
+        replay_workers=replay_workers,
+    ) as play:
+        reports = play(matches, emit, lambda match: specs[match.key])
     seconds = time.perf_counter() - started
+    if failures:
+        key, error = failures[0]
+        raise RuntimeError(f"deal {key} failed") from error
     if games != 4 * len(matches):
         raise RuntimeError(f"completed {games} games across {len(matches)} deals")
-
-    return seconds, calls
+    return seconds, reports
 
 
 def batching_summary(rows: Sequence[int]) -> dict[str, object]:
@@ -341,21 +356,34 @@ def stage_metrics(seconds: float, remainder: str, **stages: float) -> dict[str, 
     }
 
 
-def local_metrics(
-    out: Path,
-    calls: Sequence[ForwardCall],
+def vector_metrics(
+    reports: Sequence[BatchReport],
     *,
+    games: int,
     seconds: float,
-    serial_replay_seconds: float | None,
 ) -> dict[str, object]:
-    with (out / "forwards.jsonl").open("w") as receipt:
-        for call in calls:
-            receipt.write(json.dumps(asdict(call)) + "\n")
-    stages = {"forward": sum(call.seconds for call in calls)}
-    if serial_replay_seconds is not None:
-        stages["replay"] = serial_replay_seconds
-    return batching_summary([call.rows for call in calls]) | stage_metrics(
-        seconds, "other_arena", **stages
+    load_seconds = max(report.load_seconds for report in reports)
+    forward_seconds = sum(report.forward_seconds for report in reports)
+    stages = (
+        stage_metrics(
+            seconds, "other_arena", forward=forward_seconds, policy_load=load_seconds
+        )
+        if len(reports) == 1
+        else {"worker_forward_seconds": forward_seconds}
+    )
+    return (
+        batching_summary([rows for report in reports for rows in report.forward_rows])
+        | stages
+        | {
+            "workers": len(reports),
+            "play_games_per_hour": 3600
+            * games
+            / max(report.play_seconds for report in reports),
+            "process_peak_rss_bytes": [
+                report.process_peak_rss_bytes for report in reports
+            ],
+            "policy_load_seconds": load_seconds,
+        }
     )
 
 
@@ -449,21 +477,42 @@ def replay_metrics(out: Path, matches: Sequence[Match]) -> ReplayMetrics:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--device", choices=EVAL_DEVICES, required=True)
     parser.add_argument(
-        "--runner", choices=("scalar", "vector", "managed"), required=True
+        "--device", choices=EVAL_DEVICES, help="default: first available device"
     )
-    parser.add_argument("--precision", choices=("float32", "bf16"))
+    parser.add_argument(
+        "--runner", choices=("scalar", "vector", "managed"), default="vector"
+    )
+    parser.add_argument(
+        "--precision", choices=("auto", "float32", "bf16"), default="auto"
+    )
     parser.add_argument("--slots", type=int, help="slots per vector")
     parser.add_argument(
         "--max-batch", type=int, help="row limit for merging worker requests"
     )
     parser.add_argument("--replay-workers", type=int)
-    parser.add_argument("--deals", type=int, help="disjoint held-out pool pairs")
+    parser.add_argument(
+        "--workers",
+        type=int,
+        help=(
+            "independent vector workers (default: device recommendation, capped on "
+            "accelerators at one worker per full vector of legs, minimum one)"
+        ),
+    )
+    parser.add_argument(
+        "--deals",
+        type=int,
+        help="disjoint held-out pool pairs (default: 32 scalar, 128 otherwise)",
+    )
     policy = parser.add_mutually_exclusive_group()
     policy.add_argument("--checkpoint", type=Path, help="local v11 policy")
     policy.add_argument("--random-width", type=int, choices=(160, 384), default=384)
     args = parser.parse_args()
+    if args.workers is not None:
+        if args.runner != "vector":
+            parser.error("--workers requires --runner vector")
+        if args.workers < 1:
+            parser.error("--workers must be positive")
     if args.runner == "scalar" and (
         args.slots is not None or args.replay_workers is not None
     ):
@@ -481,11 +530,15 @@ def main() -> None:
             parser.error("--max-batch must be positive")
     deals = args.deals
     if deals is None:
-        deals = MANAGED_DEALS if args.runner == "managed" else DEALS
+        deals = 32 if args.runner == "scalar" else 128
     if deals < 1:
         parser.error("--deals must be positive")
-    if not device_available(args.device):
-        parser.error(f"--device {args.device} is unavailable on this host")
+    try:
+        device = select_device(args.device)
+        if args.precision != "auto":
+            validate_eval_precision(device, args.precision)
+    except ValueError as error:
+        parser.error(str(error))
     if args.checkpoint is not None and not args.checkpoint.is_file():
         parser.error(f"--checkpoint {args.checkpoint} is not a file")
     if not corpus_path().is_file():
@@ -503,22 +556,27 @@ def main() -> None:
 
     import torch
 
+    path = args.checkpoint
+    checkpoint = read_container(path) if path is not None else None
+    if checkpoint is not None and not checkpoint.space.one_token:
+        parser.error("the throughput comparison requires a v11 checkpoint")
+
     out.mkdir(parents=True)
-    os.environ["MANABOT_EVAL_DEVICE"] = args.device
     os.environ["ETUDE_OUTPUT_DIR"] = str(out)
     os.environ["OMP_NUM_THREADS"] = "1"
     torch.set_num_threads(1)
-    path = args.checkpoint
-    if path is None:
+    if checkpoint is None:
         path = out / f"w{args.random_width}l8.safetensors"
         random_checkpoint(path, args.random_width)
+        checkpoint = read_container(path)
     ref = checkpoint_ref(path, ARENA)
-    checkpoint = read_container(path)
-    if not checkpoint.space.one_token:
-        raise ValueError("the throughput comparison requires a v11 checkpoint")
-    model_name = f"w{checkpoint.model.hidden_dim}l{checkpoint.model.attention_layers}"
-    head_width = checkpoint.model.hidden_dim // checkpoint.model.num_attention_heads
-    precision = args.precision or default_precision(args.device, head_width)
+    config = checkpoint.model
+    model_name = f"w{config.hidden_dim}l{config.attention_layers}"
+    precision = (
+        resolve_eval_precision(device, config)
+        if args.precision == "auto"
+        else args.precision
+    )
     parameters = sum(int(value.size) for value in checkpoint.parameters.values())
     del checkpoint
 
@@ -528,8 +586,9 @@ def main() -> None:
     )
     load_before = os.getloadavg()
     if args.runner == "managed":
+        os.environ["MANABOT_EVAL_DEVICE"] = device
         agents = agents_for(precision, max_batch=args.max_batch)
-        if args.device == "cpu":
+        if device == "cpu":
             agents = agents.model_copy(update={"devices": ("cpu",)})
         seconds, artifacts = run_managed(
             matches,
@@ -544,30 +603,46 @@ def main() -> None:
         metrics = managed_metrics(artifacts, deals=deals, seconds=seconds)
         metrics["etude_artifacts"] = str(artifacts.relative_to(out))
         metrics["max_batch"] = agents.max_batch
+    elif args.runner == "scalar":
+        timing = run_scalar(matches, ref=ref, device=device, precision=precision)
+        seconds = timing.seconds
+        load_after = os.getloadavg()
+        replay = replay_metrics(out, matches)
+        metrics = batching_summary(timing.forward_rows) | stage_metrics(
+            seconds,
+            "other_arena",
+            forward=timing.forward_seconds,
+            replay=replay.seconds,
+        )
     else:
-        seconds, calls = run_local(
+        workers = args.workers
+        if workers is None:
+            workers = recommended_workers(
+                device,
+                cpus=usable_cpus(),
+                deals=deals,
+                legs=4 * deals,
+                slots=slots,
+                accelerator_bytes=cuda_memory_bytes() if device == "cuda" else None,
+            )
+        seconds, reports = run_vector(
             matches,
             out,
-            ref=ref,
+            device=device,
             precision=precision,
-            runner=args.runner,
+            workers=workers,
             slots=slots,
             replay_workers=replay_workers,
         )
         load_after = os.getloadavg()
         replay = replay_metrics(out, matches)
-        metrics = local_metrics(
-            out,
-            calls,
-            seconds=seconds,
-            serial_replay_seconds=replay.seconds if args.runner == "scalar" else None,
-        )
+        metrics = vector_metrics(reports, games=replay.games, seconds=seconds)
     summary = {
         "platform": platform.platform(),
         "torch": torch.__version__,
         "etude": version("etude-sdk"),
         "torch_threads": torch.get_num_threads(),
-        "device": args.device,
+        "device": device,
         "precision": precision,
         "runner": args.runner,
         "slots": 1 if args.runner == "scalar" else slots,
@@ -587,9 +662,9 @@ def main() -> None:
     if args.runner != "scalar":
         # Worker durations can overlap both gameplay and one another.
         summary["background_replay_seconds"] = replay.seconds
-    if args.device == "mlx":
+    if device == "mlx":
         summary["mlx"] = version("mlx")
-    if args.device == "cuda":
+    if device == "cuda":
         summary["gpu"] = torch.cuda.get_device_name()
         summary["cuda"] = torch.version.cuda
     atomic_json(out / "summary.json", summary)

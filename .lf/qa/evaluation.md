@@ -13,7 +13,12 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
 
 - Local-update search changes: `uv run --extra dev python
   scripts/bench_local_update.py --reference main --worlds 4 16` checks in
-  seconds that receipts still equal main's, field for field; the
+  seconds that receipts still equal main's, field for field. `--reference`
+  executes the reference's modules against this checkout's imports, so it
+  fails with `ImportError` across a change that removes a name they import
+  (MTG-433's dense transport), and at `3be5a0cfb2` even its default reference
+  failed on `manabot.belief.sampling`; then run the default mode on each tree
+  and compare its `parity` blocks; the
   `--rollout-evidence`/`--native-encoder` arms check that full evidence and
   per-row encoding still match the compact, batched defaults. To play
   games, build two players per arm with `make_player` and drive `act`,
@@ -34,15 +39,9 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   data=json.loads(line)))` → `retain_evidence` → `trace_card_tables`; no
   checkpoint inference is needed. MTG-415: 51 MTG-408 trophy matches (204
   games) replayed in about 3 minutes.
-- Old checkpoints in a local evaluation: a checkpoint from a TLA
-  frontier run (such as u1952 at `.runs/qa/final.pt` or the
-  `experiments/best_player_on_main.py` artifact) refuses the CLI's default
-  Allies/Lessons setup. Write a `DeckMatchup` JSON (for example
-  `new_card_pairs()[0].matchup.model_dump_json()` from that experiment) and
-  pass it with `--matchup`; one deal of four games took about 75 s. Read
-  `writer_revision` and `stored_programs` from `<out>/request.json`'s
-  `candidate`; `evaluation.json` is under `<out>/panel/`. To act as a returning
-  user, strip those two fields from a request and repeat it with `--request`.
+- A frontier Small u1952 checkpoint uses v9. Local evaluation must reject it
+  with a message naming v0.2.6. Its original evaluation is reproduced from
+  the revision in `experiments/reports/best-player-on-main.md`.
 - Served evaluation without a GPU: `evaluate(request, out_dir=...,
   execution=EvalExecution(device="cpu", deadline_unix=time.time() + 900))`
   runs the same serving child (and its checkpoint ABI checks) as CUDA; omitting
@@ -78,18 +77,30 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   about 10–12 s on the M4 Max, `--slots 3` exercises backfill. Compare arms
   leg for leg by reading every `arena/*/games/deals/*.jsonl` record's
   `games[].actions`, `digests` and `end` keyed by
-  `context.evaluation.(deal_seed, leg)`; float32 arms must be identical,
-  bf16 may differ. Receipts from before an engine merge can differ in every
-  `digests` while `actions` stay identical (the state hash moved); compare
-  `actions` and the first differing digest index before calling it a regression. The CLI's Match differs from a managed one, so player
-  seeds (and games) differ between the CLI and a managed run of a deal.
+  `context.evaluation.(deal_seed, leg)`. For scalar versus vector, keep the
+  action and digest entries whose annotation has
+  `extra.evaluation.player_id == "candidate"`. Scalar records contain both
+  seats and native-heuristic vector records surface only the checkpoint.
+  Float32 arms must agree and bf16 may differ. An engine merge can change
+  every digest while actions stay identical (the state hash moved). Compare
+  `actions` and the first differing digest index before calling it a regression.
+  The CLI and managed runner use different arena identities for player seed
+  derivation. Use scalar references from the same arena.
 - Managed `play_many` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
   held_out_deal(i).model_dump(), games=4)], directory=out / "track")` then
   `run.play_many(experiments.tla_trophies.play_many, agents=agents_for(p))`
-  with `ETUDE_OUTPUT_DIR` set; the script needs an `if __name__ ==
-  "__main__"` guard because Etude spawns its game process. Two deals take
-  about 10 s on MPS. Explicit-match runs never resume: rerunning one
+  with `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
+  artifact=...)` for a local file without tracking lines and declare
+  `HEURISTIC_VERSION` on a fresh heuristic seat. Guard the entry point with
+  `if __name__ == "__main__"` because Etude spawns its game process.
+  Two deals take about 10 s on MPS. To go through the declaration a fresh
+  experiment uses, build a `TrainingRunSummary` around one `CheckpointRecord`,
+  take `held_out_jobs([run], precision=..., heuristic_version=HEURISTIC_VERSION)`,
+  keep its first seating with `job.tournament.model_copy(update={"seatings": ...[:1]})`
+  and call `evaluating(tournament, checkpoints=job.recorded().checkpoints, ...)`
+  then `active.play_many(job.play_many, agents=job.agents)`; one deal took 5 s
+  on MLX bf16 (`.runs/eval-throughput/mtg513/qa-1d10762c1/fresh_tournament.py`). Explicit-match runs never resume: rerunning one
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
   `signal.signal(signal.SIGINT, signal.default_int_handler)` first.
@@ -108,7 +119,10 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   per spec, then call `advance(read_experiment(Path(file),
   experiment=name), source=storage_from_uri("r2://manabot/jobs/<name>"))`
   under `doppler run -p manabot -c prd`. Each pass takes seconds. A healthy
-  pass prints "nothing to play" for every stored tournament.
+  pass prints "nothing to play" or "0 new, 0 running, N failed" for every
+  stored tournament (failed matches are stored history; only
+  `retry_failed=True` replays them) and the stub never fires. Driver:
+  `.runs/eval-throughput/mtg513/qa-1d10762c1/plan_check.py FILE NAME`.
   `tournament_conflict` means an environment identity moved (compare
   `stored_runs(...).tournaments[name].tournament.environment` with the
   declaration's). Check `tla_trophies_floor`, `tla_frontier_snapshots` and
@@ -124,7 +138,17 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   arena output separately.
 - The throughput CLI needs the held-out corpus. Fetch it with
   `doppler run -p manabot -c prd -- uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json`.
+  For a defaults smoke test, supply `--output-dir` and `--deals 1`. Check
+  `summary.json` for the selected device, resolved precision, vector runner,
+  and four completed games. An explicit `--device cpu --precision bf16`
+  exits with an argument error and leaves the output directory absent.
   Use `caffeinate -i` during throughput measurements on an idle Mac.
+  To check automatic precision, run one deal on MLX with a w152l8 and a w160l8
+  checkpoint (`--checkpoint`). w152 must choose float32 and w160 bf16, and MPS
+  `--precision auto` stays float32. Each run takes 2–4 s measured and about
+  10 s end to end. Each `arena/*/replay.json` must report `"passed": true`.
+  In zsh an unmatched glob aborts the command, so pass checkpoint paths
+  literally rather than through `ls *w152*`.
 - Custom (registered) code opponents in the vector runner: build the anchor
   per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
   [None, None], spec).request.candidate` → `register_anchor(..., "random",
@@ -164,3 +188,17 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   'experiments.eval_throughput', run_name='__main__')"` in the background;
   it exits within 2 s and leaves no `multiprocessing` children. The partial
   output directory then refuses reuse, by design.
+- K-worker vector evaluation (`--workers`, `manabot.eval.workers`, MTG-523):
+  the default worker count is capped at `legs // slots`, so a small smoke
+  (`--deals 8` = 32 legs at 64 slots) picks one worker on MLX; pass
+  `--workers 2` to exercise the pool. Eight deals at K=2 on the M4 Max took
+  about 6 s end to end; CPU `--deals 4` picks four workers (about 22 s).
+  To check crash handling, start a 32-deal K=2 run, find the parent with
+  `pgrep -f "experiments.eval_throughput --output-dir <dir>"` (the `uv` wrapper
+  is its parent), `kill -KILL` one of its `pgrep -P` children: the CLI exits 1
+  with `evaluation worker N exited with code -9` and `deal <key> failed`, and
+  leaves no children. For checkpoint vs checkpoint and warm reuse, drive
+  `eval_workers` twice with `checkpoint_ref`, `held_out_deal`,
+  `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
+  opponent; the warm call reports `load_seconds == 0` per worker. Driver:
+  `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).

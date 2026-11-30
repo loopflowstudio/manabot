@@ -337,11 +337,10 @@ def self_play(
     with device_settings(settings, backend=backend):
         learner, ema = create(settings, seed=run.seed, backend=backend)
         counts, restored = resume_training(settings, run, backend, learner, ema)
-        host = restored.host
         rng = np.random.default_rng(run.seed + MINIBATCH_SEED + counts.updates)
         with self_play_games(
             settings, run, counts, backend=backend,
-            snapshot=host.collector if host is not None else None,
+            snapshot=restored.host.collector if restored is not None else None,
         ) as collector:
             if counts.updates == 0 or is_checkpoint(settings, counts.updates):
                 publish(settings, run, learner, ema, counts, backend=backend)
@@ -357,10 +356,10 @@ def self_play(
                     updates=0,
                     **clocks(counts),
                 )
-            if host is not None:
-                restore_host_rng(host, rng)
-            if restored.sampling is not None:
-                state.restore_sampling(collector.numerics, restored.sampling)
+            if restored is not None:
+                restore_host_rng(restored.host, rng)
+                if restored.sampling is not None:
+                    state.restore_sampling(collector.numerics, restored.sampling)
 
             def export(folder: Path) -> None:
                 export_continuation(
@@ -372,7 +371,7 @@ def self_play(
             first_update = counts.updates + 1
             for update in run.steps("updates", to=updates):
                 row = step(settings, learner, ema, collector, counts, rng, out=run.out, backend=backend)
-                if update == first_update:
+                if update == first_update and restored is not None:
                     if restored.sampling_reseeded:
                         row["run/sampling_reseeded"] = 1
                     if restored.adam_steps_aligned:
@@ -523,8 +522,11 @@ sampler. Each job's files are in its own run:
 `belief.safetensors` is a portable safetensors container written by both Torch
 and MLX (`manabot.belief.checkpoint`), validated by exact bytes, schema,
 dataset, policy and world identities. A sampler saved by one backend loads on
-the other with matching `log_prob`. Torch retains a legacy `.pt` (`PK\x03\x04`)
-read fallback by magic bytes; MLX refuses legacy `.pt` samplers naming Torch.
+the other with matching `log_prob`. Only the `belief.safetensors` container is
+accepted; legacy `.pt` archives or other non-safetensors payloads are refused
+on both backends with `ValueError("unknown sampler checkpoint format: expected a
+belief.safetensors container; fit .pt samplers again with the sampler job, or
+read them with manabot 0.2.5")`.
 
 A policy run taken further publishes later checkpoints beside the one a
 sampler read. Use a new sampler experiment label for a sampler trained from
@@ -550,6 +552,12 @@ installed native runtime fails validation. `elemental_self_play()`,
 return the settings our recipes use. A variant is a training function that
 changes a copy's fields (`settings.model_copy(update={...})`) in its body and
 adds a config field only for what its runs vary.
+
+Call `manabot.infra.config.validate_training_model(model)` when declaring a
+new training architecture. The current recipe builders check that each
+attention head has a width divisible by 8. For width 160, five heads give
+32 channels per head. Checkpoint readers and frozen recipes also admit older
+head widths, such as 20 for the eight-head `w160l8`.
 
 `workers` accepts 1 (default) or any positive count up to `streams` CPU
 observation producers: persistent
@@ -1135,16 +1143,19 @@ precision they ran with, and a checkpoint keeps what its run recorded.
 | `tf32` | For the loop, CUDA matmul and cuDNN may use TF32 tensor cores (`torch.backends.cuda.matmul.allow_tf32`, `torch.backends.cudnn.allow_tf32`). Every tensor stays float32. |
 | `bf16` | Torch uses autocast (keeping packed GRUs at their parameters' float32 dtype on CPU, MPS and CUDA) and MLX temporarily casts the policy weights for collection, bootstrap and learner forwards. Forward outputs, behavior log-probabilities, targets, losses, master weights and Adam state stay float32. |
 
-Managed checkpoint evaluation uses CUDA when available, otherwise CPU, in
-float32; standalone evaluation and search use CPU. TF32 requires CUDA;
-BF16 requires CUDA or MPS. The field is serialized in every
-`SelfPlay`, so a run's recorded config names the precision it trained under,
-and a reduced-precision run is a declared recipe variant, never an edit of a
-float32 recipe. Precision changes no `ModelConfig` field, checkpoint or world
+Managed checkpoint evaluations declare their precision. The automatic evaluation
+probe and unconfigured MLX policies use a bfloat16 width floor of 160, with
+an additional head-width check for CUDA evaluation.
+([Evaluation precision](evaluation.md#etude-agents))
+
+Self-play TF32 requires CUDA. Self-play BF16 requires CUDA or MPS. The field
+is serialized in every `SelfPlay`, so a run's recorded config names the
+precision it trained under. Declare reduced-precision variants as new recipes.
+Precision changes no `ModelConfig` field, checkpoint or world
 binding: a checkpoint trained in any precision loads and runs in any other.
 
-The measured speed crossover is width 256. On an L4 with bucketed shapes,
-BF16 is slower than float32 at w160l8, 1.66× faster per learner step at w256l8,
+On an L4 with bucketed shapes, BF16 training was slower than float32 at
+w160l8, 1.66× faster per learner step at w256l8,
 and 2–2.7× faster at w384l8 ([measurement](../experiments/reports/cuda_precision.md)).
 On an M4 Max at w384l8 with 256 streams, a whole update took 261 s in bfloat16
 against 277 s in float32 on MPS, and 208 s against 263 s on MLX ([measurement](../experiments/reports/mps_retest.md)).
@@ -1257,7 +1268,7 @@ its rows replace the earlier attempt's, so the record reads as one run.
 
 | Kept across a resume | Started again |
 | --- | --- |
-| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow the update count, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`) — collector and framework sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch ↔ MLX or Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update; when resuming a legacy `.pt` save on Torch, native game streams and sampling RNG start fresh |
+| Raw weights, EMA, Adam moments and per-parameter step counts, the completed update count and the other cumulative counts, the schedules that follow the update count, every published checkpoint, committed stream roots and action prefixes, host/minibatch RNGs, and — within the same sampling domain (`mlx`, `torch:cpu`, `torch:cuda`, `torch:mps`) — collector and framework sampling RNGs | Any uncommitted work after the last save; across sampling domains (Torch ↔ MLX or Torch across CUDA/MPS/CPU), sampling RNG reseeds deterministically from `(run.seed, counts.updates)` and logs `run/sampling_reseeded=1` on the first resumed update |
 
 Work after the last save repeats, and Etude charges its hours and dollars to
 the run. Etude writes a save five minutes after the last one and always on the
@@ -1345,12 +1356,17 @@ rates keep their absolute formulas (update 26,001 uses LR
 `6.957944302072213e-6`, tau `0.0023684978179155515` under the default
 schedule).
 
-Legacy Torch saves written by Etude object registration (`learner.pt`,
-`optimizer.pt`, optional `ema.pt`) remain readable on Torch with fresh game and
-sampling streams; their next save writes the canonical four-file layout. MLX
-refuses them with an actionable message to resume once on Torch first.
-For a pre-portable MLX run whose save contains `training.safetensors`, resume
-on the revision that wrote it. Both current backends reject that file.
+Pre-portable saves are refused on both Torch and MLX before model/reading
+diffing or tensor loading, leaving the save bytes and live weights untouched. A
+legacy Torch save holding `learner.pt` fails with:
+
+```text
+ValueError: state.json: this save holds learner.pt, written before portable saves; resume it with manabot 0.2.5, or start a new run warm-started from the run's published policy
+```
+
+A pre-portable MLX save holding `training.safetensors` fails with
+`ValueError: training.safetensors: unsupported pre-portable MLX save`; resume
+it on the revision that wrote it.
 
 ## Game failures
 
@@ -1432,7 +1448,7 @@ uv run python -m manabot.sim.replay .runs/arena/traces/CELL.commands.jsonl.gz --
 uv run python -m manabot.sim.replay .runs/arena/failures/CELL.SEED.LEG.jsonl --game 1 --seconds 30
 ```
 
-Replay (`manabot.env.replay`) runs in a bounded subprocess. New records require
+Replay (`managym.replay`) runs in a bounded subprocess. Records require
 matching source and native bytes unless `--allow-changed-runtime` is given; a
 world mismatch is always refused. It reports:
 

@@ -5,7 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    agent::decision_surface::DecisionVerb,
     agent::env::Env,
+    decision::{Command, SemanticError},
     state::{
         game_object::{ObjectId, PlayerId},
         player::PlayerConfig,
@@ -36,7 +39,7 @@ fn make_game(seed: u64) -> Game {
 }
 
 fn make_env(seed: u64) -> Env {
-    let mut env = Env::new(seed, true, false, false);
+    let mut env = Env::new(seed, true, false);
     let p1 = PlayerConfig::new("hero", interactive_deck());
     let p2 = PlayerConfig::new("villain", interactive_deck());
     env.reset(vec![p1, p2]).expect("reset should succeed");
@@ -222,6 +225,10 @@ fn determinize_preserves_public_state_and_hand_sizes() {
 fn determinize_resamples_opponent_hand() {
     let mut game = make_game(17);
     advance_random(&mut game, 40, 23);
+    // Finish the current announcement or payment before sampling the other seat.
+    while game.pending_choice.is_some() {
+        game.step(0).unwrap();
+    }
     assert!(!game.is_game_over());
 
     let villain = PlayerId(1);
@@ -263,6 +270,72 @@ fn determinize_is_deterministic_in_seed() {
             );
         }
     }
+}
+
+#[test]
+fn off_turn_determinize_revises_changed_opponent_offers() {
+    let mut source = make_game(29);
+    for _ in 0..32 {
+        let offers_land = source.action_space().is_some_and(|space| {
+            space.kind == ActionSpaceKind::Priority
+                && space
+                    .actions
+                    .iter()
+                    .any(|action| matches!(action, Action::PlayLand { .. }))
+        });
+        if offers_land {
+            break;
+        }
+        source.step(0).unwrap();
+    }
+    let priority = source.action_space().unwrap();
+    assert_eq!(priority.kind, ActionSpaceKind::Priority);
+    let actor = priority.player.unwrap();
+    let viewer = PlayerId(1 - actor.0);
+    let before = source.semantic_observation(viewer).unwrap();
+    let frame = source.semantic_decision_frame().unwrap();
+    assert!(before.decision.is_none());
+
+    let (sample_seed, mut sampled) = (0..32)
+        .find_map(|seed| {
+            let mut sampled = source.clone();
+            sampled.determinize(viewer, seed).unwrap();
+            (sampled.action_space() != source.action_space()).then_some((seed, sampled))
+        })
+        .expect("a different private hand changes the actor's legal offers");
+    let after = sampled.semantic_observation(viewer).unwrap();
+    assert!(after.decision.is_none());
+    assert_eq!(
+        after.identity.viewer_state_hash,
+        before.identity.viewer_state_hash
+    );
+    assert_eq!(after.identity.revision, before.identity.revision + 1);
+    let mut already_dealt = sampled.clone();
+    already_dealt.determinize(viewer, sample_seed).unwrap();
+    assert_eq!(already_dealt.action_space(), sampled.action_space());
+    let dealt_again = already_dealt.semantic_observation(viewer).unwrap();
+    assert_eq!(dealt_again.identity.revision, after.identity.revision + 1);
+    assert_eq!(
+        dealt_again.identity.viewer_state_hash,
+        after.identity.viewer_state_hash
+    );
+
+    let pass = frame
+        .offers
+        .iter()
+        .find(|offer| offer.verb == DecisionVerb::PassPriority)
+        .unwrap();
+    let old_command = Command {
+        command_id: "before-resampling".into(),
+        expected_revision: frame.revision,
+        offer_id: pass.id.0,
+        answers: Vec::new(),
+        object_preconditions: Vec::new(),
+    };
+    assert!(matches!(
+        sampled.execute_semantic_command(&old_command),
+        Err(SemanticError::StaleRevision { .. })
+    ));
 }
 
 #[test]
@@ -386,7 +459,7 @@ fn flat_mc_survives_stage2_decision_points() {
 
     let mut decisions_evaluated = 0_usize;
     for seed in 0..12_u64 {
-        let mut env = Env::new(seed, true, false, false);
+        let mut env = Env::new(seed, true, false);
         let p0 = PlayerConfig::new("hero", stage2_deck.clone());
         let p1 = PlayerConfig::new("villain", stage2_deck.clone());
         env.reset(vec![p0, p1]).expect("reset");
@@ -469,7 +542,7 @@ fn flat_mc_survives_milestone1_matchup() {
 
     let mut decisions_evaluated = 0_usize;
     for seed in 0..12_u64 {
-        let mut env = Env::new(seed, true, false, false);
+        let mut env = Env::new(seed, true, false);
         let p0 = PlayerConfig::new("lessons", ur_deck.clone());
         let p1 = PlayerConfig::new("allies", gw_deck.clone());
         env.reset(vec![p0, p1]).expect("reset");

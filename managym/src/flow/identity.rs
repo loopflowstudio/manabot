@@ -320,14 +320,6 @@ impl Game {
         viewer == player || self.decision_controller(player) == viewer
     }
 
-    pub(crate) fn remember_controlled_hands(&mut self) {
-        for player in [PlayerId(0), PlayerId(1)] {
-            if self.decision_controller(player) != player {
-                self.remember_hand(player);
-            }
-        }
-    }
-
     pub fn players_starting_with_active(&self) -> [PlayerId; 2] {
         [self.active_player(), self.non_active_player()]
     }

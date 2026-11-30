@@ -131,7 +131,7 @@ def batch_health(
         legal_probability_min=float(probabilities.min()),
         legal_underflow_count=int((probabilities == 0).sum()),
         nonfinite_count=int((~np.isfinite(logs)).sum()),
-        forced_rows=int((np.diff(action_data.offsets) == 1).sum()),
+        forced_rows=int((action_data.legal_counts == 1).sum()),
         zero_advantage_rows=int((advantages == 0).sum()),
         actor_rows=int(selected.sum()),
         critic_rows=selected.size if actor_only else int(selected.sum()),

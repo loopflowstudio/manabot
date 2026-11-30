@@ -16,13 +16,15 @@ use std::{
 
 #[cfg(feature = "python")]
 use pyo3::{
-    buffer::PyBuffer,
     exceptions::{PyRuntimeError, PyValueError},
     prelude::*,
-    types::{PyDict, PyList, PyModule, PySet},
+    types::{PyDict, PyInt, PyList, PyModule, PySet},
 };
 #[cfg(feature = "python")]
-use serde::{Deserialize, Serialize};
+use serde::{
+    de::value::{Error as ValueError, StrDeserializer},
+    Deserialize, Serialize,
+};
 #[cfg(feature = "python")]
 use serde_json::{json, Value};
 
@@ -39,23 +41,28 @@ use crate::{
             RestrictedManaData, SideboardCardData, StackObjectData, StackObjectKindData,
             StackTargetData, StackTargetKindData, TurnData,
         },
-        observation_encoder::ObservationEncoderConfig,
-        shared_effects,
         vector_env::ObservationRead,
     },
+    cards::content_pack::default_content_pack,
     decision::Command as SemanticCommand,
     experience::{
         Command as ExperienceCommand, CommandId, MatchId, OfferId as ExperienceOfferId, PromptId,
         Revision,
     },
     flow::{
-        state_edit::{GameStateEdit, PermanentDestination},
+        search::DeterminizeError,
+        state_edit::{
+            validate_edit_card, validate_edit_token, GameStateEdit, PermanentDestination,
+            SourceZone,
+        },
         turn::{PhaseKind, PlayerTurnHistory, StepKind},
     },
+    known_decklist::{HypothesisError, KnownDecklist},
     python::convert::info_dict_to_pydict,
     search_state::SearchStateWitness,
     state::{
         deck::Deck,
+        game_object::ObjectKind,
         mana::ManaCost,
         permanent::CounterKind,
         player::{DecklistDisclosure, PlayerConfig},
@@ -63,7 +70,7 @@ use crate::{
     },
 };
 
-/// One counterfactual change, addressed by an observed permanent id or native seat.
+/// One counterfactual change, addressed by observation ids, native seats or catalog names.
 #[cfg(feature = "python")]
 #[pyclass(name = "GameStateEdit", frozen, eq, hash)]
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -74,15 +81,24 @@ impl PyGameStateEdit {
     pub(super) fn batch(edits: Vec<Self>) -> Arc<[GameStateEdit]> {
         edits.into_iter().map(|edit| edit.0).collect()
     }
+
+    fn seat(seat: isize, field: &str) -> PyResult<usize> {
+        if !(0..=1).contains(&seat) {
+            return Err(map_agent_err(AgentError(format!(
+                "game state edits: {field} must be 0 or 1"
+            ))));
+        }
+        Ok(seat as usize)
+    }
 }
 
 #[cfg(feature = "python")]
 #[pymethods]
 impl PyGameStateEdit {
     /// The constructor call that rebuilds this edit.
-    fn __repr__(&self) -> String {
-        let py_bool = |value: bool| if value { "True" } else { "False" };
-        match self.0 {
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        let literal = |value: &dyn ToPyObject| value.to_object(py).into_bound(py).repr();
+        Ok(match &self.0 {
             GameStateEdit::MovePermanent { permanent, to } => {
                 // The journal spelling of the destination is the keyword value.
                 let to = serde_json::to_value(to).expect("destination serializes");
@@ -92,7 +108,10 @@ impl PyGameStateEdit {
                 )
             }
             GameStateEdit::SetTapped { permanent, tapped } => {
-                format!("GameStateEdit.set_tapped({permanent}, {})", py_bool(tapped))
+                format!(
+                    "GameStateEdit.set_tapped({permanent}, {})",
+                    literal(tapped)?
+                )
             }
             GameStateEdit::SetDamage { permanent, damage } => {
                 format!("GameStateEdit.set_damage({permanent}, {damage})")
@@ -108,16 +127,86 @@ impl PyGameStateEdit {
             GameStateEdit::SetLife { player, life } => {
                 format!("GameStateEdit.set_life({player}, {life})")
             }
-        }
+            GameStateEdit::CreateToken {
+                key,
+                controller,
+                ready,
+                tapped,
+            } => format!(
+                "GameStateEdit.create_token({}, {controller}, ready={}, tapped={})",
+                literal(key)?,
+                literal(ready)?,
+                literal(tapped)?
+            ),
+            GameStateEdit::MoveToBattlefield {
+                player,
+                name,
+                zone,
+                controller,
+                ready,
+                tapped,
+                attached_to,
+            } => format!(
+                "GameStateEdit.move_to_battlefield({player}, {}, zone={}, controller={}, ready={}, tapped={}, attached_to={})",
+                literal(name)?,
+                literal(&zone.map(SourceZone::as_str))?,
+                literal(controller)?,
+                literal(ready)?,
+                literal(tapped)?,
+                literal(attached_to)?
+            ),
+        })
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (key, controller, *, ready=true, tapped=false))]
+    fn create_token(key: String, controller: isize, ready: bool, tapped: bool) -> PyResult<Self> {
+        let controller = Self::seat(controller, "controller")?;
+        validate_edit_token(&key).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::CreateToken {
+            key,
+            controller,
+            ready,
+            tapped,
+        }))
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (player, name, zone=None, *, controller=None, ready=true, tapped=false, attached_to=None))]
+    fn move_to_battlefield(
+        player: isize,
+        name: String,
+        zone: Option<&str>,
+        controller: Option<isize>,
+        ready: bool,
+        tapped: bool,
+        attached_to: Option<i32>,
+    ) -> PyResult<Self> {
+        let zone = zone
+            .map(|zone| SourceZone::deserialize(StrDeserializer::<ValueError>::new(zone)))
+            .transpose()
+            .map_err(|err| {
+                map_agent_err(AgentError(format!("game state edits: invalid zone: {err}")))
+            })?;
+        validate_edit_card(&name, attached_to).map_err(map_agent_err)?;
+        Ok(Self(GameStateEdit::MoveToBattlefield {
+            player: Self::seat(player, "player")?,
+            name,
+            zone,
+            controller: controller
+                .map(|seat| Self::seat(seat, "controller"))
+                .transpose()?,
+            ready,
+            tapped,
+            attached_to,
+        }))
     }
 
     #[staticmethod]
     #[pyo3(signature = (permanent, to="graveyard"))]
     fn move_permanent(permanent: i32, to: &str) -> PyResult<Self> {
-        let to = PermanentDestination::deserialize(serde::de::value::StrDeserializer::<
-            serde::de::value::Error,
-        >::new(to))
-        .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
+        let to = PermanentDestination::deserialize(StrDeserializer::<ValueError>::new(to))
+            .map_err(|err| map_agent_err(AgentError(format!("game state edits: {err}"))))?;
         Ok(Self(GameStateEdit::MovePermanent { permanent, to }))
     }
 
@@ -160,13 +249,8 @@ impl PyGameStateEdit {
 
     #[staticmethod]
     fn set_life(player: isize, life: i32) -> PyResult<Self> {
-        if !(0..=1).contains(&player) {
-            return Err(map_agent_err(AgentError(
-                "game state edits: player must be 0 or 1".into(),
-            )));
-        }
         Ok(Self(GameStateEdit::SetLife {
-            player: player as usize,
+            player: Self::seat(player, "player")?,
             life,
         }))
     }
@@ -187,8 +271,34 @@ impl HandSnapshot {
 pyo3::create_exception!(_managym, PyAgentError, PyRuntimeError);
 
 #[cfg(feature = "python")]
+pyo3::create_exception!(_managym, InfeasibleHypothesis, PyAgentError);
+
+#[cfg(feature = "python")]
+pyo3::create_exception!(_managym, SamplingExhausted, PyAgentError);
+
+#[cfg(feature = "python")]
 pub(crate) fn map_agent_err(err: AgentError) -> PyErr {
     PyAgentError::new_err(err.to_string())
+}
+
+#[cfg(feature = "python")]
+pub(crate) fn map_determinize_err(err: DeterminizeError) -> PyErr {
+    match err {
+        DeterminizeError::Agent(err) => map_agent_err(err),
+        DeterminizeError::Exhausted(err) => SamplingExhausted::new_err(err.to_string()),
+    }
+}
+
+#[cfg(feature = "python")]
+fn map_hypothesis_err(err: HypothesisError) -> PyErr {
+    match err {
+        HypothesisError::Agent(err) => map_agent_err(err),
+        HypothesisError::InfeasibleHypothesis => InfeasibleHypothesis::new_err(err.to_string()),
+        HypothesisError::SamplingExhausted => SamplingExhausted::new_err(err.to_string()),
+        HypothesisError::StaleSource | HypothesisError::InvalidDeck(_) => {
+            PyAgentError::new_err(err.to_string())
+        }
+    }
 }
 
 #[cfg(feature = "python")]
@@ -206,220 +316,6 @@ pub(crate) fn map_encode_err(
         ObservationEncodeError::Capacity { .. } => ObservationCapacity::new_err(err.to_string()),
         _ => PyValueError::new_err(err.to_string()),
     }
-}
-
-#[cfg(feature = "python")]
-pub(super) fn warn_deprecated(py: Python<'_>, message: &str) -> PyResult<()> {
-    py.import_bound("warnings")?.call_method1(
-        "warn",
-        (
-            message,
-            py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-            2,
-        ),
-    )?;
-    Ok(())
-}
-
-#[cfg(feature = "python")]
-fn numpy_array<'py, T: pyo3::buffer::Element>(
-    py: Python<'py>,
-    empty: &Bound<'py, PyAny>,
-    data: &[T],
-    shape: &[usize],
-    dtype: &str,
-) -> PyResult<Bound<'py, PyAny>> {
-    let array = empty.call1((shape.to_vec(), dtype))?;
-    PyBuffer::<T>::get_bound(&array)?.copy_from_slice(py, data)?;
-    Ok(array)
-}
-
-#[cfg(feature = "python")]
-fn encoded_to_dict<'py>(
-    py: Python<'py>,
-    encoded: crate::agent::observation_encoder::EncodedObservation,
-    config: &ObservationEncoderConfig,
-) -> PyResult<Bound<'py, PyDict>> {
-    use crate::agent::{continuation, decision_memory, observation_encoder as enc};
-    let empty = py.import_bound("numpy")?.getattr("empty")?;
-    let dict = PyDict::new_bound(py);
-    let put = |name: &str, data: &[f32], shape: &[usize]| {
-        dict.set_item(name, numpy_array(py, &empty, data, shape, "float32")?)
-    };
-
-    put(
-        "name_candidates",
-        &encoded.name_candidates,
-        &[config.max_actions, enc::NAME_DIM],
-    )?;
-    put(
-        "effects",
-        &encoded.effects,
-        &[shared_effects::EFFECT_ROWS, shared_effects::EFFECT_DIM],
-    )?;
-    put(
-        "effect_details",
-        &encoded.effect_details,
-        &[shared_effects::DETAIL_ROWS, shared_effects::DETAIL_DIM],
-    )?;
-    put(
-        "effect_members",
-        &encoded.effect_members,
-        &[shared_effects::MEMBER_ROWS, shared_effects::MEMBER_DIM],
-    )?;
-    if config.turn_state {
-        put(
-            "player_turn_state",
-            &encoded.player_turn_state,
-            &[2, config.turn_state_dim()],
-        )?;
-        put(
-            "card_turn_state",
-            &encoded.card_turn_state,
-            &[2, config.max_cards_per_player],
-        )?;
-    }
-    put("facts", &encoded.facts, &[config.max_facts, enc::FACT_DIM])?;
-    put(
-        "relations",
-        &encoded.relations,
-        &[continuation::RELATION_ROWS, config.relation_dim()],
-    )?;
-    put(
-        "agent_player",
-        &encoded.agent_player,
-        &[1, config.player_dim()],
-    )?;
-    put(
-        "opponent_player",
-        &encoded.opponent_player,
-        &[1, config.player_dim()],
-    )?;
-    let cards = [config.max_cards_per_player, config.card_dim()];
-    put("agent_cards", &encoded.agent_cards, &cards)?;
-    put("opponent_cards", &encoded.opponent_cards, &cards)?;
-    let permanents = [config.max_permanents_per_player, config.permanent_dim()];
-    put("agent_permanents", &encoded.agent_permanents, &permanents)?;
-    put(
-        "opponent_permanents",
-        &encoded.opponent_permanents,
-        &permanents,
-    )?;
-    if config.layout == enc::InputLayout::OneToken {
-        put(
-            "stack",
-            &encoded.stack,
-            &[config.max_stack_objects, enc::STACK_DIM],
-        )?;
-        put(
-            "stack_valid",
-            &encoded.stack_valid,
-            &[config.max_stack_objects],
-        )?;
-    }
-    put(
-        "actions",
-        &encoded.actions,
-        &[config.max_actions, config.action_dim()],
-    )?;
-    if config.max_decision_records > 0 {
-        put(
-            "decision_records",
-            &encoded.decision_records,
-            &[config.max_decision_records, decision_memory::RECORD_DIM],
-        )?;
-        put(
-            "decision_reference_details",
-            &encoded.decision_reference_details,
-            &[
-                config.max_decision_reference_details,
-                decision_memory::DETAIL_DIM,
-            ],
-        )?;
-        put(
-            "decision_references",
-            &encoded.decision_references,
-            &[
-                config.max_decision_references,
-                decision_memory::REFERENCE_DIM,
-            ],
-        )?;
-        put(
-            "decision_members",
-            &encoded.decision_members,
-            &[config.max_decision_members, decision_memory::MEMBER_DIM],
-        )?;
-    }
-    put(
-        "events",
-        &encoded.events,
-        &[config.max_events, config.event_dim()],
-    )?;
-    dict.set_item(
-        "action_focus",
-        numpy_array(
-            py,
-            &empty,
-            &encoded.action_focus,
-            &[config.max_actions, config.max_focus_objects],
-            "int32",
-        )?,
-    )?;
-    put("agent_player_valid", &encoded.agent_player_valid, &[1])?;
-    put(
-        "opponent_player_valid",
-        &encoded.opponent_player_valid,
-        &[1],
-    )?;
-    put(
-        "agent_cards_valid",
-        &encoded.agent_cards_valid,
-        &[config.max_cards_per_player],
-    )?;
-    put(
-        "opponent_cards_valid",
-        &encoded.opponent_cards_valid,
-        &[config.max_cards_per_player],
-    )?;
-    put(
-        "agent_permanents_valid",
-        &encoded.agent_permanents_valid,
-        &[config.max_permanents_per_player],
-    )?;
-    put(
-        "opponent_permanents_valid",
-        &encoded.opponent_permanents_valid,
-        &[config.max_permanents_per_player],
-    )?;
-    put(
-        "actions_valid",
-        &encoded.actions_valid,
-        &[config.max_actions],
-    )?;
-    put("events_valid", &encoded.events_valid, &[config.max_events])?;
-    put(
-        "semantic_cards",
-        &encoded.semantic_cards,
-        &[2, config.max_cards_per_player],
-    )?;
-    if config.known_library_len() > 0 {
-        put(
-            "known_library",
-            &encoded.known_library,
-            &[2, crate::state::knowledge::KNOWN_LIBRARY_ROWS, 2],
-        )?;
-    }
-    put(
-        "known_hand",
-        &encoded.known_hand,
-        &[2, config.max_cards_per_player, 2],
-    )?;
-    put(
-        "decklists",
-        &encoded.decklists,
-        &[2, config.max_cards_per_player, enc::DECKLIST_DIM],
-    )?;
-    Ok(dict)
 }
 
 #[cfg(feature = "python")]
@@ -566,13 +462,12 @@ pub enum StepEnum {
     CombatBegin = 4,
     CombatDeclareAttackers = 5,
     CombatDeclareBlockers = 6,
-    CombatDamage = 7,
-    CombatEnd = 8,
-    PostcombatMainStep = 9,
-    EndingEnd = 10,
-    EndingCleanup = 11,
-    // Appended as 12 to preserve Observation JSON discriminants; reorder before CombatDamage in 0.3.0.
-    CombatFirstStrikeDamage = 12,
+    CombatFirstStrikeDamage = 7,
+    CombatDamage = 8,
+    CombatEnd = 9,
+    PostcombatMainStep = 10,
+    EndingEnd = 11,
+    EndingCleanup = 12,
 }
 
 #[cfg(feature = "python")]
@@ -593,6 +488,8 @@ impl StepEnum {
     #[classattr]
     const COMBAT_DECLARE_BLOCKERS: Self = Self::CombatDeclareBlockers;
     #[classattr]
+    const COMBAT_FIRST_STRIKE_DAMAGE: Self = Self::CombatFirstStrikeDamage;
+    #[classattr]
     const COMBAT_DAMAGE: Self = Self::CombatDamage;
     #[classattr]
     const COMBAT_END: Self = Self::CombatEnd;
@@ -602,8 +499,6 @@ impl StepEnum {
     const ENDING_END: Self = Self::EndingEnd;
     #[classattr]
     const ENDING_CLEANUP: Self = Self::EndingCleanup;
-    #[classattr]
-    const COMBAT_FIRST_STRIKE_DAMAGE: Self = Self::CombatFirstStrikeDamage;
 
     fn __int__(&self) -> i32 {
         *self as i32
@@ -625,12 +520,12 @@ impl From<StepKind> for StepEnum {
             StepKind::BeginningOfCombat => Self::CombatBegin,
             StepKind::DeclareAttackers => Self::CombatDeclareAttackers,
             StepKind::DeclareBlockers => Self::CombatDeclareBlockers,
+            StepKind::FirstStrikeCombatDamage => Self::CombatFirstStrikeDamage,
             StepKind::CombatDamage => Self::CombatDamage,
             StepKind::EndOfCombat => Self::CombatEnd,
             StepKind::PostcombatMain => Self::PostcombatMainStep,
             StepKind::End => Self::EndingEnd,
             StepKind::Cleanup => Self::EndingCleanup,
-            StepKind::FirstStrikeCombatDamage => Self::CombatFirstStrikeDamage,
         }
     }
 }
@@ -646,12 +541,12 @@ impl From<StepEnum> for StepKind {
             StepEnum::CombatBegin => Self::BeginningOfCombat,
             StepEnum::CombatDeclareAttackers => Self::DeclareAttackers,
             StepEnum::CombatDeclareBlockers => Self::DeclareBlockers,
+            StepEnum::CombatFirstStrikeDamage => Self::FirstStrikeCombatDamage,
             StepEnum::CombatDamage => Self::CombatDamage,
             StepEnum::CombatEnd => Self::EndOfCombat,
             StepEnum::PostcombatMainStep => Self::PostcombatMain,
             StepEnum::EndingEnd => Self::End,
             StepEnum::EndingCleanup => Self::Cleanup,
-            StepEnum::CombatFirstStrikeDamage => Self::FirstStrikeCombatDamage,
         }
     }
 }
@@ -1102,9 +997,6 @@ pub struct PyPlayerConfig {
     #[pyo3(get)]
     pub deck: Deck,
     pub submitted: bool,
-    /// `"open"` (default) or `"closed"`: whether the opponent knows this
-    /// player's main deck and sideboard.
-    pub legacy_disclosure: Option<DecklistDisclosure>,
 }
 
 /// `PlayerConfig.world` names only the world; authored content packs are retired.
@@ -1122,37 +1014,20 @@ fn submission(world: Option<&str>) -> PyResult<bool> {
 }
 
 #[cfg(feature = "python")]
-fn parse_disclosure(value: &str) -> PyResult<DecklistDisclosure> {
-    match value {
-        "open" => Ok(DecklistDisclosure::Open),
-        "closed" => Ok(DecklistDisclosure::Closed),
-        other => Err(PyValueError::new_err(format!(
-            "decklist disclosure must be 'open' or 'closed', got {other:?}"
-        ))),
-    }
-}
-
-#[cfg(feature = "python")]
 #[pymethods]
 impl PyPlayerConfig {
     #[new]
-    #[pyo3(signature = (name, decklist, sideboard=None, world=None, disclosure=None))]
+    #[pyo3(signature = (name, decklist, sideboard=None, world=None))]
     fn new(
-        py: Python<'_>,
         name: String,
         decklist: BTreeMap<String, usize>,
         sideboard: Option<BTreeMap<String, usize>>,
         world: Option<&str>,
-        disclosure: Option<&str>,
     ) -> PyResult<Self> {
-        if disclosure.is_some() {
-            warn_disclosure(py)?;
-        }
         Ok(Self {
             name,
             deck: Deck::new(decklist, sideboard.unwrap_or_default()),
             submitted: submission(world)?,
-            legacy_disclosure: disclosure.map(parse_disclosure).transpose()?,
         })
     }
 
@@ -1176,19 +1051,6 @@ impl PyPlayerConfig {
     fn sideboard(&self) -> BTreeMap<String, usize> {
         self.deck.sideboard.clone()
     }
-
-    #[getter]
-    fn disclosure(&self, py: Python<'_>) -> PyResult<&'static str> {
-        warn_disclosure(py)?;
-        Ok(disclosure_name(self.legacy_disclosure.unwrap_or_default()))
-    }
-
-    #[setter]
-    fn set_disclosure(&mut self, py: Python<'_>, value: &str) -> PyResult<()> {
-        warn_disclosure(py)?;
-        self.legacy_disclosure = Some(parse_disclosure(value)?);
-        Ok(())
-    }
 }
 
 #[cfg(feature = "python")]
@@ -1209,7 +1071,6 @@ impl From<PlayerConfig> for PyPlayerConfig {
             name: value.name,
             deck: value.deck,
             submitted: value.submitted,
-            legacy_disclosure: None,
         }
     }
 }
@@ -1706,26 +1567,6 @@ impl From<CardTypeData> for PyCardTypes {
 }
 
 #[cfg(feature = "python")]
-impl From<PyCardTypes> for CardTypeData {
-    fn from(value: PyCardTypes) -> Self {
-        Self {
-            is_castable: value.is_castable,
-            is_permanent: value.is_permanent,
-            is_non_land_permanent: value.is_non_land_permanent,
-            is_non_creature_permanent: value.is_non_creature_permanent,
-            is_spell: value.is_spell,
-            is_creature: value.is_creature,
-            is_land: value.is_land,
-            is_planeswalker: value.is_planeswalker,
-            is_enchantment: value.is_enchantment,
-            is_artifact: value.is_artifact,
-            is_kindred: value.is_kindred,
-            is_battle: value.is_battle,
-        }
-    }
-}
-
-#[cfg(feature = "python")]
 #[pyclass(name = "Keywords")]
 #[derive(Clone)]
 pub struct PyKeywords {
@@ -1816,40 +1657,6 @@ impl From<ManaCost> for PyManaCost {
 }
 
 #[cfg(feature = "python")]
-impl From<PyManaCost> for ManaCost {
-    fn from(value: PyManaCost) -> Self {
-        let mut cost = [0_u8; 7];
-        for (index, amount) in value.cost.iter().take(6).enumerate() {
-            let clamped = (*amount).clamp(0, u8::MAX as i32) as u8;
-            cost[index] = clamped;
-        }
-        cost[6] = 0;
-        let mana_value = value.mana_value.clamp(0, u8::MAX as i32) as u8;
-
-        Self {
-            purpose: Default::default(),
-            cost,
-            mana_value,
-            x: value.x,
-            hybrid: value
-                .hybrid
-                .into_iter()
-                .map(|(left, right)| {
-                    let colors = [
-                        crate::state::mana::Color::White,
-                        crate::state::mana::Color::Blue,
-                        crate::state::mana::Color::Black,
-                        crate::state::mana::Color::Red,
-                        crate::state::mana::Color::Green,
-                    ];
-                    [colors[left as usize], colors[right as usize]]
-                })
-                .collect(),
-        }
-    }
-}
-
-#[cfg(feature = "python")]
 #[pyclass(name = "ObservationCharacteristics", frozen)]
 #[derive(Clone)]
 pub struct PyObservationCharacteristics {
@@ -1921,20 +1728,6 @@ impl PyObservationCharacteristics {
 }
 
 #[cfg(feature = "python")]
-fn warn_observation_alias(py: Python<'_>, old: &str, new: &str) -> PyResult<()> {
-    py.import_bound("warnings")?.call_method1(
-        "warn",
-        (
-            format!("{old} is deprecated; use {new}; removal in 0.3.0"),
-            py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-            // A native getter has no Python frame, so level 1 is the caller.
-            1,
-        ),
-    )?;
-    Ok(())
-}
-
-#[cfg(feature = "python")]
 #[pyclass(name = "Card")]
 #[derive(Clone)]
 pub struct PyCard {
@@ -1976,50 +1769,6 @@ impl PyCard {
         self.data.registry_key = value;
     }
     #[getter]
-    fn name(&self, py: Python<'_>) -> PyResult<String> {
-        warn_observation_alias(py, "name", "characteristics.name")?;
-        Ok(self.data.name.clone())
-    }
-    #[setter]
-    fn set_name(&mut self, py: Python<'_>, value: String) -> PyResult<()> {
-        warn_observation_alias(py, "name", "characteristics.name")?;
-        self.data.name = value;
-        Ok(())
-    }
-    #[getter]
-    fn text_box(&self, py: Python<'_>) -> PyResult<String> {
-        warn_observation_alias(py, "text_box", "characteristics.text_box")?;
-        Ok(self.data.text_box.clone())
-    }
-    #[setter]
-    fn set_text_box(&mut self, py: Python<'_>, value: String) -> PyResult<()> {
-        warn_observation_alias(py, "text_box", "characteristics.text_box")?;
-        self.data.text_box = value;
-        Ok(())
-    }
-    #[getter]
-    fn power(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "power", "characteristics.power")?;
-        Ok(self.data.power)
-    }
-    #[setter]
-    fn set_power(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "power", "characteristics.power")?;
-        self.data.power = value;
-        Ok(())
-    }
-    #[getter]
-    fn toughness(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "toughness", "characteristics.toughness")?;
-        Ok(self.data.toughness)
-    }
-    #[setter]
-    fn set_toughness(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "toughness", "characteristics.toughness")?;
-        self.data.toughness = value;
-        Ok(())
-    }
-    #[getter]
     fn is_token(&self) -> bool {
         self.data.is_token
     }
@@ -2028,109 +1777,12 @@ impl PyCard {
         self.data.is_token = value;
     }
     #[getter]
-    fn is_legendary(&self, py: Python<'_>) -> PyResult<bool> {
-        warn_observation_alias(py, "is_legendary", "characteristics.is_legendary")?;
-        Ok(self.data.is_legendary)
-    }
-    #[setter]
-    fn set_is_legendary(&mut self, py: Python<'_>, value: bool) -> PyResult<()> {
-        warn_observation_alias(py, "is_legendary", "characteristics.is_legendary")?;
-        self.data.is_legendary = value;
-        Ok(())
-    }
-    #[getter]
-    fn is_ally(&self, py: Python<'_>) -> PyResult<bool> {
-        warn_observation_alias(py, "is_ally", "characteristics.is_ally")?;
-        Ok(self.data.is_ally)
-    }
-    #[setter]
-    fn set_is_ally(&mut self, py: Python<'_>, value: bool) -> PyResult<()> {
-        warn_observation_alias(py, "is_ally", "characteristics.is_ally")?;
-        self.data.is_ally = value;
-        Ok(())
-    }
-    #[getter]
-    fn is_lesson(&self, py: Python<'_>) -> PyResult<bool> {
-        warn_observation_alias(py, "is_lesson", "characteristics.is_lesson")?;
-        Ok(self.data.is_lesson)
-    }
-    #[setter]
-    fn set_is_lesson(&mut self, py: Python<'_>, value: bool) -> PyResult<()> {
-        warn_observation_alias(py, "is_lesson", "characteristics.is_lesson")?;
-        self.data.is_lesson = value;
-        Ok(())
-    }
-    #[getter]
-    fn ward_cost(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "ward_cost", "characteristics.ward_cost")?;
-        Ok(self.data.ward_cost)
-    }
-    #[setter]
-    fn set_ward_cost(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "ward_cost", "characteristics.ward_cost")?;
-        self.data.ward_cost = value;
-        Ok(())
-    }
-    #[getter]
-    fn kicker_cost(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "kicker_cost", "characteristics.kicker_cost")?;
-        Ok(self.data.kicker_cost)
-    }
-    #[setter]
-    fn set_kicker_cost(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "kicker_cost", "characteristics.kicker_cost")?;
-        self.data.kicker_cost = value;
-        Ok(())
-    }
-    #[getter]
-    fn card_types(&self, py: Python<'_>) -> PyResult<PyCardTypes> {
-        warn_observation_alias(py, "card_types", "characteristics.card_types")?;
-        Ok(self.data.card_types.clone().into())
-    }
-    #[setter]
-    fn set_card_types(&mut self, py: Python<'_>, value: PyCardTypes) -> PyResult<()> {
-        warn_observation_alias(py, "card_types", "characteristics.card_types")?;
-        self.data.card_types = value.into();
-        Ok(())
-    }
-    #[getter]
-    fn keywords(&self, py: Python<'_>) -> PyResult<PyKeywords> {
-        warn_observation_alias(py, "keywords", "characteristics.keywords")?;
-        Ok(self.data.keywords.clone().into())
-    }
-    #[setter]
-    fn set_keywords(&mut self, py: Python<'_>, value: PyKeywords) -> PyResult<()> {
-        warn_observation_alias(py, "keywords", "characteristics.keywords")?;
-        self.data.keywords = value.into();
-        Ok(())
-    }
-    #[getter]
-    fn mana_cost(&self, py: Python<'_>) -> PyResult<PyManaCost> {
-        warn_observation_alias(py, "mana_cost", "characteristics.mana_cost")?;
-        Ok(self.data.mana_cost.clone().into())
-    }
-    #[setter]
-    fn set_mana_cost(&mut self, py: Python<'_>, value: PyManaCost) -> PyResult<()> {
-        warn_observation_alias(py, "mana_cost", "characteristics.mana_cost")?;
-        self.data.mana_cost = value.into();
-        Ok(())
-    }
-    #[getter]
     fn face_down(&self) -> bool {
         self.data.face_down
     }
     #[setter]
     fn set_face_down(&mut self, value: bool) {
         self.data.face_down = value;
-    }
-    /// First listed grant. Use cast_permissions for inspection (singular removed in 0.4.0).
-    #[getter]
-    fn cast_permission(&self) -> Option<PyCastPermission> {
-        self.data.cast_permissions.first().cloned().map(Into::into)
-    }
-    #[setter]
-    fn set_cast_permission(&mut self, value: Option<PyCastPermission>) {
-        self.data.cast_permissions = value.into_iter().map(Into::into).collect();
     }
     #[getter]
     fn cast_permissions(&self) -> Vec<PyCastPermission> {
@@ -2229,32 +1881,6 @@ pub struct PyCastPermission {
 #[cfg(feature = "python")]
 impl From<CastPermissionData> for PyCastPermission {
     fn from(value: CastPermissionData) -> Self {
-        Self {
-            player_id: value.player_id,
-            cost: value.cost.map(Into::into),
-            this_turn: value.this_turn,
-            through_next_turn: value.through_next_turn,
-            own_turn_only: value.own_turn_only,
-            after_turn: value.after_turn,
-            source_permanent_id: value.source_permanent_id,
-            flash: value.flash,
-            any_mana: value.any_mana,
-            waterbend: value.waterbend,
-            foretold: value.foretold,
-            follows_source_controller: value.follows_source_controller,
-            flashback: value.flashback,
-            on_adventure: value.on_adventure,
-            prepared: value.prepared,
-            face_down: value.face_down,
-            play_lands: value.play_lands,
-            condition: value.condition,
-        }
-    }
-}
-
-#[cfg(feature = "python")]
-impl From<PyCastPermission> for CastPermissionData {
-    fn from(value: PyCastPermission) -> Self {
         Self {
             player_id: value.player_id,
             cost: value.cost.map(Into::into),
@@ -2417,28 +2043,6 @@ impl PyPermanent {
         self.data.cant_be_blocked_this_turn = value;
     }
     #[getter]
-    fn power(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "power", "characteristics.power")?;
-        Ok(self.data.power)
-    }
-    #[setter]
-    fn set_power(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "power", "characteristics.power")?;
-        self.data.power = value;
-        Ok(())
-    }
-    #[getter]
-    fn toughness(&self, py: Python<'_>) -> PyResult<i32> {
-        warn_observation_alias(py, "toughness", "characteristics.toughness")?;
-        Ok(self.data.toughness)
-    }
-    #[setter]
-    fn set_toughness(&mut self, py: Python<'_>, value: i32) -> PyResult<()> {
-        warn_observation_alias(py, "toughness", "characteristics.toughness")?;
-        self.data.toughness = value;
-        Ok(())
-    }
-    #[getter]
     fn is_animated(&self) -> bool {
         self.data.is_animated
     }
@@ -2528,17 +2132,6 @@ impl PyPermanent {
         self.data.temp_subtypes = value;
     }
     #[getter]
-    fn keywords(&self, py: Python<'_>) -> PyResult<PyKeywords> {
-        warn_observation_alias(py, "keywords", "characteristics.keywords")?;
-        Ok(self.data.keywords.clone().into())
-    }
-    #[setter]
-    fn set_keywords(&mut self, py: Python<'_>, value: PyKeywords) -> PyResult<()> {
-        warn_observation_alias(py, "keywords", "characteristics.keywords")?;
-        self.data.keywords = value.into();
-        Ok(())
-    }
-    #[getter]
     fn counters(&self) -> BTreeMap<String, i32> {
         self.data.counters.clone()
     }
@@ -2581,6 +2174,10 @@ impl PyPermanent {
     #[getter]
     fn attacked_permanent(&self) -> Option<i32> {
         self.data.attacked_permanent
+    }
+    #[setter]
+    fn set_attacked_permanent(&mut self, value: Option<i32>) {
+        self.data.attacked_permanent = value;
     }
     #[getter]
     fn blocking(&self) -> Option<i32> {
@@ -2692,34 +2289,6 @@ impl PyPermanent {
     #[getter]
     fn is_token(&self) -> bool {
         self.data.is_token
-    }
-    #[getter]
-    fn card(&self, py: Python<'_>) -> PyResult<Option<PyCard>> {
-        warn_observation_alias(
-            py,
-            "Permanent.card",
-            "Permanent.characteristics and object_id/owner_id/is_token",
-        )?;
-        Ok(self.data.legacy_card().map(Into::into))
-    }
-    #[setter]
-    fn set_card(&mut self, py: Python<'_>, value: Option<PyCard>) -> PyResult<()> {
-        warn_observation_alias(
-            py,
-            "Permanent.card",
-            "Permanent.characteristics and object identity",
-        )?;
-        if let Some(value) = value {
-            let card = value.data;
-            self.data.object_id = Some(card.id);
-            self.data.owner_id = card.owner_id;
-            self.data.registry_key = card.registry_key;
-            self.data.is_token = card.is_token;
-            self.data.characteristics = card.characteristics;
-        } else {
-            self.data.object_id = None;
-        }
-        Ok(())
     }
 }
 
@@ -3188,34 +2757,6 @@ impl PyStackObject {
             .as_ref()
             .and_then(|s| s.has_announced_x.then_some(self.data.x))
     }
-    #[getter]
-    fn card(&self, py: Python<'_>) -> PyResult<Option<PyCard>> {
-        warn_observation_alias(
-            py,
-            "StackObject.card",
-            "StackObject.characteristics and object_id/owner_id/is_copy",
-        )?;
-        Ok(self
-            .data
-            .spell
-            .as_ref()
-            .map(|s| s.legacy_card(self.data.x).into()))
-    }
-    #[setter]
-    fn set_card(&mut self, py: Python<'_>, value: Option<PyCard>) -> PyResult<()> {
-        warn_observation_alias(
-            py,
-            "StackObject.card",
-            "StackObject.characteristics and object identity",
-        )?;
-        if let Some(card) = &value {
-            self.data.source_card_registry_key = card.data.registry_key;
-            self.data.x = card.data.x.unwrap_or(0);
-        }
-        self.data.spell =
-            value.map(|value| crate::agent::observation::SpellData::from_legacy_card(value.data));
-        Ok(())
-    }
 }
 
 #[cfg(feature = "python")]
@@ -3467,20 +3008,6 @@ impl PyObservation {
 
     fn continuation_json(&self) -> String {
         serde_json::to_string(&self.continuation).expect("continuation serializes")
-    }
-
-    /// Deprecated input v9/v10 card rows (removed in 0.3.0): the observation's
-    /// cards with battlefield objects and stack spells listed as cards again.
-    fn legacy_card_lists(&self) -> (Vec<PyCard>, Vec<PyCard>) {
-        let legacy = crate::agent::legacy_input::view(&Observation::from(self.clone()));
-        (
-            legacy.agent_cards.into_iter().map(PyCard::from).collect(),
-            legacy
-                .opponent_cards
-                .into_iter()
-                .map(PyCard::from)
-                .collect(),
-        )
     }
 
     fn validate(&self) -> bool {
@@ -3923,8 +3450,8 @@ impl PySelectedBranchRuntime {
             .inner
             .lock()
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        env.selected_determinize(perspective, seed)
-            .map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(map_determinize_err)
     }
 
     fn reseed_rollout(&self, branch: &PyEnv, seed: u64) -> PyResult<()> {
@@ -4055,7 +3582,7 @@ impl PySelectedBranchRuntime {
         #[cfg(feature = "benchmark")]
         drop(validation_timer);
         let (observation, reward, terminated, truncated, info, native_actions) = env
-            .step_structured(&current_offers, &submission)
+            .apply_offer_submission(&current_offers, &submission)
             .map_err(map_agent_err)?;
         if native_actions != 1 {
             return Err(PyAgentError::new_err(format!(
@@ -4177,35 +3704,21 @@ impl PySelectedBranchRuntime {
 #[pymethods]
 impl PyEnv {
     #[new]
-    #[pyo3(signature = (seed=0, skip_trivial=true, enable_profiler=false, enable_behavior_tracking=false, *, player_policies=None, decision_memory_include_own=false, decision_memory=false))]
+    #[pyo3(signature = (seed=0, skip_trivial=true, enable_profiler=false, *, player_policies=None, decision_memory_include_own=false, decision_memory=false))]
     fn new(
-        py: Python<'_>,
         seed: u64,
         skip_trivial: bool,
         enable_profiler: bool,
-        enable_behavior_tracking: bool,
         player_policies: Option<Vec<String>>,
         decision_memory_include_own: bool,
         decision_memory: bool,
     ) -> PyResult<Self> {
-        if enable_behavior_tracking {
-            py.import_bound("warnings")?.call_method1("warn", (
-                "enable_behavior_tracking is a deprecated no-op; use managym.statistics.Behaviour; removal in 0.3.0",
-                py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-            ))?;
-        }
-        let policies =
-            crate::python::vector_env_bindings::parse_player_policies(player_policies, None)?;
+        let policies = crate::python::vector_env_bindings::parse_player_policies(player_policies)?;
         Ok(Self::from_live(
-            Env::new(
-                seed,
-                skip_trivial,
-                enable_profiler,
-                enable_behavior_tracking,
-            )
-            .with_player_policies(policies)
-            .with_decision_memory(decision_memory)
-            .with_decision_memory_include_own(decision_memory_include_own),
+            Env::new(seed, skip_trivial, enable_profiler)
+                .with_player_policies(policies)
+                .with_decision_memory(decision_memory)
+                .with_decision_memory_include_own(decision_memory_include_own),
         ))
     }
 
@@ -4344,60 +3857,6 @@ impl PyEnv {
         ))
     }
 
-    /// Return the exact structured projection for the current supported
-    /// priority or attacker decision. Deprecated; removed in 0.3.0.
-    fn structured_offers(&self, py: Python<'_>) -> PyResult<PyDecisionSurface> {
-        warn_deprecated(
-            py,
-            "Env.structured_offers is deprecated and removed in 0.3.0; use Env.decision / Env.preview / Env.submit",
-        )?;
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        Ok(PyDecisionSurface {
-            inner: env.structured_offers().map_err(map_agent_err)?,
-        })
-    }
-
-    /// Deprecated; removed in 0.3.0.
-    fn compound_offers(&self, py: Python<'_>) -> PyResult<PyDecisionSurface> {
-        warn_deprecated(
-            py,
-            "Env.compound_offers is deprecated and removed in 0.3.0; use Env.decision / Env.preview / Env.submit",
-        )?;
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        Ok(PyDecisionSurface {
-            inner: env.compound_offers().map_err(map_agent_err)?,
-        })
-    }
-
-    /// Deprecated; removed in 0.3.0.
-    fn compound_commands_json(
-        &self,
-        py: Python<'_>,
-        offers: &PyDecisionSurface,
-        submission_json: &str,
-    ) -> PyResult<String> {
-        warn_deprecated(
-            py,
-            "Env.compound_commands_json is deprecated and removed in 0.3.0; use Env.decision / Env.preview / Env.submit",
-        )?;
-        let submission: DecisionSubmission = serde_json::from_str(submission_json)
-            .map_err(|error| PyAgentError::new_err(error.to_string()))?;
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        let commands = env
-            .compound_commands(&offers.inner, &submission)
-            .map_err(map_agent_err)?;
-        serde_json::to_string(&commands).map_err(|error| PyRuntimeError::new_err(error.to_string()))
-    }
-
     /// Complete action-aligned decision surface for the current prompt.
     fn decision_surface(&self) -> PyResult<PyDecisionSurface> {
         let env = self
@@ -4407,15 +3866,6 @@ impl PyEnv {
         Ok(PyDecisionSurface {
             inner: env.decision_surface().map_err(map_agent_err)?,
         })
-    }
-
-    /// Deprecated alias for `Env.decision_surface`; removed in 0.3.0.
-    fn structured_search_offers(&self, py: Python<'_>) -> PyResult<PyDecisionSurface> {
-        warn_deprecated(
-            py,
-            "Env.structured_search_offers is deprecated and removed in 0.3.0; use Env.decision_surface or Env.decision",
-        )?;
-        self.decision_surface()
     }
 
     /// Read-only revision, offer, and witness context for differential audit.
@@ -4450,72 +3900,6 @@ impl PyEnv {
         let witness = env.selected_witness().map_err(map_agent_err)?;
         serde_json::to_string(&compact_search_witness(&witness))
             .map_err(|error| PyRuntimeError::new_err(error.to_string()))
-    }
-
-    /// Apply an ID-only submission through the atomic structured path.
-    /// Deprecated; removed in 0.3.0.
-    fn step_structured(
-        &self,
-        py: Python<'_>,
-        offers: &PyDecisionSurface,
-        submission_json: &str,
-    ) -> PyResult<(PyObservation, f64, bool, bool, PyObject, usize)> {
-        warn_deprecated(
-            py,
-            "Env.step_structured is deprecated and removed in 0.3.0; use Env.decision / Env.preview / Env.submit",
-        )?;
-        self.reject_guarded_mutation("direct Env.step_structured")?;
-        let submission: DecisionSubmission = serde_json::from_str(submission_json)
-            .map_err(|error| PyAgentError::new_err(format!("invalid offer submission: {error}")))?;
-        let mut env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        let (obs, reward, terminated, truncated, info, legacy_equivalent_actions) = env
-            .step_structured(&offers.inner, &submission)
-            .map_err(map_agent_err)?;
-        let py_dict = info_dict_to_pydict(py, &info);
-        Ok((
-            PyObservation::from(obs),
-            reward,
-            terminated,
-            truncated,
-            py_dict.into_any().unbind(),
-            legacy_equivalent_actions,
-        ))
-    }
-
-    /// Apply the same semantic submission by walking the positional prompts.
-    /// Deprecated; removed in 0.3.0.
-    fn step_legacy_submission(
-        &self,
-        py: Python<'_>,
-        offers: &PyDecisionSurface,
-        submission_json: &str,
-    ) -> PyResult<(PyObservation, f64, bool, bool, PyObject, usize)> {
-        warn_deprecated(
-            py,
-            "Env.step_legacy_submission is deprecated and removed in 0.3.0; use Env.submit",
-        )?;
-        self.reject_guarded_mutation("Env.step_legacy_submission")?;
-        let submission: DecisionSubmission = serde_json::from_str(submission_json)
-            .map_err(|error| PyAgentError::new_err(format!("invalid offer submission: {error}")))?;
-        let mut env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        let (obs, reward, terminated, truncated, info, legacy_actions) = env
-            .step_legacy_submission(&offers.inner, &submission)
-            .map_err(map_agent_err)?;
-        let py_dict = info_dict_to_pydict(py, &info);
-        Ok((
-            PyObservation::from(obs),
-            reward,
-            terminated,
-            truncated,
-            py_dict.into_any().unbind(),
-            legacy_actions,
-        ))
     }
 
     /// Canonical full-engine digest for exact differential assertions.
@@ -4705,32 +4089,6 @@ impl PyEnv {
             .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
         let preview = env
             .payment_preview(viewer, revision, fingerprint, action_index)
-            .map_err(map_agent_err)?;
-        serde_json::to_string(&preview).map_err(|error| PyRuntimeError::new_err(error.to_string()))
-    }
-
-    /// Read-only whole combat declaration preview for a JSON plan; see
-    /// `managym.combat`. Deprecated in favor of `Env.preview` (removed in 0.3.0).
-    fn combat_preview_json(
-        &self,
-        py: Python<'_>,
-        viewer: usize,
-        revision: u64,
-        fingerprint: &str,
-        plan_json: &str,
-    ) -> PyResult<String> {
-        warn_deprecated(
-            py,
-            "Env.combat_preview_json is deprecated and removed in 0.3.0; use Env.preview",
-        )?;
-        let plan: crate::flow::combat_preview::CombatPlan = serde_json::from_str(plan_json)
-            .map_err(|error| PyValueError::new_err(error.to_string()))?;
-        let env = self
-            .inner
-            .lock()
-            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
-        let preview = env
-            .combat_preview(viewer, revision, fingerprint, &plan)
             .map_err(map_agent_err)?;
         serde_json::to_string(&preview).map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
@@ -5094,6 +4452,35 @@ impl PyEnv {
         serde_json::to_string(&receipt).map_err(|error| PyRuntimeError::new_err(error.to_string()))
     }
 
+    /// Proven opponent card counts bound to this viewer's current observation.
+    fn known_decklist(&self, viewer: &Bound<'_, PyInt>) -> PyResult<KnownDecklist> {
+        let viewer = viewer
+            .extract::<usize>()
+            .map_err(|_| PyAgentError::new_err("known_decklist: viewer out of range"))?;
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        env.known_decklist(viewer).map_err(map_agent_err)
+    }
+
+    /// Fork a search environment dealt from the viewer's proposed opponent deck.
+    fn hypothesize_decklist(
+        &self,
+        known: &KnownDecklist,
+        deck: &Deck,
+        seed: u64,
+    ) -> PyResult<PyEnv> {
+        let env = self
+            .inner
+            .lock()
+            .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
+        let branch = env
+            .hypothesize_decklist(known, deck, seed)
+            .map_err(map_hypothesis_err)?;
+        Ok(PyEnv::from_live(branch))
+    }
+
     /// Materialize sampled definition counts against a complete public snapshot.
     fn materialize_sampled_hand(
         &self,
@@ -5317,7 +4704,8 @@ impl PyEnv {
                 PyRuntimeError::new_err("determinize: no current decision player")
             })?,
         };
-        env.determinize(perspective, seed).map_err(map_agent_err)
+        env.determinize_checked(perspective, seed)
+            .map_err(map_determinize_err)
     }
 
     /// Play both sides uniformly-random-legal to terminal from the current
@@ -5381,8 +4769,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let result = env
-                .flat_mc_scores(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .flat_mc_scores_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok((result.scores, result.simulations, result.cap_hits))
         })
     }
@@ -5438,8 +4826,8 @@ impl PyEnv {
                 .lock()
                 .map_err(|_| PyRuntimeError::new_err("env lock poisoned"))?;
             let pool = env
-                .rollout_pool(worlds, rollouts, seed, max_steps)
-                .map_err(map_agent_err)?;
+                .rollout_pool_checked(worlds, rollouts, seed, max_steps)
+                .map_err(map_determinize_err)?;
             Ok(crate::python::vector_env_bindings::PyRolloutPool::from_inner(pool))
         })
     }
@@ -5451,109 +4839,6 @@ impl PyEnv {
             .decision_memory_counts()
             .map_err(map_agent_err)
     }
-
-    /// Deprecated: encode with native default capacities. Removal in 0.3.0.
-    #[pyo3(signature = (obs, max_facts=None))]
-    fn encode_observation(
-        &self,
-        py: Python<'_>,
-        obs: PyObservation,
-        max_facts: Option<usize>,
-    ) -> PyResult<PyObject> {
-        warn_deprecated(
-            py,
-            "Env.encode_observation is deprecated; allocate buffers from \
-             managym.observation_layout() or ObservationSpace and call \
-             managym.encode_observation_into; removal in 0.3.0",
-        )?;
-        let rust_obs = Observation::from(obs);
-        if max_facts == Some(0) {
-            return Err(PyValueError::new_err(
-                "max_facts requires a positive capacity",
-            ));
-        }
-        let config = ObservationEncoderConfig {
-            max_facts: max_facts.unwrap_or(ObservationEncoderConfig::default().max_facts),
-            ..ObservationEncoderConfig::default()
-        };
-        let encoded = crate::agent::observation_encoder::encode(&rust_obs, &config)
-            .map_err(map_encode_err)?;
-        let out = encoded_to_dict(py, encoded, &config)?;
-        Ok(out.into_any().unbind())
-    }
-
-    /// Deprecated alias of `managym.encode_observation_into`. Removal in 0.3.0.
-    #[pyo3(signature = (obs, out, action_overflow="error"))]
-    fn encode_observation_into(
-        &self,
-        py: Python<'_>,
-        obs: PyObservation,
-        out: Bound<'_, PyDict>,
-        action_overflow: &str,
-    ) -> PyResult<()> {
-        warn_deprecated(
-            py,
-            "Env.encode_observation_into is deprecated; use \
-             managym.encode_observation_into; removal in 0.3.0",
-        )?;
-        let config = crate::python::vector_env_bindings::input_buffer_config(&out)?;
-        let layout = super::layout_bindings::ObservationLayout::from_config(config)?;
-        encode_observation_into_impl(py, obs, &layout, out, action_overflow)
-    }
-}
-
-/// Deprecated dense scalar encoder; removed in 0.3.0.
-/// Write any observation (live, restored or a viewer projection) into
-/// caller-owned buffers at the supplied layout;
-/// companion shapes are checked before any write.
-#[cfg(feature = "python")]
-#[pyfunction]
-#[pyo3(signature = (obs, layout, out, action_overflow="error"))]
-fn encode_observation_into(
-    py: Python<'_>,
-    obs: PyObservation,
-    layout: &super::layout_bindings::ObservationLayout,
-    out: Bound<'_, PyDict>,
-    action_overflow: &str,
-) -> PyResult<()> {
-    warn_deprecated(
-        py,
-        "encode_observation_into is deprecated; use encode_observation_batch for v11 observations; removal in 0.3.0",
-    )?;
-    encode_observation_into_impl(py, obs, layout, out, action_overflow)
-}
-
-#[cfg(feature = "python")]
-fn encode_observation_into_impl(
-    py: Python<'_>,
-    obs: PyObservation,
-    layout: &super::layout_bindings::ObservationLayout,
-    out: Bound<'_, PyDict>,
-    action_overflow: &str,
-) -> PyResult<()> {
-    #[cfg(feature = "benchmark")]
-    let conversion_timer = crate::benchmark_search::Timer::new("encoding/python_conversion");
-    let rust_obs = Observation::from(obs);
-    #[cfg(feature = "benchmark")]
-    drop(conversion_timer);
-    #[cfg(feature = "benchmark")]
-    let config_timer = crate::benchmark_search::Timer::new("encoding/buffer_config");
-    let mut config = layout.config;
-    config.action_overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
-    crate::python::vector_env_bindings::check_observation_buffers(&out, layout)?;
-    #[cfg(feature = "benchmark")]
-    drop(config_timer);
-    let encoded =
-        crate::agent::observation_encoder::encode(&rust_obs, &config).map_err(map_encode_err)?;
-
-    #[cfg(feature = "benchmark")]
-    let _copy_timer = crate::benchmark_search::Timer::new("encoding/buffer_copy");
-    // Stage the complete encoding before touching the validated caller buffers.
-    let copyto = py.import_bound("numpy")?.getattr("copyto")?;
-    for (key, source) in encoded_to_dict(py, encoded, &config)?.iter() {
-        copyto.call1((out.as_any().get_item(key)?, source))?;
-    }
-    Ok(())
 }
 
 #[cfg(feature = "python")]
@@ -5563,14 +4848,6 @@ fn policy_action_count(count: usize, capacity: usize, action_overflow: &str) -> 
     let overflow = action_overflow.parse().map_err(PyValueError::new_err)?;
     crate::agent::observation_encoder::policy_action_count(count, capacity, overflow)
         .map_err(map_encode_err)
-}
-
-/// The state only policy input v10 holds that `obs` needs, if any (see
-/// `observation_encoder::input_v10_state`); a v9 encoder refuses it.
-#[cfg(feature = "python")]
-#[pyfunction]
-fn input_v10_state(obs: PyObservation) -> Option<&'static str> {
-    crate::agent::observation_encoder::input_v10_state(&Observation::from(obs))
 }
 
 /// State in `obs` the policy input cannot represent, if any (see
@@ -5699,21 +4976,23 @@ fn catalog_token_value(name: &str) -> i32 {
 }
 
 #[cfg(feature = "python")]
-type Renamed<K> = (K, &'static str, Option<&'static str>);
+type Renamed<K, N> = (K, N, Option<&'static str>);
 
 /// Historical (token kind, old name, successor) and (record namespace,
 /// old name, successor) entries. Definition references instead follow the
 /// referenced definition identity.
 #[cfg(feature = "python")]
 #[pyfunction]
-fn catalog_token_renames() -> (Vec<Renamed<u16>>, Vec<Renamed<&'static str>>) {
-    use crate::cards::token_renames::{RECORDS, TOKENS};
+fn catalog_token_renames() -> (
+    Vec<Renamed<u16, &'static str>>,
+    Vec<Renamed<&'static str, String>>,
+) {
+    use crate::cards::token_renames::{record_renames, token_renames};
     (
-        TOKENS
-            .iter()
-            .map(|&(kind, old, new)| (kind as u16, old, new))
+        token_renames()
+            .map(|(kind, old, new)| (kind as u16, old, new))
             .collect(),
-        RECORDS.to_vec(),
+        record_renames(),
     )
 }
 
@@ -5740,6 +5019,23 @@ fn record_vocabulary() -> Vec<RecordNameRow> {
         .collect()
 }
 
+/// Runtime program tokens, as (kind, name, value).
+#[cfg(feature = "python")]
+#[pyfunction]
+fn runtime_tokens() -> Vec<(u16, String, i32)> {
+    crate::agent::record_vocabulary::runtime_tokens()
+        .into_iter()
+        .map(|token| (token.kind as u16, token.name, token.value))
+        .collect()
+}
+
+/// Decision-memory names and their stable hashes in the token namespace.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn decision_memory_names() -> Vec<(String, i32)> {
+    crate::agent::decision_memory::decision_memory_names()
+}
+
 /// The world pool by its public name (`"world"`, the only pool).
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -5752,6 +5048,46 @@ fn content_pool(py: Python<'_>, name: &str) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
+/// Printed characteristics for the catalog keys accepted by GameStateEdit.create_token.
+#[cfg(feature = "python")]
+#[pyfunction]
+fn token_definitions(py: Python<'_>) -> PyResult<Bound<'_, PyList>> {
+    let definitions = PyList::empty_bound(py);
+    for token in default_content_pack()
+        .definitions()
+        .filter(|row| row.kind == ObjectKind::Token)
+    {
+        let item = PyDict::new_bound(py);
+        item.set_item("key", token.key)?;
+        item.set_item("name", &token.name)?;
+        item.set_item("power", token.power)?;
+        item.set_item("toughness", token.toughness)?;
+        item.set_item(
+            "colors",
+            token
+                .colors()
+                .into_iter()
+                .map(|color| color.symbol())
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item(
+            "types",
+            token
+                .types
+                .types
+                .iter()
+                .map(|kind| format!("{kind:?}"))
+                .collect::<Vec<_>>(),
+        )?;
+        item.set_item("supertypes", &token.supertypes)?;
+        item.set_item("subtypes", &token.subtypes)?;
+        item.set_item("keywords", token.keywords.names())?;
+        item.set_item("text_box", &token.text_box)?;
+        definitions.append(item)?;
+    }
+    Ok(definitions)
+}
+
 /// The installed world's card digest.
 #[cfg(feature = "python")]
 #[pyfunction]
@@ -5762,11 +5098,11 @@ fn world_identity(py: Python<'_>) -> PyResult<PyObject> {
     Ok(out.into())
 }
 
-/// World pool rows for typed cards whose key prefix is one of `sets`, such as
-/// `["tla", "lea"]` for TLA cards with Alpha's basic lands.
+/// World pool rows for cards printed in the given set codes, including reprints.
 #[cfg(feature = "python")]
 #[pyfunction]
-fn set_cards(py: Python<'_>, sets: Vec<String>) -> PyResult<PyObject> {
+fn set_cards(py: Python<'_>, sets: &Bound<'_, PyAny>) -> PyResult<PyObject> {
+    let sets = super::deck_bindings::set_codes(sets)?;
     let sets = sets.iter().map(String::as_str).collect::<Vec<_>>();
     Ok(pool_rows(py, &crate::world::set_cards(&sets))?.into())
 }
@@ -5934,6 +5270,14 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("NAME_BRANCHING", crate::cards::names::NAME_BRANCHING)?;
     m.add("AgentError", py.get_type_bound::<PyAgentError>())?;
     m.add(
+        "InfeasibleHypothesis",
+        py.get_type_bound::<InfeasibleHypothesis>(),
+    )?;
+    m.add(
+        "SamplingExhausted",
+        py.get_type_bound::<SamplingExhausted>(),
+    )?;
+    m.add(
         "ObservationCapacity",
         py.get_type_bound::<ObservationCapacity>(),
     )?;
@@ -5954,6 +5298,7 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     super::deck_bindings::register(py, m)?;
     m.add_function(wrap_pyfunction!(authored_deck_keys, m)?)?;
     m.add_function(wrap_pyfunction!(content_pool, m)?)?;
+    m.add_function(wrap_pyfunction!(token_definitions, m)?)?;
     m.add_function(wrap_pyfunction!(world_identity, m)?)?;
     m.add_function(wrap_pyfunction!(set_cards, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_tokens, m)?)?;
@@ -5964,12 +5309,12 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(catalog_token_value, m)?)?;
     m.add_function(wrap_pyfunction!(catalog_token_renames, m)?)?;
     m.add_function(wrap_pyfunction!(record_vocabulary, m)?)?;
+    m.add_function(wrap_pyfunction!(runtime_tokens, m)?)?;
+    m.add_function(wrap_pyfunction!(decision_memory_names, m)?)?;
     crate::python::layout_bindings::register(m)?;
     m.add_function(wrap_pyfunction!(unsupported_cards, m)?)?;
     m.add_function(wrap_pyfunction!(validate_observation_json, m)?)?;
     m.add_function(wrap_pyfunction!(policy_action_count, m)?)?;
-    m.add_function(wrap_pyfunction!(encode_observation_into, m)?)?;
-    m.add_function(wrap_pyfunction!(input_v10_state, m)?)?;
     m.add_function(wrap_pyfunction!(unrepresentable_state, m)?)?;
     m.add_function(wrap_pyfunction!(parse_continuation_frames_json, m)?)?;
     m.add_class::<PyObservation>()?;
@@ -6002,7 +5347,6 @@ pub fn _managym(py: Python<'_>, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyEventData>()?;
 
     m.add_class::<PyDecisionSurface>()?;
-    m.add("StructuredOfferSet", m.getattr("DecisionSurface")?)?;
     m.add_class::<PySelectedBranchRuntime>()?;
     m.add_class::<PyPreparedPossibleWorldMaterializer>()?;
     m.add_class::<PyDecisionCapture>()?;
@@ -6027,55 +5371,33 @@ pub(crate) fn disclosure_name(value: DecklistDisclosure) -> &'static str {
 }
 
 #[cfg(feature = "python")]
-fn warn_disclosure(py: Python<'_>) -> PyResult<()> {
-    pyo3::PyErr::warn_bound(
-        py,
-        &py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-        "PlayerConfig.disclosure is deprecated; use GameSetup(decklists=...). Removed in 0.3.0.",
-        2,
-    )
-}
-
-/// Read the game value directly; the deprecated seat hints are checked only at
-/// this boundary, never installed on a native player or roster.
-#[cfg(feature = "python")]
 pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::player::GameSetup> {
     use crate::state::player::{DecklistMode, GameSetup};
     let players: Vec<PyPlayerConfig> = value.extract()?;
-    let mut hints = players
-        .iter()
-        .filter_map(|player| player.legacy_disclosure)
-        .map(DecklistMode::from);
+    let players = players
+        .into_iter()
+        .map(PlayerConfig::from)
+        .collect::<Vec<_>>();
     let setup_type = value.py().import_bound("managym")?.getattr("GameSetup")?;
-    let (decklists, mana_floats, mana_payment, conflict) = if value.is_instance(&setup_type)? {
-        let name: String = value.getattr("decklists")?.extract()?;
-        let decklists = match name.as_str() {
-            "mixed" => DecklistMode::Mixed,
-            fixed => parse_disclosure(fixed)?.into(),
-        };
-        (
-            decklists,
-            seat_modes(value, "mana_floats", ManaFloats::from_name)?,
-            seat_modes(value, "mana_payment", ManaPayment::from_name)?,
-            "deprecated per-seat disclosure conflicts with GameSetup.decklists",
-        )
-    } else {
-        // A bare seat list takes its game value from the first hint, if any.
-        (
-            hints.clone().next().unwrap_or_default(),
-            [ManaFloats::Off; 2],
-            [ManaPayment::Manual; 2],
-            "deprecated per-seat disclosure values disagree",
-        )
-    };
-    if hints.any(|hint| hint != decklists) {
-        return Err(PyValueError::new_err(conflict));
+    if !value.is_instance(&setup_type)? {
+        return Ok(GameSetup::from(players));
     }
+    let name: String = value.getattr("decklists")?.extract()?;
+    let decklists = match name.as_str() {
+        "open" => DecklistMode::Open,
+        "closed" => DecklistMode::Closed,
+        "mixed" => DecklistMode::Mixed,
+        other => {
+            return Err(PyValueError::new_err(format!(
+                "decklists must be 'open', 'closed', or 'mixed', got {other:?}"
+            )));
+        }
+    };
     Ok(GameSetup {
-        players: players.into_iter().map(PlayerConfig::from).collect(),
+        players,
         decklists,
-        mana_floats,
-        mana_payment,
+        mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
+        mana_payment: seat_modes(value, "mana_payment", ManaPayment::from_name)?,
     })
 }
 
