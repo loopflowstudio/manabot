@@ -829,8 +829,8 @@ check (MTG-152, GPU seed 12261 at 25k, 200 paired games per anchor) scored the
 checkpoint 0.57 against `heuristic` and 0.795 against `scripted_greedy`, lower
 in every cell; it is not yet a frozen anchor comparison.
 
-For verified tactical diagnostics across the six skill families through
-ordinary world-bound checkpoints, see
+For verified win-or-lose tactical diagnostics across ten skill categories
+(and the TLA launch subset for TLA-bound checkpoints), see
 [tactics suite](../docs/evaluation.md#tactics-suite).
 
 For capacity configuration, component counts, versioned architecture receipts and

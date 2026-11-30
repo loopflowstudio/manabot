@@ -205,3 +205,31 @@ build by `scenario_*` then `edit_game_state`, typed one-decision `Choice`,
 `review(attempt=, max_attempts=)`, random ≤ 0.20 gate over 32 solver seeds,
 heuristic and closed flat MC recorded, `ChildProcess` workers, technical
 failures `failed`, no traces, no training-loop hook, no GPU.
+
+## User-facing docs (drafted before pass 1)
+
+Edited paths:
+- `docs/evaluation.md` (`#beyond-win-rate`, `#tactics-suite`)
+- `manabot/README.md` (tactics suite cross-reference)
+
+Design questions exposed while writing the docs:
+- **Selecting the launch subset on the CLI:** Once non-TLA positions enter
+  `manabot/tactics/positions/`, how should `score` and `calibrate` target the
+  TLA-only launch subset so retained TLA checkpoints do not fail card admission
+  on non-TLA positions? The docs draft `--subset all|tla` (default `all`, with
+  `tla` derived from TLA set Limited deck legality); alternatives are an
+  explicit `Position` field or separate suite manifests.
+- **Deck legality and flat-MC belief format outside TLA:** Full-suite positions
+  built with non-TLA cards cannot require TLA set Limited decks
+  (`suite_format()`). Should `validate` require ≥40 catalog cards plus uniform
+  basic-land filler beyond setup (treating TLA Limited legality as the subset
+  predicate), and what `Format` should `UniformDeckBelief` use for flat MC in
+  the validation ladder on non-TLA positions?
+- **Replaying `win` and `tactic_steps` across villain decisions:** With
+  `villain.script`/`villain.then` removed, how should `validate` replay `win`
+  (and `allow_prefixes` / `traps`) when villain receives a decision before
+  `tactic_steps` hero choices finish (e.g., combat tricks cast after villain
+  declares blockers)? Options: `win` lists both seats' choices along one
+  principal variation (like `prelude`), villain steps in fixed action order
+  during `win` replay, or `tactic_steps` only spans consecutive hero choices
+  before a villain branch.

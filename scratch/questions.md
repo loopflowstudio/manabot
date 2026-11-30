@@ -55,3 +55,7 @@ Assumptions taken with nobody present; each is reversible.
 - Scoring plays against the proof's refuting villain, not the heuristic.
 - `family` renames to `category`; the old calibration report stays frozen and
   the new one gets its own file.
+- Docs drafted `--subset all|tla` (default `all`, with `tla` derived from TLA
+  set Limited deck legality) for `score` and `calibrate`, and assumed non-TLA
+  positions require ≥40 catalog cards with uniform basic-land filler. Both are
+  reversible in pass 1/4.
