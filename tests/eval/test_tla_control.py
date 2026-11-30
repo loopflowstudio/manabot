@@ -84,61 +84,95 @@ def candidate(
     )
 
 
-def test_equal_time_pairs_follow_the_overlap_in_both_directions() -> None:
-    control = cohort().medium[0]
-    fast = candidate(control, speed=1.8)
-    pairs = tla_control.time_comparisons(fast.checkpoints, control, ended=True)
-    assert pairs[-1] == tla_control.TimePair(
-        fast.checkpoints[-1], control.checkpoints[4], endpoint=True
+@pytest.mark.parametrize(
+    ("speed", "endpoint_update", "control_updates"),
+    [(0.95, 350, (350, 400)), (1.5, 400, (250, 300))],
+)
+def test_equal_time_has_one_endpoint_for_the_cohort(
+    speed: float, endpoint_update: int, control_updates: tuple[int, ...]
+) -> None:
+    controls = cohort().medium
+    run = candidate(controls[0], speed=speed)
+    comparisons = tla_control.time_comparisons(run.checkpoints, controls, ended=True)
+    (endpoint,) = (pair for pair in comparisons if pair.endpoint)
+    assert endpoint.candidate.at["updates"] == endpoint_update
+    assert tuple(pin.updates for pin in endpoint.pins) == control_updates
+
+
+def test_equal_time_requires_every_control_and_a_timed_checkpoint() -> None:
+    first, second = cohort().medium
+    early = candidate(first, speed=3, end=50)
+    assert (
+        tla_control.time_comparisons(early.checkpoints, (first, second), ended=True)
+        == []
     )
-    slow = candidate(control, speed=1 / 1.5)
-    pairs = tla_control.time_comparisons(slow.checkpoints, control, ended=True)
-    assert pairs[-1] == tla_control.TimePair(
-        slow.checkpoints[4], control.checkpoints[6], endpoint=True
+    run = candidate(first, end=50)
+    late = replace(second, checkpoints=second.checkpoints[1:])
+    assert tla_control.time_comparisons(run.checkpoints, (first,), ended=True)
+    assert (
+        tla_control.time_comparisons(run.checkpoints, (first, late), ended=True) == []
     )
-    assert len({pair.candidate.key for pair in pairs}) == len(pairs)
+    untimed = run.checkpoints[0].model_copy(update={"at": {"updates": 50}})
+    assert tla_control.time_comparisons([untimed], (first, second), ended=True) == []
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
 def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> None:
     controls = cohort().controls(preset)
+    overlap_end = sum(
+        control.checkpoints[-1].training_seconds for control in controls
+    ) / len(controls)
     for source in controls:
-        for opponent in controls:
-            for speed in (0.4, 0.65, 0.9, 1.0, 1.1, 1.5, 1.8, 2.5):
-                records = candidate(source, speed=speed, end=preset.updates).checkpoints
-                ended = tla_control.time_comparisons(records, opponent, ended=True)
-                assert ended and ended[-1].endpoint
-                assert all(not pair.endpoint for pair in ended[:-1])
-                assert len({pair.candidate.key for pair in ended}) == len(ended)
-                assert len({pair.control.updates for pair in ended}) == len(ended)
-                final_pairs = [replace(pair, endpoint=False) for pair in ended]
-                prior: list[tla_control.TimePair] = []
-                for size in range(1, len(records) + 1):
-                    running = tla_control.time_comparisons(
-                        records[:size], opponent, ended=False
+        for percent in range(40, 251, 5):
+            records = candidate(
+                source, speed=percent / 100, end=preset.updates
+            ).checkpoints
+            ended = tla_control.time_comparisons(records, controls, ended=True)
+            (endpoint,) = (pair for pair in ended if pair.endpoint)
+            overlap = min(records[-1].at["training_seconds"], overlap_end)
+            assert endpoint == min(
+                ended,
+                key=lambda pair: abs(pair.candidate.at["training_seconds"] - overlap),
+            )
+            assert len({pair.candidate.key for pair in ended}) == len(ended)
+            for pair in ended:
+                seconds = pair.candidate.at["training_seconds"]
+                for pin, control in zip(pair.pins, controls, strict=True):
+                    assert pin == min(
+                        control.checkpoints,
+                        key=lambda pin: abs(pin.training_seconds - seconds),
                     )
-                    assert running[: len(prior)] == prior
-                    assert running == final_pairs[: len(running)]
-                    prior = running
+                    assert abs(seconds - pin.training_seconds) <= 0.15 * max(
+                        seconds, pin.training_seconds
+                    )
+            final_pairs = [replace(pair, endpoint=False) for pair in ended]
+            for size in range(1, len(records) + 1):
+                running = tla_control.time_comparisons(
+                    records[:size], controls, ended=False
+                )
+                assert running == [
+                    pair
+                    for pair in final_pairs
+                    if pair.candidate.at["updates"] <= records[size - 1].at["updates"]
+                ]
 
 
-def test_equal_time_waits_for_running_overlap_and_keeps_a_failed_endpoint() -> None:
-    control = cohort().medium[0]
-    clipped = candidate(control, speed=0.9, end=300)
-    running = tla_control.time_comparisons(clipped.checkpoints, control, ended=False)
-    failed = tla_control.time_comparisons(clipped.checkpoints, control, ended=True)
-    assert all(
-        pair.control.training_seconds <= clipped.checkpoints[-1].at["training_seconds"]
-        for pair in running
+@pytest.mark.parametrize(("speed", "eval_caps"), [(1.0, "16.90"), (1.5, "17.55")])
+def test_medium_trial_budget_and_fanout(speed: float, eval_caps: str) -> None:
+    first, second = cohort().medium
+    runs = (candidate(first, speed=speed), candidate(second, speed=speed))
+    jobs = tla_control.control_evaluations(runs, name=NAME, preset=MEDIUM)
+    assert len(jobs) == 21
+    assert sum(job.max_usd for job in jobs) == Decimal(eval_caps)
+    training = tla_trial_template.training_jobs()[0]
+    assert training.max_usd is not None
+    assert Decimal(eval_caps) + len(runs) * training.max_usd < Decimal(25)
+
+    third_seed = candidate(first, speed=speed, seed=40903)
+    with_third_seed = tla_control.control_evaluations(
+        (*runs, third_seed), name=NAME, preset=MEDIUM
     )
-    assert running == failed[:-1]
-    assert failed[-1] == tla_control.TimePair(
-        clipped.checkpoints[-1], control.checkpoints[6], endpoint=True
-    )
-    early = candidate(control, speed=3, end=50)
-    assert tla_control.time_comparisons(early.checkpoints, control, ended=True) == []
-    untimed = clipped.checkpoints[0].model_copy(update={"at": {"updates": 50}})
-    assert tla_control.time_comparisons([untimed], control, ended=True) == []
+    assert {job.name for job in with_third_seed} == {job.name for job in jobs}
 
 
 def schedule(job: EvalJob, state: ExperimentState) -> Tournament:
@@ -177,20 +211,24 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
         for family in ("equal-updates", "equal-time", "anchors")
     }
     assert len(families["equal-updates"]) == 8
+    assert len(families["equal-time"]) == 18
     assert len(families["anchors"]) == 1
     for family, group in families.items():
-        first_seat = CheckpointPlayer if family == "equal-time" else CheckpointSlot
         for job in group:
             assert isinstance(job.tournament, Benchmark)
             seatings = job.tournament.seatings
-            assert all(isinstance(seat.players[0], first_seat) for seat in seatings)
+            assert all(isinstance(seat.players[0], CheckpointSlot) for seat in seatings)
             assert len({seat.players[1].key for seat in seatings}) == 1
-            assert all(
-                seat.games == (1 if family == "equal-time" else 3) for seat in seatings
-            )
+            assert all(seat.games == 3 for seat in seatings)
             assert all(seat.seeds == "every" for seat in seatings)
+            start = 33 if job.name.endswith("-endpoint") else 1
             assert [seat.name for seat in seatings] == [
-                f"{PREFIX}-{family}-deal-{i}" for i in range(1, len(seatings) + 1)
+                f"{PREFIX}-{family}-deal-{i}"
+                for i in range(start, start + len(seatings))
+            ]
+            assert [seat.config for seat in seatings] == [
+                tla_control.held_out_deal(i - 1)
+                for i in range(start, start + len(seatings))
             ]
 
     for suffix, deals in (("heuristic", 32), ("heuristic-endpoint", 128)):
@@ -234,24 +272,26 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
         for job in families["equal-time"]
         for match in schedule(job, state).schedule()
     ]
-    expected_deals = {40901: 7 * 32 + 160, 40902: 7 * 32 + 160, 40903: 4 * 32 + 160}
-    deals_by_seed: Counter[tuple[int, str]] = Counter()
-    timed_endpoints: Counter[str] = Counter()
+    timed_counts: Counter[tuple[str, str]] = Counter()
     for called in matches:
         a, b = called.match.players
         assert isinstance(a, CheckpointPlayer) and isinstance(b, CheckpointPlayer)
-        assert a.checkpoint.policy is not None and a.checkpoint.policy.seed is not None
-        deals_by_seed[a.checkpoint.policy.seed, b.name.rsplit("-u", 1)[0]] += 1
+        assert not b.checkpoint.at
         assert called.tags == (f"{PREFIX}-equal-time",)
-        if a.checkpoint.key == third_seed.checkpoints[-1].key:
-            timed_endpoints[b.checkpoint.address] += 1
-    assert deals_by_seed == {
-        (seed, f"{control.experiment}/{control.run}"): deals
-        for seed, deals in expected_deals.items()
+        assert called.match.index == 0
+        timed_counts[a.checkpoint.key, b.checkpoint.key] += 1
+    fast_pins = {100: 50, 200: 100, 300: 150, 400: 250}
+    assert timed_counts == {
+        (
+            checkpoint.key,
+            control.player(
+                fast_pins[update] if run == third_seed else update
+            ).checkpoint.key,
+        ): 160 if update == 400 else 32
+        for run in runs
+        for checkpoint in run.checkpoints
+        if (update := int(checkpoint.at["updates"])) in fast_pins
         for control in (first, second)
-    }
-    assert timed_endpoints == {
-        control.player(250).checkpoint.address: 160 for control in (first, second)
     }
     assert len({called.match.key for called in matches}) == len(matches)
 
@@ -264,16 +304,16 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     assert all(c.match.players[1] == cohort().teacher for c in anchors)
 
     # Lower the real job using Etude's worker format. Pins arrive as verified
-    # inputs and the callback has its canonical importable path.
+    # inputs, including when the slot holds candidates at different updates.
     for control in (first, second):
-        opponent = control.player(200)
+        opponent = control.player(100)
         (time_job,) = (
             job
             for job in families["equal-time"]
             if isinstance(job.tournament, Benchmark)
             and job.tournament.seatings[0].players[1] == opponent
-            and f"{NAME}@{control.seed}-" in job.name
         )
+        assert {c.at["updates"] for c in time_job.checkpoints} == {100, 200}
         plain = time_job.lower(state, lines=state.lines)
         (recorded,) = evaluation_group(plain).evaluations
         assert recorded.play.module == "manabot.eval.tla_control"
@@ -298,12 +338,16 @@ def test_failed_run_densifies_only_its_overlapping_endpoint() -> None:
     assert {
         job.tournament.seatings[0].players[1].key
         for job in family_jobs(jobs, "equal-time")
-        if isinstance(job.tournament, Benchmark) and len(job.tournament.seatings) == 160
+        if job.name.endswith("-endpoint") and isinstance(job.tournament, Benchmark)
     } == {opponent.player(350).key for opponent in cohort().medium}
 
 
 def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
-    runs = tuple(candidate(control, state="running") for control in cohort().medium)
+    first, second = cohort().medium
+    runs = (
+        candidate(first, speed=0.95, state="running"),
+        candidate(second, state="running"),
+    )
     running = {
         job.name: job
         for job in family_jobs(
@@ -319,17 +363,38 @@ def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
             "equal-time",
         )
     }
-    assert running.keys() <= final.keys()
-    extended = 0
+    assert running.keys() < final.keys()
     for name, old in running.items():
-        new = assemble([old.recorded(), final[name].recorded()]).schedule()
-        keys = {called.match.key for called in new}
-        assert {
-            called.match.key for called in assemble([old.recorded()]).schedule()
-        } <= keys
-        assert len(keys) in (32, 160)
-        extended += len(keys) == 160
-    assert extended > 0
+        assert old.tournament == final[name].tournament
+        assert {c.key for c in old.checkpoints} <= {
+            c.key for c in final[name].checkpoints
+        }
+
+    state = ExperimentState(experiment=EXPERIMENT, runs=finished)
+    first_endpoint = finished[0].checkpoints[-2].key  # u350 is off the stride.
+    second_endpoint = finished[1].checkpoints[-1].key
+    assert first_endpoint not in {
+        c.key for job in running.values() for c in job.checkpoints
+    }
+    expected_extra = {
+        first.player(350).key: {first_endpoint: 128},
+        first.player(400).key: {second_endpoint: 128},
+        second.player(400).key: {first_endpoint: 128, second_endpoint: 128},
+    }
+    extra_by_pin = {
+        job.tournament.seatings[0].players[1].key: job
+        for name, job in final.items()
+        if name.endswith("-endpoint") and isinstance(job.tournament, Benchmark)
+    }
+    assert extra_by_pin.keys() == expected_extra.keys()
+    for pin, extra in extra_by_pin.items():
+        assert (
+            Counter(c.checkpoint for c in schedule(extra, state).schedule())
+            == expected_extra[pin]
+        )
+        base = final[extra.name.removesuffix("-endpoint")]
+        base_counts = Counter(c.checkpoint for c in schedule(base, state).schedule())
+        assert all(base_counts[key] == 32 for key in expected_extra[pin])
 
 
 def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
@@ -373,8 +438,8 @@ def test_page_pools_paired_controls_and_places_only_candidates(
 
     controls = cohort().controls(preset)
     first_update = 2 * preset.checkpoint_every
-    for control in controls:
-        run = candidate(control, end=preset.updates)
+    for index, control in enumerate(controls):
+        run = candidate(control, speed=1.8 if index == 1 else 1.0, end=preset.updates)
         with recording(
             experiment=EXPERIMENT,
             run=run.name,
@@ -385,12 +450,21 @@ def test_page_pools_paired_controls_and_places_only_candidates(
             strict=True,
         ) as training:
             for checkpoint in run.checkpoints:
-                if checkpoint.at["updates"] in (first_update, preset.updates):
+                if checkpoint.at["updates"] in (
+                    first_update,
+                    2 * first_update,
+                    preset.updates,
+                ):
                     training.checkpoint(checkpoint.artifact, checkpoint.at)
 
     state = state_of(read_all(directory, EXPERIMENT), EXPERIMENT, retained=())
     runs = state.runs
     jobs = tla_trial_template.eval_jobs(state)
+    if preset == MEDIUM:
+        assert any(
+            {record.at["updates"] for record in job.checkpoints} == {100, 200}
+            for job in family_jobs(jobs, "equal-time")
+        )
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
     expected_coverage: Counter[tuple[str, int, str]] = Counter()
     for job in jobs:

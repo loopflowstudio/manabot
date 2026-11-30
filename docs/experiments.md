@@ -396,47 +396,49 @@ pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    every 200 for `LARGE`), every candidate checkpoint against every pinned
    control seed (32 deals × 4 crossed deck/seat legs; 160 deals at the
    endpoint).
-3. **Equal active time (the objective).** Every candidate seed plays every
-   pinned control run, as in equal updates. Over the overlap
-   `T = min(T_candidate_max, T_control_max)`, a candidate checkpoint and a
-   control checkpoint pair only when each is the other's nearest by
-   `training_seconds` and the two times differ by at most 15%, so each
-   candidate checkpoint meets at most one checkpoint of each control run. Once
-   the candidate has ended, the last mutual pair gets 160 deals. That pair can
-   include a control checkpoint just past the candidate's final time if it
-   meets the same tolerance. While the candidate is running, each pairing
-   waits for the candidate to reach the control's time, so later checkpoints
-   cannot change a pair already played. A much faster candidate that wants full
-   control hours continues with `--until updates=N`.
+3. **Equal active time (the objective).** A candidate checkpoint pairs with
+   the nearest pin by `training_seconds` in each control run. The comparison
+   is eligible only if every pair is within 15% of the longer time. While the
+   candidate runs, eligible checkpoints every `2 * preset.checkpoint_every`
+   updates play deals 1–32. The frozen pins keep those pairings stable as more
+   checkpoints appear. When a candidate seed ends, its eligible checkpoint
+   nearest the overlap time also plays, even off that stride. The overlap is
+   the smaller of that seed's final active time and the mean final active time
+   of the controls. This one checkpoint plays deals 1–160 against every
+   control, with deals 33–160 added in endpoint tournaments. Time ties use
+   the earlier checkpoint.
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
    For `tla-v1`, the one anchor is the champion
    `tla_trophies_colab_500k_v2/w160l8@40902` at `u2000`.
 
 Each candidate seed plays every deal for its scheduled comparisons. Control and
-anchor checkpoints are unplaced opponents. Equal updates (one tournament per
-control checkpoint) and anchors (one per anchor) seat the candidate through a
-`CheckpointSlot()`, so every candidate seed joins the same tournament; equal
-time keeps one tournament per mutual checkpoint pair, because its candidate
-checkpoints differ by seed. Equal updates and equal time are drawn with
-`head_to_head` over fixed per-deal seating names
+anchor checkpoints are unplaced opponents. All four families seat candidates
+through a `CheckpointSlot()`. Equal time groups candidates by control pin in
+one tournament for deals 1–32 and, where an endpoint uses that pin, a second
+for deals 33–160. A tournament can hold candidates at different updates.
+Equal updates and equal time use `head_to_head` over fixed per-deal seating names
 (`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each candidate
 checkpoint's score is pooled across its paired controls. Etude's report
 draws that pooled score without an interval when a checkpoint meets more than
 one control, so read the promotion interval from the stored evaluation records
-(paired plays pooled across both controls) until Etude draws it. Each family carries one
-fixed tag (`{version}-{name}-equal-time` and so on). The tournament name records
-which updates played, and the checkpoint records and cohort pins give their
-training times. Etude notes endpoint deals until a comparison holds them.
+(paired plays pooled across the controls) until Etude draws it. Each family
+carries one fixed tag (`{version}-{name}-equal-time` and so on). The equal-time
+tournament name identifies the control pin. The checkpoint records and cohort
+pins give the updates and training times. Etude notes endpoint deals until a
+comparison holds them.
 
-Each evaluation job gets its own cap sized by its deal count (0.5 h / USD 0.65
-per 32-deal job, 1.0 h / USD 1.30 per 160-deal job), large enough to cover a
-machine's startup, so an incremental pass or `etude eval --retry-failed` of one
-tournament can run. A full pass reserves the sum of those caps, since Etude adds
-the caps of grouped jobs. A two-seed `MEDIUM` fixture with a full checkpoint
-grid and control training times declares 43 jobs with USD 32.50 in evaluation
-caps. Candidate pace determines the scheduled pairs, and delivered matches
-reduce the work remaining on subsequent passes.
+Each evaluation job gets its own cap with a startup allowance. A 32-deal job
+gets 0.5 h and USD 0.65. Jobs of 128 or 160 deals get 1.0 h and USD 1.30.
+Etude adds the caps of grouped jobs for a full pass. Two-seed `MEDIUM` fixtures
+with full checkpoint grids
+declare 21 jobs both at control speed and at 1.5× control speed. Evaluation
+caps are USD 16.90 and USD 17.55 respectively, or USD 22.90 and USD 23.55 with
+the two training caps. Seeds sharing a pin share its job. Different paces can
+use more pins, and delivered matches reduce the work on subsequent passes.
+With three `MEDIUM` seeds sharing the control-speed pins, the full pass
+totals USD 25.90. The one-seed `LARGE` fixture at control speed declares 24
+evaluation jobs and totals USD 27.55 with training.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 the control runs' training panels (combat saturation, RSS, pace, loss) with
@@ -445,11 +447,16 @@ cohort was scored against the current heuristic version: the `tla-v1` controls
 were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
 the candidate alone.
 
+Use separate experiment files or distinct job names for `MEDIUM` and `LARGE`
+verification, including a continuation from `MEDIUM` to `LARGE`. Evaluation
+tags key on the job name and recipe version, and each `control_report` draws
+one preset's cohort.
+
 ### Objective and guards
 
 - **Objective.** Held-out head-to-head score against the frozen `tla-vN`
-  controls at **equal active L4 hours**, read at the last overlapping control
-  milestone and pooled over seeds and deals. Equal updates is always reported
+  controls at **equal active L4 hours**, read at each seed's overlap endpoint
+  and pooled over seeds and deals. Equal updates is always reported
   beside it and never substitutes for it. Candidate and controls must train on
   the same machine class (2-slot Colab L4); otherwise the equal-time comparison
   is void and the report says so.

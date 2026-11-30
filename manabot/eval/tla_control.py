@@ -1,8 +1,8 @@
 """Held-out deals and checkpoint comparisons for standing TLA trophy trials.
 
-Etude's checkpoint slots share a tournament across candidate seeds at one
-update. Equal-time tournaments seat exact pairs because the updates can differ
-by seed. Each deal is played once per candidate and opponent checkpoint pair.
+Each tournament shares a checkpoint slot across candidate seeds. At equal
+time, each candidate checkpoint pairs with one pin from every control run.
+The slot seats all candidates paired with the same pin, even at different updates.
 """
 
 from __future__ import annotations
@@ -10,9 +10,10 @@ from __future__ import annotations
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
+from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRecord
@@ -24,7 +25,6 @@ from etude.eval.records import (
     Environment,
     Match,
     Seating,
-    checkpoint_player,
 )
 from etude.eval.result import Emit
 from etude.eval.source import digest_files
@@ -138,20 +138,23 @@ def comparable_time(first: float, second: float) -> bool:
 
 
 @dataclass(frozen=True)
-class TimePair:
+class TimeComparison:
     candidate: CheckpointRecord
-    control: ControlCheckpoint
+    pins: tuple[ControlCheckpoint, ...]
     endpoint: bool = False
 
 
 def time_comparisons(
-    candidate: Sequence[CheckpointRecord], control: ControlRun, *, ended: bool
-) -> list[TimePair]:
-    """Pair mutual nearest checkpoints within the time tolerance.
+    candidate: Sequence[CheckpointRecord],
+    controls: Sequence[ControlRun],
+    *,
+    ended: bool,
+) -> list[TimeComparison]:
+    """Keep checkpoints with a time match in every control, in control order.
 
-    A running candidate must pass a control time before its nearest checkpoint
-    can no longer change. When the candidate ends, its last mutual pair gets
-    the endpoint deals, even if the control checkpoint is just beyond its time.
+    Frozen pins make each match stable as the candidate saves more checkpoints.
+    The endpoint uses the full eligible grid, including checkpoints off the
+    reporting stride.
     """
     timed = sorted(
         (
@@ -162,23 +165,34 @@ def time_comparisons(
         ),
         key=lambda record: (record.at["training_seconds"], record.at["updates"]),
     )
-    if not timed or not control.checkpoints:
+    if (
+        not timed
+        or not controls
+        or any(not control.checkpoints for control in controls)
+    ):
         return []
-    times = [record.at["training_seconds"] for record in timed]
-    control_times = [pin.training_seconds for pin in control.checkpoints]
-    pairs: list[TimePair] = []
-    for j, pin in enumerate(control.checkpoints):
-        if not ended and pin.training_seconds > times[-1]:
-            break
-        i = nearest_index(times, pin.training_seconds)
-        if j == nearest_index(control_times, times[i]) and comparable_time(
-            times[i], pin.training_seconds
-        ):
-            pairs.append(TimePair(timed[i], pin))
-    if ended and pairs:
-        last = pairs[-1]
-        pairs[-1] = TimePair(last.candidate, last.control, endpoint=True)
-    return pairs
+    control_times = [
+        [pin.training_seconds for pin in control.checkpoints] for control in controls
+    ]
+    comparisons: list[TimeComparison] = []
+    for record in timed:
+        seconds = record.at["training_seconds"]
+        pins = tuple(
+            control.checkpoints[nearest_index(times, seconds)]
+            for control, times in zip(controls, control_times, strict=True)
+        )
+        if all(comparable_time(seconds, pin.training_seconds) for pin in pins):
+            comparisons.append(TimeComparison(record, pins))
+    if ended and comparisons:
+        overlap = min(
+            timed[-1].at["training_seconds"],
+            fmean(times[-1] for times in control_times),
+        )
+        endpoint = nearest_index(
+            [pair.candidate.at["training_seconds"] for pair in comparisons], overlap
+        )
+        comparisons[endpoint] = replace(comparisons[endpoint], endpoint=True)
+    return comparisons
 
 
 def family_tag(version: str, name: str, family: Family) -> str:
@@ -249,29 +263,24 @@ def control_evaluations(
         tag: str,
         count: int,
         *,
-        held: Sequence[CheckpointRecord] = (),
-        candidate: CheckpointRecord | None = None,
+        held: Sequence[CheckpointRecord],
+        start: int = 0,
     ) -> EvalJob:
         label = opponent.name.replace("/", "-")
-        if candidate is not None:
-            update = int(candidate.at["updates"])
-            label = f"{candidate.run}-u{update}-vs-{label}"
-        players = (
-            CheckpointSlot() if candidate is None else checkpoint_player(candidate.ref),
-            opponent,
-        )
+        if start:
+            label = f"{label}-endpoint"
         return job(
             f"{tag}-{label}",
             tuple(
                 Seating(
                     name=seat_name,
-                    players=players,
+                    players=(CheckpointSlot(), opponent),
                     config=held_out_deal(index),
-                    games=games if candidate is None else 1,
+                    games=games,
                     tags=(tag,),
                     seeds="every",
                 )
-                for index, seat_name in enumerate(deal_names(tag, count))
+                for index, seat_name in enumerate(deal_names(tag, count)[start:], start)
             ),
             held,
         )
@@ -323,17 +332,35 @@ def control_evaluations(
     by_line: dict[str, list[TrainingRunSummary]] = defaultdict(list)
     for run in runs:
         by_line[run.line].append(run)
+    timed: list[TimeComparison] = []
     for lineage in by_line.values():
         saved = [checkpoint for run in lineage for checkpoint in run.checkpoints]
         ended = all(run.ended for run in lineage)
-        for control in controls:
-            for pair in time_comparisons(saved, control, ended=ended):
+        timed.extend(
+            pair
+            for pair in time_comparisons(saved, controls, ended=ended)
+            if pair.endpoint or pair.candidate.at["updates"] % stride == 0
+        )
+    for index, control in enumerate(controls):
+        # A pin's endpoint deals apply only to the checkpoints ending there.
+        base: dict[int, list[CheckpointRecord]] = defaultdict(list)
+        extra: dict[int, list[CheckpointRecord]] = defaultdict(list)
+        for pair in timed:
+            update = pair.pins[index].updates
+            base[update].append(pair.candidate)
+            if pair.endpoint:
+                extra[update].append(pair.candidate)
+        for update, held in base.items():
+            opponent = control.player(update)
+            jobs.append(comparison(opponent, time_tag, DEALS, held=held))
+            if update in extra:
                 jobs.append(
                     comparison(
-                        control.player(pair.control.updates),
+                        opponent,
                         time_tag,
-                        ENDPOINT_DEALS if pair.endpoint else DEALS,
-                        candidate=pair.candidate,
+                        ENDPOINT_DEALS,
+                        held=extra[update],
+                        start=DEALS,
                     )
                 )
     if endpoints:
