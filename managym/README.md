@@ -635,6 +635,8 @@ Mana output reads the board after all activation costs and their replacements
 resolve. Bloom Tender adds one mana per distinct color among its controller's
 permanents, using their effective colors. If none have a color, it produces
 zero mana and no mana abilities trigger from that tap.
+Bloom Tenders sharing a controller read one color union per layer board.
+An output restricted to matching permanents checks its predicate at each use.
 A sacrificed source keeps its entry choice for output that depends
 on its chosen color or type. An announced non-mana activated ability likewise
 keeps its finalized definition through X selection, targeting and payment: if
