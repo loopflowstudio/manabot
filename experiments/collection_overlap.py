@@ -14,6 +14,8 @@ MTG-526's `--serial` names paired exact-quota arms at their respective
 revisions. `native` and `forward` count synchronization warnings on the first
 collection call. Later updates measure throughput without the probe.
 `--compare-cohorts` runs both sizes with and without overlap at one revision.
+Use `--cohort-size` to select one size and `--first-seed` and `--seeds` to
+repeat both modes at consecutive seeds.
 """
 
 from __future__ import annotations
@@ -228,7 +230,14 @@ def training_jobs(
     streams: int = 256,
     serial: Literal["reference", "native", "forward", "scoped", "pool"] | None = None,
     compare_cohorts: bool = False,
+    cohort_size: Literal["w160l8", "w384l8"] | None = None,
+    first_seed: int = SEED,
+    seeds: int = 1,
 ) -> list[TrainingJob]:
+    if seeds < 1:
+        raise ValueError("seeds must be positive")
+    if cohort_size is not None and not compare_cohorts:
+        raise ValueError("cohort_size requires the cohort comparison")
     if compare_cohorts:
         if serial is not None:
             raise ValueError("select either the cohort comparison or a serial revision")
@@ -236,6 +245,7 @@ def training_jobs(
             f"{arm.size}-{mode}": (arm, mode == "pipelined")
             for arm in ARMS.values()
             if arm.batch_closure == "exact-quota"
+            and (cohort_size is None or arm.size == cohort_size)
             for mode in ("serial", "pipelined")
         }
     elif serial is None:
@@ -276,7 +286,7 @@ def training_jobs(
                 Variable(name=var, value=str(threads))
                 for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
             ),
-            seeds=(SEED,),
+            seeds=tuple(range(first_seed, first_seed + seeds)),
             repo=str(trophies.ROOT),
             revision=revision,
             setup=(
