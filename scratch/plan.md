@@ -22,25 +22,18 @@ the primitive up automatically.
   in debug: 9 passed. No other recorded test results for pass 1.
 - Pass 2 (`955c9471a`) moved Hare Apparent's exception into `StaticAbility::AnyNumberInDeck`, gated it by format legality, and removed the side fields and unused fixed-count option.
 
-## Concept review findings and their disposition
+## Concept review findings
 
-- **F1 — printed ability stored as a side field.** CLAUDE.md: "A static
-  ability or additional cost is a variant of `StaticAbility` or
-  `AdditionalCost`, never a new field." `BeginOnBattlefield` is the existing
-  before-the-game precedent. Taken (headless, recommended option; review
-  question 1a). **For ship-review:** alternative was keeping the field and
-  adding a named CLAUDE.md exception — passed over because it writes a second
-  card model into the rules and keeps digests still only by hiding a mechanic
-  from tokens.
-- **F2 — `Max(n)` has no consumer.** `deck_belief._known_format_counts`
-  (`manabot/belief/deck_belief.py:371`) would clip it to `max_copies`; no
-  Standard card needs it. Drop it (review question 2a). A fixed-count card adds
-  `StaticAbility::UpToInDeck(NonZeroU32)` with a `fmt.copy_limits` array and
-  its belief consumer in that change.
-- **F3 — wrong citations.** The plan cited CR 113.6a and claimed CR 707.2 makes
-  the exception non-copiable. Correct: CR 113.6n; a copy copies the ability, it
-  simply never functions in a game. Doc comment says "functions only during deck
-  construction". [Magic Comprehensive Rules](https://magic.wizards.com/en/rules)
+- Pass-1 review (F1 side field → `StaticAbility`, F2 drop `Max(n)`, F3 cite
+  CR 113.6n) all taken in `955c9471a`. **For ship-review:** F1 alternative was
+  keeping the field plus a CLAUDE.md exception — passed over because it writes a
+  second card model into the rules.
+- Pass-2 review at `87055b551` (`scratch/concept-review.page.html`): concepts
+  aligned, nothing structural. N1 (doc comment on `Axis.any_number`) applied in
+  realign; N2 (`unlimited=[…]` input vs `fmt.unlimited` mask share a word) kept —
+  both published and documented, a rename costs a deprecation cycle.
+  Review reran debug `format::` 9, `deck_construction_ability` 1,
+  `hare_apparent static_` 6 — all passed.
 
 ## Pass 2 verification
 

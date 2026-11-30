@@ -33,6 +33,8 @@ struct Axis {
     eligible: Vec<bool>,
     /// Eligible basic lands from printed characteristics, never a name allowlist.
     basics: Vec<bool>,
+    /// Eligible cards with a printed `StaticAbility::AnyNumberInDeck` (CR 113.6n),
+    /// never a name allowlist.
     any_number: Vec<bool>,
 }
 
