@@ -202,6 +202,11 @@ snapshot.
 
 ### Pass 9 — Complete in `bce6191ec`. Seven HOB, KTK and TLA fixtures announce hybrid colors explicitly and check forced spends in the payment receipts. All seven focused checks passed, and the combined debug gate passed 1,867 tests with two skipped. Full timing belongs to card-perf.
 
+**Next:** no implementation work remains (realign, decision pass 5). Pass 9
+did what it set out to do: the seven regressions are fixed and the combined
+debug gate is green. Deferred to CI and ship-review: full `card-perf` timing,
+the Engine Budget run and the remaining CI jobs.
+
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
 `managym.Keywords.split_second` stays published.
