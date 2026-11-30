@@ -180,6 +180,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
     match condition {
         TriggerCondition::InGraveyard { .. } => FunctionZones::Graveyard,
         TriggerCondition::YouCastThis => FunctionZones::Stack,
+        TriggerCondition::ThisDiscarded { .. } => FunctionZones::Hand,
         TriggerCondition::WasCast { condition }
         | TriggerCondition::OnceEachTurn { condition }
         | TriggerCondition::WhileSourceAttacking { condition }
@@ -210,6 +211,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::LosesLife { .. }
         | TriggerCondition::BeginningOf { .. }
         | TriggerCondition::Performs { .. }
+        | TriggerCondition::Discards { .. }
         | TriggerCondition::ActivatesLoyaltyAbility { .. }
         | TriggerCondition::PutIntoGraveyard { .. }
         | TriggerCondition::DealsCombatDamage { .. }

@@ -649,7 +649,7 @@ fn player_selector_witnesses() -> [PlayerSelector; 9] {
 }
 
 /// Turn-scoped state. Per-player turn history reaches each player's row.
-fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
+fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 36] {
     let TurnState {
         player_controls: _,
         active_player: _,
@@ -687,6 +687,7 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         nonland_permanents_left: _,
         warped_this_turn: _,
         loyalty_abilities_activated: _,
+        cards_discarded: _,
 
         life_lost: _,
     } = history[0];
@@ -747,6 +748,9 @@ fn turn_fields(turn: &TurnState) -> [(&'static str, Seen); 35] {
         ),
         (
             "history.loyalty_abilities_activated", Seen::Via("player turn state"),
+        ),
+        (
+            "history.cards_discarded", Seen::Via("player turn state"),
         ),
         (
             "history.mana_spent_casting",
@@ -1316,6 +1320,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PutsCountersOn { .. } => "TriggerCondition::PutsCountersOn",
         TriggerCondition::BeginningOf { .. } => "TriggerCondition::BeginningOf",
         TriggerCondition::Performs { .. } => "TriggerCondition::Performs",
+        TriggerCondition::Discards { .. } => "TriggerCondition::Discards",
+        TriggerCondition::ThisDiscarded { .. } => "TriggerCondition::ThisDiscarded",
         TriggerCondition::PutIntoGraveyard { .. } => "TriggerCondition::PutIntoGraveyard",
         TriggerCondition::CardsLeaveYourGraveyard => "TriggerCondition::CardsLeaveYourGraveyard",
         TriggerCondition::SourceDealsDamage => "TriggerCondition::SourceDealsDamage",
@@ -1370,6 +1376,11 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             who: Actor::Opponent,
             any_of: vec![KeywordAction::Search],
         },
+        TriggerCondition::Discards {
+            who: Actor::AnyPlayer,
+            per: Per::Batch,
+        },
+        TriggerCondition::ThisDiscarded { by: Actor::You },
         TriggerCondition::PutIntoGraveyard {
             whose: Actor::Opponent,
             predicate: CardPredicate::default(),
@@ -3604,6 +3615,7 @@ fn guard() -> Vec<(&'static str, Vec<Encoded>)> {
         nonland_permanents_left => [column(PlayerTurnState, turn_state::NONLAND_PERMANENTS_LEFT)],
         warped_this_turn => [column(PlayerTurnState, turn_state::WARPED_THIS_TURN)],
         loyalty_abilities_activated => [column(PlayerTurnState, turn_state::LOYALTY_ABILITIES_ACTIVATED)],
+        cards_discarded => [column(PlayerTurnState, turn_state::CARDS_DISCARDED)],
 
         life_lost => [column(PlayerTurnState, turn_state::LIFE_LOST)],
     }));

@@ -258,6 +258,18 @@ pub enum GameEvent {
     StepStarted {
         step: StepKind,
     },
+    /// One player's committed discards in a simultaneous event. Trigger-only.
+    CardsDiscarded {
+        player: PlayerId,
+        count: u32,
+    },
+    /// The visible source of a trigger that functions as its own card is
+    /// discarded (CR 113.6k, 603.2f). Trigger-only.
+    CardDiscarded {
+        object: ObjectId,
+        player: PlayerId,
+        definition: CardDefId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -297,6 +309,8 @@ pub enum EventKind {
     SourceDealtDamage,
     PermanentUntapped,
     LoyaltyAbilityActivated,
+    CardsDiscarded,
+    CardDiscarded,
 }
 
 impl GameEvent {
@@ -314,6 +328,8 @@ impl GameEvent {
             GameEvent::PermanentSacrificed { .. } => EventKind::PermanentSacrificed,
             GameEvent::CardRevealed { .. } => EventKind::CardRevealed,
             GameEvent::CardMoved { .. } => EventKind::CardMoved,
+            GameEvent::CardsDiscarded { .. } => EventKind::CardsDiscarded,
+            GameEvent::CardDiscarded { .. } => EventKind::CardDiscarded,
             GameEvent::CardsLeftGraveyard { .. } => EventKind::CardsLeftGraveyard,
             GameEvent::SourceDealtDamage { .. } => EventKind::SourceDealtDamage,
             GameEvent::DamageDealt { .. } => EventKind::DamageDealt,

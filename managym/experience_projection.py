@@ -273,6 +273,7 @@ def _turn_history(history: managym.PlayerTurnHistory) -> dict[str, Any]:
         "nonland_permanents_left": history.nonland_permanents_left,
         "warped_this_turn": history.warped_this_turn,
         "loyalty_abilities_activated": history.loyalty_abilities_activated,
+        "cards_discarded": history.cards_discarded,
         "life_lost": history.life_lost,
     }
     return {key: value for key, value in values.items() if value}

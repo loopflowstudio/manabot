@@ -1450,6 +1450,8 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Jiang Yanggu, Alone triggers when exactly one creature attacks a particular
+player, even if another creature attacks that player's planeswalker (CR 506.6).
 
 At the combat damage step, the attacking player assigns damage among the
 remaining blockers. Each choice names the attacker, the current blocker and
@@ -1518,6 +1520,13 @@ When Myojin of Night's Reach makes an opponent discard their hand, all its
 cards remain in hand until the replacement choices are complete. Wilt-Leaf
 Liege enters from that hand and still counts as discarded. Discarding the
 Liege to pay for your own spell puts it in the graveyard.
+
+When an instruction or cleanup requires multiple discards, each selection
+remains in hand until the set is complete and the engine resolves its
+replacement choices. Tinybones, Pocket Nuisance triggers once for that
+player's entire discard. Titanbones, Towering Heart can trigger when exile
+replaces its discard destination. Jiang Yanggu counts every committed
+discard by its controller that turn, including payments and replaced moves.
 
 Banner of Kinship asks for a creature type before it enters. Choose the
 alphabetical group, then the type. Both players can inspect the chosen type

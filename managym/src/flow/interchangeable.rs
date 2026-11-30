@@ -821,12 +821,14 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::Surveilled { .. }
             | GameEvent::LibrarySearched { .. }
             | GameEvent::CardsLeftGraveyard { .. }
+            | GameEvent::CardsDiscarded { .. }
             | GameEvent::TurnStarted { .. }
             | GameEvent::StepStarted { .. }
             | GameEvent::CombatAttackersDeclared { .. }
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
+            GameEvent::CardDiscarded { object, .. } => self.mark_object(*object),
             GameEvent::CardMoved {
                 object_id,
                 departed,
@@ -1347,7 +1349,6 @@ impl<'a> ReferenceCensus<'a> {
         match binding {
             EventBinding::None
             | EventBinding::ThisWay
-            | EventBinding::Discard { .. }
             | EventBinding::Destroyed
             | EventBinding::OwnSacrifices
             | EventBinding::LifeLost
@@ -1518,8 +1519,12 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::DistributeCounters { .. }
             | Decision::DiscardFromRevealedHand { .. }
             | Decision::Modal { .. }
-            | Decision::Learn { .. }
-            | Decision::Discard { .. } => {}
+            | Decision::Learn { .. } => {}
+            Decision::Discard { selected, .. } => {
+                for &object in selected {
+                    self.mark_object(object);
+                }
+            }
             Decision::Payment(progress) => self.walk_payment_progress(progress),
             Decision::ManaSpend {
                 player: _,

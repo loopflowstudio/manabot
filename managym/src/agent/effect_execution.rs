@@ -257,6 +257,7 @@ pub(crate) const EXECUTION_TEXT: &[&str] = &[
     "saved decision",
     "selected",
     "selected distinct names",
+    "selected for discard",
     "selected for graveyard",
     "selected so far",
     "selection",
@@ -1888,7 +1889,14 @@ pub(crate) fn project_decision(
                 out.effects("instructions", mode);
             }
         }
-        Decision::Discard { remaining, .. } => out.field("discards remaining", remaining),
+        Decision::Discard {
+            remaining,
+            selected,
+            ..
+        } => {
+            out.field("discards remaining", remaining);
+            out.object_ids("selected for discard", selected);
+        }
         Decision::KeepPermanents { limit, kept, .. } => {
             match limit {
                 crate::flow::decision::KeepLimit::AllBut { count, predicate } => {

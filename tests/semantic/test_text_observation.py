@@ -1178,6 +1178,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "permanents_sacrificed": "sacrificed",
         "land_entered": "had a land enter",
         "cards_drawn": "drew",
+        "cards_discarded": "discarded N cards",
         "bent": "bent",
         "life_gained": "gained N life",
         "creatures_died": "they controlled die",

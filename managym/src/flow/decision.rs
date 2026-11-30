@@ -7,7 +7,10 @@
 use crate::state::card::SpellProfile;
 #[cfg(test)]
 use crate::state::player::ManaFloats;
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{HashSet, VecDeque},
+    sync::Arc,
+};
 
 use rand::seq::SliceRandom;
 
@@ -896,9 +899,15 @@ pub enum Decision {
     Learn {
         player: PlayerId,
     },
+    /// Choose the entire discard before any of its cards leave the hand.
     Discard {
         player: PlayerId,
         remaining: usize,
+        #[serde(
+            skip_serializing_if = "Vec::is_empty",
+            serialize_with = "crate::state::game_object::exact"
+        )]
+        selected: Vec<ObjectId>,
     },
     /// Both players choose in APNAP order, then sacrifice the unkept permanents together.
     KeepPermanents {
@@ -1507,21 +1516,6 @@ impl Game {
                         if !followups.is_empty() {
                             frame.batch = Some(self.event_batch(EventBinding::None, followups));
                         }
-                        if let EventBinding::Discard { player, remaining } = batch.binding {
-                            if remaining > 0
-                                && self
-                                    .state
-                                    .zone_cards(ZoneType::Hand, player)
-                                    .next()
-                                    .is_some()
-                            {
-                                self.continue_resolution(
-                                    frame,
-                                    Some(Decision::Discard { player, remaining }),
-                                );
-                                return Ok(());
-                            }
-                        }
                         if frame.batch.is_some() {
                             continue;
                         }
@@ -1809,7 +1803,6 @@ impl Game {
                     }
                 }
             }
-            EventBinding::Discard { .. } => frame.this_way.extend(moved),
             EventBinding::Destroyed => frame.moved = moved.collect(),
             EventBinding::LifeLost => {
                 frame.life_lost = results.iter().fold(0_i32, |lost, result| {
@@ -2288,16 +2281,24 @@ impl Game {
                 actions: select_objects(*player, object_ids[*next..].iter().copied(), false),
                 focus: self.object_focus(&object_ids[*next..]),
             },
-            Decision::Discard { player, .. } => ActionSpace {
-                player: Some(*player),
-                kind: ActionSpaceKind::Discard,
-                actions: select_objects(
-                    *player,
-                    self.card_objects(self.state.zone_cards(ZoneType::Hand, *player)),
-                    false,
-                ),
-                focus: source_focus,
-            },
+            Decision::Discard {
+                player, selected, ..
+            } => {
+                let selected: HashSet<_> = selected.iter().copied().collect();
+                ActionSpace {
+                    player: Some(*player),
+                    kind: ActionSpaceKind::Discard,
+                    actions: select_objects(
+                        *player,
+                        self.state
+                            .zone_cards(ZoneType::Hand, *player)
+                            .map(|card| self.state.object_of(card))
+                            .filter(|object| !selected.contains(object)),
+                        false,
+                    ),
+                    focus: source_focus,
+                }
+            }
 
             Decision::SelectCards {
                 player,
@@ -3153,7 +3154,11 @@ impl Game {
                 Ok(())
             }
             (
-                Decision::Discard { player, remaining },
+                Decision::Discard {
+                    player,
+                    remaining,
+                    selected,
+                },
                 Action::SelectCard {
                     object: object_id, ..
                 },
@@ -3163,21 +3168,25 @@ impl Game {
                     .zones
                     .contains(*object_id, ZoneType::Hand, *player)
                     || self.state.card_of(*object_id).is_none()
+                    || selected.contains(object_id)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("discard must be from hand".into()));
                 }
+                selected.push(*object_id);
+                *remaining -= 1;
+                if *remaining > 0 {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Ok(());
+                }
                 suspended.frame.batch = Some(self.discard_batch(
-                    EventBinding::Discard {
-                        player: *player,
-                        remaining: *remaining - 1,
-                    },
+                    EventBinding::ThisWay,
                     if matches!(suspended.frame.completion, FrameCompletion::Continue) {
                         DiscardCause::Cleanup
                     } else {
                         DiscardCause::effect(&suspended.frame)
                     },
-                    [*object_id],
+                    std::mem::take(selected),
                 ));
                 self.run_frame(suspended.frame);
                 Ok(())

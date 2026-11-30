@@ -3286,6 +3286,9 @@
           "bent": {
             "kind": "attribute"
           },
+          "cards_discarded": {
+            "kind": "attribute"
+          },
           "cards_drawn": {
             "kind": "attribute"
           },

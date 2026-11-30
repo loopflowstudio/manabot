@@ -282,6 +282,7 @@ columns! { turn_state {
     13: NONLAND_PERMANENTS_LEFT => ("nonland_permanents_left", ValueLayout::COUNT),
     14: WARPED_THIS_TURN => ("warped_this_turn", ValueLayout::FLAG),
     15: LOYALTY_ABILITIES_ACTIVATED => ("loyalty_abilities_activated", ValueLayout::COUNT),
+    16: CARDS_DISCARDED => ("cards_discarded", ValueLayout::COUNT),
 } }
 
 columns! { card {

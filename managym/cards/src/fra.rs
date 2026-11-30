@@ -119,6 +119,9 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         ajani_unrelenting(),
         garruk_curse_breaker(),
         garruk_veiled_butcher(),
+        tinybones_pocket_nuisance(),
+        titanbones_towering_heart(),
+        jiang_yanggu_alone(),
         jace_reality_sculptor(),
         teyo_lightshield_expert(),
         teyo_diamondblade_mage(),
@@ -1924,6 +1927,111 @@ fn kiora_of_salt_and_sand() -> CardDefinition {
                     vec![Effect::create_tokens("token.leviathan_8_8_u_hexproof", 1)],
                 ),
             )],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tinybones_pocket_nuisance() -> CardDefinition {
+    CardDefinition {
+        key: "fra.tinybones_pocket_nuisance",
+        scryfall_id: "2f47ddf7-35b6-4205-8045-f057914c5f64",
+        printed: PrintedCharacteristics {
+            name: "Tinybones, Pocket Nuisance".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Skeleton".into(), "Rogue".into()],
+            power: Some(2),
+            toughness: Some(1),
+            text_box: "When Tinybones enters, each opponent discards a card.\nWhenever a player discards one or more cards, Tinybones deals 1 damage to each opponent.".into(),
+            abilities: vec![
+                Ability::enters(vec![Effect::ForPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    effects: vec![Effect::discard()],
+                }]),
+                Ability::Triggered {
+                    condition: TriggerCondition::Discards { who: Actor::AnyPlayer, per: Per::Batch },
+                    intervening_if: None,
+                    effects: vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::EachOpponent,
+                        amount: 1.into(),
+                    }],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn titanbones_towering_heart() -> CardDefinition {
+    CardDefinition {
+        key: "fra.titanbones_towering_heart",
+        scryfall_id: "edea6f70-a5a7-475d-b7f2-97933d0f32cf",
+        printed: PrintedCharacteristics {
+            name: "Titanbones, Towering Heart".into(),
+            mana_cost: Some(ManaCost::parse("{3}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Skeleton".into(), "Druid".into()],
+            power: Some(4),
+            toughness: Some(3),
+            keywords: Keywords::of(&[Keyword::Reach]),
+            text_box: "Reach\nWhenever you gain life, put two +1/+1 counters on Titanbones.\nWhen you discard this card, you gain 3 life.".into(),
+            abilities: vec![
+                Ability::when_you_gain_life(Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    2,
+                )),
+                Ability::Triggered {
+                    condition: TriggerCondition::ThisDiscarded { by: Actor::You },
+                    intervening_if: None,
+                    effects: vec![Effect::gain_life(3)],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn jiang_yanggu_alone() -> CardDefinition {
+    CardDefinition {
+        key: "fra.jiang_yanggu_alone",
+        scryfall_id: "e8c1ce21-b77d-40bf-9ed1-478604e71f5f",
+        printed: PrintedCharacteristics {
+            name: "Jiang Yanggu, Alone".into(),
+            mana_cost: Some(ManaCost::parse("{4}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Berserker".into()],
+            power: Some(4),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            text_box: "Menace\nWhenever a creature you control attacks a player alone, discard a card, then draw a card. Then put a +1/+1 counter on that creature for each card you've discarded this turn.".into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Object,
+                    attackers: AttackSize::Alone,
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: AttackedKind::Player,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![
+                    Effect::discard(),
+                    Effect::DrawCards { count: 1.into() },
+                    Effect::put_counters(
+                        ObjectSelector::Triggering,
+                        CounterKind::PlusOnePlusOne,
+                        EffectValue::CardsDiscardedThisTurn(PlayerSelector::You),
+                    ),
+                ],
+            }],
             ..Default::default()
         },
         ..Default::default()

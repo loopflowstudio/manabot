@@ -16,8 +16,8 @@ use crate::{
     },
     state::{
         ability::{
-            Ability, Actor, AttackedKind, DamageRecipientFilter, DelayedFrequency, Effect,
-            EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
+            Ability, Actor, AttackSize, AttackedKind, DamageRecipientFilter, DelayedFrequency,
+            Effect, EffectiveTrigger, KeywordAction, Per, SpellTargetFilter, TargetRelation,
             TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
         },
         binding::ObjectBinding,
@@ -156,6 +156,11 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::Discards { per, .. } => EventKinds::of(match per {
+            Per::Batch => EventKind::CardsDiscarded,
+            Per::Object => EventKind::CardMoved,
+        }),
+        TriggerCondition::ThisDiscarded { .. } => EventKinds::of(EventKind::CardDiscarded),
         TriggerCondition::Performs { any_of, .. } => {
             any_of.iter().fold(EventKinds::NONE, |kinds, action| {
                 kinds | EventKinds::of(keyword_action_event(*action))
@@ -207,8 +212,24 @@ fn event_amount(event: &GameEvent, member: &TriggerMember) -> i32 {
         (GameEvent::LifeChanged { old, new, .. }, _) if new < old => old - new,
         (GameEvent::DamageDealt { amount, .. }, _) => *amount as i32,
         (GameEvent::SourceDealtDamage { amount, .. }, _) => *amount,
+        (GameEvent::CardsDiscarded { count, .. }, _) => *count as i32,
         _ => 0,
     }
+}
+
+fn attack_size_matches(
+    size: AttackSize,
+    kind: AttackedKind,
+    attackers: &[PermanentId],
+    permanent_defenders: &[(PermanentId, super::combat::AttackTarget)],
+) -> bool {
+    // CR 506.6 counts attackers of the player. CR 506.5 counts all attackers.
+    let count = if size == AttackSize::Alone && kind == AttackedKind::Player {
+        attackers.len() - permanent_defenders.len()
+    } else {
+        attackers.len()
+    };
+    size.matches(count)
 }
 
 /// The event that reports a keyword action.
@@ -1375,13 +1396,13 @@ impl Game {
                     permanent_defenders,
                 },
             ) => {
-                if !size.matches(attackers.len()) {
-                    return;
-                }
                 let permanent_defenders = permanent_defenders
                     .as_deref()
                     .map(Vec::as_slice)
                     .unwrap_or_default();
+                if !attack_size_matches(*size, *attacked_kind, attackers, permanent_defenders) {
+                    return;
+                }
                 let matches = |id: PermanentId| {
                     self.attacker_matches(
                         subject,
@@ -1576,6 +1597,9 @@ impl Game {
             },
             GameEvent::SpellCast { caster, .. } => Some(*caster),
             GameEvent::CardDrawn { player, .. } => Some(*player),
+            GameEvent::CardsDiscarded { player, .. } | GameEvent::CardDiscarded { player, .. } => {
+                Some(*player)
+            }
             GameEvent::LoyaltyAbilityActivated { player, .. } => Some(*player),
             GameEvent::LifeChanged { player, .. } => Some(*player),
             GameEvent::DamageDealt {
@@ -2171,6 +2195,19 @@ impl Game {
     /// `snapshot_trigger_sources` reads, less sources nothing could fire
     /// for), plus a moved card's last battlefield object.
     fn trigger_ability_sources(&self, event: &GameEvent) -> Vec<TriggerSourceSnapshot> {
+        if let GameEvent::CardDiscarded {
+            object,
+            player,
+            definition,
+        } = event
+        {
+            return vec![TriggerSourceSnapshot {
+                object: *object,
+                controller: *player,
+                definition: *definition,
+                lki: None,
+            }];
+        }
         let mut sources = self.indexed_sources(EventKinds::of(event.kind()));
 
         if let GameEvent::CardMoved {
@@ -2360,7 +2397,7 @@ impl Game {
                     .as_deref()
                     .map(Vec::as_slice)
                     .unwrap_or_default();
-                size.matches(attackers.len())
+                attack_size_matches(*size, *attacked_kind, attackers, permanent_defenders)
                     && attackers.iter().any(|&id| {
                         self.attacker_matches(
                             subject,
@@ -2628,6 +2665,28 @@ impl Game {
                 })
             }
             (
+                TriggerCondition::Discards {
+                    who,
+                    per: Per::Object,
+                },
+                GameEvent::CardMoved {
+                    discarded: true,
+                    controller: player,
+                    ..
+                },
+            )
+            | (
+                TriggerCondition::Discards {
+                    who,
+                    per: Per::Batch,
+                },
+                GameEvent::CardsDiscarded { player, .. },
+            ) => who.includes(source_controller, *player),
+            (
+                TriggerCondition::ThisDiscarded { by },
+                GameEvent::CardDiscarded { object, player, .. },
+            ) => *object == source_object && by.includes(source_controller, *player),
+            (
                 TriggerCondition::PutIntoGraveyard { whose, predicate },
                 GameEvent::CardMoved {
                     object_id: object,
@@ -2651,6 +2710,7 @@ impl Game {
                 self.spell_on_stack(*object_id).map(|spell| spell.cast_from)
             }
             GameEvent::CardMoved { from, .. } => *from,
+            GameEvent::CardDiscarded { .. } => Some(ZoneType::Hand),
             _ => None,
         }
     }

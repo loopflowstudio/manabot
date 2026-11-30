@@ -177,6 +177,8 @@ pub struct PlayerTurnHistory {
     /// sources are now.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub loyalty_abilities_activated: u32,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub cards_discarded: u32,
 }
 
 /// A kind of bending (CR 701.65–701.67 and firebending, CR 702.189); its

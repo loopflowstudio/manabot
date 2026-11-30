@@ -129,6 +129,15 @@ impl Ability {
 /// The event that causes a triggered ability to trigger (CR 603.1).
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TriggerCondition {
+    /// Discard one card (`Object`) or one or more cards together (`Batch`).
+    Discards {
+        who: Actor,
+        per: Per,
+    },
+    /// This card was discarded from its owner's hand.
+    ThisDiscarded {
+        by: Actor,
+    },
     /// The entering source must have been cast, rather than created or returned.
     WasCast {
         condition: Box<TriggerCondition>,
@@ -999,6 +1008,7 @@ impl Aggregate {
 /// A resolution-time quantity relative to the effect controller.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EffectValue {
+    CardsDiscardedThisTurn(PlayerSelector),
     /// The amount assigned to this target as the spell was cast.
     TargetShare,
     Property {
@@ -3415,6 +3425,7 @@ impl EffectValue {
             Self::LifeTotal(who)
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)
+            | Self::CardsDiscardedThisTurn(who)
             | Self::LoyaltyActivationsThisTurn(who)
             | Self::LifeAboveStarting(who) => {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
@@ -3689,6 +3700,8 @@ impl TriggerCondition {
             | Self::LosesLife { .. }
             | Self::BeginningOf { .. }
             | Self::Performs { .. }
+            | Self::Discards { .. }
+            | Self::ThisDiscarded { .. }
             | Self::ActivatesLoyaltyAbility { .. }
             | Self::PutIntoGraveyard { .. }
             | Self::DealsCombatDamage { .. }

@@ -674,10 +674,6 @@ pub(crate) enum EventBinding {
         reveal: bool,
     },
     ThisWay,
-    Discard {
-        player: PlayerId,
-        remaining: usize,
-    },
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         by: Option<ObjectId>,
@@ -1032,6 +1028,7 @@ impl Game {
         let mut shuffles = Vec::new();
         let mut hits = Vec::new();
         let mut totals: Vec<(ObjectId, u32)> = Vec::new();
+        let mut discards = [0; 2];
         // Sacrifice is committed with this batch, after all replacement
         // choices. Match its subjects while every pre-batch permanent still
         // exists: moving a Food first would erase the predicate it satisfied.
@@ -1148,11 +1145,20 @@ impl Game {
                     shuffles.push((owner, revealed_in_library.then_some(*object_id)));
                 }
             }
+            let discarding = match event {
+                ProposedEvent::ZoneMove {
+                    object_id, entry, ..
+                } if entry.discard.is_some() => Some(self.state.entry_object(*object_id).owner),
+                _ => None,
+            };
             let mut result = self.commit_proposed_event(event, departing_lki, &mut followups);
             if let Some(second_first) = pending.second_card_first {
                 self.order_meld_arrivals(&mut result, second_first, &batch.binding);
             }
             if result.committed {
+                if let Some(player) = discarding {
+                    discards[player.0] += 1;
+                }
                 if matches!(
                     batch.binding,
                     EventBinding::Moved {
@@ -1235,6 +1241,17 @@ impl Game {
         }
         if !totals.is_empty() {
             self.emit_trigger_event(GameEvent::CombatDamageTotals { dealt: totals });
+        }
+        for (seat, count) in discards
+            .into_iter()
+            .enumerate()
+            .filter(|(_, count)| *count > 0)
+        {
+            self.state.turn.history[seat].cards_discarded += count;
+            self.emit_trigger_event(GameEvent::CardsDiscarded {
+                player: PlayerId(seat),
+                count,
+            });
         }
         self.process_event_batch(&sources, &graveyard_sources);
         BatchProgress::Complete { results, followups }

@@ -14,6 +14,7 @@ use crate::{
         trigger::{DelayedTrigger, DelayedTriggerEvent},
     },
     state::{
+        ability::{Ability, TriggerCondition},
         card::{CardDefId, PrintedCharacteristics, StaticAbility},
         effect::CopyException,
         game_object::{
@@ -1090,6 +1091,9 @@ impl Game {
         }
 
         let discard = entry.discard;
+        let discard_visible = !entry_face_down
+            && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
+            || entry.shuffle_library == Some(true);
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             match entry.face {
                 EntryFace::Front => {}
@@ -1138,6 +1142,25 @@ impl Game {
             face_down: entry_face_down,
         };
         self.emit(event);
+        // A replacement can change where the card goes and still leave it
+        // discarded. A self-discard trigger needs a source everyone saw.
+        if discard.is_some()
+            && discard_visible
+            && self
+                .source_face(prior_object, definition)
+                .is_some_and(|face| {
+                    face.abilities.iter().any(|ability| {
+                        matches!(ability, Ability::Triggered { condition, .. }
+                        if matches!(condition.leaf(), TriggerCondition::ThisDiscarded { .. }))
+                    })
+                })
+        {
+            self.emit_trigger_event(GameEvent::CardDiscarded {
+                object: object_id,
+                player: owner,
+                definition,
+            });
+        }
         if discard == Some(crate::flow::proposed_event::DiscardCause::Cleanup) {
             self.presentation_cleanup_discard();
         }

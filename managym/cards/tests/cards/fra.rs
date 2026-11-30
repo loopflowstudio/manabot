@@ -1817,6 +1817,232 @@ fn garruk_curse_breaker_loyalty_abilities() {
 }
 
 #[test]
+fn tinybones_pocket_nuisance_one_trigger_per_discard_batch() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, force_new_card_in_hand, set_counters},
+        inspect::zone_of,
+        play::{activate, fork_selecting, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::{
+            action::{Action, ActionSpaceKind},
+            observation::Observation,
+            observation_encoder::ObservationEncoderConfig,
+            observation_layout::turn_state,
+            observation_rows::InputRows,
+        },
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Tinybones, Pocket Nuisance",
+        "Garruk, Veiled Butcher",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let opponent = PlayerId(1);
+    let entering_discard = force_new_card_in_hand(&mut s, 1, "Plains");
+    enter_battlefield(&mut s, "Tinybones, Pocket Nuisance");
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, entering_discard);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 19, "ETB discard triggers");
+
+    let garruk = enter_battlefield(&mut s, "Garruk, Veiled Butcher");
+    set_counters(&mut s, garruk, CounterKind::Loyalty, 6);
+    let first = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    let land = force_new_card_in_hand(&mut s, 1, "Mountain");
+    let drawn = s.game().state.turn.history[0].cards_drawn;
+    activate(&mut s, garruk, 2);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    select_card(&mut s, first);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+    assert_eq!(s.game().state.turn.history[1].cards_discarded, 1);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|action| matches!(action, Action::SelectCard { object, .. } if *object == first)));
+    assert!(
+        s.game().continuation_frames(opponent).len()
+            > s.game().continuation_frames(PlayerId(0)).len()
+    );
+
+    let mut alternate = fork_selecting(&s, land);
+    settle(&mut alternate);
+    assert_eq!(
+        alternate.game().state.turn.history[0].cards_drawn,
+        drawn + 1
+    );
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, drawn);
+    assert_eq!(s.game().state.players[1].life, 18, "two cards, one trigger");
+    for viewer in [PlayerId(0), opponent] {
+        let obs = Observation::for_player(s.game(), viewer);
+        let rows = InputRows::read(&obs, &ObservationEncoderConfig::default()).unwrap();
+        assert_eq!(
+            rows.rows("player_turn_state")[usize::from(viewer != opponent)]
+                [turn_state::CARDS_DISCARDED],
+            3.0,
+        );
+    }
+}
+
+#[test]
+fn tinybones_pocket_nuisance_counts_cleanup_as_one_event() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Tinybones, Pocket Nuisance", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    let first = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let second = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    for _ in 0..7 {
+        force_new_card_in_hand(&mut s, 0, "Plains");
+    }
+    s.advance_until(
+        |scenario| scenario.action_space().kind == ActionSpaceKind::Discard,
+        "expected cleanup discard".into(),
+    );
+    assert_eq!(s.game().state.turn.current_step_kind(), StepKind::Cleanup);
+    select_card(&mut s, first);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+    select_card(&mut s, second);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, 19);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 2);
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(0)), 7);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 0);
+}
+
+#[test]
+fn jiang_yanggu_alone_and_titanbones_towering_heart_use_committed_discards() {
+    use crate::support::{
+        game::{
+            clear_hand, clear_summoning_sickness, five_color_setup, force_new_card_in_hand,
+            set_counters,
+        },
+        inspect::{counters_of, now, zone_of},
+        play::{cast, choose, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            card::{GraveyardMover, Redirect, ReplacementEffect},
+            game_object::PlayerId,
+            permanent::CounterKind,
+            predicate::CardPredicate,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&[
+        "Jiang Yanggu, Alone",
+        "Titanbones, Towering Heart",
+        "Tinybones, Pocket Nuisance",
+        "Dryad Militant",
+        "Gray Ogre",
+        "Hill Giant",
+        "Ajani, Caller of the Pride",
+        "Seize the Spoils",
+    ]);
+    s.force_permanent_on_battlefield(0, "Jiang Yanggu, Alone");
+    s.force_permanent_on_battlefield(0, "Tinybones, Pocket Nuisance");
+    let titan = s.force_permanent_on_battlefield(0, "Titanbones, Towering Heart");
+    let dryad = s.force_permanent_on_battlefield(1, "Dryad Militant");
+    let dryad = s.game().permanent_object(dryad).unwrap();
+    s.game_mut().state[dryad].replacement_effects = vec![ReplacementEffect::GraveyardInstead {
+        what: GraveyardMover::Matching(CardPredicate::creature()),
+        to: Redirect::Exile,
+    }];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker = s.game().permanent_object(walker).unwrap();
+    // A paid discard is included in the turn total before Jiang Yanggu triggers.
+    let cost = force_new_card_in_hand(&mut s, 0, "Plains");
+    cast(&mut s, "Seize the Spoils");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    select_card(&mut s, cost);
+    settle(&mut s);
+    let discarded_titan = force_new_card_in_hand(&mut s, 0, "Titanbones, Towering Heart");
+    assert_eq!(s.game().state.turn.history[0].cards_discarded, 1);
+    let draws = s.game().state.turn.history[0].cards_drawn;
+
+    clear_summoning_sickness(&mut s, ogre);
+    clear_summoning_sickness(&mut s, giant);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    for (giant_target, has_hand) in [
+        (AttackTarget::Permanent(walker), true),
+        (AttackTarget::Permanent(walker), false),
+        (AttackTarget::Player(PlayerId(1)), true),
+    ] {
+        let mut line = s.clone();
+        if !has_hand {
+            clear_hand(&mut line, 0);
+        }
+        while line.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut line, |action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack, .. }
+                if *attack == match *permanent {
+                    id if id == ogre => Some(AttackTarget::Player(PlayerId(1))),
+                    id if id == giant => Some(giant_target),
+                    _ => None,
+                })
+            });
+        }
+        if giant_target == AttackTarget::Player(PlayerId(1)) {
+            assert!(line.game().state.stack_objects.is_empty());
+            continue;
+        }
+        if has_hand {
+            pass_until(&mut line, ActionSpaceKind::Discard);
+            select_card(&mut line, discarded_titan);
+        }
+        settle(&mut line);
+        if has_hand {
+            assert_eq!(
+                zone_of(&line, now(&line, discarded_titan)),
+                Some(ZoneType::Exile)
+            );
+        }
+        let turns_discards = 1 + u32::from(has_hand);
+        assert_eq!(line.game().state.turn.history[0].cards_drawn, draws + 1);
+        assert_eq!(
+            line.game().state.turn.history[0].cards_discarded,
+            turns_discards
+        );
+        assert_eq!(
+            line.game().state.players[0].life,
+            20 + 3 * i32::from(has_hand)
+        );
+        assert_eq!(line.game().state.players[1].life, 19 - i32::from(has_hand));
+        for (permanent, counters) in [
+            (ogre, turns_discards as i32),
+            (giant, 0),
+            (titan, 2 * i32::from(has_hand)),
+        ] {
+            assert_eq!(
+                counters_of(&line, permanent, CounterKind::PlusOnePlusOne),
+                counters
+            );
+        }
+    }
+}
+
+#[test]
 fn garruk_veiled_butcher_loyalty_abilities() {
     use crate::support::{
         game::{

@@ -400,6 +400,7 @@ impl Game {
             EffectValue::LifeTotal(who)
             | EffectValue::LifeGainedThisTurn(who)
             | EffectValue::LifeLostThisTurn(who)
+            | EffectValue::CardsDiscardedThisTurn(who)
             | EffectValue::LoyaltyActivationsThisTurn(who)
             | EffectValue::LifeAboveStarting(who) => self
                 .selected_players(who, frame)
@@ -412,6 +413,9 @@ impl Game {
                     }
                     EffectValue::LifeGainedThisTurn(_) => {
                         self.state.turn.history[player.0].life_gained as i32
+                    }
+                    EffectValue::CardsDiscardedThisTurn(_) => {
+                        self.state.turn.history[player.0].cards_discarded as i32
                     }
                     EffectValue::LoyaltyActivationsThisTurn(_) => {
                         self.state.turn.history[player.0].loyalty_abilities_activated as i32
@@ -1722,16 +1726,12 @@ impl Game {
                 let [Affected::Player(player)] = self.resolve_affected(what, frame)[..] else {
                     return None;
                 };
-                (self
-                    .state
-                    .zone_cards(ZoneType::Hand, player)
-                    .next()
-                    .is_some()
-                    && *count > 0)
-                    .then_some(Decision::Discard {
-                        player,
-                        remaining: *count,
-                    })
+                let remaining = (*count).min(self.state.zone_cards(ZoneType::Hand, player).count());
+                (remaining > 0).then_some(Decision::Discard {
+                    player,
+                    remaining,
+                    selected: Vec::new(),
+                })
             }
             Effect::CopyTriggeringObject => {
                 let copy = self.copy_stack_object(frame.context?, frame.controller)?;

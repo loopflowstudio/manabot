@@ -362,6 +362,16 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 alternatives(&actions)
             )
         }
+        TriggerCondition::Discards { who, per } => format!(
+            "Whenever {} {} {}",
+            actor_noun(*who),
+            if *who == Actor::You { "discard" } else { "discards" },
+            if *per == Per::Batch { "one or more cards" } else { "a card" },
+        ),
+        TriggerCondition::ThisDiscarded { by } => {
+            format!("When {} {} this card", actor_noun(*by),
+                if *by == Actor::You { "discard" } else { "discards" })
+        }
         TriggerCondition::PutIntoGraveyard { whose, predicate } => format!(
             "Whenever a {} is put into {} from anywhere",
             predicate_description(predicate, "card"),
@@ -1353,6 +1363,12 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         ),
         EffectValue::LifeGainedThisTurn(who) => {
             format!("life gained this turn by {}", player_description(who))
+        }
+        EffectValue::CardsDiscardedThisTurn(who) => {
+            format!(
+                "the number of cards discarded this turn by {}",
+                player_description(who)
+            )
         }
         EffectValue::LoyaltyActivationsThisTurn(who) => {
             format!(
