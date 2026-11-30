@@ -98,3 +98,8 @@
   card-program GRU (~88 ms vs 2.9 ms on Academy's cached path, same on
   `origin/main`); and `managym academy opponents` ignores `--policy`, so a
   registered spec never appears in the listing.
+
+- For Pass 7, repeat the previous scalar-critic MLX workload in both arm orders.
+  Reuse the same native wheel and checkout for all runs. The baseline in repeat
+  runs loads `CollectionScope.sample` from `34ee02069`; the candidate uses the
+  working implementation. Cover WDL and chunked collection separately on Metal.

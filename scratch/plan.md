@@ -189,6 +189,10 @@ was chunked) so `NumericalError` keeps its logits and `observation/*` tensors
 while chunk memory stays bounded. Host lengths (`rows.lengths`) travel with the
 transfer.
 
+MLX serial collection evaluates the policy, values, numerical flags, private
+draw and optional WDL outcomes in one `mx.eval` per group. A rejected chunk
+restores the split key and reruns strict diagnostics from uncached history.
+
 ### Two cohorts
 
 Even and odd slots alternate. While the inference thread runs one cohort's
@@ -230,8 +234,8 @@ record the synchronizing-read count before and after deferred readback.
 - `managym/src/policy_input/`, `managym/src/python/policy_input_bindings.rs`,
   `managym/src/python/observation_batch.rs` (`gather` releases the GIL).
 - `manabot/backends/torch/policy.py`, `collection.py`, `rl.py`,
-  `decision_memory.py`, `arrays.py`; `manabot/backends/mlx/policy.py` and
-  `collection.py` only through the shared `prepare`.
+  `decision_memory.py`, `arrays.py`; `manabot/backends/mlx/policy.py` uses
+  the shared `prepare`. MLX `collection.py` and `rl.py` defer collection checks.
 - `manabot/training/rollout/collection.py`, `numerics.py`, `admission.py`
   (the learner's `ppo-prepare` prefetch thread speeds up with no edit),
   `manabot/training/loops/self_play.py` and its settings.
@@ -270,7 +274,7 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 - Decision-memory assembly in Rust.
 - Folding the learner's per-minibatch `require` syncs (see Deferred findings).
 - Legacy observation transport and v9/v10 support removed in PR #612.
-- MLX cohorts, MPS, CUDA graphs or `torch.compile`.
+- MLX cohorts, Torch MPS, CUDA graphs or `torch.compile`.
 - Cross-process inference, shared-memory rings, policy lag, free-threaded
   Python.
 - Overlap for `complete-games` closure or one learning seat.
@@ -343,14 +347,7 @@ All four CUDA combat probes completed.
 
 **Concept review of `d57a89d20`** (`scratch/concept-review.page.html`): F5–F7 verified fixed; no findings remain in scope. Its two follow-ups are the deferred findings below.
 
-**7. Fold MLX collection `require` syncs and measure M4 Max delta (next).** From ship review (2026-11-30; exact words in `scratch/ship-review-notes.md`: "lets at least try it" on folding the MLX collection `require` syncs and measuring the M4 Max delta before landing). Today `manabot/backends/mlx/collection.py:120-151` runs four mid-chunk `bool(condition.all())` Metal flushes per chunk (three inside `policy_logs` plus `require(mx.isfinite(value))`) and per-chunk `to_numpy(outcomes)` before the final `mx.eval(actions, selected, values, logs)`.
-- Mirror Torch Pass 2's pattern in `manabot/backends/mlx/rl.py` and `manabot/backends/mlx/collection.py`:
-  - Extract `normalize_policy_logs(logits, valid)` in `manabot/backends/mlx/rl.py` (float32 masked log-softmax without eager `require`).
-  - In `CollectionScope.sample`: check legal support from host `obs.legal_support`, keep WDL `outcomes` as `mx.array` until the single final `mx.eval(...)`, fold finite checks (`logs` on legal actions and `values`) into a per-chunk device `health` boolean, mask sampling logits with `mx.where(health.all(), logs, 0.0)` before `mx.random.categorical`, and evaluate `(actions, selected, values, logs, health, *outcomes)` in one `mx.eval(...)` call.
-  - On `not valid_chunks.all()`, restore `self.session._key` to the saved split key and re-run the strict `_policy_logs` / `require` diagnostic forward on the failing chunk so `NumericalError` preserves identical logits, values and `observation/*` tensors.
-- Add focused MLX tests (in `tests/training/test_collection_readback.py` or an adjacent MLX test module) covering: exact parity on healthy batches (single-chunk and chunked, categorical WDL and scalar critic), exact `NumericalError` invariants/tensors and RNG key rollback on empty legal support / nonfinite logits / nonfinite values, and single-eval behavior.
-- Measure the M4 Max delta cleanly on the same built release wheel (interleaved back-to-back A/B runs comparing current serial MLX vs deferred-sync MLX at both `w160l8` and `w384l8`, recording 1-minute host load, policy/prepare/stepping split, collection dec/s and training dec/s) and add a dated section in `experiments/reports/collection_overlap.md`. Do not run parallel MLX processes that risk swapping the 128 GiB host. Keep the change if it is faster or neutral with cleaner single-eval semantics (report honestly if flat or slower).
-- Return to `ship-review` with the updated numbers so Jack Heart can finalize Q1–Q3.
+**7. Deferred MLX collection readback** completed in `113abc376`. Both M4 Max model sizes now read each group once. Pooled collection gained 3.9% and 3.0% at `w160l8` and `w384l8`, with active training at −1.0% and +8.7%. The wide reverse-order pair was flat in collection and its training rates reflect different host loads. Exact scalar and WDL draws, numerical evidence and RNG recovery passed on Metal. [M4 Max results](../experiments/reports/collection_overlap.md#2026-11-30-deferred-mlx-collection-readback-mtg-526)
 
 ## Done when
 

@@ -450,3 +450,54 @@ policy time stayed fixed, collection throughput could rise by about 12% and
 8%, respectively. Both are below the 15% gain used to keep CUDA cohorts.
 MLX stays serial. Measuring actual cohorts would also have to account for
 the change in policy time from using smaller batches.
+
+## 2026-11-30: deferred MLX collection readback (MTG-526)
+
+The M4 Max comparison uses the same Python 3.13.15 environment, MLX 0.32.4,
+and release `managym` wheel across all runs. The wheel's SHA-256 is
+`71d703d93c56377b2d11daa8098e0f179adf393c3ba421c5d6ffceac7efe63e8`.
+The baseline samples with the serial collector from `34ee02069`. The
+candidate (`113abc376`) defers the numerical checks and WDL readback to the sampling
+evaluation. Runs use `scratch/bench_collection_mlx.py`, seed 40902, 256
+streams, four scoped native workers, float32, and the TLA trophy decks.
+The recipe uses a scalar critic, one forward chunk per sampling group,
+and learner and bootstrap row limits of 512 at `w160l8` and 128 at `w384l8`.
+
+The baseline did four synchronizing checks per chunk, an additional outcome
+materialization per WDL chunk, and a final evaluation per group. The candidate
+evaluates the group's numerical flags, actions, selected logs, values,
+policy logs and optional outcomes in one `mx.eval`. The healthy Metal
+regressions verify a single evaluation and exact draws and outputs for
+scalar and WDL critics with whole and chunked groups. A one-chunk group goes
+from five synchronization points to one for scalar, and from six to one
+for WDL. Rejected chunks preserve the strict diagnostics and restore the
+sampling key.
+
+Each size ran both arm orders with one MLX process at a time. Update 1 warmed
+up each run. Every reported update (u2–u3) collected 8,192 learner decisions
+with no extra decisions. Rates divide decisions by total time across the
+reported updates. Phase times and one-minute host load are per-update means.
+Policy time is the full sample call minus observation preparation.
+Training time covers active collection and learning.
+
+| Size | Run | Collection dec/s | Training dec/s | Prepare s | Policy s | Native step s | Encode s | Mean 1-min load |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `w160l8` | Baseline `mlx-sync-a1` | 2,644 | 586 | 0.183 | 2.309 | 0.279 | 0.072 | 9.8 |
+| `w160l8` | Deferred `mlx-sync-b1` | 2,781 | 572 | 0.194 | 2.177 | 0.257 | 0.073 | 8.4 |
+| `w160l8` | Deferred `mlx-sync-b2` | 2,963 | 617 | 0.208 | 1.905 | 0.299 | 0.084 | 14.6 |
+| `w160l8` | Baseline `mlx-sync-a2` | 2,893 | 614 | 0.193 | 1.994 | 0.297 | 0.070 | 12.3 |
+| `w384l8` | Deferred `mlx-sync-b1` | 1,224 | 389 | 0.167 | 5.820 | 0.211 | 0.065 | 7.7 |
+| `w384l8` | Baseline `mlx-sync-a1` | 1,153 | 351 | 0.211 | 6.214 | 0.254 | 0.077 | 12.0 |
+| `w384l8` | Baseline `mlx-sync-a2` | 1,272 | 364 | 0.175 | 5.559 | 0.235 | 0.068 | 11.7 |
+| `w384l8` | Deferred `mlx-sync-b2` | 1,268 | 388 | 0.195 | 5.534 | 0.277 | 0.079 | 9.6 |
+
+| Size | Collection change by pair | Pooled collection dec/s | Pooled training dec/s | Mean policy time |
+| --- | --- | --- | --- | --- |
+| `w160l8` | +5.2%, +2.4% | 2,763 → 2,869 (+3.9%) | 600 → 594 (−1.0%) | 2.152 → 2.041 s |
+| `w384l8` | +6.2%, −0.3% | 1,210 → 1,246 (+3.0%) | 357 → 388 (+8.7%) | 5.887 → 5.677 s |
+
+Keep deferred readback. The policy phase was faster in both arm orders at both
+sizes. The wide-model second pair was effectively flat in total collection, and
+the deferred runs at that size had lower host load in both pairs. Most of the
+wide-model training gain occurred during learning. WDL and chunked throughput
+were outside the timed workload.
