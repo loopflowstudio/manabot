@@ -784,6 +784,76 @@ fn heuristic_modal_uses_the_mode_that_can_kill_the_current_attacker() {
     assert_eq!(choose(&obs), 1);
 }
 
+fn clause_prompt(name: &str) -> Observation {
+    let mut obs = board(Space::ChooseTarget);
+    obs.continuation.push(ContinuationFrame {
+        kind: kind::ANNOUNCEMENT,
+        source: crate::agent::continuation::VisibleReference {
+            definition: Some(definition(name) as u32),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    obs
+}
+
+#[test]
+fn heuristic_target_clauses_value_both_azula_modes_together() {
+    let mut obs = clause_prompt("Azula Always Lies");
+    obs.agent_permanents.push(creature(101, 10, 3, 3));
+    obs.opponent_permanents.push(creature(102, 20, 1, 1));
+    obs.action_space.action_space_type = Space::Modal;
+    obs.action_space.actions = modes(2, &[], false);
+    assert_eq!(choose(&obs), 2);
+
+    obs.action_space.action_space_type = Space::ChooseTarget;
+    obs.action_space.actions = [101, 102]
+        .map(|id| offer(Action::ChooseTarget, &[id], None))
+        .to_vec();
+    obs.continuation[0].mode = Some(2);
+    obs.continuation[0].active_clause = Some(0);
+    assert_eq!(choose(&obs), 1);
+    obs.continuation[0].active_clause = Some(1);
+    assert_eq!(choose(&obs), 0);
+}
+
+#[test]
+fn heuristic_target_clauses_riot_buffs_the_agents_creatures() {
+    let mut obs = clause_prompt("How to Start a Riot");
+    obs.agent_permanents.push(creature(101, 10, 3, 3));
+    obs.opponent_permanents.push(creature(102, 20, 3, 3));
+    obs.continuation[0].active_clause = Some(1);
+    obs.action_space.actions = [obs.opponent.id, obs.agent.id]
+        .map(|id| offer(Action::ChooseTarget, &[id], None))
+        .to_vec();
+    assert_eq!(choose(&obs), 1);
+}
+
+#[test]
+fn heuristic_target_clauses_haiku_untaps_a_friendly_land() {
+    let mut obs = clause_prompt("Sokka's Haiku");
+    for (id, owner, tapped) in [(101, 10, false), (102, 10, true), (103, 20, true)] {
+        let mut land = PermanentData {
+            id,
+            registry_key: definition("Island"),
+            controller_id: owner,
+            tapped,
+            ..Default::default()
+        };
+        land.characteristics.card_types.is_land = true;
+        if owner == obs.agent.id {
+            obs.agent_permanents.push(land);
+        } else {
+            obs.opponent_permanents.push(land);
+        }
+    }
+    obs.continuation[0].active_clause = Some(1);
+    obs.action_space.actions = [103, 101, 102]
+        .map(|id| offer(Action::ChooseTarget, &[id], None))
+        .to_vec();
+    assert_eq!(choose(&obs), 2);
+}
+
 #[test]
 fn heuristic_prefix_and_empty_errors() {
     let mut obs = board(Space::Modal);

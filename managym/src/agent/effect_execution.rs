@@ -62,15 +62,29 @@ pub(crate) fn scry_kept_on_top(frame: &ContinuationFrame) -> impl Iterator<Item 
         })
 }
 
-/// The outer rules variant of the single instruction waiting for an object.
-pub(crate) fn chosen_object_effect(frame: &ContinuationFrame) -> Option<i32> {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ChosenObjectAction {
+    Untap,
+    Prepare,
+    Other,
+}
+
+/// Interpret the single projected instruction waiting for a chosen object.
+pub(crate) fn chosen_object_action(frame: &ContinuationFrame) -> ChosenObjectAction {
     let label = (TokenKind::Text as u16, name_value(CHOSEN_INSTRUCTION));
     let list = (TokenKind::Structure as u16, name_value("["));
-    frame.effect_execution.windows(3).find_map(|tokens| {
+    let effect = frame.effect_execution.windows(3).find_map(|tokens| {
         let (kind, effect) = tokens[2];
         (tokens[0] == label && tokens[1] == list && kind == TokenKind::Variant as u16)
             .then_some(effect)
-    })
+    });
+    if effect == Some(name_value("Effect::Untap")) {
+        ChosenObjectAction::Untap
+    } else if effect == Some(name_value("Effect::Prepare")) {
+        ChosenObjectAction::Prepare
+    } else {
+        ChosenObjectAction::Other
+    }
 }
 
 /// Names emitted by the retained-execution projection, including its return points.
@@ -2034,7 +2048,9 @@ mod tests {
     use super::*;
     use crate::{
         cards::tokens::{name_value, TokenKind},
-        state::{player::PlayerConfig, zone::ZoneType},
+        state::{
+            ability::ObjectSelector, player::PlayerConfig, predicate::CardPredicate, zone::ZoneType,
+        },
     };
 
     fn mountain_game(seed: u64) -> Game {
@@ -2056,6 +2072,48 @@ mod tests {
             ..Default::default()
         });
         out.text.expect("text projection").notes
+    }
+
+    #[test]
+    fn chosen_object_action_reads_the_projected_instruction() {
+        let game = mountain_game(0);
+        let player = PlayerId(0);
+        let predicate = CardPredicate::creature();
+        let what = ObjectSelector::chosen(predicate.clone());
+        let mut frame = ContinuationFrame::default();
+        assert_eq!(chosen_object_action(&frame), ChosenObjectAction::Other);
+        for (effect, expected) in [
+            (
+                Effect::Untap { what: what.clone() },
+                ChosenObjectAction::Untap,
+            ),
+            (
+                Effect::Prepare { what: what.clone() },
+                ChosenObjectAction::Prepare,
+            ),
+            (
+                Effect::Sacrifice {
+                    what,
+                    optional: false,
+                },
+                ChosenObjectAction::Other,
+            ),
+        ] {
+            project_decision(
+                &game,
+                &Decision::ChooseObject {
+                    player,
+                    predicate: predicate.clone(),
+                    excluded: Vec::new(),
+                    optional: false,
+                    effect: Box::new(effect),
+                },
+                player,
+                &mut frame,
+                false,
+            );
+            assert_eq!(chosen_object_action(&frame), expected);
+        }
     }
 
     #[test]

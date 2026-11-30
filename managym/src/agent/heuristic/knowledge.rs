@@ -123,6 +123,7 @@ impl Boost {
 pub(super) struct Effects {
     signs: u8,
     targeting: Vec<TargetRequirement>,
+    pub(super) clauses: Vec<Effects>,
     pub(super) damage: Damage,
     pub(super) burn: Damage,
     pub(super) pump: Boost,
@@ -153,12 +154,47 @@ pub(super) struct Effects {
 
 impl Effects {
     fn compile(effects: &'static [Effect], kicked: bool) -> Self {
-        let mut result = Self {
-            targeting: effect_target_requirements(effects),
-            ..Self::default()
-        };
-        result.visit(effects, kicked, 1.0, 1);
+        let mut result = Self::default();
+        for effect in effects {
+            if let Effect::TargetClause {
+                requirement,
+                effects,
+            } = effect
+            {
+                let mut clause = Self {
+                    targeting: vec![requirement.clone()],
+                    ..Self::default()
+                };
+                clause.visit(effects, kicked, 1.0, 1);
+                result.clauses.push(clause);
+            } else {
+                result.visit(std::slice::from_ref(effect), kicked, 1.0, 1);
+            }
+        }
+        if result.clauses.is_empty() {
+            result.targeting = effect_target_requirements(effects);
+        }
         result
+    }
+
+    pub(super) fn parts(&self) -> impl Iterator<Item = &Self> {
+        // Effects outside explicit clauses are shared by the whole program.
+        std::iter::once(self).chain(&self.clauses)
+    }
+
+    pub(super) fn has_harm(&self) -> bool {
+        self.parts()
+            .any(|effects| effects.polarity() == Polarity::Harmful)
+    }
+
+    fn set_targeting(&mut self, requirements: &[TargetRequirement]) {
+        if self.clauses.is_empty() {
+            self.targeting = requirements.to_vec();
+        } else {
+            for (clause, requirement) in self.clauses.iter_mut().zip(requirements) {
+                clause.targeting[0] = requirement.clone();
+            }
+        }
     }
 
     pub(super) fn target(&self, clause: usize) -> Option<&TargetSpec> {
@@ -231,8 +267,7 @@ impl Effects {
                     self.visit(then, kicked, 0.5 * weight, repeat);
                     self.visit(otherwise, kicked, 0.5 * weight, repeat);
                 }
-                Effect::TargetClause { effects, .. }
-                | Effect::ForPlayer { effects, .. }
+                Effect::ForPlayer { effects, .. }
                 | Effect::ForEachTarget { effects }
                 | Effect::Simultaneously { effects }
                 | Effect::MayOnceEachTurn { effects } => {
@@ -249,8 +284,8 @@ impl Effects {
                 Effect::Modal { modes } | Effect::TriggerModes { modes, .. } => {
                     self.modes
                         .extend(modes.iter().map(|mode| Self::compile(mode, kicked)));
-                    for mode in &self.modes {
-                        self.mana |= mode.mana;
+                    for part in self.modes.iter().flat_map(Self::parts) {
+                        self.mana |= part.mana;
                     }
                 }
                 Effect::SelectCards {
@@ -541,7 +576,7 @@ impl Profile {
                 condition, effects, ..
             } = ability;
             let trigger = Effects::compile(effects, false);
-            profile.rewards_filtering |= trigger.casts_top_free
+            profile.rewards_filtering |= trigger.parts().any(|e| e.casts_top_free)
                 && matches!(
                     condition,
                     TriggerCondition::Performs { who: Actor::You, any_of } if
@@ -555,13 +590,11 @@ impl Profile {
                 }
             );
             let impact = 0.25
-                + 0.75 * trigger.cards
-                + 0.85 * trigger.tokens
-                + if trigger.polarity() == Polarity::Harmful {
-                    0.7
-                } else {
-                    0.0
-                };
+                + trigger
+                    .parts()
+                    .map(|e| 0.75 * e.cards + 0.85 * e.tokens)
+                    .sum::<f32>()
+                + if trigger.has_harm() { 0.7 } else { 0.0 };
             if matches!(
                 condition,
                 TriggerCondition::EntersTheBattlefield {
@@ -569,9 +602,10 @@ impl Profile {
                 }
             ) {
                 profile.entry_bonus += impact;
-                profile.entry_interacts |= trigger.removal.is_some()
-                    || trigger.polarity() == Polarity::Harmful
-                    || trigger.pump.present() && !trigger.self_pump;
+                profile.entry_interacts |= trigger.has_harm()
+                    || trigger
+                        .parts()
+                        .any(|e| e.removal.is_some() || e.pump.present() && !e.self_pump);
             } else {
                 profile.board_bonus += impact;
             }
@@ -580,11 +614,13 @@ impl Profile {
         for ability in &p.activated_abilities {
             let effects = Effects::compile(&ability.effects, false);
             if ability.zone == ActivationZone::Battlefield {
-                if !effects.fetch && effects.mana == 0 {
+                if !effects.parts().any(|e| e.fetch || e.mana != 0) {
                     profile.board_bonus += 0.25;
                 }
                 if ability.tap_source && ability.mana_cost.mana_value == 0 {
-                    profile.mana_colors |= effects.mana;
+                    for part in effects.parts() {
+                        profile.mana_colors |= part.mana;
+                    }
                 }
             }
             profile.abilities.push(Activation {
@@ -659,9 +695,9 @@ impl Profile {
         }
         for spell in std::iter::once(&mut profile.spell).chain(profile.kicked.iter_mut()) {
             if !p.targeting.is_empty() {
-                spell.targeting.clone_from(&p.targeting);
+                spell.set_targeting(&p.targeting);
                 for mode in &mut spell.modes {
-                    mode.targeting.clone_from(&p.targeting);
+                    mode.set_targeting(&p.targeting);
                 }
             }
             if spell.bite_sources > 0 {

@@ -627,7 +627,9 @@ Selection rules (`native-v4`):
   bottoming versus card selection, or keeping versus sacrificing/exiling). Rank
   permanents, cards, targets, and board positions with one valuation combining
   effective P/T, power-scaled keywords, evasion, card roles, attachments,
-  counters, cards in hand, and life as a race clock.
+  counters, cards in hand, and life as a race clock. Score each explicit target
+  clause against its own legal target types and effects, and sum the clause
+  scores when comparing a spell's modes.
 - **Opening hands.** Decide keep versus London mulligan from hand quality and
   mulligan count, and bottom the lowest-value cards.
 - **Combat and combat instants.** Score fights through one combat-outcome

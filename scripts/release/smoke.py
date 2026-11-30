@@ -44,7 +44,9 @@ def check_heuristic_registration() -> str:
     )
     registration = register_anchor(candidate, "heuristic", player_id="heuristic")
     validate_registration_source(registration)
-    for path in heuristic_source_paths():
+    sources = heuristic_source_paths()
+    assert len(sources) == 10, sources
+    for path in sources:
         # This smoke must never edit a development checkout.
         assert path.is_relative_to(Path(sys.prefix).resolve())
         original = path.read_bytes()

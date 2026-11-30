@@ -1,6 +1,6 @@
 //! Compare board material and life in the same units (a 2/2 is worth about 3).
 
-use super::knowledge::{profile, Polarity};
+use super::knowledge::profile;
 use crate::agent::observation::{CharacteristicsData, KeywordData, PermanentData};
 
 pub(super) fn is_creature(p: &PermanentData) -> bool {
@@ -52,13 +52,8 @@ pub(super) fn card(c: &CharacteristicsData, definition: i32) -> f32 {
         if c.card_types.is_creature {
             p.entry_bonus + p.board_bonus
         } else {
-            p.spell.cards
-                + p.spell.tokens
-                + if p.spell.polarity() == Polarity::Harmful {
-                    2.4
-                } else {
-                    0.0
-                }
+            p.spell.parts().map(|e| e.cards + e.tokens).sum::<f32>()
+                + if p.spell.has_harm() { 2.4 } else { 0.0 }
         }
     });
     if c.card_types.is_creature {

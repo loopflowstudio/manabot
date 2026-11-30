@@ -1,17 +1,13 @@
 //! Rank cards and payment objects at the choice that actually names them.
 
-use super::{
-    knowledge::{profile, Polarity},
-    value, Board,
-};
+use super::{knowledge::profile, value, Board};
 use crate::{
     agent::{
         action::ActionType as Action,
         continuation::{ContinuationFrame, VisibleReference},
-        effect_execution::{chosen_object_effect, scry_kept_on_top},
+        effect_execution::{chosen_object_action, scry_kept_on_top, ChosenObjectAction},
         observation::ObjectData,
     },
-    cards::tokens::name_value,
     state::mana::Color,
 };
 
@@ -61,8 +57,7 @@ pub(super) fn learn(b: &Board<'_>) -> Option<usize> {
                 .agent_sideboard
                 .iter()
                 .find(|c| Some(&c.candidate_id) == a.focus.first())?;
-            let removal =
-                profile(c.registry_key, 0).is_some_and(|p| p.spell.polarity() == Polarity::Harmful);
+            let removal = profile(c.registry_key, 0).is_some_and(|p| p.spell.has_harm());
             Some((removal == removal_wanted, std::cmp::Reverse(i)))
         })
         .max()
@@ -195,11 +190,11 @@ pub(super) fn order_library(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Option<usize> {
-    let effect = chosen_object_effect(frame);
-    let untap = effect == Some(name_value("Effect::Untap"));
-    if !untap && effect != Some(name_value("Effect::Prepare")) {
-        return select_for_loss(board);
-    }
+    let untap = match chosen_object_action(frame) {
+        ChosenObjectAction::Untap => true,
+        ChosenObjectAction::Prepare => false,
+        ChosenObjectAction::Other => return select_for_loss(board),
+    };
     board
         .actions
         .iter()

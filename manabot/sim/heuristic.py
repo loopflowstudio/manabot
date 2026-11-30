@@ -34,8 +34,6 @@ def heuristic_source_paths() -> list[Path]:
     return [
         Path(__file__).resolve(),
         *(path for path in sorted(rules.glob("*.rs")) if path.name != "tests.rs"),
-        root / "src/agent/continuation.rs",
-        root / "src/agent/effect_execution.rs",
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]
