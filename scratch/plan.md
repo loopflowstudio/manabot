@@ -25,8 +25,55 @@ controls. Training, Rust rules, and suite admission are outside this change.
 4. Earlier tactics, honest boards, shared suite verdict, and adaptive
    defense check — `6f47603d3`. Nine corrected outputs passed suite validation.
 5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
+6. **Next: separate search from proof, one format owner, orthogonal draw
+   probe** (concept review of `a900750e6`, `scratch/concept-review.html`).
+   One pass, then rerun the cached 6 MB TLA funnel and `ingest verify` on
+   every output:
+   - **f1 search vs proof** (`turn_search.py`, `verification.py`,
+     `reconstruct.py`): `verify_turn()` collects distinct completions
+     (deduplicated by their choice sequence) in one bounded search, ranks
+     them by (blockers match, life match), and verifies in that order,
+     stopping at the first verified line once no better-agreeing candidate
+     remains. Count each `response_check()` against the turn's budget. Today
+     `tla_0fd353e6197f1788_t6` verifies on leaf 1 and then spends all 50,000
+     nodes on 606 skipped leaves, so the funnel takes 369 s rather than 257 s.
+     Replace the `variable_creature_targets` (`spec == "Creature" and max_x`)
+     check with general offer ordering: opponent targets first and
+     positive X descending. Keep land-first ordering off while the f4 OOM is
+     live. If general ordering loses Crashing Wave X=2 on
+     `tla_4ff5667293092119_t6`, keep the narrow rule and record that.
+   - **f2 format** (review Q1, headless pick **1a**; alternative 1b, a
+     validated format field on `Position` read by suite `validate`, was
+     passed over because the suite admits TLA Limited only and a field
+     changes `position_digest()` for authored files): remove
+     `Position.limited_set`. `ExtractedTurn`/`candidates.jsonl` keep the
+     set; `ingest verify` takes `--set` (default `tla`). An unknown set code
+     is a CLI or source error and must not become `Gap(kind="injection")`.
+     This is irreversible once files are published, so the pick needs review.
+   - **f3 proof primitives** (`proof.py`, `validation.py`): split the draw
+     probe out of `prove()` as its own primitive with its own node count;
+     restore `prove_deals()` to suite-only code (no `first`/`remaining_nodes`).
+     Ingest's budgeted multi-deal loop lives in `ingest/verification.py`,
+     counts exact spent nodes, and needs no `replace(proof, failures=())`
+     or second `score_random()`.
+   - Docs: state in `ingest verify` output, `docs/evaluation.md`, and the
+     report that the all-responses check covers deal 0 only (review Q3,
+     headless pick **3a**, alternative 3b, which checks every proved deal).
+     Describe what the outputs test: two of three spell-target outputs
+     have only self-targeting traps, and five of eight test a trailing
+     attacker toggle (Q2, pick **2a**, no trap-quality filter here).
+   - Teaches: whether bounded, deduplicated search keeps the eight
+     verified outputs at lower wall time without card-specific ordering.
 
 ## Deferred findings
+
+- **Flat MC coupled mana payment OOM** (review f4), a separate engine
+  Task: when Plains was played before Jet's Brainwashing on
+  `tla_a1d7587bc439f21e_t6`, `ingest verify` Flat MC entered native
+  coupled payment search (`managym/src/flow/mana*`) and grew to about
+  14 GB RSS in 10 minutes. Repro: reverse `37fd87d5e`'s land-order
+  restriction and run `ingest verify` on that file. This needs a Rust fix,
+  which falls outside this Task.
 
 - **Review f4 extras** for the same cleanup PR below: `back_faces` keys
   on an English reason string (`reconstruct.py:55`); `hero_cards_outside_deck`

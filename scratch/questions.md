@@ -54,3 +54,9 @@
   on `tla_a1d7587bc439f21e_t6`. The resulting Flat MC verification grew to
   about 14 GB RSS during a native coupled mana payment search and was stopped.
   Restrict land-first ordering to turns still casting a variable-target spell.
+- Concept review of a900750e6, headless picks for pass 6: remove
+  `Position.limited_set` and add `ingest verify --set` (1a, irreversible
+  once published, so it needs review); keep self-targeting traps without
+  filtering them and report what they test (2a); run the all-responses
+  check on deal 0 only and document that (3a); fix f1-f3 in this Task and
+  file the f4 OOM separately (4b).
