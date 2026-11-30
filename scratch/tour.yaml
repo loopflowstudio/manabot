@@ -1,4 +1,4 @@
-at: 44c4c9f81c3f1f35b2517fa1e3aae9462846212b
+at: 42523f9066200b2c81dfac6c83d128f9ce9c5482
 first:
   - path: experiments/reports/collection_overlap.md
     why: Reports CUDA throughput, MLX measurements and held-out learning.
@@ -32,6 +32,10 @@ first:
     why: Reserves quota and commits each cohort's sampled decisions.
   - path: manabot/backends/torch/collection.py
     why: Samples once per cohort and diagnoses failed chunks.
+  - path: manabot/backends/mlx/collection.py
+    why: Evaluates each draw and numerical check together.
+  - path: manabot/backends/mlx/rl.py
+    why: Shares masked float32 normalization with the learner.
   - path: tests/model/test_prepare_rows.py
     why: Verifies joins, readings, layouts and device copies.
   - path: tests/model/test_admission.py
@@ -42,6 +46,8 @@ first:
     why: Checks quota, policy lag, failures and snapshot restoration.
   - path: tests/training/test_collection_readback.py
     why: Checks readback, numerical diagnostics and RNG recovery.
+  - path: tests/training/test_mlx_collection_readback.py
+    why: Checks exact Metal draws, evidence and RNG rollback.
   - path: scripts/bench_policy_input.py
     why: Measures preparation time across thread counts.
   - path: experiments/collection_overlap.py
