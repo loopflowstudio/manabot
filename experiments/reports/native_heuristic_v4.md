@@ -97,21 +97,31 @@ The per-clause scoring revision is `adabd641c`. The corpus SHA-256 is
 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
 Use `3194a6635` to reproduce the prompt and payment scores and `83cf2c76e`
 for the pre-review scores and v3 comparison.
+
+The refactor reproduced all 77,634 heuristic choices in the 640 retained
+per-clause games. Its source digest gave the checkpoint new sampling seeds.
+The release screen scored 39 wins in 128 games and reproduced each outcome
+after syncing with `main` at `5ab123f4c`. All 128 games passed replay. On the
+synced revision, 128 self-play games finished in 0.71 s with a 4.22 µs mean
+and 488 µs maximum selection time across 34,792 calls.
+
 Build the native extension from the scoring revision, then fetch the corpus
 and the checkpoint before running the benchmark.
 
 ```bash
 doppler run -p manabot -c prd -- \
-  uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+  uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
 doppler run -p manabot -c prd -- \
-  uv run etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
+  uv run --extra reports etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
   policies/00002000-raw.safetensors .runs/mtg529/policy
 
-uv run python -m experiments.native_heuristic_v4 --split held_out --deals 160 \
+uv run --extra evaluation --extra mlx python -m experiments.native_heuristic_v4 \
+  --split held_out --deals 160 \
   --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
   --device mlx --timing-deals 0 --output-dir .runs/mtg529/reproduce-held-out-160
 
-uv run python -m experiments.native_heuristic_v4 --split held_out --deals 32 \
+uv run --extra evaluation --extra mlx python -m experiments.native_heuristic_v4 \
+  --split held_out --deals 32 \
   --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
   --device mlx --timing-deals 32 --output-dir .runs/mtg529/reproduce-held-out-32
 ```
