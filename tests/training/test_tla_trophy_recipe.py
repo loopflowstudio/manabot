@@ -7,7 +7,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.policy.catalog import fresh_policy_tables
 from manabot.pools import Pool, PoolSplit
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM
+from manabot.recipes.tla_trophy_cohort import LARGE, MEDIUM, SMALL, Preset
 import managym
 
 
@@ -58,28 +58,21 @@ def test_standing_settings_match_both_incumbents(
     )
 
 
-def test_continuation_budget_keeps_the_medium_training_identity() -> None:
-    config = tla_trophy.preset_config(MEDIUM)
-    smoke = tla_trophy.smoke_config()
-    original = tla_trophy.training_job(
-        "example", preset=MEDIUM, train=tla_trophy.train, config=config, smoke=smoke
-    )
-    extended = tla_trophy.training_job(
+@pytest.mark.parametrize("preset", [SMALL, MEDIUM, LARGE], ids=lambda p: p.name)
+def test_training_job_uses_its_preset_grid_and_caps(preset: Preset) -> None:
+    job = tla_trophy.training_job(
         "example",
-        preset=MEDIUM,
+        preset=preset,
         train=tla_trophy.train,
-        config=config,
-        smoke=smoke,
-        budget=LARGE,
+        config=tla_trophy.preset_config(preset),
+        smoke=tla_trophy.smoke_config(),
     )
-    assert extended.seeds == MEDIUM.seeds
-    assert extended.plain() == original.plain().model_copy(
-        update={
-            "max_hours": LARGE.max_hours,
-            "max_usd": LARGE.max_usd,
-            "max_attempts": LARGE.max_attempts,
-        }
-    )
+    assert job.config.updates == preset.updates
+    assert job.config.checkpoint_every == preset.checkpoint_every
+    assert job.seeds == preset.seeds
+    assert job.max_hours == preset.max_hours
+    assert job.max_usd == preset.max_usd
+    assert job.max_attempts == preset.max_attempts
 
 
 @pytest.mark.parametrize("override", [{"updates": 401}, {"checkpoint_every": 100}])

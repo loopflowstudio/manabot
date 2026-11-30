@@ -12,7 +12,6 @@ from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from decimal import Decimal
-import json
 from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal
@@ -39,8 +38,6 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_cohort import (
-    LARGE,
-    MEDIUM,
     RECIPE_VERSION,
     ControlCheckpoint,
     ControlRun,
@@ -207,30 +204,14 @@ def deal_names(tag: str, count: int) -> tuple[str, ...]:
     return tuple(f"{tag}-deal-{index + 1}" for index in range(count))
 
 
-def large_line(
-    runs: Sequence[TrainingRunSummary], checkpoints: Sequence[CheckpointRecord]
-) -> bool:
-    if any(c.at.get("updates", 0) > MEDIUM.updates for c in checkpoints):
-        return True
-    for run in runs:
-        record = run.stored.file if run.stored is not None else None
-        if record and record.config_json:
-            config = json.loads(record.config_json)
-            updates = config.get("updates") if isinstance(config, dict) else None
-            if isinstance(updates, int) and updates >= LARGE.updates:
-                return True
-    return False
-
-
 def control_evaluations(
     state: ExperimentState,
     *,
     name: str,
     preset: Preset,
     version: str = RECIPE_VERSION,
-    seeds: Sequence[int] | None = None,
 ) -> list[EvalJob]:
-    """Seat the job's checkpoints against the cohort, optionally selecting seeds."""
+    """Seat a job's learner lines against the cohort for its declared preset."""
     from etude.jobs import EvalJob
 
     selected = cohort(version)
@@ -243,17 +224,14 @@ def control_evaluations(
     timed: list[TimeComparison] = []
     for line, runs in by_line.items():
         first = next((run for run in runs if run.name == line), runs[0])
-        if first.launch != name or (seeds is not None and first.seed not in seeds):
+        if first.launch != name:
             continue
         saved = [checkpoint for run in runs for checkpoint in run.checkpoints]
-        if seeds is None and preset.name == "large" and not large_line(runs, saved):
-            continue
-        within = [c for c in saved if c.at.get("updates", 0) <= preset.updates]
-        ended = len(within) < len(saved) or all(run.ended for run in runs)
-        checkpoints.extend(within)
+        ended = all(run.ended for run in runs)
+        checkpoints.extend(saved)
         timed.extend(
             pair
-            for pair in time_comparisons(within, controls, ended=ended)
+            for pair in time_comparisons(saved, controls, ended=ended)
             if pair.endpoint or pair.candidate.at["updates"] % stride == 0
         )
     if not checkpoints:

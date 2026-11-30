@@ -47,6 +47,7 @@ from tests.fixtures.training_records import recording
 
 EXPERIMENT = "tla_trial_template"
 NAME = "epochs-2"
+LARGE_NAME = "epochs-2-large"
 PREFIX = "tla-v1-medium-epochs-2"
 
 
@@ -57,14 +58,15 @@ def candidate(
     end: int = 400,
     seed: int | None = None,
     state: RunState = "finished",
+    job: str = NAME,
 ) -> TrainingRunSummary:
     seed = control.seed if seed is None else seed
-    name = f"{NAME}@{seed}"
+    name = f"{job}@{seed}"
     return TrainingRunSummary(
         name=name,
         line=name,
-        job=NAME,
-        launch=NAME,
+        job=job,
+        launch=job,
         experiment=EXPERIMENT,
         seed=seed,
         state=state,
@@ -73,7 +75,7 @@ def candidate(
                 run=name,
                 line=name,
                 experiment=EXPERIMENT,
-                policy=PolicyKey(experiment=EXPERIMENT, job=NAME, seed=seed),
+                policy=PolicyKey(experiment=EXPERIMENT, job=job, seed=seed),
                 ordinal=ordinal,
                 artifact=ArtifactRef(
                     uri=f"r2://manabot/jobs/{EXPERIMENT}/{name}/out/policies/u{pin.updates}.safetensors",
@@ -101,20 +103,18 @@ def record_candidate(
     preset: Preset,
     updates: tuple[int, ...],
     *,
-    resume: bool = False,
     continues: Continuation | None = None,
 ) -> None:
     with recording(
         experiment=EXPERIMENT,
         run=run.name,
-        job=NAME,
+        job=run.launch,
         seed=run.seed,
         config=tla_trophy.preset_config(preset, tla_trial_template.Config),
         clocks=("updates", "training_seconds"),
         continues=continues,
         directory=directory,
         strict=True,
-        resume=resume,
     ) as training:
         for checkpoint in run.checkpoints:
             if checkpoint.at["updates"] in updates:
@@ -279,13 +279,14 @@ def test_equal_time_claims_shared_matches_before_equal_updates() -> None:
     assert time_matches == update_matches
 
 
-def test_continued_trial_tournament_names_and_tags_are_disjoint() -> None:
-    source = cohort().large[0]
+def test_presets_use_disjoint_tournament_names_and_tags() -> None:
     medium = tla_control.control_evaluations(
-        trial_state(candidate(source)), name=NAME, preset=MEDIUM
+        trial_state(candidate(cohort().medium[0])), name=NAME, preset=MEDIUM
     )
     large = tla_control.control_evaluations(
-        trial_state(candidate(source, end=LARGE.updates)), name=NAME, preset=LARGE
+        trial_state(candidate(cohort().large[0], end=LARGE.updates)),
+        name=NAME,
+        preset=LARGE,
     )
     assert {job.name for job in medium}.isdisjoint(job.name for job in large)
     for preset, jobs in ((MEDIUM, medium), (LARGE, large)):
@@ -308,154 +309,120 @@ def test_continued_trial_tournament_names_and_tags_are_disjoint() -> None:
             )
 
 
-def test_continuation_schedules_full_deals_for_the_extended_seed() -> None:
+@pytest.mark.parametrize(
+    ("run_state", "end"), [("running", 200), ("failed", 1400), ("finished", 2000)]
+)
+def test_fresh_large_run_schedules_deals_on_its_own_grid(
+    run_state: RunState, end: int
+) -> None:
     source = cohort().large[0]
-    continued = replace(
-        source,
-        checkpoints=tuple(
-            checkpoint
-            for pin in source.checkpoints
-            for checkpoint in (
-                replace(
-                    pin,
-                    updates=pin.updates - 50,
-                    training_seconds=pin.training_seconds - 3500,
-                ),
-                pin,
-            )
-        ),
+    initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
+    run = candidate(
+        replace(source, checkpoints=(initial, *source.checkpoints)),
+        end=end,
+        state=run_state,
     )
-    unextended = candidate(continued, end=MEDIUM.updates, seed=40901)
-    assert (
-        tla_control.control_evaluations(
-            trial_state(unextended), name=NAME, preset=LARGE
-        )
-        == []
-    )
-
+    state = trial_state(run)
     prefix = f"tla-v1-large-{NAME}"
-    running = candidate(continued, end=450, state="running")
-    jobs = tla_control.control_evaluations(
-        trial_state(unextended, running), name=NAME, preset=LARGE
-    )
-    assert [c.at["updates"] for c in jobs[0].checkpoints] == [100, 200, 300, 400]
-    assert not any(job.name.endswith("-endpoint") for job in jobs)
-
-    failed = candidate(continued, end=1400, state="failed")
-    failed_state = trial_state(unextended, failed)
-    failed_jobs = tla_control.control_evaluations(failed_state, name=NAME, preset=LARGE)
-    assert [c.at["updates"] for c in failed_jobs[0].checkpoints] == list(
-        range(100, 1401, 100)
-    )
-    (endpoint,) = (job for job in failed_jobs if job.name.endswith("-endpoint"))
-    assert endpoint.name.startswith(f"{prefix}-equal-time-")
-    assert tuple(endpoint.checkpoints) == (failed.checkpoints[-1],)
-    assert len(schedule(endpoint, failed_state).schedule()) == 128
-
-    extended = candidate(continued, end=LARGE.updates)
-    other = TrainingRunSummary.queued("other@40903", EXPERIMENT, "other", 40903)
-    state = trial_state(unextended, extended, other)
     jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
-    assert len(jobs) == 24
-    assert {c.run for job in jobs for c in job.checkpoints} == {extended.name}
     for job in jobs:
         assert isinstance(job.tournament, Benchmark)
         assert Counter(c.checkpoint for c in schedule(job, state).schedule()) == {
             checkpoint.key: len(job.tournament.seatings)
             for checkpoint in job.checkpoints
         }
+
     by_name = {job.name: job for job in jobs}
-    assert [
-        c.at["updates"] for c in by_name[f"{prefix}-heuristic"].checkpoints
-    ] == list(range(100, 2001, 100))
-    assert tuple(by_name[f"{prefix}-heuristic-endpoint"].checkpoints) == (
-        extended.checkpoints[-1],
+    heuristic = by_name[f"{prefix}-heuristic"]
+    assert [c.at["updates"] for c in heuristic.checkpoints] == list(
+        range(0, end + 1, 100)
     )
-    medium = tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
-    assert {c.at["updates"] for c in medium[0].checkpoints} == set(range(50, 401, 50))
+    time_jobs = {name for name in by_name if name.startswith(f"{prefix}-equal-time-")}
+    assert time_jobs
+    time_endpoints = {name for name in time_jobs if name.endswith("-endpoint")}
+    if run_state == "running":
+        assert not time_endpoints
+    else:
+        pin = source.player(end).name.replace("/", "-")
+        assert time_endpoints == {f"{prefix}-equal-time-{pin}-endpoint"}
+        endpoint = by_name[next(iter(time_endpoints))]
+        assert tuple(endpoint.checkpoints) == (run.checkpoints[-1],)
+        assert len(schedule(endpoint, state).schedule()) == 128
 
-    selected = tla_control.control_evaluations(
-        state, name=NAME, preset=LARGE, seeds=(40901,)
-    )
-    assert {c.run for job in selected for c in job.checkpoints} == {unextended.name}
-    assert len(schedule(selected[0], state).schedule()) == 4 * 32
+    heuristic_endpoint = by_name.get(f"{prefix}-heuristic-endpoint")
+    anchors = {name for name in by_name if name.startswith(f"{prefix}-anchors-")}
+    if run_state == "finished":
+        assert heuristic_endpoint is not None
+        assert tuple(heuristic_endpoint.checkpoints) == (run.checkpoints[-1],)
+        assert len(anchors) == 1
+        assert len(jobs) == 24
+        assert sum(job.max_usd for job in jobs) + LARGE.max_usd == Decimal("28.20")
+    else:
+        assert heuristic_endpoint is None
+        assert not anchors
 
 
-def test_fresh_large_run_evaluates_from_its_first_checkpoint(tmp_path: Path) -> None:
-    for control in cohort().medium:
-        record_candidate(tmp_path, candidate(control), MEDIUM, (100, 200, 400))
-    source = cohort().large[0]
-    initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
-    run = candidate(
-        replace(source, checkpoints=(initial, *source.checkpoints)),
-        end=200,
-        seed=40903,
-    )
-    record_candidate(tmp_path, run, LARGE, (0, 100, 200))
+def test_evaluator_rejects_two_etude_jobs_with_the_same_launch_name(
+    tmp_path: Path,
+) -> None:
+    record_candidate(tmp_path, candidate(cohort().medium[0]), MEDIUM, (100,))
+    record_candidate(tmp_path, candidate(cohort().large[0]), LARGE, (100,))
     state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
-    assert len(state.lines) == 3
     assert {line.launch for line in state.lines} == {NAME}
     assert len({line.job for line in state.lines}) == 2
-    jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
-    assert jobs[0].name == f"tla-v1-large-{NAME}-heuristic"
-    assert [c.at["updates"] for c in jobs[0].checkpoints] == [0, 100, 200]
-    assert Counter(c.checkpoint for c in schedule(jobs[0], state).schedule()) == {
-        c.key: 32 for c in jobs[0].checkpoints
-    }
     with pytest.raises(ValueError, match="one job and role"):
         tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
 
 
-def test_large_line_includes_checkpoints_from_before_etude_continue(
+def test_same_preset_etude_continue_preserves_checkpoints_in_the_learner_line(
     tmp_path: Path,
 ) -> None:
-    source = cohort().large[0]
-    parent = candidate(source, end=MEDIUM.updates)
-    record_candidate(tmp_path, parent, MEDIUM, (100, 200, 300, 400))
+    source = cohort().medium[0]
+    parent = candidate(source, end=200)
+    record_candidate(tmp_path, parent, MEDIUM, (100, 200))
     (stored,) = read_all(tmp_path, EXPERIMENT)
     assert stored.file is not None
-    child = replace(candidate(source, end=600), name=f"{NAME}-continued@{parent.seed}")
+    child = candidate(source, job=f"{NAME}-continued")
     record_candidate(
         tmp_path,
         child,
         MEDIUM,
-        (500, 600),
+        (300, 400),
         continues=Continuation(
-            parent=stored.file.source_key, clock="updates", value=400
+            parent=stored.file.source_key, clock="updates", value=200
         ),
     )
     state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
     (line,) = state.lines
     assert line.name == parent.name
-    jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
-    heuristic = jobs[0]
-    assert heuristic.name == f"tla-v1-large-{NAME}-heuristic"
+    jobs = tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+    heuristic, *_ = jobs
+    assert heuristic.name == f"{PREFIX}-heuristic"
     assert {c.at["updates"]: c.run for c in heuristic.checkpoints} == {
         100: parent.name,
         200: parent.name,
-        300: parent.name,
-        400: parent.name,
-        500: child.name,
-        600: child.name,
+        300: child.name,
+        400: child.name,
     }
     assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
         c.key: 32 for c in heuristic.checkpoints
     }
+    endpoints = [
+        job for job in family_jobs(jobs, "equal-time") if job.name.endswith("-endpoint")
+    ]
+    assert len(endpoints) == 2
+    assert all(
+        [(c.run, c.at["updates"]) for c in job.checkpoints] == [(child.name, 400)]
+        for job in endpoints
+    )
 
 
-def test_seating_counts_only_lines_with_the_selected_checkpoint_role() -> None:
+def test_evaluator_rejects_mixed_checkpoint_roles() -> None:
     first, second = (candidate(control) for control in cohort().medium)
     ema = second.checkpoints[-1].model_copy(update={"role": "ema"})
     state = trial_state(
         first, replace(second, checkpoints=Checkpoints((*second.checkpoints, ema)))
     )
-    assert first.seed is not None
-    (heuristic, *_) = tla_control.control_evaluations(
-        state, name=NAME, preset=MEDIUM, seeds=(first.seed,)
-    )
-    assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
-        c.key: 32 for c in heuristic.checkpoints
-    }
     with pytest.raises(ValueError, match="one job and role"):
         tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
 
@@ -787,46 +754,24 @@ def store_results(
     return coverage
 
 
-def test_medium_report_keeps_played_comparisons_through_large_resume(
+def test_medium_report_keeps_played_comparisons_when_fresh_large_starts(
     trial_records: Path,
 ) -> None:
     first, second = cohort().medium
     record_candidate(trial_records, candidate(first), MEDIUM, (100, 200, 300, 400))
-    last = second.checkpoints[-1]
-    extension = tuple(
-        replace(
-            last,
-            updates=update,
-            training_seconds=last.training_seconds + 95 * (update - 400),
-        )
-        for update in (450, 500, 550, 600, LARGE.updates)
+    record_candidate(
+        trial_records, candidate(second, speed=1.5), MEDIUM, (100, 200, 300, 400)
     )
-    run = candidate(
-        replace(second, checkpoints=(*second.checkpoints, *extension)),
-        speed=1.5,
-        end=LARGE.updates,
-    )
-    record_candidate(trial_records, run, MEDIUM, (100, 200, 300, 400))
     before = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
     jobs = tla_trial_template.eval_jobs(before)
     coverage = store_results(trial_records, before, jobs)
 
-    record_candidate(trial_records, run, MEDIUM, (450,), resume=True)
-    resumed = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
-    running = replace(
-        resumed,
-        runs=tuple(
-            replace(member, state="running") if member.name == run.name else member
-            for member in resumed.runs
-        ),
-    )
-    assert tla_trial_template.eval_jobs(running) == jobs
-
-    record_candidate(
-        trial_records, run, MEDIUM, (500, 550, 600, LARGE.updates), resume=True
-    )
-    finished = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
-    assert tla_trial_template.eval_jobs(finished) == jobs
+    large = candidate(cohort().large[0], end=200, job=LARGE_NAME)
+    record_candidate(trial_records, large, LARGE, (100, 200))
+    after = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    assert tla_trial_template.eval_jobs(after) == jobs
+    large_jobs = tla_control.control_evaluations(after, name=LARGE_NAME, preset=LARGE)
+    assert {c.run for job in large_jobs for c in job.checkpoints} == {large.name}
     page = build(
         trial_records,
         Experiment(
@@ -853,24 +798,14 @@ def test_page_pools_paired_controls_and_places_only_candidates(
 
     controls = cohort().controls(preset)
     first_update = 2 * preset.checkpoint_every
-    if preset == LARGE:
-        unextended = candidate(cohort().medium[0])
-        extended = candidate(controls[0], end=LARGE.updates)
-        record_candidate(directory, unextended, MEDIUM, (200, 400))
-        record_candidate(directory, extended, MEDIUM, (200, 400))
-        record_candidate(directory, extended, MEDIUM, (LARGE.updates,), resume=True)
-        expected_seeds = {extended.seed}
-    else:
-        for index, control in enumerate(controls):
-            run = candidate(control, speed=1.8 if index == 1 else 1.0)
-            record_candidate(
-                directory, run, MEDIUM, (first_update, 2 * first_update, 400)
-            )
-        expected_seeds = {control.seed for control in controls}
+    for index, control in enumerate(controls):
+        run = candidate(control, end=preset.updates, speed=1.8 if index == 1 else 1.0)
+        record_candidate(
+            directory, run, preset, (first_update, 2 * first_update, preset.updates)
+        )
 
     state = state_of(read_all(directory, EXPERIMENT), EXPERIMENT, retained=())
-    assert len(state.lines) == 2
-    runs = [run for run in state.runs if run.seed in expected_seeds]
+    runs = state.runs
     jobs = tla_trial_template.eval_jobs(state)
     assert jobs
     if preset == MEDIUM:

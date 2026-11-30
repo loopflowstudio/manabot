@@ -449,28 +449,18 @@ cohort was scored against the current heuristic version: the `tla-v1` controls
 were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
 the candidate alone.
 
-To extend a `MEDIUM` trial through `u2000`, keep `preset=MEDIUM` and the original
-config in `training_job()` and add `budget=LARGE`. This raises the cumulative
-hours, dollars, and attempts while keeping the run identity and its 50-update
-checkpoint grid. Resume one seed of the same experiment and job. For the
-template's `epochs-2` job and seed 40902, run
+Each training job declares one preset. To follow a `MEDIUM` screen through
+`u2000`, train fresh at `LARGE`, as in release-candidate verification. Copy the
+trial to a new experiment file with `PRESET = LARGE`, or give the `LARGE` job
+its own name in the same file. Pass that job's name and preset to
+`control_evaluations` and `control_report`. Budget roughly USD 1 for retraining
+the first 400 updates. Evaluation starts at the first checkpoint on the
+`LARGE` grid, and a failed run can still have an equal-time overlap endpoint.
 
-```sh
-uv run etude launch experiments/tla_trial_template.py --job epochs-2 --seed 40902 \
-  --resume --until updates=2000 --rent l4
-```
-
-Pass `LARGE` to `control_evaluations` and `control_report` for the extended
-comparison. It includes fresh `LARGE` runs from their first checkpoint and
-resumed `MEDIUM` learner lines once they save a checkpoint past `u400`, including
-lines that fail before `u2000`. Checkpoints from earlier runs in the same line
-are eligible on the `LARGE` grid. Pass `seeds=(40902,)` to compare only that seed
-from its first checkpoint. The selected checkpoints must share one Etude job
-and policy role. The `LARGE` heuristic uses the 100-update grid through `u2000`.
-Every `MEDIUM` comparison ends at or before `u400`. A checkpoint past `u400`
-closes the `MEDIUM` equal-time comparison even while the extension runs.
-Preset-scoped tags give each preset's tournaments distinct names, and each
-report draws its selected cohort. Release-candidate verification trains fresh.
+Use `etude continue` to carry an interrupted run to its preset's endpoint.
+Checkpoints along that learner line remain eligible, and equal-time endpoint
+deals are added when the line ends. Each evaluation call takes checkpoints
+from one Etude job and policy role.
 
 ### Objective and guards
 
