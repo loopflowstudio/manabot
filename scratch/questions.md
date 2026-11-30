@@ -81,3 +81,16 @@ Pass 4 choices
 - Removed the temporary v3 code after scoring. This changes the source
   digest used by the arena's sampling seeds, so the report pins the
   scoring revision for exact reproduction.
+
+Post-implementation concept review (taken as recommended)
+
+- 1a: fix F1–F4 (classifier precedence and constants, four-state polarity,
+  combat state lifetime and cap, `build_code_player` version gate) in this PR;
+  re-score only if the 32-deal held-out outcomes move. Passed over 1c (land the
+  exact scored revision): the payment shadowing taps the best permanent as a
+  cost and the version gate is documented but missing.
+- 2a: land `native-v4` at its measured 33.0% against w160l8 (82.0% vs v3), as
+  the plan's fallback says. Passed over 2b, another strength pass; that is
+  separate work. Irreversible once games record under `native-v4`.
+- 3a: file F5 (native replay counts and a Rust timing harness) and F6 (event
+  clone removal) as Tasks after landing.

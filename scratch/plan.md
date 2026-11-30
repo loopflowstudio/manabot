@@ -205,110 +205,60 @@ Choices made here, open to review:
 3. **Finish prompts and repair decision bugs before tuning.** Fixed the six audit findings in `28eabd659` and tuned priority from replay in `aaf9c251b`.
 4. **Score and retire the comparison code.** Completed the held-out and v3 runs, then removed the baseline in `dc5c8bc45`. See [the report](../experiments/reports/native_heuristic_v4.md).
 
+5. **Repair the classifier and gates found by the post-implementation review**
+   (`scratch/concept-review.html`, answers taken as recommended: 1a fix F1–F4
+   here, 2a land at the measured 33.0%, 3a file F5 and F6 after landing).
+   One pass, all in-scope:
+   - **F1, one classifier.** Name continuation kinds and obligation codes as
+     `pub(crate)` constants in `managym/src/agent/continuation.rs` and use them
+     in `prompt.rs`, `mod.rs`, `choices.rs`, `combat.rs` (no raw 4/5/6/8/15/…
+     left). Check payment offers (`pays_directly`, all `is_mana_ability`,
+     `ManaUpfront` with `LookAndSelect`, `ChooseCostObject`) before the generic
+     `kind == 6` obligation in `Prompt::read` (`prompt.rs:54`): today
+     `Decision::Payment` (1) falls to `priority::pay` → `fallback()` and
+     `ManaUpfront` (2) taps the *best* permanent via `select_card`. Make
+     `Prompt` exhaustive so `mod.rs:181`'s `_ => match space` table goes;
+     `ActionSpaceKind` survives only as `Prompt::read`'s last resort for
+     fixtures without continuation. Route `ChooseObject` (4) by the effect's
+     polarity (Untap/Prepare are beneficial) instead of always
+     `select_for_loss`; give `Prompt::Name` an arm or drop it. Move scry's
+     `name_value("kept on top")` decoding (`choices.rs:166`) into a
+     `pub(crate)` helper beside the writer in `effect_execution.rs`.
+   - **F2, four-state polarity.** `Effects::polarity()` (`knowledge.rs:158`)
+     returns `Beneficial | Harmful | Mixed | Unknown`; `priority.rs:805,1219`
+     stop defaulting `None` to beneficial. Read the clause's `TargetSpec`
+     controller first; with Unknown/Mixed, never prefer own permanents.
+   - **F3, combat state lifetime and the cap.** Reset `Heuristic.declaration`
+     when no creature is currently declared, and `DamageAssignment` when none
+     of its assigned blockers still block that attacker (same-turn extra
+     combat). `combat::assign_damage` (`combat.rs:251-260`) reads
+     `board.actions`, not `board.raw.action_space.actions`.
+   - **F4, one version gate.** `build_code_player` (`manabot/sim/players.py:49`)
+     refuses a heuristic registration whose `version` is not
+     `HEURISTIC_VERSION` with the "Use a new tournament" error
+     (`docs/evaluation.md:119` already promises this); test in
+     `tests/sim/test_heuristic.py`.
+   - Directed Rust tests: resolution payment taps the cheapest source,
+     ManaUpfront taps the cheapest creature, ChooseObject untap picks own,
+     unknown-polarity target avoids own, second combat starts a fresh plan.
+     Run in debug (`CARGO_BUILD_JOBS=2`, `--test-threads 2`).
+   - **Re-score only if live decisions move.** Rebuild the cp313 extension,
+     then rerun the 32-deal held-out screen (`--deals 32`) and compare to the
+     recorded 48W–80L outcomes. If any outcome differs, rerun the 160-deal
+     acceptance command and replace the report's numbers and scoring
+     revision; otherwise add a dated line to the report that the fixes left
+     the 32-deal outcomes unchanged. Either way the report's pinned revision
+     must still reproduce its numbers.
+   Teaches: whether the shadowed payment and polarity paths ever fired on TLA
+   trophy deals.
+
 The plan calls for landing the stronger heuristic with its measured score
 when it falls short of 50%. The held-out score was 33.0% (211W–429L, zero
 invalid). It beat v3 in 105 of 128 games. The held-out timing sample met all
 speed targets, and the training maximum still exceeded 1 ms wall time.
 
-### Pass 1 evidence
-
-- On 256 training deals, v4 scored 16.5% against w160l8 (169W–855L, zero
-  invalid, 95% interval 14.3–18.8% by deal). The run used sampled float32 MLX
-  and the scalar heuristic adapter in the vector arena to retain both players'
-  full decision counts. See `.runs/mtg529/train-256-pass1/summary.json` and the
-  16 replayable games in `.runs/mtg529/train-256-pass1/losses/`.
-- The heuristic cast on 97.9% of eligible turns versus 93.4% for w160l8.
-  Attacks were 42.3% versus 69.6%, blocks 63.8% versus 66.4%, and attackers
-  lost without a trade 7.1% versus 2.4%. Pass 2 should improve what gets cast
-  and when, especially developing pressure and converting combat tricks into
-  profitable attacks. A higher cast rate alone is insufficient.
-- On the M4 Max, 128 self-play games took 1.14 s. The mean, p99 and maximum
-  across 45,166 selector calls through the Python binding were 4.69 µs,
-  35.99 µs and 788 µs.
-- The first 32-deal v3 sample gave 75W–51L with two unscored legs, 0 and 2
-  of seed 1492923. Both stalled in native `CoupledPayment::plan` during
-  activation-X affordability, outside the selector. Replacing the entire
-  four-leg block with the next training deal (1492932) gave 77W–51L over
-  128 games. The original counts, stall sample and balanced inputs are in
-  `.runs/mtg529/train-256-pass1/`. Use a process-level timeout for the v3
-  comparison in pass 4.
-- Nine focused Rust tests, 18 Python integration tests, and the public API
-  check passed. The cp313 release wheel contained all seven Rust paths in
-  the v4 heuristic source bundle.
-
-### Pass 2 evidence
-
-- The first scoring attempt left 40 completed deals and no summary. The
-  recovery reused those exact match keys and ran the other deals in bounded
-  batches, retrying pending deals in smaller batches after two deadlines.
-  Pass 2 scored 17.5% (179W–845L, zero invalid, deal-bootstrap 95% interval
-  15.2–19.8%) on the same 256 training deals as pass 1's 16.5%. The paired
-  difference was +1.0 percentage point (95% interval −1.7 to +3.5 points).
-  See `.runs/mtg529/train-256-pass2-recovered/summary.json`, `arena/` and
-  `losses/`.
-- Against the same checkpoint, pass 2 cast on 88.8% of eligible turns
-  (pass 1 97.9%, checkpoint 93.1%). Attack rate moved from 42.3% to 41.2%
-  (checkpoint 69.0%), block rate from 63.8% to 64.3% (checkpoint 60.6%),
-  and attackers lost without a trade from 7.1% to 4.3% (checkpoint 3.4%).
-- The first 128-game self-play timing run alongside checkpoint scoring
-  took 8.76 s with 5.49 µs mean, 29.44 µs p99 and 11.04 ms max. A repeat
-  after the scorer exited took 15.54 s with 5.22 µs mean, 31.37 µs p99
-  and 377 µs max at the first precombat priority decision. Both runs
-  missed the 5 s self-play target. The selector spike did not recur.
-  See `self-play.json` and `self-play-repeat.json` beside the summary.
-  An instrumented step run hit its 35 s process deadline before writing
-  a wall-time breakdown.
-- Fourteen focused Rust tests, 18 focused Python integration tests, and
-  the public API check passed. The installed cp313 extension and the
-  selector's Rust sources matched the pass 2 wheel.
-- Jack Heart reported an audit of 128 pass 2 games with 47 friendly
-  targets among 48 Lost Days, Path to Redemption and Watery Grasp targets
-  (10/11, 20/20 and 17/17). It found 0/3,606 Clue activations taken
-  (checkpoint 83/1,026) and 99/99 scries kept (checkpoint bottomed 97/143).
-  A separate 16-deal bottom-up phase swap had a 15.6% baseline with
-  incremental gains of 6.2 points for main priority, 4.7 for combat
-  priority, 3.1 for other prompts, and 1.6 for targets.
-
-### Pass 3 evidence
-
-- On the same 64 training deals (256 games), Pass 2 won 44 (17.2%), the
-  audit fixes won 74 (28.9%), and the priority tuning won 76 (29.7%,
-  deal-bootstrap 95% interval 25.0–34.8%). Each sample had zero invalid
-  games. The final paired gain over Pass 2 was 12.5 points (6.6–18.8).
-  Tuning added 0.8 points (−3.9 to +5.1). Rows, replays and summaries are in
-  `.runs/mtg529/train-64-pass3/` and `.runs/mtg529/train-64-pass3-tuned/`.
-- Across 128 tuned games, Lost Days, Path to Redemption and Watery Grasp
-  chose zero friendly targets in 50 choices. The selector cracked 87 Clues
-  in 1,453 priority prompts offering one and bottomed 50 of 91 scries.
-  Live replay of Pass 1 seed 1492919 leg 0 confirmed both Glider Kids were
-  declared at decisions 85–86. The audit-fix selector matched 13 of the 16
-  target puzzles on both live and detached observations.
-- Pass 3's initial 64-game blunder audit attributed 86.7% of positive
-  one-step critic loss to priority. The tuned selector matched 81/400
-  Pass 3 blunders and retained 97/100 anchors in the detached puzzles.
-  The full eight-deal phase swap completed in both directions. The
-  16-deal run completed every bottom-up arm before a top-down arm
-  exceeded the checkpoint's continuation-relation capacity (67/64).
-  Main priority rose 9.4 points on the eight-deal bottom-up sample and
-  fell 3.1 on the 16-deal sample. Treat those arm differences as exploratory.
-  See `.runs/mtg529/pass3-ablate-8.json`, `pass3-ablate-16.log` and
-  `pass3-blunders-64.json` in the same directory.
-- The tuned 64-game blunder audit still puts 80.1% of positive one-step
-  critic loss in priority, with main priority accounting for 45.8%.
-  Combat-priority substitutions had a negative net critic delta.
-  See `blunders-64.json` in the tuned run directory.
-- Two 128-game self-play runs took 3.52 and 1.34 seconds. The repeat
-  measured 7.11 µs mean and 54.5 µs p99 warm selector wall time. On the
-  first priority decision it took 882 µs cold and 7.8 µs repeated. The
-  repeat's warm wall maximum was 1.67 ms (294 µs thread CPU), with a
-  warm thread CPU maximum of 571 µs at a 47-permanent attack declaration.
-  The first run had a 19.09 ms wall sample at Scry without a CPU sample.
-  The wall-time 1 ms maximum remains open. See `self-play.json` and
-  `self-play-repeat.json` in the tuned run directory.
-- Thirty focused Rust tests, 19 Python integration tests and the public
-  API check passed on the tuned selector. The cp313 wheel included
-  `choices.rs`. Pass 4 scores held-out deals and records the final
-  v3 comparison and speed. Training results remain below the >50% goal.
+Pass 1–3 training-split evidence is in `scratch/plan.md` at `739f4bbff`
+and summarized in the report.
 
 ### Pass 4 verification
 
@@ -384,3 +334,16 @@ state and history.
   `heuristic_builtin_steps_retain_live_event_parity`, so removal needs its own
   check of those consumers. ~20 lines in `env.rs` plus that test and
   `hypothesize_decklist.rs`; file as a Task after this lands.
+- **Native replay behaviour counts for `NativeHeuristic`** (concept review
+  F5). `experiments/native_heuristic_v4.py:207-216` wraps the heuristic as a
+  Python `CodeSeat` because built-in `PlayerPolicy::Heuristic` steps hide its
+  choices from the replay reducer; the same file times the selector by Python
+  wall clock, mixing binding overhead and preemption into the 1 ms check
+  (1.67 ms / 19.09 ms wall vs 294 µs thread CPU). Needs recorded-vector capture
+  of built-in choices plus a Rust selector timing harness; changes
+  `managym` recording and `manabot/eval/vector.py`. File as a Task after this
+  lands, with F6 above.
+- **Temporary selectors stay out of `heuristic/*.rs`.** `heuristic_source_paths()`
+  globs that directory, so removing pass 4's `v3.rs` shifted the source digest
+  and arena sampling seeds between `83cf2c76e` and `dc5c8bc45`. Future
+  comparison baselines belong under tests.
