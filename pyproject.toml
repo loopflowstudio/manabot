@@ -21,7 +21,7 @@ dependencies = [
     "pydantic>=2.12.0",
     "typer>=0.12.5",
     "psutil>=5.9.0",
-    "etude-sdk>=0.5.0",
+    "etude-sdk>=0.5.1",
 ]
 
 [project.scripts]
@@ -76,7 +76,7 @@ play-runtime = [
     "psutil>=5.9.0",
     "torch==2.15.0",
     "uvicorn[standard]>=0.34.0",
-    "etude-sdk==0.5.0",
+    "etude-sdk==0.5.1",
 ]
 
 [tool.uv]
@@ -107,7 +107,6 @@ explicit = true
 members = ["managym"]
 
 [tool.uv.sources]
-etude-sdk = { git = "https://github.com/loopflowstudio/etude.git", branch = "jack-heart/e8ab7d-simplify-eval-api" }
 managym = { workspace = true }
 torch = [
     { index = "pytorch-cpu", group = "play-runtime" },
