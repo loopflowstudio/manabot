@@ -1,4 +1,4 @@
-# Scryfall Default Cards (default-cards-20261129100625.jsonl.gz)
+# Scryfall Default Cards (default-cards-20261130220636.jsonl.gz)
 aer.druid_of_the_cowl	aer klr m19
 aer.heroic_intervention	aer cmm klr m21 tla
 afr.deadly_dispute	afr clb fin
@@ -56,6 +56,7 @@ dft.alacrian_jaguar	dft
 dft.caradora_heart_of_alacria	dft
 dgm.mazes_end	dgm
 dgm.unflinching_courage	bbd dgm mm3
+dis.condemn	10e dis fdn m11 rvr
 dis.macabre_waltz	dis fdn jmp m19 ori rvr soi
 dis.trygon_predator	dis ema mma tsr
 dka.drogskol_reaver	2x2 dka
@@ -93,6 +94,7 @@ dtk.surrak_the_hunt_caller	cmm dtk
 ecl.appeal_to_eirdu	ecl
 eld.bake_into_a_pie	eld fdn jmp
 eld.charming_prince	eld
+eld.embercleave	eld fdn
 eld.epic_downfall	eld tla
 eld.fabled_passage	blb eld m21 tla
 eld.heraldic_banner	eld fdn
@@ -114,6 +116,7 @@ eoe.plasma_bolt	eoe
 eoe.the_dominion_bracelet	eoe
 eoe.unravel	eoe
 eoe.virulent_silencer	eoe
+eve.bloom_tender	2x2 ecl eve fdn
 fdn.abyssal_harvester	fdn
 fdn.alesha_who_laughs_at_fate	fdn
 fdn.ambush_wolf	fdn
@@ -265,6 +268,7 @@ fin.vanille_cheerful_lcie	fin
 frf.flamewake_phoenix	fdn frf
 frf.humble_defector	a25 cmr frf tla
 frf.valorous_stance	2xm dbl frf inr j22 jmp vow
+fut.akroma_s_memorial	fdn fut m13 tsr
 fut.rites_of_flourishing	fut m12 tla
 fut.scout_s_warning	fut tla
 fut.thornweald_archer	ema fut tsr
@@ -296,6 +300,7 @@ ice.pyroclasm	10e 7ed 8ed 9ed a25 dsk ice m10 m11 mm3
 iko.aegis_turtle	fdn iko jmp
 iko.bastion_of_remembrance	cmm iko
 iko.drannith_magistrate	iko tla
+iko.fiend_artisan	fdn iko
 iko.voracious_greatshark	iko
 iko.weaponize_the_monsters	iko
 inv.captain_sisay	inv tla
@@ -489,7 +494,9 @@ ori.harbinger_of_the_tides	j22 ori
 ori.joraga_invocation	ori
 ori.pyromancers_goggles	ori
 ori.skyraker_giant	cmr ori
+ori.sphinx_s_tutelage	fdn ori
 p02.bear_cub	j21
+p02.temporal_manipulation	fdn me2 uma
 pjou.heroes_bane	ima jou
 pls.eladamri_s_call	a25 mh1 pls tla
 pm15.reclamation_sage	2xm cmr fdn j22 m15 m19 tsr
@@ -536,6 +543,7 @@ rtr.izzet_guildgate	dgm grn mm3 rtr rvr
 rtr.rakdos_guildgate	dgm mm3 rna rtr rvr
 rtr.rogues_passage	cmm cn2 fdn ori rtr uma
 rtr.selesnya_guildgate	dgm grn mm3 rtr rvr
+s99.grim_tutor	fdn m21 me3
 scg.dragon_mage	j22 m20 scg
 scg.fierce_empath	2xm a25 cmm m21 scg
 shm.rhys_the_redeemed	2xm shm tla
@@ -890,6 +898,7 @@ war.bolt_bend	war
 war.finale_of_revelation	war
 war.liliana_dreadhorde_general	fdn rvr war
 war.mayhem_devil	rvr war
+war.paradise_druid	fdn j22 war
 woe.archons_glory	woe
 woe.mocking_sprite	fdn woe
 woe.quick_study	woe
@@ -915,6 +924,7 @@ zen.burst_lightning	fdn mm2 zen
 zen.day_of_judgment	fdn m11 m12 stx zen
 zen.expedition_map	2xm j22 mm2 zen
 zen.gatekeeper_of_malakir	zen
+zen.goblin_bushwhacker	fdn zen
 zen.into_the_roil	zen znr
 zen.lotus_cobra	ima zen znr
 zen.rampaging_baloths	ima j22 zen

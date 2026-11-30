@@ -190,10 +190,11 @@ Failures raise `AcademyLaunchError` with a `code`. See
 [Launch from Python](https://github.com/loopflowstudio/manabot/blob/main/docs/academy.md#launch-from-python).
 
 Use `managym.format.Limited()` with `pools=` / `pool=` for a known pool.
-`Limited.of_boosters(["tla"])` uses the indexed TLA Play Booster pool,
-including its TLE Source Material cards. Use `Limited(cards)` with a verified
-card list for sets without a booster index. `Constructed.of_sets(["tla"])`
-uses supported TLA printings with Constructed copy and sideboard limits.
+`Limited.of_boosters(["tla"])` includes the TLE Source Material cards, and
+`Limited.of_boosters(["fdn"])` includes the Foundations Special Guests (SPG).
+Use `Limited(cards)` with a verified card list for sets without a booster
+index. `Constructed.of_sets(["tla"])` uses supported TLA printings with
+Constructed copy and sideboard limits.
 The [deck-building guide](../docs/deck-building.md) shows how to check a named
 deck and compute legal picks for a batch.
 

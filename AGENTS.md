@@ -701,7 +701,8 @@ without an id.
 Set lookups combine each authored printing with the Scryfall reprints in
 `managym/cards/src/reprints.tsv`. Limited booster lookups read `boosters.tsv`,
 generated from Scryfall's booster flags for standalone sets, whole bonus
-sheets and the retained `tle-bonus-sheet.jsonl` Source Material printings.
+sheets and fixtures for printing-specific bonus sheets such as TLE Source
+Material and Foundations Special Guests.
 A set with unpopulated flags has no booster index. Keep printing metadata
 outside card definitions and their digests. After adding cards, rebuild the
 extension and run
