@@ -1,4 +1,4 @@
-at: e4de8fb7189e80a1f0f44d5568149883e5c8acad
+at: 0a140b1aa679690c6e5923ba61c2298586f23f8d
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records L4 synchronization counts and paired collection rates.
@@ -17,7 +17,7 @@ first:
   - path: manabot/backends/torch/policy.py
     why: Caches input plans and guards serving policy identity.
   - path: tests/model/test_prepare_rows.py
-    why: Checks layouts against dense preparation and verifies transfers.
+    why: Checks packed layouts, numeric projections and transfers.
   - path: tests/training/test_collection_readback.py
     why: Checks the CUDA boundary, error evidence and RNG.
   - path: scripts/bench_policy_input.py

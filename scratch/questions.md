@@ -31,3 +31,6 @@
 - Main landed #612 before this sync. Kept its packed-only policy interface and
   explicit belief rows. Belief validity and ownership extend the Rust object
   layout so flat joins and compact attention use the same stride.
+
+- Use a fresh serial L4 baseline after #612 for measuring the persistent
+  worker pool. The earlier forward-stage runs predate the packed-only sync.

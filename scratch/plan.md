@@ -1,8 +1,7 @@
 # MTG-526: native policy-input preparation, an asynchronous Torch forward, and two-cohort collection
 
-Branch state: merged `origin/main` at `5a8da0cba` (includes PR #651, MTG-523).
-PR #612 (0.3.0 removals) is still open and held; this change lands first and
-leaves the dense Python path alone so #612's deletion stays a deletion.
+Branch state: includes PR #651 (MTG-523) and PR #612 (0.3.0 removals).
+The latter removed dense observation transport after the first two passes.
 
 ## Outcome
 
@@ -113,9 +112,8 @@ headless run as recommended.
    `_parameter_versions()` walk when the guard already ran.
 7. **`ObservationBatch.gather` releases the GIL** (`py.allow_threads`,
    `managym/src/python/observation_batch.rs:79`) for the learner prefetch.
-8. **The Python native branch of `prepare` is deleted in this change.** After
-   it, `prepare` has one implementation per input kind: Rust for
-   `ObservationSpans`, Python for the deprecated dense buffers.
+8. **Rust is the only preparation path.** Pass 1 moved packed preparation to
+   Rust. PR #612 subsequently removed dense preparation.
 9. **Two cohorts are interleaved even/odd slots** *(review)*. `VectorEnv`
    dispatches fixed contiguous `SlotRanges` (`vector_env.rs:997`) and skips
    chunks with no active slot, so contiguous halves would idle half the
@@ -144,7 +142,8 @@ headless run as recommended.
 `Prepared` (`manabot/policy/prepare.py`) is the one policy input in every
 backend. Its meaning is fixed by the checkpoint's `Tables` and `Readings`; the
 native code reads a plan compiled once from them and never consults the running
-engine's catalog. Parity is defined against Python's dense `prepare`.
+engine's catalog. Pass 1 checked parity against Python's dense `prepare` before
+PR #612 removed it. Current checks use packed fixtures and pinned pilots.
 
 ## Design
 
@@ -220,16 +219,16 @@ prints, for the 256-row TLA batch, milliseconds per preparation and the
 
 On the L4, `experiments/collection_overlap.py` gains arms and
 `experiments/reports/collection_overlap.md` a dated section with one table per
-size: serial at `5a8da0cba`, serial with native preparation, plus the forward
-changes, plus two cohorts, plus the persistent pool, each a paired run on its
-own L4 over error-free updates u2–u4, with the synchronizing-read count per
-policy call before and after.
+size: serial at `5a8da0cba`, serial with native preparation, then deferred
+readback. Measure the persistent pool in serial and then add two cohorts.
+Compare each pair on solo L4s over matching error-free updates u2–u4 and
+record the synchronizing-read count before and after deferred readback.
 
 ## Affected surfaces
 
-- `manabot/policy/prepare.py`, `spans.py`, `admission.py`: native branch and
-  native admission replaced by the call. `RowSpans` keeps what
-  `ObservationSpans.dense` and dense admission read.
+- `manabot/policy/prepare.py`, `spans.py`, `admission.py`: packed preparation
+  and admission call Rust. `RowSpans` retains the field projections used to
+  inspect packed observations.
 - `managym/src/policy_input/`, `managym/src/python/policy_input_bindings.rs`,
   `managym/src/python/observation_batch.rs` (`gather` releases the GIL).
 - `manabot/backends/torch/policy.py`, `collection.py`, `rl.py`,
@@ -247,7 +246,6 @@ policy call before and after.
 
 ## Absent and error states
 
-- A dense or bucketed dict still takes the Python path; behavior unchanged.
 - A layout the plan does not cover raises `ValueError` naming it. There is no
   silent fallback to Python for a native batch.
 - A lookup miss cannot occur after admission; the native code still bounds
@@ -273,7 +271,7 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 
 - Decision-memory assembly in Rust.
 - Folding the learner's per-minibatch `require` syncs (see Deferred findings).
-- The dense path, v9/v10 inputs, anything PR #612 removes.
+- Legacy observation transport and v9/v10 support removed in PR #612.
 - MLX forward changes, MPS, CUDA graphs or `torch.compile`.
 - Cross-process inference, shared-memory rings, policy lag, free-threaded
   Python.
@@ -286,8 +284,6 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 - The `ObservationSpans` branches inside `prepare`, `_facts`, `_effects` and
   `_referenced_definitions` (`native is not None`), and `full_word` call sites
   that only they used.
-- `RowSpans.features`/`scatter` uses that only preparation had; the methods
-  stay if `ObservationSpans.dense` or admission still call them.
 - The per-call `named_modules` walk in `PolicyInference.check` and the third
   `_parameter_versions()` walk in `forward_distribution`.
 - `admit_native`'s Python body for native batches, and `transfer`'s per-leaf
@@ -296,9 +292,8 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 - `scratch/` before landing; the two probes become
   `scripts/bench_policy_input.py` and the parity test.
 
-Must survive: bit-identical `Prepared` for every existing caller, the pinned
-pilot, serial collection's sampling stream, `NumericalError` evidence, the
-dense path until 0.3.0.
+Must survive: bit-identical `Prepared` for packed callers, the pinned pilot,
+serial collection's sampling stream and `NumericalError` evidence.
 
 ## Passes
 
@@ -322,7 +317,7 @@ pinned pilot replays, Etude replay, public API and package boundaries passed.
 The optional frontier replay requires its checkpoint. The full Rust suite
 is deferred to CI. Formatting passed for touched Rust files.
 
-**2. Forward reads** committed as `7e8cb18de` and verified on L4. Both sizes went from four waits before readback and four at readback to one explicit wait at readback. See the [serial L4 results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-cuda-result-readback-mtg-526).
+**2. Deferred CUDA readback** completed in `7e8cb18de`. Both sizes went from eight waits per call to one and all nine L4 regressions passed. Readback improved serial collection by 7.4% at `w160l8` over one matched update and 6.6% at `w384l8` over two. [Serial L4 results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-cuda-result-readback-mtg-526)
 
 **3. Two cohorts and the persistent pool.** Restore the prototype on
 interleaved even/odd active-slot masks, pool quota minus in-flight rows, no
@@ -379,6 +374,9 @@ Open question from writing the docs:
 Begin pass 3 with the serial pool change in `managym/src/agent/vector_env.rs`
 and `vector_env/slots.rs`, then restore the collector split in
 `manabot/training/rollout/collection.py` and `training/loops/self_play.py`.
-Use the `mtg526-collection` Etude experiment and its forward-stage runs as
-the serial reference. Keep quota, zero-lag likelihood and snapshot-toggle
-checks, then apply the paired L4 keep rule within the same spending cap.
+Use the `mtg526-collection` workload in `experiments/collection_overlap.py`.
+Measure a fresh serial reference on the packed-only branch so PR #612's
+changes are shared by both arms of the pool comparison. Compare the cohorts
+against the serial pool arm at both sizes. Keep quota, zero-lag likelihood
+and snapshot-toggle checks, then apply the paired L4 keep rule within the
+same spending cap.
