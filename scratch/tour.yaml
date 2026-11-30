@@ -1,7 +1,13 @@
-at: ff0f7c2e3a829f35fabeb31fe3ab182c39deba5c
+at: 3e89637c74a457b606d4c19e7107d712a7814977
 first:
+  - path: experiments/README.md
+    why: Collection and the four local training arms
   - path: scratch/plan.md
     why: Outcome, validation results and remaining experiment passes
+  - path: manabot/belief/deck_data.py
+    why: Distinct native deck evidence from closed games
+  - path: experiments/deck_belief.py
+    why: Frozen splits, Etude inputs and checkpoint records
   - path: manabot/belief/deck_completion.py
     why: Viewer evidence, format capacities and checkpoint contract
   - path: manabot/belief/deck_belief.py
@@ -9,7 +15,9 @@ first:
   - path: manabot/backends/torch/deck_completion.py
     why: Exact sorted decoding and binding by definition key
   - path: manabot/backends/torch/deck_completion_fit.py
-    why: Uniform supervision and validation-selected training
+    why: Uniform and trajectory supervision with shared copy capacities
+  - path: tests/belief/test_deck_snapshots.py
+    why: Real-game evidence, determinism and odd-pool coverage
   - path: tests/belief/test_deck_completer_torch.py
     why: Enumerated probability, seeded sampling and checkpoint rebinding
   - path: tests/sim/test_closed_deck_search.py

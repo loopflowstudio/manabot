@@ -373,9 +373,7 @@ Open design choices exposed while writing the docs:
 ## Passes
 
 1. **Uniform model and fit.** Built in `ff0f7c2e3`. The w64 checkpoint opens, and each short fit trails EM on validation.
-2. **Snapshots.** Use `validation_ids` from `manabot/belief/deck_data.py` and add `DeckSnapshot`, collection on the release
-   engine (time `known_decklist` there), snapshot and mix sources,
-   `training_jobs()`, `collect`; run collection and all arms.
+2. **Snapshots and training.** Built in `7d95be3d1`; 97,872 snapshots and all 12 fitted checkpoints verified.
 3. **Report.** Commit the finding paragraph, then `score` on the three
    surfaces, publish the data, write the report.
 4. **Demo and docs.** `demo --seed 7` with the open ceiling, README sections,
@@ -404,4 +402,32 @@ planned full training budget before interpreting the held-out comparison.
 The frozen checkpoint went through save, load and closed TLA search with three
 feasible decks, 24 completed rollouts and zero exhausted worlds. The shared
 sighting loop reproduced 240 seeded mixture decks and their densities exactly.
-Pass 2 can use the admitted teacher at `.runs/deck-completion/teacher.safetensors`.
+The admitted teacher is cached at `.runs/deck-completion/teacher.safetensors`.
+
+### Snapshot collection
+
+`experiments/data/deck_belief/collection.json` records 87,862 fit states in
+284.7 s and 10,010 validation states in 32.4 s. All 7,859 train pools appear as
+targets. Across 3,930 release-engine games there were zero errors, caps or
+hidden-exile states. The JSONL gzip SHA-256 is
+`adb01a9e48538a6cf4016acbdbe7966e75e62b8437b81de35914e0a61ef22680`.
+Every saved main and sideboard count is a subset of the target's true deck.
+There are 55 fully revealed states and 3,751 with K ≥ 28 (3.8%).
+In a timed rerun of the first 40 games, `known_decklist` took 2.885 s of the
+3.375 s total across 11,873 decisions (243 µs per call).
+
+### Fitted checkpoints
+
+Etude finished all 12 runs on source `7d95be3d1`, for USD 0. Their addresses
+are `deck-belief/{uniform,trajectory,mix,uniform-frozen}@{0,1,2}`. Local run
+folders are under `~/.etude/track/deck-belief/`; each has a verified
+`checkpoints/deck-completer.steps-3000.json` record pointing to
+`out/deck-completer.safetensors`. The checkpoint header has the exact
+validation nats, selected update and fit seconds for the report.
+
+On the common uniform validation set pooled across K = 0 and 12, all
+scratch runs scored 3.870–3.902 nats per draw and the frozen runs scored
+4.809–4.821. Scratch fits took 531–560 s with concurrent local jobs, and the
+frozen fits took 26.5–26.9 s. Seed 0 of every arm loaded and completed all 24
+closed-root rollouts with no infeasible, exhausted or capped worlds.
+The held-out prediction and scoring remain Pass 3.

@@ -72,3 +72,9 @@ Kickoff choices made with nobody present; each is reversible.
   deck contributes zero residual and next-card supervision.
 - The EM posterior context stayed a local probe. It improved K = 12
   slightly and worsened the pooled K = 0 and K = 12 validation loss.
+- Each trajectory validation uses a seed-0 draw with replacement from
+  distinct states, matched to the uniform validation row count (two reveals
+  per validation pool). Mix validates on both sets. Rows with no residual
+  or a hidden-exile sighting do not supply a density target.
+- The 12 CPU run declarations carry a USD 0.80 limit each (USD 9.60
+  total). This pass ran them locally with zero rental cost.
