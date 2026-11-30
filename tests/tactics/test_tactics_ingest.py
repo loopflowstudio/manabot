@@ -352,19 +352,22 @@ def test_ingestion_proves_the_first_target_before_the_later_attack() -> None:
         provenance=PROVENANCE,
         hero=Board(
             life=7,
-            lands=("Mountain",) * 4,
+            lands=("Mountain",) * 3,
             creatures=(attacker,),
-            hand=("Lightning Strike",) * 2,
+            hand=("Lightning Strike", "Lightning Strike", "Mountain"),
         ),
         villain=Board(life=10, hand_count=0, creatures=(blocker,)),
         hero_deck={"Lightning Strike": 2, "Mountain": 37, attacker: 1},
         villain_deck={},
-        recorded=Recorded(casts=("Lightning Strike",) * 2, attackers=(attacker,)),
+        recorded=Recorded(
+            lands=("Mountain",), casts=("Lightning Strike",) * 2, attackers=(attacker,)
+        ),
         previous_attacks=(blocker,),
     )
     result = verify_turn(turn, catalog())
     assert result.position is not None, result.reason
     assert result.pro_line is not None
+    assert result.pro_line[0] == CardChoice(kind="cast", card="Lightning Strike")
     assert result.pro_line[-1] == CardChoice(kind="attack", card=attacker)
     assert result.tested_move == 1
     assert result.prelude_length == len(result.position.prelude) == 1

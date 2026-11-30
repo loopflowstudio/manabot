@@ -38,7 +38,8 @@
 - Concept review 88808e48f, headless picks for pass 5: reorder completion
   offers and refuse refuted lines (1a); parameterize `validate` by deck
   format and apply the random ceiling at emission (2a); flag non-mana
-  opponent activations as a gap (3a). Alternatives are in the plan.
+  opponent activations as a gap (3a). Alternatives are in
+  [the concept review](concept-review.html).
 - Carry `limited_set` from replay rows into position files so offline
   verification can choose the source's format. Older files use TLA.
 - Rank blocker agreement before final-life agreement when both are
@@ -49,3 +50,7 @@
   Trying positive X in native order reached a refutation at X=1 on
   `tla_4ff5667293092119_t6`. Playing the recorded land and trying payment
   without tapping attackers first let X=2 complete.
+- Advancing lands on every turn moved Plains ahead of Jet's Brainwashing
+  on `tla_a1d7587bc439f21e_t6`. The resulting Flat MC verification grew to
+  about 14 GB RSS during a native coupled mana payment search and was stopped.
+  Restrict land-first ordering to turns still casting a variable-target spell.

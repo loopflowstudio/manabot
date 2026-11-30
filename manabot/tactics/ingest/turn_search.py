@@ -223,12 +223,17 @@ def completion(
             preferred_x = max(0, untapped_creatures - len(recorded.blockers))
         # Prefer the recorded moves over administrative steps. A manual
         # priority mana activation is unnecessary if the engine can auto-pay.
+        # Funding a variable target count can change which X offers exist.
+        prefer_land = not recorded.variable_creature_targets.isdisjoint(remaining.casts)
         authored.sort(
             key=lambda entry: (
                 offers[entry[0]].is_mana_ability,
                 isinstance(entry[1], (Pass, Decline)),
                 isinstance(entry[1], Pay) and entry[1].card is not None,
-                not isinstance(entry[1], CardChoice) or entry[1].kind != "play_land",
+                prefer_land
+                and (
+                    not isinstance(entry[1], CardChoice) or entry[1].kind != "play_land"
+                ),
                 isinstance(entry[1], Target) and entry[1].side == "hero",
                 offers[entry[0]].announces_x and offers[entry[0]].mode_index == 0,
                 abs((offers[entry[0]].mode_index or 0) - preferred_x)
