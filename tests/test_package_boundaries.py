@@ -692,13 +692,23 @@ _UPDATE_IMPORTS = (
     "manabot.training.updates.damped_policy",
 )
 
+_TORCH_FREE_IMPORTS = (
+    *_ROLLOUT_IMPORTS,
+    *_UPDATE_IMPORTS,
+    "manabot.belief.deck_belief",
+    "manabot.belief.deck_mixture",
+    "manabot.belief.deck_data",
+    "manabot.belief.deck_eval",
+    "manabot.sim.search.deck_worlds",
+)
+
 
 @pytest.mark.parametrize(
     "modules",
-    [(module,) for module in (*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS)]
-    + [(*_ROLLOUT_IMPORTS, *_UPDATE_IMPORTS)],
+    [pytest.param((module,), id=module) for module in _TORCH_FREE_IMPORTS]
+    + [pytest.param(_TORCH_FREE_IMPORTS, id="combined")],
 )
-def test_rollout_and_update_imports_without_torch(modules: tuple[str, ...]) -> None:
+def test_imports_without_torch(modules: tuple[str, ...]) -> None:
     probe = """
 import importlib
 import importlib.abc

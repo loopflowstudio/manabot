@@ -188,6 +188,18 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   'experiments.eval_throughput', run_name='__main__')"` in the background;
   it exits within 2 s and leaves no `multiprocessing` children. The partial
   output directory then refuses reuse, by design.
+- Closed-decklist deck search (`manabot/belief/deck_*.py`,
+  `manabot/sim/search/deck_worlds.py`): `uv run --no-sync python -m
+  experiments.deck_belief baselines` (about 10 s on a debug engine, needs the
+  fetched trophy corpus) prints the held-out table and one closed root. A
+  driver script under `.runs/` needs `PYTHONPATH=$PWD` because the venv does
+  not install `managym`. To pilot a whole closed game, rebuild
+  `ViewerHistory.from_observation` at each of the viewer's decisions and call
+  `closed_flat_mc_scores(..., decks=2, rollouts=1)`. On the debug engine, seed 5
+  TLA took about 1.3 s per search for the uniform floor, and individual native
+  rollouts reached 80 s with no cap hit. Budget for the debug build, or test
+  single decisions. To see a stale batch fail in the engine, step the root after
+  sampling and then call `hypothesized_worlds`.
 - K-worker vector evaluation (`--workers`, `manabot.eval.workers`, MTG-523):
   the default worker count is capped at `legs // slots`, so a small smoke
   (`--deals 8` = 32 legs at 64 slots) picks one worker on MLX; pass

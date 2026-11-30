@@ -2091,6 +2091,10 @@
             "kind": "method",
             "signature": "(self, viewer)"
           },
+          "hidden_slot_classes": {
+            "kind": "method",
+            "signature": "(self, viewer)"
+          },
           "hypothesize_decklist": {
             "kind": "method",
             "signature": "(self, known, deck, seed)"
@@ -2503,6 +2507,28 @@
           "select_action": {
             "kind": "method",
             "signature": "(self, observation)"
+          }
+        }
+      },
+      "HiddenSlotClass": {
+        "kind": "class",
+        "members": {
+          "candidates": {
+            "kind": "property"
+          },
+          "count": {
+            "kind": "property"
+          },
+          "from_dict": {
+            "kind": "staticmethod",
+            "signature": "(value)"
+          },
+          "kind": {
+            "kind": "property"
+          },
+          "to_dict": {
+            "kind": "method",
+            "signature": "(self)"
           }
         }
       },
