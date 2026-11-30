@@ -1,16 +1,37 @@
-at: 0a22202cd50dd35d3044ad47617133e159c0f2bd
+at: 85744d0531190637e82cf03bf90784e5388760b9
 first:
   - path: docs/training.md
     why: Reading sampled module norms and numerical incidents
+  - path: docs/observation-and-model.md
+    why: Attention settings and checkpoint identity
+  - path: docs/learning.md
+    why: Policy-logit z-loss and its recorded metric
+  - path: manabot/infra/config.py
+    why: Attention defaults, validation and serialization
+  - path: manabot/training/learning.py
+    why: Validated coefficient for the damped policy objective
   - path: manabot/training/updates/health.py
     why: Shared module names and pre-step sample fields
   - path: manabot/backends/torch/learner.py
     why: Sampling around PyTorch clipping and optimizer checks
   - path: manabot/backends/mlx/learner.py
-    why: Sampling MLX's immutable weights and gradient leaves
+    why: Sampling MLX weights and gradient leaves
+  - path: manabot/backends/torch/object_attention.py
+    why: Headwise normalization and exclusive projection in Torch
+  - path: manabot/backends/mlx/object_attention.py
+    why: Matching head operations for MLX attention layouts
+  - path: manabot/training/updates/objective.py
+    why: Damped actor loss with the optional legal-logit penalty
+  - path: manabot/training/updates/damped_policy.py
+    why: Shared actor weighting for the loss and metric
   - path: manabot/training/panels.py
-    why: Report series for heads, encoders and attention layers
+    why: Report series for module norms and z-loss
+  - path: tests/model/test_attention_stabilization.py
+    why: Default equivalence and switched padded and jagged attention
+  - path: tests/training/test_self_play_loop.py
+    why: Stored metrics and switched checkpoints from self-play
   - path: tests/training/test_numerical_health.py
     why: Layer collapse, stored metrics and incident coverage
-  - path: tests/model/test_mlx_backend.py
-    why: Comparison of sampled module keys and starting norms
+hide:
+  - path: tests/public_api.json
+    why: Generated snapshot of three optional model settings

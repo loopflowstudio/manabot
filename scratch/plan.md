@@ -223,19 +223,7 @@ User-facing docs written before implementation (2026-11-30):
 ## Passes
 
 1. **Per-module norms, both backends** — `0a22202cd`. Nineteen focused checks passed, including stored Etude metrics, incident samples, backend parity, and Torch relative parameter movement within 1e-12 of the independent float64 calculation.
-2. **Switches** (next). Config fields, helpers, torch and MLX attention,
-   `legal_log_partition`, objective, panel, `public_api.py record`.
-   `tests/model/test_attention_stabilization.py`: default dumps and
-   state-dict names unchanged and outputs bit-equal to the `self.mha` path;
-   padded equals live at present slots per switch; one-object XSA adds zero;
-   QK logits bounded by `scale · sqrt(d)` with inputs scaled 100×; torch
-   equals MLX; `attention_qk_norm=True` alone uses 1.3. Objective tests beside
-   `reference_forward_kl`'s: z-loss gradient equal across legal logits' shift
-   direction, zero on padding; coefficient 0 is the unchanged loss. Pinned
-   pilot passes unrecorded. Risk: if the CUDA jagged path or bf16 rejects the
-   switched math, the switch falls back to a padded-only path; this cannot be
-   checked on the laptop and stays open for the deferred screen's `small`
-   gate.
+2. **Switches, both backends** — `85744d053`. Thirty-one focused checks passed, including actor-filtered loss and metrics across execution chunks, capture replay, an MPS objective check, Etude storage and switched checkpoint reloads. The public API check and unchanged pinned pilot passed. Three CUDA cases were skipped. Switched CUDA jagged kernels, bfloat16 and throughput remain open for the deferred screen's `small` gate.
 3. **Ship.** Acceptance check, `rm -r scratch/`, PR.
 
 ## Deferred findings
