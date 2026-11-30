@@ -43,7 +43,7 @@ MTG-540's `experiments/data/mtg540/pools-v1/corpus.json` matches the manifest at
 
 Slice 6 completed in `f744c6089`. Priority, X selection and the pending sacrifice choice use the same affordability check, addressing finding 1 from the [concept review](concept-review.html). All 39 manual-payment tests and 20 focused card tests passed in debug, including both branches of a non-X waterbend activation, Fiend Artisan, Eaten Alive, Deadly Precision and Silence the Echo. Engine Budget remains with CI.
 
-No implementation work remains (realign, 2026-11-30): slice 6 resolved the only queued review finding, and no concept review has run since `f744c6089`. CI owns Engine Budget and the full debug nextest run.
+At realign on 2026-11-30, slice 6 had resolved the last card review finding. CI owns Engine Budget and the full debug nextest run.
 
 ### Review findings dropped (by substance)
 
@@ -60,16 +60,71 @@ No implementation work remains (realign, 2026-11-30): slice 6 resolved the only 
 
 ---
 
-## 3. Large-Board Stress Shapes for `card-perf`
+## 3. Performance check
 
-Per `docs/development.md#stress-states`, random play rarely builds the wide boards that stress these mechanisms. `card-perf` should benchmark these constructed shapes (`managym/examples/bench_states.rs`) before and after:
+### Constructed states
 
-1. **`bloom-tender-coupled` (Bloom Tender + 5-color board + sacrifice mana)**: `8..16` copies of `Bloom Tender` alongside 5-color permanents (`Progenitus` / multicolored permanents) and a sacrifice-for-mana permanent at priority with a high-cost spell in hand. Exercises `Effect::AddManaPerColor` finalization, `BoardArithmeticProfile.stateful_abilities`, and equivalence-class deduplication across identical dynamic mana sources.
-2. **`memorial-wide-combat` (Akroma's Memorial + wide creature board)**: `Akroma's Memorial` + `16..32` creatures on each side (including black/red blockers and burn spells in hand) at declare-attackers / declare-blockers priority. Exercises Layer-6 `GrantStatic(Protection)` across many permanents, `StaticSources` size, `combat_actions` blocker legality, and `observation.rs` `protection_from` encoding.
-3. **`fiend-artisan-search` (Fiend Artisan + large GY + wide board + 40-card creature library)**: `Fiend Artisan` + `16..32` creature cards in graveyard + `8..16` other creatures on battlefield (including mana dorks and a self-sacrificing mana creature) + 30+ creatures of varied mana values in library. Exercises `activation_payable` sacrifice reservation across all payable `X` values, Layer-7c `LayerCount::Graveyard`, and `SelectCards` candidate filtering.
-4. **`paradise-druid-taps` (many Paradise Druids + tap/untap churn)**: `8..16` `Paradise Druid` permanents alongside ordinary lands/creatures during mana payment and combat. Exercises `DerivedCache` `state_changed.tapped` invalidation cost when `board.reads.tapped == true`.
-5. **`embercleave-wide-attack` (Embercleave + wide attacking board)**: `16..32` attacking creatures with `Embercleave` in hand during declare-attackers/blockers priority. Exercises `CostsLessPerPermanent(attacking)` evaluation during priority action enumeration.
-6. **`tutelage-mill-chain` (multiple Sphinx's Tutelage + mono-color library)**: `2..4` copies of `Sphinx's Tutelage` triggering off a draw against a 40-card mono-color nonland library. Exercises repeated `RepeatWhile` queue lowering and graveyard-trigger fanout across chained 2-card mill batches.
+On an Apple M4 Max with Rust 1.98.1, the release `bench_states` build with
+`--features benchmark` completed all layers of the six new card positions at
+sizes 4, 8 and 16. The combined digest was
+`11240cc277f0351f03ad687f3c1190409e819c89e463c4bc26ac3ab447677467`.
+The Waterskin control's `actions,step:cast` digest was
+`132491a838827be73331ac769bf3bcd18bd32278f80603d3aa28a62c6ca6c2a1`.
+
+Each instruction figure below is in millions. It subtracts a run of the same
+fixture and size with a layer that emitted no rows from a run with the listed
+layers. Both counts come from `/usr/bin/time -l` on the built example. The
+difference includes the harness work for the selected layers.
+
+| State | Measured layers | Retired instructions above fixture setup (4 / 8 / 16) | Deterministic work (4 / 8 / 16) |
+|---|---|---:|---|
+| `bloom-tender-coupled` | Actions and cast | 4.84 / 11.15 / 35.40 | Cast payment calls 30 / 46 / 78, expanded states 8 / 12 / 20 |
+| `memorial-wide-combat` | Actions, block, characteristics and observation | 9.35 / 13.14 / 19.97 | One board rebuild per characteristics probe, three per block |
+| `fiend-artisan-search` | Activate and choose | 16.28 / 28.20 / 51.75 | Activation payment plans 8 / 14 / 26, zero witness calls |
+| `paradise-druid-taps` | Cast | 25.43 / 98.04 / 511.82 | Cast at priority rebuilt the board 24 / 80 / 288 times |
+| `paradise-druid-control` | Cast | 24.47 / 25.52 / 31.04 | Zero board rebuilds with Bender's Waterskins producing the same mana |
+| `embercleave-wide-attack` | Actions, cast and resolve | 8.58 / 9.06 / 11.01 | Two board rebuilds per discounted cast, one per resolution |
+| `tutelage-mill-chain` | Resolve | 3.39 / 1.89 / 6.66 | Ten / eighteen / thirty-four cards milled, board rebuilds 5 / 9 / 17 |
+
+At Fiend Artisan's X announcement, the layer's search offered 12 / 20 / 36
+simulations and made 80 / 211 / 662 payment plans. Witness calls stayed at
+zero. The increasing number of X offers and increasing work per simulated
+choice multiply in the search reply. The direct activation and choice
+instruction series stayed within linear growth.
+
+Tutelage's instruction differences were small and nonmonotone. The resolution
+counter rose by one board rebuild per mill pair.
+
+### Curated release checks
+
+Branch base `ac2b7d6bb` and candidate `521302157` used the same locked
+release benchmark sources and default features on the M4 Max.
+
+| Benchmark | Base instructions retired | Candidate instructions retired | Change |
+|---|---:|---:|---:|
+| `bench_steps` | 37,156,537,858 | 37,354,946,259 | +0.53% |
+| `bench_search` | 632,969,180,486 | 643,658,666,993 | +1.69% |
+
+Both `bench_steps` runs played 512 games in 119,453 steps with no caps and
+digest `9897414478134187774`. Both `bench_search` runs agreed on action counts
+per decision, simulation counts, zero cap hits, and the complete score
+digests below, covering 40 decisions per seed.
+
+| Search seed | Budget digest | Score digest (BLAKE3) |
+|---|---:|---|
+| 1 | `16432375288198849020` | `fce1ff1c43860be466c127abf8718892f1f259dfabddd61610690e4f901e0e45` |
+| 2 | `12945150739141146268` | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
+| 3 | `200128212830785895` | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
+
+### Scope for `engine-measure`
+
+Profile the coupled Bloom Tender actions and cast on the five-color board,
+where doubling from 8 to 16 sources raised the selected instruction count
+3.18× while witness calls rose 1.70×. Profile Grim Tutor's payment with
+multiple Paradise Druids at priority and after tapping one. The 8-to-16 step
+raised selected instructions 5.22×, and the Waterskin control kept board
+rebuilds at zero. Shared scaling costs reproduced on existing cards belong
+with `engine-performance` Tasks.
 
 ---
 
