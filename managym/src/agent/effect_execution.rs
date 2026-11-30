@@ -2080,8 +2080,10 @@ mod tests {
         let player = PlayerId(0);
         let predicate = CardPredicate::creature();
         let what = ObjectSelector::chosen(predicate.clone());
-        let mut frame = ContinuationFrame::default();
-        assert_eq!(chosen_object_action(&frame), ChosenObjectAction::Other);
+        assert_eq!(
+            chosen_object_action(&ContinuationFrame::default()),
+            ChosenObjectAction::Other
+        );
         for (effect, expected) in [
             (
                 Effect::Untap { what: what.clone() },
@@ -2099,6 +2101,7 @@ mod tests {
                 ChosenObjectAction::Other,
             ),
         ] {
+            let mut frame = ContinuationFrame::default();
             project_decision(
                 &game,
                 &Decision::ChooseObject {
