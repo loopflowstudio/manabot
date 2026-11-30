@@ -97,10 +97,16 @@ The per-clause scoring revision is `adabd641c`. The corpus SHA-256 is
 `fcf307a506405682936f8310f6eb1059cba23c2ee2ff947e6b137af449004ecb`.
 Use `3194a6635` to reproduce the prompt and payment scores and `83cf2c76e`
 for the pre-review scores and v3 comparison.
-Build the native extension from the scoring revision before running the
-benchmark.
+Build the native extension from the scoring revision, then fetch the corpus
+and the checkpoint before running the benchmark.
 
 ```bash
+doppler run -p manabot -c prd -- \
+  uv run python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+doppler run -p manabot -c prd -- \
+  uv run etude fetch 'tla_trophies_colab_500k_v2/w160l8@40902' \
+  policies/00002000-raw.safetensors .runs/mtg529/policy
+
 uv run python -m experiments.native_heuristic_v4 --split held_out --deals 160 \
   --checkpoint .runs/mtg529/policy/00002000-raw.safetensors \
   --device mlx --timing-deals 0 --output-dir .runs/mtg529/reproduce-held-out-160

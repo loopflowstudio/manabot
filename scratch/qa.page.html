@@ -1,0 +1,82 @@
+<h1>QA: native-v4 heuristic after the compress pass</h1>
+<p>Checked at <code>e60cfeb58</code>, after the compress pass that moved about 1,700 lines of
+<code>priority.rs</code> into <code>impact.rs</code> and <code>mana.rs</code>. The installed
+extension came from the pre-compress revision, so the extension was rebuilt from current
+sources first (debug, then release for timing).</p>
+
+<h2>1. The refactor keeps every scored decision</h2>
+<p>I replayed the 640 retained pass-6 held-out games (<code>.runs/mtg529/held-out-160-pass6</code>)
+by their recorded commands. At each heuristic-seat position I asked a fresh
+<code>managym.Heuristic(max_actions=64)</code> built from the compressed sources.</p>
+<pre>games 640 · every winner reproduced
+Priority 54,623 · DeclareAttacker 9,709 · PayOrNot 3,590 · DeclareBlocker 2,993
+ChooseTarget 2,688 · Modal 1,323 · LookAndSelect 762 · Waterbend 615 · Scry 418
+OrderTriggers 348 · ResolutionPayment 308 · Discard 196 · ChooseObject 46 · LegendRule 15
+changed choices: 0 of 77,634</pre>
+<p>ManaUpfront did not come up in this sample.</p>
+
+<h2>2. The acceptance CLI from a fresh reader's position</h2>
+<p><code>uv run python -m experiments.native_heuristic_v4 --split held_out --deals 32 …</code></p>
+<ul>
+<li><b>Broke:</b> the corpus was absent and the command ended with a raw
+<code>FileNotFoundError: …/mtg409/pools-v2/corpus.json</code>. The report's reproduction block
+never said to fetch the corpus or the checkpoint, and the checkpoint path is a local
+<code>.runs/</code> path. <b>Fixed:</b> added both fetch commands to
+<code>experiments/reports/native_heuristic_v4.md</code>. Running those commands fetched the
+checkpoint with the expected SHA-256 <code data-no-check>26ff27b7…951f37</code>.</li>
+<li>The old <code>.runs/mtg529/policy</code> file was a symlink into the removed MTG-527
+worktree. This was local state only, replaced by the fetched file.</li>
+</ul>
+<pre>                         debug build      release build    pass 6 (scored)
+games / invalid          128 / 0          128 / 0          128 / 0
+heuristic wins           39               39               48
+self-play decisions      34,792           34,792           34,792
+mean / p99 / max µs      6.6 / 56 / 543   4.47 / 43 / 534  4.37 / 42 / 515
+128 self-play games      47 s             0.77 s           0.74 s</pre>
+<p>The win count moved from 48 to 39 because changing the heuristic sources changes the arena
+source digest, so every checkpoint sampling seed changed. Section 1 shows the heuristic's own
+choices are identical. The self-play count, which involves no sampling, is also identical. The
+debug and release builds agree game for game. Release timing meets the plan: mean under 50 µs,
+no decision over 1 ms, and 128 games in under 5 s.</p>
+
+<h2>3. Tournament seats</h2>
+<pre>Code(name="heuristic", config={"version": "native-v4"}) -> NativeHeuristic
+"native-v3" -> ValueError built-in heuristic requires version 'native-v4'; got 'native-v3'. Use a new tournament for the current version
+None        -> ValueError … got None …</pre>
+
+<h2>4. Academy: a person plays the heuristic</h2>
+<p>I started the app with <code>./scripts/play</code> and played through headless Chromium at
+1280×800. Heuristic is listed under Registered policy → "Heuristic · scripted". I dealt
+TLA trophy decks and played G against the heuristic's WUG deck.</p>
+<img src="qa/01-setup.png" alt="setup" width="640">
+<p>Turn 12: the heuristic attacks with Compassionate Healer, gains life, scries, and holds back
+blockers. I then closed the tab and reopened <code>/?game=&lt;id&gt;</code>, and the game resumed
+at the same decision.</p>
+<img src="qa/04-end.png" alt="turn 12" width="640">
+<p>Turn 16: it activated Water Tribe Captain's team pump and attacked for 17 with five creatures.
+The heuristic won 24 to −10. The console had no errors.</p>
+<img src="qa/06-end.png" alt="game over" width="640">
+
+<h2>What works now</h2>
+<ul>
+<li>The compressed selector matches every pass-6 decision and stays within the speed targets.</li>
+<li>The acceptance CLI runs from the report's instructions.</li>
+<li>The version gate works, and Academy play completes against the heuristic.</li>
+</ul>
+<h2>Not reached</h2>
+<ul>
+<li>I didn't rerun the 160-deal score on the compressed sources. Its sampling seeds differ from
+the report's pinned <code>adabd641c</code>, and section 1 already shows the decisions are
+identical.</li>
+<li>Academy's Watch mode with Heuristic in a seat was checked in pass 4, and Academy code is
+unchanged since then.</li>
+</ul>
+<h2>Still wrong, worst first</h2>
+<ol>
+<li>The hosted policy's picker summary reads "0.782 vs Heuristic on 2,000 held-out deals". That
+figure was measured against <code>native-v3</code>, but Heuristic is now v4, which wins about a third of
+games against a stronger policy (w160l8). The text comes from the hosted catalog at
+policies.manabot.gg, not this repository. Changing it is a publish step, so I did not.</li>
+<li>Rebuilding the extension after the compress pass was easy to miss: the in-tree
+<code>.so</code> predated the compress commit.</li>
+</ol>

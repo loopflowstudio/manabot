@@ -202,3 +202,20 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
   opponent; the warm call reports `load_seconds == 0` per worker. Driver:
   `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).
+- Native heuristic changes (`managym/src/agent/heuristic/`): any source edit
+  changes the arena's source digest and so every checkpoint sampling seed, so
+  a moved win count against a checkpoint says nothing on its own. To check
+  that a refactor keeps decisions, replay a retained arena's recorded
+  commands and ask a fresh `managym.Heuristic(max_actions=64)` at each
+  heuristic-seat position: `_load_traces` and `_make_native_env` from the
+  MTG-529 `scratch/study_losses.py` load the games, and the driver is
+  `.runs/mtg529/qa/retained_choices.py` (640 games, 77,634 choices, about
+  3 min on a debug build). Expect zero changes and every winner the same.
+  Self-play decision counts from `--timing-deals` are a second check, since
+  they use no sampling. Time on a release build: debug self-play took 47 s,
+  release 0.77 s, for the same 34,792 choices.
+- `experiments.native_heuristic_v4` needs the corpus and the w160l8
+  checkpoint fetched (the report's reproduction block). A `.runs/` checkpoint
+  symlinked into another worktree breaks when that worktree is removed:
+  `checkpoint_ref` fails with `FileNotFoundError` naming the old worktree.
+  32 held-out deals with `--timing-deals 32` take 34 s on release MLX.
