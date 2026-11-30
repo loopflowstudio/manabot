@@ -1,4 +1,4 @@
-at: 11ba1ba766e446b73ba614201fa14bb0505042df
+at: b2ca73b104655a966aed0ee7cf484c214a201344
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records the serial decision and learner throughput measurements.
@@ -10,6 +10,10 @@ first:
     why: Explains chunk limits and sampling key recovery.
   - path: manabot/policy/README.md
     why: Describes the checkpoint-bound input and device transfers.
+  - path: docs/academy.md
+    why: Shows how to list explicitly registered opponents.
+  - path: manabot/README.md
+    why: Describes shared card catalogs in scalar simulation.
   - path: manabot/policy/admission.py
     why: Binds each checkpoint and checks optional host inputs.
   - path: manabot/policy/prepare.py
@@ -44,6 +48,14 @@ first:
     why: Folds student and teacher checks across execution chunks.
   - path: manabot/training/updates/ppo.py
     why: Uses the same checked optimizer boundary for PPO.
+  - path: manabot/sim/sim.py
+    why: Holds one catalog cache through all simulation workers.
+  - path: managym/academy/cli.py
+    why: Reads the same policy options for listing and launch.
+  - path: managym/academy/opponent.py
+    why: Shares policy registration between CLI and server.
+  - path: managym/academy/launch.py
+    why: Installs the populated registry for a server lifetime.
   - path: tests/training/test_learner_readback.py
     why: Verifies parity, readback count, and optimizer rollback.
   - path: tests/model/test_prepare_rows.py
@@ -58,6 +70,10 @@ first:
     why: Checks readback, numerical diagnostics and RNG recovery.
   - path: tests/training/test_mlx_collection_readback.py
     why: Checks chunk scheduling, exact draws and rejected keys.
+  - path: tests/sim/test_tracking.py
+    why: Verifies catalog reuse and cleanup across simulation workers.
+  - path: tests/academy/test_mtg388_seat_table.py
+    why: Verifies opponent listing with explicit policy files.
   - path: scripts/bench_policy_input.py
     why: Measures preparation time across thread counts.
   - path: experiments/collection_overlap.py

@@ -321,10 +321,7 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
 
 **9. Deferred learner readback** completed in `9b847623c`. Exact CPU parity, Metal rollback, the pinned pilot, public API and backend boundaries passed. Pooled L4 rates changed by +0.75% for learning and −0.45% for active updates. Shared host load made M4 Max throughput inconclusive. The CUDA sync-debug checks go to CI. [M4 Max and L4 measurements](../experiments/reports/collection_overlap.md#2026-11-30-deferred-learner-readback-mtg-526)
 
-**10. Fix pre-existing QA CLI rough edges (ship-review `F3: Fix here`).**
-- `manabot sim`: open `PolicyInference` (or reuse the cached inference scope) so decisions don't re-run the card-program GRU on every step (~88 ms → ~3 ms); verify with a focused test.
-- `managym academy opponents`: accept and honor `--policy` (shared policy/opponent options) so registered specs appear in the listing; verify with a focused test.
-- Keep package boundaries clean (`tests/test_package_boundaries.py`, `scripts/public_api.py check`).
+**10. QA CLI fixes** completed in `0cdd84b80` and `b2ca73b10`. The simulator encodes the catalog once per model and Academy lists explicit policy files without a server. On 24 matched CPU decisions from the QA checkpoint, median sampling time went from 167.35 ms uncached to 1.92 ms cached with identical seeded choices. Both CLI smoke checks, 61 focused tests including package boundaries, and the public API check passed.
 
 ## Done when
 

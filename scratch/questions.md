@@ -121,3 +121,7 @@
 - Use exact eager/deferred comparison on CPU for both frameworks and exact
   failed-step preservation on Metal. Metal scatter varied at the float32
   rounding level across independent runs with identical weights.
+- For Pass 10, share one warmed catalog per distinct backend policy across
+  simulation workers and retain the backend's scalar sampler. Compare 24 fixed
+  native observations with the earlier QA update-12 checkpoint and a fixed Torch
+  seed. Use a command-local registry for explicit Academy catalog options.
