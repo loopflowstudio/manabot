@@ -41,19 +41,23 @@ from manabot.infra.config import (
     RewardConfig,
 )
 from manabot.policy.spans import ObservationSelection
-from manabot.training.learning import DampedPolicyLearning
+from manabot.training.learning import DampedPolicyLearning, Learning
 from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import (
+    close_collector,
     collect,
     open_collector,
 )
 from manabot.training.updates.damped_policy import update_damped_iteration
 from manabot.training.updates.health import (
+    BehaviorLogRatioAccumulator,
     NumericalHealth,
     OptimizerHealth,
     batch_health,
+    behavior_log_ratio,
 )
 from manabot.training.updates.objective import damped_policy_loss
+from manabot.training.updates.ppo import update_iteration
 from manabot.training.updates.selection import value_scale
 from manabot.verify.text_observation import priority_root
 from tests.model.prepared_routes import device_input
@@ -738,3 +742,299 @@ def test_mlx_gradient_sample_counts_leaves_and_separates_value_token() -> None:
         "gradient_nonzero_tensors": 3,
         "frozen_parameter_tensors": 1,
     }
+
+
+BEHAVIOR_LOG_RATIO_KEYS = (
+    "behavior_log_ratio_abs_max",
+    "behavior_log_ratio_abs_p99",
+    "behavior_log_ratio_abs_mean",
+    "behavior_log_ratio_selected_abs_max",
+)
+
+
+def _small_rollout(
+    *,
+    seed: int = 213,
+    opponent_mode: Literal["self", "random"] = "self",
+    num_envs: int = 2,
+    transitions: int = 6,
+) -> tuple[ActorCritic, object]:
+    torch.manual_seed(seed)
+    space = ObservationSpace()
+    agent = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).to(
+        DEVICE
+    )
+    collector = open_collector(
+        space,
+        Match(MatchConfig()),
+        Reward(RewardConfig()),
+        num_envs=num_envs,
+        opponent_mode=opponent_mode,
+        learning_seats="one",
+        batch_closure="exact-quota",
+        numerics=TorchCollectionSession(device=DEVICE, seed=0, precision="float32"),
+    )
+    try:
+        batch = collect(collector, agent, transitions)
+    finally:
+        close_collector(collector)
+    return agent, batch
+
+
+def test_behavior_log_ratio_masks_padding_and_matches_split_chunks() -> None:
+    logs = np.array(
+        [
+            [-0.5, -1.0, -np.inf],
+            [-0.2, -1.8, -0.9],
+            [-0.1, -np.inf, -np.inf],
+        ],
+        dtype=np.float32,
+    )
+    behavior = np.array(
+        [
+            [-0.5, -1.2, -np.inf],
+            [-0.7, -1.8, -1.0],
+            [-0.1, -np.inf, -np.inf],
+        ],
+        dtype=np.float32,
+    )
+    actions = np.array([0, 2, 0], dtype=np.int64)
+    whole = behavior_log_ratio(logs, behavior, actions)
+    assert all(np.isfinite(whole[k]) for k in BEHAVIOR_LOG_RATIO_KEYS)
+    assert whole["behavior_log_ratio_abs_max"] == pytest.approx(0.5, abs=1e-6)
+    assert whole["behavior_log_ratio_selected_abs_max"] == pytest.approx(0.1, abs=1e-6)
+
+    acc = BehaviorLogRatioAccumulator()
+    acc.record(logs[:2], behavior[:2], actions[:2])
+    split = acc.record(logs[2:], behavior[2:], actions[2:])
+    assert split == pytest.approx(whole, abs=1e-7)
+
+
+@pytest.mark.parametrize("rule", ["damped", "ppo"])
+def test_behavior_log_ratio_tracks_clean_perturbed_gated_and_two_epoch(
+    rule: Literal["damped", "ppo"],
+) -> None:
+    from copy import deepcopy
+
+    agent, batch = _small_rollout(opponent_mode="random")
+    base_state = deepcopy(agent.state_dict())
+
+    def _run(
+        *,
+        bootstrap: ActorCritic | None,
+        epochs: int = 2,
+        execution_rows: int | None = None,
+        empty: bool = False,
+        lr_scale: float = 1.0,
+    ) -> dict[str, object]:
+        model = deepcopy(agent)
+        model.load_state_dict(base_state)
+        trainer = Learner(
+            model,
+            DEVICE,
+            minibatch_rows=2,
+            execution_rows=execution_rows,
+        )
+        boot = model if bootstrap is agent else bootstrap
+        if rule == "damped":
+            cfg = DampedPolicyLearning(
+                gradient="damped_policy",
+                advantage_quantile=0.0,
+                min_advantage=1e9 if empty else 0.0,
+                epochs=epochs,
+                learning_rate_max=1e-3 * lr_scale,
+                learning_rate_scale=0.5 * lr_scale,
+            )
+            return update_damped_iteration(
+                torch_backend, trainer, batch, cfg, 1, bootstrap_agent=boot
+            )
+        cfg_ppo = Learning(
+            horizon=10,
+            filter_kind="quantile",
+            retained_fraction=1.0,
+            min_advantage=1e9 if empty else 0.0,
+            epochs=epochs,
+            minibatches=2,
+        )
+        return update_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            cfg_ppo,
+            0.0,
+            np.random.default_rng(7),
+            iteration=1,
+            bootstrap_agent=boot,
+        )
+
+    # 1. Clean current-self / random on 2 epochs (and split execution chunks):
+    # first-minibatch-only pre-step drift stays near float32 noise even though
+    # later steps and epoch 2 move the weights.
+    clean = _run(bootstrap=agent, epochs=2, execution_rows=2)
+    health = clean["numerical"]
+    assert all(key in health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert health["behavior_log_ratio_abs_max"] < 1e-5
+    assert health["behavior_log_ratio_selected_abs_max"] < 1e-5
+
+    # 2. bootstrap_agent=None also records (direct caller / default current-self).
+    implicit = _run(bootstrap=None, epochs=1)
+    assert all(key in implicit["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert implicit["numerical"]["behavior_log_ratio_abs_max"] < 1e-5
+
+    # 3. ema-self (distinct bootstrap agent) omits all four keys (never zero).
+    ema = deepcopy(agent)
+    ema_out = _run(bootstrap=ema, epochs=1)
+    assert all(key not in ema_out["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+
+    # 4. Zero-trained-row update omits all four keys.
+    skipped = _run(bootstrap=agent, epochs=1, empty=True)
+    assert all(key not in skipped["numerical"] for key in BEHAVIOR_LOG_RATIO_KEYS)
+
+    # 5. Perturbed learner weights jump all four drift metrics before step 1.
+    perturbed = deepcopy(agent)
+    with torch.no_grad():
+        for param in perturbed.policy_head.parameters():
+            param.add_(0.75)
+    trainer = Learner(perturbed, DEVICE, minibatch_rows=2)
+    if rule == "damped":
+        drift = update_damped_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            DampedPolicyLearning(
+                gradient="damped_policy", advantage_quantile=0.0, min_advantage=0.0
+            ),
+            1,
+            bootstrap_agent=perturbed,
+        )["numerical"]
+    else:
+        drift = update_iteration(
+            torch_backend,
+            trainer,
+            batch,
+            Learning(
+                horizon=10,
+                filter_kind="quantile",
+                retained_fraction=1.0,
+                min_advantage=0.0,
+                epochs=1,
+                minibatches=2,
+            ),
+            0.0,
+            np.random.default_rng(7),
+            iteration=1,
+            bootstrap_agent=perturbed,
+        )["numerical"]
+    assert drift["behavior_log_ratio_abs_max"] > 1e-2
+    assert drift["behavior_log_ratio_abs_mean"] > 0.0
+    assert (
+        drift["behavior_log_ratio_abs_mean"]
+        <= drift["behavior_log_ratio_abs_p99"]
+        <= drift["behavior_log_ratio_abs_max"]
+    )
+
+
+@pytest.mark.parametrize("rule", ["damped", "ppo"])
+def test_behavior_log_ratio_preserved_on_first_step_numerical_error(
+    rule: Literal["damped", "ppo"],
+) -> None:
+    agent, batch = _small_rollout()
+    trainer = Learner(agent, DEVICE, minibatch_rows=2)
+    # Force nonfinite_parameters_after_step on step 0 via infinite learning rate.
+    with patch.object(
+        trainer,
+        "set_learning_rate",
+        side_effect=lambda _rate: [
+            g.__setitem__("lr", float("inf")) for g in trainer.optimizer.param_groups
+        ],
+    ):
+        with pytest.raises(
+            NumericalError, match="nonfinite_parameters_after_step"
+        ) as caught:
+            if rule == "damped":
+                update_damped_iteration(
+                    torch_backend,
+                    trainer,
+                    batch,
+                    DampedPolicyLearning(
+                        gradient="damped_policy",
+                        advantage_quantile=0.0,
+                        min_advantage=0.0,
+                    ),
+                    1,
+                    bootstrap_agent=agent,
+                )
+            else:
+                update_iteration(
+                    torch_backend,
+                    trainer,
+                    batch,
+                    Learning(
+                        horizon=10,
+                        filter_kind="quantile",
+                        retained_fraction=1.0,
+                        min_advantage=0.0,
+                        epochs=1,
+                        minibatches=2,
+                    ),
+                    0.0,
+                    np.random.default_rng(7),
+                    iteration=1,
+                    bootstrap_agent=agent,
+                )
+    assert all(key in caught.value.health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert caught.value.health["optimizer_steps"] == 0
+    assert caught.value.health["rejected_steps"] == 1
+
+
+def test_packed_minibatch_rows_and_optional_max_log_ratio_guard() -> None:
+    from copy import deepcopy
+
+    agent, batch = _small_rollout(num_envs=2, transitions=6)
+    default_cfg = DampedPolicyLearning(
+        gradient="damped_policy", advantage_quantile=0.0, min_advantage=0.0
+    )
+    assert "minibatch_rows" not in default_cfg.model_dump()
+    assert "max_log_ratio" not in default_cfg.model_dump()
+
+    packed_cfg = default_cfg.model_copy(update={"minibatch_rows": 6})
+    assert packed_cfg.model_dump()["minibatch_rows"] == 6
+
+    unpacked = update_damped_iteration(
+        torch_backend,
+        Learner(deepcopy(agent), DEVICE, minibatch_rows=2),
+        batch,
+        default_cfg,
+        1,
+    )
+    packed = update_damped_iteration(
+        torch_backend,
+        Learner(deepcopy(agent), DEVICE, minibatch_rows=2),
+        batch,
+        packed_cfg,
+        1,
+    )
+    assert packed["optimizer_exposures"] == unpacked["optimizer_exposures"]
+    assert packed["numerical"]["optimizer_steps"] == (
+        (packed["retained"] + 5) // 6
+    )
+    assert packed["numerical"]["optimizer_steps"] < unpacked["numerical"]["optimizer_steps"]
+
+    # Opt-in max_log_ratio rejects a perturbed policy before stepping.
+    perturbed = deepcopy(agent)
+    with torch.no_grad():
+        for param in perturbed.policy_head.parameters():
+            param.add_(1.0)
+    guarded_cfg = default_cfg.model_copy(update={"max_log_ratio": 1e-4})
+    with pytest.raises(NumericalError, match="log_ratio_abs_max_exceeded") as caught:
+        update_damped_iteration(
+            torch_backend,
+            Learner(perturbed, DEVICE, minibatch_rows=2),
+            batch,
+            guarded_cfg,
+            1,
+            bootstrap_agent=perturbed,
+        )
+    assert all(key in caught.value.health for key in BEHAVIOR_LOG_RATIO_KEYS)
+    assert caught.value.health["optimizer_steps"] == 0
+    assert caught.value.health["rejected_steps"] == 1

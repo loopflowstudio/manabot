@@ -96,6 +96,15 @@ def parameter_movement(delta: float, scale: float) -> StepSample:
     }
 
 
+class BehaviorLogRatio(TypedDict):
+    """Pre-step collection-vs-learner log-probability drift on the first minibatch."""
+
+    behavior_log_ratio_abs_max: float
+    behavior_log_ratio_abs_p99: float
+    behavior_log_ratio_abs_mean: float
+    behavior_log_ratio_selected_abs_max: float
+
+
 class NumericalHealth(StepSample, total=False):
     legal_logit_gap_max: float
     legal_probability_min: float
@@ -111,6 +120,84 @@ class NumericalHealth(StepSample, total=False):
     rejected_steps: int
     sampled_steps: int
     clip_fraction: float
+    behavior_log_ratio_abs_max: float
+    behavior_log_ratio_abs_p99: float
+    behavior_log_ratio_abs_mean: float
+    behavior_log_ratio_selected_abs_max: float
+
+
+def _behavior_log_ratio_diffs(
+    logs: NDArray[np.floating],
+    behavior_logs: NDArray[np.floating],
+    actions: NDArray[np.integer],
+) -> tuple[NDArray[np.floating], NDArray[np.floating]]:
+    if logs.ndim != 2 or behavior_logs.shape != logs.shape:
+        raise ValueError(
+            "behavior log-ratio requires matching 2D learner and behavior log-probabilities"
+        )
+    if actions.shape != (logs.shape[0],):
+        raise ValueError("behavior log-ratio requires one sampled action per row")
+    # Mask illegal padding before subtracting so `-inf - (-inf)` never becomes NaN.
+    legal = np.isfinite(behavior_logs)
+    if not legal.any():
+        raise ValueError("behavior log-ratio requires at least one legal action")
+    legal_diffs = np.abs(logs[legal] - behavior_logs[legal])
+    row_index = np.arange(logs.shape[0])
+    selected_diffs = np.abs(logs[row_index, actions] - behavior_logs[row_index, actions])
+    return legal_diffs, selected_diffs
+
+
+def _summarize_behavior_log_ratio(
+    legal_diffs: NDArray[np.floating],
+    selected_diffs: NDArray[np.floating],
+) -> BehaviorLogRatio:
+    return BehaviorLogRatio(
+        behavior_log_ratio_abs_max=float(legal_diffs.max()),
+        behavior_log_ratio_abs_p99=float(np.percentile(legal_diffs, 99)),
+        behavior_log_ratio_abs_mean=float(legal_diffs.mean()),
+        behavior_log_ratio_selected_abs_max=float(selected_diffs.max()),
+    )
+
+
+def behavior_log_ratio(
+    logs: NDArray[np.floating],
+    behavior_logs: NDArray[np.floating],
+    actions: NDArray[np.integer],
+) -> BehaviorLogRatio:
+    """Absolute log-probability drift between learner and behavior forwards on host arrays."""
+    legal_diffs, selected_diffs = _behavior_log_ratio_diffs(
+        logs, behavior_logs, actions
+    )
+    return _summarize_behavior_log_ratio(legal_diffs, selected_diffs)
+
+
+class BehaviorLogRatioAccumulator:
+    """Accumulates pre-step drift across execution chunks of the first logical minibatch."""
+
+    def __init__(self) -> None:
+        self._legal: list[NDArray[np.floating]] = []
+        self._selected: list[NDArray[np.floating]] = []
+
+    def record(
+        self,
+        logs: NDArray[np.floating],
+        behavior_logs: NDArray[np.floating],
+        actions: NDArray[np.integer],
+    ) -> BehaviorLogRatio:
+        legal_diffs, selected_diffs = _behavior_log_ratio_diffs(
+            logs, behavior_logs, actions
+        )
+        self._legal.append(legal_diffs)
+        self._selected.append(selected_diffs)
+        legal = (
+            self._legal[0] if len(self._legal) == 1 else np.concatenate(self._legal)
+        )
+        selected = (
+            self._selected[0]
+            if len(self._selected) == 1
+            else np.concatenate(self._selected)
+        )
+        return _summarize_behavior_log_ratio(legal, selected)
 
 
 def batch_health(

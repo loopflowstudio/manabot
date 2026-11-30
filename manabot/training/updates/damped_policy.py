@@ -40,6 +40,7 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
+    BehaviorLogRatioAccumulator,
     OptimizerHealth,
     batch_health,
     failure_tensors,
@@ -220,10 +221,15 @@ def update_damped_iteration(
             sources=targets.source_selection,
         )
     # Compute credit on the original seat trajectories before regrouping rows.
-    # Rectangular rollouts retain one timestep per minibatch. Complete-game
-    # rollouts are packed into one column; use the same native stream count
-    # rather than accidentally taking one optimizer step per recorded decision.
-    width = learner.minibatch_rows
+    # When `learning.minibatch_rows` is set, pack trained rows directly into
+    # uniform active minibatches; otherwise slice pre-filter windows by the
+    # learner's native stream width (`learner.minibatch_rows`).
+    packed_minibatches = learning.minibatch_rows is not None
+    width = (
+        learning.minibatch_rows
+        if learning.minibatch_rows is not None
+        else learner.minibatch_rows
+    )
     actions = actions.flatten(0, 1)
     advantages = targets.advantages.flatten(0, 1)
     value_targets = targets.value_targets.flatten(0, 1)
@@ -235,12 +241,16 @@ def update_damped_iteration(
         diagnostics["skipped"] = targets.empty_filter_reason
         if diagnostics["skipped"] == "empty advantage filter":
             learner.set_learning_rate(rate)
-        health["skipped_steps"] = learning.epochs * (
-            (len(actor_rows) + width - 1) // width
+        health["skipped_steps"] = (
+            learning.epochs
+            if packed_minibatches
+            else learning.epochs * ((len(actor_rows) + width - 1) // width)
         )
         return diagnostics
     # Rows each minibatch trains: the actor's under actor_critic scope, else all.
     learner.set_learning_rate(rate)
+    track_behavior_ratio = bootstrap_agent is None or bootstrap_agent is learner.agent
+    batch_actions_host = batch.actions.reshape(-1)
     training_rows = np.flatnonzero(trained)
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
@@ -256,15 +266,28 @@ def update_damped_iteration(
         if teacher_admitted is not None:
             teacher_admitted.admit_rows(training_rows, chunk_rows)
         for _ in range(learning.epochs):
-            for start in range(0, len(actor_rows), width):
-                window = trained[start : start + width]
-                if not window.any():
-                    health["skipped_steps"] += 1
-                    continue
-                logical_rows = np.arange(start, start + len(window))[window]
+            if packed_minibatches:
+                batches = [
+                    training_rows[start : start + width]
+                    for start in range(0, len(training_rows), width)
+                ]
+            else:
+                batches = []
+                for start in range(0, len(actor_rows), width):
+                    window = trained[start : start + width]
+                    if not window.any():
+                        health["skipped_steps"] += 1
+                        continue
+                    batches.append(np.arange(start, start + len(window))[window])
+            for logical_rows in batches:
                 execution_rows = learner.execution_rows or len(logical_rows)
                 split = len(logical_rows) > execution_rows
                 actor_count = int(actor_rows[logical_rows].sum())
+                first_step_ratio = (
+                    BehaviorLogRatioAccumulator()
+                    if track_behavior_ratio and health["optimizer_steps"] == 0
+                    else None
+                )
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, device
                 )
@@ -388,7 +411,27 @@ def update_damped_iteration(
                             )
 
                     with failure_tensors(_failure, rl.NumericalError):
+                        with backend.learner.no_grad():
+                            logs = rl.policy_logs(logits, valid)
+                            if first_step_ratio is not None:
+                                health.update(
+                                    first_step_ratio.record(
+                                        to_host(rl.constant(logs)),
+                                        rows.log_probabilities,
+                                        batch_actions_host[rows_host],
+                                    )
+                                )
+                            action_log_ratio = rl.action_logs(
+                                logs, minibatch_actions
+                            ) - rl.action_logs(behavior_logs, minibatch_actions)
                         observer.check(loss)
+                        if learning.max_log_ratio is not None:
+                            with observer.rejecting():
+                                rl.require(
+                                    action_log_ratio.abs() <= learning.max_log_ratio,
+                                    "log_ratio_abs_max_exceeded",
+                                    log_ratio=action_log_ratio,
+                                )
                         if split:
                             learner.accumulate(loss, first=offset == 0)
                         # Clip and Adam stay at the logical boundary, after all contributions.
@@ -400,7 +443,6 @@ def update_damped_iteration(
                                 accumulated=split,
                             )
                     with track("Minibatch diagnostics"), backend.learner.no_grad():
-                        logs = rl.policy_logs(logits, valid)
                         totals["entropy"] += (
                             float(rl.entropy(logs, valid).mean()) * value_weight
                         )
@@ -446,14 +488,7 @@ def update_damped_iteration(
                                 )
                             )
                         totals["clip_fraction"] += (
-                            float(
-                                rl.clip_fraction(
-                                    rl.action_logs(
-                                        logs - behavior_logs, minibatch_actions
-                                    ),
-                                    learning.clip,
-                                )
-                            )
+                            float(rl.clip_fraction(action_log_ratio, learning.clip))
                             * value_weight
                         )
                         totals["loss"] += float(rl.constant(loss))
@@ -468,6 +503,7 @@ def update_damped_iteration(
                         policy_loss,
                         value_loss,
                         logs,
+                        action_log_ratio,
                         teacher_logs,
                         teacher_value_targets,
                         _objective,

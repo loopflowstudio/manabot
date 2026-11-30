@@ -30,6 +30,7 @@ from manabot.training.updates.decision_weights import (
     logical_weights,
 )
 from manabot.training.updates.health import (
+    BehaviorLogRatioAccumulator,
     OptimizerHealth,
     batch_health,
     failure_tensors,
@@ -139,6 +140,8 @@ def update_iteration(
     if len(retained):
         advantages = rl.standardized_advantages(advantages, to_device(retained, dev))
     learner.set_learning_rate(diagnostics["learning_rate"])
+    track_behavior_ratio = bootstrap_agent is None or bootstrap_agent is learner.agent
+    batch_actions_host = batch.actions.reshape(-1)
     size = max(1, math.ceil(len(training_rows) / learning.minibatches))
     normalized = batch_weights(
         batch, training_rows, actor_rows, learning.root_actor_weight
@@ -152,6 +155,11 @@ def update_iteration(
                 execution_rows = learner.execution_rows or size
                 split = len(logical_rows) > execution_rows
                 actor_count = int(actor_rows[logical_rows].sum())
+                first_step_ratio = (
+                    BehaviorLogRatioAccumulator()
+                    if track_behavior_ratio and health["optimizer_steps"] == 0
+                    else None
+                )
                 weights = logical_weights(
                     normalized, logical_rows, actor_count, backend.arrays, dev
                 )
@@ -289,6 +297,14 @@ def update_iteration(
                                 )
 
                             with failure_tensors(_failure, rl.NumericalError):
+                                if first_step_ratio is not None:
+                                    health.update(
+                                        first_step_ratio.record(
+                                            backend.arrays.to_numpy(rl.constant(logs)),
+                                            rows.log_probabilities,
+                                            batch_actions_host[rows_host],
+                                        )
+                                    )
                                 observer.check(loss)
                         with failure_tensors(_failure, rl.NumericalError):
                             if split:
