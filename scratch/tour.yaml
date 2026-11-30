@@ -1,37 +1,39 @@
-at: 47174cd602edb2175cf5dd018aef1282e0f5b91d
+at: 3a504b241da32dd270fe677f050da89386c9232c
 first:
   - path: experiments/reports/native_heuristic_v4.md
-    why: Held-out scores, latency, and scoring revisions
+    why: Measured strength, latency, and exact scoring revisions
   - path: docs/engine.md
-    why: How callers use the selector
+    why: Selector inputs, combat memory, and decision rules
   - path: docs/evaluation.md
-    why: Heuristic source identity and tournament admission
+    why: Tournament identity and version admission
   - path: manabot/sim/heuristic.py
-    why: Source bundle and the shared version check
-  - path: managym/src/agent/continuation.rs
-    why: Decision codes and viewer-safe continuation frames
-  - path: managym/src/agent/effect_execution.rs
-    why: Typed readers for scry and chosen-object effects
+    why: Scalar adapter and required source files
   - path: managym/src/agent/heuristic/mod.rs
-    why: Selector boundary and combat plan lifetime
+    why: Viewer observation, legal prefix, and selector dispatch
   - path: managym/src/agent/heuristic/prompt.rs
-    why: Classifies legal choices before selector dispatch
+    why: Distinguishes decisions sharing a legal action space
+  - path: managym/src/agent/continuation.rs
+    why: Stable frame and obligation codes
+  - path: managym/src/agent/effect_execution.rs
+    why: Viewer-safe instructions for scry and object choices
   - path: managym/src/agent/heuristic/knowledge.rs
-    why: Compiles public definitions into per-clause effect profiles
+    why: Compiles card definitions into per-clause effect profiles
   - path: managym/src/agent/heuristic/value.rs
-    why: Shared card, permanent, and position valuation
+    why: Material and life values shared across decisions
+  - path: managym/src/agent/heuristic/mana.rs
+    why: Matches visible mana sources to printed costs
   - path: managym/src/agent/heuristic/priority.rs
-    why: Costs, timing, and target rankings by clause
+    why: Chooses lands, casts, activations, and affordable follow-ups
+  - path: managym/src/agent/heuristic/impact.rs
+    why: Values effects, responses, and targets on the board
   - path: managym/src/agent/heuristic/combat.rs
-    why: Attack, block, and damage assignment decisions
+    why: Plans declarations, exchanges, and damage assignment
   - path: managym/src/agent/heuristic/choices.rs
-    why: Payment objects, scry, and other selections
+    why: Ranks cards and permanents in other prompts
   - path: experiments/native_heuristic_v4.py
     why: Four-leg scoring, replay summaries, and timing
   - path: managym/src/agent/heuristic/tests.rs
-    why: Directed regressions for the reported decision failures
+    why: Directed decisions and scalar/vector parity
   - path: tests/sim/test_heuristic.py
-    why: Scalar and vector parity and registration checks
-  - path: scripts/release/smoke.py
-    why: Verifies the source bundle in installed artifacts
+    why: Source coverage, registration, and adapter parity
 hide: []
