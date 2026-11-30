@@ -708,6 +708,13 @@ Omitted, the field serializes as the historical additive policy, so frozen
 recipes, presets (`ataraxos-mtg-v1`, `baseline-v1` receipts) and checkpoints
 keep their meaning.
 
+`ModelConfig(attention_qk_norm=True)` (with optional `attention_qk_norm_scale`,
+default `1.3`) applies parameter-free headwise QK-RMSNorm inside
+`GameObjectAttention`, and `ModelConfig(attention_exclusive=True)` applies
+exclusive self-attention (XSA) before `out_proj`
+([attention stabilization](../docs/observation-and-model.md#attention-stabilization));
+both default off and omit their fields when off.
+
 Elemental combat,
 [sacrifice/landfall](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-sacrifice.md) and [Temur](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental-temur.md) compiled admission is implemented;
 [ten-deck Elemental admission](https://github.com/loopflowstudio/manabot/blob/cac6fa27d/docs/rules/elemental/world.md) is implemented in

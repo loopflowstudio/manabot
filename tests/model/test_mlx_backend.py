@@ -43,13 +43,21 @@ from manabot.backends.mlx.checkpoint import (
 from manabot.backends.mlx.collection import CollectionSession as MLXCollectionSession
 from manabot.backends.mlx.gru import PackedGRU
 from manabot.backends.mlx.learner import Learner as MLXLearner
+from manabot.backends.mlx.object_attention import attend_objects, exclusive_projection
 from manabot.backends.mlx.policy import MLXActorCritic, ObjectAttention
-from manabot.backends.mlx.rl import NumericalError, action_logs, policy_logs
+from manabot.backends.mlx.rl import (
+    NumericalError,
+    action_logs,
+    policy_logs,
+    policy_logs_and_partition,
+)
+from manabot.backends.mlx.runtime import preserve_rng
 from manabot.backends.parity import (
     COSINE_TOLERANCE,
     LOGIT_TOLERANCE,
     LOSS_TOLERANCE,
     STEP_PARAMETER_TOLERANCE,
+    TOLERANCES,
     gradient_agreement,
     minibatch_loss,
 )
@@ -81,7 +89,13 @@ from manabot.policy.checkpoint import (
     read_saved_container,
     write_safetensors,
 )
-from manabot.policy.prepare import Prepared, Tables, pack, reference_distribution
+from manabot.policy.prepare import (
+    CompactAttention,
+    Prepared,
+    Tables,
+    pack,
+    reference_distribution,
+)
 from manabot.policy.protocol import Precision, Settings, Targets
 from manabot.policy.readings import legacy_readings
 from manabot.policy.spans import ObservationSelection
@@ -104,6 +118,7 @@ from manabot.verify.learning_regression import inspect_policy
 from manabot.verify.representation import kellan_upgrade_root
 import managym
 from tests.fixtures.observation_rows import observation_arrays
+from tests.model.prepared_routes import device_input
 
 
 def _mlx_names(torch_named: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
@@ -207,6 +222,52 @@ def test_split_attention_projections_match_packed_multihead_attention() -> None:
     inputs = mx.array(objects.numpy())
     actual = layer.mha(inputs, inputs, inputs, mask)
     np.testing.assert_allclose(np.array(actual), expected.detach().numpy(), atol=1e-5)
+
+
+def test_mlx_exclusive_projection_at_zero_value_has_finite_gradients() -> None:
+    attended = mx.array([[1.0, -2.0], [-3.0, 4.0]])
+    value = mx.zeros_like(attended)
+
+    def total(y: mx.array, v: mx.array) -> mx.array:
+        return exclusive_projection(y, v).sum()
+
+    attended_grad, value_grad = mx.grad(total, argnums=(0, 1))(attended, value)
+    np.testing.assert_array_equal(exclusive_projection(attended, value), attended)
+    np.testing.assert_array_equal(attended_grad, mx.ones_like(attended))
+    np.testing.assert_array_equal(value_grad, value)
+
+
+def test_mlx_switched_live_attention_matches_padded_backward() -> None:
+    with preserve_rng():
+        mx.random.seed(29)
+        layer = ObjectAttention(16, 4, 32, ownership=False)
+    live = CompactAttention(
+        batches=mx.array([0, 0, 1, 1, 1]),
+        slots=mx.array([0, 1, 0, 1, 2]),
+        key_mask=mx.array([[0.0, 0.0, -mx.inf], [0.0, 0.0, 0.0]])[:, None, None, :],
+    )
+    objects = mx.array(np.random.default_rng(29).normal(size=(2, 3, 16)), mx.float32)
+
+    def padded(inputs: mx.array) -> mx.array:
+        return attend_objects(
+            layer.mha, inputs, live.key_mask, qk_norm_scale=1.3, exclusive=True
+        )[live.batches, live.slots]
+
+    def compact(inputs: mx.array) -> mx.array:
+        return attend_objects(
+            layer.mha,
+            inputs[live.batches, live.slots],
+            live,
+            qk_norm_scale=1.3,
+            exclusive=True,
+        )
+
+    np.testing.assert_allclose(compact(objects), padded(objects), atol=1e-6, rtol=1e-5)
+    expected = mx.grad(lambda x: padded(x)[:, 0].square().sum())(objects)
+    actual = mx.grad(lambda x: compact(x)[:, 0].square().sum())(objects)
+    assert bool(mx.isfinite(actual).all())
+    assert bool(mx.any(actual != 0))
+    np.testing.assert_allclose(actual, expected, atol=1e-6, rtol=1e-5)
 
 
 def test_sequential_children_move_under_layers() -> None:
@@ -351,6 +412,11 @@ def test_a_refused_converted_checkpoint_names_the_original_revision(
     [
         pytest.param({}, False, id="masked-mean"),
         pytest.param({}, True, id="masked-mean-bucketed"),
+        pytest.param(
+            {"attention_qk_norm": True, "attention_exclusive": True},
+            True,
+            id="stabilized-attention",
+        ),
         *[
             pytest.param(
                 {
@@ -501,6 +567,17 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
     legal = torch_batch.legal
     assert float(np.abs(mlx_logits - torch_logits)[legal].max()) <= LOGIT_TOLERANCE
     assert float(np.abs(mlx_values - torch_values).max()) <= LOGIT_TOLERANCE
+    if config.attention_exclusive:
+        compact = assemble(checkpoint, live_tokens=True)
+        prepared = compact.prepare(obs)
+        assert prepared.compact_attention is not None
+        compact_logits, compact_values = compact.evaluate(prepared)
+        np.testing.assert_allclose(
+            compact_logits, torch_logits, rtol=0, atol=LOGIT_TOLERANCE
+        )
+        np.testing.assert_allclose(
+            compact_values, torch_values, rtol=0, atol=LOGIT_TOLERANCE
+        )
 
     # Collection can trim globally empty columns. The token remains neutral and
     # every focus index still addresses its original object after attention.
@@ -531,6 +608,7 @@ def test_policy_architecture_matches_torch_forward_gradients_and_step(
         tau=0.1,
         max_grad_norm=0.05,
         reference_forward_kl=0.002,
+        logit_z_loss=0.002 if config.attention_exclusive else 0,
     )
     torch_learner = TorchLearner(agent, "cpu", minibatch_rows=rollout.actions.size)
     mlx_learner = MLXLearner(policy, minibatch_rows=rollout.actions.size)
@@ -833,6 +911,11 @@ def test_gray_ogre_ppo_matches_torch_on_one_clipped_step() -> None:
 
     assert actual.keys() == expected.keys()
     assert actual["numerical"].keys() == expected["numerical"].keys()
+    for key in ("module_parameter_norm", "module_gradient_norm"):
+        assert actual["numerical"][key].keys() == expected["numerical"][key].keys()
+    assert actual["numerical"]["module_parameter_norm"] == pytest.approx(
+        expected["numerical"]["module_parameter_norm"]
+    )
     assert (
         actual["numerical"]["optimizer_steps"]
         == expected["numerical"]["optimizer_steps"]
@@ -1165,6 +1248,8 @@ def test_mlx_inference_catalog_cache_follows_device_and_precision() -> None:
     assert "programs" in policy._static.cache
     with pytest.raises(ValueError, match="change precision outside"):
         policy.set_precision("float32")
+
+
 def test_prepared_batch_refuses_another_configuration(tmp_path: Path) -> None:
     _, target, _ = _converted(tmp_path)
     policy, space = resolve("mlx").load_policy(str(target))
@@ -1313,6 +1398,35 @@ def _learner_terms(
     settings = Settings(1e-4, 0.2, 0.1, 0.05, 0.3)
     loss = minibatch_loss(mlx_backend, policy, learner, prepared, targets, settings)
     return logits[:, :2], values, float(loss), learner.gradients(loss)
+
+
+def test_switched_attention_matches_torch_cpu_autocast_in_bfloat16(
+    baseline_model: ModelConfig,
+) -> None:
+    config = baseline_model.model_copy(
+        update={"attention_qk_norm": True, "attention_exclusive": True}
+    )
+    space = ObservationSpace()
+    obs = _played(space, 6)
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(11)
+        reference = ActorCritic(space, config).eval()
+    policy = assemble(policy_weights(reference), precision="bfloat16").eval()
+    torch_input = device_input(reference, obs)
+    with torch.no_grad(), torch.autocast("cpu", dtype=torch.bfloat16):
+        expected_logits, expected_values = reference(torch_input)
+    logits, values = policy.evaluate(policy.prepare(obs))
+    legal = torch_input.legal.numpy()
+    tolerance = TOLERANCES["bfloat16"]
+    np.testing.assert_allclose(
+        logits[legal],
+        expected_logits.float().numpy()[legal],
+        atol=tolerance.logits,
+        rtol=0,
+    )
+    np.testing.assert_allclose(
+        values, expected_values.float().numpy(), atol=tolerance.values, rtol=0
+    )
 
 
 def _assert_terms_close(expected: LearnerTerms, actual: LearnerTerms) -> None:
@@ -1582,10 +1696,14 @@ def test_half_policy_loading_and_float32_action_logs(tmp_path: Path) -> None:
         [[0.123, 0.124, 20], [-3, 2, 0]], dtype=precision_dtype(precision)
     )
     valid = mx.array([[True, True, False], [True, True, True]])
-    logs = policy_logs(logits, valid)
+    logs, partition = policy_logs_and_partition(logits, valid)
     expected = policy_logs(logits.astype(mx.float32), valid)
     assert logs.dtype == mx.float32
     np.testing.assert_array_equal(np.array(logs), np.array(expected))
+    expected_partition = mx.logsumexp(
+        mx.where(valid, logits.astype(mx.float32), -mx.inf), axis=-1
+    )
+    np.testing.assert_array_equal(partition, expected_partition)
     actions = mx.array([1, 2])
     selected = action_logs(logs, actions)
     assert selected.dtype == mx.float32

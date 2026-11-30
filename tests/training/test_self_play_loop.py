@@ -11,6 +11,7 @@ import numpy as np
 import pytest
 import torch
 
+from manabot.backends import resolve
 from manabot.backends.torch import policy as policy_module
 from manabot.backends.torch.checkpoint import load_checkpoint, load_metadata
 from manabot.backends.torch.learner import Learner
@@ -18,8 +19,10 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.observation import ObservationSpace
-from manabot.infra.config import ObservationConfig
+from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
+from manabot.model.architecture import architecture_identity
+from manabot.policy.protocol import BackendName
 from manabot.policy.readings import Reading, fresh_readings, legacy_readings
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.reports.time_sources import load_time_sources
@@ -498,6 +501,68 @@ def test_damped_forward_floor_records_two_updates(
     measured = data.points("reference_forward_kl", "updates")
     assert list(measured.x) == [1, 2]
     assert np.isfinite(measured.y).all() and np.any(np.asarray(measured.y) > 0)
+    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [0, 0]
+    assert np.all(np.asarray(data.points("logit_z_loss", "updates").y) > 0)
+
+
+@pytest.mark.parametrize("backend_name", ["torch", "mlx"])
+def test_stabilization_switches_record_one_self_play_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, backend_name: BackendName
+) -> None:
+    if backend_name == "mlx":
+        pytest.importorskip("mlx.core")
+    backend = resolve(backend_name)
+    default = DampedPolicyLearning(gradient="damped_policy")
+    assert "logit_z_loss" not in default.model_dump()
+    with pytest.raises(ValueError):
+        DampedPolicyLearning(gradient="damped_policy", logit_z_loss=-1)
+    learning = DampedPolicyLearning(
+        gradient="damped_policy",
+        logit_z_loss=1e-4,
+        advantage_quantile=0,
+        min_advantage=0,
+    )
+    base = _settings(learning)
+    model = ModelConfig.model_validate(
+        {
+            **base.model.model_dump(),
+            "attention_layers": 2,
+            "attention_qk_norm": True,
+            "attention_qk_norm_scale": 1.5,
+            "attention_exclusive": True,
+        }
+    )
+    settings = base.model_copy(update={"model": model, "bucketed_shapes": True})
+    monkeypatch.setenv("ETUDE_OUT", str(tmp_path / "out"))
+    with recording(
+        experiment="test",
+        run="stabilization",
+        clocks=CLOCKS,
+        seed=SEED,
+        directory=tmp_path / "track",
+    ) as run:
+        checkpoint = self_play(settings, run, updates=1, backend=backend)
+    data = read(tmp_path / "track", "test", "stabilization")
+    assert list(data.points("logit_z_loss_coefficient", "updates").y) == [1e-4]
+    (measured,) = data.points("logit_z_loss", "updates").y
+    assert np.isfinite(measured) and measured > 0
+    assert list(data.points("numerical/nonfinite_count", "updates").y) == [0]
+    assert list(data.points("numerical/rejected_steps", "updates").y) == [0]
+    for layer in ("attention_0", "attention_1"):
+        (norm,) = data.points(f"numerical/module_gradient_norm/{layer}", "updates").y
+        assert np.isfinite(norm) and norm > 0
+    policy, space = backend.load_policy(str(checkpoint))
+    assert policy.config == model
+    control = model.model_copy(
+        update={
+            "attention_qk_norm": False,
+            "attention_exclusive": False,
+            "attention_qk_norm_scale": 1.3,
+        }
+    )
+    assert architecture_identity(policy.config, space) != architecture_identity(
+        control, space
+    )
 
 
 def test_combat_probe_cadence_and_training_state(
