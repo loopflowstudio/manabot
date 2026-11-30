@@ -124,9 +124,10 @@ other: belongs to the run). This role table, not `layout.axis_buffers`
 decision memory and includes `action_focus`), is what compatibility reads
 (concept review F2).
 
-- `ObservationEncoderConfig` becomes `{ limits, focus_objects, action_overflow, policy_history }`.
-  The encoder, `continuation::write_rows`, `shared_effects::encode` and archive
-  validation read `limits`; the four constants are deleted.
+- `ObservationLayoutConfig` owns `limits`, `focus_objects`, and `policy_history`.
+  `ObservationEncoderConfig` pairs the layout with the action overflow mode,
+  which the resulting batch records. The encoder, `continuation::write_rows`,
+  `shared_effects::encode` and archive validation read `limits`.
 - `configured_arrays` resolves an axis through the declaration, so the
   relation, effect, detail and membership axes become variable extents like
   every other. `managym.observation_layout()` then reports `None` for them, as
@@ -316,40 +317,16 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    checks covered 29 distinct passing tests. The public API snapshot check
    passed. The complete debug Rust suite and Engine Budget remain for CI.
 
-4. **Finish the runtime contract (post-implementation concept review, `scratch/concept-review.html`)** — next.
-   The review at `b73887e1d` found the stride/row-limit rule stops short of
-   three surfaces; each was confirmed in the source on 2026-11-30.
-   - **R1 replay.** `manabot/sim/replay.py:201` compares
-     `expected_world(...) != current_binding_form(binding)` exactly, so a
-     scenario trace saved with `relations: [64, 52]` fails with
-     `scenario world/setup/input mismatch` once the default is 256. Route it
-     through `validate_checkpoint_world` (closing `env` on failure); add a
-     replay test of a pre-change trace in `tests/verify/test_checkpoint_scenarios.py`.
-   - **R2 one layout owner on a selection.** Add `ObservationSelection.layout`
-     (the batch's layout; space layout when empty) and read capacities from it:
-     `PackedActions.pack` (`training/rollout/actions.py:67`, uses
-     `space.config.max_actions`), `concatenate` (`policy/spans.py:211`, checks
-     `space.config`, fails late in `gather`), empty `project`, and
-     `backends/mlx/state.py:254` (`space.shapes`). `evaluate_observation`
-     (`backends/torch/bot.py:24`) widens actions by building a layout, not a
-     Pydantic space copy. Test: pack and concatenate a selection widened past
-     `max_actions`.
-   - **R3 `ObservationLayout` as a value.** Add `__eq__`, `__hash__`,
-     `__repr__`, `focus_objects`, `policy_history` (additive; `public_api.py
-     record`), so `spans.batch_layout`'s `lru_cache` hits across widened calls
-     and archive loads and pickling round-trips equal. Move encode-time
-     `action_overflow` off the layout's config onto `ObservationBatch` so a
-     format-1 archive records the mode actually used. Fix the stale "Up to 64
-     relation rows" comment (`continuation.rs:32`).
-   Choices for review (headless, recommended directions taken):
-   `evaluate_observation` widens only actions; a caller wanting more relations
-   than a checkpoint names supplies a runtime space (passed over: clamping every
-   row limit to the defaults, which silently changes what a caller asked for).
-   Archives record the real overflow mode (passed over: a fixed `"Error"`
-   format-1 constant, which keeps capture bytes but records a falsehood).
-   Teaches: whether any other reader still sizes from `space.config`.
-   Done when the acceptance check plus the replay, selection and layout
-   equality tests pass and `public_api.py check` is clean after `record`.
+4. **Finish the runtime contract** — complete in `73558e521`. Scenario replay
+   admits the historical 64-relation trace shape and rejects a changed object
+   stride. Selections size packing, projection, and MLX incident evidence from
+   the producing layout. Torch scoring widens only actions. Layouts compare
+   by value across archives and pickles. Format-1 archives record the
+   encoder's overflow mode, including mixed gathers as described in
+   [questions.md](questions.md). The acceptance run passed 60 Python tests,
+   with five more passing across vector and rollout transport. Nine focused
+   Rust tests, the MLX incident budget smoke and the public API check passed.
+   The full debug Rust suite and Engine Budget remain for CI.
 
 ## Deferred findings
 

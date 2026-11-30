@@ -1,4 +1,4 @@
-at: 5791760fe9b589075e8d142beb3185d54b59e059
+at: 73558e521f5c51d67fb2ced0fd1739bd3910d8ba
 first:
   - path: docs/engine.md
     why: The native API, capacities and compatibility promises
@@ -7,23 +7,29 @@ first:
   - path: managym/src/agent/observation_limits.rs
     why: Defaults and axis roles in one declaration
   - path: managym/src/python/layout_bindings.rs
-    why: Resolves layouts and compares their model contracts
+    why: Resolves layouts and provides value equality
   - path: managym/src/agent/observation_encoder.rs
     why: Uses the layout's capacities when writing packed rows
   - path: managym/src/python/observation_batch/archive.rs
-    why: Reads historical archives and validates native joins
+    why: Reads historical archives and records the overflow mode
   - path: manabot/infra/config.py
     why: Preserves flat saved fields while deriving native limits
   - path: experiments/opponent_memory.py
     why: Preserves the pilot's original permanent capacity
   - path: manabot/model/world.py
     why: Checks checkpoint shapes and saved column prefixes
+  - path: manabot/sim/replay.py
+    why: Applies checkpoint compatibility to retained scenario traces
   - path: manabot/policy/spans.py
-    why: Prepares rows using the incoming layout's capacities
+    why: Owns the selection layout and prepares native rows
+  - path: manabot/backends/torch/bot.py
+    why: Widens action capacity for full legal scoring
   - path: tests/env/test_observation_limits.py
     why: Scores 97 permanents and 66 relations end to end
   - path: tests/env/test_observation_batch_archive.py
-    why: Checks decoding of the original format-1 layout
+    why: Checks historical decoding and overflow mode round-trips
+  - path: tests/verify/test_checkpoint_scenarios.py
+    why: Replays a trace with the historical relation capacity
   - path: tests/eval/test_evaluation_match.py
     why: Carries explicit limits through arena admission and replay
 hide:
