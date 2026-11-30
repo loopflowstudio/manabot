@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-541 concept review: card-printed deck copy limits</title>
+<title>MTG-541 concept review: card-printed deck copy limits (pass 2)</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,192 +848,209 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-541 concept review: card-printed deck copy limits</h1>
+<h1>MTG-541 concept review: card-printed deck copy limits (pass 2)</h1>
 
-<p><strong>Area reviewed:</strong> how a card's deck-construction ability ("A deck can have any number of cards named Hare Apparent.") reaches format legality. That covers the card model (<code>CardDefinition</code>, <code>ObjectDefinition</code>, <code>StaticAbility</code>), where abilities function (<code>flow/functioning_abilities.rs</code>), the format axis and <code>Constructed</code> (<code>managym/src/format/</code>), the Python <code>Constructed</code> surface, and its one consumer that reads copy limits (<code>manabot/belief/deck_belief.py</code>). I reviewed the branch at <code>dce264700</code> against <code>main</code>, not only the last commit.</p>
+<p><strong>Area reviewed:</strong> how Hare Apparent's printed "A deck can have any number of cards named Hare Apparent." reaches deck legality. That covers the rules type (<code>StaticAbility</code>), where abilities function (<code>flow/functioning_abilities.rs</code>), the format axis and <code>Constructed</code>/<code>Limited</code> (<code>managym/src/format/</code>), the Python <code>Constructed</code> surface, its consumers in <code>manabot/belief/</code>, and the observability witness. I reviewed the whole branch at <code>87055b551</code> against <code>main</code>, not only pass 2. <code>origin/main</code> has not moved on these files since the branch point.</p>
+
+<p><strong>Verdict:</strong> the concepts line up. Pass 2 took the three earlier findings (F1–F3): the side fields, <code>DeckCopyLimit</code> and <code>Max(n)</code> are gone, and the exception is one <code>StaticAbility</code> variant read where printed characteristics are read. What remains is two nits and nothing structural.</p>
 
 <h2>Do the concepts line up?</h2>
 
 <table>
-  <thead><tr><th>What a person knows or does</th><th>What the code has</th><th>Aligned?</th><th>What is wrong</th></tr></thead>
+  <thead><tr><th>What a person knows or does</th><th>What the code has</th><th>Aligned?</th><th>Notes</th></tr></thead>
   <tbody>
     <tr>
-      <td>Hare Apparent <em>has an ability</em> printed in its text box that changes deck construction (CR 113.6n, cited in <code>card.rs</code>)</td>
-      <td><code>CardDefinition.deck_copy_limit: Option&lt;DeckCopyLimit&gt;</code>, a field beside <code>printed</code></td>
-      <td><strong>No</strong></td>
-      <td>One idea, two representations. Every other printed ability, including the other before-the-game ability <code>StaticAbility::BeginOnBattlefield</code> (Leyline, "if this card is in your opening hand"), is a <code>StaticAbility</code> variant. The repository's card model says "A static ability … is a variant of <code>StaticAbility</code> … never a new field" (<code>CLAUDE.md</code>). The plan's reason for the departure, that the exception is "not a copiable value (CR 707.2)", is wrong: a copy copies the text and the ability with it. The ability simply never functions in a game.</td>
-    </tr>
-    <tr>
-      <td>"Where does this ability work?": before the game, during deck construction</td>
-      <td>Not modelled. <code>FunctionZones</code> is the single CR 113.6 authority for where abilities function, but this ability bypasses it.</td>
-      <td><strong>No</strong></td>
-      <td>As a <code>StaticAbility</code>, it would take a <code>FunctionZones</code> arm that never functions in a game. That arm states the rule in the one place the engine already states such rules.</td>
-    </tr>
-    <tr>
-      <td>Card definitions (what a set file writes)</td>
-      <td><code>ObjectDefinition.deck_copy_limit</code>, copied from the card and set to <code>None</code> on faces, tokens, emblems and <code>object_row</code> copies</td>
-      <td><strong>No</strong></td>
-      <td>This is a concept the person never sees. It exists only so <code>format::axis()</code> can read the value from <code>definition_entries()</code>. It adds 5 <code>None</code> sites in the engine and 11 <code>deck_copy_limit: None</code> lines in <code>fin.rs</code>, <code>msh.rs</code> and <code>tla.rs</code>, plus one more name a reader must check "is it serialized?". If <code>printed.static_abilities</code> carried the ability, <code>axis()</code> would read it like it reads <code>supertypes</code>, and the row would need no new field.</td>
-    </tr>
-    <tr>
-      <td>"Up to seven cards named Seven Dwarves"</td>
-      <td><code>DeckCopyLimit::Max(NonZeroU32)</code>, used by no card. It is tested only through <code>card_copy_limit</code>.</td>
-      <td><strong>No</strong></td>
-      <td>No surface past <code>Constructed::limits</code> carries it. Python exposes only the <code>unlimited</code> mask and the scalar <code>max_copies</code>. <code>deck_belief._known_format_counts</code> clips every non-unlimited card to <code>max_copies</code>, so a <code>Max(7)</code> card would be clipped to 4. <code>docs/deck-building.md</code> now has to warn readers that the example "assumes every finite copy limit equals <code>fmt.max_copies</code>". As far as I know, no current Standard card uses a fixed-count exception (Seven Dwarves and Nazgûl are not in Standard).</td>
-    </tr>
-    <tr>
-      <td>Format copy limit (4, or 1 in Singleton) and a card that ignores it</td>
-      <td><code>Constructed::limits</code> derived by <code>card_copy_limit(legal, basic, exception, max_copies)</code></td>
+      <td>Hare Apparent has a printed ability that changes deck construction (CR 113.6n)</td>
+      <td><code>StaticAbility::AnyNumberInDeck</code> in <code>printed.statics</code></td>
       <td>Yes</td>
-      <td>Legality gates the exception (CR 113.6n: it cannot affect format legality). <code>issues</code>, <code>legal</code>, <code>available</code> and <code>unlimited</code> all read the same <code>limits</code>.</td>
+      <td>One card representation. A copy effect copies the ability with <code>printed</code>, and it never does anything in a game. That matches the rules.</td>
     </tr>
     <tr>
-      <td>Pool-based Limited: you can only play the copies you opened</td>
+      <td>"This ability works before the game, not during it"</td>
+      <td><code>FunctionZones::DeckConstruction</code>, for which <code>ability_functions_in</code> is always false</td>
+      <td>Yes</td>
+      <td>It is stated once, beside the other CR 113.6 zone rules, and a unit test walks every zone. The format axis reads <code>printed.statics</code> directly, as <code>flow/opening.rs</code> does for <code>BeginOnBattlefield</code>. Both abilities are read before any game zone exists.</td>
+    </tr>
+    <tr>
+      <td>The format's copy limit (4, or 1 in Singleton), and a card exempt from it</td>
+      <td><code>Constructed::limits</code>: zero if illegal, otherwise <code>None</code> for a basic or <code>any_number</code>, otherwise <code>max_copies</code></td>
+      <td>Yes</td>
+      <td>Legality gates the exception, because CR 113.6n says it cannot make a card legal. <code>issues</code>, <code>legal</code>, <code>available</code> and <code>unlimited</code> all read the same <code>limits</code>.</td>
+    </tr>
+    <tr>
+      <td>Pool-based Limited: you play only what you opened (CR 100.2b)</td>
       <td><code>DeckRules::limit</code> exempts only <code>basics()</code> when a pool is given</td>
       <td>Yes</td>
-      <td>The pool still bounds Hare Apparent. Native and Python tests cover it.</td>
+      <td>The pool bounds Hare Apparent, with native and Python tests. Pool-free Limited is already unlimited.</td>
     </tr>
     <tr>
-      <td>A format that exempts cards on its own terms</td>
+      <td>A format that exempts extra cards on its own terms</td>
       <td><code>Constructed(cards, unlimited=[…])</code></td>
       <td>Yes</td>
-      <td>It is a separate idea (a format rule rather than a card ability) under a separate parameter, and it composes idempotently with the printed exception.</td>
+      <td>It is a separate idea (a format rule rather than a card ability) under a separate input. It composes idempotently with the printed ability.</td>
+    </tr>
+    <tr>
+      <td>"Which cards have no copy cap here?"</td>
+      <td><code>fmt.unlimited</code>, the effective mask: basics plus printed exceptions plus the format's <code>unlimited</code></td>
+      <td>Mostly</td>
+      <td>The same word names the format's input list and the effective mask. The docstring and <code>docs/deck-building.md</code> say which is which, and renaming a published property is not worth a deprecation cycle. See N2.</td>
+    </tr>
+    <tr>
+      <td>Inferring an opponent's deck: a Hare deck can hold 20 Hares</td>
+      <td><code>deck_belief._known_format_counts</code> clips with <code>where=~cards.unlimited</code></td>
+      <td>Yes</td>
+      <td>The printed exception reaches belief through the existing mask with no new consumer code (<code>manabot/belief/deck_belief.py:371</code>).</td>
+    </tr>
+    <tr>
+      <td>The policy can see the card's rules</td>
+      <td>The variant serializes into learning tokens and the content digest. The observability witness names the Hare Apparent test.</td>
+      <td>Yes</td>
+      <td>Pass 2 re-recorded the digest move, refreshed the Academy fixtures and passed the pinned pilot, as recorded in <code>scratch/plan.md</code>.</td>
     </tr>
   </tbody>
 </table>
 
-<h2>Biggest mismatch: a printed ability stored as a side field</h2>
-
-<p>The person's model has one concept here: the card has an ability that works during deck construction. The branch splits that into a new <code>CardDefinition</code> field, a mirrored <code>ObjectDefinition</code> field, and a "not copiable" claim. It also keeps the field outside the place where the engine already answers "where does this ability function". The repository already has a before-the-game ability in its card model: <code>BeginOnBattlefield</code>.</p>
-
-<div class="lf-codeblock" data-path="managym/src/flow/functioning_abilities.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/flow/functioning_abilities.rs:116-124</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="116"><td class="lf-ln lf-ln-single">116</td><td>    match ability {</td></tr>
-<tr class="lf-code-row" data-line="117"><td class="lf-ln lf-ln-single">117</td><td>        StaticAbility::Continuous(effect) if effect.characteristic_defining =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="118"><td class="lf-ln lf-ln-single">118</td><td>            FunctionZones::AllZones</td></tr>
-<tr class="lf-code-row" data-line="119"><td class="lf-ln lf-ln-single">119</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="120"><td class="lf-ln lf-ln-single">120</td><td>        StaticAbility::CantBeCountered =&gt; FunctionZones::Stack,</td></tr>
-<tr class="lf-code-row" data-line="121"><td class="lf-ln lf-ln-single">121</td><td>        StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) =&gt; FunctionZones::Hand,</td></tr>
-<tr class="lf-code-row" data-line="122"><td class="lf-ln lf-ln-single">122</td><td>        StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="123"><td class="lf-ln lf-ln-single">123</td><td>            FunctionZones::Graveyard</td></tr>
-<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>        }</td></tr>
-</tbody></table></div></div>
+<h2>Biggest mismatch: none left. Here is the change that closed it</h2>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-    <p><strong>Branch:</strong> a side field on two definition types. <code>Max</code> has no consumer.</p>
-    <div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1748-1770</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -1748,6 +1748,14 @@ pub struct PrintedCharacteristics {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1748" data-line="1748"><td class="lf-ln lf-ln-old">1748</td><td class="lf-ln lf-ln-new">1748</td><td class="lf-sign"> </td><td>    pub toughness: Option&lt;i32&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1749" data-line="1749"><td class="lf-ln lf-ln-old">1749</td><td class="lf-ln lf-ln-new">1749</td><td class="lf-sign"> </td><td>}</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1750" data-line="1750"><td class="lf-ln lf-ln-old">1750</td><td class="lf-ln lf-ln-new">1750</td><td class="lf-sign"> </td><td></td></tr>
-<tr class="lf-add lf-code-row" data-line="1751"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1751</td><td class="lf-sign">+</td><td>/// A card&#39;s printed copy-limit exception, applied during deck construction</td></tr>
-<tr class="lf-add lf-code-row" data-line="1752"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1752</td><td class="lf-sign">+</td><td>/// (CR 100.2a, 113.6n).</td></tr>
-<tr class="lf-add lf-code-row" data-line="1753"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1753</td><td class="lf-sign">+</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq)]</td></tr>
-<tr class="lf-add lf-code-row" data-line="1754"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1754</td><td class="lf-sign">+</td><td>pub enum DeckCopyLimit {</td></tr>
-<tr class="lf-add lf-code-row" data-line="1755"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1755</td><td class="lf-sign">+</td><td>    Unlimited,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1756"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1756</td><td class="lf-sign">+</td><td>    Max(NonZeroU32),</td></tr>
-<tr class="lf-add lf-code-row" data-line="1757"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1757</td><td class="lf-sign">+</td><td>}</td></tr>
-<tr class="lf-add lf-code-row" data-line="1758"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1758</td><td class="lf-sign">+</td><td></td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1751" data-line="1759"><td class="lf-ln lf-ln-old">1751</td><td class="lf-ln lf-ln-new">1759</td><td class="lf-sign"> </td><td>/// A card (CR 108.1), as its set file writes it.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1752" data-line="1760"><td class="lf-ln lf-ln-old">1752</td><td class="lf-ln lf-ln-new">1760</td><td class="lf-sign"> </td><td>#[derive(Clone, Debug, Default, PartialEq, Eq)]</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1753" data-line="1761"><td class="lf-ln lf-ln-old">1753</td><td class="lf-ln lf-ln-new">1761</td><td class="lf-sign"> </td><td>pub struct CardDefinition {</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -1757,6 +1765,7 @@ pub struct CardDefinition {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1757" data-line="1765"><td class="lf-ln lf-ln-old">1757</td><td class="lf-ln lf-ln-new">1765</td><td class="lf-sign"> </td><td>    /// rulings and images are reachable from it. Play never reads it.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1758" data-line="1766"><td class="lf-ln lf-ln-old">1758</td><td class="lf-ln lf-ln-new">1766</td><td class="lf-sign"> </td><td>    pub scryfall_id: &amp;&#39;static str,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1759" data-line="1767"><td class="lf-ln lf-ln-old">1759</td><td class="lf-ln lf-ln-new">1767</td><td class="lf-sign"> </td><td>    pub printed: PrintedCharacteristics,</td></tr>
-<tr class="lf-add lf-code-row" data-line="1768"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1768</td><td class="lf-sign">+</td><td>    pub deck_copy_limit: Option&lt;DeckCopyLimit&gt;,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1760" data-line="1769"><td class="lf-ln lf-ln-old">1760</td><td class="lf-ln lf-ln-new">1769</td><td class="lf-sign"> </td><td>    /// The back face of a transforming double-faced card (CR 712.1),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1761" data-line="1770"><td class="lf-ln lf-ln-old">1761</td><td class="lf-ln lf-ln-new">1770</td><td class="lf-sign"> </td><td>    /// registered by the content pack as its own row after the front.</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="1762" data-line="1771"><td class="lf-ln lf-ln-old">1762</td><td class="lf-ln lf-ln-new">1771</td><td class="lf-sign"> </td><td>    pub back_face: Option&lt;Box&lt;PrintedCharacteristics&gt;&gt;,</td></tr>
-</tbody></table></div></div>
-    <div class="lf-codeblock" data-path="managym/src/cards/content_pack.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/cards/content_pack.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -222,6 +222,7 @@ impl Default for ContentPack {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="222" data-line="222"><td class="lf-ln lf-ln-old">222</td><td class="lf-ln lf-ln-new">222</td><td class="lf-sign"> </td><td>                    label: Some(emblem.label),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="223" data-line="223"><td class="lf-ln lf-ln-old">223</td><td class="lf-ln lf-ln-new">223</td><td class="lf-sign"> </td><td>                    scryfall_id: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="224" data-line="224"><td class="lf-ln lf-ln-old">224</td><td class="lf-ln lf-ln-new">224</td><td class="lf-sign"> </td><td>                    printed: Arc::new(emblem.printed.clone()),</td></tr>
-<tr class="lf-add lf-code-row" data-line="225"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">225</td><td class="lf-sign">+</td><td>                    deck_copy_limit: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="225" data-line="226"><td class="lf-ln lf-ln-old">225</td><td class="lf-ln lf-ln-new">226</td><td class="lf-sign"> </td><td>                    kind: ObjectKind::Emblem,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="226" data-line="227"><td class="lf-ln lf-ln-old">226</td><td class="lf-ln lf-ln-new">227</td><td class="lf-sign"> </td><td>                    back_face: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="227" data-line="228"><td class="lf-ln lf-ln-old">227</td><td class="lf-ln lf-ln-new">228</td><td class="lf-sign"> </td><td>                }),</td></tr>
-<tr class="lf-hunk"><td colspan="4">@@ -497,6 +498,7 @@ impl ContentPack {</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="497" data-line="498"><td class="lf-ln lf-ln-old">497</td><td class="lf-ln lf-ln-new">498</td><td class="lf-sign"> </td><td>            label: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="498" data-line="499"><td class="lf-ln lf-ln-old">498</td><td class="lf-ln lf-ln-new">499</td><td class="lf-sign"> </td><td>            scryfall_id: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="499" data-line="500"><td class="lf-ln lf-ln-old">499</td><td class="lf-ln lf-ln-new">500</td><td class="lf-sign"> </td><td>            printed: card.copiable_definition(),</td></tr>
-<tr class="lf-add lf-code-row" data-line="501"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">501</td><td class="lf-sign">+</td><td>            deck_copy_limit: None,</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="500" data-line="502"><td class="lf-ln lf-ln-old">500</td><td class="lf-ln lf-ln-new">502</td><td class="lf-sign"> </td><td>            kind: card.kind(),</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="501" data-line="503"><td class="lf-ln lf-ln-old">501</td><td class="lf-ln lf-ln-new">503</td><td class="lf-sign"> </td><td>            back_face: self</td></tr>
-<tr class="lf-ctx lf-code-row" data-old-line="502" data-line="504"><td class="lf-ln lf-ln-old">502</td><td class="lf-ln lf-ln-new">504</td><td class="lf-sign"> </td><td>                .transforming_faces(card)</td></tr>
-</tbody></table></div></div>
+    <p><strong>Pass 1:</strong> <code>DeckCopyLimit</code> on <code>CardDefinition</code> and <code>ObjectDefinition</code>. It had <code>None</code> in every set file and a <code>Max(n)</code> case that no code used. Removed in <code>955c9471a</code>.</p>
   
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-    <p><strong>Proposed:</strong> one <code>StaticAbility</code> variant, read where abilities are read.</p>
-<pre><code>// managym/state/src/card.rs — StaticAbility
-/// "A deck can have any number of cards named ~." Functions only during
-/// deck construction (CR 113.6n); it can't make an illegal card legal.
-AnyNumberInDeck,
-
-// managym/src/flow/functioning_abilities.rs
-StaticAbility::AnyNumberInDeck =&gt; FunctionZones::DeckConstruction,
-// ability_functions_in: FunctionZones::DeckConstruction =&gt; false
-
-// managym/cards/src/fdn.rs — hare_apparent()
-static_abilities: vec![StaticAbility::AnyNumberInDeck],
-
-// managym/src/format/mod.rs — axis()
-let any_number = card.static_abilities.contains(&amp;StaticAbility::AnyNumberInDeck);
-// Axis { eligible, basics, any_number }   (Vec&lt;bool&gt;, like basics)
-
-// managym/src/format/constructed.rs
-(false, _) =&gt; Some(0),
-(true, basic_or_any_number) =&gt; if basic_or_any_number { None } else { Some(max_copies) }
-</code></pre>
-    <p>This deletes <code>DeckCopyLimit</code>, both <code>deck_copy_limit</code> fields, the five engine <code>None</code> sites, the eleven set-file <code>None</code> lines, the <code>Max</code> unit test and the <code>docs/deck-building.md</code> "assumes every finite copy limit" caveat. The Python surface, <code>tests/training/test_format_legality.py</code> and <code>deck_belief</code> stay as they are.</p>
+    <p><strong>HEAD:</strong> one printed static ability, one zone arm and one axis column.</p>
+    <div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1358,6 +1358,9 @@ impl SourceQuality {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1358" data-line="1358"><td class="lf-ln lf-ln-old">1358</td><td class="lf-ln lf-ln-new">1358</td><td class="lf-sign"> </td><td>pub enum StaticAbility {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1359" data-line="1359"><td class="lf-ln lf-ln-old">1359</td><td class="lf-ln lf-ln-new">1359</td><td class="lf-sign"> </td><td>    HasChosenCreatureType,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1360" data-line="1360"><td class="lf-ln lf-ln-old">1360</td><td class="lf-ln lf-ln-new">1360</td><td class="lf-sign"> </td><td>    BeginOnBattlefield,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1361"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1361</td><td class="lf-sign">+</td><td>    /// &quot;A deck can have any number of cards named [this card].&quot; Functions</td></tr>
+<tr class="lf-add lf-code-row" data-line="1362"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1362</td><td class="lf-sign">+</td><td>    /// only during deck construction and does not affect format legality (CR 113.6n).</td></tr>
+<tr class="lf-add lf-code-row" data-line="1363"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1363</td><td class="lf-sign">+</td><td>    AnyNumberInDeck,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1361" data-line="1364"><td class="lf-ln lf-ln-old">1361</td><td class="lf-ln lf-ln-new">1364</td><td class="lf-sign"> </td><td>    HexproofFrom(SourceQuality),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1362" data-line="1365"><td class="lf-ln lf-ln-old">1362</td><td class="lf-ln lf-ln-new">1365</td><td class="lf-sign"> </td><td>    Protection(SourceQuality),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1363" data-line="1366"><td class="lf-ln lf-ln-old">1363</td><td class="lf-ln lf-ln-new">1366</td><td class="lf-sign"> </td><td>    ControllerHas(Box&lt;crate::effect::Modification&gt;),</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/cards/src/fdn.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/fdn.rs</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1998,6 +1998,7 @@ fn hare_apparent() -&gt; CardDefinition {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1998" data-line="1998"><td class="lf-ln lf-ln-old">1998</td><td class="lf-ln lf-ln-new">1998</td><td class="lf-sign"> </td><td>        scryfall_id: &quot;9fc6f0e9-eb5f-4bc0-b3d7-756644b66d12&quot;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1999" data-line="1999"><td class="lf-ln lf-ln-old">1999</td><td class="lf-ln lf-ln-new">1999</td><td class="lf-sign"> </td><td>        printed: PrintedCharacteristics {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2000" data-line="2000"><td class="lf-ln lf-ln-old">2000</td><td class="lf-ln lf-ln-new">2000</td><td class="lf-sign"> </td><td>            name: &quot;Hare Apparent&quot;.into(),</td></tr>
+<tr class="lf-add lf-code-row" data-line="2001"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2001</td><td class="lf-sign">+</td><td>            statics: vec![StaticAbility::AnyNumberInDeck],</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2001" data-line="2002"><td class="lf-ln lf-ln-old">2001</td><td class="lf-ln lf-ln-new">2002</td><td class="lf-sign"> </td><td>            mana_cost: Some(ManaCost::parse(&quot;{1}{W}&quot;)),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2002" data-line="2003"><td class="lf-ln lf-ln-old">2002</td><td class="lf-ln lf-ln-new">2003</td><td class="lf-sign"> </td><td>            types: CardTypes::new([CardType::Creature]),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="2003" data-line="2004"><td class="lf-ln lf-ln-old">2003</td><td class="lf-ln lf-ln-new">2004</td><td class="lf-sign"> </td><td>            subtypes: vec![&quot;Rabbit&quot;.into(), &quot;Noble&quot;.into()],</td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/format/mod.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/mod.rs:30-66</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -30,6 +33,7 @@ struct Axis {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="30" data-line="33"><td class="lf-ln lf-ln-old">30</td><td class="lf-ln lf-ln-new">33</td><td class="lf-sign"> </td><td>    eligible: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="31" data-line="34"><td class="lf-ln lf-ln-old">31</td><td class="lf-ln lf-ln-new">34</td><td class="lf-sign"> </td><td>    /// Eligible basic lands from printed characteristics, never a name allowlist.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="32" data-line="35"><td class="lf-ln lf-ln-old">32</td><td class="lf-ln lf-ln-new">35</td><td class="lf-sign"> </td><td>    basics: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="36"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">36</td><td class="lf-sign">+</td><td>    any_number: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="33" data-line="37"><td class="lf-ln lf-ln-old">33</td><td class="lf-ln lf-ln-new">37</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="34" data-line="38"><td class="lf-ln lf-ln-old">34</td><td class="lf-ln lf-ln-new">38</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="35" data-line="39"><td class="lf-ln lf-ln-old">35</td><td class="lf-ln lf-ln-new">39</td><td class="lf-sign"> </td><td>fn axis() -&gt; &amp;&#39;static Axis {</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -40,15 +44,25 @@ fn axis() -&gt; &amp;&#39;static Axis {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="40" data-line="44"><td class="lf-ln lf-ln-old">40</td><td class="lf-ln lf-ln-new">44</td><td class="lf-sign"> </td><td>        for row in &amp;world_pool().definitions {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="41" data-line="45"><td class="lf-ln lf-ln-old">41</td><td class="lf-ln lf-ln-new">45</td><td class="lf-sign"> </td><td>            eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="42" data-line="46"><td class="lf-ln lf-ln-old">42</td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="43"><td class="lf-ln lf-ln-old">43</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        let basics = catalog</td></tr>
+<tr class="lf-add lf-code-row" data-line="47"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign">+</td><td>        let (basics, any_number) = catalog</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="44" data-line="48"><td class="lf-ln lf-ln-old">44</td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign"> </td><td>            .definition_entries()</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="45" data-line="49"><td class="lf-ln lf-ln-old">45</td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign"> </td><td>            .map(|(id, card)| {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="46"><td class="lf-ln lf-ln-old">46</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                eligible[id.0 as usize]</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="47"><td class="lf-ln lf-ln-old">47</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &amp;&amp; card.supertypes.iter().any(|s| s == &quot;basic&quot;)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="48"><td class="lf-ln lf-ln-old">48</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &amp;&amp; card.types.is_land()</td></tr>
+<tr class="lf-add lf-code-row" data-line="50"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign">+</td><td>                if !eligible[id.0 as usize] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="51"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign">+</td><td>                    return (false, false);</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>                }</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>                let basic = card.supertypes.iter().any(|s| s == &quot;basic&quot;) &amp;&amp; card.types.is_land();</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>                let any_number = card</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>                    .printed</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>                    .statics</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>                    .contains(&amp;StaticAbility::AnyNumberInDeck);</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>                (basic, any_number)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="59"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign"> </td><td>            })</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="50"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .collect();</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="51"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        Axis { eligible, basics }</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>            .unzip();</td></tr>
+<tr class="lf-add lf-code-row" data-line="61"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign">+</td><td>        Axis {</td></tr>
+<tr class="lf-add lf-code-row" data-line="62"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign">+</td><td>            eligible,</td></tr>
+<tr class="lf-add lf-code-row" data-line="63"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign">+</td><td>            basics,</td></tr>
+<tr class="lf-add lf-code-row" data-line="64"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">64</td><td class="lf-sign">+</td><td>            any_number,</td></tr>
+<tr class="lf-add lf-code-row" data-line="65"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">65</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="52" data-line="66"><td class="lf-ln lf-ln-old">52</td><td class="lf-ln lf-ln-new">66</td><td class="lf-sign"> </td><td>    })</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="53" data-line="67"><td class="lf-ln lf-ln-old">53</td><td class="lf-ln lf-ln-new">67</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="54" data-line="68"><td class="lf-ln lf-ln-old">54</td><td class="lf-ln lf-ln-new">68</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+    <div class="lf-codeblock" data-path="managym/src/format/constructed.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/constructed.rs:46-61</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -46,14 +46,18 @@ impl Constructed {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="46" data-line="46"><td class="lf-ln lf-ln-old">46</td><td class="lf-ln lf-ln-new">46</td><td class="lf-sign"> </td><td>                i32::MAX</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="47" data-line="47"><td class="lf-ln lf-ln-old">47</td><td class="lf-ln lf-ln-new">47</td><td class="lf-sign"> </td><td>            )));</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="48" data-line="48"><td class="lf-ln lf-ln-old">48</td><td class="lf-ln lf-ln-new">48</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="49"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">49</td><td class="lf-sign">+</td><td>        let axis = axis();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="49" data-line="50"><td class="lf-ln lf-ln-old">49</td><td class="lf-ln lf-ln-new">50</td><td class="lf-sign"> </td><td>        let mut limits = legal_card_mask(cards, include_basics)?</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="50" data-line="51"><td class="lf-ln lf-ln-old">50</td><td class="lf-ln lf-ln-new">51</td><td class="lf-sign"> </td><td>            .into_iter()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="51"><td class="lf-ln lf-ln-old">51</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .zip(basics())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="52"><td class="lf-ln lf-ln-old">52</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .map(|(legal, &amp;basic)| match (legal, basic) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="53"><td class="lf-ln lf-ln-old">53</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (false, _) =&gt; Some(0),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="54"><td class="lf-ln lf-ln-old">54</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (true, true) =&gt; None,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="55"><td class="lf-ln lf-ln-old">55</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                (true, false) =&gt; Some(max_copies),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="56"><td class="lf-ln lf-ln-old">56</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="52"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">52</td><td class="lf-sign">+</td><td>            .zip(&amp;axis.basics)</td></tr>
+<tr class="lf-add lf-code-row" data-line="53"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">53</td><td class="lf-sign">+</td><td>            .zip(&amp;axis.any_number)</td></tr>
+<tr class="lf-add lf-code-row" data-line="54"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">54</td><td class="lf-sign">+</td><td>            .map(</td></tr>
+<tr class="lf-add lf-code-row" data-line="55"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">55</td><td class="lf-sign">+</td><td>                |((legal, &amp;basic), &amp;any_number)| match (legal, basic || any_number) {</td></tr>
+<tr class="lf-add lf-code-row" data-line="56"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">56</td><td class="lf-sign">+</td><td>                    (false, _) =&gt; Some(0),</td></tr>
+<tr class="lf-add lf-code-row" data-line="57"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">57</td><td class="lf-sign">+</td><td>                    (true, true) =&gt; None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="58"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">58</td><td class="lf-sign">+</td><td>                    (true, false) =&gt; Some(max_copies),</td></tr>
+<tr class="lf-add lf-code-row" data-line="59"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">59</td><td class="lf-sign">+</td><td>                },</td></tr>
+<tr class="lf-add lf-code-row" data-line="60"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">60</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="57" data-line="61"><td class="lf-ln lf-ln-old">57</td><td class="lf-ln lf-ln-new">61</td><td class="lf-sign"> </td><td>            .collect::&lt;Vec&lt;_&gt;&gt;();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="58" data-line="62"><td class="lf-ln lf-ln-old">58</td><td class="lf-ln lf-ln-new">62</td><td class="lf-sign"> </td><td>        for name in unlimited {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="59" data-line="63"><td class="lf-ln lf-ln-old">59</td><td class="lf-ln lf-ln-new">63</td><td class="lf-sign"> </td><td>            let id = format_card_id(name)?;</td></tr>
+</tbody></table></div></div>
   
   </div>
 </div>
 
 
-<p><strong>What it costs.</strong> A new <code>StaticAbility</code> variant reaches learning tokens and the content digest through the existing serializer. That means:</p>
-<ul>
-  <li>an <code>observability.rs</code> witness row naming Hare Apparent and its format test;</li>
-  <li>a <code>FunctionZones</code> arm;</li>
-  <li>probably a <code>scripts/pinned_pilot.py record --reason</code> if the pinned pilot's catalog includes FDN rows;</li>
-  <li>an Academy fixture refresh if digests move.</li>
-</ul>
-<p>This is the documented rule that every mechanic is visible in tokens and text, applied as written. It is also mildly useful: a policy that sees the token knows an opponent can hold more than four copies.</p>
-<p><strong>What I passed over.</strong></p>
-<ul>
-  <li><strong>Keep the side field and amend <code>CLAUDE.md</code></strong> with a named exception ("deck-construction abilities live beside <code>printed</code>"). This is cheaper today and keeps digests still, but it writes a second card model into the rules. The next deck-construction ability, such as a companion condition, would extend the exception.</li>
-  <li><strong>Keep <code>Max(n)</code> and expose an <code>int32 [cards]</code> <code>fmt.copy_limits</code></strong> so that <code>deck_belief</code> and the docs can use it. That adds public API for no card in the catalog. When a fixed-count card arrives, add <code>StaticAbility::UpToInDeck(NonZeroU32)</code> together with that array and its belief consumer, in the same change.</li>
-</ul>
-<p><strong>Undo cost.</strong> If digests ship as they are now and the representation moves later, that later move pays the pinned-pilot and fixture churn instead. Either representation is reversible. Only the token or digest change is a recorded break, and it costs the same now or later.</p>
+<h2>Composability: the next card of this kind</h2>
+<p>The next "any number of cards named ~" card, such as Tempest Hawk or Slime Against Humanity, is a one-line card-file edit: <code>statics: vec![StaticAbility::AnyNumberInDeck]</code>. Its format, belief, token and zone handling come along with no engine change. A fixed-count card ("up to seven") is still deferred on purpose. It would add <code>StaticAbility::UpToInDeck(NonZeroU32)</code>, a <code>fmt.copy_limits</code> array and the belief consumer together, as <code>scratch/questions.md</code> records.</p>
 
 <h2>Prior art</h2>
-<p>From memory, not re-verified in this run: Forge and XMage both treat the sentence as part of the card's rules. Forge reads a card-script line in its deck-format check, and XMage's constructed validator recognises the printed rule or keeps a list of names. Neither keeps a separate per-printing metadata field. The proposal fits that pattern and <code>managym</code>'s rule that there is one card representation.</p>
+<p>From memory, not re-verified in this run: Forge stores the sentence as a card-script keyword that its deck-format check reads. XMage's constructed validator matches the rules text or a name list. <code>managym</code>'s typed variant gives the same single source without text matching.</p>
 
-<h2>Checks run</h2>
-<ul>
-  <li>Debug <code>cargo test -p managym --lib format::</code>: 9 passed, including the three new Hare Apparent and copy-limit tests.</li>
-  <li>Not run: the pinned pilot and Academy fixtures, because the branch changes no wire, token or digest. They become required if finding F1 is taken.</li>
-</ul>
+<h2>Checks run this pass (debug)</h2>
+<pre><code>cargo test -p managym --lib format::                      9 passed
+cargo test -p managym --lib deck_construction_ability     1 passed
+cargo test -p managym-cards --test cards hare_apparent static_   6 passed</code></pre>
+<p>Python format and belief tests, the pinned pilot and the Academy fixtures are recorded as passing in <code>scratch/plan.md</code> for <code>955c9471a</code>. Nothing has changed since then except notes, so they were not rerun.</p>
 
 <h2>Findings</h2>
 
-<div class="lf-decision" data-decision-id="f1">
+<div class="lf-decision" data-decision-id="n1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1 — Hare Apparent&#39;s deck-construction ability should be a StaticAbility variant, not a CardDefinition/ObjectDefinition field</span>
+    <span class="lf-decision-title">N1 — Axis.any_number has no doc comment, unlike its siblings</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-  <p>Add <code>StaticAbility::AnyNumberInDeck</code> (or a name the card-model owner prefers) with <code>FunctionZones::DeckConstruction</code>, which never functions in a game. Have <code>format::axis()</code> read it from <code>printed.static_abilities</code>. Delete <code>DeckCopyLimit</code>, <code>CardDefinition.deck_copy_limit</code>, <code>ObjectDefinition.deck_copy_limit</code>, the <code>None</code> sites in <code>content_pack.rs</code> and <code>card.rs</code>, and the set-file lines in <code>fin.rs</code>, <code>msh.rs</code> and <code>tla.rs</code>. Add an observability witness. Re-record the pinned pilot and refresh the Academy fixtures if they move.</p>
-  <p>Narrowest reproduction of the mismatch: <code>grep -n "never a new field" CLAUDE.md</code> against <code>managym/state/src/card.rs:1768</code>.</p>
+  <p><code>eligible</code> and <code>basics</code> each say where their value comes from. Add one line: <code>/// Eligible cards with a printed StaticAbility::AnyNumberInDeck (CR 113.6n), never a name allowlist.</code></p>
+  <div class="lf-codeblock" data-path="managym/src/format/mod.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/format/mod.rs:31-37</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="31"><td class="lf-ln lf-ln-single">31</td><td>struct Axis {</td></tr>
+<tr class="lf-code-row" data-line="32"><td class="lf-ln lf-ln-single">32</td><td>    /// Deck entries the world supports; tokens, back faces and fixtures are not.</td></tr>
+<tr class="lf-code-row" data-line="33"><td class="lf-ln lf-ln-single">33</td><td>    eligible: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-code-row" data-line="34"><td class="lf-ln lf-ln-single">34</td><td>    /// Eligible basic lands from printed characteristics, never a name allowlist.</td></tr>
+<tr class="lf-code-row" data-line="35"><td class="lf-ln lf-ln-single">35</td><td>    basics: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-code-row" data-line="36"><td class="lf-ln lf-ln-single">36</td><td>    any_number: Vec&lt;bool&gt;,</td></tr>
+<tr class="lf-code-row" data-line="37"><td class="lf-ln lf-ln-single">37</td><td>}</td></tr>
+</tbody></table></div></div>
 </div>
-  <div data-choice="f1" data-label="F1 — Hare Apparent&#39;s deck-construction ability should be a StaticAbility variant, not a CardDefinition/ObjectDefinition field">
+  <div data-choice="n1" data-label="N1 — Axis.any_number has no doc comment, unlike its siblings">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1041,31 +1058,15 @@ let any_number = card.static_abilities.contains(&amp;StaticAbility::AnyNumberInD
 </div>
 
 
-<div class="lf-decision" data-decision-id="f2">
+<div class="lf-decision" data-decision-id="n2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2 — Drop DeckCopyLimit::Max until a catalog card needs it</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">N2 — `unlimited` names both the format&#39;s input list and the effective mask</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
   </div>
   <div class="lf-decision-body">
-  <p><code>Max(n)</code> reaches <code>Constructed::limits</code> but no public or consumer surface. <code>deck_belief._known_format_counts</code> (<code>manabot/belief/deck_belief.py:371</code>) would clip a Max(7) card to <code>max_copies</code>, and the docs now carry a caveat about it. F1 removes it on its way. If F1 is declined, still remove <code>Max</code>, the <code>printed_copy_limit_applies_only_to_legal_cards</code> test and the docs caveat.</p>
+  <p>The constructor's <code>unlimited=[…]</code> is a format-level exemption, while <code>fmt.unlimited</code> is the resulting mask, which also includes basics and printed exceptions. Both are published and documented, so renaming one costs a deprecation cycle and gains little. The existing docstrings are enough.</p>
 </div>
-  <div data-choice="f2" data-label="F2 — Drop DeckCopyLimit::Max until a catalog card needs it">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f3">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F3 — Correct the CR citations and the copiability claim</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-  <p><code>scratch/plan.md</code> cites CR 113.6a, which covers characteristic-defining abilities, for the deck-construction rule. The code cites 113.6n. The plan also claims that CR 707.2 makes the exception non-copiable. A copy does copy the text; the ability just doesn't function in a game. None of this reaches shipped code except through F1's reasoning. Make sure the new <code>StaticAbility</code> doc comment cites 113.6n and says it "functions only in deck construction", not "isn't copied".</p>
-</div>
-  <div data-choice="f3" data-label="F3 — Correct the CR citations and the copiability claim">
+  <div data-choice="n2" data-label="N2 — `unlimited` names both the format&#39;s input list and the effective mask">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1074,18 +1075,9 @@ let any_number = card.static_abilities.contains(&amp;StaticAbility::AnyNumberInD
 
 
 <h2>Questions</h2>
-<div data-choice="q1" data-label="1. Card model for deck-construction abilities">
-  <p>1. Should deck-construction abilities be <code>StaticAbility</code> variants (F1), or should <code>CLAUDE.md</code> gain a named exception for a field beside <code>printed</code>?</p>
-  <button data-value="a">a. StaticAbility variant (recommended)</button>
-  <button data-value="b">b. Keep the field, amend CLAUDE.md</button>
-</div>
-<div data-choice="q2" data-label="2. Fixed-count exceptions">
-  <p>2. Should <code>Max(n)</code> be dropped until a fixed-count card is authored, together with a <code>fmt.copy_limits</code> array and a belief consumer at that time?</p>
-  <button data-value="a">a. Drop now (recommended)</button>
-  <button data-value="b">b. Keep and expose copy_limits now</button>
-</div>
+<p>None that this pass opens. The earlier choices (variant over side field, deferring fixed-count limits) are recorded in <code>scratch/questions.md</code>.</p>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-541"},"directory":"/Users/jack/src/manabot.mtg-541-derive-card-printed","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"dce264700","path":"scratch/concept-review.html","build_id":"18ece36a7e6a21e3","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-541"},"directory":"/Users/jack/src/manabot.mtg-541-derive-card-printed","base":"main","head":"87055b551","path":"scratch/concept-review.html","build_id":"e1d2e648a97bb3dd","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";
