@@ -48878,6 +48878,22 @@
    "sha256": "b2b8d2c76e3273c4772f3b18fb0cd6d8b092cabcbb37ca5f1a24b23f19a091bc",
    "bytes": 907072
   },
+  "experiments/data/mtg540/corpus-v1/corpus.json": {
+   "sha256": "2517d92e05d0eb0be481cbcf0449cff6238e44aa5c0c46f73acd246f6c2a15a5",
+   "bytes": 192685986
+  },
+  "experiments/data/mtg540/corpus-v1/games.csv.gz": {
+   "sha256": "fcabe5abc61cd46cd355611dd0e1ccff10b428537c630104d7c5e8f1e090fe64",
+   "bytes": 59955163
+  },
+  "experiments/data/mtg540/corpus-v1/source.json": {
+   "sha256": "fd076190d93e6171ff87f9cdebaf4a8f07dab01248ecb49e7e417a079366f625",
+   "bytes": 500
+  },
+  "experiments/data/mtg540/pools-v1/corpus.json": {
+   "sha256": "e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2",
+   "bytes": 30594096
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553
