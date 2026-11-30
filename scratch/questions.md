@@ -1,3 +1,4 @@
 - Deck-construction abilities as `StaticAbility` variants (taken, concept review F1) vs a field beside `printed` plus a CLAUDE.md exception. Reversible; digest/pinned-pilot churn is the same now or later.
 - `Max(n)` fixed-count exceptions dropped until a card needs them (F2); then add `UpToInDeck(NonZeroU32)` + `fmt.copy_limits` + belief consumer together.
 - The named Python checks use a dev wheel for the same CPython 3.13 environment. None of the checks measures release performance.
+- The Hare stress recipe resolves one entry trigger beside 4, 8 or 16 existing Hares. Injecting the existing board isolates the cost of producing one Rabbit per namesake. Casting the whole board in sequence would add quadratic token production required by the card.
