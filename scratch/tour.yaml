@@ -1,4 +1,4 @@
-at: 809533655ad8fae069a8bc52b40909ff1cf4593e
+at: 33884ea04b72ff59a35241381520f33ba6d80aa3
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -25,13 +25,15 @@ first:
   - path: managym/src/cards/token_renames.rs
     why: Checkpoint vocabulary for replaced rules names
   - path: managym/cards/src/fra.rs
-    why: Card definitions using the shared rules
+    why: FRA definitions and Prophesied End's direct draw
+  - path: managym/cards/src/fdn.rs
+    why: Scrawling Crawler draws in player order
   - path: managym/cards/src/lea.rs
     why: Ancestral Recall targets a player
   - path: managym/cards/src/fut.rs
-    why: Tarmogoyf’s first printing and all-zone characteristics
+    why: Tarmogoyf's characteristics and Rites of Flourishing's draw
   - path: managym/cards/tests/cards/fra.rs
-    why: Directed behavior and cross-batch interactions
+    why: Directed interactions, including Prophesied End across seats
   - path: managym/cards/tests/cards/lea.rs
     why: Ancestral Recall draws for the chosen player
   - path: tests/academy/test_payment_preview.py
