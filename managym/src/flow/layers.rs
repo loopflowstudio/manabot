@@ -6,7 +6,7 @@ use crate::{
     flow::{
         game::Game,
         mana::BoardArithmeticProfile,
-        statics::{has_board_statics, CharacteristicDetails, Characteristics, LayerBoard},
+        statics::{CharacteristicDetails, Characteristics, LayerBoard},
     },
     state::{
         ability::{
@@ -181,96 +181,6 @@ struct LayerObject {
     statics_override: Option<Vec<StaticEntry>>,
     dirty: u8,
 }
-/// Condition-independent generator filter for static-bearing objects across
-/// the battlefield and command zone.
-///
-/// Built during `evaluate_board`; subsequent gathers (`compute_board`,
-/// `for_each_functioning_static`, `activated_cost_reduction`) then scale with
-/// generators rather than the whole battlefield. Over-includes conservatively
-/// (every functioning battlefield permanent and command-zone emblem whose base
-/// definition carries a static ability, plus any functioning permanent granted
-/// a static in layer 6) and never evaluates runtime conditions, so dependency
-/// changes and condition flips cannot hide a generator.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct StaticSources {
-    /// Functioning battlefield permanents carrying static abilities, per seat.
-    ///
-    /// Invariant: buckets use `live_permanent(id).controller` (the controller
-    /// committed by the previous evaluation). That is safe during layer
-    /// evaluation only because layer consumers ignore bucket order and sort by
-    /// timestamp, `compute_board` reads each permanent's newly evaluated
-    /// controller before recording permissions/restrictions, and any committed
-    /// control change invalidates the cached `LayerBoard`.
-    pub(super) battlefield: [Vec<PermanentId>; 2],
-    /// Functioning command-zone objects (CR 114.4 emblems) carrying static
-    /// abilities, per seat.
-    pub(super) command: [Vec<ObjectId>; 2],
-}
-
-impl StaticSources {
-    /// Record a permanent that gained a static ability during layer 6
-    /// (`Modification::GrantStatic`).
-    fn record_battlefield(&mut self, game: &Game, id: PermanentId) {
-        if !game.permanent_abilities_function(id) {
-            return;
-        }
-        let seat = game.live_permanent(id).controller.0;
-        if !self.battlefield[seat].contains(&id) {
-            self.battlefield[seat].push(id);
-        }
-    }
-
-    /// Prune permanents that lost all static abilities during layer evaluation
-    /// and restore battlefield zone order for seats with multiple generators,
-    /// matching `iter_battlefield_permanents(seat)`.
-    pub(super) fn finalize_for_board(
-        &mut self,
-        game: &Game,
-        objects: &[Option<Arc<Characteristics>>],
-    ) {
-        for seat in [PlayerId(0), PlayerId(1)] {
-            let list = &mut self.battlefield[seat.0];
-            list.retain(|id| {
-                objects
-                    .get(id.0)
-                    .and_then(Option::as_ref)
-                    .is_some_and(|view| !view.static_abilities.is_empty())
-            });
-            if list.len() > 1 {
-                let remaining = std::mem::take(list);
-                *list = game
-                    .iter_battlefield_including_phased_out(seat)
-                    .filter(|id| remaining.contains(id))
-                    .collect();
-            }
-        }
-    }
-
-    pub(super) fn battlefield_ids(
-        &self,
-        controller: Option<PlayerId>,
-    ) -> impl Iterator<Item = PermanentId> + '_ {
-        super::functioning_abilities::seats(controller)
-            .iter()
-            .flat_map(|seat| self.battlefield[seat.0].iter().copied())
-    }
-
-    pub(super) fn command_objects(
-        &self,
-        controller: Option<PlayerId>,
-    ) -> impl Iterator<Item = (PlayerId, ObjectId)> + '_ {
-        super::functioning_abilities::seats(controller)
-            .iter()
-            .copied()
-            .flat_map(|seat| {
-                self.command[seat.0]
-                    .iter()
-                    .copied()
-                    .map(move |object| (seat, object))
-            })
-    }
-}
-
 /// Non-characteristic state slices a layer board depends on. Changes to a
 /// slice evict `LayerBoard` only when the board reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -336,7 +246,7 @@ pub(super) struct EvaluatedBoard<'a> {
     /// Land-type overwrites active in layer 4, including when the battlefield
     /// has no matching land yet. Entry consults them before a land exists.
     pub land_type_overwrites: Vec<CardPredicate>,
-    pub static_sources: StaticSources,
+    pub command_static_sources: [Vec<ObjectId>; 2],
     pub reads: StateReads,
 }
 
@@ -457,7 +367,6 @@ pub(super) struct SourceSeed {
     nodes_layers: u16,
     nodes_reads: StateReads,
     pub(super) has_dynamic_activations: bool,
-    pub(super) has_board_statics: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
 }
 
@@ -1149,7 +1058,7 @@ pub(super) fn evaluate_board(
     nodes.clear();
     let mut land_type_overwrites = Vec::new();
     let mut reads = StateReads::default();
-    let mut static_sources = StaticSources::default();
+    let mut command_static_sources: [Vec<ObjectId>; 2] = Default::default();
     let mut active_layers = 0u16;
     let mut has_pt_counters = false;
     let has_effects = !game.state.effects.is_empty();
@@ -1188,18 +1097,15 @@ pub(super) fn evaluate_board(
         live.push(id);
         // A phased-out permanent's static abilities apply to nothing
         // (CR 702.26b); its own view still takes the records on it.
-        if !seed.statics.is_empty() && game.permanent_abilities_function(id) {
-            static_sources.battlefield[p.controller.0].push(id);
-            if !seed.nodes.is_empty() {
-                reads.merge(seed.nodes_reads);
-                active_layers |= seed.nodes_layers;
-                for node_index in 0..seed.nodes.len() {
-                    nodes.push(EvalNode::Seed {
-                        slot: slot as u32,
-                        node_index: node_index as u32,
-                        targets: None,
-                    });
-                }
+        if !seed.nodes.is_empty() && game.permanent_abilities_function(id) {
+            reads.merge(seed.nodes_reads);
+            active_layers |= seed.nodes_layers;
+            for node_index in 0..seed.nodes.len() {
+                nodes.push(EvalNode::Seed {
+                    slot: slot as u32,
+                    node_index: node_index as u32,
+                    targets: None,
+                });
             }
         }
         if !p.counters.is_empty() {
@@ -1286,7 +1192,7 @@ pub(super) fn evaluate_board(
                 }
             }
             if has_static {
-                static_sources.command[seat.0].push(source);
+                command_static_sources[seat.0].push(source);
             }
         }
     }
@@ -1349,12 +1255,7 @@ pub(super) fn evaluate_board(
                         }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
-                        eval.apply(
-                            &nodes[index],
-                            slice,
-                            Some(&mut pass.granted),
-                            Some(&mut static_sources),
-                        );
+                        eval.apply(&nodes[index], slice, Some(&mut pass.granted));
                         for granted_node in pass.granted.drain(..) {
                             let added = eval.push_node(nodes, &mut active_layers, granted_node);
                             discovered_this_layer |= added & layer_bit != 0;
@@ -1459,7 +1360,7 @@ pub(super) fn evaluate_board(
         owned_views: owned_views.as_mut_slice(),
         seeds: seeds_slice,
         land_type_overwrites,
-        static_sources,
+        command_static_sources,
         reads,
     })
 }
@@ -1532,7 +1433,6 @@ fn build_seed(game: &Game, id: PermanentId, permanent: &Permanent, source: &Obje
         nodes_reads.merge(node.plan.reads.state);
     }
     let has_dynamic_activations = view.has_dynamic_activations();
-    let has_board_statics = has_board_statics(&view.static_abilities);
     let arithmetic = BoardArithmeticProfile::of(&view, &source.replacement_effects);
     SourceSeed {
         source: source.clone(),
@@ -1546,7 +1446,6 @@ fn build_seed(game: &Game, id: PermanentId, permanent: &Permanent, source: &Obje
         nodes_layers,
         nodes_reads,
         has_dynamic_activations,
-        has_board_statics,
         arithmetic,
     }
 }
@@ -1858,7 +1757,7 @@ impl Eval<'_, '_, '_> {
                 live: self.live,
                 reads: self.reads,
             };
-            after.apply(&nodes[index], &instructions[ranges[b].clone()], None, None);
+            after.apply(&nodes[index], &instructions[ranges[b].clone()], None);
             let b_cda = nodes[index].cda(seeds);
             for (a, &other) in pending.iter().enumerate() {
                 if a != b && nodes[other].cda(seeds) == b_cda {
@@ -2476,7 +2375,6 @@ impl Eval<'_, '_, '_> {
         node: &EvalNode,
         instructions: &[Instruction],
         mut granted: Option<&mut Vec<DynamicNode>>,
-        mut static_sources: Option<&mut StaticSources>,
     ) {
         #[derive(Clone, Copy)]
         enum NodeParts<'a> {
@@ -2534,7 +2432,6 @@ impl Eval<'_, '_, '_> {
                     ordinal,
                     &parts[instruction.part].1,
                     granted.as_deref_mut(),
-                    static_sources.as_deref_mut(),
                 ),
                 NodeParts::Resolved(operation) => self.apply_operation(
                     ctx,
@@ -2542,7 +2439,6 @@ impl Eval<'_, '_, '_> {
                     ordinal,
                     operation,
                     granted.as_deref_mut(),
-                    static_sources.as_deref_mut(),
                 ),
             }
         }
@@ -2555,7 +2451,6 @@ impl Eval<'_, '_, '_> {
         ordinal: usize,
         operation: &Operation<N>,
         granted: Option<&mut Vec<DynamicNode>>,
-        static_sources: Option<&mut StaticSources>,
     ) {
         let id = instruction.target;
         let value = instruction.value;
@@ -2878,9 +2773,6 @@ impl Eval<'_, '_, '_> {
                         timestamp: ctx.timestamp.max(self.game.live_permanent(id).timestamp),
                         ability: (**ability).clone(),
                     };
-                    if let Some(static_sources) = static_sources {
-                        static_sources.record_battlefield(self.game, id);
-                    }
                     if let Some(granted) = granted {
                         if self.game.permanent_abilities_function(id) {
                             let source =

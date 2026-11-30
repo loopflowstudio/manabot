@@ -107,14 +107,15 @@ class Constructed:
         """Legal cards, bool ``[cards]``."""
     @property
     def unlimited(self) -> np.ndarray:
-        """Legal cards with no copy limit, bool ``[cards]``."""
+        """Legal cards with no copy limit, including printed exceptions, bool ``[cards]``."""
     @property
     def basics(self) -> np.ndarray:
         """Basic lands supported by the world, bool ``[cards]``."""
     @property
     def min_cards(self) -> int: ...
     @property
-    def max_copies(self) -> int: ...
+    def max_copies(self) -> int:
+        """Default copy limit for legal cards without an exception."""
     @property
     def max_sideboard(self) -> int | None: ...
     def available(

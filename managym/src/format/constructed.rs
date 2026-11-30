@@ -1,8 +1,8 @@
-//! Constructed deck legality over a caller's card list. Each legal card has
-//! a finite copy limit unless the format exempts it from that limit.
+//! Constructed deck legality over a caller's card list and the copy limits
+//! supplied by the format and the cards it admits.
 
 use super::{
-    basics, check_cap, format_card_id, legal_card_mask, limited::DEFAULT_BUILD_CAP, Available,
+    axis, check_cap, format_card_id, legal_card_mask, limited::DEFAULT_BUILD_CAP, Available,
     DeckRules,
 };
 use crate::{
@@ -48,8 +48,8 @@ impl Constructed {
         }
         let mut limits = legal_card_mask(cards, include_basics)?
             .into_iter()
-            .zip(basics())
-            .map(|(legal, &basic)| match (legal, basic) {
+            .zip(&axis().unlimited)
+            .map(|(legal, &exempt)| match (legal, exempt) {
                 (false, _) => Some(0),
                 (true, true) => None,
                 (true, false) => Some(max_copies),
@@ -127,6 +127,30 @@ impl Constructed {
 mod tests {
     use super::*;
     use crate::format::{card_count, card_id};
+
+    #[test]
+    fn constructed_derives_hare_apparent_copy_limit() {
+        let hare = card_id("Hare Apparent").unwrap();
+        let elves = card_id("Llanowar Elves").unwrap();
+        let format = Constructed::new(
+            &["Hare Apparent".into(), "Llanowar Elves".into()],
+            60,
+            1,
+            Some(15),
+            &[],
+            false,
+        )
+        .unwrap();
+        let mut row = vec![0; card_count()];
+        row[hare] = 10;
+        let next = format.available(&row, None).unwrap();
+        assert_eq!(next.copies[hare], 50);
+        assert_eq!(next.copies[elves], 1);
+        assert!(format.unlimited()[hare]);
+        assert!(!format.unlimited()[elves]);
+        row[hare] += next.copies[hare];
+        assert!(format.legal(&row).unwrap());
+    }
 
     #[test]
     fn constructed_offers_respect_copy_limits_and_slots() {

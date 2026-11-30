@@ -1653,6 +1653,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
     match ability {
         StaticAbility::HasChosenCreatureType => witnessed("StaticAbility::HasChosenCreatureType", Seen::Via("effective subtype and entry choice fact"), "Adaptive Automaton", "m12", "entry_choice_adaptive_automaton"),
         StaticAbility::BeginOnBattlefield => witnessed("StaticAbility::BeginOnBattlefield", Seen::Actions("retained opening card can enter"), "Leyline Axe", "fdn", "leyline_axe_moves_its_grants_when_equipped_again"),
+        StaticAbility::AnyNumberInDeck => witnessed(
+            "StaticAbility::AnyNumberInDeck",
+            Seen::Via("the definition's learning tokens and the Constructed unlimited mask"),
+            "Hare Apparent",
+            "fdn",
+            "hare_apparent_can_exceed_the_constructed_copy_limit",
+        ),
         StaticAbility::Continuous(_) => witnessed(
             "StaticAbility::Continuous",
             Seen::Permanent(permanent::POWER),
@@ -2102,6 +2109,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
     vec![
         StaticAbility::HasChosenCreatureType,
         StaticAbility::BeginOnBattlefield,
+        StaticAbility::AnyNumberInDeck,
         StaticAbility::Continuous(managym::state::card::StaticContinuous {
             scope: StaticScope::This,
             condition: None,
