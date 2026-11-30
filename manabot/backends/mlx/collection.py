@@ -16,6 +16,7 @@ from manabot.backends.mlx.rl import (
     NumericalError,
     action_logs,
     expected_outcome,
+    normalize_policy_logs,
     outcome_probabilities,
     policy_logs,
     require,
@@ -102,6 +103,17 @@ class CollectionScope:
             )
             raise
 
+    def _forward(
+        self, obs: Prepared[np.ndarray]
+    ) -> tuple[mx.array, mx.array, mx.array | None]:
+        agent = self.inference.agent
+        logits, value = agent.forward_distribution(obs)
+        value = value.astype(mx.float32)
+        if agent.config.value_kind == "categorical_wdl":
+            outcomes = outcome_probabilities(value)
+            return logits, expected_outcome(outcomes), outcomes
+        return logits, value, None
+
     def sample(
         self,
         observation: ObservationSelection,
@@ -111,43 +123,80 @@ class CollectionScope:
     ) -> SampledRows:
         logs_parts: list[mx.array] = []
         value_parts: list[mx.array] = []
-        outcome_parts: list[np.ndarray] = []
+        outcome_parts: list[mx.array] = []
+        health_parts: list[mx.array] = []
         needs_parts: list[np.ndarray] = []
-        agent = self.inference.agent
         for obs in prepared_chunks(
             observation, execution_rows, self.inference.prepare, profiler
         ):
             with profiler.track("Policy inference and action selection"):
-                logits, value = agent.forward_distribution(obs)
-                logs_parts.append(self._policy_logs(logits, obs))
-                value = value.astype(mx.float32)
-                if agent.config.value_kind == "categorical_wdl":
-                    outcomes = outcome_probabilities(value)
-                    value = expected_outcome(outcomes)
-                    outcome_parts.append(to_numpy(outcomes))
-                require(
-                    mx.isfinite(value),
-                    "nonfinite_collection_values",
-                    values=value,
-                    valid=mx.array(obs.legal),
+                logits, value, outcomes = self._forward(obs)
+                valid = mx.array(obs.legal)
+                if logits.shape != valid.shape or logits.ndim < 2:
+                    self._policy_logs(logits, obs)
+                logs = normalize_policy_logs(logits, valid)
+                # Nonfinite legal logits cannot produce all finite legal logs.
+                health_parts.append(
+                    (mx.isfinite(logs) | mx.logical_not(valid)).all()
+                    & mx.isfinite(value).all()
+                    if obs.legal_support
+                    else mx.array(False)
                 )
+                logs_parts.append(logs)
                 value_parts.append(value.reshape(-1))
+                if outcomes is not None:
+                    outcome_parts.append(outcomes)
                 if obs.bucket_needs is not None:
                     needs_parts.append(obs.bucket_needs)
-            del obs, logits, value
-        # Draw once for the original group, independent of execution chunk size.
-        logs = mx.concatenate(logs_parts)
-        values = mx.concatenate(value_parts)
-        actions = mx.random.categorical(logs, key=self.session.next_key())
-        selected = action_logs(logs, actions)
-        mx.eval(actions, selected, values, logs)
+            del obs, logits, value, outcomes, valid
+        with profiler.track("Policy inference and action selection"):
+            logs = mx.concatenate(logs_parts)
+            values = mx.concatenate(value_parts)
+            health = mx.stack(health_parts)
+            outcomes = mx.concatenate(outcome_parts) if outcome_parts else None
+            # Draw once for the original group. Use finite scores if it is rejected.
+            key = self.session._key
+            scores = mx.where(health.all(), logs, 0.0)
+            actions = mx.random.categorical(scores, key=self.session.next_key())
+            selected = action_logs(logs, actions)
+            wdl = (outcomes,) if outcomes is not None else ()
+            mx.eval(actions, selected, values, logs, health, *wdl)
+            valid_chunks = to_numpy(health)
+            if not valid_chunks.all():
+                self.session._key = key
+                chunk = int(np.argmin(valid_chunks))
+                start = chunk * len(logs_parts[0])
+                stop = start + len(logs_parts[chunk])
+                rows = (
+                    observation
+                    if len(logs_parts) == 1
+                    else observation.select(slice(start, stop))
+                )
+                self._diagnose(rows, logs_parts[chunk], values[start:stop])
         return SampledRows(
             to_numpy(actions).astype(np.int64),
             to_numpy(selected),
             to_numpy(values),
             to_numpy(logs),
-            np.concatenate(outcome_parts) if outcome_parts else None,
+            to_numpy(outcomes) if outcomes is not None else None,
             np.concatenate(needs_parts) if needs_parts else None,
+        )
+
+    def _diagnose(
+        self, rows: ObservationSelection, logs: mx.array, values: mx.array
+    ) -> None:
+        # A rejected forward may have retained invalid GRU states.
+        self.inference.memory.clear()
+        obs = self.inference.agent.prepare(rows, inference=True)
+        logits, value, _ = self._forward(obs)
+        self._policy_logs(logits, obs)
+        valid = mx.array(obs.legal)
+        require(
+            mx.isfinite(value), "nonfinite_collection_values", values=value, valid=valid
+        )
+        raise NumericalError(
+            "nonfinite_collection_outputs",
+            {"logs": logs, "values": values, "valid": valid},
         )
 
 

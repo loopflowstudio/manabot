@@ -75,6 +75,12 @@ def legal_mask(mask: mx.array) -> mx.array:
     return mask.astype(mx.bool_)
 
 
+def normalize_policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
+    """Normalize in float32 over legal actions, leaving padding at -inf."""
+    masked = mx.where(valid, logits.astype(mx.float32), -mx.inf)
+    return masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+
+
 def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
     """Normalize in float32 for both behavior and learning, including half forwards.
 
@@ -92,8 +98,7 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
         logits=logits,
         valid=valid,
     )
-    masked = mx.where(valid, logits, -mx.inf)
-    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+    logs = normalize_policy_logs(logits, valid)
     require(
         mx.isfinite(logs) | illegal,
         "nonfinite_legal_logs",

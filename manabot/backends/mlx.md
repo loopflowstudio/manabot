@@ -434,12 +434,15 @@ Loss arithmetic, global clipping and Adam state remain float32; bfloat16 keeps
 float32's exponent range, so no loss scaling is used. A nonfinite objective or
 gradient refuses the step before changing parameters or Adam state; it never
 silently skips a step. Logits, values, log-softmax and sampled action log probabilities
-are float32 for both behavior and learner evaluation. Both paths use
-`rl.policy_logs` and `rl.action_logs`, promoting before normalization.
+are float32 for both behavior and learner evaluation. Both paths promote before
+the same masked log-softmax and use `rl.action_logs` to read the selected log.
 
 Public forwards select precision automatically. Collection holds
 `policy.forward_precision()` across all draws from the frozen policy and
-reuses its encoded catalog. Leaving collection restores the master weights
+reuses its encoded catalog. Each draw evaluates its actions, values, policy logs
+and numerical check in one readback, including WDL probabilities when enabled.
+A failed check restores the sampling key and reruns the rejected chunk for the
+numerical incident. Leaving collection restores the master weights
 and clears the catalog before learning. Custom inference loops can use the
 same context manager while their weights are fixed.
 
