@@ -105,5 +105,14 @@ allocating moments lazily for optional encoder branches used by a batch.
   scope restores the policy's previous training mode when it closes.
 
 - **Concept review 4 choices (headless, recorded in the plan):** MLX matches
-  Torch's eval/cache contract, including a train-mode refusal and stale-weight
-  check in `cache_programs` (1a); `train_steps` ends in `eval()` (2a).
+  Torch's inference cache lifetime, with a train-mode refusal in
+  `cache_programs` and a stale-weight check on reuse (1a). `train_steps` ends
+  in `eval()` (2a).
+
+- **Keep MLX parameter array references for cache identity.** A local probe
+  reused a Python array ID after two evaluated replacements. Compare live
+  references by identity through the compute casts and release them when the
+  cache or scope closes.
+- **Let `prepare_inference()` enter evaluation mode before casting weights.**
+  This keeps the fixed-weight setup callable on a freshly assembled policy.
+  A live inference scope rejects a switch back to training mode.

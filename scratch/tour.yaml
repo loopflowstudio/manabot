@@ -1,9 +1,11 @@
-at: 0355db2179d51412a838c69d0d155846dfb4d075
+at: 7ff4cb0ac36e6e81c076ee1adb3d5bae9ac6c359
 first:
   - path: experiments/reports/hand_belief.md
     why: Held-out likelihoods and fixed-world demo results
   - path: manabot/README.md
     why: Loading, closed search, and co-training usage
+  - path: manabot/backends/mlx.md
+    why: Loading and caching an MLX policy for inference
   - path: manabot/belief/hand_prediction.py
     why: Proposed deck axes, sampling protocol, and multiset likelihood
   - path: manabot/belief/hand_checkpoint.py
@@ -19,13 +21,17 @@ first:
   - path: manabot/backends/torch/policy.py
     why: Shared object encoder and policy-only modules
   - path: manabot/backends/mlx/policy.py
-    why: MLX object encoding and scoped catalog caching
+    why: Object encoding, scoped evaluation, and weight-bound catalog caching
+  - path: manabot/backends/mlx/checkpoint.py
+    why: Portable policies load in evaluation mode
+  - path: manabot/eval/agent_loader.py
+    why: Managed evaluation uses the loaded MLX policy directly
   - path: manabot/backends/torch/hand_prediction.py
     why: Conditional logits on each proposed deck's card axis
   - path: manabot/backends/mlx/hand_prediction.py
     why: MLX scoring and portable checkpoint admission
   - path: manabot/backends/torch/hand_prediction_fit.py
-    why: Cache invalidation, per-card loss, and independent optimizer
+    why: Per-card loss, independent optimizer, and evaluation after fitting
   - path: manabot/backends/mlx/hand_prediction_fit.py
     why: Matching MLX objective and portable Adam state
   - path: manabot/training/loops/self_play.py
@@ -37,7 +43,9 @@ first:
   - path: tests/belief/test_hand_prediction.py
     why: Checkpoint parity, fine-tuning, and closed-game validation
   - path: tests/model/test_mlx_backend.py
-    why: Inference scopes restore the MLX policy's training mode
+    why: Scope lifetime, stale-weight refusal, and EMA cache invalidation
+  - path: tests/training/test_update_backends.py
+    why: Cached inference followed by a differentiable MLX update
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer safety, capture modes, and native-deal fallbacks
 hide:

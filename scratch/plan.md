@@ -289,41 +289,10 @@ credentials, network or telemetry; no `lf security-review`.
 
 ## Concept review 4 (`1dbd85c1c`, `scratch/concept-review.html`)
 
-Pass 7 resolved review 3 (zero dead encoder modules, cache cleared in
-`train_steps`, Torch cached prepare drops `full_programs`, open decklists
-rejected for both belief co-trainers). Its MLX `not self.training` cache guard
-split MLX's eval/cache contract from Torch. Checked against code at `1dbd85c1c`.
-Pass 8 fixes both findings (choices taken headless):
-
-1. **MLX eval/cache contract (1a).** `MLXBackend.load_policy`
-   (`backends/mlx/checkpoint.py:319`) returns a train-mode policy, unlike
-   Torch, so `load_policy → cache_programs → evaluate` ignores the cache;
-   pass 7 papered over it with `policy.eval()` in `manabot/backends/mlx.md:24`.
-   `PolicyInference` (`mlx/policy.py:1493`) sets `_was_training` and `eval()`
-   only in `__enter__`, so use without `with` ignores the cache and `__exit__`
-   raises `AttributeError`. `cache_programs` (`:825`) builds an unread cache in
-   train mode and has no stale-weight check. Fix: `load_policy` ends with
-   `policy.eval()`; delete the `mlx.md` caveat line; `PolicyInference.__init__`
-   records the mode and enters `eval()`, `__exit__` restores idempotently;
-   `cache_programs` raises `RuntimeError` in train mode and records master
-   weight ids (`_cast_state[0]` when cast, else `parameter_ids(parameters())`);
-   `_encode_objects` raises Torch's `"cached inference policy changed;
-   clear_cache before reuse"` on mismatch. Revive
-   `test_mlx_filtered_iteration_advances_ema_and_invalidates_cached_programs`
-   (`tests/model/test_mlx_backend.py:~1153`) by calling `ema.eval()` before
-   `ema.cache_programs()` so a missing `clear_cache()` fails it; adjust the
-   tests near lines 1338/1610 that cache in train mode. Alternative 1b (leave
-   `cache_programs` permissive) passed over: keeps silent dead caches and
-   stale serving. Overriding MLX's private `_set_training_mode` passed over.
-2. **`train_steps` ends in `eval()` (2a)** in both `hand_prediction_fit.py`
-   files, matching `deck_hypothesis_fit` and `belief_fit`. Test: after
-   `train_steps`, `model.training is False` and `encoder.cache_programs()`
-   succeeds on both backends.
-
-Check: the MLX backend tests touched, `tests/belief/test_hand_prediction.py`,
-`tests/model/test_pinned_pilot.py`, and a grep for other MLX callers that
-call `cache_programs` on a train-mode policy (collection's inference scope,
-evaluation loader, Academy policy provider).
+Pass 7's training guard exposed a mode mismatch on MLX policy load and
+inference scope creation. Pass 8 applies decisions 1a and 2a from `3c8b95df3`.
+The catalog cache retains live array references because a local MLX probe
+reused a Python array ID after two weight replacements.
 
 ## Passes
 
@@ -334,7 +303,7 @@ evaluation loader, Academy policy provider).
 5. **Format-free predictor and encoder boundary.** `d3294cc4d`. Off-format hands, cached serving, checkpoint identity, and Torch↔MLX continuation verified. On the 64-game smoke, held-out NLL was 2.1027 nats/card (2.2327 physical, 2.1048 shuffled), with 362/362 sampled hands materialized.
 6. **Search edges, early validation and per-card loss.** `f93f655f2`, `399f3ff21`. The [final pilot and demo](../experiments/reports/hand_belief.md) materialized 1,478/1,478 held-out hands and 3/3 demo hands. Acceptance and API checks passed (53 tests).
 7. **Encoder and cache cleanup.** `0355db217`. Both backends round-tripped all 103 Pass 6 checkpoint tensors exactly. The seed-7 demo materialized 3/3 predicted hands and reproduced the recorded scores. All 101 focused tests and the public API check passed.
-8. **MLX eval/cache parity and eval after `train_steps`** (concept review 4). Next.
+8. **MLX eval/cache parity and eval after `train_steps`.** `7ff4cb0ac`. 39 focused cases passed, including MLX float32/bfloat16 cache lifetimes, the EMA invalidation regression, both hand trainers and Metal evaluation. Public API check passed.
 
 ## Deferred findings
 
