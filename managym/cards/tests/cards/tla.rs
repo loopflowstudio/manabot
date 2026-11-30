@@ -1716,9 +1716,10 @@ fn hama_exiles_a_milled_spell_and_casts_it_by_waterbending() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {U} (expires at step end)");
+        choose_mode(&mut s, 0); // {U} for {U/B}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
     advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3);
     assert!(s
@@ -1855,9 +1856,10 @@ fn hama_casts_an_opponents_artifact_under_your_control() {
         .collect();
     cast(&mut s, "Hama, the Bloodbender");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {U} (expires at step end)");
+        choose_mode(&mut s, 0); // {U} for {U/B}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [0, 3, 0, 0, 0, 2]);
     advance_targeting_opponent(&mut s, ActionSpaceKind::LookAndSelect);
     let prism = now(&s, prism);
     choose(
@@ -3858,8 +3860,9 @@ fn earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures() {
         let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let opponent = s.force_permanent_on_battlefield(1, "Gray Ogre");
         cast(&mut s, "Earth Kingdom Soldier");
-        spend_named(&mut s, |label| label == "Spend {G} (expires at step end)");
+        choose_mode(&mut s, 0); // {G} for {G/W}
         spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.amounts(), [0, 0, 0, 0, 1, 4]);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         assert!(!s.action_space().actions.iter().any(
             |act| matches!(act,Action::ChooseTarget{target:Target::Permanent(p),..} if *p==opponent)
@@ -7611,8 +7614,9 @@ fn ally_entry_context_buffs_the_entering_ally_and_haru_earthbends() {
     s.force_permanent_on_battlefield(0, "Haru, Hidden Talent");
     let land = s.force_permanent_on_battlefield(0, "Forest");
     cast(&mut s, "Pretending Poxbearers");
-    spend_named(&mut s, |label| label == "Spend {W} (expires at step end)");
+    choose_mode(&mut s, 0); // {W} for {W/B}
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [1, 0, 0, 0, 0, 1]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(land)));
     settle(&mut s);
@@ -8047,9 +8051,10 @@ fn jet_entry_damage_and_death_choose_up_to_two_distinct_creatures() {
     let other = s.force_permanent_on_battlefield(1, "Gnarled Professor");
     cast(&mut s, "Jet, Freedom Fighter");
     for _ in 0..3 {
-        spend_named(&mut s, |label| label == "Spend {W} (expires at step end)");
+        choose_mode(&mut s, 1); // {W} for {R/W}
     }
     spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).spent.amounts(), [3, 0, 0, 0, 0, 2]);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(other)));
     settle(&mut s);
