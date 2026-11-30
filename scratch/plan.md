@@ -200,22 +200,7 @@ On the rebuilt CPython 3.13 extension, all seven Academy decision-surface,
 Citadel recovery and pinned-pilot tests passed. The public API matched its
 snapshot.
 
-### Pass 9 — Update seven hybrid casting fixtures
-
-The funded positions below now offer hybrid announcement before payment.
-Take the announced color choices explicitly, preserving the existing mana
-spend, targeting and resolution assertions. Use the same spell faces and
-colors the existing fixtures pay for. Silvan Rally and the front face of
-Thranduil both have two hybrid symbols. Keep the normal test helpers from
-silently consuming the new choice.
-
-- `managym/cards/tests/cards/hob.rs`, `silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf` reaches `resolve_top` before the Adventure's announcement.
-- `managym/cards/tests/cards/ktk.rs`, `prowess_resolves_above_the_noncreature_spell` reaches `spend_named` before announcing Abandon Attachments.
-- `managym/cards/tests/cards/tla.rs`, `ally_entry_context_buffs_the_entering_ally_and_haru_earthbends`, `earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures`, `hama_casts_an_opponents_artifact_under_your_control`, `hama_exiles_a_milled_spell_and_casts_it_by_waterbending` and `jet_entry_damage_and_death_choose_up_to_two_distinct_creatures` reach `spend_named` before announcement.
-
-Run those seven tests in debug, then the combined `cards` and `rules_tests`
-gate. A test-only change uses the existing Python extension and Academy
-fixtures. Full timing belongs to card-perf.
+### Pass 9 — Complete in `bce6191ec`. Seven HOB, KTK and TLA fixtures announce hybrid colors explicitly and check forced spends in the payment receipts. All seven focused checks passed, and the combined debug gate passed 1,867 tests with two skipped. Full timing belongs to card-perf.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether

@@ -66,3 +66,5 @@
 - Pass 8 rebinds the Academy test position to the recorded catalog by name
   before checking its historical digest. Replacing the digest would bind the
   test to the current definition IDs again.
+- Pass 9 announces blue for both faces of Thranduil, following the funded
+  fixture's former automatic payment order when blue and green were available.
