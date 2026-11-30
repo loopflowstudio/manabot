@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from manabot.tactics.admission import SUITE_ROOT
-from manabot.tactics.choices import HERO, PositionError, resolve_choice
+from manabot.tactics.choices import HERO, VILLAIN, PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
     commit,
@@ -125,3 +125,22 @@ def test_blocking_position_converts_after_surviving_and_traps_lose_the_game() ->
         0: (2, 1),
         1: (2, 1),
     }
+
+
+@pytest.mark.parametrize(
+    "key",
+    (
+        "alpha_strike/stun_before_the_all_in",
+        "holding_up/hold_reversal_for_the_crackback",
+        "race/skip_only_their_combat",
+        "threat_assessment/kill_the_supporting_four_power",
+    ),
+)
+def test_launch_crackback_puzzles_prove_game_wins_and_losses(key: str) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert {
+        index: (result.turn, result.winner)
+        for index, result in proof.refutations.items()
+    } == {0: (2, VILLAIN)}

@@ -87,3 +87,6 @@
   (2a). This includes a villain-deviation walk in the shared `prove()` and
   removes the duplicate response check outright (3a). Keep 1a for ship
   review. f5 (mana OOM) and f6 (choice/shell cleanup) stay deferred.
+- MTG-535 sync at `ce6198b8c`: keep MTG-539's plan, questions, and reading
+  order. The incoming 40-position launch suite provides authored controls
+  for the shared proof. See its [calibration report](../experiments/reports/tactics_win_or_lose_calibration.md).

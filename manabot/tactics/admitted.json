@@ -1,5 +1,85 @@
 {
   "positions": {
+    "alpha_strike/crew_with_the_small_body": {
+      "band": "beyond_flat_mc",
+      "digest": "554c076e3b4f783ebcb180137a4e8a020885283c793b3dbcf29deec0fad9843e",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 145,
+      "seed": 0
+    },
+    "alpha_strike/stun_before_the_all_in": {
+      "band": "search_solvable",
+      "digest": "2d817fec9d7e85f19fae3236662be81918a7fb2aaad868a871c0798df3e5ccab",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 70,
+      "seed": 0
+    },
+    "alpha_strike/sweep_then_send_the_boulder": {
+      "band": "search_solvable",
+      "digest": "360d9bc38be49c837be3086004befeb972a6cac523d5aa28904fa2e9ff983fea",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 96,
+      "seed": 0
+    },
+    "alpha_strike/wide_attack_over_a_huge_blocker": {
+      "band": "search_solvable",
+      "digest": "a1afd65615ce7f395b738dcbf2c1b14e735306790ae064570b781b790f6cbb9a",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 660,
+      "seed": 0
+    },
     "blocking/dont_block_inspector": {
       "band": "search_solvable",
       "digest": "e16a4ccbd096895bb02983bc004d23ee76231089651903ce9ff8eea1f0ca87b9",
@@ -38,6 +118,46 @@
         }
       },
       "nodes": 30,
+      "seed": 0
+    },
+    "combat_tricks/leave_two_for_the_double_hit": {
+      "band": "beyond_flat_mc",
+      "digest": "1df77aaa0cd00f6c02e90b704c9dce93c03bd03f033d30efc44f160fb32b1274",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 158,
+      "seed": 0
+    },
+    "holding_up/hold_reversal_for_the_crackback": {
+      "band": "beyond_flat_mc",
+      "digest": "8eca366c4aae4269d34cf940813584e81e8417905f9573f774112b35da5bce1d",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 8104,
       "seed": 0
     },
     "lethal/air_nomad_exact_damage": {
@@ -178,6 +298,26 @@
         }
       },
       "nodes": 78,
+      "seed": 0
+    },
+    "lethal/menace_and_the_cap": {
+      "band": "search_solvable",
+      "digest": "187ce2858192b02a9f3b4abc58e3baa3c1e7dab0a836a338c29f23eda8356b2f",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 24,
       "seed": 0
     },
     "lethal/remove_the_reach_blocker": {
@@ -380,6 +520,66 @@
       "nodes": 8254,
       "seed": 0
     },
+    "race/skip_only_their_combat": {
+      "band": "search_solvable",
+      "digest": "377f3c7639cfe29c47097faee96e0f5bf32c6dc10031eab7f121447a3ea82551",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 273,
+      "seed": 0
+    },
+    "race/take_a_turn_away_with_stun": {
+      "band": "search_solvable",
+      "digest": "87296e4727634e5dd0234ed0f298605255d774d655a3ad7bdfd023fee637683c",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 2,
+          "trials": 32
+        }
+      },
+      "nodes": 176,
+      "seed": 0
+    },
+    "sequencing/earthbend_the_unblockable_land": {
+      "band": "search_solvable",
+      "digest": "b0ceb280bab983315049157cd7f07c3ac1518743ccdfe8c2c2b807aa5293c704",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 4,
+          "trials": 32
+        }
+      },
+      "nodes": 157,
+      "seed": 0
+    },
     "sequencing/glider_staff_before_attack": {
       "band": "beyond_flat_mc",
       "digest": "690ba1e239ec6ea746306b02774e91729482ae13c22da5825e9f5dab3c91ea54",
@@ -518,6 +718,86 @@
         }
       },
       "nodes": 177,
+      "seed": 0
+    },
+    "stack/cast_burn_after_azula_attacks": {
+      "band": "beyond_flat_mc",
+      "digest": "55cfb3c0f02c813081085d18ab18b7fa78370917a0ba43b2985016a56057b1f0",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 0,
+          "trials": 32
+        }
+      },
+      "nodes": 187,
+      "seed": 0
+    },
+    "stack/give_hexproof_in_response": {
+      "band": "beyond_flat_mc",
+      "digest": "64801dc9782b48c703faeb895cf68b6b055e359bb458bbce5ee6e72ed20e6fa7",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 6,
+          "trials": 32
+        }
+      },
+      "nodes": 51,
+      "seed": 0
+    },
+    "threat_assessment/kill_the_supporting_four_power": {
+      "band": "search_solvable",
+      "digest": "97f42b4760ccb248a7ee36906f91b8a5402d36084c7ff1ff3e4e8bf848cd6ed5",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 5,
+          "trials": 32
+        }
+      },
+      "nodes": 86,
+      "seed": 0
+    },
+    "threat_assessment/leave_the_die_trigger_on_board": {
+      "band": "search_solvable",
+      "digest": "91fb650dc4e2c8da0f148942dd5fdf2dcfa6381d3e6379051633581c90f3ee96",
+      "ladder": {
+        "flat_mc": {
+          "solved": 1,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 1,
+          "trials": 1
+        },
+        "random": {
+          "solved": 1,
+          "trials": 32
+        }
+      },
+      "nodes": 97,
       "seed": 0
     }
   },

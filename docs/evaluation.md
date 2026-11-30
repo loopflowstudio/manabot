@@ -908,10 +908,10 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions. The current TLA corpus has 26 positions in
-five categories. The suite targets at least ten positions in each category
-below. Every admitted position is backed by a
-two-sided proof. The right play forces a game win by the deadline against
+win-or-lose tactical positions. The initial TLA launch corpus has 40 positions
+across all ten categories below. The full suite targets at least ten positions
+in each category. Every admitted position has a two-sided proof.
+The right play forces a game win by the deadline against
 every legal villain reply. For each trap, the proof finds a strategy that
 prevents a timely hero win, through a villain win, a draw, or a game still
 live at the deadline.
@@ -939,9 +939,10 @@ Two scopes are available through `--subset`:
 
 Use the suite for fast training feedback and competency diagnosis, not as a
 substitute for paired tournaments on release and promotion decisions. The
-earlier fixed-villain, six-family suite failed calibration
-([previous calibration](../experiments/reports/tactics_calibration.md)); the
-win-or-lose launch subset is calibrated separately through `calibrate`.
+earlier fixed-villain, six-family suite failed calibration. The 40-position
+win-or-lose launch has its own held-out comparison.
+[Earlier calibration](../experiments/reports/tactics_calibration.md),
+[Win-or-lose calibration](../experiments/reports/tactics_win_or_lose_calibration.md).
 
 ### Score a checkpoint
 
@@ -1015,6 +1016,8 @@ checkpoint once and choosing greedily by argmax over legal actions).
 Every checked-in position lives at
 `manabot/tactics/positions/<category>/<name>.json` and must pass `validate`
 before `score` will run it.
+The [candidate catalog](../manabot/tactics/CATALOG.md) records proposed lines,
+traps, and their card requirements.
 
 ```sh
 uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_blocker.json
