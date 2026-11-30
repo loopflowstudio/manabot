@@ -958,6 +958,62 @@ Equivalent units and permutations of a single forced payment need no choice.
 Submitting a spending Command commits that unit; replay, forks and stale
 rejection use the same authority as other decisions.
 
+When more than one continuation frame in the same observation reads the same
+departed permanent or spell (for example, a resolving spell and its child
+Surveil frame after the target leaves, or copied spells whose cost was paid by
+a since-departed creature), only the first frame in frame order writes that
+object's full last-known snapshot (`last known characteristics` or
+`last known spell`). Each later frame keeps its own `pre-event object`
+reference slot (joining the frame to the object in relation kind 10) and writes
+a pointer to the owning frame and one-based snapshot ordinal within that frame
+(`last known in frame: (frame, ordinal)`):
+
+```python
+import json
+import numpy as np
+import managym
+
+# Two continuation frames referencing one departed permanent:
+layout = managym.ObservationLayout()
+batch = managym.encode_observation_batch([observation], layout)
+kind = managym.observation_layout()["facts"]["row_kind_names"]["continuation_program"]
+dtype = np.dtype([(name, dt) for name, dt, _ in layout.csr_fields["facts"]])
+_, offsets, values = batch.tables()["facts"]
+starts = np.frombuffer(offsets, dtype=np.int32)
+rows = np.frombuffer(values, dtype=dtype)[starts[0]:starts[1]]
+prog = rows[rows["kind"] == kind]
+# `prog["id"]` is the one-based frame index (matching `relations["frame"]`).
+# Frame 1 holds the departed object's snapshot; frame 2 holds its own
+# `pre-event object` slot and `last known in frame` pointing at (1, 1).
+
+# Decision context renders the pointer as `F<frame>#<ordinal>` and emits one
+# "Last known ..." line in `pending` for the whole observation:
+context = json.loads(game.decision_context_json(viewer))
+# context["pending"] -> ["Last known Ran and Shaw: power 4, toughness 4; counters Counters([])."]
+```
+
+Frames are projected in frame order (public stack frames top-down, then the
+acting viewer's private announcement, resolution and obligation frames, with
+trigger-placement frames last), so an owner always precedes every pointer to
+it and nonacting viewers share only across public stack frames. An object that
+is still current on the battlefield keeps `snapshot: current characteristics`
+and is not indexed as a departed snapshot. Adding `last known in frame` to the
+runtime execution vocabulary is backward-compatible for v11 checkpoints
+(existing checkpoints initialize the new token at the table mean, and
+single-frame snapshots stay byte-identical).
+
+When a departed object's last-known copiable values or a pending token copy
+(`TokenSource::Copy`) match a catalog row—either the shown definition, the
+copied source definition, or its back face—after applying its recorded copy
+exceptions (matching both printed characteristics and `back_face`), the
+continuation program writes the catalog reference (`copy definition`, omitted
+when `pre-event object` already references that row), `copy front face` when
+the back face is up, and the ordered `copy exceptions` slice (omitted when
+empty) instead of re-serializing the copied card's full definition. Forms the
+catalog cannot rebuild (face-down departures, melded permanents, single-faced
+copies of double-faced cards, or off-catalog sources) keep the full definition
+tokens.
+
 Fact rows carry source, duration and timestamp rank. Every timestamp and
 order rank (permanent, fact, effect) is a `rank` column, which a fresh model
 divides by 128, independent of fact and effect capacity
