@@ -96,3 +96,11 @@ Assumptions taken with nobody present; each is reversible.
   It was selected by candidate coverage and engine fit. Build more cards if
   the remaining category work needs them. The catalog carries the remaining
   18 dependencies and their coverage.
+- Pass 5 stores the calibrated position keys in `admitted.json`. TLA Limited
+  legality alone would have enlarged the calibrated roster as soon as a later
+  candidate used TLA cards. The deck check still selects the flat Monte Carlo
+  belief format.
+- Pass 5 kept one extra blocking puzzle. The Waterbender's five toughness
+  gives a survival-and-return line distinct from the split reach trade. The
+  Shivan Dragon puzzle allows early Swords and shows the response to
+  firebreathing. The late-response trap proves what the timing costs.

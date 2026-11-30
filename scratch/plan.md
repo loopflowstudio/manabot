@@ -141,11 +141,14 @@ board-predicate positions are rewritten as win-or-lose or deleted.
 2. **Puzzle catalog.** Built in `568c3b557` with 140 sourced candidates, 102 TLA-only, and 28 missing definitions ranked by coverage.
 3. **Launch subset and calibration.** Froze 40 TLA positions across ten categories and the prediction in `7c3a0c93e`. [Calibration result](../experiments/reports/tactics_win_or_lose_calibration.md).
 4. **Cards.** Added ten first-printing definitions, renewed 40 launch admissions, and admitted the first broader-catalog position in `da2f3ecac`.
-5. **Full suite and docs.** Author and admit 63 more positions across the nine
-   categories below ten, time the full score, update docs (item 5), and clear
-   scratch before landing. Prioritize blocking and holding up mana, each nine
-   positions short. Use the available rows in `manabot/tactics/CATALOG.md` and
-   implement additional card dependencies for the selected positions.
+5. **Blocking and holding up mana.** Froze the calibration roster in `24882d5ee` and admitted 19 positions in `0c30dfa94`, bringing blocking to 11 and holding up to 10.
+6. **Race and alpha strike.** Admit eight race and six alpha strike positions
+   from `manabot/tactics/CATALOG.md`. Prove the opposing clock and return
+   attack. Choose any needed card definitions from the candidates being built.
+7. **Complete the remaining categories.** Admit eight combat tricks, eight
+   stack, seven threat assessment, six mana, and two sequencing positions.
+   Time the complete suite twice with the retained checkpoint, update the docs
+   in item 5, and clear scratch before landing.
 
 ## Choices made for review
 
@@ -252,6 +255,25 @@ board-predicate positions are rewritten as win-or-lose or deleted.
   refreshed Academy fixture tests, the pinned pilot replay, and the tactics
   admission checks passed. The full card-shell conformance check goes to CI.
 
+## Pass 5 findings and authoring handoff
+
+- The prior card-batch validation files and both 41-position scores were
+  present. Both prior reports compared byte for byte, and their recorded wall
+  times were 7.91 s and 5.19 s. All 41 prior position results, including the
+  action lines, matched the expanded score.
+- All 19 additions win on turn three in their reference lines. Of 30 traps,
+  27 have a turn-two villain win and three miss the deadline. Proofs visited
+  12–27,541 nodes. Random solved at most six of 32. Flat Monte Carlo solved
+  seven positions. The pass needed no new cards.
+- The 60-position suite scored twice with `w160l8` update 2000 on four CPU
+  workers in 22.34 s and 32.02 s. Both runs solved 31 with zero failures and
+  emitted byte-identical reports and action lines. The 40-position launch
+  roster kept identity `c9eff96b3b82e11f50cbf2826491cc48a982b403010d5bb7e1efbd9c6bbd44ce`.
+- Next use `manabot/tactics/CATALOG.md#race` and `#alpha_strike`. A few legal
+  replies can stretch the proof when a creature becomes an attacker at any
+  priority stop. The Treetop Village position uses a starting tapped Forest
+  and a turn-two land drop so the relevant activation opens on turn two.
+
 ## Deferred findings
 
 - **Hand moves in `GameStateEdit`.** Journaled `ClearHand`/`MoveToHand` so
@@ -275,12 +297,9 @@ Edited paths:
 - `manabot/README.md` (tactics suite cross-reference)
 
 Design questions exposed while writing the docs:
-- **Selecting the launch subset on the CLI:** Once non-TLA positions enter
-  `manabot/tactics/positions/`, how should `score` and `calibrate` target the
-  TLA-only launch subset so retained TLA checkpoints do not fail card admission
-  on non-TLA positions? The docs draft `--subset all|tla` (default `all`, with
-  `tla` derived from TLA set Limited deck legality); alternatives are an
-  explicit `Position` field or separate suite manifests.
+- **Selecting the launch subset on the CLI:** `--subset tla` uses the proven
+  roster in `admitted.json` and checks that its decks pass TLA Limited. `all`
+  remains the default for the complete suite.
 - **Deck legality and flat-MC belief format outside TLA:** Full-suite positions
   built with non-TLA cards cannot require TLA set Limited decks
   (`suite_format()`). Should `validate` require ≥40 catalog cards plus uniform

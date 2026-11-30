@@ -1,4 +1,4 @@
-at: da2f3ecac51994001d573c71f2fc311824823dc9
+at: 0c30dfa94579a56f885f154efd106cad7fbeec66
 first:
   - path: docs/evaluation.md
     why: Scoring scopes, commands, and proof rules
@@ -6,6 +6,14 @@ first:
     why: Frozen prediction, checkpoint cohort, and calibration results
   - path: manabot/tactics/CATALOG.md
     why: Candidate coverage and remaining card dependencies
+  - path: manabot/tactics/positions/blocking/vehicle_can_block_now.json
+    why: Crew payment and split blocks decide the crackback
+  - path: manabot/tactics/positions/holding_up/keep_swords_for_firebreathing.json
+    why: Timing removal preserves exact lethal
+  - path: manabot/tactics/positions/holding_up/leave_two_for_food.json
+    why: Reserved mana funds survival through trample
+  - path: manabot/tactics/admission.py
+    why: Calibration roster stays fixed as admissions grow
   - path: manabot/tactics/position.py
     why: Categories, deadlines, and authored choices
   - path: manabot/tactics/proof.py
@@ -22,8 +30,10 @@ first:
     why: Directed tests for new card behavior
   - path: tests/tactics/test_tactics_admission.py
     why: Checked-in wins replay across the complete suite
+  - path: tests/tactics/test_tactics_position_proof.py
+    why: Defensive traps end in turn-two game losses
   - path: manabot/tactics/admitted.json
-    why: Refreshed digests and two changed search bands
+    why: Roster and proof evidence for all 60 positions
 hide:
   - path: managym/academy/fixtures/
     why: Regenerated Academy positions replayed through live Commands
