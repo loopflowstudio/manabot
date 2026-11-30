@@ -42,6 +42,7 @@ from experiments import (
     g4_kickstart_scale,
     h100_throughput,
     l4_ceiling,
+    l4_depth_stabilizers,
     llm_claude,
     mana_taps,
     opponent_memory,
@@ -132,6 +133,16 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
         },
     ),
     (
+        l4_depth_stabilizers,
+        (),
+        {
+            "w384l8-base": 1,
+            "w384l8-qk": 1,
+            "w512l12-base": 1,
+            "w512l12-qk": 1,
+        },
+    ),
+    (
         tla_trophies_floor,
         (),
         {
@@ -190,6 +201,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "g4_kickstart_scale",
         "h100_throughput",
         "l4_ceiling",
+        "l4_depth_stabilizers",
         "mana_taps",
         "opponent_memory",
         "seat_comparison",
