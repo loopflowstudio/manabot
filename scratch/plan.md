@@ -374,11 +374,4 @@ nothing is written outward except the calibration result bytes through
 1. **Constructed-position proof and scoring** (`b123ea7d0`). The three TLA fixtures proved in 3–30 nodes per deal. Two CPU probes of retained `w160l8` update 2000 wrote byte-identical `.runs/tactics-pass1/run-{1,2}/results.json` in 0.592 and 0.596 s for ten deals. It solved lethal and combat and missed the held instant on all eight deals.
 2. **Admission, CLI, and CPU workers** (`f9a303e63`). The lethal position is admitted at 2/32 random solves. Combat and held-instant were rejected at 11/32. The held-instant ladder took 37.1 s for eight deals. The retained checkpoint solved the admitted position and wrote byte-identical JSON and Markdown on two runs, with the timed CLI run taking 1.79 s.
 3. **Suite and legacy removal** (`aedbd67da`, `3be8ddc3d`). Both admission batches accepted all 36 positions on 120 deals. The four-worker `w160l8` update-2000 smoke took 4.62 and 4.09 s and returned byte-identical JSON and Markdown (16/36, including 0/6 holding instants). Nine final focused tests passed.
-4. **Calibration.** Keep suite identity
-   `a92ea0bd8529f78e05a37eaea013e884474a33b6c6bab6497074f7c91a859637` frozen.
-   Implement `calibrate` in `manabot/tactics/`, commit the opening paragraph
-   in `experiments/reports/tactics_calibration.md` before the cohort run,
-   fetch the 16 raw checkpoints, and compare their scores with the full
-   progression table in `experiments/reports/tla_trophies_colab.md`. Write the
-   report and publish its data. The single-checkpoint smoke measured timing
-   and reproducibility only. Its outputs are in `.runs/tactics-pass3/score-{1,2}/`.
+4. **Calibration** (`99b043256`, `3c7c174b0`). The frozen suite scored all 16 retained checkpoints in 55.05 s with four CPU workers. Update 0 ranked last in each size, and ρ was 0.233 for `w64` and 0.731 for `w160l8`, refuting the prediction at the `w64` threshold. The `w160l8` update-2000 score matched the preceding pass's two identical smoke runs. The report and published evidence are ready for review. The suite is uncalibrated for ranking checkpoints.

@@ -36,3 +36,7 @@ Assumptions taken with nobody present; each is reversible.
   six lethal, four resource-timing and seven sequencing positions. Both
   rejected pass-2 fixtures remain regression cases, and harder authored
   positions now test the same skills.
+- Pass 4 treats a tie for the lowest solve rate as failing the update-0
+  criterion. Relative checkpoint paths are based on the cohort JSON directory.
+  A measured refutation writes results and exits successfully. An incomplete
+  cohort writes failure details and exits non-zero.

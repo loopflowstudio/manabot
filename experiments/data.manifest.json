@@ -48878,6 +48878,14 @@
    "sha256": "b2b8d2c76e3273c4772f3b18fb0cd6d8b092cabcbb37ca5f1a24b23f19a091bc",
    "bytes": 907072
   },
+  "experiments/data/mtg535/tactics-calibration/checkpoints.json": {
+   "sha256": "2ff2e5ebb473edcf932af1cf0df9ae3a61804cd74aeef0447b86afbb5b438ad7",
+   "bytes": 2829
+  },
+  "experiments/data/mtg535/tactics-calibration/results.json": {
+   "sha256": "f8b76ed662cc7a42b8081f0f79fbea0034b6418979170c05f8d55151346349b2",
+   "bytes": 4696533
+  },
   "experiments/data/one_token_layout/costs.json": {
    "sha256": "dbcde3d1ceac7efe618bbdaec50f6605670aa6a650627dd15490d705e1689791",
    "bytes": 553

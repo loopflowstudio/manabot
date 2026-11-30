@@ -909,7 +909,9 @@ positions and 120 deals built from *Avatar: The Last Airbender* cards. Family
 scores cover `combat_math`, `lethal`, `holding_instants`, `sequencing`,
 `blocking`, and `resource_timing`. Each position tests a local decision
 against a fixed opponent strategy. Use the suite for training feedback and
-competency diagnosis. Use paired tournaments for release and promotion decisions.
+competency diagnosis. The suite is uncalibrated for ranking checkpoints.
+Use paired tournaments for release and promotion decisions.
+[TLA tactics calibration](../experiments/reports/tactics_calibration.md)
 
 ### Score a checkpoint
 
@@ -1054,8 +1056,9 @@ CPU scorer as `score`. `--workers` defaults to four. It writes `results.json`
 with checkpoint digests and action-level scores and `report.md` with the
 comparison. Spearman rank correlation uses average ranks for ties and is
 computed within each group. A group passes at ρ ≥ 0.8 when update 0 scores
-strictly below every later update. A ρ < 0.6 or an update 0 that ties or beats a later score
-refutes the prediction. A constant series has an undefined correlation.
+strictly below every later update. A ρ < 0.6 or an update 0 that ties or beats
+a later score refutes the prediction. A constant series has an undefined
+correlation.
 A technical failure on even one position makes the checkpoint's group
 incomplete. The command writes the failure details and exits non-zero.
 
