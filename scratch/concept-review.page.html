@@ -1,0 +1,301 @@
+<h1>Concept Review: Conditional Opponent Hand Predictor <code>P(H | D, obs)</code> (MTG-545)</h1>
+
+<p><strong>Area reviewed:</strong> Closed-decklist world materialization and flat-MC search (<code>managym/src/agent/env.rs</code>, <code>managym/src/flow/search.rs</code>, <code>managym/src/possible_worlds.rs</code>, <code>manabot/sim/search/deck_worlds.py</code>, <code>manabot/sim/search/sampling_receipt.py</code>), observation-encoder reuse and portable checkpointing (<code>manabot/backends/{torch,mlx}/policy.py</code>, <code>manabot/policy/checkpoint.py</code>, <code>manabot/backends/{torch,mlx}/checkpoint.py</code>, <code>manabot/backends/{torch,mlx}/state.py</code>), and decoupled belief co-training / continuation (<code>manabot/belief/deck_gameplay.py</code>, <code>manabot/training/loops/self_play.py</code>, <code>manabot/training/state/continuation.py</code>) as they would stand with the MTG-545 plan (<code>12ec16d8f</code>) implemented on top of MTG-525 (<code>c48a0b7e6</code>). This is a pre-implementation review of the whole planned surface and whether Pass 1 is the right first slice.</p>
+
+<p><strong>Short verdict:</strong> The conditional factorization <code>P(D | obs) &middot; P(H | D, obs)</code>, the zero-initialized sequential head (exact physical-deal hypergeometric at init), the Rao-Blackwellized random-prefix objective, and Pass 1 testing held-out exact nats per hidden card before building search/self-play/MLX are all sound. However, the plan rests on two premises that break against the existing code: (1) its headline claim that <em>"No engine change is needed"</em> fails completely in search because <code>closed_flat_mc_scores</code> calls <code>world.engine.flat_mc_scores(1, &hellip;)</code>, which runs <code>determinize_checked</code> and <strong>silently overwrites the predictor's materialized hand with a fresh uniform deal before the first rollout runs</strong>; and (2) reusing <code>ActorCritic</code> with unsaved RL heads and a <code>hand.</code> prefix inside the existing policy container breaks both backends' strict <code>assemble()</code>, leaks critic/policy flags (including <code>value_token</code>) into object attention, leaves unseen format card embeddings uncomputed under <code>select_programs=True</code>, and breaks flat-map AdamW continuation across Torch/MLX QKV layouts. Three secondary mismatches (hidden exile slots &amp; non-acting viewers, <code>HandSample.log_probability</code> semantics, and decision-memory capture/buffer sizing) should also be settled before coding.</p>
+
+<h2>1. Walking one interaction (normal path, failure, and recovery)</h2>
+
+<p>Trace a downstream caller running closed-decklist search with a learned deck belief and a learned hand predictor: <code>closed_flat_mc_scores(game, deck_belief, history, hands=hand_belief, decks=8, rollouts=4, seed=7)</code>, plus a self-play run that co-trains the predictor, saves continuation on Torch, and resumes on MLX.</p>
+
+<ol>
+  <li><strong>Search normal path:</strong> Read viewer-bound <code>DeckEvidence</code> &rarr; sample 8 opponent decks from <code>deck_belief</code> &rarr; open 8 deck branches with <code>hypothesize_decklist</code> &rarr; encode the root viewer observation once &rarr; sample 8 hands conditioned on <code>(D_k, obs)</code> &rarr; validate and install each exact hand via <code>materialize_sampled_hand</code> &rarr; play 4 rollouts per legal action in those exact materialized worlds &rarr; pool scores by deck weight.</li>
+  <li><strong>Failure path:</strong> A closed TLA root has a face-down foretold card (e.g. <em>Sozin's Comet</em>), or a caller opens <code>hypothesized_worlds(..., hands=hand_belief)</code> on a non-acting viewer root, or passes a <code>managym.Env</code> built with the default <code>decision_memory=False</code> to a predictor trained with <code>decision_memory != "none"</code>.</li>
+  <li><strong>Save / recovery path:</strong> <code>self_play</code> saves <code>hands/&lt;update&gt;.safetensors</code> and continuation state (weights, AdamW moments, buffer, cursor, RNG) under Torch, then resumes under MLX and reloads the published checkpoint in MLX for search.</li>
+</ol>
+
+<p><strong>Where the plan fails on concrete counterexamples:</strong></p>
+
+<ul>
+  <li><strong>Counterexample 1 (The normal search path silently erases the predictor's hand):</strong> After <code>hypothesized_worlds</code> installs the predictor's sampled hand onto <code>world.engine</code> with <code>materialize_sampled_hand</code>, <code>closed_flat_mc_scores</code> calls <code>world.engine.flat_mc_scores(1, rollouts, rollout_seed, max_steps)</code> (<code>manabot/sim/search/deck_worlds.py:162</code>). In Rust, <code>Env::flat_mc_scores_checked</code> calls <code>world.determinize_checked(hero, world_seed)</code> (<code>managym/src/agent/env.rs:1867</code>), which calls <code>sample_hidden_zones(opponent, &hellip;)</code> (<code>managym/src/flow/search.rs:255-266</code>): it dumps the opponent's hidden hand back into <code>pool</code> and draws a fresh uniform hand. Every rollout plays against a uniform deal instead of the predictor's sample, and no error is raised.</li>
+  <li><strong>Counterexample 2 (Foretold bearer exhaustion in TLA):</strong> Opponent has 1 foretold card in exile (<code>foretold=1</code>) and only 1 foretell bearer (<em>Sozin's Comet</em>) in the sampled deck's unseen <code>pool</code>. Because the plan computes <code>avail = pool - known_library - known_hand - S</code>, <code>avail["Sozin's Comet"] == 1</code>, so the predictor can sample <em>Sozin's Comet</em> into the opponent's hand. <code>validate_hand</code> passes (it checks only <code>pool - known_library</code> and <code>known_hand</code>), then <code>materialize_sampled_hand</code> fails with <code>InconsistentWorld</code> when zero foretell bearers remain for the foretold slot (<code>managym/src/possible_worlds.rs:667-669</code>). In held-out NLL scoring on the same root, the physical-deal baseline and model both assign positive mass to impossible hands.</li>
+  <li><strong>Counterexample 3 (Torch&rarr;MLX checkpoint load and continuation):</strong> Saving <code>OpponentHandPredictor</code> without <code>ActorCritic</code>'s RL heads and with extra <code>hand.*</code> tensors fails <code>admit_checkpoint</code>'s <code>validate_architecture_receipt</code>, Torch's strict <code>assemble()</code>, and MLX's exact <code>set(parameters) ^ set(expected)</code> check. Worse, if the run's <code>ModelConfig</code> has <code>value_aggregation="value_token"</code>, <code>_attend_objects</code> appends a critic token that alters every attended object row; and <code>GameObjectAttention</code> stores packed <code>qkv_weight</code> in Torch versus split <code>query_proj</code>/<code>key_proj</code>/<code>value_proj</code> in MLX, so copying <code>deck_hypothesis_fit.py</code>'s flat AdamW continuation fails across backends.</li>
+  <li><strong>Counterexample 4 (Unseen format cards during training):</strong> During training, <code>ActorCritic.prepare(obs, inference=False)</code> sets <code>select_programs=True</code> (<code>manabot/backends/torch/policy.py:554-566</code>), so <code>obs.programs</code> contains only definitions present in that batch's observations. Calling <code>encode_objects(prepared)</code> never encodes the ~280 format cards needed for <code>e_c</code> on cards in the opponent's deck that have not appeared on board yet.</li>
+</ul>
+
+<h2>2. Domain concepts vs. code concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>Domain concept</th>
+      <th>Planned code concept</th>
+      <th>Aligned?</th>
+      <th>What is wrong</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>A materialized search world played out as dealt</td>
+      <td><code>DeckWorld</code> materialized by <code>hypothesize_decklist</code> + <code>materialize_sampled_hand</code>, then scored via <code>world.engine.flat_mc_scores(1, &hellip;)</code></td>
+      <td><strong>No</strong></td>
+      <td><code>flat_mc_scores</code> re-runs <code>determinize_checked</code>, erasing the sampled opponent hand before playouts start (and even for <code>hands=None</code>, redundantly re-dealing an already-dealt branch).</td>
+    </tr>
+    <tr>
+      <td>Standalone observation encoder + card program table <code>e_c</code></td>
+      <td>Full <code>ActorCritic</code> / <code>MLXActorCritic</code> instance with unused RL heads unsaved; <code>encode_objects(prepared) -&gt; (rows, validity)</code>; saved through existing policy container with <code>hand.</code> prefix</td>
+      <td><strong>No</strong></td>
+      <td><code>ActorCritic</code> brings dead RL heads, critic flags (<code>value_token</code> changes attention!), and policy-only container admission (<code>assemble</code> rejects missing RL heads and extra <code>hand.*</code> tensors). <code>encode_objects</code> omits <code>definitions</code> needed for unseen format cards <code>e_c</code> under <code>select_programs=True</code>.</td>
+    </tr>
+    <tr>
+      <td>Legal hidden-hand support given a deck and public facts</td>
+      <td><code>avail = pool - known_library - known_hand - S</code>; reuse <code>validate_hand</code>; <code>hands=</code> on <code>hypothesized_worlds</code></td>
+      <td><strong>No</strong></td>
+      <td>Ignores <code>foretold</code>, <code>face_down_exile</code>, and <code>retained_selection</code> in <code>HiddenHandConstraints</code> (allowing infeasible hands and corrupting exact NLL on foretell roots). <code>hypothesized_worlds</code> allows non-acting viewers while <code>materialize_sampled_hand</code> rejects them.</td>
+    </tr>
+    <tr>
+      <td>Sampled opponent hand attached to a search world</td>
+      <td><code>DeckWorld.hand: HandSample</code> (from <code>sampling_receipt.py</code>)</td>
+      <td><strong>No</strong></td>
+      <td>One field name for two meanings: <code>HandSample.log_probability</code> is exact multiset log-prob in fixed-order open search, whereas sequential sampling yields an ordered-draw log-prob (off by up to <code>log 7! &asymp; 8.5</code> nats) unless the DP runs on every search world.</td>
+    </tr>
+    <tr>
+      <td>Decision memory in a live search env &amp; bounded replay buffer</td>
+      <td>Predictor inherits run's <code>ObservationSpace</code> (including <code>max_decision_records</code>); <code>HandPredictionBuffer</code> stores per-root <code>ObservationBatch.to_bytes()</code> (~40 MB)</td>
+      <td><strong>No</strong></td>
+      <td><code>managym.Env</code> defaults to <code>decision_memory=False</code>, so search callers can silently feed blank memory to a memory-trained predictor. Raw per-root bytes duplicate growing memory prefixes across 8 roots/seat instead of interning chunks like <code>MemoryArchive</code>; hypothesizing every candidate decision before stratification wastes ~90% of replay work.</td>
+    </tr>
+    <tr>
+      <td>Cross-backend AdamW continuation for attention models</td>
+      <td>"Mirrors <code>deck_hypothesis_fit.step_from_games</code>" + continuation files beside deck belief</td>
+      <td><strong>No</strong></td>
+      <td><code>OpponentDeckHypothesizer</code> has no <code>MultiheadAttention</code>; <code>OpponentHandPredictor</code> does. Torch packs <code>qkv_weight</code>/<code>qkv_bias</code> while MLX splits <code>query</code>/<code>key</code>/<code>value_proj</code>, requiring <code>backends/{torch,mlx}/state.py</code>'s canonical Adam conversion, not flat key mapping.</td>
+    </tr>
+    <tr>
+      <td>Conditional factorization, zero-init physical baseline &amp; exact DP NLL</td>
+      <td><code>p(c) &prop; avail_c(S) &middot; exp(g(&hellip;))</code>, Rao-Blackwellized random-prefix loss via <code>sample_random_prefixes</code>, exact sub-multiset DP (&le;128 states for <code>h &le; 7</code>)</td>
+      <td><strong>Yes</strong></td>
+      <td>Exact multivariate hypergeometric at <code>g = 0</code> (when no exile slots constrain <code>pool</code>), proper scoring rule under uniform random permutations even with duplicate cards, and exact held-out NLL.</td>
+    </tr>
+    <tr>
+      <td>Viewer safety &amp; decoupled self-play policy invariance</td>
+      <td>Viewer-only inputs + label read last; private NumPy RNG + forked framework RNG + own optimizer</td>
+      <td><strong>Yes</strong></td>
+      <td>Matches MTG-525's proven isolation pattern; leaves policy weights, EMA, and RL RNG bit-identical.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>3. Biggest mismatch: <code>closed_flat_mc_scores</code> erases the materialized hand</h2>
+
+<p>The plan concludes from its probe that no Rust change is needed, because <code>hypothesize_decklist</code>, <code>materialize_sampled_hand</code>, and <code>flat_mc_scores</code> all execute without error on a closed root:</p>
+
+<lf-diff path="scratch/plan.md" lines="30-48"></lf-diff>
+
+<p>Trace what actually happens when <code>closed_flat_mc_scores</code> runs on each world returned by <code>hypothesized_worlds</code>:</p>
+
+<lf-file path="manabot/sim/search/deck_worlds.py" lines="148-176"></lf-file>
+
+<p>Inside Rust, <code>world.engine.flat_mc_scores(1, rollouts, rollout_seed, max_steps)</code> enters <code>flat_mc_scores_checked</code>, which unconditionally clones the branch and runs <code>world.determinize_checked(hero, world_seed)</code>:</p>
+
+<lf-file path="managym/src/agent/env.rs" lines="1852-1871"></lf-file>
+
+<p>And <code>determinize_checked</code> calls <code>sample_hidden_zones(opponent, &hellip;)</code>, which moves the opponent's entire hidden hand back into <code>pool</code> and deals a fresh uniform hand:</p>
+
+<lf-file path="managym/src/flow/search.rs" lines="250-270"></lf-file>
+
+<p>So the predictor's sampled hand is installed by <code>materialize_sampled_hand</code> in <code>hypothesized_worlds</code> and immediately destroyed on line 162 of <code>deck_worlds.py</code> before a single rollout runs. Even for <code>hands=None</code>, <code>hypothesize_decklist</code> already determinized the branch once with <code>deal_seed</code>, so <code>flat_mc_scores(1, &hellip;)</code> was already performing a redundant uniform re-deal.</p>
+
+<p>The fix is tiny because <code>managym/src/agent/env.rs</code> already factors the rollout loop into <code>flat_mc_scores_prepared</code>, which takes a <code>prepare</code> closure:</p>
+
+<lf-file path="managym/src/agent/env.rs" lines="1935-1975"></lf-file>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Planned (no Rust change — silently re-deals hand)</h4>
+    <pre><code># deck_worlds.py
+proposals = hypothesized_worlds(
+    engine, batch, belief.format,
+    seed=seed, hands=hands, check=check,
+)
+for world in proposals.worlds:
+    # Calls determinize_checked(hero, rollout_seed):
+    # puts world's sampled opponent hand back into pool
+    # and draws a new UNIFORM hand!
+    scores, sims, caps = world.engine.flat_mc_scores(
+        1, rollouts, rollout_seed, max_steps
+    )</code></pre>
+  </div>
+  <div slot="after">
+    <h4>Recommended (fixed-world playouts in Rust)</h4>
+    <pre><code>// managym/src/agent/env.rs (~12 lines + PyO3 binding)
+pub fn flat_mc_scores_fixed_world(
+    &amp;self, rollouts: usize, seed: u64, max_steps: usize,
+) -&gt; Result&lt;FlatMcResult, AgentError&gt; {
+    self.flat_mc_scores_prepared(
+        1, rollouts, max_steps, false,
+        |game, _hero, _| Ok((game.clone(), seed)),
+    ).map_err(AgentError::from)
+}
+
+# deck_worlds.py (both hands=None and hands=hand_belief)
+scores, sims, caps = world.engine.flat_mc_scores_fixed_world(
+    rollouts, rollout_seed, max_steps
+)</code></pre>
+  </div>
+</lf-component>
+
+<p><strong>Verification on normal, failure, and recovery paths:</strong> <code>flat_mc_scores_prepared</code> still enforces <code>game.require_sampling_authority(hero)?</code> (line 1959), so calling <code>flat_mc_scores_fixed_world</code> on an un-hypothesized closed root is still rejected. On a hypothesized branch (whether uniform from <code>hypothesize_decklist</code> or re-dealt by <code>materialize_sampled_hand</code>), both arms share the exact same fixed-world rollout loop, and a targeted test with a deterministic forced-win/forced-loss opponent hand directly proves the materialized hand governs the playouts.</p>
+
+<p><em>Alternative passed over:</em> Running <code>A &times; R</code> playouts in Python via <code>clone_env()</code> + <code>step(action)</code> + <code>random_playout()</code>. Passed over because <code>random_playout</code> does not report <code>cap_hits</code>, adds Python/GIL overhead per action &times; rollout, and duplicates a loop that <code>flat_mc_scores_prepared</code> already owns in Rust. <em>Alternative also considered:</em> Native <code>hypothesize_decklist(..., hand=)</code> to save the ~1.8 ms second clone — still optional and can remain deferred, whereas <code>flat_mc_scores_fixed_world</code> is required for correctness.</p>
+
+<h2>4. Second major mismatch: <code>ActorCritic</code> encoder, checkpoint container, and <code>e_c</code></h2>
+
+<p>The plan relies on instantiating <code>ActorCritic</code> / <code>MLXActorCritic</code> as the predictor's encoder while leaving its RL heads unsaved and passing the file through the existing policy checkpoint container:</p>
+
+<lf-diff path="scratch/plan.md" lines="72-95"></lf-diff>
+
+<lf-diff path="scratch/plan.md" lines="148-166"></lf-diff>
+
+<p>Inspecting the actual container and policy code exposes four concrete breaks:</p>
+
+<ol>
+  <li><strong>Strict full-policy assembly rejects both missing RL heads and extra <code>hand.*</code> tensors.</strong> Both backends check exact parameter equality against a full <code>ActorCritic</code>:
+    <lf-file path="manabot/backends/torch/checkpoint.py" lines="239-250"></lf-file>
+    <lf-file path="manabot/backends/mlx/checkpoint.py" lines="161-172"></lf-file>
+    Likewise, <code>admit_checkpoint</code> (<code>manabot/policy/checkpoint.py:567-568</code>) validates <code>architecture_receipt</code> over all parameters in the container.</li>
+  <li><strong>Inheriting <code>SelfPlay.model</code> leaks critic/policy settings into the encoder.</strong> If the RL run sets <code>value_aggregation="value_token"</code>, <code>_attend_objects</code> concatenates <code>self.value_token</code> into self-attention and alters every attended object row:
+    <lf-file path="manabot/backends/torch/policy.py" lines="862-870"></lf-file>
+    Similarly, copying <code>ModelConfig</code> inherits <code>attention_feedforward_dim</code> (leaving it at the policy's width when <code>hidden_dim</code> drops to 64), <code>policy_film</code>, <code>focus_film</code>, and <code>value_kind</code>; note also the field is <code>num_attention_heads</code>, not <code>attention_heads</code>, and the encoder config must pass <code>validate_training_model</code>.</li>
+  <li><strong><code>encode_objects(prepared) -&gt; (rows, validity)</code> does not produce <code>e_c</code> for unseen format cards during training.</strong> During training (<code>inference=False</code>), <code>ActorCritic._prepare_rows</code> sets <code>select_programs=True</code>:
+    <lf-file path="manabot/backends/torch/policy.py" lines="554-567"></lf-file>
+    So <code>obs.programs</code> only encodes definitions that appeared in that batch's observations — not cards in the opponent's deck that are still hidden in hand or library. Re-running <code>semantic_cards.definitions</code> separately for format cards would run the card GRU twice per step unless the encoder computes the format/catalog definitions once and returns them alongside <code>(rows, validity)</code>.</li>
+  <li><strong>Cross-backend AdamW continuation cannot mirror <code>deck_hypothesis_fit.py</code>.</strong> <code>OpponentDeckHypothesizer</code> has no <code>MultiheadAttention</code>; <code>OpponentHandPredictor</code> uses <code>GameObjectAttention</code>, where Torch packs <code>qkv_weight</code>/<code>qkv_bias</code> and MLX splits <code>query_proj</code>/<code>key_proj</code>/<code>value_proj</code>. Continuation must reuse <code>backends/{torch,mlx}/state.py</code>'s canonical Adam conversion (<code>mlx_parameters</code> / <code>canonical_from_mlx</code>), keeping encoder parameter names unprefixed so <code>canonical_name</code>, <code>GRUS</code>, <code>_SEQUENTIAL</code>, and <code>bind_catalog</code> work unchanged.</li>
+</ol>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <h4>Planned (contradicts container &amp; double-encodes programs)</h4>
+    <pre><code># Policy config copied raw (leaks value_token, ff_dim, films)
+encoder = ActorCritic(space, run_model.model_copy(
+    update={"hidden_dim": 64, "attention_layers": 2, ...}
+))
+rows, validity = encoder.encode_objects(prepared)
+# Missing e_c for unseen format cards when select_programs=True!
+# Container mixes omitted RL heads + hand.* prefix -&gt; fails
+# validate_architecture_receipt and assemble() in Torch &amp; MLX.</code></pre>
+  </div>
+  <div slot="after">
+    <h4>Recommended (sanitized encoder config + unprefixed encoder + split head)</h4>
+    <pre><code># 1. Explicit encoder_model_config(run_model): keep only observation
+#    fields, clear attention_feedforward_dim=None, pin neutral heads
+#    (value_aggregation="masked_mean", policy_film=False, focus_film=False),
+#    validate_training_model(...).
+# 2. One program pass:
+rows, validity, definitions = encoder.encode_objects(prepared)
+#    (prepared with select_programs=False or format-union programs;
+#     e_c indexed by FormatCards.keys -&gt; definition_rows).
+# 3. Safetensors opponent-hand-predictor/v1:
+#    - encoder tensors UNPREFIXED (exact canonical_name / bind_catalog /
+#      mlx_parameters / state.py QKV AdamW compatibility)
+#    - head tensors under "hand." prefix, split out before bind_catalog
+#    - explicit ENCODER_HEAD_EXCLUDED set checked strictly on load.</code></pre>
+  </div>
+</lf-component>
+
+<p><em>Alternative passed over:</em> Extracting a brand-new <code>ObservationEncoder</code> class separate from <code>ActorCritic</code>. Passed over because <code>ActorCritic</code> keeps its encoder submodules at top-level attribute names frozen in every published checkpoint (<code>tests/model/test_pinned_pilot.py</code>); moving them under <code>self.encoder.*</code> would require a rename layer across Torch, MLX, and binding, while duplicating them would fork ~400 lines of evolving v11 encoding logic across two backends. Partitioning <code>ActorCritic</code>'s parameters cleanly with a sanitized <code>ModelConfig</code> and unprefixed encoder tensors avoids both costs while leaving <code>ActorCritic.forward</code> and <code>test_pinned_pilot.py</code> untouched.</p>
+
+<h2>5. Secondary mismatches</h2>
+
+<h3>5a. Foretold / face-down exile slots, non-acting viewers, and the untraced <code>TypeError</code></h3>
+
+<p>Open-decklist sampling explicitly rejects roots with hidden exile slots or retained opponent selections because count-only hand pools cannot enforce bearer reservations:</p>
+
+<lf-file path="manabot/belief/sampling_data.py" lines="229-239"></lf-file>
+
+<p>And <code>materialize_hand</code> explicitly refuses non-acting viewers (unlike <code>hypothesize_decklist</code>, which accepts them):</p>
+
+<lf-file path="managym/src/possible_worlds.rs" lines="522-531"></lf-file>
+
+<p>Meanwhile, <code>validate_hand</code> checks only <code>pool - known_library</code> and <code>known_hand</code> (<code>manabot/sim/search/sampling_receipt.py:55-73</code>). Without handling <code>foretold</code>, <code>face_down_exile</code>, and <code>retained_selection</code> in both <code>extract_hand_trajectory</code> and <code>LearnedHandBelief</code>, TLA foretell roots (tested in <code>tests/sim/test_closed_deck_search.py:359-410</code>) produce infeasible samples and invalid exact-hypergeometric baselines. And the 2/40 untraced <code>TypeError</code> in <code>scratch/questions.md</code> should be reproduced and diagnosed in Pass 1 (e.g. checking for NumPy integer types passed into PyO3's <code>BTreeMap&lt;String, u32&gt;</code>) rather than carried into Pass 2 behind a counter.</p>
+
+<h3>5b. <code>HandSample.log_probability</code> conflates multiset density with ordered-draw probability</h3>
+
+<lf-file path="manabot/sim/search/sampling_receipt.py" lines="22-26"></lf-file>
+
+<p>In open-decklist search, <code>AutoregressiveBeliefSampler</code> decodes counts in fixed card order, so sampling produces the exact multiset <code>log_probability</code>. In <code>OpponentHandPredictor</code>, sampling cards sequentially produces an <em>ordered-sequence</em> probability (off by up to <code>log(h!)</code> from multiset probability) unless you run the sub-multiset DP on every search world. <code>DeckSample</code> (<code>manabot/belief/deck_belief.py:139-145</code>) dropped <code>log_probability</code> for the exact same reason. Reusing <code>HandSample</code> with an ordered-draw number would give one field two incompatible meanings; either drop <code>log_probability</code> on a dedicated closed-search hand record (or make <code>log_probability: float | None</code> / use exact DP only in evaluation) and keep constraint validation shared.</p>
+
+<h3>5c. Decision-memory capture at search time, buffer size, and extraction throughput</h3>
+
+<ul>
+  <li><strong>Silent blank memory in search:</strong> <code>managym.Env</code> defaults to <code>decision_memory=False</code> (<code>managym/src/python/bindings.rs:3707</code>). A predictor co-trained with <code>max_decision_records &gt; 0</code> needs a clear contract when called on a <code>managym.Env</code> that was opened without decision memory (either verify/warn or refuse explicitly rather than silently scoring with empty history).</li>
+  <li><strong>Buffer bloat when decision memory is on:</strong> The 5 kB/root (~40 MB) estimate holds without decision memory. With <code>max_decision_records &gt; 0</code>, storing raw single-row <code>ObservationBatch.to_bytes()</code> repeats the growing memory prefix up to 8 times per seat; <code>manabot/policy/captured_observations.py</code> already solves this with <code>MemoryArchive</code> prefix interning.</li>
+  <li><strong>Replay extraction cost:</strong> Stratifying candidate decisions cheaply (using <code>obs.opponent.zone_counts[HAND]</code> and reveal milestones) <em>before</em> calling <code>encode_policy_batch</code> + <code>hypothesize_decklist</code> avoids ~90% of the ~0.9 ms/decision hypothesize cost during self-play ingestion.</li>
+</ul>
+
+<h2>6. Findings</h2>
+
+<lf-component name="decision" id="f1" title="Add fixed-world flat-MC scoring in managym so rollouts use the predictor's sampled hand" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (Pass 2, and updates the plan's "No engine change is needed" premise before Pass 1). <strong>Irreversibility:</strong> Low (additive native method <code>flat_mc_scores_fixed_world</code> on <code>managym.Env</code>, reusing <code>flat_mc_scores_prepared</code>).</p>
+  <p><strong>Why:</strong> <code>closed_flat_mc_scores</code> currently calls <code>world.engine.flat_mc_scores(1, &hellip;)</code>, which calls <code>determinize_checked</code> and wipes out the hand installed by <code>materialize_sampled_hand</code>. Without this, <code>hands=hand_belief</code> has zero effect on rollout scores.</p>
+  <p><strong>Passed over:</strong> Python-level <code>clone_env</code> + <code>step</code> + <code>random_playout</code> loop (loses <code>cap_hits</code>, adds GIL overhead, duplicates Rust loop); native <code>hypothesize_decklist(..., hand=)</code> (optional ~1.8 ms/world optimization, not required for correctness).</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="Sanitize encoder ModelConfig, return definitions from encode_objects, and define explicit encoder+head checkpoint &amp; QKV AdamW contracts" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (Pass 1 for encoder/container, Pass 3 &amp; 4 for Torch&harr;MLX continuation). <strong>Irreversibility:</strong> Medium — the <code>opponent-hand-predictor/v1</code> checkpoint format and unprefixed encoder + <code>hand.</code> head layout are persisted in saved artifacts once shipped.</p>
+  <p><strong>Why:</strong> Passing an unsaved-head <code>ActorCritic</code> + <code>hand.*</code> tensors to existing <code>PolicyCheckpoint</code>/<code>assemble</code> breaks both backends; inheriting <code>SelfPlay.model</code> leaks <code>value_token</code> into attention and mismatches <code>attention_feedforward_dim</code>; <code>select_programs=True</code> omits unseen format card embeddings <code>e_c</code>; and attention QKV tensors require <code>state.py</code>'s canonical AdamW conversion across Torch/MLX.</p>
+  <p><strong>Passed over:</strong> Extracting a standalone <code>ObservationEncoder</code> class (would either break saved policy parameter names or duplicate ~400 lines of v11 encoding across Torch and MLX).</p>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="Handle hidden exile slots (foretold / face_down_exile / retained_selection), guard non-acting viewers, and diagnose the probe TypeError" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (Pass 1 for extraction/baseline constraints &amp; probe <code>TypeError</code>; Pass 2 for search). <strong>Irreversibility:</strong> Low.</p>
+  <p><strong>Why:</strong> Ignoring <code>foretold</code> / <code>face_down_exile</code> / <code>retained_selection</code> in <code>avail</code> produces infeasible hands and invalid hypergeometric baselines on TLA foretell roots; <code>materialize_sampled_hand</code> rejects non-acting viewers; and an untraced 5% <code>TypeError</code> should be eliminated rather than hidden in a counter.</p>
+  <p><strong>Passed over:</strong> Counting foretell-exhausted hands as ordinary <code>infeasible</code> worlds (masks a modeling/constraint bug as deck infeasibility and corrupts exact NLL on held-out TLA games).</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="Keep HandSample.log_probability strictly multiset, or use a weight-based hand record on DeckWorld" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (Pass 2). <strong>Irreversibility:</strong> Low (internal search record; <code>PUBLIC_MODULES</code> unchanged).</p>
+  <p><strong>Why:</strong> An order-agnostic sequential draw yields an ordered-sequence probability, not a multiset probability; writing it into <code>HandSample.log_probability</code> overloads the field with two meanings differing by up to <code>log(h!)</code>.</p>
+  <p><strong>Passed over:</strong> Running the exact sub-multiset DP on every sampled search world just to populate <code>HandSample.log_probability</code> (unnecessary search latency).</p>
+</lf-component>
+
+<lf-component name="decision" id="f5" title="Enforce decision-memory env contract in search, pre-stratify before hypothesizing in extraction, and intern memory prefixes if memory is enabled" recommendation="Fix here">
+  <p><strong>Scope:</strong> This work (Pass 1 extraction, Pass 2 search guard, Pass 3 buffer sizing). <strong>Irreversibility:</strong> Low.</p>
+  <p><strong>Why:</strong> Avoids silently feeding blank decision memory at search time when <code>managym.Env</code> defaults to <code>decision_memory=False</code>, avoids ~90% wasted hypothesize calls during replay extraction, and prevents buffer blowup when self-play enables decision memory.</p>
+</lf-component>
+
+<lf-component name="decision" id="f6" title="Unify closed- and open-decklist hand beliefs (SearchHandSampler vs HandBelief) and single-pass replay for co-trained deck + hand beliefs" recommendation="File Task">
+  <p><strong>Scope:</strong> Separate outcome after MTG-545 proves Pass 1 signal. Would adapt <code>OpponentHandPredictor</code> to serve open-decklist search (<code>LocalUpdateTeacher</code> / <code>SearchHandSampler</code>) and share one replay pass in <code>self_play</code> when both <code>deck_belief</code> and <code>hand_belief</code> are enabled.</p>
+  <p><strong>Why:</strong> Worth doing only once <code>OpponentHandPredictor</code> beats the physical deal on held-out closed games; keeping <code>HandBelief</code>'s interface clean around <code>(observation, deck, constraints)</code> keeps this future unification cheap.</p>
+</lf-component>
+
+<h2>7. Questions</h2>
+
+<div data-choice="q1" data-label="1. Fixed-world rollout API in managym">
+  <p><strong>1.</strong> How should <code>closed_flat_mc_scores</code> evaluate already-materialized <code>DeckWorld</code> branches without erasing the sampled opponent hand?</p>
+  <button data-value="1a">1a. (Recommended) Add <code>Env::flat_mc_scores_fixed_world(rollouts, seed, max_steps)</code> in Rust (reusing <code>flat_mc_scores_prepared</code>) and use it for both <code>hands=None</code> and <code>hands=hand_belief</code>.</button>
+  <button data-value="1b">1b. Also add native <code>hypothesize_decklist(..., hand=)</code> now so <code>hypothesized_worlds</code> opens each world in one clone instead of two.</button>
+</div>
+
+<div data-choice="q2" data-label="2. Foretold and face-down exile slots">
+  <p><strong>2.</strong> How should <code>OpponentHandPredictor</code> and <code>LearnedHandBelief</code> handle roots with <code>foretold &gt; 0</code>, <code>face_down_exile &gt; 0</code>, or <code>retained_selection=True</code>?</p>
+  <button data-value="2a">2a. (Recommended) Skip them in training extraction and exact NLL (matching open-decklist <code>public_sampler_input</code>), and in search fall back explicitly to the branch's native uniform deal on those roots (with a counter) rather than drawing infeasible hands.</button>
+  <button data-value="2b">2b. Enforce bearer-count reservation floors directly in <code>avail(S)</code> during sampling and training (still skipping <code>retained_selection</code>).</button>
+</div>
+
+<div data-choice="q3" data-label="3. DeckWorld hand record &amp; log_probability">
+  <p><strong>3.</strong> What should <code>DeckWorld.hand</code> record for an order-agnostic sequential hand sample?</p>
+  <button data-value="3a">3a. (Recommended) A lightweight record with <code>counts</code> (and optional <code>weight</code>, mirroring <code>DeckSample</code>) without a misleading ordered-draw <code>log_probability</code>; share constraint checking with <code>validate_hand</code>.</button>
+  <button data-value="3b">3b. Keep <code>HandSample</code> and run the exact sub-multiset DP at search time so <code>HandSample.log_probability</code> stays exact multiset log-prob.</button>
+</div>
+
+<div data-choice="q4" data-label="4. Decision-memory mismatch at search time">
+  <p><strong>4.</strong> If a <code>LearnedHandBelief</code> was trained with <code>decision_memory != "none"</code> and called on a <code>managym.Env</code> created with <code>decision_memory=False</code>, what should happen?</p>
+  <button data-value="4a">4a. (Recommended) Fail fast with <code>ValueError</code> at <code>LearnedHandBelief</code> search entry (checking whether the env captures decision memory), mirroring the format/space mismatch guard.</button>
+  <button data-value="4b">4b. Allow blank decision-memory tables and log a diagnostic counter.</button>
+</div>
+
+<div data-question="q5" data-label="5. Other notes or scope adjustments">
+  <p><strong>5.</strong> Any other constraints for Pass 1 (for example, keeping Pass 1 strictly Torch + offline <code>live</code> eval before touching Rust for Pass 2)?</p>
+  <textarea placeholder="Optional notes..."></textarea>
+</div>
