@@ -1,19 +1,25 @@
-at: a0db75ed2f4040c095b2ad513a765adbfe7c642b
+at: 6cff61634d1c3df03451ef1923a729f8e0466a9e
 first:
   - path: experiments/reports/pro_game_ingest.md
-    why: Corrected yield, suite verdicts, and reproducibility.
+    why: Cached funnel, source fidelity, and offline verdicts.
   - path: docs/evaluation.md
     why: Run ingestion and read the proof evidence.
   - path: manabot/tactics/ingest/turn.py
     why: Source turns, tested moves, and defense outcomes.
   - path: manabot/tactics/position.py
-    why: Shared position schema for permanents and tokens.
+    why: Shared positions retain their source Limited set.
   - path: manabot/tactics/ingest/reconstruct.py
     why: Catalog binding, unsupported state, and activation matching.
-  - path: manabot/tactics/ingest/verification.py
-    why: Prove the earliest eligible move within one budget.
   - path: manabot/tactics/ingest/turn_search.py
-    why: Native replay completion and adaptive defense search.
+    why: Rank legal completions from recorded combat evidence.
+  - path: manabot/tactics/ingest/verification.py
+    why: Prove and screen completions before emitting positions.
+  - path: manabot/tactics/proof.py
+    why: Budget control proofs and draw probes separately.
+  - path: manabot/tactics/validation.py
+    why: Share deal confirmation and bind the deck format.
+  - path: manabot/tactics/ladder.py
+    why: Share random scoring between ingestion and suite validation.
   - path: manabot/tactics/play.py
     why: Native injection and replay of the tested decision.
   - path: manabot/tactics/ingest/__main__.py
@@ -25,7 +31,9 @@ first:
   - path: manabot/tactics/ingest/coverage_html.py
     why: Source paragraphs and registered decks.
   - path: tests/tactics/test_tactics_ingest.py
-    why: Native controls, early cuts, and divergent defense tests.
+    why: Verify the FDN path and reject refuted outputs.
+  - path: tests/tactics/test_tactics_admission.py
+    why: Exercise the separate draw allowance.
   - path: tests/tactics/test_tactics_coverage.py
     why: Cached CLI outputs, invalid evidence, and Wayback pacing.
   - path: tests/test_package_boundaries.py
