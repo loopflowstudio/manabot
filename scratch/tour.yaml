@@ -1,11 +1,11 @@
-at: 3e60f75a99012831d4bf4ef5d3b45827b8d6a1db
+at: 00f3f9fc71d0a7429206c525c3781f002f3d7e65
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Reports CUDA throughput, MLX measurements and held-out learning.
+    why: Records the serial decision and prior backend measurements.
   - path: docs/training.md
-    why: Explains cohort sampling, quotas and continuation.
+    why: Explains quota, game recovery and continuation.
   - path: docs/training-loop.md
-    why: Shows the collector settings for overlap.
+    why: Shows how to open a serial exact-quota collector.
   - path: manabot/backends/mlx.md
     why: Explains chunk limits and sampling key recovery.
   - path: manabot/policy/README.md
@@ -29,11 +29,11 @@ first:
   - path: manabot/backends/mlx/policy.py
     why: Uses the bound plan for MLX preparation.
   - path: manabot/training/loops/self_play.py
-    why: Validates collection_pipeline and admits backend support early.
+    why: Validates self-play settings and admits execution early.
   - path: manabot/training/rollout/collection.py
-    why: Reserves quota and commits each cohort's sampled decisions.
+    why: Steps serial groups and refills failures across streams.
   - path: manabot/backends/torch/collection.py
-    why: Samples once per cohort and diagnoses failed chunks.
+    why: Samples once per group and diagnoses failed chunks.
   - path: manabot/backends/mlx/collection.py
     why: Bounds Metal forwards and commits each successful draw.
   - path: manabot/backends/mlx/rl.py
@@ -45,7 +45,7 @@ first:
   - path: tests/eval/test_evaluation_policy_inputs.py
     why: Counts transfer bytes and allocations across layouts.
   - path: tests/training/test_batch_closure.py
-    why: Checks quota, policy lag, failures and snapshot restoration.
+    why: Checks quota, failure recovery and snapshot restoration.
   - path: tests/training/test_collection_readback.py
     why: Checks readback, numerical diagnostics and RNG recovery.
   - path: tests/training/test_mlx_collection_readback.py
@@ -53,7 +53,7 @@ first:
   - path: scripts/bench_policy_input.py
     why: Measures preparation time across thread counts.
   - path: experiments/collection_overlap.py
-    why: Defines matched workloads and held-out scoring.
+    why: Defines serial workloads and shows historical evaluation results.
 hide:
   - path: tests/public_api.json
     why: Generated public API signatures.

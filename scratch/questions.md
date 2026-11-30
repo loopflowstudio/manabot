@@ -107,3 +107,7 @@
 - Preserve the MLX execution row limit with one asynchronous forward in flight.
   Evaluate the final chunk with the draw and commit the split key after validation.
 - Link the historical MLX benchmark and Metal probe at their recorded commits.
+
+- Keep the historical evaluation curve in the report declaration and link
+  its launch and evaluation recipe at `c5e453ae8`. Current benchmark
+  declarations launch the serial arms.

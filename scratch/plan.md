@@ -1,4 +1,4 @@
-# MTG-526: native policy-input preparation, an asynchronous Torch forward, and two-cohort collection
+# MTG-526: native policy preparation and deferred backend checks
 
 Branch state: includes PR #651 (MTG-523) and PR #612 (0.3.0 removals).
 The latter removed dense observation transport after the first two passes.
@@ -116,28 +116,12 @@ headless run as recommended.
    `managym/src/python/observation_batch.rs:79`) for the learner prefetch.
 8. **Rust is the only preparation path.** Pass 1 moved packed preparation to
    Rust. PR #612 subsequently removed dense preparation.
-9. **Two cohorts are interleaved even/odd slots** *(review)*. `VectorEnv`
-   dispatches fixed contiguous `SlotRanges` (`vector_env.rs:997`) and skips
-   chunks with no active slot, so contiguous halves would idle half the
-   threads. Even/odd masks keep every chunk busy, keep packed rows in slot
-   order and stay balanced across curricula. Passed over: repartitioning
-   `SlotRanges` per active mask.
-10. **Exact quota under cohorts uses `_pool_quota_active` minus in-flight
-    rows** (`training/rollout/collection.py:2704`) *(review)*, so the batch
-    hits `num_envs × num_steps` exactly and the 2026-11-26 failure-tail fix
-    survives. Passed over: the prototype's per-stream `_exact_quota_active`.
-11. **`CollectorSnapshot` gains no `cohorts` field** *(review; irreversible
-    if shipped)*. Paused `VectorEnv` state is the same for both modes, so a
-    snapshot resumes with `collection_pipeline` toggled either way. The
-    prototype's `cohorts: Literal[1, 2]` and cross-mode refusal are dropped.
-12. **Two cohorts otherwise return as the removed prototype**
-    (`baed2815e1`, `e9a1128dfc`, removed in `9c51e12886`): the
-    `collection_pipeline` setting, the `prepare_step` split, recovery and
-    worker-independence tests. Opt-in, as exact quota is.
-13. **MTG-496's keep rule stands**: at least +15% collection decisions per
-    second at both sizes against a paired serial exact-quota run, or the cohorts
-    are deleted again. Native preparation and the forward changes are judged on
-    serial collection and stay if they pay there.
+9. **`CollectorSnapshot` keeps its existing schema** *(ship review)*. Native
+   roots and private sampling RNG state still restore through the serial path.
+10. **Collection uses one serial path** *(ship review)*. Two-cohort overlap
+    met the original collection threshold in the measured trials. Faster Rust
+    stepping and preparation limited the remaining whole-update benefit as
+    model size grows. Pass 8 removed the optional pipeline before shipping.
 
 ## Source of truth
 
@@ -196,20 +180,11 @@ draw and optional WDL outcomes together. Split groups finish each Metal forward
 before launching the next. A rejected chunk leaves the sampling key in place
 and reruns strict diagnostics from uncached history.
 
-### Two cohorts
+### Serial collection
 
-Even and odd slots alternate. While the inference thread runs one cohort's
-forward and sampling, the main thread commits, steps, encodes, retains and
-prepares the other, almost all of it in native code with the GIL released.
-Weights change only between updates, so each row's behavior log-probability is
-the update's own policy at that row's observation; a test recomputes it. Each
-cohort is its own row group with one sampling call, so a pipelined run draws a
-different action stream from a serial run with the same seed.
-`collection_pipeline=False` stays bit-identical to today. All game mutation
-stays on the main thread; an inference-thread error joins the executor before
-propagating.
-
-`VectorEnv` uses `std::thread::scope` slot threads.
+Each active stream group is prepared, sampled and stepped in order. Two-seat
+exact quota uses the pool-total row target, including recovery after game
+failures. `VectorEnv` uses `std::thread::scope` for native slot stepping.
 
 ## Acceptance check
 
@@ -222,12 +197,9 @@ prints, for the 256-row TLA batch, milliseconds per preparation and the
 (from 15–24), and two threads within 1.2× of one thread's wall time (from
 2.7×).
 
-On the L4, `experiments/collection_overlap.py` gains arms and
-`experiments/reports/collection_overlap.md` a dated section with one table per
-size: serial at `5a8da0cba`, serial with native preparation, then deferred
-readback. Measure the persistent pool in serial and then add two cohorts.
-Compare each pair on solo L4s over matching error-free updates u2–u4 and
-record the synchronizing-read count before and after deferred readback.
+The serial L4 and M4 Max comparisons and historical pool and overlap
+evaluations are recorded in
+[`experiments/reports/collection_overlap.md`](../experiments/reports/collection_overlap.md).
 
 ## Affected surfaces
 
@@ -246,8 +218,7 @@ record the synchronizing-read count before and after deferred readback.
 - Every other `prepare` caller keeps working unchanged: `manabot/eval`,
   `manabot/belief`, `manabot/verify`, Academy's policy provider,
   `manabot/backends/parity.py`.
-- `tests/public_api.json`: `collection_pipeline` on the collector and settings
-  is an addition (`scripts/public_api.py record`, no `--allow-break`).
+- `tests/public_api.json` records the existing collector signature.
 
 ## Absent and error states
 
@@ -258,19 +229,14 @@ record the synchronizing-read count before and after deferred readback.
   unadmitted batch fails loudly.
 - An empty batch, a batch with no facts, no effects or no legal action returns
   the same empty shapes and `legal_support=False` as today.
-- `SelfPlay` refuses `collection_pipeline` with odd streams, one learning seat
-  or complete games. Runtime admission requires Torch on CPU or CUDA before
-  policy construction or resume.
-- A numerical failure in the inference thread reaches the collector as the same
-  `NumericalError` with the same tensors; a game failure in one cohort refills
-  as in serial collection.
+- A rejected collection forward keeps the strict `NumericalError` evidence
+  and the original sampling RNG state.
 
 ## Operational boundary
 
-Preparation is single-threaded native code: it runs beside the forward and the
-stepping pool, so it takes one core. No test induces load; the thread-scaling
-reading comes from the benchmark script, not a test. L4 runs launch under
-`--max-usd 10` for the whole experiment (MTG-496's eight rentals cost $0.80).
+Each preparation call runs on one native thread and releases the GIL. The
+benchmark script measures thread scaling. L4 runs launch under `--max-usd 10`
+for the whole experiment (MTG-496's eight rentals cost $0.80).
 
 ## Exclusions
 
@@ -349,17 +315,9 @@ All four CUDA combat probes completed.
 
 **7. Deferred MLX collection readback** completed in `113abc376`. Both M4 Max model sizes now read each group once. Pooled collection gained 3.9% and 3.0% at `w160l8` and `w384l8`, with active training at −1.0% and +8.7%. The wide reverse-order pair was flat in collection and its training rates reflect different host loads. Exact scalar and WDL draws, numerical evidence and RNG recovery passed on Metal. [M4 Max results](../experiments/reports/collection_overlap.md#2026-11-30-deferred-mlx-collection-readback-mtg-526)
 
-Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-review-notes.md`): +3.9% / +3.0% collection on the M4 Max, kept because it is fewer syncs with identical draws. Ship review (2026-11-30, verbatim in `scratch/ship-review-notes.md`) selected: `1b` (strip two-cohort overlap), `3a` (confirm private `_policy_input` and unchanged `CollectorSnapshot`), `F1: Fix here` (fold learner minibatch syncs on Torch + MLX), `F2: Drop`, and `F3: Fix here` (fix `manabot sim` uncached card GRU and `managym academy opponents --policy`). Three passes remain:
+Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-review-notes.md`): +3.9% / +3.0% collection on the M4 Max, kept because it is fewer syncs with identical draws. Ship review (2026-11-30, verbatim in `scratch/ship-review-notes.md`) selected: `1b` (strip two-cohort overlap), `3a` (confirm private `_policy_input` and unchanged `CollectorSnapshot`), `F1: Fix here` (fold learner minibatch syncs on Torch + MLX), `F2: Drop`, and `F3: Fix here` (fix `manabot sim` uncached card GRU and `managym academy opponents --policy`). Passes 9 and 10 remain.
 
-**8. Strip two-cohort overlap (`collection_pipeline`) (next — ship-review `1b`, `3a`).**
-- Delete two-cohort orchestration and public/internal surface added for `collection_pipeline`:
-  - `manabot/training/rollout/collection.py`: remove `_collect_cohorts`, `_prepare_cohort`, `_finish_inference`, `_commit_cohort`, `CohortDecision`, `collection_pipeline` parameter/field on `open_collector` and `Collector`, and unused `reserved` parameter on `_pool_quota_active` if serial doesn't use it.
-  - `manabot/training/rollout/numerics.py` and `manabot/backends/torch/collection.py`: remove `PipelinedScope`, `InferredChunk`, `CollectionSession._supports_pipeline`, `prepare_step`, `second_cohort_memory`, while **keeping** deferred CUDA readback, `CollectionScope.sample`, safe `torch.where` multinomial, and clean GRU `NumericalError` diagnostics.
-  - `manabot/training/loops/self_play.py`, `manabot/backends/torch/runtime.py`, `manabot/backends/mlx/runtime.py`, `manabot/training/state/backend.py`: remove `collection_pipeline` setting, validation, `learner_digest` exclusion, `supports_collection_pipeline`, and `admit_execution(..., collection_pipeline=...)`.
-  - `tests/public_api.json`: remove `collection_pipeline` from `open_collector` so the published API has zero breaking or unnecessary additions (`scripts/public_api.py check` passes).
-  - Docs: remove the `collection_pipeline` / overlapping two-seat exact-quota paragraphs from `docs/training.md`, `docs/training-loop.md`, `manabot/README.md`, and remove cohort-only tests from `tests/training/test_batch_closure.py`, `tests/training/test_collection_readback.py`, `tests/verify/test_continuation_input.py` (keeping all serial exact-quota, deferred-readback, numerical-failure, and native-prep tests).
-  - `experiments/reports/collection_overlap.md`: keep the recorded L4 and MLX measurements intact (never rewrite frozen evidence) and add a brief dated note stating two-cohort overlap was stripped before shipping because fast Rust stepping + native prep already shrank host work to ~4.5–5.3 s/update (shrinking overlap toward ~3% whole-update on larger models). Clean up any broken references in `experiments/collection_overlap.py` so imports/tests stay green.
-  - Note: also check `tests/eval/test_eval_precision_profile.py::test_capture_replays_arena_logits_and_builds_grid` (failed by 1 ULP, `2.3e-10`, on Ubuntu CI) if touched or reproducible.
+**8. Strip two-cohort overlap** completed in `00f3f9fc7`. Serial quota, restore, deferred readback, pinned pilot, transfer, public API, and package boundaries passed (103 passes, five CUDA skips). The precision regression passed locally. The API snapshot matches `origin/main`, `_policy_input` stays private, and the snapshot schema is unchanged.
 
 **9. Fold learner minibatch `rl.policy_logs` syncs per optimizer step on Torch + MLX (ship-review `F1: Fix here`).**
 - Across `manabot/backends/torch/rl.py`, `manabot/backends/mlx/rl.py`, and `manabot/training/updates/` (PPO / damped-policy / any minibatch accumulation loop calling `rl.policy_logs` or per-minibatch `require`):
@@ -394,7 +352,7 @@ None. (F1 and F3 pulled into Passes 9–10; F2 dropped with `collection_pipeline
 
 ## User-facing docs
 
-- `docs/training.md`, `docs/training-loop.md`, `manabot/README.md`: remove `collection_pipeline` / overlapping two-seat exact-quota paragraphs in Pass 8.
+- `docs/training.md`, `docs/training-loop.md`, `manabot/README.md` (serial quota and continuation)
 - `manabot/policy/README.md` (GIL-free native v11 admission/preparation, four-slab `Prepared` views, float contract)
 - `managym/README.md` (`VectorEnv` scoped workers, GIL-free `ObservationBatch.gather`)
 - `manabot/backends/mlx.md` (deferred MLX collection/learner syncs and chunk limits)
