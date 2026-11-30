@@ -1,0 +1,310 @@
+<header>
+  <h1>Concept Review — MTG-536</h1>
+  <p>
+    <strong>Area reviewed:</strong> Training numerical observability (per-step health sampling, learner failure reporting, and Etude <code>ML</code> panels) and attention/policy-logit stabilization (<code>ModelConfig</code>, Torch/MLX object attention, damped policy loss, checkpoint/API contracts, and the proposed screen).
+    This is a pre-implementation review of the plan in <code>scratch/plan.md</code> against <code>main</code>: the plan touches both sides of how a researcher stabilizes and diagnoses deep <code>w160l8</code> self-play runs, so we review the whole path from config through forward, loss, optimizer health, failure capture, and report panels.
+  </p>
+</header>
+
+<section>
+  <h2>Do the domain concepts and code concepts line up?</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Domain concept (what a person knows &amp; does)</th>
+        <th>Code concept (plan + existing repo)</th>
+        <th>Aligns?</th>
+        <th>What is wrong where it is No</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>A module of the policy network</strong> (spotting a collapse in <code>policy_head</code> or one layer of an 8-layer stack)</td>
+        <td><code>module_of(name)</code> = first dotted segment (<code>name.split(".", 1)[0]</code>), stuffed as flat <code>module_gradient_norm/&lt;m&gt;</code> keys into <code>StepSample</code> / <code>NumericalHealth</code> (<code>TypedDict</code>)</td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Code layout leaks into the domain concept:</strong> <code>ActorCritic</code> splits layer 0 into <code>attention</code> and lumps layers 1–7 into <code>extra_attention</code> purely for historical state-dict compatibility. A 7× norm collapse in layer 6 moves <code>extra_attention</code> by ~7%, hiding the exact failure mode this metric exists to catch.<br>
+          <strong>One idea under two names:</strong> <code>architecture.py</code> already partitions by <code>name.split(".", 1)[0]</code> under <code>components</code>, while <code>health.py</code> adds <code>module_of</code> and keeps <code>gradient_norm_value_token</code> alongside the identical <code>module_gradient_norm/value_token</code>.<br>
+          <strong>Typed contract broken:</strong> flat slash keys bypass <code>StepSample</code>'s <code>TypedDict</code> even though <code>metric_row()</code> already flattens nested dicts with <code>/</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Reading per-module health on the training report</strong> ("discovered, not listed" so new modules aren't hidden)</td>
+        <td>Two <code>etude.report.Series</code> panels in <code>manabot/training/panels.py</code> listing the standing recipe's modules</td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Direct contradiction:</strong> <code>etude.report.Series</code> accepts only exact <code>keys: tuple[str, ...]</code> (no <code>prefix=</code> like <code>Flame</code>), and <code>Report(other_metrics=False)</code> ignores unlisted metrics. Hardcoding the standing recipe's ~22 top-level keys hides <code>decision_memory</code>, <code>value_readout</code>, <code>value_token</code>, <code>recent_events</code>, <code>card_definitions</code>, <code>belief_*</code>, and any future module—while crowding ~22 lines (× arms) onto one chart.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Pre-step health snapshot</strong> (same pre-step weights and gradients on normal steps and post-step failures)</td>
+        <td>Torch computes <code>module_parameter_norm</code> in <code>parameter_health</code> (after <code>optimizer.step()</code> + finite check); MLX computes it in <code>gradient_health</code> (before <code>optimizer.update()</code>)</td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Backend divergence on failure:</strong> on <code>nonfinite_parameters_after_step</code>, MLX's <code>incident.json</code> contains pre-step <code>module_parameter_norm</code> and Torch's does not. Torch also sums <code>before</code> twice (once for module norms, once for <code>scale</code> in <code>parameter_health</code>).
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Enabling QK-RMSNorm on object attention</strong></td>
+        <td><code>ModelConfig.attention_qk_norm: float | None = None</code></td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Name hides type + silent coercion trap:</strong> every other feature flag on <code>ModelConfig</code> (<code>attention_on</code>, <code>stream_norm</code>, <code>policy_film</code>, <code>focus_film</code>, <code>attention_exclusive</code>) is a <code>bool</code>, while the one float multiplier is named <code>decision_memory_gate_scale</code> (with <code>allow_inf_nan=False</code>). Because <code>BaseConfig</code> is non-strict, <code>ModelConfig(attention_qk_norm=True)</code> silently coerces <code>True</code> → <code>1.0</code> (not Marin's <code>1.3</code>), <code>False</code> raises a confusing <code>gt=0</code> error, and <code>inf</code> passes <code>gt=0</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Enabling Exclusive Self-Attention (XSA) on object attention</strong></td>
+        <td><code>ModelConfig.attention_exclusive: bool = False</code>; shared padded+jagged math placed in <code>live_tokens.py</code></td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Wrong module owner:</strong> <code>live_tokens.py</code> is the packed-jagged execution layout; padded <code>[B,S,D]</code> self-attention does not belong there.<br>
+          <strong>False compatibility claim:</strong> the plan states parameter-free XSA is "checkpoint-compatible in both directions", but <code>ModelConfig(extra="forbid")</code>, <code>architecture_identity</code>, and <code>pretrained_memory_branch</code> all reject toggling or unknown fields (only state-dict tensor names/shapes stay identical).<br>
+          <strong>Missing bf16 contract:</strong> RMS-norm and <code>y − (y·v̂)v̂</code> need float32 reductions to agree between Torch autocast and MLX <code>bfloat16</code>.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Pinning policy logit gauge with z-loss</strong></td>
+        <td><code>DampedPolicyLearning.logit_z_loss: float = 0</code>, <code>rl.legal_log_partition</code>, logged as <code>logit_z_loss</code> + <code>logit_z_loss_coefficient</code></td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Unplotted metric:</strong> logged every update so controls show drift, but never added to <code>manabot/training/panels.py</code>, so <code>etude report</code> never reads or draws it.<br>
+          <strong>MPS crash hazard:</strong> <code>damped_policy_loss</code> combines CPU-moved <code>float64_operand</code> terms on MPS; omitting <code>rl.float64_operand(...)</code> around <code>legal_log_partition²</code> crashes Torch MPS.<br>
+          <strong>Ambiguous scope:</strong> named generic <code>logit_z_loss</code> while leaving <code>categorical_wdl</code> critic logits untouched (and unmentioned in Exclusions).
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Checkpoint, pinned-pilot &amp; public-API compatibility</strong></td>
+        <td><code>exclude_if</code> defaults on <code>ModelConfig</code> and <code>DampedPolicyLearning</code>; <code>tests/public_api.json</code>; <code>tests/model/test_pinned_pilot.py</code></td>
+        <td><strong>Yes</strong> (with doc fix)</td>
+        <td>
+          Omission-on-default genuinely preserves frozen recipes, checkpoints, and the pinned pilot. Minor plan correction: <code>ModelConfig</code> <em>is</em> snapshotted in <code>tests/public_api.json</code>, so running <code>uv run python scripts/public_api.py record</code> is required (non-breaking addition), not conditional.
+        </td>
+      </tr>
+      <tr>
+        <td><strong>Screening the three switches against frozen <code>tla-v1</code> controls</strong></td>
+        <td><code>experiments/tla_attention_stability.py</code> on MTG-534's <code>tla-v1</code> recipe, gated by <code>small</code> then <code>medium</code> L4 runs, all in one PR with Passes 1–2</td>
+        <td><strong>No</strong></td>
+        <td>
+          <strong>Blocked deliverable coupled to ready infrastructure:</strong> Passes 1–2 (health norms + switches) have zero dependency on MTG-534 and are immediately useful for all training runs (including MTG-534's baselines). Passes 3–4 depend on MTG-534 (still in <code>build · implement</code> on another branch), forcing Pass 3 to bail out early and leaving MTG-536's own acceptance check and "Done when" unsatisfied.
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>Biggest Mismatch: Per-Module Health Grouping &amp; Report Discovery</h2>
+  <p>
+    The core promise of Pass 1 is that a 7× norm collapse in one layer or head becomes visible immediately on the training report even when the global norm barely moves—and that grouping is "discovered, not listed" so new modules are never hidden.
+    Walking a real <code>w160l8</code> training run from <code>ActorCritic</code> through <code>health.py</code> to <code>panels.py</code> shows three places where the proposed design defeats its own goal:
+  </p>
+
+  <ol>
+    <li>
+      <strong><code>extra_attention</code> hides the exact 8-layer stack MTG-536 is stabilizing.</strong>
+      Because <code>ActorCritic</code> kept layer 0 as <code>self.attention</code> and put layers 1–7 into <code>self.extra_attention</code> solely to preserve historical parameter names, first-component grouping gives layer 0 its own curve while summing layers 1–7 into one bucket.
+      <em>Counterexample:</em> if layer 6 (<code>extra_attention.5</code>) collapses 7× in an 8-layer model, the <code>extra_attention</code> L2 norm changes by only <code>1 − √(6 + 1/49)/√7 ≈ 7.3%</code>—noise-level, even though one full transformer block died.
+    </li>
+    <li>
+      <strong><code>panels.py</code> cannot "discover" modules.</strong>
+      <code>etude.report.Series</code> takes exact metric keys (unlike <code>Flame</code>, which takes a <code>prefix</code>), and <code>Report(other_metrics=False)</code> skips every metric not named in a panel. Listing "the standing recipe's modules" (~22 keys on <code>w160l8</code>) both hides optional modules (<code>decision_memory</code>, <code>value_readout</code>, <code>value_token</code>, <code>belief_*</code>, future additions) and crowds ~22 traces (× every arm) onto one log chart.
+    </li>
+    <li>
+      <strong>Flat slash keys fight <code>StepSample</code>'s <code>TypedDict</code> and diverge across backends on failure.</strong>
+      <code>metric_row()</code> already flattens nested dicts with <code>/</code> (just like <code>source_selection</code> and <code>decision_memory</code>). Jamming <code>"module_gradient_norm/policy_head"</code> directly into <code>StepSample</code> breaks static typing and forces string-prefix filtering in tests and incident readers. Meanwhile, recording Torch's pre-step parameter norms in <code>parameter_health</code> (after <code>optimizer.step()</code>) and MLX's in <code>gradient_health</code> (before <code>optimizer.update()</code>) makes <code>nonfinite_parameters_after_step</code> incidents disagree between backends.
+    </li>
+  </ol>
+
+  <h3>Real code &amp; plan evidence</h3>
+  <lf-diff path="scratch/plan.md" lines="101-126">
+    <lf-note line="104">First-component grouping lumps layers 1–7 of w160l8 into one <code>extra_attention</code> norm while isolating layer 0 as <code>attention</code>.</lf-note>
+    <lf-note line="107">Flat slash keys bypass <code>StepSample</code>'s <code>TypedDict</code> even though <code>metric_row()</code> flattens nested dicts automatically.</lf-note>
+    <lf-note line="114">Torch reads parameter norms from <code>before</code> (post-step) while MLX reads them in <code>gradient_health</code> (pre-step), diverging on <code>nonfinite_parameters_after_step</code>.</lf-note>
+    <lf-note line="121"><code>etude.report.Series</code> takes exact keys only, so listing the standing recipe's ~22 modules contradicts "discovered, not listed" and crowds one chart.</lf-note>
+  </lf-diff>
+
+  <lf-file path="manabot/backends/torch/policy.py" lines="280-292"></lf-file>
+  <lf-file path="manabot/model/architecture.py" lines="78-105"></lf-file>
+  <lf-file path="manabot/training/update_metrics.py" lines="125-135"></lf-file>
+  <lf-file path="manabot/backends/torch/learner.py" lines="94-114"></lf-file>
+  <lf-file path="manabot/backends/mlx/learner.py" lines="227-266"></lf-file>
+
+  <h3>Recommended redesign</h3>
+  <lf-component name="before-after">
+    <slot name="before">
+      <h4>Proposed in plan</h4>
+      <pre><code># health.py: flat slash keys jammed into TypedDict
+def module_of(name: str) -&gt; str:
+    return name.split(".", 1)[0]
+    # attention       -&gt; layer 0 alone
+    # extra_attention -&gt; layers 1..7 lumped together
+
+# StepSample stays TypedDict, but learners merge dynamic keys:
+# health["module_gradient_norm/extra_attention"] = ...
+# health["module_parameter_norm/extra_attention"] = ...
+
+# Torch records parameter norms in parameter_health() (post-step);
+# MLX records them in gradient_health() (pre-step).
+
+# panels.py: two Series hardcoding ~22 keys on one chart each
+Series(title="Module parameter norm", keys=(22 keys...), scale="log")
+Series(title="Module gradient norm",  keys=(22 keys...), scale="log")</code></pre>
+    </slot>
+    <slot name="after">
+      <h4>Recommended</h4>
+      <pre><code># health.py: typed nested dicts + per-layer attention visibility
+def health_module_of(name: str) -&gt; str:
+    head, _, rest = name.partition(".")
+    if head == "attention":
+        return "attention_0"
+    if head == "extra_attention" and rest:
+        idx, _, _ = rest.partition(".")
+        if idx.isdigit():
+            return f"attention_{int(idx) + 1}"
+    return head  # ArchitectureReceipt.components stays unchanged!
+
+class StepSample(TypedDict, total=False):
+    ...
+    module_gradient_norm: dict[str, float]   # seeded from ALL parameter modules
+    module_parameter_norm: dict[str, float]  # recorded pre-step in BOTH backends
+
+# metric_row() flattens to numerical/module_{parameter,gradient}_norm/&lt;module&gt;
+# Both Torch and MLX compute pre-step parameter squares once before stepping
+# (after gradient finiteness passes), reusing total scale for parameter_movement.
+
+# panels.py: split readable panels (heads/trunk vs attention layers),
+# + add logit_z_loss panel; file Etude task for Series(prefix=...).</code></pre>
+    </slot>
+  </lf-component>
+
+  <p>
+    <strong>Walkthrough on normal, failure, and recovery paths:</strong>
+  </p>
+  <ul>
+    <li><strong>Normal sampled step (iter 1, 25, …):</strong> Both learners compute per-tensor pre-clip gradient squares and pre-step parameter squares once before stepping, group them with <code>health_module_of</code> (seeding missing/frozen modules at <code>0.0</code> for gradients), and record both nested dicts in the pre-step <code>StepSample</code>. Sum of squared module norms equals <code>gradient_norm_before²</code> and <code>scale²</code>. After Adam passes its finite check, <code>parameter_movement(delta, scale)</code> reuses the pre-step <code>scale</code> without re-summing <code>before</code>.</li>
+    <li><strong>Failure before Adam (<code>nonfinite_gradients</code>):</strong> Raised before <code>record_sample</code> runs, so nonfinite values never enter <code>health</code> or crash <code>incident.json</code> (<code>allow_nan=False</code>).</li>
+    <li><strong>Failure after Adam (<code>nonfinite_parameters_after_step</code>):</strong> Both Torch and MLX have already recorded the identical pre-step <code>module_gradient_norm</code> and <code>module_parameter_norm</code> snapshot into <code>error.health</code> / <code>incident.json</code>, showing which layer blew up right before the bad step.</li>
+    <li><strong>Recovery / checkpoints:</strong> <code>ArchitectureReceipt.components</code> is untouched (still <code>name.split(".", 1)[0]</code>), so every existing checkpoint validates cleanly.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Findings</h2>
+
+  <lf-component name="decision" id="f1" title="Split extra_attention by layer and use typed nested dicts in StepSample" recommendation="Fix here">
+    <p>
+      <strong>Problem:</strong> First-component grouping lumps layers 1–7 of <code>w160l8</code> into <code>extra_attention</code> (masking a 7× single-layer collapse as ~7%), jams dynamic slash keys into <code>StepSample</code>'s <code>TypedDict</code>, and leaves <code>module_gradient_norm</code> at risk of dropping modules whose tensors had <code>grad is None</code> unless seeded from all parameters.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Add <code>module_gradient_norm: dict[str, float]</code> and <code>module_parameter_norm: dict[str, float]</code> to <code>StepSample</code> (flattening via existing <code>metric_row()</code>), seed gradient modules from all parameters so zero/frozen modules report <code>0.0</code>, and split <code>attention</code> / <code>extra_attention.&lt;i&gt;</code> into <code>attention_0</code>..<code>attention_7</code> (leaving <code>ArchitectureReceipt.components</code> untouched). Split <code>panels.py</code> into focused charts (e.g. heads/encoders vs attention layers) instead of one 22-line chart.
+    </p>
+    <p>
+      <strong>Passed over:</strong> Keeping raw <code>extra_attention</code> (hides per-layer collapse in the 8-layer model) or replacing per-module norms with a 5-bucket rollup (loses individual head/encoder visibility). Note: keeping <code>gradient_norm_critic_readout</code> and <code>gradient_norm_value_token</code> for backwards compatibility is fine, though <code>gradient_norm_value_token</code> duplicates <code>module_gradient_norm/value_token</code>.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f2" title="Record pre-step module_parameter_norm before Adam in both Torch and MLX" recommendation="Fix here">
+    <p>
+      <strong>Problem:</strong> The plan computes Torch's <code>module_parameter_norm</code> from <code>before</code> inside <code>parameter_health</code> (after <code>optimizer.step()</code> and its finite check) while MLX computes it inside <code>gradient_health</code> (before <code>optimizer.update()</code>). On <code>nonfinite_parameters_after_step</code>, MLX records pre-step parameter norms in <code>incident.json</code> and Torch omits them; Torch also computes <code>b.square().sum()</code> twice.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Compute pre-step per-tensor parameter squares once before stepping in both backends (recorded only after <code>clip_grad_norm_</code>'s finiteness check passes), emit <code>module_parameter_norm</code> in the pre-step sample, and reuse its total L2 norm as <code>scale</code> in <code>parameter_movement</code>. Update <code>NumericalError.health</code>'s type annotation from <code>dict[str, int | float]</code> to <code>NumericalHealth</code> (or <code>dict[str, Any]</code>) to match nested dicts.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f3" title="Fix ModelConfig.attention_qk_norm type/name to eliminate the bool→1.0 trap" recommendation="Fix here">
+    <p>
+      <strong>Problem:</strong> <code>ModelConfig</code> inherits <code>BaseConfig</code> (non-strict, <code>allow_inf_nan</code> enabled by default), where every feature flag named without <code>_scale</code> is a <code>bool</code>. With <code>attention_qk_norm: float | None = None</code>, <code>ModelConfig(attention_qk_norm=True)</code> silently coerces <code>True</code> to <code>1.0</code> (wrong multiplier—Marin's default is <code>1.3</code>), <code>False</code> raises a <code>gt=0</code> error, and <code>float("inf")</code> passes <code>gt=0</code>.
+    </p>
+    <lf-file path="manabot/infra/config.py" lines="340-378"></lf-file>
+    <p>
+      <strong>Recommendation:</strong> Pair <code>attention_qk_norm: bool = False</code> with <code>attention_qk_norm_scale: float = Field(default=1.3, gt=0, allow_inf_nan=False, exclude_if=lambda v: v == 1.3)</code> (rejecting non-default scale when <code>attention_qk_norm=False</code>, mirroring <code>decision_memory</code> + <code>decision_memory_gate_scale</code>)—or, if a single field is strongly preferred, name it <code>attention_qk_norm_scale: float | None = None</code> with <code>allow_inf_nan=False</code> and a validator rejecting <code>bool</code>. Also record the non-breaking addition in <code>tests/public_api.json</code> via <code>uv run python scripts/public_api.py record</code>.
+    </p>
+    <p>
+      <strong>Irreversibility warning:</strong> Once any checkpoint is saved with these <code>agent_hypers</code> keys, renaming or changing the field type breaks checkpoint loading or requires a permanent compatibility alias. Decide the spelling and type before Pass 2.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f4" title="Close four logit_z_loss gaps: ML panel, MPS float64_operand, WDL scope, validation" recommendation="Fix here">
+    <p>
+      <strong>Problem:</strong>
+    </p>
+    <ul>
+      <li><code>logit_z_loss</code> is logged every update so controls show drift, but the plan never adds it to <code>manabot/training/panels.py</code>, so <code>etude report</code> will never read or display it.</li>
+      <li>In <code>manabot/training/updates/objective.py</code>, <code>surrogate</code> runs through <code>rl.float64_operand(...)</code> (moving MPS tensors to CPU). Adding <code>logit_z_loss * rl.legal_log_partition(logits, valid) ** 2</code> without wrapping in <code>rl.float64_operand(...)</code> will fail with a CPU/MPS device mismatch on Torch MPS.</li>
+      <li><code>legal_log_partition(logits, valid)</code> needs the same shape, nonempty-support, and finiteness checks as <code>policy_logs</code> so standalone calls cannot silently return <code>-inf</code>.</li>
+      <li>The generic name <code>logit_z_loss</code> does not clarify that it applies only to policy logits and leaves <code>categorical_wdl</code> value logits untouched.</li>
+    </ul>
+    <lf-file path="manabot/training/updates/objective.py" lines="114-135"></lf-file>
+    <p>
+      <strong>Recommendation:</strong> Add a log-scale <code>Series</code> for <code>logit_z_loss</code> to <code>panels.py</code> (or alongside losses/KL), wrap the z-loss term in <code>rl.float64_operand(...)</code>, reduce its diagnostic with <code>actor_term</code> (matching <code>reference_forward_kl</code> under <code>filter_scope="actor"</code>), validate inputs inside <code>legal_log_partition</code>, and state explicitly in <code>DampedPolicyLearning</code> and <code>Exclusions</code> that it applies to policy logits only (or rename to <code>policy_logit_z_loss</code>). Note that <code>DampedPolicyLearning</code> inherits <code>Strict</code> (<code>allow_inf_nan=False</code>), so <code>inf</code>/<code>nan</code> are already blocked there.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f5" title="Keep padded attention out of live_tokens.py and specify bf16 reduction precision" recommendation="Fix here">
+    <p>
+      <strong>Problem:</strong> The plan places a single function owning both padded and jagged self-attention inside <code>manabot/backends/torch/live_tokens.py</code>, which exists specifically for packed live-token execution. It also leaves bf16 reduction precision unspecified for RMS-norm and XSA's <code>y − (y·v̂)v̂</code>, and inaccurately calls parameter-free XSA "checkpoint-compatible in both directions" (in fact <code>ModelConfig(extra="forbid")</code>, <code>architecture_identity</code>, and <code>pretrained_memory_branch</code> all reject toggling it).
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Keep two small pure per-head helpers (<code>qk_rms_norm</code> and <code>exclusive_projection</code>) shared by <code>GameObjectAttention.forward</code> (padded) and <code>LiveTokens.self_attention</code> (jagged), with the exact mirror in MLX <code>ObjectAttention</code> (which also covers <code>_attend_groups</code>) and <code>attend_live</code>. Upcast the RMS-norm variance and XSA norm/dot-product to <code>float32</code> before casting back to activation dtype so Torch <code>bf16</code> autocast and MLX <code>bfloat16</code> stay numerically aligned. Verify Zhai (arXiv:2603.09078) Algorithm 1's exact epsilon placement (clamp vs additive) and match it across both backends.
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f6" title="Decouple the MTG-534-blocked empirical screen from the library PR" recommendation="File Task">
+    <p>
+      <strong>Problem:</strong> Passes 1–2 (per-module health norms + three stabilization switches across Torch and MLX) are completely self-contained and immediately useful on <code>main</code>—even for MTG-534's own baselines. Passes 3–4 (<code>experiments/tla_attention_stability.py</code>, <code>small</code> gate, <code>medium</code> L4 screen, report) depend on MTG-534, which is still in <code>build · implement</code> on another branch. Pass 3's fallback ("if MTG-534 has no built recipe, stop after pass 2") leaves MTG-536's demo check and "Done when" broken in one PR.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> Ship Passes 1–2 cleanly in MTG-536 (so <code>main</code> gets health visibility and switches immediately), and track the empirical <code>tla_attention_stability</code> screen + report as its own follow-up Task once MTG-534 and MTG-536 land.
+    </p>
+    <p>
+      <strong>Passed over:</strong> Holding Passes 1–2 until MTG-534 merges and the L4 screen finishes (delays health norms that help diagnose all ongoing training runs) or duplicating MTG-534's recipe locally (already rightly rejected in the plan).
+    </p>
+  </lf-component>
+
+  <lf-component name="decision" id="f7" title="Support prefix-matched Series panels in Etude so module health truly auto-discovers" recommendation="File Task">
+    <p>
+      <strong>Problem:</strong> <code>etude.report.Flame</code> discovers metrics dynamically via <code>prefix: str = "time/"</code>, whereas <code>etude.report.Series</code> only accepts an explicit <code>keys: tuple[str, ...]</code>. Until <code>Series</code> supports <code>prefix</code> (in the separate <code>loopflowstudio/etude</code> repository), <code>manabot/training/panels.py</code> cannot automatically chart newly added model modules without manual list maintenance.
+    </p>
+    <p>
+      <strong>Recommendation:</strong> File a small follow-up in <code>etude</code> to add optional prefix discovery to <code>Series</code>; in the meantime, list focused core + attention-layer keys in <code>panels.py</code>.
+    </p>
+  </lf-component>
+</section>
+
+<section>
+  <h2>Questions</h2>
+  <p>Answer with short codes (e.g. <code>1a, 2a, 3b, 4a</code>) or free text.</p>
+
+  <div data-choice="q1" data-label="1. Module grouping granularity for w160l8">
+    <p><strong>1. How should per-module health norms group the 8-layer attention stack?</strong></p>
+    <button data-value="1a">1a. Split attention per layer (<code>attention_0</code>..<code>attention_7</code>) while keeping other top-level modules as-is (Recommended)</button>
+    <button data-value="1b">1b. Keep raw first dotted component (<code>attention</code> = layer 0, <code>extra_attention</code> = layers 1–7 combined) to match <code>ArchitectureReceipt.components</code></button>
+    <button data-value="1c">1c. Fixed semantic rollup (~7 groups: encoders, attention, action, policy_head, value_head, memory/norms, other)</button>
+  </div>
+
+  <div data-choice="q2" data-label="2. ModelConfig field design for QK-norm (irreversible in checkpoints)">
+    <p><strong>2. What should the <code>ModelConfig</code> API for QK-RMSNorm be?</strong> (Hard to change once checkpoints ship.)</p>
+    <button data-value="2a">2a. <code>attention_qk_norm: bool = False</code> + <code>attention_qk_norm_scale: float = 1.3</code> (Recommended; mirrors <code>decision_memory_gate_scale</code>)</button>
+    <button data-value="2b">2b. Single field <code>attention_qk_norm_scale: float | None = None</code> (with <code>allow_inf_nan=False</code> and <code>bool</code> rejected)</button>
+    <button data-value="2c">2c. Keep <code>attention_qk_norm: float | None = None</code> (add <code>allow_inf_nan=False</code> and reject <code>bool</code>)</button>
+  </div>
+
+  <div data-choice="q3" data-label="3. Policy-only vs shared naming for logit z-loss">
+    <p><strong>3. Should z-loss stay policy-only and keep the name <code>logit_z_loss</code>?</strong></p>
+    <button data-value="3a">3a. Policy-only, keep name <code>logit_z_loss</code> and document WDL value logits as excluded (Recommended)</button>
+    <button data-value="3b">3b. Policy-only, rename to <code>policy_logit_z_loss</code> for clarity against <code>categorical_wdl</code></button>
+    <button data-value="3c">3c. Also apply z-loss to <code>categorical_wdl</code> value logits</button>
+  </div>
+
+  <div data-choice="q4" data-label="4. Scope of MTG-536 vs MTG-534-blocked screen">
+    <p><strong>4. Should MTG-536 ship the library infrastructure now and split the GPU screen?</strong></p>
+    <button data-value="4a">4a. Land Passes 1–2 in MTG-536 now; file a separate Task for <code>experiments/tla_attention_stability.py</code> once MTG-534 lands (Recommended)</button>
+    <button data-value="4b">4b. Keep all 4 passes in MTG-536 and wait to sync MTG-534 before shipping</button>
+  </div>
+
+  <div data-question="q5" data-label="5. Any other constraints (e.g. source for the 0.24% / Mochi citation or stacked arm)?">
+    <p><strong>5. Anything else to change before <code>build</code> starts?</strong> (For example, another source for the 0.24% / Mochi citation noted in <code>scratch/questions.md</code>, or keeping Marin's learned XSA gate.)</p>
+    <textarea placeholder="Optional notes…"></textarea>
+  </div>
+</section>
