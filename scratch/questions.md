@@ -35,3 +35,7 @@
   entered as their printed non-creature types.
 - Keep MTG-539's scratch notes and reading order when syncing MTG-535.
   The suite's own notes and tour remain in MTG-535's history.
+- Concept review 88808e48f, headless picks for pass 5: reorder completion
+  offers and refuse refuted lines (1a); parameterize `validate` by deck
+  format and apply the random ceiling at emission (2a); flag non-mana
+  opponent activations as a gap (3a). Alternatives are in the plan.
