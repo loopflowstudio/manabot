@@ -201,8 +201,8 @@ Reduced precision is a context around the forward only:
 `with backend.learner.forward_precision(precision, device):` (or
 `learner.forward_precision()`) runs `bf16` autocast, and you cast the outputs
 with `backend.arrays.float32` (`.float()`) before any loss.
-`bf16` runs on CUDA and MPS and `tf32` on CUDA only; losses and their float64
-terms stay in full precision on every device.
+`bf16` runs on bf16-capable CUDA and MPS and `tf32` on CUDA only; losses and
+their float64 terms stay in full precision on every device.
 
 ### Health and metrics
 
@@ -211,6 +211,7 @@ None of these change the update; call them when you want the numbers.
 | Piece | Module | Records |
 | --- | --- | --- |
 | `batch_health(action_data, advantages, selected, *, actor_only)` | `manabot.training.updates.health` | A `NumericalHealth` record for the batch: legal-logit range, underflow, forced rows, zero advantages, rows each head trains on. Pass `batch.action_data`. |
+| `behavior_log_ratio(logs, behavior_logs, actions)` | `manabot.training.updates.health` | A `BehaviorLogRatio` record comparing pre-step learner and stored behavior log-probabilities on the host (`abs_max`, `abs_p99`, `abs_mean` over legal actions and `selected_abs_max` over sampled actions, in nats), masking padding before subtracting. Both damped-policy and PPO updates record it on the first trained logical minibatch before `learner.step` when collection used `learner.agent`. |
 | `OptimizerHealth(health, iteration, profiler=None, *, backend)` | `manabot.training.updates.health` | The player's `StepRecorder`. Pass as `learner.step(loss, max_grad_norm, recorder=observer)` (or to torch's `gradient_step`) to count completed and rejected steps. Both Torch and MLX learners supply gradient norms, including the critic readout's and optional `value_token`, tensor counts and parameter displacement on the first step of iteration 1 and every 25th iteration. With a profiler, backward and the optimizer step are timed. |
 | `clip_fraction(log_ratio, clip)` | `backend.rl` | The fraction of rows whose likelihood ratio left `1 ± clip`, the record's `clip_fraction`. |
 | `selection_diagnostics(advantages, residuals, selected, ends, action_types)` | `manabot.training.updates.selection` | Advantage and residual quantiles by action type and distance to the game's end ([reading a run](learning.md#reading-a-run)). Every argument is `[T,E]` host rows (NumPy, or CPU tensors): `ends` is `batch.dones` and `action_types` is `batch.selected_action_types(ACTION_TYPE_DIM)` (`manabot.env.observation`). |
