@@ -422,3 +422,7 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   file://<report.html>`, then crop with `sips -c`. Etude's log-scale charts
   show "Nothing recorded for this selection" for a key whose only values are
   0.0, so read zero module norms from the run, not the page.
+- `uv run etude …` rebuilds and replaces `managym/_managym.*.so` when the
+  engine source is newer than the installed build (MTG-548: an 8-minute
+  one-update `local.py` run under load ~90, most of it the rebuild). After
+  building the extension yourself, call `.venv/bin/etude` directly.
