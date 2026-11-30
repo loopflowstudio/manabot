@@ -43,6 +43,8 @@ MTG-540's `experiments/data/mtg540/pools-v1/corpus.json` matches the manifest at
 
 Slice 6 completed in `f744c6089`. Priority, X selection and the pending sacrifice choice use the same affordability check, addressing finding 1 from the [concept review](concept-review.html). All 39 manual-payment tests and 20 focused card tests passed in debug, including both branches of a non-X waterbend activation, Fiend Artisan, Eaten Alive, Deadly Precision and Silence the Echo. Engine Budget remains with CI.
 
+No implementation work remains (realign, 2026-11-30): slice 6 resolved the only queued review finding, and no concept review has run since `f744c6089`. CI owns Engine Budget and the full debug nextest run.
+
 ### Review findings dropped (by substance)
 
 2. `AddManaPerColor { predicate }` scopes "permanents you control" rather than an `ObjectSelector`: every printed "for each color among" card uses this scope, and mana outputs finalize without a frame. Revisit before checkpoints depend on the token if a card names another scope.
