@@ -123,7 +123,7 @@ interns it.
 - **Late fusion.** One encoder pass per root, cheap head passes per deck and
   draw step.
 - **Loss.** Rao-Blackwellized random-prefix cross-entropy reusing
-  `sample_random_prefixes`.
+  `sample_random_prefixes`, weighted by each root's original hidden hand size.
 - **Exact likelihood.** DP over sub-multisets of the true hand (≤ 128 states
   at h ≤ 7), capped at 512, beyond that the deck model's multi-order bound.
 
@@ -180,7 +180,8 @@ shares constraint checking with `validate_hand`. Deck pooling weights are
 unchanged. `hands=None` is the physical baseline arm. `HandBelief.sample` takes
 the chooser's native observation. `LearnedHandBelief` encodes it and identifies
 the checkpoint by SHA-256 in `ClosedFlatMCScores`. A predictor whose space has
-decision-memory capacity raises `ValueError` on an `Env` without decision memory.
+decision-memory capacity requires an `Env` with the same capture mode, including
+the setting for the viewing player's own choices.
 
 ### Checkpoint and continuation
 
@@ -230,11 +231,11 @@ Drafted in place before implementation (read these when implementing):
 ## Absent and error states
 
 - No hand predictor: native deal, scored as a fixed world.
-- Non-acting viewer or memory-trained predictor on a memoryless `Env`:
+- Non-acting viewer or incompatible decision-memory capture for the predictor:
   `ValueError` before opening branches.
 - Root with hidden exile slots, a retained selection or over observation
   capacity: native deal, counted. Zero hidden hand cards: the branch's deal is
-  already exact; no encode (pass 6).
+  already exact and skips encoding.
 - Hand failing the check or `materialize_sampled_hand`: world `infeasible`;
   all failing raises `EmptyDeckSupport`.
 - Open-decklist or incomplete journal games: skipped by extraction.
@@ -316,18 +317,12 @@ Torch↔MLX weights and QKV Adam moments. The remaining findings informed passes
 
 ## Passes
 
-1. **Signal and encoder, Torch.** `0f2aa0b08`, `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md): 1.9925 nats/hidden card vs 2.2233 physical, 2.0033 shuffled; 1,478/1,478 materialized.
+1. **Signal and encoder, Torch.** `0f2aa0b08`, `75b2ce7a4`. The first pilot scored 1.9925 nats per hidden card vs 2.2233 physical and 2.0033 shuffled, with 1,478/1,478 hands materialized.
 2. **Search.** `c02166f07`. 3/3 predicted hands materialized; forced Bolt changed playouts; viewer-equivalent truths gave identical inputs and scores.
 3. **Self-play and continuation.** `f4e5a01a5`. Policy, EMA, Adam and RL sampling bit-identical under co-training and resume.
 4. **MLX.** `f33d401b4`. Weights and AdamW round-trip; Etude resume Torch → MLX → Torch; Metal max log-prob error 4.77e-7.
 5. **Format-free predictor and encoder boundary.** `d3294cc4d`. Off-format hands, cached serving, checkpoint identity, and Torch↔MLX continuation verified. On the 64-game smoke, held-out NLL was 2.1027 nats/card (2.2327 physical, 2.1048 shuffled), with 362/362 sampled hands materialized.
-6. **Edges, config and the final numbers.** Review items 3 and 5:
-   `hidden_size == 0` branches keep their deal with no encode or re-materialize;
-   `ObservationCapacity` in search → native deal, counted; check
-   `include_own` (native getter if missing); `SelfPlay` builds the encoder config
-   at validation; weight prefixes by `h`. Then rerun the 1,200-game held-out
-   pilot and the demo and rewrite `experiments/reports/hand_belief.md` numbers,
-   since the shipped model changed. Then the acceptance check.
+6. **Search edges, early validation and per-card loss.** `f93f655f2`, `399f3ff21`. The [final pilot and demo](../experiments/reports/hand_belief.md) materialized 1,478/1,478 held-out hands and 3/3 demo hands. Acceptance and API checks passed (53 tests).
 
 ## Deferred findings
 
@@ -343,7 +338,7 @@ Torch↔MLX weights and QKV Adam moments. The remaining findings informed passes
 
 ```sh
 uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps
+uv run python -m experiments.hand_belief live --games 1200 --policy heuristic --steps 2000 --device mps --held-out-games 96
 uv run python -m experiments.hand_belief demo --seed 7
 ```
 

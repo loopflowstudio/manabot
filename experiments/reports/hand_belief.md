@@ -1,12 +1,14 @@
 # Conditional opponent hand prediction on closed TLA games
 
-Exploratory local run at `75b2ce7a4`, with no rental cost. Both seats used the
-heuristic policy. Training and evaluation drew from disjoint trophy-pool
-splits. The fit used the real opponent deck and viewer-safe pre-action
-observations from the game journals. The held-out controls kept the true deck,
-known cards, and physical availability fixed. The shuffled control substituted
-an observation from a different game in the same turn bucket, using another
-bucket only when there was no eligible observation in the current one.
+Exploratory local CPU run at `f93f655f2`, with no rental cost. Both seats used
+the heuristic policy. Training and evaluation drew from disjoint trophy-pool
+splits and reproduced the earlier `75b2ce7a4` journals byte for byte. The fit
+used the true opponent deck and viewer-safe pre-action observations, with each
+prefix weighted by the root's original hidden hand size. Both held-out controls
+kept the true deck, known cards, and physical availability fixed. The shuffled
+control substituted an observation from a different game in the same turn
+bucket, using another bucket only when there was no eligible observation in
+the current one.
 
 The score is multiset negative log likelihood in nats per unknown hand card.
 The physical arm uses the multivariate hypergeometric probability. The
@@ -28,29 +30,40 @@ the resulting branch's native hand.
 
 | Turns | Unknown cards | Physical | Predictor | Shuffled | Predictor minus physical (95% interval) |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| All | 4,683 | 2.2233 | 1.9925 | 2.0033 | −0.2308 [−0.2784, −0.1812] |
-| 1–3 | 454 | 1.7173 | 1.7285 | 1.7277 | +0.0112 [−0.0070, +0.0292] |
-| 4–6 | 619 | 2.0456 | 1.9906 | 1.9961 | −0.0550 [−0.1056, −0.0114] |
-| 7+ | 3,610 | 2.3174 | 2.0260 | 2.0392 | −0.2913 [−0.3443, −0.2348] |
+| All | 4,683 | 2.2233 | 1.9866 | 2.0003 | −0.2367 [−0.2867, −0.1839] |
+| 1–3 | 454 | 1.7173 | 1.7324 | 1.7338 | +0.0151 [−0.0025, +0.0333] |
+| 4–6 | 619 | 2.0456 | 1.9892 | 2.0045 | −0.0564 [−0.1215, +0.0017] |
+| 7+ | 3,610 | 2.3174 | 2.0181 | 2.0331 | −0.2993 [−0.3513, −0.2410] |
 
-The predictor beat shuffled observations by 0.0108 nats per card overall
-(paired 95% interval for predictor minus shuffled [−0.0182, −0.0035]).
-Most of the improvement over the physical deal survived shuffling within
-turn buckets. The contribution from the original observations was clearest
-at turn seven and later. Turns one through three showed no clear gain over
-either control.
+The predictor beat shuffled observations by 0.0138 nats per card overall
+(paired 95% interval for predictor minus shuffled [−0.0211, −0.0077]).
+Most of the improvement over the physical deal survived shuffling within turn
+buckets. The paired intervals versus both controls spanned zero in each of
+the first two turn buckets. Turn seven onward accounted for 3,610 of the 4,683 hidden
+cards and had lower loss than either control.
+
+## Fixed-world demo
+
+```sh
+uv run python -m experiments.hand_belief demo --seed 7 --checkpoint /tmp/hand-belief-pilot/opponent-hand-predictor.safetensors
+```
+
+The authored TLA opening at seed 7 materialized all three predicted hands.
+Each arm ran two playouts per deck and action with a 120-step cap.
+
+| Action | Physical | Predictor |
+| --- | ---: | ---: |
+| Play land Plains | 0.583 | 0.583 |
+| Play land Forest | 0.500 | 0.500 |
+| Pass priority | 0.500 | 0.667 |
 
 ## Checks and limitations
 
-- The 64-game CPU smoke scored 362 held-out roots with exact likelihoods and
-  materialized 362/362 sampled hands. The 4-game MPS smoke materialized 48/48.
-  At zero-initialization the predictor's likelihood matched the physical
-  deal in tests for ordinary rows and rows carrying decision memory.
-- The earlier probe's two `TypeError` instances came from summing the
-  mixed integers and strings in the `source_observation` JSON object while
-  printing its diagnostics. The same native materializer accepted NumPy and
-  Python integer counts in a direct probe.
-- The first full attempt reached 66 continuation-relation rows against a
-  native limit of 64. The retry skipped two over-capacity training roots and
-  encountered none in held-out scoring. The pilot used one training seed
-  and the heuristic's sequence of choices.
+- The 64-game CPU smoke scored 2.1079 nats per hidden card for the predictor,
+  2.2327 for the physical deal and 2.1099 for shuffled observations. All 362
+  likelihoods were exact and all 362 sampled hands materialized.
+- The full pilot skipped two training roots that exceeded observation capacity
+  and encountered none in held-out scoring. It used one training seed,
+  heuristic play and an observation space without decision memory.
+- Focused tests exercised both decision-memory capture modes, cross-backend
+  checkpoint loading and continuation, viewer-safe search and the pinned policy.

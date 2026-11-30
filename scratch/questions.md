@@ -84,3 +84,13 @@ each call. Torch CPU and MLX Metal differed by at most 2.4e-7 in finite
 next-card log probabilities on that root. Torch and MLX saved the same
 trainable tensor names. Their Adam state round-tripped exactly, with Torch
 allocating moments lazily for optional encoder branches used by a batch.
+
+- **Repeat the full pilot on CPU with seed 0 and 96 held-out games.** This
+  matches the first full pilot's device and splits. The training and held-out
+  journals were byte-identical to that run. The report records the current
+  checkpoint's likelihood and the seed 7 demo.
+
+- **Match both decision-memory capture settings.** The existing native
+  getter reports capture enabled even when only `decision_memory_include_own`
+  was supplied at construction. The second getter reads the live game's
+  own-choice setting, including when no choices have been logged yet.
