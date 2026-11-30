@@ -79,6 +79,7 @@ enum TriggerMember {
     Event,
     Attacker(PermanentId),
     AttackBatch(Vec<PermanentId>),
+    Blocker(PermanentId),
     CombatHit(CombatPlayerHit),
     CombatTotal(ObjectId, u32),
 }
@@ -143,6 +144,11 @@ impl std::ops::BitOr for EventKinds {
 /// leaves out a source that would have fired.
 fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
     match condition.leaf() {
+        TriggerCondition::AnyOf(alternatives) => alternatives
+            .iter()
+            .fold(EventKinds::NONE, |kinds, alternative| {
+                kinds | condition_event_kinds(alternative)
+            }),
         TriggerCondition::Sacrificed { .. } => EventKinds::of(EventKind::PermanentSacrificed),
         // `check_state_triggers` asks these, never an event.
         TriggerCondition::NoCounters { .. } | TriggerCondition::State(_) => {
@@ -156,6 +162,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::Attacks { .. } => EventKinds::of(EventKind::AttackersDeclared),
+        TriggerCondition::Blocks { .. } => EventKinds::of(EventKind::BlockersCommitted),
         TriggerCondition::Discards { per, .. } => EventKinds::of(match per {
             Per::Batch => EventKind::CardsDiscarded,
             Per::Object => EventKind::CardMoved,
@@ -1226,7 +1233,7 @@ impl Game {
                     source.object,
                     source.controller,
                     true,
-                    |member| {
+                    &mut |leaf, member| {
                         if once && emitted {
                             return;
                         }
@@ -1378,9 +1385,41 @@ impl Game {
         source_object: ObjectId,
         source_controller: PlayerId,
         source_was_on_battlefield: bool,
-        mut emit: impl FnMut(TriggerMember),
+        emit: &mut dyn FnMut(&TriggerCondition, TriggerMember),
     ) {
         match (condition, event) {
+            (TriggerCondition::AnyOf(alternatives), _) => {
+                for alternative in alternatives {
+                    if !condition_event_kinds(alternative).contains(event.kind()) {
+                        continue;
+                    }
+                    let Some((leaf, _)) = self.match_trigger_wrappers(
+                        alternative,
+                        event,
+                        source_object,
+                        source_controller,
+                    ) else {
+                        continue;
+                    };
+                    let mut matched = false;
+                    self.collect_occurrences(
+                        leaf,
+                        event,
+                        source_object,
+                        source_controller,
+                        source_was_on_battlefield,
+                        &mut |leaf, member| {
+                            if !matched {
+                                matched = true;
+                                emit(leaf, member);
+                            }
+                        },
+                    );
+                    if matched {
+                        break;
+                    }
+                }
+            }
             (
                 TriggerCondition::Attacks {
                     subject,
@@ -1420,7 +1459,7 @@ impl Game {
                     Per::Object => {
                         for &id in attackers {
                             if matches(id) {
-                                emit(TriggerMember::Attacker(id));
+                                emit(condition, TriggerMember::Attacker(id));
                             }
                         }
                     }
@@ -1431,9 +1470,26 @@ impl Game {
                             .filter(|&id| matches(id))
                             .collect();
                         if !matching.is_empty() {
-                            emit(TriggerMember::AttackBatch(matching));
+                            emit(condition, TriggerMember::AttackBatch(matching));
                         }
                     }
+                }
+            }
+            (
+                TriggerCondition::Blocks { subject, per },
+                GameEvent::BlockersCommitted { blockers, .. },
+            ) => {
+                let mut matching = blockers.iter().copied().filter(|&id| {
+                    self.subject_matches_permanent(subject, source_object, source_controller, id)
+                });
+                match per {
+                    Per::Object => {
+                        matching.for_each(|id| emit(condition, TriggerMember::Blocker(id)))
+                    }
+                    Per::Batch if matching.next().is_some() => {
+                        emit(condition, TriggerMember::Event)
+                    }
+                    Per::Batch => {}
                 }
             }
             (
@@ -1446,7 +1502,7 @@ impl Game {
             ) => {
                 for hit in hits {
                     if self.hit_matches(hit, subject, *to, source_object, source_controller) {
-                        emit(TriggerMember::CombatHit(*hit));
+                        emit(condition, TriggerMember::CombatHit(*hit));
                     }
                 }
             }
@@ -1465,7 +1521,7 @@ impl Game {
                         source_controller,
                         dealer,
                     ) {
-                        emit(TriggerMember::CombatTotal(dealer, amount));
+                        emit(condition, TriggerMember::CombatTotal(dealer, amount));
                     }
                 }
             }
@@ -1478,7 +1534,7 @@ impl Game {
             ) =>
             {
                 debug_assert!(condition_event_kinds(condition).contains(event.kind()));
-                emit(TriggerMember::Event);
+                emit(condition, TriggerMember::Event);
             }
             _ => {}
         }
@@ -1522,7 +1578,9 @@ impl Game {
         event: &GameEvent,
     ) -> Option<Target> {
         match member {
-            TriggerMember::Attacker(id) => return Some(Target::Permanent(*id)),
+            TriggerMember::Attacker(id) | TriggerMember::Blocker(id) => {
+                return Some(Target::Permanent(*id));
+            }
             TriggerMember::CombatHit(hit) if reads_triggering => {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }
@@ -1591,6 +1649,12 @@ impl Game {
         member: &TriggerMember,
     ) -> Option<PlayerId> {
         match event {
+            GameEvent::BlockersCommitted { player, .. } => match member {
+                TriggerMember::Blocker(id) => {
+                    self.state.permanents[*id].as_ref().map(|p| p.controller)
+                }
+                _ => Some(*player),
+            },
             GameEvent::CombatDamageToPlayers { .. } => match member {
                 TriggerMember::CombatHit(hit) => Some(hit.recipient),
                 _ => None,
@@ -1744,7 +1808,7 @@ impl Game {
                         source_object,
                         trigger.controller,
                         false,
-                        |member| {
+                        &mut |leaf, member| {
                             fired.push(FiredDelayedTrigger {
                                 trigger: trigger.clone(),
                                 context: self.trigger_context(reads_triggering, &member, event),
@@ -2008,13 +2072,25 @@ impl Game {
                         event,
                         GameEvent::CardMoved { object_id, .. } if *object_id == object
                     );
-                    if !(once
+                    if once
                         && self
                             .state
                             .turn
                             .ability_triggers_this_turn
-                            .contains_key(&key))
-                        && self.trigger_condition_fires(leaf, object, owner, source_present, event)
+                            .contains_key(&key)
+                    {
+                        continue;
+                    }
+                    let mut matched = false;
+                    self.collect_occurrences(
+                        leaf,
+                        event,
+                        object,
+                        owner,
+                        source_present,
+                        &mut |_, _| matched = true,
+                    );
+                    if matched
                         && intervening_if.as_ref().is_none_or(|condition| {
                             self.check_intervening_if(condition, owner, Some(object), None)
                         })
@@ -2275,6 +2351,9 @@ impl Game {
                     (condition, true)
                 }
                 TriggerCondition::InGraveyard { .. } => return None,
+                TriggerCondition::AnyOf(_) => {
+                    return Some((condition, once || condition.once_each_turn()));
+                }
                 leaf => {
                     debug_assert!(
                         leaf.inner().is_none(),
@@ -2376,40 +2455,6 @@ impl Game {
                 self.object_matches_predicate(*object, predicate)
                     && self.state.permanent_of(source_object).is_some_and(|id| {
                         !targets.is_empty() && targets.iter().all(|t| *t == Target::Permanent(id))
-                    })
-            }
-            (
-                TriggerCondition::Attacks {
-                    subject,
-                    attackers: size,
-                    attacked,
-                    attacked_kind,
-                    nth,
-                    ..
-                },
-                GameEvent::AttackersDeclared {
-                    attackers,
-                    player,
-                    permanent_defenders,
-                },
-            ) => {
-                let permanent_defenders = permanent_defenders
-                    .as_deref()
-                    .map(Vec::as_slice)
-                    .unwrap_or_default();
-                attack_size_matches(*size, *attacked_kind, attackers, permanent_defenders)
-                    && attackers.iter().any(|&id| {
-                        self.attacker_matches(
-                            subject,
-                            *nth,
-                            *attacked,
-                            *attacked_kind,
-                            source_object,
-                            source_controller,
-                            *player,
-                            permanent_defenders,
-                            id,
-                        )
                     })
             }
             (
@@ -2575,6 +2620,26 @@ impl Game {
                         SpellTargetFilter::TargetsThis => {
                             let this = self.state.permanent_of(source_object);
                             this.is_some_and(|id| targets.contains(&Target::Permanent(id)))
+                        }
+                        SpellTargetFilter::TargetsMatching { player, permanent } => {
+                            targets.iter().any(|target| match target {
+                                Target::Player(id) => {
+                                    player.is_some_and(|who| who.includes(source_controller, *id))
+                                }
+                                Target::Permanent(id) => {
+                                    permanent.as_ref().is_some_and(|(who, predicate)| {
+                                        self.state.permanents[*id].as_ref().is_some_and(|p| {
+                                            who.includes(source_controller, p.controller)
+                                                && self.permanent_matches_with_source(
+                                                    *id,
+                                                    predicate,
+                                                    self.state.permanent_of(source_object),
+                                                )
+                                        })
+                                    })
+                                }
+                                _ => false,
+                            })
                         }
                     }
                     && nth.is_none_or(|n| {

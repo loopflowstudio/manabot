@@ -4212,3 +4212,327 @@ fn ruric_thar_magecrusher_loses_hexproof_only_after_committed_combat_damage() {
     assert!(!observed(&s, returned).dealt_combat_damage);
     assert!(keywords(&s, returned).has(Keyword::Hexproof));
 }
+
+#[test]
+fn danitha_cast_triggers_read_all_targets_and_sword_uses_one_quota() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, keywords},
+        play::{cast_owned, settle, target_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, target::Target},
+    };
+
+    let sword = "Danitha, Sword of Hope";
+    let spear = "Danitha, Spear of Agony";
+    let mut s = five_color_setup(&[
+        sword,
+        spear,
+        "Bite Down",
+        "Lightning Bolt",
+        "Fireshrieker",
+        "Gray Ogre",
+    ]);
+    let sword = s.force_permanent_on_battlefield(0, sword);
+    let spear = s.force_permanent_on_battlefield(0, spear);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(keywords(&s, sword).has(Keyword::FirstStrike));
+    assert!(keywords(&s, spear).has(Keyword::FirstStrike));
+
+    let drawn = s.game().state.turn.history[0].cards_drawn;
+    cast_owned(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(sword)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, drawn + 1);
+    assert_eq!(
+        counters(&s, spear),
+        1,
+        "the second target clause is an opposing creature"
+    );
+
+    cast_owned(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        counters(&s, spear),
+        2,
+        "a player target qualifies independently"
+    );
+
+    cast_owned(&mut s, "Fireshrieker");
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, drawn + 1);
+    assert_eq!(counters(&s, spear), 2);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "3");
+    let drawn = s.game().state.turn.history[0].cards_drawn;
+    cast_owned(&mut s, "Fireshrieker");
+    settle(&mut s);
+    assert_eq!(s.game().state.turn.history[0].cards_drawn, drawn + 1);
+    assert_eq!(counters(&s, spear), 2);
+}
+
+#[test]
+fn danitha_disjunction_counts_overlapping_alternatives_once() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::card_of,
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        ability::{Ability, TargetRequirement, TargetSpec, TriggerCondition},
+        target::Target,
+    };
+
+    let name = "Danitha, Sword of Hope";
+    let mut s = five_color_setup(&[name, "Fireshrieker"]);
+    let sword = s.force_permanent_on_battlefield(0, name);
+    let object = card_of(&s, sword);
+    let Ability::Triggered { condition, .. } = &s.game().state[object].abilities[0];
+    let TriggerCondition::OnceEachTurn { condition } = condition else {
+        panic!("Sword of Hope has a turn limit");
+    };
+    let TriggerCondition::AnyOf(alternatives) = condition.as_ref() else {
+        panic!("Sword of Hope has alternative cast conditions");
+    };
+    let conditions = [
+        alternatives[0].clone(),
+        alternatives[1].clone(),
+        *condition.clone(),
+    ];
+
+    s.set_player_mana_pool(0, "3");
+    let equipment = move_to_hand(&mut s, "Fireshrieker");
+    s.game_mut().state[equipment].targeting =
+        vec![TargetRequirement::one(TargetSpec::CreatureYouControl)];
+    // Check each alternative separately, then their union without the turn limit.
+    for condition in conditions {
+        let mut branch = s.clone();
+        let Ability::Triggered { condition: trigger, .. } =
+            &mut branch.game_mut().state[object].abilities[0];
+        *trigger = condition;
+        cast_card(&mut branch, equipment);
+        assert!(branch.choose_target(Target::Permanent(sword)));
+        assert_eq!(
+            branch.game().state.stack_objects.len(),
+            2,
+            "the spell and one trigger"
+        );
+        settle(&mut branch);
+        assert_eq!(branch.game().state.turn.history[0].cards_drawn, 1);
+    }
+}
+
+#[test]
+fn tetsuko_umezawa_triggers_only_for_each_qualifying_committed_blocker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn},
+        inspect::{keywords, observed},
+        play::{attack_with, cast_owned, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword, effect::Modification, game_object::PlayerId, stack_object::StackObject,
+            target::Target,
+        },
+    };
+
+    let name = "Tetsuko Umezawa, Pursuer";
+    let mut s = five_color_setup(&[
+        name,
+        "Gray Ogre",
+        "Glory Seeker",
+        "Llanowar Elves",
+        "Fireshrieker",
+    ]);
+    let tetsuko = s.force_permanent_on_battlefield(0, name);
+    let low_power = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let low_toughness = s.force_permanent_on_battlefield(1, "Glory Seeker");
+    let neither = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    until_end_of_turn(&mut s, low_power, Modification::pump(-1, 2));
+    until_end_of_turn(&mut s, low_toughness, Modification::pump(2, -1));
+    until_end_of_turn(&mut s, neither, Modification::pump(1, 1));
+    clear_summoning_sickness(&mut s, tetsuko);
+
+    cast_owned(&mut s, "Fireshrieker");
+    settle(&mut s);
+    assert!(keywords(&s, tetsuko).has(Keyword::DoubleStrike));
+    let stats = observed(&s, tetsuko);
+    assert_eq!((stats.power, stats.toughness), (3, 5));
+
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, tetsuko);
+    s.advance_to_step(StepKind::DeclareBlockers);
+    for _ in 0..3 {
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "the declaration is still in progress"
+        );
+        s.declare_block();
+    }
+    while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+        s.step_action(0);
+    }
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    for blocker in [low_power, low_toughness] {
+        assert!(s.game().state.stack_objects.iter().any(|object| matches!(
+            object,
+            StackObject::TriggeredAbility(trigger)
+                if trigger.context == Some(Target::Permanent(blocker))
+                    && trigger.player == Some(PlayerId(1))
+        )));
+    }
+    settle(&mut s);
+    s.assert_life(0, 20);
+    s.assert_life(1, 18);
+}
+
+#[test]
+fn roiling_canopy_counts_five_other_forests_at_trigger_and_resolution() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, force_lands},
+        inspect::{offered_targets, pt_modifications, tapped},
+        play::{activate, pay_rest, play_land, settle, tap_for_mana},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{mana::Mana, target::Target},
+    };
+
+    let name = "Roiling Canopy";
+    let mut s = five_color_setup(&[name, "Gray Ogre", "Glory Seeker", "Goblin Firebomb"]);
+    let canopy = enter_battlefield(&mut s, name);
+    assert!(tapped(&s, canopy));
+    let target = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let alternate = s.force_permanent_on_battlefield(0, "Glory Seeker");
+    let firebomb = s.force_permanent_on_battlefield(1, "Goblin Firebomb");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    force_lands(&mut s, 0, "Forest", 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    let mut four = s.clone();
+    play_land(&mut four, "Forest");
+    assert_eq!(four.action_space().kind, ActionSpaceKind::Priority);
+    assert!(
+        four.game().state.stack_objects.is_empty(),
+        "the entrant is excluded"
+    );
+
+    force_lands(&mut s, 0, "Forest", 1);
+    play_land(&mut s, "Forest");
+    let mut offered = offered_targets(&s);
+    offered.sort_unstable_by_key(|target| match target {
+        Target::Permanent(id) => id.0,
+        _ => usize::MAX,
+    });
+    assert_eq!(
+        offered,
+        [Target::Permanent(target), Target::Permanent(alternate)]
+    );
+    assert!(s.choose_target(Target::Permanent(target)));
+
+    let mut after_removal = s.clone();
+    after_removal.pass_priority();
+    activate(&mut after_removal, firebomb, 0);
+    assert!(after_removal.choose_target(Target::Permanent(forest)));
+    if after_removal.action_space().kind != ActionSpaceKind::Priority {
+        pay_rest(&mut after_removal);
+    }
+    settle(&mut after_removal);
+    assert_eq!(pt_modifications(&after_removal, target), (0, 0));
+
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, target), (3, 3));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(pt_modifications(&s, target), (0, 0));
+    assert!(!tapped(&s, canopy));
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    s.allow_priority_floats();
+    tap_for_mana(&mut s, canopy);
+    assert_eq!(
+        *s.game().state.players[0].mana_pool.mana(),
+        Mana::parse("G")
+    );
+}
+
+#[test]
+fn ingris_stingerquill_uses_each_attackers_lifelink_and_gives_the_new_cadet_haste() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, until_end_of_turn},
+        inspect::{card_of, keywords},
+        play::{activate, attack_with_group, pay_rest, settle},
+    };
+    use managym::{
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+            zone::ZoneType,
+        },
+    };
+
+    let name = "Ingris Stingerquill";
+    let mut s = five_color_setup(&[name, "Gray Ogre"]);
+    let ingris = s.force_permanent_on_battlefield(0, name);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    for id in [ingris, ogre] {
+        until_end_of_turn(
+            &mut s,
+            id,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Lifelink])),
+        );
+    }
+    assert!(keywords(&s, ingris).has(Keyword::Flying));
+
+    activate(&mut s, ingris, 0);
+    if s.game().state.stack_objects.is_empty() {
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    let [cadet] = s.battlefield_permanents_named(0, "Cadet")[..] else {
+        panic!("one Cadet");
+    };
+    assert!(keywords(&s, cadet).has(Keyword::Haste));
+    assert!(keywords(&s, ingris).has(Keyword::Haste));
+    let ogre_object = card_of(&s, ogre);
+    let cadet_object = card_of(&s, cadet);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, cadet]);
+
+    let mut departed = s.clone();
+    departed
+        .game_mut()
+        .move_object(ogre_object, ZoneType::Graveyard);
+    for mut branch in [s, departed] {
+        settle(&mut branch);
+        assert_eq!(branch.current_step(), StepKind::DeclareAttackers);
+        branch.assert_life(0, 21);
+        branch.assert_life(1, 18);
+        let mut sources = branch
+            .drain_events()
+            .into_iter()
+            .filter_map(|event| match event {
+                GameEvent::DamageDealt {
+                    source,
+                    amount: 1,
+                    combat: false,
+                    ..
+                } => source,
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        sources.sort_unstable();
+        assert_eq!(sources.len(), 2);
+        assert!(sources.contains(&ogre_object) && sources.contains(&cadet_object));
+    }
+}

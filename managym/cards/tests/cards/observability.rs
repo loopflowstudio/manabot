@@ -615,6 +615,7 @@ fn scope_token(scope: Scope) -> &'static str {
 fn except_token(except: &Except) -> &'static str {
     match except {
         Except::This => "Except::This",
+        Except::Triggering => "Except::Triggering",
         Except::Moved => "Except::Moved",
         Except::Target => "Except::Target",
         Except::CreatedThisWay => "Except::CreatedThisWay",
@@ -1008,6 +1009,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::DealDamageToPlayer {
             player: PlayerSelector::You,
             amount: EffectValue::Fixed(1),
+            by: Some(ObjectSelector::Triggering),
         },
         Effect::MillCards {
             count: EffectValue::Fixed(2),
@@ -1311,6 +1313,7 @@ fn effect_witnesses() -> Vec<Effect> {
 /// The token every triggered-ability condition contributes.
 fn trigger_token(condition: &TriggerCondition) -> &'static str {
     match condition {
+        TriggerCondition::AnyOf(_) => "TriggerCondition::AnyOf",
         TriggerCondition::WasCast { .. } => "TriggerCondition::WasCast",
         TriggerCondition::Sacrificed { .. } => "TriggerCondition::Sacrificed",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
@@ -1324,6 +1327,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
         TriggerCondition::Attacks { .. } => "TriggerCondition::Attacks",
+        TriggerCondition::Blocks { .. } => "TriggerCondition::Blocks",
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
@@ -1363,6 +1367,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
     let this = || TriggerSubject::This;
     let enters = || Box::new(TriggerCondition::EntersTheBattlefield { subject: this() });
     vec![
+        TriggerCondition::AnyOf(vec![
+            TriggerCondition::EntersTheBattlefield { subject: this() },
+            TriggerCondition::Dies { subject: this() },
+        ]),
         TriggerCondition::WasCast {
             condition: enters(),
         },
@@ -1439,6 +1447,17 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::EntersTheBattlefield { subject: this() },
         TriggerCondition::Dies { subject: this() },
         TriggerCondition::attacks(this(), Per::Object),
+        TriggerCondition::Blocks {
+            subject: TriggerSubject::matching(
+                Actor::Opponent,
+                CardPredicate {
+                    max_toughness: Some(1),
+                    ..CardPredicate::creature()
+                },
+                false,
+            ),
+            per: Per::Object,
+        },
         TriggerCondition::BecomesTapped { subject: this() },
         TriggerCondition::BecomesUntapped {
             subject: TriggerSubject::Attached,
@@ -2525,6 +2544,22 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
+    conditions.push(TriggerCondition::Casts {
+        who: Actor::You,
+        predicate: CardPredicate::default(),
+        nth: None,
+        targets: SpellTargetFilter::TargetsMatching {
+            player: Some(Actor::Opponent),
+            permanent: Some((
+                Actor::Opponent,
+                Box::new(CardPredicate {
+                    max_toughness: Some(1),
+                    ..CardPredicate::creature()
+                }),
+            )),
+        },
+    });
+    expected.push("SpellTargetFilter::TargetsMatching".into());
     for attackers in [AttackSize::Any, AttackSize::Alone, AttackSize::AtLeast(2)] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
@@ -2554,6 +2589,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         ..Default::default()
     });
     let tokens = tokens_of(&definition);
+    assert!(tokens.contains(&(TokenKind::Field, name_value("max_toughness"))));
     for name in expected {
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(&name))),
@@ -2718,6 +2754,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
     let excepts = [
         None,
         Some(Except::This),
+        Some(Except::Triggering),
         Some(Except::Target),
         Some(Except::Moved),
         Some(Except::CreatedThisWay),
@@ -2730,7 +2767,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             }),
         }),
     ];
-    for (scope, except) in scopes.into_iter().zip(excepts.into_iter().cycle()) {
+    for (scope, except) in scopes.into_iter().cycle().zip(excepts) {
         let affected = ObjectSelector::Each {
             of: scope,
             predicate: CardPredicate::creature(),

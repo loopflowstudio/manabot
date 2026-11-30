@@ -213,6 +213,7 @@ fn coupled_opponent_replacement_requires_every_order_to_complete() {
         effects: vec![
             Effect::add_mana(Mana::parse("R")),
             Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::EachOpponent,
                 amount: EffectValue::Fixed(1),
             },

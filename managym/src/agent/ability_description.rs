@@ -163,6 +163,7 @@ fn triggering_noun(condition: &TriggerCondition) -> &'static str {
         | TriggerCondition::YouCastThis
         | TriggerCondition::SpellTargetsOnlyThis { .. } => "spell",
         TriggerCondition::PutIntoGraveyard { .. } => "card",
+        TriggerCondition::AnyOf(_) => "object",
         _ => "permanent",
     }
 }
@@ -185,6 +186,11 @@ fn bound_x(condition: &TriggerCondition) -> Option<&'static str> {
 /// creature" for an Aura, "equipped creature" for Equipment).
 fn condition_description(condition: &TriggerCondition, attached: &str) -> String {
     match condition {
+        TriggerCondition::AnyOf(alternatives) => alternatives
+            .iter()
+            .map(|alternative| condition_description(alternative, attached))
+            .collect::<Vec<_>>()
+            .join(" or "),
         TriggerCondition::WasCast { condition } => {
             format!("{} (if this was cast)", condition_description(condition, attached))
         }
@@ -238,6 +244,13 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
                 }
             }
         }
+        TriggerCondition::Blocks { subject, per } => match per {
+            Per::Object => format!("Whenever {} blocks", subject_description(subject, attached)),
+            Per::Batch => format!(
+                "Whenever {} block",
+                one_or_more(subject, "creatures", attached)
+            ),
+        },
         TriggerCondition::FromZone { zone, condition } => format!(
             "{} (from {})",
             condition_description(condition, attached),
@@ -294,6 +307,22 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             let spell = match targets {
                 SpellTargetFilter::Any => spell,
                 SpellTargetFilter::TargetsThis => format!("{spell} that targets this"),
+                SpellTargetFilter::TargetsMatching { player, permanent } => {
+                    let player = player.map(|actor| match actor {
+                        Actor::You => "you".into(),
+                        Actor::Opponent => "an opponent".into(),
+                        Actor::AnyPlayer => "a player".into(),
+                    });
+                    let permanent = permanent.as_ref().map(|(actor, predicate)| {
+                        let kind = predicate_description(predicate, "permanent");
+                        match actor {
+                            Actor::AnyPlayer => format!("a {kind}"),
+                            _ => format!("a {kind} {}", actor_does(*actor, "control", "controls")),
+                        }
+                    });
+                    let targets = player.into_iter().chain(permanent).collect::<Vec<_>>().join(" or ");
+                    format!("{spell} that targets {targets}")
+                }
             };
             match nth {
                 None => format!("Whenever {} a {spell}", actor_does(*who, "cast", "casts")),
@@ -839,6 +868,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         any_of,
         min_power,
         min_toughness,
+        max_toughness,
         card_type: kind,
         card_types_any,
         not_card_types,
@@ -863,7 +893,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     if let Some(keyword) = keyword {
         terms.push(keyword.printed().into());
     }
-    terms.extend(supertype.iter().cloned());
+    terms.extend(supertype.iter().map(ToString::to_string));
     if *nonlegendary {
         terms.push("nonlegendary".into());
     }
@@ -936,6 +966,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(n) = min_toughness {
         terms.push(format!("with toughness {n} or greater"));
+    }
+    if let Some(n) = max_toughness {
+        terms.push(format!("with toughness {n} or less"));
     }
     if *not_flying {
         terms.push("without flying".into());
@@ -1168,6 +1201,7 @@ fn selector_description(triggering: TriggerText, selector: &ObjectSelector) -> S
                 match except {
                     Some(Except::Moved) => " except the cards just moved".to_string(),
                     Some(Except::This) => " except this card".to_string(),
+                    Some(Except::Triggering) => format!(" except that {}", triggering.noun),
                     Some(Except::Target) => " except the target".to_string(),
                     Some(Except::CreatedThisWay) => " except the tokens just created".to_string(),
                     Some(Except::Remembered) => " except the remembered cards".to_string(),
@@ -1668,7 +1702,13 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             format!("You may pay {cost}. If paid: {}. Otherwise: {}", effects_description_in(triggering, if_paid), effects_description_in(triggering, if_declined))
         },
         GivePlayerCounters {player, kind, count} => format!("Give {} {count} {} counters", player_description(player), kind.name()),
-        DealDamageToPlayer { player, amount } => format!("Deal {} damage to {}",value_description(triggering, amount),player_description(player)),
+        DealDamageToPlayer { player, amount, by } => {
+            let subject = by.as_ref().map_or_else(
+                || "Deal".into(),
+                |by| format!("{} deals", selector_subject(triggering, by)),
+            );
+            format!("{subject} {} damage to {}", value_description(triggering, amount), player_description(player))
+        }
         DrainLife { amount } => format!("Each opponent loses {0} life and you gain {0} life",value_description(triggering, amount)),
         MillCards { count, player: Some(player), .. } => format!("{} mills {} cards", player_description(player), value_description(triggering, count)),
         MillCards { count, target: None, .. } => format!("Mill {} cards", value_description(triggering, count)),
@@ -2313,6 +2353,7 @@ mod tests {
                     count: EffectValue::Fixed(2),
                 }],
                 if_declined: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::You,
                     amount: EffectValue::Fixed(1),
                 }],

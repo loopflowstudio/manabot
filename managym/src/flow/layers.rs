@@ -496,7 +496,11 @@ impl ReadSet {
         if p.keyword.is_some() || p.not_flying {
             self.fields |= KEYWORDS;
         }
-        if p.min_power.is_some() || p.max_power.is_some() || p.min_toughness.is_some() {
+        if p.min_power.is_some()
+            || p.max_power.is_some()
+            || p.min_toughness.is_some()
+            || p.max_toughness.is_some()
+        {
             self.fields |= POWER;
         }
         self.state.tapped |= p.tapped;
@@ -3374,6 +3378,7 @@ impl CharacteristicView<'_> {
             && p.min_power.is_none_or(|min| self.power >= min)
             && p.min_toughness
                 .is_none_or(|min| self.toughness >= i32::from(min))
+            && p.max_toughness.is_none_or(|max| self.toughness <= max)
             && p.max_power.is_none_or(|max| self.power <= max)
             && (p.min_mana_value.is_none() && p.max_mana_value.is_none() || {
                 let mana_value = self.derived.mana_value();

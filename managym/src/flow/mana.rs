@@ -3461,6 +3461,7 @@ impl Game {
             }] | [Effect::DealDamageToPlayer {
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(_),
+                by: None,
             }]
         ) {
             return None;

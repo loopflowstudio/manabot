@@ -187,7 +187,8 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::FromZone { condition, .. }
         | TriggerCondition::Prepared { condition }
         | TriggerCondition::ActiveIf { condition, .. } => trigger_condition_zones(condition),
-        TriggerCondition::Sacrificed { .. }
+        TriggerCondition::AnyOf(_)
+        | TriggerCondition::Sacrificed { .. }
         | TriggerCondition::NoCounters { .. }
         | TriggerCondition::State(_)
         | TriggerCondition::Expend(_)
@@ -196,6 +197,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::Blocks { .. }
         | TriggerCondition::BecomesTapped { .. }
         | TriggerCondition::BecomesUntapped { .. }
         | TriggerCondition::TappedForMana { .. }

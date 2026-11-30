@@ -39,6 +39,7 @@ fn mindsparker() -> CardDefinition {
                 ),
                 intervening_if: None,
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::TriggeringPlayer,
                     amount: EffectValue::Fixed(2),
                 }],

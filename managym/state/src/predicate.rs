@@ -81,7 +81,7 @@ pub struct CardPredicate {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub not_subtypes: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub supertype: Option<String>,
+    pub supertype: Option<Box<str>>,
     /// "nonbasic": the card must not have the basic supertype.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub nonbasic: bool,
@@ -96,6 +96,9 @@ pub struct CardPredicate {
     /// on the battlefield.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_toughness: Option<u8>,
+    /// Card's toughness must be this value or less.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_toughness: Option<i32>,
     /// Card must have this card type.
     pub card_type: Option<CardType>,
     /// Card must have at least one of these card types ("artifact,
@@ -282,6 +285,9 @@ impl CardPredicate {
             || self
                 .min_toughness
                 .is_some_and(|min| object.toughness.unwrap_or(0) < i32::from(min))
+            || self
+                .max_toughness
+                .is_some_and(|max| object.toughness.unwrap_or(0) > max)
         {
             return false;
         }

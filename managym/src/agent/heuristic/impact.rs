@@ -1077,6 +1077,7 @@ pub(super) fn predicate(p: &PermanentData, rule: &CardPredicate) -> bool {
         && rule
             .min_toughness
             .is_none_or(|n| p.toughness >= i32::from(n))
+        && rule.max_toughness.is_none_or(|n| p.toughness <= n)
         && (!rule.tapped || p.tapped)
         && (!rule.attacking || p.attacking)
         && (!rule.in_combat || p.attacking || p.blocking.is_some())

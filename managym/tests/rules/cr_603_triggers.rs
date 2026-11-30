@@ -544,6 +544,7 @@ fn attack_trigger_with_no_chosen_target_does_not_fall_back_to_attacker() {
                         otherwise: vec![],
                     },
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::TargetController,
                         amount: EffectValue::Fixed(3),
                     },

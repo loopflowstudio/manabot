@@ -5,14 +5,14 @@ use managym_state::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
         DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
         Except, HistoryTurn, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        PaymentCost, Per, PlayerSelector, Scope, SpellTargetFilter, TargetRequirement, TargetSpec,
+        TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, InsetSpell, Keyword, Keywords, LayerCount, LayerValue, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StateBasedAction, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        CardTypes, InsetSpell, Keyword, Keywords, LayerCount, LayerValue, ManaAbility,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StateBasedAction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction},
@@ -159,6 +159,11 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         command_the_stage(),
         grim_repriser(),
         ruric_thar_magecrusher(),
+        danitha_sword_of_hope(),
+        danitha_spear_of_agony(),
+        tetsuko_umezawa_pursuer(),
+        roiling_canopy(),
+        ingris_stingerquill(),
     ]
 }
 
@@ -1786,6 +1791,7 @@ fn way_of_the_warlord() -> CardDefinition {
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Player),
                         effects: vec![Effect::DealDamageToPlayer {
+                            by: None,
                             player: PlayerSelector::Target(Box::new(TargetSpec::Player)),
                             amount: 2.into(),
                         }],
@@ -1963,6 +1969,7 @@ fn tinybones_pocket_nuisance() -> CardDefinition {
                     condition: TriggerCondition::Discards { who: Actor::AnyPlayer, per: Per::Batch },
                     intervening_if: None,
                     effects: vec![Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::EachOpponent,
                         amount: 1.into(),
                     }],
@@ -2069,6 +2076,7 @@ fn sanctum_lurker() -> CardDefinition {
                     2,
                     vec![
                         Effect::DealDamageToPlayer {
+                            by: None,
                             player: PlayerSelector::EachOpponent,
                             amount: 1.into(),
                         },
@@ -2085,6 +2093,7 @@ fn sanctum_lurker() -> CardDefinition {
 fn gideon_the_oathless() -> CardDefinition {
     let text_box = "Ward—Discard a card.\nWhenever a creature an opponent controls enters, Gideon deals 1 damage to that player.\nWhenever an opponent activates a loyalty ability, Gideon deals 1 damage to that player.";
     let damage_that_player = || Effect::DealDamageToPlayer {
+        by: None,
         player: PlayerSelector::TriggeringPlayer,
         amount: 1.into(),
     };
@@ -2598,6 +2607,7 @@ fn extended_absence() -> CardDefinition {
                     predicate: CardPredicate::creature_or_planeswalker(),
                 })),
                 Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: 1.into(),
                 },
@@ -3061,6 +3071,7 @@ fn massacre_girl_most_wanted() -> CardDefinition {
                     intervening_if: None,
                     effects: vec![
                         Effect::DealDamageToPlayer {
+                            by: None,
                             player: PlayerSelector::Target(Box::new(TargetSpec::Opponent)),
                             amount: 1.into(),
                         },
@@ -3676,6 +3687,218 @@ fn ruric_thar_magecrusher() -> CardDefinition {
                 }),
             ],
             text_box: "This spell can't be countered.\nReach, vigilance, trample\nRuric Thar has hexproof as long as they haven't dealt combat damage yet.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn danitha_sword_of_hope() -> CardDefinition {
+    let text_box = "First strike\nWhenever you cast an Equipment spell or a spell that targets a creature you control, draw a card. This ability triggers only once each turn.";
+    CardDefinition {
+        key: "fra.danitha_sword_of_hope",
+        scryfall_id: "d5cb9810-3c2d-4ae4-b8b6-0155ca3f47ad",
+        printed: PrintedCharacteristics {
+            name: "Danitha, Sword of Hope".into(),
+            mana_cost: Some(ManaCost::parse("{2}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::OnceEachTurn {
+                    condition: Box::new(TriggerCondition::AnyOf(vec![
+                        TriggerCondition::casts(Actor::You, CardPredicate::subtype("Equipment")),
+                        TriggerCondition::Casts {
+                            who: Actor::You,
+                            predicate: CardPredicate::default(),
+                            nth: None,
+                            targets: SpellTargetFilter::TargetsMatching {
+                                player: None,
+                                permanent: Some((Actor::You, Box::new(CardPredicate::creature()))),
+                            },
+                        },
+                    ])),
+                },
+                intervening_if: None,
+                effects: vec![Effect::DrawCards { count: 1.into() }],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn danitha_spear_of_agony() -> CardDefinition {
+    let text_box = "First strike\nWhenever you cast a spell that targets an opponent or a creature an opponent controls, put a +1/+1 counter on Danitha.";
+    CardDefinition {
+        key: "fra.danitha_spear_of_agony",
+        scryfall_id: "6489814b-3d10-423e-988c-324740d36748",
+        printed: PrintedCharacteristics {
+            name: "Danitha, Spear of Agony".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Knight".into()],
+            power: Some(2),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::FirstStrike]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Casts {
+                    who: Actor::You,
+                    predicate: CardPredicate::default(),
+                    nth: None,
+                    targets: SpellTargetFilter::TargetsMatching {
+                        player: Some(Actor::Opponent),
+                        permanent: Some((Actor::Opponent, Box::new(CardPredicate::creature()))),
+                    },
+                },
+                intervening_if: None,
+                effects: vec![Effect::put_counters(
+                    ObjectSelector::This,
+                    CounterKind::PlusOnePlusOne,
+                    1,
+                )],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn tetsuko_umezawa_pursuer() -> CardDefinition {
+    let text_box = "Double strike\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nWhenever a creature an opponent controls with power or toughness 1 or less blocks, Tetsuko Umezawa deals 1 damage to that creature's controller.";
+    CardDefinition {
+        key: "fra.tetsuko_umezawa_pursuer",
+        scryfall_id: "df818900-ce5e-4b0d-a927-c975cbef7eda",
+        printed: PrintedCharacteristics {
+            name: "Tetsuko Umezawa, Pursuer".into(),
+            mana_cost: Some(ManaCost::parse("{3}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Mercenary".into()],
+            power: Some(2),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::DoubleStrike]),
+            text_box: text_box.into(),
+            abilities: vec![
+                Ability::prowess(),
+                Ability::Triggered {
+                    condition: TriggerCondition::Blocks {
+                        subject: TriggerSubject::matching(
+                            Actor::Opponent,
+                            CardPredicate {
+                                any_of: vec![
+                                    CardPredicate {
+                                        max_power: Some(1),
+                                        ..Default::default()
+                                    },
+                                    CardPredicate {
+                                        max_toughness: Some(1),
+                                        ..Default::default()
+                                    },
+                                ],
+                                ..CardPredicate::creature()
+                            },
+                            false,
+                        ),
+                        per: Per::Object,
+                    },
+                    intervening_if: None,
+                    effects: vec![Effect::DealDamageToPlayer {
+                        player: PlayerSelector::TriggeringPlayer,
+                        amount: 1.into(),
+                        by: None,
+                    }],
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn roiling_canopy() -> CardDefinition {
+    let text_box = "This land enters tapped.\nWhenever a Forest you control enters, if you control at least five other Forests, target creature you control gets +3/+3 until end of turn.\n{T}: Add {G}.";
+    let forest = CardPredicate::subtype("Forest");
+    let other_forests = ObjectSelector::Each {
+        of: Scope::YouControl,
+        predicate: forest.clone(),
+        except: Some(Except::Triggering),
+        max_mana_value: None,
+        exact_mana_value: None,
+    };
+    CardDefinition {
+        key: "fra.roiling_canopy",
+        scryfall_id: "db61361b-bd12-453e-abc2-bbe09b66e3d9",
+        printed: PrintedCharacteristics {
+            name: "Roiling Canopy".into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTapped],
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("G"),
+            }],
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::EntersTheBattlefield {
+                    subject: TriggerSubject::you_control(forest),
+                },
+                intervening_if: Some(Condition::compare(other_forests.count(), CompareOp::Ge, 5)),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::PermanentYouControl {
+                        predicate: CardPredicate::creature(),
+                    }),
+                    Modification::pump(3, 3),
+                )],
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn ingris_stingerquill() -> CardDefinition {
+    let text_box = "Flying\nWhenever a creature you control attacks, that creature deals 1 damage to each opponent.\n{4}: Create a 2/2 colorless Wizard Soldier creature token named Cadet. Then creatures you control gain haste until end of turn.";
+    CardDefinition {
+        key: "fra.ingris_stingerquill",
+        scryfall_id: "6471b135-33a8-4005-9a07-ebb74e0bf145",
+        printed: PrintedCharacteristics {
+            name: "Ingris Stingerquill".into(),
+            mana_cost: Some(ManaCost::parse("{B}{R}{R}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Sphinx".into()],
+            power: Some(1),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            text_box: text_box.into(),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::attacks(
+                    TriggerSubject::you_control(CardPredicate::creature()),
+                    Per::Object,
+                ),
+                intervening_if: None,
+                effects: vec![Effect::DealDamageToPlayer {
+                    player: PlayerSelector::EachOpponent,
+                    amount: 1.into(),
+                    by: Some(ObjectSelector::Triggering),
+                }],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{4}"),
+                effects: vec![
+                    Effect::create_tokens("token.cadet", 1),
+                    Effect::until_end_of_turn(
+                        ObjectSelector::each(Scope::YouControl, CardPredicate::creature()),
+                        Modification::AddKeywords(Keywords::of(&[Keyword::Haste])),
+                    ),
+                ],
+                ..Default::default()
+            }],
             ..Default::default()
         },
         ..Default::default()

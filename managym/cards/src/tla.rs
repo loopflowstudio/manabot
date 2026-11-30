@@ -1182,6 +1182,7 @@ fn avatar_aang() -> CardDefinition {
                                 4,
                             ),
                             Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::EachOpponent,
                                 amount: EffectValue::Fixed(4),
                             },
@@ -2200,6 +2201,7 @@ fn callous_inspector() -> CardDefinition {
                 },
                 effects: vec![
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(1),
                     },
@@ -2351,6 +2353,7 @@ fn combustion_man() -> CardDefinition {
                         effects: vec![Effect::OptionalPayment {
                             cost: PaymentCost::Mana(ManaCost::default()),
                             if_paid: vec![Effect::DealDamageToPlayer {
+                                by: None,
                                 player: PlayerSelector::You,
                                 amount: EffectValue::SourcePower,
                             }],
@@ -10639,6 +10642,7 @@ fn vindictive_warden() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{3}"),
                 effects: vec![Effect::DealDamageToPlayer {
+                    by: None,
                     player: PlayerSelector::EachOpponent,
                     amount: EffectValue::Fixed(1),
                 }],

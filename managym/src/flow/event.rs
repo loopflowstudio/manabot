@@ -192,6 +192,11 @@ pub enum GameEvent {
     BlockersDeclared {
         assignments: Vec<(ObjectEventRef, Vec<ObjectEventRef>)>,
     },
+    /// The defending player and exact blockers for rules triggers.
+    BlockersCommitted {
+        player: PlayerId,
+        blockers: Vec<PermanentId>,
+    },
     /// Combat damage in native assignment order.
     CombatDamageDealt {
         source: ObjectEventRef,
@@ -311,6 +316,7 @@ pub enum EventKind {
     LoyaltyAbilityActivated,
     CardsDiscarded,
     CardDiscarded,
+    BlockersCommitted,
 }
 
 impl GameEvent {
@@ -347,6 +353,7 @@ impl GameEvent {
             GameEvent::AttackersDeclared { .. } => EventKind::AttackersDeclared,
             GameEvent::CombatAttackersDeclared { .. } => EventKind::CombatAttackersDeclared,
             GameEvent::BlockersDeclared { .. } => EventKind::BlockersDeclared,
+            GameEvent::BlockersCommitted { .. } => EventKind::BlockersCommitted,
             GameEvent::CombatDamageDealt { .. } => EventKind::CombatDamageDealt,
             GameEvent::CountersPut { .. } => EventKind::CountersPut,
             GameEvent::Bent { .. } => EventKind::Bent,

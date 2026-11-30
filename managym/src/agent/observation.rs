@@ -2552,6 +2552,7 @@ impl Observation {
             | GameEvent::Scried { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::AttackersDeclared { .. }
+            | GameEvent::BlockersCommitted { .. }
             | GameEvent::StepStarted { .. } => Vec::new(),
         }
     }

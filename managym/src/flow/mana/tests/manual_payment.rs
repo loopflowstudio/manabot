@@ -1074,6 +1074,7 @@ fn mana_counter_cost_preserves_enclosing_payment() {
         game.state[ogre_object].activated_abilities[0]
             .effects
             .push(Effect::DealDamageToPlayer {
+                by: None,
                 player: PlayerSelector::You,
                 amount: EffectValue::Fixed(1),
             });

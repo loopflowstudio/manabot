@@ -829,6 +829,11 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::BlockersDeclared { .. }
             | GameEvent::CombatDamageDealt { .. }
             | GameEvent::PermanentsDied { .. } => {}
+            GameEvent::BlockersCommitted { blockers, .. } => {
+                for &blocker in blockers {
+                    self.mark_permanent(blocker);
+                }
+            }
             GameEvent::CardDiscarded { object, .. } => self.mark_object(*object),
             GameEvent::CardMoved {
                 object_id,

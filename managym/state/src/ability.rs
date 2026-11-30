@@ -138,6 +138,9 @@ pub enum TriggerCondition {
     ThisDiscarded {
         by: Actor,
     },
+    /// Alternative events for one ability. Overlapping matches to one event
+    /// use the first matching alternative's bindings and trigger once.
+    AnyOf(Vec<TriggerCondition>),
     /// The entering source must have been cast, rather than created or returned.
     WasCast {
         condition: Box<TriggerCondition>,
@@ -209,6 +212,11 @@ pub enum TriggerCondition {
         attacked_kind: AttackedKind,
         #[serde(skip_serializing_if = "Option::is_none")]
         nth: Option<u32>,
+    },
+    /// When a creature is declared as a blocker (CR 509.4d).
+    Blocks {
+        subject: TriggerSubject,
+        per: Per,
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
@@ -613,11 +621,18 @@ impl AttackedKind {
 }
 
 /// What a cast spell targets, for a cast trigger.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum SpellTargetFilter {
     Any,
     /// At least one of its targets is the trigger's source permanent.
     TargetsThis,
+    /// At least one announced target matches either of these restrictions.
+    TargetsMatching {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        player: Option<Actor>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        permanent: Option<(Actor, Box<CardPredicate>)>,
+    },
 }
 
 impl SpellTargetFilter {
@@ -1398,6 +1413,8 @@ pub enum Scope {
 pub enum Except {
     /// "another": the source permanent.
     This,
+    /// "other": the permanent whose event triggered the ability.
+    Triggering,
     /// Exact arrivals of the preceding movement ("another permanent card").
     Moved,
     /// "all other": the clause's chosen target (Avatar's Wrath).
@@ -1984,10 +2001,12 @@ pub enum Effect {
         kind: CounterKind,
         count: i32,
     },
-    /// The source deals `amount` damage to the selected players.
+    /// The source (or the object specified by `by`) deals damage to the selected players.
     DealDamageToPlayer {
         player: PlayerSelector,
         amount: EffectValue,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        by: Option<ObjectSelector>,
     },
     /// Create the emblem with these catalog abilities in your command zone.
     CreateEmblem {
@@ -2436,13 +2455,22 @@ impl ObjectSelector {
             Self::Matching { of, .. } => of.reads(read),
             Self::LibraryTop(count) => count.reads(read),
             Self::Each {
+                except,
                 exact_mana_value,
                 max_mana_value,
                 ..
-            } => [exact_mana_value, max_mana_value]
-                .into_iter()
-                .flatten()
-                .any(|value| value.reads(read)),
+            } => {
+                (read == ContextRead::TriggeringObject
+                    && matches!(except, Some(Except::Triggering)))
+                    || [exact_mana_value, max_mana_value]
+                        .into_iter()
+                        .flatten()
+                        .any(|value| value.reads(read))
+            }
+            Self::Chosen {
+                except: Some(Except::Triggering),
+                ..
+            } => read == ContextRead::TriggeringObject,
             _ => {
                 read == ContextRead::SourcePower
                     && self
@@ -2718,6 +2746,7 @@ impl Effect {
                 second: on,
             } => f(from).or_else(|| f(on)),
             Effect::DealDamage { what, by, .. } => f(what).or_else(|| by.as_ref().and_then(f)),
+            Effect::DealDamageToPlayer { by, .. } => by.as_ref().and_then(f),
             Effect::SelectCards { from: selector, .. }
             | Effect::PutCounters { on: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
@@ -3432,7 +3461,7 @@ impl EffectValue {
                     max_mana_value,
                     ..
                 } => {
-                    matches!(except, Some(Except::This))
+                    matches!(except, Some(Except::This | Except::Triggering))
                         || matches!(except, Some(Except::Matching { predicate, .. }) if predicate.reads_source())
                         || predicate.reads_source()
                         || [exact_mana_value, max_mana_value]
@@ -3702,7 +3731,8 @@ impl TriggerCondition {
             | Self::Prepared { condition }
             | Self::InGraveyard { condition }
             | Self::ActiveIf { condition, .. } => Some(condition),
-            Self::Sacrificed { .. }
+            Self::AnyOf(_)
+            | Self::Sacrificed { .. }
             | Self::NoCounters { .. }
             | Self::State(_)
             | Self::YouCastThis
@@ -3712,6 +3742,7 @@ impl TriggerCondition {
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
             | Self::Attacks { .. }
+            | Self::Blocks { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }
@@ -3749,7 +3780,11 @@ impl TriggerCondition {
     }
 
     pub fn once_each_turn(&self) -> bool {
-        matches!(self, Self::OnceEachTurn { .. }) || self.inner().is_some_and(Self::once_each_turn)
+        match self {
+            Self::OnceEachTurn { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once_each_turn),
+            _ => self.inner().is_some_and(Self::once_each_turn),
+        }
     }
 }
 

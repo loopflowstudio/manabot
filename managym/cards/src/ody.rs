@@ -88,6 +88,7 @@ fn tarnished_citadel() -> CardDefinition {
                 effects: vec![
                     Effect::any_color_mana(),
                     Effect::DealDamageToPlayer {
+                        by: None,
                         player: PlayerSelector::You,
                         amount: EffectValue::Fixed(3),
                     },

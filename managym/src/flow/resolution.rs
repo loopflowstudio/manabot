@@ -1542,15 +1542,16 @@ impl Game {
                 }
                 None
             }
-            Effect::DealDamageToPlayer { player, amount } => {
+            Effect::DealDamageToPlayer { player, amount, by } => {
                 let amount = self.effect_value(amount, frame);
+                let source = self.damage_source(by.as_ref(), frame);
                 frame.batch = Some(
                     self.event_batch(
                         EventBinding::None,
                         self.selected_players(player, frame)
                             .into_iter()
                             .map(|player| ProposedEvent::Damage {
-                                source: frame.source_ref(),
+                                source,
                                 target: ProposedDamageTarget::Player(player),
                                 amount,
                                 combat: false,
@@ -2253,10 +2254,7 @@ impl Game {
                 None
             }
             Effect::DealDamage { amount, what, by } => {
-                let source = match by {
-                    Some(by) => self.damage_source(by, frame),
-                    None => frame.source_ref(),
-                };
+                let source = self.damage_source(by.as_ref(), frame);
                 let events: Vec<ProposedEvent> = if matches!(amount, EffectValue::TargetDivision)
                     && matches!(what, ObjectSelector::Targets(_))
                 {
@@ -3123,10 +3121,13 @@ impl Game {
     // -----------------------------------------------------------------------
     // Object selection.
 
-    /// The object a `DealDamage { by }` names as the damage's source: the
-    /// exact current object, else a departed triggering permanent through its
-    /// last known information (CR 608.2h).
-    fn damage_source(&self, by: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+    /// The damage's source defaults to the resolving frame's source. An
+    /// explicit source can use last known information for a departed
+    /// triggering permanent (CR 608.2h).
+    fn damage_source(&self, by: Option<&ObjectSelector>, frame: &EffectFrame) -> Option<ObjectId> {
+        let Some(by) = by else {
+            return frame.source_ref();
+        };
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (by, frame.context) {
             return self
                 .permanent_object(id)
@@ -3375,6 +3376,7 @@ impl Game {
     ) -> impl Iterator<Item = ObjectId> + Clone + 'a {
         let one = match except {
             Some(Except::This) => frame.source_ref(),
+            Some(Except::Triggering) => frame.context.and_then(|target| self.target_object(target)),
             Some(Except::Target) => self
                 .present_primary_target(frame)
                 .and_then(|target| self.target_object(target)),
