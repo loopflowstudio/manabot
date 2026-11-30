@@ -341,6 +341,8 @@ All four CUDA combat probes completed.
 
 **6. Concept-review fixes F5–F7** completed in `8f8c2dfd7`, `306d550a0` and `9d4ec38de`. The bound plan, native fixtures, batched transformer memory, transfer byte counts, MLX parity, pinned pilot, public API and package boundaries passed. The release benchmark measured 2.15 / 2.50 / 3.24 ms per 256-row round at 1 / 2 / 4 workers (1.16× at two). Rust and CUDA suites go to CI.
 
+**Concept review of `d57a89d20`** (`scratch/concept-review.page.html`): F5–F7 verified fixed; no findings remain in scope. Its two follow-ups are the deferred findings below. No implementation work remains; next is ship review, with the full Rust suite and CUDA-only tests left to CI.
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
