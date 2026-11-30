@@ -12,12 +12,12 @@
 - Stack on MTG-535 for the one `Position` and `prove` implementation. A
   permanent identifies a card by name or a token by catalog key. A repeated
   token display name is an ambiguity because the source omits the variant.
-- Try a later, pre-blocker decision when the whole-turn proof fails within
-  budget. The recorded hero line remains in the candidate, and earlier choices
-  in `Position.prelude` are reconstructed. Report the proof from that tested
-  decision. The baseline full-turn probe established the need for the cut.
-- Keep engine verification against the heuristic distinct from the universal
-  opponent-response diagnostic and the suite difficulty gate. Basic lands
+- Cut the turn at the earliest provable hero decision (full turn first,
+  then ascending) under one per-candidate budget; latest-first cutting
+  tested only trailing attacker toggles (concept review, 1dc7dd9f6).
+  Earlier choices go in `Position.prelude`; record the tested move.
+- `ingest verify` delegates to suite `validate()`/`review()` and adds the
+  all-response diagnostic (forced | refuted | incomplete) beside it. Basic lands
   preserve the opponent's hidden hand size. Fixed refuting-block scripts
   remain deferred because their offers can differ across continuations.
 - Use a single `--source mixed` choice to combine the seed archives and

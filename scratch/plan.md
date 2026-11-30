@@ -22,6 +22,80 @@ controls. Training, Rust rules, and suite admission are outside this change.
 1. 17Lands lethal turns to verified positions — `4df6f11cf`.
 2. Cached Pro Tour coverage, mixed-source run and catalog survey — `bb89d8f90`.
 3. Cached reruns, suite verdicts and [scale-up report](../experiments/reports/pro_game_ingest.md) — `271bd604b`.
+4. **Next: test the real tactic on honest boards.** The concept review at
+   `1dc7dd9f6` (`scratch/concept-review.html`) found that every emitted
+   position tests a trailing attacker toggle, two verified boards are
+   corrupted, and the gap ranking is inflated. One pass fixes all five
+   in-scope findings, reruns the cached 6 MB TLA and mixed evidence, and
+   rewrites the report's counts. It teaches the honest yield of real
+   targeting/spell tactics and how many pass the suite gate.
+
+## Pass 4 work (concept review findings f1–f5)
+
+Headless choices follow the review's recommendations; each is reversible
+and marked for `ship-review`.
+
+1. **Earliest real cut first** (`verification.py`, `turn.py`). Try the full
+   turn, then hero decisions in ascending order, under one per-candidate
+   node budget (about 25,000–50,000 total, not per cut). Record the tested
+   move index and prelude length in `Verification` and `candidates.jsonl`;
+   stop re-prepending `proven_prefix` onto trap lines without saying so.
+   Expected on the cached run: `tla_0fd353e6197f1788_t6` tests the second
+   Lightning Strike's target (cut 4, random 0/32) and
+   `tla_c85210e95c82a7b6_t6` tests Sold Out's target (cut 2, random 5/32),
+   both suite `beyond_flat_mc`. *Review choice:* passed over full-turn-only
+   (loses tactics that exhaust budget) and latest-first with a random-rate
+   filter (still tests toggles).
+2. **Rules-type animation check** (`reconstruct.py`). A permanent in
+   `creatures` whose printed types lack Creature is a blocking
+   `animated_permanent` gap. Classify DFC back faces before `matchup()`
+   raises `build_error`, and token copies (Joo Dee, One of Many) apart from
+   `hero_cards_outside_deck`. Expected: 48 animated candidates (was 31);
+   `tla_b94f3d2f1f65a170_t9` and `tla_a5ce3d085b4505bf_t7` stop verifying.
+3. **Self-reference normalization** (`reconstruct.py`). Normalize
+   `CARDNAME`, the card's name and "this token/creature/artifact/land/
+   permanent" on both sides; key `token_text` by catalog key. Expected:
+   10 of 13 `missing_mechanic` rejections (Clue, Fire Nation Cadets) clear.
+4. **One verification authority** (`verification.py`, `__main__.py`,
+   `docs/evaluation.md`). `ingest verify` calls
+   `manabot.tactics.validation.validate()` + `review()` (multi-seed,
+   `check_draws=True`, random ceiling) and prints the all-response
+   diagnostic beside the suite verdict. Ingestion proof uses
+   `check_draws=True` so `mid_turn_draw` positions cannot pass
+   seed-dependently. *Review choice:* passed over keeping a separate
+   lighter verifier (two pass bars on one artifact).
+5. **Honest all-response diagnostic** (`turn_search.py`, `turn.py`). After a
+   villain branch diverges from the scripted line, search hero's legal
+   continuations for a win (AND-OR, bounded by the search limit). Report
+   `forced | refuted | incomplete`; never `False (0 terminal branches)`.
+   Cases: `tla_4ff5667293092119_t6`, `tla_9e1b14d4da8ec7a1_t10` (multi-block
+   opens a Modal damage-assignment prompt). *Review choice:* the typed
+   fixed-script outcome (`script_diverged`) is the fallback if the AND-OR
+   search is too slow on these turns.
+6. **Re-measure and rewrite.** Rerun the cached 6 MB TLA and the 650 KB
+   mixed commands twice each, record checksums, rerun suite `validate` on
+   every emitted position, and update `experiments/reports/pro_game_ingest.md`
+   and the Pass 1–3 evidence below. Remove the Earthbending Lesson "fifth
+   accept" and its `jq` reconstruction: that board injected an un-animated
+   Meditation Pools and dropped the villain's animated Invasion Submersible.
+   Add focused tests: an animated Vehicle/land board is blocked, a
+   `this token` ability matches, an ascending cut is chosen over a trailing
+   toggle, a diverged villain branch is not reported as refuted.
+
+Done-when item 3 (at least five positions pass win and trap controls, and
+suite `validate`) must be re-established on the corrected run; the current
+count of four default accepts includes positions this pass may change.
+
+## Deferred findings
+
+- **Choice/action and Position shell cleanup** (review f6), one small PR
+  after MTG-535 and MTG-539 land: move `choice_for_offer` beside
+  `resolve_choice` in `choices.py` (removing `turn_search.py`'s reverse
+  table), let `play.py` build from a root board spec so `reconstruct()`
+  drops its placeholder `Position(win=(Pass(),), traps=((Pass(),),))`,
+  remove the redundant tapped-token `set_tapped` in `play.py:118`, and let
+  `reconstruct()` emit `missing_entry_snapshot` for coverage rows instead
+  of `coverage.py:367` stamping it unconditionally.
 
 ## Pass 1 evidence
 
@@ -54,7 +128,8 @@ controls. Training, Rust rules, and suite admission are outside this change.
   candidate counts overlap. Seven reconstructed searches exhausted the
   50,000-node completion budget. Four replay-consistent turns exhausted
   full-turn proof without a proved later decision.
-- Ingestion verification and suite admission remain separate. Eight
+- *(Superseded by pass 4 items 1, 2 and 4; counts below predate it.)*
+  Ingestion verification and suite admission remain separate. Eight
   all-response successes include easier positions that the suite can reject.
   The four emitted positions with random rates at or below 0.20 all passed
   suite `validate`. Two of those also held against every legal response.
