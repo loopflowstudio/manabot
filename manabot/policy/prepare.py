@@ -746,6 +746,7 @@ def prepare(
     memory_roots: Mapping[str, int] | None = None,
     binding: str = "",
     select_programs: bool = False,
+    program_definitions: Array | None = None,
 ) -> Prepared[Array]:
     """Build every index a backend forward reads from one admitted batch.
 
@@ -784,9 +785,7 @@ def prepare(
     )
     fact_valid = fact_span.mask(stop)
     fact_rows = fact_span.integers[:, : layout.widths["facts"]]
-    validity_rows = [
-        obs.tables[key].mask(obs.capacities[key]) for key in OBJECT_KEYS
-    ]
+    validity_rows = [obs.tables[key].mask(obs.capacities[key]) for key in OBJECT_KEYS]
     if belief is not None:
         validity_rows.extend(
             (belief.validity, np.ones((len(belief.validity), 1), np.float32))
@@ -1010,7 +1009,9 @@ def prepare(
         is_agent=np.concatenate(ownership, axis=1),
         # Full-catalog preparation skips the scan for referenced definitions.
         programs=tables.programs(
-            _referenced_definitions(obs, tables, memory) if select_programs else None
+            _referenced_definitions(obs, tables, memory, program_definitions)
+            if select_programs
+            else None
         )
         if tables.definition_rows is not None
         else None,
@@ -1027,7 +1028,10 @@ def prepare(
 
 
 def _referenced_definitions(
-    obs: ObservationSpans, tables: Tables, memory: MemoryRows[Array] | None
+    obs: ObservationSpans,
+    tables: Tables,
+    memory: MemoryRows[Array] | None,
+    program_definitions: Array | None,
 ) -> Array:
     """Catalog subset read by learning, in sorted row order (zero is padding)."""
     data = obs.tables
@@ -1061,6 +1065,8 @@ def _referenced_definitions(
                 ("effects", EFFECT_SOURCE_DEFINITION),
             )
         )
+    if program_definitions is not None:
+        references.append(program_definitions)
     referenced = np.unique(
         tables.rows(np.concatenate([ids.reshape(-1) for ids in references]))
     )

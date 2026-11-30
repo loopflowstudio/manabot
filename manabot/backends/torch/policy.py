@@ -480,10 +480,13 @@ class ActorCritic(nn.Module):
         inference: bool = False,
         belief: BeliefRows[np.ndarray] | None = None,
         memory_roots: Mapping[str, int] | None = None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         """Validate host buffers and build the shared policy input exactly once."""
         bucketed, tables = self._admit_observation(obs, belief)
-        return self._prepare_rows(bucketed, tables, inference, belief, memory_roots)
+        return self._prepare_rows(
+            bucketed, tables, inference, belief, memory_roots, program_definitions
+        )
 
     def check_observation(
         self, obs: PolicyObservation, *, belief: BeliefRows[np.ndarray] | None = None
@@ -534,6 +537,7 @@ class ActorCritic(nn.Module):
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
+        program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
         device = self.device_type
         # Learners and CUDA inference keep padded attention; power-of-two
@@ -551,7 +555,9 @@ class ActorCritic(nn.Module):
             facts = "bucketed_live_rows"
         elif inference and device == "cpu" and not self.bucketed_shapes:
             facts = "used_columns"
-        full_catalog = inference or (self.bucketed_shapes and device == "cuda")
+        full_catalog = program_definitions is None and (
+            inference or (self.bucketed_shapes and device == "cuda")
+        )
         return prepare(
             obs,
             tables,
@@ -564,6 +570,7 @@ class ActorCritic(nn.Module):
             memory_roots=memory_roots,
             binding=self._binding(),
             select_programs=not full_catalog,
+            program_definitions=program_definitions,
         )
 
     def _evaluate_outputs(
@@ -717,6 +724,47 @@ class ActorCritic(nn.Module):
         critic and shared encoder directly without passing through its mean.
         A distributional head alone does not select a categorical loss.
         """
+        encoded, state = self._encode_objects(obs)
+        capacity = obs.legal.shape
+        batches, slots = obs.legal_batches, obs.legal_slots
+        # The optional trailing token is a critic input, never an action focus.
+        post_attention_objects = encoded[:, : state.validity.shape[1]]
+        informed_actions = self._gather_informed_actions(
+            obs, post_attention_objects, state
+        )
+        if self.policy_film is not None:
+            valid = state.validity.unsqueeze(-1)
+            pooled = (post_attention_objects * valid).sum(1) / valid.sum(1).clamp_min(1)
+            informed_actions = informed_actions * (
+                1 + self.policy_film(pooled)[batches]
+            )
+        # Autocast may compute the head in float16, which cannot represent
+        # the public illegal-action sentinel. Keep that output boundary in
+        # float32; the cast preserves gradients into the reduced-precision head.
+        scores = self.policy_head(informed_actions).squeeze(-1).float()
+        # Public logits retain original coordinates, including interior padding.
+        # Only the legal rows entered the action networks; objects/programs were
+        # encoded once for the batch, independent of each row's support size.
+        logits = scores.new_full(capacity, -1e8)
+        logits = logits.index_put((batches, slots), scores.to(logits.dtype))
+        if self.debug:
+            self.last_raw_logits = logits.detach().cpu()
+        return logits, self._value_from_objects(encoded, state.validity)
+
+    def encode_objects(
+        self, obs: Prepared[torch.Tensor]
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        """Return [B,N,D] object rows, [B,N] validity and the program table.
+
+        The program table follows the prepared catalog coverage. A model
+        without semantic programs has no program table.
+        """
+        encoded, state = self._encode_objects(obs)
+        return encoded[:, : state.validity.shape[1]], state.validity, state.programs
+
+    def _encode_objects(
+        self, obs: Prepared[torch.Tensor]
+    ) -> tuple[torch.Tensor, EmbeddedObservation]:
         if not isinstance(obs, Prepared) or not isinstance(obs.legal, torch.Tensor):
             raise TypeError(
                 "policy forward requires device Prepared rows from prepare/on_device"
@@ -734,9 +782,7 @@ class ActorCritic(nn.Module):
                     "cached inference policy changed; clear_cache before reuse"
                 )
             programs = self._program_cache
-        capacity = obs.legal.shape
         state = self._gather_object_embeddings(obs, programs)
-        batches, slots = obs.legal_batches, obs.legal_slots
         live = None
         if obs.live_index is not None and obs.live_offsets is not None:
             live = LiveTokens(
@@ -762,29 +808,7 @@ class ActorCritic(nn.Module):
             live,
             summaries,
         )
-        # The optional trailing token is a critic input, never an action focus.
-        post_attention_objects = encoded[:, : state.validity.shape[1]]
-        informed_actions = self._gather_informed_actions(
-            obs, post_attention_objects, state
-        )
-        if self.policy_film is not None:
-            valid = state.validity.unsqueeze(-1)
-            pooled = (post_attention_objects * valid).sum(1) / valid.sum(1).clamp_min(1)
-            informed_actions = informed_actions * (
-                1 + self.policy_film(pooled)[batches]
-            )
-        # Autocast may compute the head in float16, which cannot represent
-        # the public illegal-action sentinel. Keep that output boundary in
-        # float32; the cast preserves gradients into the reduced-precision head.
-        scores = self.policy_head(informed_actions).squeeze(-1).float()
-        # Public logits retain original coordinates, including interior padding.
-        # Only the legal rows entered the action networks; objects/programs were
-        # encoded once for the batch, independent of each row's support size.
-        logits = scores.new_full(capacity, -1e8)
-        logits = logits.index_put((batches, slots), scores.to(logits.dtype))
-        if self.debug:
-            self.last_raw_logits = logits.detach().cpu()
-        return logits, self._value_from_objects(encoded, state.validity)
+        return encoded, state
 
     def encode_decision_memory(self, obs: Prepared[torch.Tensor]) -> torch.Tensor:
         """Differentiable summaries for offline probes, from admitted policy input.

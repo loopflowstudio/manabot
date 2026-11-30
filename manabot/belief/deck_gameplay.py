@@ -10,7 +10,7 @@ shards so live self-play ingestion is incremental and resume-safe.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
 from pathlib import Path
@@ -382,6 +382,53 @@ def _select_stratified_roots(
     return [candidates[i] for i in chosen]
 
 
+class InvalidClosedGame(ValueError):
+    """The journal entry cannot supply a completed closed trajectory."""
+
+
+def replay_closed_game(
+    game: GameInputs,
+    *,
+    skip_trivial: bool,
+    decision_memory: bool = False,
+    decision_memory_include_own: bool = False,
+) -> Iterator[tuple[int, managym.Env, managym.Observation, int]]:
+    """Yield each pre-action position. The borrowed Env advances on iteration."""
+    if (
+        game.end is None
+        or game.end.status != "complete"
+        or len(game.players) != 2
+        or game.interventions
+        or any(p.disclosure != "closed" for p in game.players)
+        or any(not isinstance(action, int) for action in game.actions)
+    ):
+        raise InvalidClosedGame("expected a completed, unmodified closed-decklist game")
+
+    if not game.actions:
+        raise InvalidClosedGame("completed game has no actions")
+    env = managym.Env(
+        seed=game.seed,
+        skip_trivial=skip_trivial,
+        decision_memory=decision_memory,
+        decision_memory_include_own=decision_memory_include_own,
+    )
+    obs, _ = env.reset(game.setup())
+    for decision_index, action in enumerate(game.actions):
+        assert isinstance(action, int)
+        yield decision_index, env, obs, action
+        obs, _, done, truncated, _ = env.step(action)
+        if truncated or done:
+            if (
+                done
+                and not truncated
+                and decision_index + 1 == len(game.actions)
+                and env.winner_index() == game.end.winner
+            ):
+                return
+            break
+    raise InvalidClosedGame("actions did not reproduce the recorded end")
+
+
 def extract_game_trajectory(
     game: GameInputs,
     cards: FormatCards,
@@ -397,16 +444,6 @@ def extract_game_trajectory(
     off-format games. Viewer evidence is frozen at each pre-action decision before
     reading the opponent's true starting decklist as the supervised residual.
     """
-    if (
-        game.end is None
-        or game.end.status != "complete"
-        or len(game.players) != 2
-        or game.interventions
-        or any(p.disclosure != "closed" for p in game.players)
-        or any(not isinstance(action, int) for action in game.actions)
-    ):
-        return None
-
     name_to_idx = {name: i for i, name in enumerate(cards.names)}
     num_cards = len(cards.names)
 
@@ -421,57 +458,41 @@ def extract_game_trajectory(
         seat_decks_list.append(vec)
     seat_decks = (seat_decks_list[0], seat_decks_list[1])
 
-    setup = game.setup()
-    env = managym.Env(
-        seed=game.seed,
-        skip_trivial=skip_trivial,
-        decision_memory=False,
-    )
-    try:
-        obs, _ = env.reset(setup)
-    except managym.AgentError:
-        return None
-
     log = PublicEventLog(name_to_idx=name_to_idx, num_cards=num_cards)
     by_seat: tuple[list[DeckTrajectoryRoot], list[DeckTrajectoryRoot]] = ([], [])
 
-    for decision_idx, action in enumerate(game.actions):
-        assert isinstance(action, int)
-        viewer = 0 if obs.agent.player_index == 0 else 1
-        opp = 1 - viewer
-        try:
+    try:
+        for decision_idx, env, obs, action in replay_closed_game(
+            game, skip_trivial=skip_trivial
+        ):
+            viewer = 0 if obs.agent.player_index == 0 else 1
+            opp = 1 - viewer
             known = env.known_decklist(viewer)
             hidden_slots = env.hidden_slot_classes(viewer)
-        except managym.AgentError:
-            return None
 
-        # Freeze viewer-safe inputs strictly before reading opponent's true deck.
-        if not hidden_slots:
-            known_main = cards.counts(known.known_main).astype(np.int32)
-            known_side = cards.counts(known.known_sideboard).astype(np.int32)
-            residual = seat_decks[opp] - known_main
-            if (residual >= 0).all() and int(residual.sum()) > 0:
-                context = log.snapshot(obs, viewer=viewer)
-                by_seat[viewer].append(
-                    DeckTrajectoryRoot(
-                        game_key=game_key,
-                        viewer_seat=viewer,
-                        turn=int(obs.turn.turn_number),
-                        decision_index=decision_idx,
-                        known_main=known_main,
-                        known_sideboard=known_side,
-                        residual_main=residual,
-                        gameplay=context,
+            # Freeze viewer-safe inputs strictly before reading opponent's true deck.
+            if not hidden_slots:
+                known_main = cards.counts(known.known_main).astype(np.int32)
+                known_side = cards.counts(known.known_sideboard).astype(np.int32)
+                residual = seat_decks[opp] - known_main
+                if (residual >= 0).all() and int(residual.sum()) > 0:
+                    context = log.snapshot(obs, viewer=viewer)
+                    by_seat[viewer].append(
+                        DeckTrajectoryRoot(
+                            game_key=game_key,
+                            viewer_seat=viewer,
+                            turn=int(obs.turn.turn_number),
+                            decision_index=decision_idx,
+                            known_main=known_main,
+                            known_sideboard=known_side,
+                            residual_main=residual,
+                            gameplay=context,
+                        )
                     )
-                )
 
-        log.record_action(obs, action)
-        try:
-            obs, _, done, truncated, _ = env.step(action)
-        except managym.AgentError:
-            return None
-        if done or truncated:
-            break
+            log.record_action(obs, action)
+    except (InvalidClosedGame, managym.AgentError):
+        return None
 
     local_rng = (
         rng
