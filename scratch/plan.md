@@ -208,6 +208,15 @@ crashes are Etude's to retry.
    All seeds matched and actions matched on 486 legs. See
    `experiments/reports/eval_throughput.md`.
 
+5. **Post-pass-4 concept review** (`scratch/concept-review.html`, at
+   `8146ccb20`): every active concept aligns; no "Fix here" findings. Its one
+   finding (PR #161 routing gaps and the later `workers.py` deletion) is the
+   deferred finding below. Headless pick 1a: open the unmerged review PR
+   as-is; the quiet-host float32 parity / bf16 throughput re-check (1b) was
+   passed over because bf16 divergence is batch-order rounding, and
+   `docs/evaluation.md` already names float32 with fixed runner and worker
+   count for parity checks. No implementation work remains on this branch.
+
 ## Validation and delivery
 
 - `uv lock --check` resolves Etude PR #161 at

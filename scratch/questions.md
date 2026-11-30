@@ -43,3 +43,7 @@
   resolved precision in the scheduled match config, matching managed. The
   paired arena derives common game seeds across precisions. Exact action
   parity across the two bf16 worker pools remains an open measurement.
+
+- **Post-pass-4 review 2026-11-29, headless pick:** 1a, open the unmerged
+  PR as-is; 1b (quiet-host float32 parity + bf16 re-check before PR #161
+  review) remains available if the reviewer wants it.
