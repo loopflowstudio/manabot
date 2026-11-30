@@ -550,6 +550,11 @@ impl VectorEnv {
         Ok(self)
     }
 
+    #[cfg(feature = "python")]
+    pub(crate) fn stop_workers(&mut self) {
+        self.workers = SlotWorkers::default();
+    }
+
     pub(crate) fn slot_ranges(&self) -> SlotRanges {
         let threads = self.workers.thread_count();
         SlotRanges {

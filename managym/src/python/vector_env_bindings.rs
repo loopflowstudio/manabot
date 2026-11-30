@@ -234,6 +234,10 @@ struct BufferedCallTimings {
 #[cfg(feature = "python")]
 #[pymethods]
 impl PyVectorEnv {
+    fn _stop_workers(&mut self) {
+        self.inner.stop_workers();
+    }
+
     #[cfg(feature = "benchmark")]
     fn _benchmark_allocations_start(&self) {
         crate::allocator::start();
