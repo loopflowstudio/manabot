@@ -482,7 +482,11 @@ class ActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
         program_definitions: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
-        """Validate host buffers and build the shared policy input exactly once."""
+        """Validate host buffers and build the shared policy input exactly once.
+
+        `program_definitions` supplies extra one-based transport definition IDs
+        for a consumer that scores cards outside the observation.
+        """
         bucketed, tables = self._admit_observation(obs, belief)
         return self._prepare_rows(
             bucketed, tables, inference, belief, memory_roots, program_definitions

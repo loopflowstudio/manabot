@@ -102,8 +102,10 @@ interns it.
   run's `ObservationSpace` and `hand_encoder_config(run_model, hidden_dim=64,
   attention_layers=2, num_attention_heads=4)`: keeps observation fields
   (readings, vocabulary, decision memory), sets
-  `value_aggregation="masked_mean"`, `policy_film=False`, `focus_film=False`,
+  `value_aggregation="masked_mean"`, `focus_film=False`,
   `attention_feedforward_dim=None`, and passes `validate_training_model`.
+  The memory configuration requires the policy FiLM setting, whose unused
+  tensors are frozen and excluded from the hand checkpoint.
   Both backends gain one public method,
   `encode_objects(prepared) -> (rows [B, N, D], validity [B, N], definitions
   [K, D])`, which the policy forward then calls; `definitions` are the
@@ -268,19 +270,16 @@ credentials, network or telemetry; no `lf security-review`.
 
 ## Passes
 
-1. **Signal and encoder, Torch (could prove the plan wrong).**
-   `hand_encoder_config`, `encode_objects` with definitions (pinned-pilot
-   green); Torch predictor and its safetensors writer/reader; extraction with
-   prefilter and covered-out skips; offline fit; `experiments.hand_belief
-   live`. Reproduce or eliminate the 2/40 `TypeError` from the earlier probe
-   (suspect NumPy ints into PyO3 maps). Shows: zero-init NLL equals the
-   hypergeometric exactly; held-out exact nats per hidden card against the
-   physical deal and shuffled-observation control, by turn bucket. No gain →
-   report says so, design (a) next.
+1. **Signal and encoder, Torch.** Built in `0f2aa0b08` and `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md) scored 1.9925 nats/hidden card against 2.2233 physical and 2.0033 shuffled, with 1,478/1,478 materializations. Keep late fusion.
 2. **Search.** `flat_mc_scores_fixed_world` (Rust, debug nextest, rebuild),
-   with a test that a forced opponent hand governs playouts; `hands=`,
-   `HandDraw`, `LearnedHandBelief`, guards, viewer-safety and determinism
-   tests, materialization counter, `demo` subcommand.
+   with a test that a forced opponent hand governs playouts. Add `hands=`,
+   `HandDraw`, and `LearnedHandBelief` in `sim/search/deck_worlds.py` and
+   `belief/hand_prediction.py`, reusing the count-only parser and draw loop
+   from pass 1. Verify viewer safety, guards and determinism. Add the
+   materialization counter and the `demo` subcommand in `experiments/hand_belief.py`.
+   Deck proposals can retain publicly known off-format copies. Treat a
+   branch that the format's hand axis cannot represent as a native deal,
+   without discarding those copies.
 3. **Self-play and continuation.** Setting, decoupled step, prefix-interned
    buffer, publish, save/restore; bit-identical-policy and deterministic-resume
    tests.

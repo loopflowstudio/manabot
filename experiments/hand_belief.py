@@ -308,6 +308,9 @@ def live(
     rows, opened, attempted = score_held_out(model, held, held_rng)
     table = score_table(rows, held_rng)
     print(
+        f"Nats per unknown hand card ({sum(row.exact for row in rows)}/{len(rows)} roots exact)"
+    )
+    print(
         "Turns   Cards    Physical   Predictor   Shuffled   Predictor delta (95% interval)"
     )
     for row in table:

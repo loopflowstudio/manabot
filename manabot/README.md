@@ -680,10 +680,8 @@ rollouts:
 from pathlib import Path
 
 from manabot.backends import resolve
-from manabot.belief.hand_prediction import (
-    LearnedHandBelief,
-    read_hand_predictor_metadata,
-)
+from manabot.belief.hand_checkpoint import read_hand_predictor_metadata
+from manabot.belief.hand_prediction import LearnedHandBelief
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
 hand_path = Path("experiments/data/hand_belief/live_run/opponent-hand-predictor.safetensors")
