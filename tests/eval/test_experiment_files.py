@@ -39,6 +39,7 @@ from experiments import (
     belief,
     collection_overlap,
     elemental,
+    g4_kickstart_scale,
     h100_throughput,
     l4_ceiling,
     llm_claude,
@@ -99,6 +100,16 @@ DECLARED: list[tuple[ModuleType, tuple[str, ...], dict[str, int]]] = [
     ),
     (tla_trophies, (), {"trophy-w64-raw": 3}),
     (tla_trophies_colab, (), {"w64": 1, "w160l8": 1}),
+    (
+        g4_kickstart_scale,
+        (),
+        {
+            "w384l8-ks-e1": 1,
+            "w384l8-ks-e2": 1,
+            "w512l8-ks-e1": 1,
+            "w768l8-ks-e1": 1,
+        },
+    ),
     (
         h100_throughput,
         (),
@@ -176,6 +187,7 @@ def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
         "collection_overlap",
         "elemental",
         "etude_execution",
+        "g4_kickstart_scale",
         "h100_throughput",
         "l4_ceiling",
         "mana_taps",
