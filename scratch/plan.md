@@ -41,6 +41,31 @@ All 9 Rust printing checks, 67 Python format and model checks (including the pin
 
 MTG-540's `experiments/data/mtg540/pools-v1/corpus.json` matches the manifest at `c61dad81c9fa15325c723c47b5f66a44c02bb2a2`. Its SHA-256 is `e82e522fcfb7f11a05d121905b6a578a069e97badf091056ce189d2855748cb2`. World admission and `Limited.of_boosters(["fdn"])` accepted all 16,554 original draft pools and their recorded main decks with pool remainders as sideboards. That includes all 14,899 train and 1,655 held-out pools, with 525 and 71 Special Guest pools respectively. Zero pools were excluded. The audit read the frozen corpus and verified its split assignments.
 
+Concept review (`8db57759a`, `scratch/concept-review.html`) found one in-scope mismatch, so one pass remains.
+
+### Slice 6 (next pass): one owner for activation payability
+
+Finding 1, recommended "Fix here": Slice 3 left two owners deciding whether a sacrifice-bearing activation is payable. `priority_actions` (`managym/src/flow/action.rs` ~820-852) keeps a sacrifice block for non-X activations, filtered off by `!ability.announces_x()`, built on `Obligation::mana_and_life` via `can_pay_announced_activation(.., Some(id))`; `Game::activation_x_payable` (`managym/src/flow/mana.rs` ~4701) reserves the candidate with `announced_obligations` (help/waterbend permissions) and the `or_mana` fallback. A sacrifice cost plus convoke-style help would get different legality depending on whether the cost has an X.
+
+- Rename `activation_x_payable` to `activation_payable` and price every permanent activation through it (X, waterbend and plain); delete the `priority_actions` sacrifice block and its `!announces_x()` filter.
+- Drop the `sacrifice: Option<PermanentId>` parameter from `can_pay_announced_activation` once no caller passes `Some` (the card-zone caller at `action.rs` ~940 already passes `None`). `activation_x_bounds` (`play.rs:1803`, `ability.sacrifice.is_some()`) stays the one place asking whether X needs the sacrifice-aware price.
+- Add the reproduction as a directed test: a non-X activation with `SacrificeCost` and a help or waterbend permission, priced the same way as the X form; template `activation_x_can_pay_the_mana_alternative_to_sacrifice`.
+- Validate in debug: `manual_payment` tests, `iko::` (Fiend Artisan), cards with `or_mana` sacrifice costs, and the Engine Budget benches if pricing moved into the hot priority path (CI owns the budget run).
+- Rejected alternative: keep both paths plus a parity test; it keeps a second owner.
+
+### Review findings dropped (by substance)
+
+2. `AddManaPerColor { predicate }` scopes "permanents you control" rather than an `ObjectSelector`: every printed "for each color among" card uses this scope, and mana outputs finalize without a frame. Revisit before checkpoints depend on the token if a card names another scope.
+3. "Share" has three shapes (`shares_creature_type`, `GreatestSharedCreatureType`, `ObjectsShareColor`): different questions; generalize to `ObjectsShare { of, quality }` when a second resolution-time share card arrives.
+4. `RepeatWhile` has no CR 104.4b mandatory-loop draw: Tutelage always terminates; add a bound when a card can reach a fixed point.
+5. `return_to_battlefield` names Fiend Artisan's library-to-battlefield put: shared naming nit, separate cleanup.
+
+## Deferred findings
+
+- `put_onto_battlefield` constructor rename across callers (finding 5): a small engine-wide cleanup Task.
+- CR 701.17c and face-down exile: `ZoneType::is_public` treats all exile as public; no current card mills into face-down exile. Decide when one does.
+- Prior art (Phase, XMage, Forge) for the new primitives was not checked; no local checkout.
+
 ---
 
 ## 3. Large-Board Stress Shapes for `card-perf`
