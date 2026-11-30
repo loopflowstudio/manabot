@@ -4,10 +4,11 @@ from collections.abc import Callable
 from typing import Protocol
 
 from manabot.env.env import Env
-from manabot.env.observation import ObservationBuffers, ObservationSpace
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
+import managym
 
-type GameChoice = Callable[[Env, ObservationBuffers, int], int]
+type GameChoice = Callable[[Env, managym.Observation, int], int]
 
 
 class GamePlayer(Protocol):
