@@ -153,3 +153,10 @@
   alignment restored exact replay on hosted Ubuntu but broke storage sharing
   for writable NumPy views. The projections can copy their misaligned input
   where the kernel depends on it and reuse inputs Torch already aligned.
+
+## CPU float alignment placement (2026-11-30, headless realign)
+
+Concept review of `40408b966` F1: took 1a (64-byte-aligned Rust float slab +
+`cpu_input` at Torch CPU transfer; remove `projection_input` from layers).
+Alternatives 1b (keep HEAD) and 1c (aligned slab, layer-side check) passed
+over. Reversible; no serialized or public API change.

@@ -352,6 +352,31 @@ evaluation (381), including exact capture replay and the native slab sharing
 checks. The release package workflow passed on the same head.
 [Ubuntu integration run](https://github.com/loopflowstudio/manabot/actions/runs/46525591442)
 
+**Concept review of `40408b966`** (`scratch/concept-review.page.html`):
+Pass 12 and 13a verified. One in-scope finding (F1, recommended 1a, taken
+headless *(review)*): Rust packs floats unaligned in `Vec<f32>`
+(`managym/src/policy_input/slabs.rs`), so Pass 13b's `projection_input`
+clones 6–8 float views (~110 KiB at B=1) inside every CPU forward of
+`ProjectionLayer` and `FactEncoder`, while `transfer` reports zero copies.
+Passed over: 1b (keep per-forward clones in model layers) and 1c (aligned
+slabs but alignment still in the layers); alignment is a storage/transfer
+fact, not a layer property.
+
+**14. Aligned float slab** (next). Back the float slab with
+`#[repr(C, align(64))]` 16-`f32` blocks and round each `Prepared` float start
+to 64 bytes (`slabs.rs`, `policy_input_bindings.rs`); restore a CPU
+`cpu_input` in `manabot/backends/torch/arrays.py` that clones only a
+misaligned external float leaf (pickled/concatenated) once at transfer; delete
+`projection_input` from `numerics.py`, `policy.py` and `facts.py`; make the
+byte-count assertions (`tests/eval/test_evaluation_policy_inputs.py:111`,
+`tests/model/test_prepare_rows.py:693`) check slab totals; update
+`manabot/policy/README.md`. Must keep: exact capture replay
+(`tests/eval/test_eval_precision_profile.py`, Linux AVX-512 via CI), writable
+zero-copy sharing (`test_evaluation_policy_inputs.py:136`), layout-matrix leaf
+parity, pinned pilot, MLX and MPS slab transfer. Teaches: whether native CPU
+forwards run with zero alignment copies (count `Tensor.clone` in one B=1
+forward; expect 0). Rebuild the extension after the Rust change.
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
@@ -372,6 +397,8 @@ checks. The release package workflow passed on the same head.
   protocols (Pass 12).
 - Backend parity captures replay the same learner data, and CPU evaluation
   capture replay passes the exact arena-logit assertion on hosted Ubuntu.
+- Native float slab views are 64-byte aligned; CPU forwards make no
+  alignment copies and no model layer handles alignment (Pass 14).
 
 ## Deferred findings
 
