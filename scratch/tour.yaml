@@ -1,31 +1,35 @@
-at: b58a0ae625c91270138362089545ac3704294625
+at: 131846e8038899c4a8fd6f6fd77958709cfc3376
 first:
   - path: docs/deck-building.md
-    why: Explains Constructed exceptions and Limited pool counts
+    why: Explains Constructed exemptions and Limited pool counts
   - path: managym/state/src/card.rs
-    why: Defines the printed deck-construction static ability
+    why: Defines the printed deck-construction ability
   - path: managym/cards/src/fdn.rs
-    why: Declares Hare Apparent's unlimited copy limit
+    why: Gives Hare Apparent that ability
+  - path: managym/format.pyi
+    why: Documents the default limit and effective unlimited mask
   - path: managym/src/format/mod.rs
-    why: Derives exceptions from printed abilities across the catalog
+    why: Derives basic-land and Constructed exemption masks
   - path: managym/src/format/constructed.rs
-    why: Applies exceptions only to legal cards
+    why: Applies exemptions to legal cards and validates overrides
   - path: managym/src/flow/functioning_abilities.rs
-    why: Keeps the construction ability inactive in game zones
-  - path: managym/src/flow/statics.rs
-    why: Indexes effective statics and tests battlefield membership
+    why: Filters statics by zone and preserves ability slots
   - path: managym/src/flow/layers.rs
-    why: Resolves grants before battlefield sources are collected
+    why: Resolves ability grants and losses
+  - path: managym/src/flow/statics.rs
+    why: Collects battlefield sources while applying effective statics
   - path: tests/training/test_format_legality.py
-    why: Checks Constructed and Limited through the Python API
+    why: Exercises formats through the Python API
   - path: managym/cards/tests/cards/observability.rs
-    why: Checks the card and its learning token
+    why: Connects the printed ability to its card witness
   - path: managym/examples/bench_states.rs
     why: Resolves one Hare trigger on growing boards
   - path: scratch/plan.md
-    why: Records instruction counts, behavior digests and verification limits
+    why: Records measurements and focused verification
 hide:
   - path: managym/academy/fixtures/
-    why: Replayed fixtures reflect the new catalog digest
+    why: Regenerated replay identities reflect the catalog digest
   - path: conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json
     why: Regenerated replay and catalog hashes
+  - path: scratch/concept-review.html
+    why: Compiled copy of the concept review
