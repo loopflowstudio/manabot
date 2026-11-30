@@ -42,3 +42,22 @@ Choices made with nobody present; each is reversible unless marked.
   Sorted names fix the sighting digest form before Slice 3 freezes receipts.
 - The compress pass shares inclusion calibration between the hand and deck
   scorers. New hand reports fingerprint that shared code with the evaluator.
+
+# Open questions and assumptions (MTG-525)
+
+Kickoff choices made with nobody present; each is reversible.
+
+- **The 3.45 target may be refuted.** A plain counts→next-card MLP plateaus at
+  3.63 nats per draw at K = 12 on held-out decks (mixture 3.733) and overfits
+  within 15 s. The committed bar is kept as the Task states it.
+- Trajectory training uses the native heuristic on both seats; the frozen w64
+  policy (`tla_trophies_floor/tau-x2@40902` update 800) is the cross-policy
+  surface and the frozen-encoder source. Not yet checked that it opens after
+  #612; if it does not, the shift surface falls back to the native random policy.
+- Arms run as local Etude training jobs on CPU (USD 0), three seeds each.
+- The frozen encoder is compared on the uniform path only.
+- The 20 named removal spells and bombs are a hand-picked committed list.
+- Real-game results are bucketed by K; K ≥ 28 is about 1.3% of evidence states.
+- Sampling metrics use 128 samples at K ∈ {0, 12}.
+- The sort order uses mana-cost colours, not full colour identity, because
+  `manabot` cannot import Academy's `colors`.
