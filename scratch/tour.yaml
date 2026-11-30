@@ -1,15 +1,19 @@
-at: 739f4bbff8093cdf6761620c763a5f59e725fdbe
+at: 8919e93bf0d5c5164428b756c3809fa738674ecb
 first:
-  - path: scratch/plan.md
-    why: Training results, latency measurements, and held-out checks
+  - path: experiments/reports/native_heuristic_v4.md
+    why: Held-out scores, latency, and reproduction
   - path: docs/engine.md
     why: How callers use the selector
+  - path: docs/evaluation.md
+    why: Heuristic identity and tournament admission
   - path: managym/src/agent/heuristic/mod.rs
     why: The selector boundary and combat decision state
   - path: managym/src/agent/heuristic/prompt.rs
     why: Routes from native decisions to selection rules
   - path: managym/src/agent/heuristic/knowledge.rs
     why: Roles compiled from public card definitions
+  - path: managym/src/agent/heuristic/value.rs
+    why: Shared card, permanent, and position valuation
   - path: managym/src/agent/heuristic/priority.rs
     why: Costs, timing, and target ranking
   - path: managym/src/agent/heuristic/combat.rs
@@ -18,4 +22,6 @@ first:
     why: Scry, surveil, and other card selections
   - path: managym/src/agent/heuristic/tests.rs
     why: Directed tests for reported decision failures
+  - path: experiments/native_heuristic_v4.py
+    why: Four-leg scoring, replay summaries, and timing
 hide: []
