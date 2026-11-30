@@ -348,11 +348,15 @@ against, so the file still declares the same evaluation after a promotion.
 `tla_trophy.train_settings` resolves `config.backend`, admits the execution
 shape and runs self-play, so a trial's `train` is one line.
 
-Only the candidate runs appear—no control run is trained. Then launch, evaluate
-against the pinned controls, and draw the report:
+Only the candidate runs appear—no control run is trained. Set the
+experiment's spending ceiling, launch, evaluate against the pinned controls,
+and draw the report. `etude eval` plays on this machine; a second
+`etude launch` of the same file plays the wanted evaluations on rented
+machines:
 
 ```sh
-uv run etude launch experiments/<name>.py --revision COMMIT --max-usd 6
+uv run etude limit set <name> --max-usd 25
+uv run etude launch experiments/<name>.py --revision COMMIT --rent l4
 uv run etude eval experiments/<name>.py --source r2://manabot/jobs
 uv run etude report experiments/<name>.py --source r2://manabot/jobs --serve
 ```
@@ -417,7 +421,10 @@ time keeps one tournament per mutual checkpoint pair, because its candidate
 checkpoints differ by seed. Equal updates and equal time are drawn with
 `head_to_head` over fixed per-deal seating names
 (`{version}-{name}-equal-time-deal-1` through `-deal-160`), so each candidate
-checkpoint's score is pooled across its paired controls. Each family carries one
+checkpoint's score is pooled across its paired controls. Etude's report
+draws that pooled score without an interval when a checkpoint meets more than
+one control, so read the promotion interval from the stored evaluation records
+(paired plays pooled across both controls) until Etude draws it. Each family carries one
 fixed tag (`{version}-{name}-equal-time` and so on). The tournament name records
 which updates played, and the checkpoint records and cohort pins give their
 training times. Etude notes endpoint deals until a comparison holds them.

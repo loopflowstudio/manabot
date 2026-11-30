@@ -8,10 +8,9 @@ candidate; `eval_jobs(state)` seats it against the frozen `tla-v1` controls in
 R2 at equal updates and equal active time, plus anchors. Promotion rules and a
 ledger are written once. No GPU spend. MTG-509 is the first consumer.
 
-The full design (pass 1–3 plan) is at `808483148^:scratch/plan.md`; pass 3
-removed `scratch/` early. Docs are the current contract: `docs/experiments.md`
-("The standing TLA recipe"), `manabot/recipes/tla_trophy.md`,
-`docs/training.md`, `experiments/README.md`.
+Docs are the current contract: `docs/experiments.md` ("The standing TLA
+recipe"), `manabot/recipes/tla_trophy.md`, `docs/training.md`,
+`experiments/README.md`. Pass 1–3 design: `808483148^:scratch/plan.md`.
 
 ## Acceptance check
 
@@ -26,16 +25,50 @@ uv run python scripts/public_api.py check
 
 ## Done
 
-- Passes 1–2 (`19ab8e0b3`, `e5c46c30e`): presets, pools, 36 pins, pin reader,
-  helper. Pass 3 (`808483148`): recipe `Config`/`settings`/`train_settings`/
-  `training_job`, unplaced controls with per-deal `head_to_head` seatings,
-  template, ledger test, wave memory. Settings equal both incumbents at HEAD.
+- Passes 1–3 (`19ab8e0b3`, `e5c46c30e`, `808483148`): spec, presets, pools, 36
+  pins, recipe, unplaced controls, template, ledger.
+- Pass 4 (`088c87a0a`): training-free evaluator, symmetric mutual-nearest
+  equal-time pairs, per-job caps. Acceptance passed (106 pass, 1 MLX skip).
+- Realign 5: `docs/experiments.md` launch block uses `etude limit set` +
+  `etude launch` (`--max-usd` is not a launch option; `etude eval` is local),
+  and notes the pooled interval is read from records until Etude draws it.
 
-- Pass 4 (`088c87a0a`): training-free evaluator imports, symmetric mutual-nearest
-  equal-time pairs, shared equal-update and anchor tournaments, per-job caps,
-  and standalone MEDIUM defaults. Both Etude checks and the public API check
-  passed. Targeted pytest had 106 passes and one MLX-dependent skip. Synthetic
-  MEDIUM and LARGE pages had full coverage and no notes.
+## Pass 5 (next) — equal time on the shared slot model
+
+From concept review 5 (`scratch/concept-review.html`), recommended options
+taken headless (1a, 2a, 3a):
+
+1. **F1 — equal time uses `CheckpointSlot()`.** The fixed-pair branch rests on
+   a false premise: `CheckpointSlot()` resolves each checkpoint in
+   `EvalJob.checkpoints` independently (review verified seeds at u350/u400
+   in one slot against `etude.eval.records.assemble` + `etude.page.build`,
+   zero notes). Group equal time per (control, pin): base deals 1–32
+   (USD 0.65 job) and endpoint deals 33–160 (USD 1.30 job), like
+   `heuristic` / `heuristic-endpoint`. Stride intermediate milestones at
+   `2 * preset.checkpoint_every` like equal updates, plus the endpoint.
+   Delete `comparison()`'s `candidate is not None` / `checkpoint_player()`
+   path in `manabot/eval/tla_control.py`. Target: 2-seed MEDIUM ≈19–21
+   jobs, USD 15.60–16.90 eval (≤ USD 25 with training); job count
+   independent of seed count.
+2. **F2 — candidate-anchored cohort pairing** in `time_comparisons()`: each
+   candidate checkpoint maps to its nearest pin in every control; keep it only
+   if all are within `TIME_TOLERANCE`. When ended, one endpoint `c*` closest
+   to `T_overlap = min(cand_max_time, mean(ctrl_max_time))` gets 160 deals
+   against every control. Must give 0 split endpoints over 0.40×–2.50× on
+   MEDIUM and LARGE (tests at 0.95× and 1.50× — the review's counterexamples)
+   and stay prefix-monotone while running.
+3. **F3 docs follow-up:** rewrite the equal-time paragraph and the "43 jobs /
+   USD 32.50" cap paragraph in `docs/experiments.md` (~lines 415–440) for the
+   new shape and fixture numbers; note that MEDIUM and LARGE rc jobs (or a
+   MEDIUM→LARGE continuation) need separate files or job names, since
+   `family_tag` omits the preset and `control_report` draws one preset.
+4. Update `tests/eval/test_tla_control.py` (fan-out count, cap sum under
+   USD 25 for 2-seed MEDIUM at 1.0× and 1.5×, no split endpoints), and rerun
+   the acceptance check plus the synthetic MEDIUM/LARGE page fixtures.
+
+Teaches: whether one seating model covers all four families with full report
+coverage; the residual 3-seed RC / LARGE cap (expected ~USD 25–27.5, driven
+by F6).
 
 ## Choices for ship-review
 
@@ -44,20 +77,24 @@ uv run python scripts/public_api.py check
 - `large` one seed, caveated at equal time.
 - Guard thresholds (saturation ceiling 0.151/0.111, 24 GiB RSS, 11 GiB VRAM) are new numbers.
 - rc verification runs become the next cohort.
-- Review 4 used symmetric mutual-nearest time pairing, a shared spec module,
-  and slots with per-job caps. The offline two-seed MEDIUM fixture at the
-  controls' pace declares 43 jobs with USD 32.50 in eval caps. That exceeds
-  the original USD 25 assumption for a full pass. No GPU work launched.
-- Etude averages opponent scores on seated curves and omits a point interval
-  when a checkpoint meets multiple controls. The promotion readout needs
-  its pooled interval from the evaluation records.
+- Irreversible once a trial evaluates (review 5, taken headless): equal time
+  in `CheckpointSlot()` tournaments per (control, pin) with the 2× stride
+  (passed over: unstrided 1b at ~USD 27–28, or per-pair jobs needing cap
+  approval every trial); candidate-anchored pairing (passed over: per-control
+  mutual-nearest, which splits endpoints at 0.95× and 1.50×). Confirm before
+  MTG-509's first evaluation.
+- Pooled interval: docs note now, Etude fix later (passed over: a manabot
+  readout CLI duplicating Etude's scorer).
 - Remove scratch/ in the final pre-land commit.
 
 ## Deferred findings
 
-- **F6 (Etude):** `etude/jobs.py:group_evaluations` sums per-job caps,
-  including startup per job. A loopflowstudio/etude Task would budget one
-  shared startup allowance per grouped eval, letting per-job floors shrink.
+- **F4 (Etude):** `etude/page.py` `_points` sets `Point.interval = None` when a
+  seated point meets >1 opponent; pool paired plays across opponents instead.
+  A loopflowstudio/etude Task; then drop the docs note.
+- **F6 (Etude):** `etude/jobs.py:group_evaluations` sums per-job startup-safe
+  caps; budget one startup allowance per grouped eval machine. Removes the
+  remaining 3-seed RC / LARGE cap inflation.
 - **`ModelConfig.world` names three things** (retired label, deck admission,
   card-program toggle). A 0.4.0 Task would replace it with a boolean, keeping
   read aliases.
