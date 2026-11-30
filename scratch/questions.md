@@ -125,3 +125,7 @@
   simulation workers and retain the backend's scalar sampler. Compare 24 fixed
   native observations with the earlier QA update-12 checkpoint and a fixed Torch
   seed. Use a command-local registry for explicit Academy catalog options.
+
+- Concept review of `7afc1f724`, taken headless as recommended: fix Pass 9's
+  F1–F3 here (1a, over 1b/1c) and drop F4 (2a, over binding `InferenceScope`
+  on `ModelPlayer`). All reversible and internal.

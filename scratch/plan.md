@@ -323,6 +323,16 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
 
 **10. QA CLI fixes** completed in `0cdd84b80` and `b2ca73b10`. The simulator encodes the catalog once per model and Academy lists explicit policy files without a server. On 24 matched CPU decisions from the QA checkpoint, median sampling time went from 167.35 ms uncached to 1.92 ms cached with identical seeded choices. Both CLI smoke checks, 61 focused tests including package boundaries, and the public API check passed.
 
+**Concept review of `7afc1f724`** (`scratch/concept-review.page.html`), taken headless as recommended (1a, 2a): Passes 8 and 10b are aligned. Three Pass 9 defects remain in scope; F4 is dropped.
+
+**11. Pass 9 readback fixes (next).** One pass, about 30 lines plus two tests:
+- F1: `damped_policy_loss` and `minibatch_objective` (`manabot/training/updates/objective.py:131`) take an explicit `check_numerics: bool = True`, matching `rl.policy_logs`. Supplied `logs` no longer implies `strict=False`; with checks on, supplied logs go through `rl.check_policy`. `damped_policy.py` (and `ppo.py` if it passes `logs=`) passes `check_numerics=False`. Unit test: precomputed logs with an illegal action still raise.
+- F2: `failure_tensors` (`manabot/training/updates/health.py:290-296`) attaches minibatch context with `setdefault`, so a teacher `nonfinite_legal_logits` failure keeps the teacher's NaN `logits`. Regression test in `tests/training/test_learner_readback.py`.
+- F3: `test_cuda_optimizer_boundary_reads_policy_checks_and_metrics_together` (`tests/training/test_learner_readback.py:227-253`) sets sync debug mode `"error"` across the whole chunk loop and relaxes it only inside `MinibatchReadback.finish`, as `tests/training/test_collection_readback.py:181-188` does. CUDA-only; runs in CI.
+- F4 dropped (2a): `manabot/sim/sim.py` keeps its side-effect `cache_programs()` scope; wiring `InferenceScope` into `ModelPlayer` (alternative 2b) would need mutable player state and thread-safe `transfer_bytes` for ~0.1 ms on CPU. Marked for ship review.
+
+This pass teaches nothing new about speed; it closes the evidence and test-oracle gaps before the final ship review.
+
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
@@ -337,6 +347,8 @@ Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-r
   `experiments/reports/collection_overlap.md`.
 - Both QA CLI fixes (`manabot sim` cached `PolicyInference` and
   `managym academy opponents --policy`) land with focused tests.
+- Pass 11's F1–F3 land: explicit `check_numerics` in the objective, teacher
+  evidence preserved, and the CUDA learner sync test guarding the chunk loop.
 
 ## Deferred findings
 
