@@ -248,3 +248,12 @@ The superlinear trigger dispatch remains an `engine-performance` follow-up.
 In `managym/examples/bench_states.rs`, the `hare-apparent` resolution visits
 20, 72 and 272 sources on both arms for zero triggered abilities. The base
 already pays this cost for the same Rabbit entries.
+
+## Compression check
+
+The focused debug run passed all 15 selected tests across `format::`,
+`flow::functioning_abilities::tests`, `static_source_index_scales` and
+`play_routes_evaluates_conditional_grant`. It exercised the combined
+Constructed exemption mask and the shared traversal of effective statics,
+including source order and the Hare's granted ability at slot 1. The release
+instruction counts above were collected before this compression pass.

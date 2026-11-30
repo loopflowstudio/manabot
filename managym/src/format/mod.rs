@@ -33,9 +33,8 @@ struct Axis {
     eligible: Vec<bool>,
     /// Eligible basic lands from printed characteristics, never a name allowlist.
     basics: Vec<bool>,
-    /// Eligible cards with a printed `StaticAbility::AnyNumberInDeck` (CR 113.6n),
-    /// never a name allowlist.
-    any_number: Vec<bool>,
+    /// Basic lands and cards whose printed ability lifts the Constructed cap (CR 113.6n).
+    unlimited: Vec<bool>,
 }
 
 fn axis() -> &'static Axis {
@@ -46,24 +45,21 @@ fn axis() -> &'static Axis {
         for row in &world_pool().definitions {
             eligible[row.card_def_id.0 as usize] = row.eligibility == Eligibility::Eligible;
         }
-        let (basics, any_number) = catalog
+        let (basics, unlimited) = catalog
             .definition_entries()
             .map(|(id, card)| {
                 if !eligible[id.0 as usize] {
                     return (false, false);
                 }
                 let basic = card.supertypes.iter().any(|s| s == "basic") && card.types.is_land();
-                let any_number = card
-                    .printed
-                    .statics
-                    .contains(&StaticAbility::AnyNumberInDeck);
-                (basic, any_number)
+                let unlimited = basic || card.statics.contains(&StaticAbility::AnyNumberInDeck);
+                (basic, unlimited)
             })
             .unzip();
         Axis {
             eligible,
             basics,
-            any_number,
+            unlimited,
         }
     })
 }

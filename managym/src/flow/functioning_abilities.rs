@@ -259,6 +259,18 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
     }
 }
 
+/// Keep the ability's slot in the printed or layered list when filtering by zone.
+fn functioning_statics(
+    context: Option<(ObjectKind, Option<ZoneType>, bool)>,
+    abilities: &[StaticAbility],
+) -> impl Iterator<Item = (usize, &StaticAbility)> {
+    abilities.iter().enumerate().filter(move |(_, ability)| {
+        context.is_some_and(|(kind, zone, phased_out)| {
+            ability_functions_in(kind, zone, phased_out, static_ability_zones(ability))
+        })
+    })
+}
+
 impl Game {
     fn object_function_context(
         &self,
@@ -302,7 +314,8 @@ impl Game {
             && self.object_ability_functions(object, FunctionZones::Default)
     }
 
-    pub(crate) fn static_ability_functions(
+    #[cfg(any(debug_assertions, test))]
+    pub(super) fn static_ability_functions(
         &self,
         object: ObjectId,
         ability: &StaticAbility,
@@ -310,23 +323,15 @@ impl Game {
         self.object_ability_functions(object, static_ability_zones(ability))
     }
 
-    /// Index a permanent from its effective statics after layer evaluation.
-    pub(super) fn has_battlefield_static(
+    pub(super) fn functioning_battlefield_statics<'a>(
         &self,
         object: ObjectId,
-        abilities: &[StaticAbility],
-    ) -> bool {
-        if abilities.is_empty() {
-            return false;
-        }
-        let Some((kind, zone @ Some(ZoneType::Battlefield), false)) =
-            self.object_function_context(object)
-        else {
-            return false;
-        };
-        abilities
-            .iter()
-            .any(|ability| ability_functions_in(kind, zone, false, static_ability_zones(ability)))
+        abilities: &'a [StaticAbility],
+    ) -> impl Iterator<Item = (usize, &'a StaticAbility)> {
+        let context = self
+            .object_function_context(object)
+            .filter(|(_, zone, _)| *zone == Some(ZoneType::Battlefield));
+        functioning_statics(context, abilities)
     }
 
     /// Functioning printed static abilities on `object` (CR 113.6 / 114.4 / 702.26b).
@@ -343,16 +348,10 @@ impl Game {
         &self,
         object: ObjectId,
     ) -> impl Iterator<Item = (usize, &StaticAbility)> + '_ {
-        let ctx = self.object_function_context(object);
-        self.state[object]
-            .statics
-            .iter()
-            .enumerate()
-            .filter(move |(_, ability)| {
-                ctx.is_some_and(|(kind, zone, phased_out)| {
-                    ability_functions_in(kind, zone, phased_out, static_ability_zones(ability))
-                })
-            })
+        functioning_statics(
+            self.object_function_context(object),
+            &self.state[object].statics,
+        )
     }
 
     pub(crate) fn trigger_condition_functions(
@@ -399,20 +398,16 @@ impl Game {
             let Some(view) = board.get(id) else {
                 continue;
             };
-            let Some((kind, zone, phased_out)) = self.object_function_context(permanent.object)
-            else {
-                continue;
-            };
-            for (index, ability) in view.static_abilities.iter().enumerate() {
-                if ability_functions_in(kind, zone, phased_out, static_ability_zones(ability)) {
-                    let source = StaticSource {
-                        object: permanent.object,
-                        permanent: Some(id),
-                        controller: permanent.controller,
-                        index,
-                    };
-                    visit(source, ability)?;
-                }
+            for (index, ability) in
+                self.functioning_battlefield_statics(permanent.object, &view.static_abilities)
+            {
+                let source = StaticSource {
+                    object: permanent.object,
+                    permanent: Some(id),
+                    controller: permanent.controller,
+                    index,
+                };
+                visit(source, ability)?;
             }
         }
         for (seat, object) in board.static_sources.command_objects(controller) {

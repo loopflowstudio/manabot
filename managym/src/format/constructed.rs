@@ -46,18 +46,14 @@ impl Constructed {
                 i32::MAX
             )));
         }
-        let axis = axis();
         let mut limits = legal_card_mask(cards, include_basics)?
             .into_iter()
-            .zip(&axis.basics)
-            .zip(&axis.any_number)
-            .map(
-                |((legal, &basic), &any_number)| match (legal, basic || any_number) {
-                    (false, _) => Some(0),
-                    (true, true) => None,
-                    (true, false) => Some(max_copies),
-                },
-            )
+            .zip(&axis().unlimited)
+            .map(|(legal, &exempt)| match (legal, exempt) {
+                (false, _) => Some(0),
+                (true, true) => None,
+                (true, false) => Some(max_copies),
+            })
             .collect::<Vec<_>>();
         for name in unlimited {
             let id = format_card_id(name)?;

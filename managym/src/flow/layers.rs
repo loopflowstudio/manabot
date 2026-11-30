@@ -6,7 +6,7 @@ use crate::{
     flow::{
         game::Game,
         mana::BoardArithmeticProfile,
-        statics::{has_board_statics, CharacteristicDetails, Characteristics, LayerBoard},
+        statics::{CharacteristicDetails, Characteristics, LayerBoard},
     },
     state::{
         ability::{
@@ -181,57 +181,6 @@ struct LayerObject {
     statics_override: Option<Vec<StaticEntry>>,
     dirty: u8,
 }
-/// Sources with a static ability that functions in their current zone. Runtime
-/// conditions are evaluated by consumers and never affect membership.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct StaticSources {
-    /// Effective battlefield statics after layer evaluation, in battlefield
-    /// order by committed controller. A control change invalidates the board.
-    pub(super) battlefield: [Vec<PermanentId>; 2],
-    /// Functioning command-zone objects (CR 114.4 emblems) carrying static
-    /// abilities, per seat.
-    pub(super) command: [Vec<ObjectId>; 2],
-}
-
-impl StaticSources {
-    pub(super) fn order_battlefield(&mut self, game: &Game) {
-        for seat in [PlayerId(0), PlayerId(1)] {
-            let list = &mut self.battlefield[seat.0];
-            if list.len() > 1 {
-                let remaining = std::mem::take(list);
-                *list = game
-                    .iter_battlefield_including_phased_out(seat)
-                    .filter(|id| remaining.contains(id))
-                    .collect();
-            }
-        }
-    }
-
-    pub(super) fn battlefield_ids(
-        &self,
-        controller: Option<PlayerId>,
-    ) -> impl Iterator<Item = PermanentId> + '_ {
-        super::functioning_abilities::seats(controller)
-            .iter()
-            .flat_map(|seat| self.battlefield[seat.0].iter().copied())
-    }
-
-    pub(super) fn command_objects(
-        &self,
-        controller: Option<PlayerId>,
-    ) -> impl Iterator<Item = (PlayerId, ObjectId)> + '_ {
-        super::functioning_abilities::seats(controller)
-            .iter()
-            .copied()
-            .flat_map(|seat| {
-                self.command[seat.0]
-                    .iter()
-                    .copied()
-                    .map(move |object| (seat, object))
-            })
-    }
-}
-
 /// Non-characteristic state slices a layer board depends on. Changes to a
 /// slice evict `LayerBoard` only when the board reads it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -418,7 +367,6 @@ pub(super) struct SourceSeed {
     nodes_layers: u16,
     nodes_reads: StateReads,
     pub(super) has_dynamic_activations: bool,
-    pub(super) has_board_statics: bool,
     pub(super) arithmetic: BoardArithmeticProfile,
 }
 
@@ -1481,7 +1429,6 @@ fn build_seed(game: &Game, id: PermanentId, permanent: &Permanent, source: &Obje
         nodes_reads.merge(node.plan.reads.state);
     }
     let has_dynamic_activations = view.has_dynamic_activations();
-    let has_board_statics = has_board_statics(&view.static_abilities);
     let arithmetic = BoardArithmeticProfile::of(&view, &source.replacement_effects);
     SourceSeed {
         source: source.clone(),
@@ -1495,7 +1442,6 @@ fn build_seed(game: &Game, id: PermanentId, permanent: &Permanent, source: &Obje
         nodes_layers,
         nodes_reads,
         has_dynamic_activations,
-        has_board_statics,
         arithmetic,
     }
 }

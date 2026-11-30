@@ -198,18 +198,16 @@ and a 15-card sideboard. Set `min_cards` between 1 and 1,000 and
 `None` removes the format cap.
 Basic lands are automatically legal and unlimited. Set `include_basics=False`
 to forbid them. Listing a basic in `cards` with that option raises
-`ValueError`. A legal card's printed copy limit overrides `max_copies`,
-including in Singleton. For example, `Constructed.of_sets(["fdn"])` allows
-any number of *Hare Apparent* across the main deck and sideboard, subject to
-the usual deck and sideboard size rules. The card still needs to be in the
-format's legal list. Pass additional legal names in `unlimited` to exempt
-them from the copy limit. In pool-based Limited, *Hare Apparent* uses copies
-from the pool like any other non-basic.
+`ValueError`. If *Hare Apparent* is legal, its printed ability allows any
+number across the main deck and sideboard, including in Singleton. Deck and
+sideboard size limits still apply. Pass additional legal names in `unlimited`
+to exempt them from `max_copies`.
 
 `Limited(cards)` requires at least 40 main-deck cards, includes all supported
 basics, and has no copy limit or sideboard cap. Omitting `pools` / `pool` uses
 the set's legal card list directly; passing `pools=` / `pool=` also checks
-against that pool. `available`, `legal`, `issues`, and `build` raise
+against that pool. Each non-basic, including *Hare Apparent*, uses a copy
+from the pool. `available`, `legal`, `issues`, and `build` raise
 `ValueError` if a supplied pool contains a card outside the format's list.
 For unscoped `Limited()`, `available` and `legal` require `pools=`, and
 `issues` requires `pool=`. Its `cards` and `unlimited` masks both contain

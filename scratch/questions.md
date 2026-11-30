@@ -4,3 +4,4 @@
 - The Hare stress recipe resolves one entry trigger beside 4, 8 or 16 existing Hares. Injecting the existing board isolates the cost of producing one Rabbit per namesake. Casting the whole board in sequence would add quadratic token production required by the card.
 - For attribution, the diagnostic control removes only Hare's printed static in the same release binary. The separate base and candidate builds establish the actual branch difference.
 - Build battlefield source membership from the final layered characteristics. Every consumer of this index reads the completed board, so recording each intermediate grant would duplicate the final view.
+- Keep a catalog-wide Constructed exemption mask alongside the basic-land mask. A format intersects exemptions with its legal list, while Limited needs the basic-land mask for pool accounting.
