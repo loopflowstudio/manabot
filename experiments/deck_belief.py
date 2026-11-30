@@ -457,8 +457,9 @@ def checkpoint_path(arm: TrainingArm, seed: int) -> Path:
     receipt = run / "checkpoints/deck-completer.steps-3000.json"
     if not receipt.is_file():
         raise ValueError(
-            f"missing deck-completer checkpoint {name}. Run "
-            f"`uv run --extra artifacts python -m manabot.data fetch {relative}` "
+            f"missing deck-completer checkpoint {name}. Fetch every arm with "
+            "`uv run --extra artifacts python -m manabot.data fetch "
+            f"{checkpoint.parent.parent.relative_to(ROOT).as_posix()}` "
             "or fit the corresponding local Etude job."
         )
     record = CheckpointRecord.model_validate_json(receipt.read_bytes())
