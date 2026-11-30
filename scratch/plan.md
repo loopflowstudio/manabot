@@ -6,7 +6,15 @@ Slice 2 (`d8a54ae5c`): replacement offers share public object references with co
 
 Slice 3 (`93fdbcf63`): one active-player-first queue for meld, entry and replacement choices, with hidden-move sampling guarded by the paused member and retained replacement or entry state. All 17 focused debug tests passed, including the board wipe that commits after both players choose. The live Bolt witness has a single affected member and the pinned pilot decks cannot reach mixed member questions, so the Python checks were carried forward from Slice 2.
 
+Concept review of Slice 3 (`1f5ee3c8a`): concepts align; one queue applies CR 101.4 to every member question; no implementation pass remains. The review re-ran the 17 focused debug tests at `a9e9d2a08` (all pass).
+
+Chosen for review: when the active player has an entrant question and an earlier non-entry question, `next_question` offers the entrant question first (CR 101.4 lets one player order their own choices). Alternative: follow member order; passed over because both are legal and member order would add a rule.
+
+Settled review notes: `Decision::OrderReplacement` keeps its name (hashed tokens, frozen stage strings, Academy narration keys); `OrderEntryChoices` holding `MemberQuestion` with `entrant()` panicking on a non-entrant is accepted, since `next_question` is the single constructor.
+
 ## Deferred findings
+
+- `PendingEvent::retains_choice_state` (`managym/src/flow/proposed_event.rs:589`) omits two answered choices: `second_card_first` (meld order) and `entry.attack_target` (enter attacking). No behavior or digest changes today, because neither move starts in a hidden zone. Fix: add both to the predicate (two lines) so the name is true for future callers.
 
 - Engine Budget digests and release benchmarks go to `card-perf` and CI. Removing `SlotOrder` changes damage-offer order when seat 1 owns the lower permanent slot; trace a changed digest to its first affected decision before recording it with a reason.
 - `conformance_tests`, `rules_tests`, `scenario_tests` and broad Academy suites run in CI.
