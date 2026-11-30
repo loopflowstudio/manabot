@@ -111,3 +111,13 @@
 - Keep the historical evaluation curve in the report declaration and link
   its launch and evaluation recipe at `c5e453ae8`. Current benchmark
   declarations launch the serial arms.
+
+- For Pass 9, replay strict checks over the rejected chunk's stored outputs
+  and reprepare only its observation. This preserves evidence when Metal
+  scatter or a model forward could produce different values on a second run.
+- Read chunk metrics with the policy flags, then apply the existing chunk
+  weights in host precision. Apply the new learning rate only after admission
+  and gradient clipping so a rejected first step preserves the optimizer rate.
+- Use exact eager/deferred comparison on CPU for both frameworks and exact
+  failed-step preservation on Metal. Metal scatter varied at the float32
+  rounding level across independent runs with identical weights.

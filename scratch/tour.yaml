@@ -1,11 +1,11 @@
-at: 00f3f9fc71d0a7429206c525c3781f002f3d7e65
+at: 29f31563cf52613592f66acf9ef729dfd21a3b14
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Records the serial decision and prior backend measurements.
+    why: Records the serial decision and learner throughput measurements.
   - path: docs/training.md
     why: Explains quota, game recovery and continuation.
   - path: docs/training-loop.md
-    why: Shows how to open a serial exact-quota collector.
+    why: Explains serial collection and pre-Adam numerical rejection.
   - path: manabot/backends/mlx.md
     why: Explains chunk limits and sampling key recovery.
   - path: manabot/policy/README.md
@@ -38,6 +38,14 @@ first:
     why: Bounds Metal forwards and commits each successful draw.
   - path: manabot/backends/mlx/rl.py
     why: Normalizes legal logits and provides strict numerical diagnostics.
+  - path: manabot/training/updates/health.py
+    why: Packs learner checks and reconstructs the failing chunk.
+  - path: manabot/training/updates/damped_policy.py
+    why: Folds student and teacher checks across execution chunks.
+  - path: manabot/training/updates/ppo.py
+    why: Uses the same checked optimizer boundary for PPO.
+  - path: tests/training/test_learner_readback.py
+    why: Verifies parity, readback count, and optimizer rollback.
   - path: tests/model/test_prepare_rows.py
     why: Verifies joins, readings, layouts and device copies.
   - path: tests/model/test_admission.py
