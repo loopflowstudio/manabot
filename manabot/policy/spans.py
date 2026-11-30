@@ -184,6 +184,8 @@ class ObservationSelection:
     space: ObservationSpace
     coordinates: tuple[BatchRow, ...]
     memory: RetainedMemory | None = None
+    # Empty selections have no source batch to supply the layout.
+    producer_layout: managym.ObservationLayout | None = None
 
     def __post_init__(self) -> None:
         if self.memory is not None and len(self.coordinates) != len(
@@ -194,10 +196,21 @@ class ObservationSelection:
     def __reduce__(
         self,
     ) -> tuple[
-        type, tuple[ObservationSpace, tuple[BatchRow, ...], RetainedMemory | None]
+        type,
+        tuple[
+            ObservationSpace,
+            tuple[BatchRow, ...],
+            RetainedMemory | None,
+            managym.ObservationLayout | None,
+        ],
     ]:
-        # Cached projections stay behind; the native batches and prefixes travel.
-        return ObservationSelection, (self.space, self.coordinates, self.memory)
+        # Cached projections stay behind.
+        return ObservationSelection, (
+            self.space,
+            self.coordinates,
+            self.memory,
+            self.producer_layout,
+        )
 
     @classmethod
     def concatenate(
@@ -224,9 +237,10 @@ class ObservationSelection:
                 raise ValueError("native observation memory capacities differ")
         if len(parts) == 1:
             return first
+        coords = tuple(coord for part in parts for coord in part.coordinates)
         return cls(
             first.space,
-            tuple(coord for part in parts for coord in part.coordinates),
+            coords,
             RetainedMemory(
                 tuple(
                     prefix
@@ -238,11 +252,14 @@ class ObservationSelection:
             )
             if capacities is not None
             else None,
+            producer_layout=None if coords else first.layout,
         )
 
     @cached_property
     def layout(self) -> managym.ObservationLayout:
         """The producer layout shared by the selected native rows."""
+        if self.producer_layout is not None:
+            return self.producer_layout
         return self.coordinates[0][0].layout if self.coordinates else self.space.layout
 
     @cached_property
@@ -305,7 +322,9 @@ class ObservationSelection:
             else tuple(self.coordinates[i] for i in indexes)
         )
         memory = self.memory.select(indexes) if self.memory is not None else None
-        return ObservationSelection(self.space, coords, memory)
+        return ObservationSelection(
+            self.space, coords, memory, producer_layout=None if coords else self.layout
+        )
 
     def action_columns(
         self, rows: np.ndarray, slots: np.ndarray, columns: Sequence[int]

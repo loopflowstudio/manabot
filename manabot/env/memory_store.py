@@ -475,10 +475,8 @@ class MemoryStore:
         row: int,
         identity: PrefixIdentity,
     ) -> Prefix:
-        if (
-            tuple(buffers.space.shapes[key][0] for key in MEMORY_FIELDS)
-            != self.capacities
-        ):
+        shapes = buffers.layout.shapes
+        if tuple(shapes[key][0] for key in MEMORY_FIELDS) != self.capacities:
             raise ValueError("decision-memory capacity mismatch")
         if buffers.memory is not None:
             return Prefix(identity, buffers.memory.prefixes[row].tail)

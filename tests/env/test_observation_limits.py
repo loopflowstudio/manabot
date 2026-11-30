@@ -10,7 +10,9 @@ import pytest
 from manabot.backends.torch import rollout as torch_rollout
 from manabot.backends.torch.bot import evaluate_observation
 from manabot.backends.torch.policy import ActorCritic
+from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.match import Match
+from manabot.env.memory_store import MemoryStore, PrefixIdentity
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
@@ -181,5 +183,44 @@ def test_selection_packs_and_concatenates_at_producer_capacity(
             [narrow, ObservationSelection(space, ((truncated, 0),))]
         )
     empty = narrow.select(slice(0, 0))
-    assert empty.layout == space.layout
-    assert empty.project("actions").shape == (0, *empty.layout.shapes["actions"])
+    assert empty.layout == narrow.layout
+    assert empty.project("actions").shape == (0, *narrow.layout.shapes["actions"])
+    reloaded = pickle.loads(pickle.dumps(empty))
+    assert reloaded.layout == narrow.layout
+    assert reloaded.batch.layout == narrow.layout
+    assert ObservationSelection.concatenate([empty, reloaded]).layout == narrow.layout
+    with_empty = ObservationSelection.concatenate([empty, narrow])
+    assert with_empty.layout == narrow.layout
+    assert with_empty.coordinates == narrow.coordinates
+
+
+def test_memory_capture_uses_producer_capacity() -> None:
+    config = ObservationConfig(
+        max_decision_records=1,
+        max_decision_reference_details=1,
+        max_decision_references=1,
+        max_decision_members=1,
+    )
+    layout = managym.ObservationLayout(
+        limits=managym.ObservationLimits(
+            decision_records=64,
+            decision_reference_details=2048,
+            decision_references=128,
+            decision_members=512,
+        )
+    )
+    space = ObservationSpace(config)
+    env = managym.Env(seed=111, decision_memory_include_own=True)
+    env.reset(Match().to_rust())
+    for _ in range(9):
+        env.step(0)
+    batch = managym.encode_observation_batch([env], layout)
+    selection = ObservationSelection(space, ((batch, 0),))
+    identity = PrefixIdentity("widened", env.current_agent_index(), "root")
+    prefix = MemoryStore((64, 2048, 128, 512)).capture(selection, 0, identity)
+    tables = batch.tables()
+    counts = tuple(np.frombuffer(tables[key][1], np.int32)[1] for key in MEMORY_FIELDS)
+    assert prefix.counts == counts
+    assert prefix.record_count > config.max_decision_records
+    with pytest.raises(ValueError, match="decision-memory capacity mismatch"):
+        MemoryStore((1, 1, 1, 1)).capture(selection, 0, identity)

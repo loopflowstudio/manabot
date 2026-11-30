@@ -769,6 +769,9 @@ scenario trace, and preparing or scoring a batch at runtime.
   before `max_relations` existed loads at the runtime default of 256 relations
   and keeps its saved object strides.
 
+An empty slice retains the producing batch's layout. Decision-memory capture
+checks capacities against that same layout.
+
 Seating two checkpoints together in one shared vector evaluation or match still
 requires matching observation configurations. Arena registration binds the
 exact resolved observation shapes used for evaluation. Create a new
