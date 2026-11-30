@@ -35,3 +35,7 @@
   existing arena identities, which derive distinct game seeds from the same
   held-out pool pairs. The same-hour runs had markedly different load
   averages. Both missed 31,000 games/hour.
+
+- **Built-code review 2026-11-29, headless picks:** land F1–F4 on this branch
+  (1a); `--runner managed` rejects cross-lane `--device` everywhere (2a)
+  rather than mapping `--device cpu` to `CUDA_VISIBLE_DEVICES=""` on CUDA.

@@ -55,10 +55,11 @@ per-worker `BatchReport` aggregates in the same schema as `--runner vector`.
   record.
 - **Scalar evals lose shared inference**: one checkpoint copy per worker,
   matches one at a time. Not measured here.
-- **Routing notes for PR #161** (confirm or drop after the smoke): `_WAVE = 64`
-  drains the vector at each wave boundary above `64 × workers` deals; CUDA
-  worker count ignores VRAM (`recommended_workers` caps by
-  `accelerator_bytes // 3 GiB` and `legs // slots`).
+- **Routing notes for PR #161** (verified by the built-code review):
+  `_WAVE = 64` (`etude/eval/schedule.py:138`) drains the vector at each wave
+  boundary above `64 × workers` deals; CUDA worker count ignores VRAM
+  (`etude/eval/pool.py:90-95` vs `workers.py:55-56`); Apple Silicon always
+  opens a metal lane with no CPU-lane override (`etude/eval/resources.py:101`).
 
 ## Design (concept review 2026-11-29, recommended options taken)
 
@@ -187,11 +188,41 @@ crashes are Etude's to retry.
 ## Passes
 
 1. **Managed smoke path** in `37205fcf9`. M4 Max replayed 512 games at
-   11,035 games/hour in Etude and 9,523 in the same-hour standalone reference.
-2. **Scalar migration** in `37205fcf9`. Synchronous callbacks and migrated
-   fixtures exercise normal, retry and replay paths.
-3. **Docs and guards** in `18c893de8` and `37205fcf9`. The throughput report
-   records the worker assignments and the limits of comparing the rates.
+   11,035 games/hour in Etude and 9,523 in the same-hour standalone reference
+   (different arenas, so different games: 45,434 vs 44,505 decisions).
+2. **Scalar migration** in `37205fcf9`.
+3. **Docs and guards** in `18c893de8` and `37205fcf9`.
+4. **Built-code review fixes (next).** From the concept review of
+   `a89d8af85` (`scratch/concept-review.html`); headless picks 1a (all four
+   now) and 2a (reject cross-lane `--device`), marked for ship review.
+   - *F1 one arena, one device authority* (`experiments/eval_throughput.py`):
+     `play_sweep` uses its own `sweep_pairing_spec` with `arena=ARENA`
+     (`"eval-throughput"`), not `tla_trophies.pairing_spec`, so scalar, vector
+     and managed play the same games. `run_managed` removes an ambient
+     `MANABOT_EVAL_DEVICE` when `--device` is omitted; an explicit `--device`
+     outside Etude's lane (`etude.eval.resources` accelerator: `mlx`/`mps` on
+     metal, `cuda` on cuda, `cpu` on cpu) is a CLI error. *Passed over (2b):*
+     translating `--device cpu` to `CUDA_VISIBLE_DEVICES=""` on CUDA —
+     platform-specific and Apple Silicon still has no CPU lane.
+   - *F2 one `Emit`*: delete `manabot/eval/batch_play.py:23`'s alias; use
+     `etude.eval.result.Emit`; make `play_deals` / `play_batch` generic in
+     `Match[C]` so `docs/evaluation.md:433-444`'s signature type-checks; drop
+     the second `require_distinct_matches` in `play_deals`.
+   - *F3 vector leftovers* (`manabot/eval/vector.py`): `forward_logits`
+     re-raises `etude.errors.RetryRequested` before wrapping into
+     `ForwardError` (scalar parity); `open_vector` sizes from remaining work
+     (held + pending), not `len(batch)`. Add a test for each.
+   - *F4 cached scalar reads*: scalar callers (`benchmark.py`,
+     `experiments/{opponent_memory,mana_taps,elemental_play,tla_frontier}.py`)
+     pass `read=resident_policies().read` when a checkpoint seat exists (one
+     helper in `agents.py`), so a deal no longer re-hashes the checkpoint. No
+     module-global cache in `read_checkpoint_inputs`
+     (`test_two_checkpoints_match_scalar_and_stay_verified_across_batches`).
+   - Rerun the M4 Max smoke with both arms same-hour on the shared arena and
+     check leg-for-leg parity (actions/digests); replace the report's
+     different-games caveat with the result.
+   Teaches: whether Etude's pool overhead remains once both arms play
+   identical games.
 
 ## Validation and delivery
 
