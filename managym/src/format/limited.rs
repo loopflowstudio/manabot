@@ -276,6 +276,22 @@ mod tests {
     }
 
     #[test]
+    fn limited_pool_bounds_hare_apparent() {
+        let limited = Limited::default();
+        let pool = pool(&[("Hare Apparent", 2)]);
+        let next = limited
+            .available(&row(&[("Hare Apparent", 1)]), None, Some(pool.counts()))
+            .unwrap();
+        assert_eq!(next.copies[id("Hare Apparent")], 1);
+        assert!(!limited
+            .legal(
+                &row(&[("Hare Apparent", 3), ("Plains", 37)]),
+                Some(pool.counts()),
+            )
+            .unwrap());
+    }
+
+    #[test]
     fn builds_use_pool_counts_and_stop_only_at_legal_decks() {
         let limited = Limited::default();
         let elves = pool(&[("Llanowar Elves", 6)]);
