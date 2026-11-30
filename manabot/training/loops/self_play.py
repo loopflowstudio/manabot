@@ -165,6 +165,9 @@ class SelfPlay(BaseModel):
     games_per_stream: int | None = Field(default=None, ge=1)
     learning_seats: Literal["one", "both"] = "both"
     batch_closure: BatchClosure = "complete-games"
+    collection_pipeline: bool = Field(
+        default=False, exclude_if=lambda enabled: not enabled
+    )
     matchup_curriculum: Literal[
         "fixed", "cross-balanced", "mirrors-balanced", "elemental-uniform"
     ] = "fixed"
@@ -201,9 +204,7 @@ class SelfPlay(BaseModel):
     # Frozen published checkpoint used as the kickstarting teacher. Independent
     # of `model` (student width, depth and architecture may differ); admitted
     # against this run's observation space and decks.
-    teacher: Path | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
+    teacher: Path | None = Field(default=None, exclude_if=lambda value: value is None)
     # Stop after the update that reaches this many learner decisions; `updates`
     # stays a safety ceiling. Requires the damped decision schedule.
     learner_transitions: int | None = Field(
@@ -251,6 +252,16 @@ class SelfPlay(BaseModel):
                 raise ValueError(
                     "exact quota with game_errors requires recover_capacity=True"
                 )
+        if self.collection_pipeline and (
+            self.streams % 2
+            or self.batch_closure != "exact-quota"
+            or self.learning_seats != "both"
+            or self.observation.policy_input_version != 11
+            or self.device not in ("cpu", "cuda")
+        ):
+            raise ValueError(
+                "collection pipeline requires even v11 streams, both-seat exact quota, and CPU or CUDA"
+            )
         if self.behavior == "ema-self" and self.learning.ema is None:
             raise ValueError("ema-self behavior requires an EMA rate")
         if self.matchup_curriculum == "elemental-uniform":
@@ -347,6 +358,7 @@ def learner_digest(settings: SelfPlay) -> str:
                 "workers",
                 "threads",
                 "run_settings",
+                "collection_pipeline",
                 "collection_rows",
                 "bootstrap_rows",
                 "learner_rows",
@@ -431,6 +443,7 @@ def self_play_collector(
         opponent_mode="random" if settings.behavior == "random" else "self",
         learning_seats=settings.learning_seats,
         batch_closure=settings.batch_closure,
+        collection_pipeline=settings.collection_pipeline,
         games_per_stream=settings.games_per_stream,
         game_errors=settings.game_errors,
         record_attempt=record_attempt,

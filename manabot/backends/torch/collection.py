@@ -4,8 +4,11 @@ The same generator samples both learning rows and current-self opponents.
 Scopes retain the established inference preparation and forward modes.
 """
 
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager, nullcontext
+from dataclasses import dataclass
+from functools import partial
+from time import perf_counter
 from typing import cast
 
 import numpy as np
@@ -19,7 +22,13 @@ from manabot.backends.torch.arrays import (
     to_numpy,
 )
 from manabot.backends.torch.learner import forward_precision
-from manabot.backends.torch.policy import ActorCritic, PolicyInference
+from manabot.backends.torch.policy import (
+    ActorCritic,
+    PolicyInference,
+    collection_memory,
+    move_inference_prepared,
+    prepare_inference_host,
+)
 from manabot.backends.torch.rl import (
     NumericalError,
     action_logs,
@@ -31,11 +40,16 @@ from manabot.backends.torch.rl import (
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
 from manabot.infra.profiler import Profiler
+from manabot.policy.collection_memory import CollectionMemory
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
 from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.training.learning import Precision
-from manabot.training.rollout.numerics import SampledRows, prepared_chunks
+from manabot.training.rollout.numerics import (
+    InferredChunk,
+    SampledRows,
+    prepared_chunks,
+)
 from manabot.training.rollout.selection_data import SelectionDraw
 
 __all__ = [
@@ -57,6 +71,10 @@ class CollectionSession:
     @property
     def device_name(self) -> str:
         return str(self.device)
+
+    @property
+    def supports_pipeline(self) -> bool:
+        return self.device.type in ("cpu", "cuda")
 
     def snapshot_rng(self) -> torch.Tensor:
         return self.rng.get_state().clone()
@@ -82,11 +100,23 @@ class CollectionSession:
             yield CollectionScope(self, policy, inference)
 
 
+@dataclass(frozen=True)
+class ForwardRows:
+    logs: torch.Tensor
+    values: torch.Tensor
+    outcomes: torch.Tensor | None
+    health: torch.Tensor
+    needs: np.ndarray | None
+
+
 class CollectionScope:
     def __init__(
         self, session: CollectionSession, agent: ActorCritic, inference: PolicyInference
     ) -> None:
         self.session, self.agent, self.inference = session, agent, inference
+        # The producer reads cache roots while the other cohort's forward may
+        # advance its own cache. Even identical early prefixes have separate lives.
+        self._cohort_memory = (inference.memory, collection_memory())
 
     def opponent_actions(
         self,
@@ -122,6 +152,7 @@ class CollectionScope:
             return logits, expected_outcome(outcomes), outcomes
         return logits, value, None
 
+    @torch.no_grad()
     def sample(
         self,
         observation: ObservationSelection,
@@ -129,98 +160,157 @@ class CollectionScope:
         *,
         execution_rows: int | None = None,
     ) -> SampledRows:
-        logs_parts: list[torch.Tensor] = []
-        value_parts: list[torch.Tensor] = []
-        outcome_parts: list[torch.Tensor] = []
-        needs_parts: list[np.ndarray] = []
-        health_parts: list[torch.Tensor] = []
-        with torch.no_grad():
-            for obs in prepared_chunks(
-                observation, execution_rows, self.inference.prepare, profiler
-            ):
-                with profiler.track("Policy inference and action selection"):
-                    logits, value, outcomes = self._forward(obs)
-                    if logits.shape != obs.legal.shape or logits.ndim < 2:
-                        self._policy_logs(logits, obs)
-                    logs = normalize_policy_logs(logits, obs.legal)
-                    # A nonfinite legal logit cannot produce all finite legal logs.
-                    health_parts.append(
-                        (torch.isfinite(logs) | ~obs.legal).all()
-                        & torch.isfinite(value).all()
-                        if obs.legal_support
-                        else logs.new_zeros((), dtype=torch.bool)
-                    )
-                    logs_parts.append(logs)
-                    value_parts.append(value.reshape(-1))
-                    if outcomes is not None:
-                        outcome_parts.append(outcomes)
-                    if obs.bucket_needs is not None:
-                        needs_parts.append(obs.bucket_needs)
-                # Only small outputs survive a chunk, never Prepared or activations.
-                del obs, logits, value
+        parts: list[ForwardRows] = []
+        for obs in prepared_chunks(
+            observation, execution_rows, self.inference.prepare, profiler
+        ):
             with profiler.track("Policy inference and action selection"):
-                logs = torch.cat(logs_parts)
-                values = torch.cat(value_parts)
-                health = torch.stack(health_parts)
-                # Safe weights keep a failed forward out of multinomial's device
-                # assertions. A rejected group also leaves the sampler's RNG intact.
-                weights = torch.where(health.all(), logs.exp(), 1.0)
-                rng_state = self.session.rng.get_state()
-                # One call in the original row order preserves the sampling stream.
-                actions = torch.multinomial(
-                    weights, 1, generator=self.session.rng
-                ).squeeze(-1)
-                selected = action_logs(logs, actions)
-                (
-                    actions_host,
-                    selected_host,
-                    values_host,
-                    logs_host,
-                    valid_chunks,
-                    *wdl,
-                ) = readback(
-                    actions,
-                    selected,
-                    values,
-                    logs,
-                    health,
-                    *((torch.cat(outcome_parts),) if outcome_parts else ()),
+                parts.append(self._forward_rows(obs))
+            del obs
+        with profiler.track("Policy inference and action selection"):
+            return self._sample_rows(observation, parts, self.inference.memory)
+
+    def prepare_step(
+        self,
+        observation: ObservationSelection,
+        profiler: Profiler,
+        *,
+        cohort: int,
+        execution_rows: int | None,
+    ) -> Iterator[Callable[[], InferredChunk]]:
+        """Prepare one host chunk at a time; the worker transfers and runs it."""
+        memory = self._cohort_memory[cohort]
+        stream = (
+            torch.cuda.current_stream(self.inference.device)
+            if self.inference.device.type == "cuda"
+            else None
+        )
+
+        def prepare(
+            rows: ObservationSelection,
+        ) -> tuple[ObservationSelection, Prepared[np.ndarray], dict[str, int] | None]:
+            batch, roots = prepare_inference_host(self.inference, rows, memory)
+            return rows, batch, roots
+
+        remaining = len(observation.coordinates)
+        parts: list[ForwardRows] = []
+        for rows, batch, roots in prepared_chunks(
+            observation, execution_rows, prepare, profiler
+        ):
+            remaining -= len(rows.coordinates)
+            yield partial(
+                self._infer_chunk,
+                rows,
+                batch,
+                roots,
+                memory,
+                stream,
+                parts,
+                observation if remaining == 0 else None,
+            )
+            del rows, batch, roots
+
+    @torch.no_grad()
+    def _infer_chunk(
+        self,
+        rows: ObservationSelection,
+        batch: Prepared[np.ndarray],
+        roots: dict[str, int] | None,
+        memory: CollectionMemory[torch.Tensor],
+        stream: torch.cuda.Stream | None,
+        parts: list[ForwardRows],
+        observation: ObservationSelection | None,
+    ) -> InferredChunk:
+        start = perf_counter()
+        # Catalog programs and cached memory states are ordered on the caller's stream.
+        with torch.cuda.stream(stream) if stream is not None else nullcontext():
+            parts.append(
+                self._forward_rows(
+                    move_inference_prepared(self.inference, rows, batch, roots, memory)
                 )
-            if not valid_chunks.all():
-                self.session.rng.set_state(rng_state)
-                chunk = int(np.argmin(valid_chunks))
-                width = len(logs_parts[0])
-                start = chunk * width
-                stop = start + len(logs_parts[chunk])
-                rows = (
-                    observation
-                    if len(logs_parts) == 1
-                    else observation.select(slice(start, stop))
-                )
-                obs = self.inference.prepare(rows)
-                logits, value, _ = self._forward(obs)
-                self._policy_logs(logits, obs)
-                require(
-                    torch.isfinite(value),
-                    "nonfinite_collection_values",
-                    values=value,
-                    valid=obs.legal,
-                )
-                raise NumericalError(
-                    "nonfinite_collection_outputs",
-                    {
-                        "logs": logs_parts[chunk],
-                        "values": values[start:stop],
-                        "valid": obs.legal,
-                    },
-                )
+            )
+            sampled = (
+                self._sample_rows(observation, parts, memory)
+                if observation is not None
+                else None
+            )
+        return InferredChunk(perf_counter() - start, sampled)
+
+    def _forward_rows(self, obs: Prepared[torch.Tensor]) -> ForwardRows:
+        logits, values, outcomes = self._forward(obs)
+        if logits.shape != obs.legal.shape or logits.ndim < 2:
+            self._policy_logs(logits, obs)
+        logs = normalize_policy_logs(logits, obs.legal)
+        # A nonfinite legal logit cannot produce all finite legal logs.
+        health = (
+            (torch.isfinite(logs) | ~obs.legal).all() & torch.isfinite(values).all()
+            if obs.legal_support
+            else logs.new_zeros((), dtype=torch.bool)
+        )
+        return ForwardRows(logs, values.reshape(-1), outcomes, health, obs.bucket_needs)
+
+    def _sample_rows(
+        self,
+        observation: ObservationSelection,
+        parts: list[ForwardRows],
+        memory: CollectionMemory[torch.Tensor],
+    ) -> SampledRows:
+        logs = torch.cat([part.logs for part in parts])
+        values = torch.cat([part.values for part in parts])
+        health = torch.stack([part.health for part in parts])
+        outcomes = [part.outcomes for part in parts if part.outcomes is not None]
+        needs = [part.needs for part in parts if part.needs is not None]
+        # Safe weights keep a failed forward out of multinomial's device assertions.
+        weights = torch.where(health.all(), logs.exp(), 1.0)
+        rng_state = self.session.rng.get_state()
+        # One draw per row group, regardless of its forward's execution chunking.
+        actions = torch.multinomial(weights, 1, generator=self.session.rng).squeeze(-1)
+        selected = action_logs(logs, actions)
+        actions_host, selected_host, values_host, logs_host, valid_chunks, *wdl = (
+            readback(
+                actions,
+                selected,
+                values,
+                logs,
+                health,
+                *((torch.cat(outcomes),) if outcomes else ()),
+            )
+        )
+        if not valid_chunks.all():
+            self.session.rng.set_state(rng_state)
+            chunk = int(np.argmin(valid_chunks))
+            start = chunk * len(parts[0].logs)
+            stop = start + len(parts[chunk].logs)
+            rows = (
+                observation
+                if len(parts) == 1
+                else observation.select(slice(start, stop))
+            )
+            batch, roots = prepare_inference_host(self.inference, rows, memory)
+            obs = move_inference_prepared(self.inference, rows, batch, roots, memory)
+            logits, value, _ = self._forward(obs)
+            self._policy_logs(logits, obs)
+            require(
+                torch.isfinite(value),
+                "nonfinite_collection_values",
+                values=value,
+                valid=obs.legal,
+            )
+            raise NumericalError(
+                "nonfinite_collection_outputs",
+                {
+                    "logs": parts[chunk].logs,
+                    "values": values[start:stop],
+                    "valid": obs.legal,
+                },
+            )
         return SampledRows(
             actions_host,
             selected_host,
             values_host,
             logs_host,
             wdl[0] if wdl else None,
-            np.concatenate(needs_parts) if needs_parts else None,
+            np.concatenate(needs) if needs else None,
         )
 
 

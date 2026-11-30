@@ -13,6 +13,7 @@ Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 MTG-526's `--serial` names paired exact-quota arms at their respective
 revisions. `native` and `forward` count synchronization warnings on the first
 collection call. Later updates measure throughput without the probe.
+`--compare-cohorts` runs both sizes with and without overlap at one revision.
 """
 
 from __future__ import annotations
@@ -77,6 +78,9 @@ class Config(trophies.Config):
     transitions: int = Field(ge=1)
     workers: Literal[1, 2, 4] = 4
     sync_probe: bool = Field(default=False, exclude_if=lambda enabled: not enabled)
+    collection_pipeline: bool = Field(
+        default=False, exclude_if=lambda enabled: not enabled
+    )
 
 
 def _model_config(size: BenchSize) -> ModelConfig:
@@ -96,6 +100,7 @@ def _arm_config(
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
     sync_probe: bool = False,
+    collection_pipeline: bool = False,
 ) -> Config:
     return Config(
         size=arm.size,
@@ -109,6 +114,7 @@ def _arm_config(
         checkpoint_every=updates,
         device="cuda",
         sync_probe=sync_probe,
+        collection_pipeline=collection_pipeline,
     )
 
 
@@ -119,6 +125,7 @@ def settings(config: Config) -> SelfPlay:
             "workers": config.workers,
             "transitions": config.transitions,
             "batch_closure": config.batch_closure,
+            "collection_pipeline": config.collection_pipeline,
             "model": _model_config(config.size),
             "learning": learning("w64").model_copy(
                 update={
@@ -220,16 +227,25 @@ def training_jobs(
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
     serial: Literal["reference", "native", "forward", "scoped", "pool"] | None = None,
+    compare_cohorts: bool = False,
 ) -> list[TrainingJob]:
-    arms = (
-        ARMS
-        if serial is None
-        else {
-            f"{arm.size}-{serial}": arm
+    if compare_cohorts:
+        if serial is not None:
+            raise ValueError("select either the cohort comparison or a serial revision")
+        arms = {
+            f"{arm.size}-{mode}": (arm, mode == "pipelined")
+            for arm in ARMS.values()
+            if arm.batch_closure == "exact-quota"
+            for mode in ("serial", "pipelined")
+        }
+    elif serial is None:
+        arms = {name: (arm, False) for name, arm in ARMS.items()}
+    else:
+        arms = {
+            f"{arm.size}-{serial}": (arm, False)
             for arm in ARMS.values()
             if arm.batch_closure == "exact-quota"
         }
-    )
     return [
         TrainingJob(
             name=name,
@@ -241,6 +257,7 @@ def training_jobs(
                 workers=workers,
                 streams=streams,
                 sync_probe=serial in ("native", "forward"),
+                collection_pipeline=pipelined,
             ),
             smoke=Config(
                 size=arm.size,
@@ -253,6 +270,7 @@ def training_jobs(
                 rows=64,
                 checkpoint_every=2,
                 device="cpu",
+                collection_pipeline=pipelined,
             ),
             environment=tuple(
                 Variable(name=var, value=str(threads))
@@ -264,7 +282,7 @@ def training_jobs(
             setup=(
                 machine_setup(" --extra artifacts --extra dev")
                 + "uv run --no-sync pytest -q -ra tests/training/test_collection_readback.py\n"
-                if serial == "forward" and arm.size == "w160l8"
+                if arm.size == "w160l8" and (serial == "forward" or pipelined)
                 else machine_setup(" --extra artifacts")
             ),
             inputs=(trophies.corpus_input(),),
@@ -273,7 +291,7 @@ def training_jobs(
             max_usd=Decimal(str(usd_per_run)),
             max_attempts=1,
         )
-        for name, arm in arms.items()
+        for name, (arm, pipelined) in arms.items()
     ]
 
 

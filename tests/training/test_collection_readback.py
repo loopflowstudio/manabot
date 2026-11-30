@@ -1,5 +1,7 @@
 """Torch collection admits outputs before committing a sampling group."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pytest
 import torch
@@ -14,8 +16,21 @@ from manabot.infra.config import ModelConfig
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.spans import ObservationSelection
+from manabot.training.rollout.numerics import SampledRows
 import managym
 from tests.model.test_decision_memory import memory_root
+
+
+def _sample(
+    scope: collection.CollectionScope, rows: ObservationSelection, pipelined: bool
+) -> SampledRows:
+    if not pipelined:
+        return scope.sample(rows, Profiler(), execution_rows=2)
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        for infer in scope.prepare_step(rows, Profiler(), cohort=1, execution_rows=2):
+            result = worker.submit(infer).result()
+    assert result.sampled is not None
+    return result.sampled
 
 
 @pytest.mark.parametrize(
@@ -39,8 +54,9 @@ from tests.model.test_decision_memory import memory_root
         "nonfinite_collection_values",
     ],
 )
+@pytest.mark.parametrize("pipelined", [False, True])
 def test_rejected_chunk_keeps_diagnostics_and_rng(
-    device: str, failure: str, monkeypatch: pytest.MonkeyPatch
+    device: str, failure: str, pipelined: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     space = ObservationSpace()
     agent = ActorCritic(space, ModelConfig(hidden_dim=8, attention_on=False)).to(device)
@@ -77,7 +93,7 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
         session.scope(agent) as scope,
         pytest.raises(NumericalError, match=failure) as caught,
     ):
-        scope.sample(rows, Profiler(), execution_rows=2)
+        _sample(scope, rows, pipelined)
     assert widths == [2, 1, 1]
     tensors = caught.value.tensors
     assert tensors["failed"].any() and len(tensors["valid"]) == 1
@@ -90,8 +106,10 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@pytest.mark.parametrize("pipelined", [False, True])
 def test_cuda_collection_defers_sync_until_readback(
     monkeypatch: pytest.MonkeyPatch,
+    pipelined: bool,
 ) -> None:
     space, _ = memory_root()
     env = managym.Env(seed=111, decision_memory=True)
@@ -130,7 +148,7 @@ def test_cuda_collection_defers_sync_until_readback(
     with session.scope(agent) as scope:
         try:
             torch.cuda.set_sync_debug_mode("error")
-            sampled = scope.sample(rows, Profiler(), execution_rows=2)
+            sampled = _sample(scope, rows, pipelined)
         finally:
             torch.cuda.set_sync_debug_mode(previous)
     assert copies == 1 and sampled.outcomes is not None

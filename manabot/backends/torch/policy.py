@@ -1224,6 +1224,12 @@ class ActorCritic(nn.Module):
             return value
 
 
+def collection_memory() -> CollectionMemory[torch.Tensor]:
+    return CollectionMemory(
+        torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
+    )
+
+
 class PolicyInference:
     """One unchanged behavior policy; batches expire with the scope.
 
@@ -1254,9 +1260,7 @@ class PolicyInference:
         )
         self._binding = agent._binding()
         self._spec = agent._admission_spec()
-        self.memory = CollectionMemory[torch.Tensor](
-            torch.cat, torch.stack, lambda states, i: states[i].detach().clone()
-        )
+        self.memory = collection_memory()
         self.transfers = 0
         self.transfer_bytes = 0
         agent.clear_cache()
@@ -1335,23 +1339,43 @@ class PolicyInference:
 
     @torch.no_grad()
     def prepare(self, obs: PolicyObservation) -> Prepared[torch.Tensor]:
-        self.check(self.agent)
-        if type(obs) not in (managym.ObservationBatch, ObservationSelection):
-            raise TypeError(
-                "inference preparation requires a native ObservationBatch or ObservationSelection"
-            )
-        roots = (
-            self.memory.roots(obs)
-            if self.agent.config.decision_memory == "gru"
-            else None
+        batch, roots = prepare_inference_host(self, obs, self.memory)
+        return move_inference_prepared(self, obs, batch, roots, self.memory)
+
+
+def prepare_inference_host(
+    inference: PolicyInference,
+    obs: PolicyObservation,
+    memory: CollectionMemory[torch.Tensor],
+) -> tuple[Prepared[np.ndarray], dict[str, int] | None]:
+    """Project host rows against the frozen policy and that cohort's cache."""
+    inference.check(inference.agent)
+    if type(obs) not in (managym.ObservationBatch, ObservationSelection):
+        raise TypeError(
+            "inference preparation requires a native ObservationBatch or ObservationSelection"
         )
-        batch = self.agent._prepare_observation(
-            obs, self._spec, True, roots, include_programs=not self.cache_catalog
-        )
-        moved, self.transfer_bytes, self.transfers = transfer(batch, self.device)
-        if roots is not None:
-            moved = self.memory.bind(moved, obs, roots)
-        return replace(moved, guard=self._forward_check)
+    roots = (
+        memory.roots(obs) if inference.agent.config.decision_memory == "gru" else None
+    )
+    batch = inference.agent._prepare_observation(
+        obs, inference._spec, True, roots, include_programs=not inference.cache_catalog
+    )
+    return batch, roots
+
+
+def move_inference_prepared(
+    inference: PolicyInference,
+    obs: PolicyObservation,
+    batch: Prepared[np.ndarray],
+    roots: dict[str, int] | None,
+    memory: CollectionMemory[torch.Tensor],
+) -> Prepared[torch.Tensor]:
+    moved, inference.transfer_bytes, inference.transfers = transfer(
+        batch, inference.device
+    )
+    if roots is not None:
+        moved = memory.bind(moved, obs, roots)
+    return replace(moved, guard=inference._forward_check)
 
 
 # -----------------------------------------------------------------------------
