@@ -1,0 +1,3 @@
+# TLA win-or-lose tactics calibration
+
+Does the 40-position TLA launch suite rank the retained raw checkpoints in the same order as held-out tournament win rates against the heuristic? Across eight updates (0, 100, 200, 400, 700, 1000, 1500, 2000) from training seed 40902 per model size, the prediction is Spearman ρ ≥ 0.8 within each of `w64` and `w160l8`, with update 0 strictly last in both sizes. A ρ < 0.6 in either size or update 0 tying or beating any later update refutes the prediction. The cost cap is USD 0 using local CPU and retained checkpoints. The launch suite identity is `23be7d5633f8b892f8abea63ca8fd312994d2bcd3f4c20088a833bec797898a4` and the SHA-256 of `admitted.json` is `8c29924e971f2ad4e07e0bc7b87493550d80a1456a208ecb3369e9d3a72e4ba3`.

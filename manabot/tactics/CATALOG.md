@@ -18,18 +18,15 @@ hero's second turn.
 
 ## Launch targets
 
-The 26 admitted positions are the starting corpus. All 102 TLA-only
-candidates use definition keys in the retained calibration checkpoints'
-writer catalogs. The next pass can reach eight categories by adding
-`race`, `alpha_strike`, and either `holding_up` or `threat_assessment`.
-Author from both remaining categories for coverage margin. Start with
-`leave_the_temperamental_clock_home`, `stun_before_the_all_in`,
-`keep_flash_for_the_manland`, and `kill_the_supporting_four_power`. Each
-makes the trap's turn-two counterattack visible. The 40-position target
-requires at least 14 new admissions.
+The TLA launch subset admits 40 positions across all ten categories.
+All 102 TLA-only candidates use definition keys in the retained calibration
+checkpoints' writer catalogs. These three positions prove turn-two game
+losses for their authored traps.
+[Villagers stun](positions/alpha_strike/stun_before_the_all_in.json),
+[reserved Reversal](positions/holding_up/hold_reversal_for_the_crackback.json),
+[Dillo enabler](positions/threat_assessment/kill_the_supporting_four_power.json).
 
-Proof and ladder results belong to the authoring pass. Begin with few
-untapped mana sources and few relevant attackers. Expand the tested prefix
+Begin with few untapped mana sources and few relevant attackers. Expand the tested prefix
 through commits that distinguish the skill. Use an actual villain win for
 defensive traps where the board allows one. Treat planned damage, card
 targets, and counts as hypotheses until both the winning line and the trap
