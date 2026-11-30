@@ -1,4 +1,4 @@
-at: 5366d1e4c9652c6dc34105a923a8704e84d2bcca
+at: 8cf1e6a58b69fcb6772f86a97817facda1ca761e
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -33,7 +33,7 @@ first:
   - path: manabot/backends/torch/rl.py
     why: Normalizes logits for collection and learning.
   - path: manabot/backends/torch/collection.py
-    why: Samples each group once and diagnoses failed chunks.
+    why: Restores sampling and clears rejected recurrent states before retry.
   - path: manabot/backends/mlx/collection.py
     why: Bounds Metal forwards and commits successful draws.
   - path: manabot/training/updates/health.py
@@ -61,7 +61,7 @@ first:
   - path: tests/training/test_batch_closure.py
     why: Checks quota cuts, failure recovery and snapshot restoration.
   - path: tests/training/test_collection_readback.py
-    why: Checks Torch failure evidence and sampling RNG recovery.
+    why: Checks failure evidence, RNG recovery, and live cache clearing.
   - path: tests/training/test_mlx_collection_readback.py
     why: Checks chunk scheduling, exact draws and rejected keys.
   - path: tests/training/test_learner_readback.py

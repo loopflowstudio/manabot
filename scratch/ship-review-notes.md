@@ -70,3 +70,30 @@ passed. The repair should isolate the live Rust slab and deserialized array
 paths on Linux and preserve the exact check. Run the model, training and
 evaluation integrations on the new head. The separate timing assertion
 needed the expected Minibatch readback phase, which is fixed here.
+
+## Headless decision pass 2 (2026-11-30)
+
+Advance to delivery. The previous pass asked for exact CPU evaluation replay.
+The repair found alignment-sensitive rounding in Torch's AVX-512 linear kernel.
+The exact assertion passed on hosted Ubuntu with the repair and again with
+zero-copy aligned native slabs at `e5a5a180`. After the slab reservation and
+capture changes, QA verified exact branch-local CPU resume, shared float views,
+and backend parity capture on Torch and MLX. The release preparation benchmark
+met its M4 Max target at 2.42 ms for one worker and 2.41 ms for two. The final
+Torch rejection change clears invalid recurrent state before the diagnostic
+retry. The focused regression, the evaluation precision profile and the backend
+capture checks passed locally on the published code revision.
+
+Final Ubuntu evaluation replay and full Rust coverage belong to CI run
+46538043218. CUDA sync-debug still needs a CUDA runner. A save written by main
+with the same card content and Academy's browser UI are unverified. The QA save
+that crossed main's Hare Apparent change was rejected by the existing content
+compatibility checks. The last available paired Engine Budget artifact has
+matching trajectories, game and simulation counts. Main already showed the same
+direction of timing movement against the recorded reference, and the benchmark
+build excludes the Python-feature paths this change touches.
+
+The original overlap decision still holds. The wide prototype's 20.4% gain
+came from one eligible collection update, with estimated whole-update gains
+shrinking toward 3% as model size grows. MTG-553 remains in the Infrastructure
+backlog (question 1a). No new person response or priority change was recorded.
