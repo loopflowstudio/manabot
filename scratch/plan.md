@@ -366,6 +366,33 @@ Design details settled while writing the docs:
 Concept review (2026-11-30, `scratch/concept-review.html`) is folded in above;
 no code exists yet.
 
+### Pass 1 finding — exact incumbent fails the planned validator
+
+The design calls for exact settings equality with the retained float32 Colab
+incumbents and puts their model through `validate_training_model`. Those
+requirements conflict. The `w160l8` job from
+`experiments/tla_trophies_colab.py` uses width 160, eight layers and eight
+heads, also used by the medium control in `tla_learning_utilization.py`.
+The resulting head width is 20. With the retired world label cleared and
+both FiLM and stream norm enabled as in the incumbent (`focus_film=True`,
+`stream_norm=True`), a local call to `validate_training_model` raised
+`ValueError: training attention head width must be divisible by 8
+(hidden_dim=160, num_attention_heads=8)`. The retained learning-utilization
+declaration still passes `uv run --no-sync etude check`.
+
+Recipe implementation and the dependent helper and template are paused at
+this finding. Review should revise the recipe's model construction to retain
+the proven 20-wide heads via the ordinary `ModelConfig` path and keep the
+alignment validator for newly chosen architectures, as the agent guide
+specifies. Choosing another head count changes the incumbent and would
+invalidate settings parity with the pinned controls. The earlier pass left
+docs and checkpoint pins, with no recipe implementation or passing settings
+parity test to carry forward.
+
+The saturation probe was stopped while Etude was listing R2 object versions.
+It produced no new readings. The previous checkpoint pins remain available
+in `scratch/control-pins.json`.
+
 1. **Recipe and cohort, proven equal to the incumbent.** `tla_trophy.py`
    (subclassing `SelfPlayRecipe`, preset validation, `seeds`),
    `tla_trophy_cohort.py` (slots, `record`, `teacher`, saturation ceiling read
