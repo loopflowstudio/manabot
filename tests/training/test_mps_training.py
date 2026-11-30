@@ -86,6 +86,7 @@ def test_damped_loss_preserves_extended_ratios_and_mps_gradients() -> None:
         collection_kl=0.1,
         tau=0.05,
         reference_forward_kl=0.002,
+        logit_z_loss=1e-4,
     )
     expected = math.exp(100) * 0.5e-12
     assert loss.item() == pytest.approx(expected, rel=1e-5)

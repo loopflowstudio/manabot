@@ -105,6 +105,8 @@ def _teacher_targets(
                 teacher_value_targets = rl.constant(raw_values.squeeze(-1))
         del teacher_obs, raw_logits, raw_values
         return teacher_logs, teacher_value_targets
+
+
 def update_damped_iteration(
     backend: UpdateBackend,
     learner: Learner,
@@ -171,6 +173,7 @@ def update_damped_iteration(
         "learning_rate": rate,
         "tau": tau,
         "reference_forward_kl_coefficient": learning.reference_forward_kl,
+        "logit_z_loss_coefficient": learning.logit_z_loss,
         "schedule_clock": (
             "learner_transitions"
             if learning.decision_schedule is not None
@@ -276,6 +279,7 @@ def update_damped_iteration(
                     collection_kl=0.0,
                     reference_kl=0.0,
                     reference_forward_kl=0.0,
+                    logit_z_loss=0.0,
                     clip_fraction=0.0,
                 )
                 if teacher_policy_weight > 0.0:
@@ -352,6 +356,7 @@ def update_damped_iteration(
                                     collection_kl=learning.collection_kl,
                                     tau=tau,
                                     reference_forward_kl=learning.reference_forward_kl,
+                                    logit_z_loss=learning.logit_z_loss,
                                     teacher_logs=teacher_logs,
                                     teacher_policy_weight=teacher_policy_weight,
                                     teacher_value_targets=teacher_value_targets,
@@ -400,7 +405,9 @@ def update_damped_iteration(
                                 accumulated=split,
                             )
                     with track("Minibatch diagnostics"), backend.learner.no_grad():
-                        logs = rl.policy_logs(logits, valid)
+                        logs, log_partition = rl.policy_logs_and_partition(
+                            logits, valid
+                        )
                         totals["entropy"] += (
                             float(rl.entropy(logs, valid).mean()) * value_weight
                         )
@@ -411,24 +418,23 @@ def update_damped_iteration(
                         ):
                             divergence = rl.reverse_kl(logs, target_logs, valid)
                             totals[name] += float(divergence.mean()) * value_weight
-                        totals["reference_forward_kl"] += float(
-                            actor_term(
-                                rl,
-                                rl.forward_kl(logs, magnet_logs, valid),
-                                actor_mask,
-                                policy_weight,
-                                coefficients,
+
+                        def actor_metric(per_row: Array) -> float:
+                            return float(
+                                actor_term(
+                                    rl, per_row, actor_mask, policy_weight, coefficients
+                                )
                             )
+
+                        totals["reference_forward_kl"] += actor_metric(
+                            rl.forward_kl(logs, magnet_logs, valid)
+                        )
+                        totals["logit_z_loss"] += actor_metric(
+                            log_partition * log_partition
                         )
                         if teacher_logs is not None:
-                            totals["teacher_policy_kl"] += float(
-                                actor_term(
-                                    rl,
-                                    rl.forward_kl(logs, teacher_logs, valid),
-                                    actor_mask,
-                                    policy_weight,
-                                    coefficients,
-                                )
+                            totals["teacher_policy_kl"] += actor_metric(
+                                rl.forward_kl(logs, teacher_logs, valid)
                             )
                         if teacher_value_targets is not None:
                             teacher_value_rows = (

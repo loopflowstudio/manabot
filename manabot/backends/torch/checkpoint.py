@@ -332,6 +332,14 @@ class TorchBackend:
         return importlib.import_module("manabot.backends.torch.belief")
 
     @property
+    def deck_hypothesis(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.deck_hypothesis")
+
+    @property
+    def deck_hypothesis_fit(self) -> ModuleType:
+        return importlib.import_module("manabot.backends.torch.deck_hypothesis_fit")
+
+    @property
     def collection(self) -> ModuleType:
         return importlib.import_module("manabot.backends.torch.collection")
 
