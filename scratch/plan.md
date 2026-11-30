@@ -12,11 +12,17 @@ Chosen for review: when the active player has an entrant question and an earlier
 
 Settled review notes: `Decision::OrderReplacement` keeps its name (hashed tokens, frozen stage strings, Academy narration keys); `OrderEntryChoices` holding `MemberQuestion` with `entrant()` panicking on a non-entrant is accepted, since `next_question` is the single constructor.
 
-## Deferred findings
+## Compress verification
 
-- `PendingEvent::retains_choice_state` (`managym/src/flow/proposed_event.rs:589`) omits two answered choices: `second_card_first` (meld order) and `entry.attack_target` (enter attacking). No behavior or digest changes today, because neither move starts in a hidden zone. Fix: add both to the predicate (two lines) so the name is true for future callers.
+All 18 focused native debug tests passed with
+`test(/replacement|manifest_dread|apnap|retained_creation_precedes_allocation/)`.
+The last case checks that token multiplication finishes before allocation and
+that each entry retains its choices. The Academy Lightning Bolt test passed
+against the existing cp313 extension. The native pass exercised the Rust
+changes, including the hidden-move guard, which now includes meld order and
+the chosen attack target.
 
-- `conformance_tests`, `rules_tests`, `scenario_tests` and broad Academy suites run in CI.
+The conformance, rules, scenario and broad Academy suites run in CI.
 
 ## Engine Budget comparison
 

@@ -2,7 +2,6 @@
 
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 from manabot.env.observation import ObservationSpace, column
@@ -15,6 +14,13 @@ from managym.academy.trace import GameConfig, academy_actions
 from managym.bots import BotPolicy, passive_policy
 from managym.experience import ExperienceFrame
 from tests.academy.socket_messages import make_command
+
+
+def preferred_action(offered: list[str], priorities: list[str]) -> int | None:
+    for label in priorities:
+        if label in offered:
+            return offered.index(label)
+    return None
 
 
 def cast_damage(env: managym.Env, obs: managym.Observation) -> int:
@@ -35,16 +41,9 @@ def cast_damage(env: managym.Env, obs: managym.Observation) -> int:
         and not fired
     ):
         labels.append("Cast Lightning Bolt")
-    actions = academy_actions(obs, 1)
-    return next(
-        (
-            i
-            for label in labels
-            for i, action in enumerate(actions)
-            if action["description"] == label
-        ),
-        passive_policy(env, obs),
-    )
+    offered = [action["description"] for action in academy_actions(obs, 1)]
+    choice = preferred_action(offered, labels)
+    return passive_policy(env, obs) if choice is None else choice
 
 
 def test_damage_replacement_offers_reach_policy_text_and_academy(
@@ -84,32 +83,20 @@ def test_damage_replacement_offers_reach_policy_text_and_academy(
         if context.get("stage") == "order_replacement":
             break
         board = {card["name"] for card in frame["projection"]["agent"]["battlefield"]}
-        labels = [
-            "Keep hand",
-            "Play Plains",
-        ]
-        labels += [
+        offered = [offer["label"] for offer in frame["offers"]]
+        labels = ["Keep hand", "Play Plains"]
+        labels.extend(
             f"Cast {name}"
             for name in ("Crystal Barricade", "Savannah Lions")
             if name not in board
-        ]
-        labels += ["Pass priority"]
-        labels += [
-            offer["label"]
-            for offer in frame["offers"]
-            if offer["label"].startswith("Do not attack")
-        ]
-        offer = next(
-            (
-                offer
-                for label in labels
-                for offer in frame["offers"]
-                if offer["label"] == label
-            ),
-            None,
         )
-        assert offer is not None, frame["offers"]
-        result = game.hero_command(make_command(frame, offer, f"prefix.{ordinal}"))
+        labels.append("Pass priority")
+        labels.extend(label for label in offered if label.startswith("Do not attack"))
+        choice = preferred_action(offered, labels)
+        assert choice is not None, offered
+        result = game.hero_command(
+            make_command(frame, frame["offers"][choice], f"prefix.{ordinal}")
+        )
         assert result["status"] == "accepted"
         frame = result["update"]["frame"]
     else:
@@ -135,7 +122,7 @@ def test_damage_replacement_offers_reach_policy_text_and_academy(
     assert list(batch.action_counts) == [2]
     selection = ObservationSelection(space, ((batch, 0),))
     actions = selection.project("actions")[0]
-    np.testing.assert_array_equal(actions[:2, column("actions", "mode")], [1, 2])
+    assert actions[:2, column("actions", "mode")].tolist() == [1, 2]
     relations = selection.project("relations")[0]
     assert (
         29

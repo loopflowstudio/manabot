@@ -3226,10 +3226,7 @@ impl Game {
                 if looked.contains(object) =>
             {
                 let player = *player;
-                let manifest = self.event_batch(
-                    EventBinding::None,
-                    [self.manifest_proposal(*object, player)],
-                );
+                let manifest = self.manifest_batch(*object, player);
                 suspended.frame.batch = Some(self.graveyard_batch(
                     EventBinding::None,
                     looked.iter().copied().filter(|other| other != object),

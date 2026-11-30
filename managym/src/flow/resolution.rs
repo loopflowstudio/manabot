@@ -2795,10 +2795,7 @@ impl Game {
                 match looked.as_slice() {
                     [] => None,
                     [only] => {
-                        frame.batch = Some(self.event_batch(
-                            EventBinding::None,
-                            [self.manifest_proposal(*only, player)],
-                        ));
+                        frame.batch = Some(self.manifest_batch(*only, player));
                         None
                     }
                     _ => Some(Decision::ManifestDread { player, looked }),

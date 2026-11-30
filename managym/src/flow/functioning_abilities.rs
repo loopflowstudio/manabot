@@ -5,7 +5,7 @@
 //! abilities, or replacement effects routes through this module instead of
 //! re-checking phasing, command-zone emblem status, or zone-of-function rules.
 
-use std::ops::ControlFlow;
+use std::{cell::LazyCell, ops::ControlFlow};
 
 use crate::{
     flow::game::Game,
@@ -421,46 +421,45 @@ impl Game {
         .is_break()
     }
 
-    /// Visit every functioning ambient replacement effect on the battlefield
-    /// and command zone, respecting phasing (CR 702.26b), ability loss,
-    /// command-zone emblem admission (CR 114.4), and zone-of-function (CR 113.6).
-    /// Visit battlefield sources by seat and zone position, then emblems.
-    pub(crate) fn for_each_functioning_replacement(
+    /// Functioning battlefield replacements in seat and zone order, followed
+    /// by command-zone replacements (CR 113.6, 114.4, 702.26b).
+    pub(super) fn functioning_replacements(
         &self,
         controller: Option<PlayerId>,
-        mut visit: impl FnMut(ObjectId, PlayerId, usize, &ReplacementEffect),
-    ) {
-        let mut visit_object = |source: ObjectId, controller: PlayerId| {
-            let Some((kind, zone, phased_out)) = self.object_function_context(source) else {
-                return;
-            };
-            for (index, effect) in self.state[source].replacement_effects.iter().enumerate() {
-                if ability_functions_in(kind, zone, phased_out, replacement_effect_zones(effect)) {
-                    visit(source, controller, index, effect);
-                }
-            }
-        };
-        let mut ids = seats(controller)
+    ) -> impl Iterator<Item = (ObjectId, PlayerId, usize, &ReplacementEffect)> {
+        // A battlefield with no replacement sources needs no layer-board read.
+        let board = LazyCell::new(|| self.layer_board());
+        let battlefield = seats(controller)
             .iter()
-            .copied()
-            .flat_map(|seat| self.iter_battlefield_permanents(seat))
-            .filter(|&id| {
-                let permanent = self.state.permanents[id].as_ref().expect("battlefield");
-                !self.state[permanent.object].replacement_effects.is_empty()
-            })
-            .peekable();
-        if ids.peek().is_some() {
-            for (id, view) in self.layer_views(ids) {
-                if view.abilities_lost {
-                    continue;
+            .flat_map(|&seat| self.iter_battlefield_permanents(seat))
+            .filter_map(move |id| {
+                let permanent = self.state.permanents[id].as_ref()?;
+                if self.state[permanent.object].replacement_effects.is_empty()
+                    || board.get(id)?.abilities_lost
+                {
+                    return None;
                 }
-                let permanent = self.state.permanents[id].as_ref().expect("battlefield");
-                visit_object(permanent.object, permanent.controller);
-            }
-        }
-        for (controller, object) in self.functioning_command_objects(controller) {
-            visit_object(object, controller);
-        }
+                Some((permanent.controller, permanent.object))
+            });
+        battlefield
+            .chain(self.functioning_command_objects(controller))
+            .flat_map(|(seat, object)| {
+                let context = self.object_function_context(object);
+                self.state[object]
+                    .replacement_effects
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(index, effect)| {
+                        let (kind, zone, phased_out) = context?;
+                        ability_functions_in(
+                            kind,
+                            zone,
+                            phased_out,
+                            replacement_effect_zones(effect),
+                        )
+                        .then_some((object, seat, index, effect))
+                    })
+            })
     }
 }
 
