@@ -125,11 +125,21 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
     return logs
 
 
-def legal_log_partition(logits: Tensor, valid: Tensor) -> Tensor:
-    """Logsumexp over the legal offers per row, with no gradient on padding."""
-    partition = masked_policy_logits(logits, valid).logsumexp(-1)
-    require_finite("nonfinite_legal_log_partition", partition=partition)
-    return partition
+def policy_logs_and_partition(logits: Tensor, valid: Tensor) -> tuple[Tensor, Tensor]:
+    """Return normalized legal logs [*,A] and the legal log-partition [*]."""
+    masked = masked_policy_logits(logits, valid)
+    # Keep log_softmax's stable normalization for large absolute logit shifts.
+    logs = masked.log_softmax(-1)
+    partition = masked.logsumexp(-1)
+    require(
+        (torch.isfinite(logs) | ~valid) & torch.isfinite(partition)[..., None],
+        "nonfinite_legal_logs",
+        logs=logs,
+        logits=logits,
+        valid=valid,
+        partition=partition,
+    )
+    return logs, partition
 
 
 def action_logs(logs: Tensor, actions: Tensor) -> Tensor:

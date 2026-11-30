@@ -105,6 +105,8 @@ def _teacher_targets(
                 teacher_value_targets = rl.constant(raw_values.squeeze(-1))
         del teacher_obs, raw_logits, raw_values
         return teacher_logs, teacher_value_targets
+
+
 def update_damped_iteration(
     backend: UpdateBackend,
     learner: Learner,
@@ -403,7 +405,9 @@ def update_damped_iteration(
                                 accumulated=split,
                             )
                     with track("Minibatch diagnostics"), backend.learner.no_grad():
-                        logs = rl.policy_logs(logits, valid)
+                        logs, log_partition = rl.policy_logs_and_partition(
+                            logits, valid
+                        )
                         totals["entropy"] += (
                             float(rl.entropy(logs, valid).mean()) * value_weight
                         )
@@ -422,9 +426,6 @@ def update_damped_iteration(
                                 policy_weight,
                                 coefficients,
                             )
-                        )
-                        log_partition = rl.legal_log_partition(
-                            rl.constant(logits), valid
                         )
                         totals["logit_z_loss"] += float(
                             actor_term(

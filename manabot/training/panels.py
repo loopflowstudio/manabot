@@ -63,7 +63,7 @@ ML: tuple[MetricPanel, ...] = (
     ),
     Series(title="Losses", keys=("loss", "policy_loss", "value_loss")),
     Series(title="Policy entropy", keys=("entropy",), unit="nats"),
-    Series(title="Policy logit z-loss", keys=("logit_z_loss",)),
+    Series(title="Policy logit z-loss", keys=("logit_z_loss",), scale="log"),
     Series(
         title="KL divergence",
         keys=(
@@ -96,15 +96,35 @@ ML: tuple[MetricPanel, ...] = (
         )
         for group, names in (
             (
-                "Head and encoder",
+                "Head and readout",
                 (
                     "policy_head",
                     "value_head",
+                    "value_readout",
                     "action_layer",
+                    "action_embedding",
+                    "policy_film",
+                    "focus_film",
+                ),
+            ),
+            (
+                "Object and record encoder",
+                (
+                    "card_embedding",
+                    "perm_embedding",
+                    "player_embedding",
+                    "stack_embedding",
+                    "stack_source",
+                    "name_candidates",
+                    "link_from_target",
+                    "link_to_target",
+                    "card_definitions",
                     "semantic_cards",
                     "facts",
                     "shared_effects",
                     "continuation",
+                    "stream_norms",
+                    "final_norm",
                 ),
             ),
             ("Attention layer", tuple(f"attention_{i}" for i in range(8))),

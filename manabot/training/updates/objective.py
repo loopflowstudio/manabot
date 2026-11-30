@@ -26,7 +26,9 @@ class LossTerms(Protocol):
 
     def policy_logs(self, logits: Array, valid: Array) -> Array: ...
 
-    def legal_log_partition(self, logits: Array, valid: Array) -> Array: ...
+    def policy_logs_and_partition(
+        self, logits: Array, valid: Array
+    ) -> tuple[Array, Array]: ...
 
     def action_logs(self, logs: Array, actions: Array) -> Array: ...
 
@@ -118,7 +120,11 @@ def damped_policy_loss(
     chosen_behavior = rl.action_logs(rl.constant(behavior_logs), actions)
     if not (chosen_behavior > -float("inf")).all():
         raise ValueError("sampled action is not legal")
-    logs = rl.policy_logs(logits, valid)
+    if logit_z_loss:
+        logs, log_partition = rl.policy_logs_and_partition(logits, valid)
+    else:
+        logs = rl.policy_logs(logits, valid)
+        log_partition = None
     ratio_logs = rl.action_logs(logs, actions) - chosen_behavior
     surrogate = rl.clipped_surrogate(ratio_logs, advantages, clip)
     magnet_logs = rl.reference_logs(reference, valid)
@@ -131,8 +137,7 @@ def damped_policy_loss(
         loss = loss + reference_forward_kl * rl.float64_operand(
             rl.forward_kl(logs, magnet_logs, valid)
         )
-    if logit_z_loss:
-        log_partition = rl.legal_log_partition(logits, valid)
+    if log_partition is not None:
         loss = loss + logit_z_loss * rl.float64_operand(log_partition * log_partition)
     if teacher_policy_weight:
         if teacher_logs is None:

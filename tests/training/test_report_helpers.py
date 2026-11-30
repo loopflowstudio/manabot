@@ -9,9 +9,12 @@ from etude.train.read import read
 import pytest
 
 from experiments.tla_frontier import report
+from manabot.backends.torch.policy import ActorCritic
+from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.loops.self_play import CLOCKS, self_play
+from manabot.training.panels import self_play_report
 from manabot.training.report import (
     against_earlier_self,
     against_fixed,
@@ -19,6 +22,7 @@ from manabot.training.report import (
     head_to_head,
     job_labels,
 )
+from manabot.training.updates.health import health_module_of
 from tests.fixtures.training_records import recording
 
 
@@ -115,6 +119,43 @@ def test_frontier_opens_ml_with_logged_learning_rates() -> None:
     assert isinstance(damping, Series) and damping.keys == ("tau",)
 
 
+@pytest.mark.parametrize(
+    "config",
+    [
+        pytest.param(ModelConfig(), id="default"),
+        pytest.param(
+            ModelConfig(
+                hidden_dim=160,
+                num_attention_heads=8,
+                attention_layers=8,
+                world="world",
+                stream_norm=True,
+                policy_film=True,
+                focus_film=True,
+                value_aggregation="attention_readout",
+            ),
+            id="w160l8",
+        ),
+    ],
+)
+def test_ml_report_plots_every_standing_module_on_log_scale(
+    config: ModelConfig,
+) -> None:
+    policy = ActorCritic(ObservationSpace(), config)
+    modules = {health_module_of(name) for name, _ in policy.named_parameters()}
+    log_keys = {
+        key
+        for panel in self_play_report().ml
+        if isinstance(panel, Series) and panel.scale == "log"
+        for key in panel.keys
+    }
+    for measure in ("parameter", "gradient"):
+        assert {
+            f"numerical/module_{measure}_norm/{name}" for name in modules
+        } <= log_keys
+    assert "logit_z_loss" in log_keys
+
+
 def test_local_report_draws_sparse_combat_probe_readings(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -152,5 +193,9 @@ def test_local_report_draws_sparse_combat_probe_readings(
         "Attack gap shift under board edits",
         "Block gap shift under board edits",
         "time/combat_probe",
+        "Head and readout parameter norms",
+        "Object and record encoder gradient norms",
+        "Attention layer parameter norms",
+        "Policy logit z-loss",
     ):
         assert label in html

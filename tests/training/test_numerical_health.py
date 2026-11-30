@@ -584,6 +584,10 @@ def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     assert health["module_gradient_norm"] == {"weight": 1.0}
     assert health["module_parameter_norm"] == {"weight": 2.0}
     assert "parameter_delta_l2" not in health
+    health["module_gradient_norm"]["weight"] = 0.0
+    health["module_parameter_norm"]["weight"] = 0.0
+    assert caught.value.health["module_gradient_norm"] == {"weight": 1.0}
+    assert caught.value.health["module_parameter_norm"] == {"weight": 2.0}
 
 
 def test_optimizer_health_preserves_exact_updates_and_device_rng() -> None:

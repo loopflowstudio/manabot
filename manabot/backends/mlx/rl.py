@@ -99,9 +99,18 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
     Padding is -inf and legal logs must be finite. Promote before normalization,
     so recorded behavior logs do not retain half-rounded log-softmax values.
     """
+    return policy_logs_and_partition(logits, valid)[0]
+
+
+def policy_logs_and_partition(
+    logits: mx.array, valid: mx.array
+) -> tuple[mx.array, mx.array]:
+    """Return float32 legal logs [*,A] and their legal log-partition [*]."""
     logits = logits.astype(mx.float32)
     masked = masked_policy_logits(logits, valid)
-    logs = masked - mx.logsumexp(masked, axis=-1, keepdims=True)
+    partition = mx.logsumexp(masked, axis=-1, keepdims=True)
+    logs = masked - partition
+    # With nonempty legal support, finite logs also certify a finite partition.
     require(
         mx.isfinite(logs) | mx.logical_not(valid),
         "nonfinite_legal_logs",
@@ -109,16 +118,7 @@ def policy_logs(logits: mx.array, valid: mx.array) -> mx.array:
         logits=logits,
         valid=valid,
     )
-    return logs
-
-
-def legal_log_partition(logits: mx.array, valid: mx.array) -> mx.array:
-    """Logsumexp over the legal offers per row, with no gradient on padding."""
-    partition = mx.logsumexp(
-        masked_policy_logits(logits.astype(mx.float32), valid), axis=-1
-    )
-    require_finite("nonfinite_legal_log_partition", partition=partition)
-    return partition
+    return logs, partition.squeeze(-1)
 
 
 def action_logs(logs: mx.array, actions: mx.array) -> mx.array:

@@ -8,6 +8,7 @@ norms and parameter displacement on the first step of iteration 1 and every
 
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager, nullcontext
+from copy import deepcopy
 import math
 from typing import TYPE_CHECKING, Any, Protocol, TypedDict
 
@@ -235,7 +236,7 @@ class OptimizerHealth:
             yield
         except self._refusal as error:
             self.health["rejected_steps"] += 1
-            error.health = self.health.copy()  # type: ignore[attr-defined]
+            error.health = deepcopy(self.health)  # type: ignore[attr-defined]
             raise
 
     def sampling(self) -> bool:

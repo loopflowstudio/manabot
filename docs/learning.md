@@ -400,7 +400,7 @@ leaves probabilities, ratios and KL divergences unchanged, so the raw logit
 level can drift without moving the policy. An optional z-loss (Chowdhery et
 al., PaLM, 2022) pins that additive gauge near zero by adding
 $c\,(\operatorname{logsumexp}(\text{logits}_{\text{legal}}))^2$ per retained
-actor row, computed over legal offers only (`legal_log_partition`):
+actor row, computed over legal offers only (`policy_logs_and_partition`):
 
 ```python
 from manabot.training.learning import DampedPolicyLearning
@@ -419,7 +419,7 @@ and `damped_policy_loss`.
 Each update records `logit_z_loss_coefficient` ($c$) and `logit_z_loss`. The
 metric averages the squared legal log-partition using the actor loss's row
 weights in the last optimized minibatch, before applying the coefficient. The
-`ML` report panels plot it even when the coefficient is zero.
+`ML` report plots it on a log scale even when the coefficient is zero.
 
 ### Kickstarting with a decaying teacher loss
 
@@ -669,7 +669,7 @@ each piece they are made of as a public function.
 | Play and batch boundaries | `open_collector` and `collect` in [`training/rollout/collection.py`](../manabot/training/rollout/collection.py) |
 | Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py) |
 | Damped objective | `damped_policy_loss`, `minibatch_objective` in [`training/updates/objective.py`](../manabot/training/updates/objective.py) |
-| Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `legal_log_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
+| Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `policy_logs_and_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |
 | Update rule | `update_damped_iteration` in [`training/updates/damped_policy.py`](../manabot/training/updates/damped_policy.py); the PPO control `update_iteration` in [`training/updates/ppo.py`](../manabot/training/updates/ppo.py) |
 | Filter and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py) |

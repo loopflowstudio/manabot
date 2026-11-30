@@ -27,6 +27,15 @@ def _one_thread() -> Iterator[None]:
     torch.set_num_threads(previous)
 
 
+def test_paired_policy_logs_keep_normalization_at_large_absolute_logits() -> None:
+    logits = torch.tensor([[1e8, 1e8, float("nan")]])
+    valid = torch.tensor([[True, True, False]])
+    logs, partition = rl.policy_logs_and_partition(logits, valid)
+    torch.testing.assert_close(logs, rl.policy_logs(logits, valid))
+    torch.testing.assert_close(logs.exp(), torch.tensor([[0.5, 0.5, 0.0]]))
+    torch.testing.assert_close(partition, torch.tensor([1e8]))
+
+
 @pytest.mark.parametrize(
     "advantages", [[0.7, -0.3, 0.2], [-0.7, 0.3, -0.2], [0.0, 0.0, 0.0]]
 )

@@ -1144,11 +1144,13 @@ numerical/module_parameter_norm/attention_0 11.2045
 numerical/module_gradient_norm/attention_0 0.0814
 ```
 
-The `ML` report panels (`manabot.training.panels`) plot these on a log scale,
-split between heads/encoders and attention layers `attention_0`…`attention_7`
-(parameter and gradient norms separately). Optional modules not listed on those
-panels (such as `decision_memory`, `value_readout`, and belief encoders) are
-still logged under `numerical/module_*` and can be read directly from the run.
+The `ML` report shows separate parameter and gradient charts on a log scale
+for heads and readouts, object and record encoders, and attention layers
+`attention_0` through `attention_7`. Together they cover every module in the
+default model and the eight-layer model with stream normalization, policy and
+focus FiLM, and attention value readout. Decision memory, recent events,
+belief encoders, the learned value token, and any deeper attention layers are
+available directly in the run's `numerical/module_*` metrics.
 
 Optimizer-only overhead probe (188,418 parameters, 100 steps):
 

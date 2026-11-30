@@ -4,7 +4,11 @@ import pytest
 import torch
 
 from manabot.backends.torch.live_tokens import LiveTokens
-from manabot.backends.torch.object_attention import attend_padded, qk_rms_norm
+from manabot.backends.torch.object_attention import (
+    attend_padded,
+    exclusive_projection,
+    qk_rms_norm,
+)
 from manabot.backends.torch.policy import GameObjectAttention
 from manabot.infra.config import ModelConfig
 
@@ -121,3 +125,13 @@ def test_exclusive_single_object_leaves_only_output_bias() -> None:
     torch.testing.assert_close(
         attended, attention.out_proj.bias.expand_as(attended), atol=1e-6, rtol=0
     )
+
+
+def test_exclusive_projection_at_zero_value_is_identity_with_finite_gradients() -> None:
+    attended = torch.tensor([[1.0, -2.0], [-3.0, 4.0]], requires_grad=True)
+    value = torch.zeros_like(attended, requires_grad=True)
+    projected = exclusive_projection(attended, value)
+    torch.testing.assert_close(projected, attended)
+    attended_grad, value_grad = torch.autograd.grad(projected.sum(), (attended, value))
+    torch.testing.assert_close(attended_grad, torch.ones_like(attended))
+    torch.testing.assert_close(value_grad, torch.zeros_like(value))
