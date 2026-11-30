@@ -33,28 +33,7 @@ Slice 2 completed in `80b2d064c`. Sphinx's Tutelage repeats on public mill arriv
 
 Slice 3 completed in `9fd2bfa2e`. Fiend Artisan reserves a sacrifice while pricing X and carries that X into its private library search. All 116 focused Rust checks passed across the initial run and the Llanowar Elves fixture rerun, including Scryfall conformance with the missing Sphinx's Tutelage row restored.
 
-### Slice 4: Remaining 7 Composing SPG Cards (`fut`, `war`, `eld`, `zen`, `dis`, `p02`, `s99`)
-- **Scope**:
-  - `fut.akroma_s_memorial` (`d2cb3bdf-dff5-4285-ad67-ae7ca84c9fbc`) in `managym/cards/src/fut.rs` + `tests/cards/fut.rs`.
-  - `war.paradise_druid` (`6ed8d9e7-cdad-450d-8329-fa653d387a63`) in `managym/cards/src/war.rs` + `tests/cards/war.rs`.
-  - `eld.embercleave` (`aaae15dd-11b6-4421-99e9-365c7fe4a5d6`) in `managym/cards/src/eld.rs` + `tests/cards/eld.rs`.
-  - `zen.goblin_bushwhacker` (`4085a5bf-a71b-4c73-9b39-0dcc328fe11b`) in `managym/cards/src/zen.rs` + `tests/cards/zen.rs`.
-  - `dis.condemn` (`58d4f5a0-b2d0-4a60-b1e1-bb2140abfd6d`) in `managym/cards/src/dis.rs` + `tests/cards/dis.rs`.
-  - `p02.temporal_manipulation` (`b3964160-79d6-4cdd-8b43-7a8f5dde9da7`) in `managym/cards/src/p02.rs` + `tests/cards/p02.rs`.
-  - New set module `managym/cards/src/s99.rs` (registered in `lib.rs`) for `s99.grim_tutor` (`ff00e877-3588-4ba9-a1f2-86f726157017`) + new `tests/cards/s99.rs` (registered in `tests/cards.rs`).
-- **Focused `cargo test` filter**:
-  - `CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml --profile ci --test-threads 2 -p managym-cards --test cards -E 'test(fut::akroma_s_memorial) | test(war::paradise_druid) | test(eld::embercleave) | test(zen::goblin_bushwhacker) | test(dis::condemn) | test(p02::temporal_manipulation) | test(s99::)'`
-- **Constructed interactions**:
-  - **Akroma's Memorial**: grants all 5 keywords + protection from black and from red to creatures you control (not opponents' creatures, not noncreature artifacts); exercises all 4 DEBT axes — prevents black/red combat & spell damage, detaches existing black/red Auras & Equipment via SBA (including detaching **Embercleave** — red Equipment — when Memorial enters!), forbids blocking by black/red creatures, forbids targeting by black/red spells/abilities; white/blue/green/colorless unaffected; removing Memorial removes all grants; `protection_from` observation reports `["black", "red"]`.
-  - **Paradise Druid**: untapped has hexproof (opponent removal rejected), tapping for any of 5 colors or attacking removes hexproof immediately (opponent removal now legal; debug layer recomputation oracle passes), untapping next turn restores hexproof.
-  - **Embercleave**: cost reduced by `{1}` per attacking creature you control, floored at `{R}{R}` with >=4 attackers (MV remains 6); flash-cast after blockers are declared attaches via ETB trigger and deals first-strike + regular trample damage; `Equip {3}` at sorcery speed; legendary rule applies with a second copy; **Embercleave + Condemn** (Condemn removes attacking equipped creature -> creature goes to bottom of owner's library, controller gains life equal to pumped toughness including Embercleave's +1/+1, Embercleave stays unattached on battlefield).
-  - **Goblin Bushwhacker**: unkicked enters as plain 1/1 without trigger; kicked (`{R}{R}` total) triggers ETB giving all creatures currently controlled (including Bushwhacker) +1/+0 and haste until EOT so Bushwhacker can attack immediately; creatures entering after resolution do not gain +1/+0/haste (CR 611.2c); removing Bushwhacker with trigger on stack still buffs remaining creatures; **Goblin Bushwhacker + Embercleave** (kicked Bushwhacker attacks alongside hasty creatures to discount Embercleave).
-  - **Fiend Artisan + Goblin Bushwhacker**: search for Bushwhacker with X = 1 and verify that it enters without a kicked trigger.
-  - **Condemn**: targets only attacking creatures (non-attacking rejected); puts target on bottom of *owner's* library and *controller* gains life equal to last-known effective toughness (tested with stolen creature under opponent's control + pump/+1/+1 counters); fizzles with no life gain if target becomes illegal.
-  - **Temporal Manipulation**: grants extra turn immediately after current turn; resolving two extra-turn spells in one turn executes in LIFO order (CR 500.7).
-  - **Grim Tutor**: mandatory selection (`min: 1`) when library is non-empty (no `Decline` offered, CR 701.23b); `unrevealed: true` keeps tutored card private from opponent's observation/viewer-safe state; shuffles library; loses 3 life even if library is empty; triggers `KeywordAction::Search`.
-- **Surfaces changed**: `managym-cards` catalog only (plus `s99.rs` module registration). Zero engine, token-schema, LLM-text, Python API, or v11 layout changes.
-- **Obsolete symbols deleted**: None (pure addition).
+Slice 4 completed in `1355688f1`. The seven remaining Special Guests use existing rules primitives. All 13 directed Rust tests and both conformance checks passed across the focused run and fixture reruns, including Fiend Artisan finding an unkicked Goblin Bushwhacker and Condemn using an equipped stolen creature's last-known toughness.
 
 ### Slice 5: FDN Play Booster Pool (`SPG` Bonus Sheet), Printing Tables, Tests & MTG-540 Corpus Verification
 - **Scope**:
