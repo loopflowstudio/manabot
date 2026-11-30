@@ -1148,7 +1148,9 @@ for heads and readouts, object and record encoders, and attention layers
 default model and the eight-layer model with stream normalization, policy and
 focus FiLM, and attention value readout. Decision memory, recent events,
 belief encoders, the learned value token, and any deeper attention layers are
-available directly in the run's `numerical/module_*` metrics.
+available directly in the run's `numerical/module_*` metrics. A series whose
+samples are all zero appears empty on Etude's log scale. Read the stored
+metrics to distinguish a recorded zero from a missing sample.
 
 Optimizer-only overhead probe (188,418 parameters, 100 steps):
 
