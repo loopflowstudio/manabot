@@ -135,7 +135,7 @@ def test_rejected_gru_chunk_diagnoses_from_uncached_history(
             NumericalError, match="nonfinite_collection_values"
         ) as caught:
             scope.sample(rows, Profiler(), execution_rows=2)
-    assert not scope.inference.memory.nodes
+        assert not scope.inference.memory.nodes
     assert calls == 2
     assert caught.value.tensors["values"].isnan().all()
     assert torch.equal(session.snapshot_rng(), rng)

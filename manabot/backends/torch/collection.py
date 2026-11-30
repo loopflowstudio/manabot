@@ -210,6 +210,7 @@ class CollectionScope:
                 else observation.select(slice(start, stop))
             )
             # The rejected forward can have retained invalid GRU states.
+            self.inference.memory.clear()
             obs = prepare_inference(self.inference, rows, collection_memory())
             logits, value, _ = self._forward(obs)
             self._policy_logs(logits, obs, check_numerics=True)

@@ -606,3 +606,7 @@ round, and the median two-worker ratio fell from 1.17× to 1.02×. The shared
 host load ranged from 39.62 to 63.81 during timing, so the size of the gain is
 uncertain. Every arm missed the absolute 5 ms target under this load. Pass 6
 previously met the target at 2.15 ms and 1.16×.
+
+On the same M4 Max after host load fell below the core count, the release
+extension at `4667403ea` took 2.42 ms per round with one worker, 2.41 ms with
+two, and 3.65 ms with four. That run met the ≤5 ms and ≤1.2× two-worker targets.
