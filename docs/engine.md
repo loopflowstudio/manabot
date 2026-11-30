@@ -912,10 +912,12 @@ without that field loads with empty public history. Semantic `viewer_state`,
 decision captures and search witnesses keep the canonical bytes without it; a
 capture carries its own bounded `history`.
 
-For direct native encoding without manabot, construct the layout directly:
+For direct native encoding without manabot, configure row capacities with
+`managym.ObservationLimits` and pass them to `managym.ObservationLayout`:
 
 ```python
-layout = managym.ObservationLayout(max_actions=256, policy_history=True)
+limits = managym.ObservationLimits(permanents_per_player=96, actions=256)
+layout = managym.ObservationLayout(limits=limits, policy_history=True)
 batch = managym.encode_observation_batch([observation], layout)
 
 # Persist and reload a validated native batch for offline parity or probes.
@@ -923,13 +925,26 @@ raw = batch.to_bytes()
 reloaded = managym.ObservationBatch.from_bytes(raw)
 assert reloaded.batch_size == batch.batch_size
 assert reloaded.action_counts == batch.action_counts
+assert reloaded.layout.limits == limits
 ```
 
-`ObservationLayout(policy_input_version=11, ...)` accepts only v11 (any other
-version raises `ValueError`). `ObservationBatch.from_bytes(data)` validates the
-layout, CSR offsets, capacities and native joins once in Rust on load and
-raises `ValueError` on corrupt, truncated, out-of-bounds or non-v11 bytes.
-The reader requires the same packed schema and byte order as the writer.
+`ObservationLayout(*, policy_input_version=11, policy_history=False, focus_objects=2, limits=None)`
+accepts only v11 (any other `policy_input_version` raises `ValueError`).
+`limits` defaults to `managym.ObservationLimits()` and is exposed as
+`layout.limits`. `focus_objects` (positive, default `2`) is a structural layout
+parameter that fixes the column width of `action_focus`, not a row limit. The
+legacy flat `max_*` keyword arguments on `ObservationLayout` remain accepted as
+a compatibility shim emitting `DeprecationWarning` for removal in `0.4.0`
+(`max_focus_objects` forwards to `focus_objects`); combining a flat limit
+keyword with `limits=`, or `max_focus_objects` with `focus_objects`, raises
+`ValueError`.
+
+`ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
+capacities and native joins once in Rust on load and raises `ValueError` on
+corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
+packed schema and byte order as the writer. Format-1 archives keep their flat
+`max_*` wire keys; archives written before the relation and shared-effect limits
+were configurable decode with their historical 64/128/4096/2048 values.
 
 For vector environments, register the layout and per-stream outcome arrays
 (`rewards` float64, `terminated` uint8, `truncated` uint8) with
@@ -940,28 +955,82 @@ directly. For `RolloutPool`, pair
 `pool.set_observation_layout(layout, action_overflow="error")` with
 `pool.encode_active_batch()` and `pool.step_active_batch(actions)`.
 
-An observation that does not fit raises `managym.ObservationCapacity`, a
-`ValueError` naming the field, the count and the capacity:
+An observation that does not fit any configured limit raises
+`managym.ObservationCapacity`, a `ValueError` naming the field, the count and
+the capacity:
 
 ```python
-from manabot.infra.config import ObservationConfig
-
-small = ObservationSpace(ObservationConfig(max_cards_per_player=4))
+small = managym.ObservationLayout(
+    limits=managym.ObservationLimits(cards_per_player=4)
+)
 try:
-    managym.encode_observation_batch([observation], small.layout)
+    managym.encode_observation_batch([observation], small)
 except managym.ObservationCapacity as error:
     print(error)
 # observation capacity exceeded: agent_cards plus sideboard 7 > 4
 ```
 
 Catch that type to count or recover from a game that outgrew its capacities;
-`encode_observation_batch` raises it, including for more legal actions than
-slots without `action_overflow="first-legal"`. A vector environment's step
-raises `managym.AgentError` with the same message for an unrecovered failure
-(its retained evidence names that class) and records `ObservationCapacity` as
-the failure class when it recovers the game. Any other `ValueError` means the
-request or serialized batch is invalid, or the position contains
-`managym.unrepresentable_state(obs)`. Nothing is truncated to fit.
+`encode_observation_batch` raises it for every table limit, including more legal
+actions than slots without `action_overflow="first-legal"`. A vector
+environment's step raises `managym.AgentError` with the same message for an
+unrecovered failure (its retained evidence names that class) and records
+`ObservationCapacity` as the failure class when it recovers the game. Any other
+`ValueError` means the request or serialized batch is invalid, or the position
+contains `managym.unrepresentable_state(obs)`. Nothing is truncated to fit.
+
+### Observation limits
+
+`managym.ObservationLimits` is the single definition of all fourteen row
+capacities in the v11 policy input. It is a frozen value with equality, hashing,
+`repr`, pickling and `as_dict()`:
+
+```python
+limits = managym.ObservationLimits(permanents_per_player=96, relations=512)
+print(limits.permanents_per_player, limits.relations)
+# 96 512
+print(limits.as_dict()["effects"])
+# 128
+```
+
+| Field | Default | Tables bounded | Role |
+| --- | --- | --- | --- |
+| `cards_per_player` | 60 | `agent_cards`, `opponent_cards`, `card_turn_state`, `decklists`, `known_hand`, `semantic_cards` | object stride |
+| `permanents_per_player` | 256 | `agent_permanents`, `opponent_permanents` | object stride |
+| `stack_objects` | 32 | `stack` | object stride |
+| `actions` | 512 | `actions`, `action_focus`, `name_candidates` | row limit |
+| `events` | 32 | `events` | row limit |
+| `facts` | 512 | `facts` | row limit |
+| `relations` | 256 | `relations` | row limit |
+| `effects` | 128 | `effects` | row limit |
+| `effect_details` | 4096 | `effect_details` | row limit |
+| `effect_members` | 2048 | `effect_members` | row limit |
+| `decision_records` | 0 | `decision_records` | row limit |
+| `decision_references` | 0 | `decision_references` | row limit |
+| `decision_reference_details` | 0 | `decision_reference_details` | row limit |
+| `decision_members` | 0 | `decision_members` | row limit |
+
+Every non-memory limit must be positive. The four `decision_*` limits are either
+all `0` (decision-memory tables omitted) or all positive (all four tables
+present). `policy_history=True` also caps `events` at `32`. Invalid limits raise
+`ValueError`.
+
+Two bounds are intentionally outside `ObservationLimits`: `focus_objects` is a
+structural parameter on `ObservationLayout` that fixes the width of
+`action_focus`, and `known_library` is fixed at 20 rows per seat by the engine's
+library-knowledge state.
+
+Each limit has one of two roles:
+
+- **Object stride** (`cards_per_player`, `permanents_per_player`,
+  `stack_objects`): sets the stride of padded object-table coordinates written
+  into joins, and is part of a model's compatibility contract.
+- **Row limit** (every other field): bounds row admission for the run and does
+  not change a model's weights or compatibility contract.
+
+See [observation limits and compatibility](observation-and-model.md#observation-limits-and-compatibility)
+for `manabot.infra.config.ObservationConfig`, checkpoint admission and the
+padded-forward cost of `permanents_per_player=256`.
 
 ### Reading batch tables by name
 
@@ -1022,7 +1091,9 @@ references.
 `observation_layout(*, policy_history=False, decision_memory=False)` returns a
 mapping keyed by the encoder's table names. Each entry describes its logical
 `axes`, `shape` and logical `dtype`; a `None` extent in `shape` is a
-caller-selected capacity, not a default. The seat axis is viewer-relative
+caller-selected capacity from `ObservationLimits` (including `relations`,
+`effects`, `effect_details` and `effect_members`) or `focus_objects`, not a
+default. The seat axis is viewer-relative
 (agent first, opponent second). Feature tables have a `columns` mapping keyed
 by column name. Each column gives its zero-based `index`, `kind`, `encoding`
 and `range`. The kind is one of a closed set:
@@ -1070,9 +1141,10 @@ chooses its treatment from the kind
 
 The layout comes from the column table the native encoder writes through, so
 it cannot drift from the packed batch. Reading it starts no game and imports no
-Torch. Row capacities are a separate configuration choice on `ObservationLayout`
-/ `ObservationConfig`. Capacity errors need larger capacities and a compatible
-model; state is never truncated.
+Torch. Row capacities are configured through `ObservationLimits` (via
+`ObservationLayout` or `ObservationConfig`): row limits can be raised for a run
+without changing the model, while object strides remain part of the model
+contract. State is never truncated.
 
 A later engine release can append columns to the layout. Save the package
 version and world identity with collected batches, and look columns up by name

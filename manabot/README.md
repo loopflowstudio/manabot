@@ -311,7 +311,8 @@ installed wheel names the same boundary as this table:
 | `manabot.training.state.game_errors` | `GameErrorPolicy`, `GameAttempt`, `GameErrorState`, `GameErrorLimit`, `GameOutcome`, `settle` |
 
 `managym`'s top-level API is defined by [`managym/__init__.pyi`](../managym/__init__.pyi)
-(for example `managym.Env`, `managym.Deck`, `managym.catalog_tokens()`).
+(for example `managym.Env`, `managym.Deck`, `managym.ObservationLimits`,
+`managym.catalog_tokens()`).
 
 `RolloutBatch.as_trajectories()` aligns learner arrays with `trajectory_spans`
 and the native `observation_selection`, including retained decision memory.
@@ -905,8 +906,11 @@ and [the calibration command](../docs/experiments.md#freeze-step-targets).
 ## Shared effect inputs
 
 The policy input encodes each resolved effect once, before per-holder fact
-expansion. `env/shared_effects.py` mirrors the native 128 × 18 header,
-4,096 × 3 detail and 2,048 × 2 membership buffers. Details carry structured
+expansion. The `effects` (18 columns), `effect_details` (3 columns) and
+`effect_members` (2 columns) tables take their row capacities from
+[`ObservationConfig`](../docs/observation-and-model.md#observation-limits-and-compatibility)
+(`max_effects`, `max_effect_details`, `max_effect_members`; defaults 128, 4,096
+and 2,048). Details carry structured
 granted, copy-exception and continuation programs, changed colors and
 keyword-counter timestamps. Local counters, subtypes, names, used abilities and
 copy exceptions use `facts` (default 512 rows). The model encodes each payload once and routes its contribution into
@@ -935,7 +939,15 @@ in full initially and thereafter when they change.
 
 ## Policy action capacity
 
-Observation overflow raises an error by default. The TLA pilot explicitly uses
+All fourteen policy-input row capacities are defined by
+[`managym.ObservationLimits`](../docs/engine.md#observation-limits) and
+configured on `ObservationConfig` as flat `max_<limit>` fields (with
+`config.limits` returning the native value; see
+[observation limits and compatibility](../docs/observation-and-model.md#observation-limits-and-compatibility)).
+Row limits belong to the run rather than the model, so `evaluate_observation`
+can widen `max_actions` at inference time without changing a checkpoint.
+
+Observation overflow raises `managym.ObservationCapacity` by default. The TLA pilot explicitly uses
 `ObservationConfig(max_actions=64, action_overflow="first-legal")` to keep the
 first 64 legal actions in native order. Retained indices and Commands are
 unchanged; the engine and Academy still expose the complete legal set. Learned
