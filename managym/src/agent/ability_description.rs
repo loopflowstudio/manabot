@@ -233,6 +233,7 @@ fn condition_description(condition: &TriggerCondition, attached: &str) -> String
             match attackers {
                 AttackSize::Any => format!("{prefix} {attack}"),
                 AttackSize::Alone => format!("{prefix} {attack} alone"),
+                AttackSize::AloneAtDefender => format!("{prefix} {attack} as that defender’s only attacker"),
                 AttackSize::AtLeast(n) => {
                     format!("{prefix} {attack} with at least {n} attackers")
                 }
@@ -571,6 +572,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     match condition {
         Condition::YourTurn => "it is your turn".into(),
         Condition::Always => "always".into(),
+        Condition::DuringCombat => "during combat".into(),
         Condition::CardsDrawnAtLeast { count } => {
             format!("you have drawn at least {count} cards this turn")
         }
@@ -1244,6 +1246,16 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                     format!("number of {} counters", counter_description(*kind))
                 }
             };
+            if *aggregate == Aggregate::Distinct {
+                let property = match property {
+                    ObjectProperty::Colors => "colors".into(),
+                    _ => format!("different {noun} values"),
+                };
+                return format!(
+                    "the number of {property} among {}",
+                    selector_description(triggering, of)
+                );
+            }
             let how = match of.as_ref() {
                 ObjectSelector::This | ObjectSelector::Target(_) | ObjectSelector::Triggering => "",
                 _ if *aggregate == Aggregate::Sum => "total ",
@@ -1254,10 +1266,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 selector_description(triggering, of)
             )
         }
-        EffectValue::DistinctManaValues { of } => format!(
-            "the number of different mana values among {}",
-            selector_description(triggering, of)
-        ),
         EffectValue::Objects {
             of,
             predicate,
@@ -1535,6 +1543,9 @@ pub(crate) fn cost_description(cost: &ManaCost) -> String {
     for [a, b] in &cost.hybrid {
         text.push_str(&format!("{{{}/{}}}", a.symbol(), b.symbol()));
     }
+    for color in cost.monocolored_hybrid() {
+        text.push_str(&format!("{{2/{}}}", color.symbol()));
+    }
     if text.is_empty() {
         text.push_str("{0}");
     }
@@ -1689,8 +1700,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         Remember { what } => format!("Choose {}", selector_description(triggering, what)),
         OpponentsCastOnlyFromHand => "Until your next turn, your opponents can't cast spells from anywhere other than their hands".to_string(),
-        ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type" }),
+        ExileLinked { chooser, zone, predicate, up_to, grant, target } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::TargetPlayer => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, target_description(target), match grant { LinkedGrant::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", LinkedGrant::FlashAnyMana => "during your turn, you may cast it as though it had flash, spending mana of any type", LinkedGrant::AnyMana { .. } => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
         CumulativeUpkeep { each } => format!("Sacrifice this unless you pay {} for each age counter on it", cost_description(each)),
+        CopyAndCast { what, max_total_mana_value } => format!("Copy {} in exile; you may cast copies with total mana value {max_total_mana_value} or less without paying their mana costs", selector_description(triggering, what)),
         ExileEachLibraryTopCastFree => "Exile the top card of each library. You may cast any number of spells from among those cards without paying their mana costs".into(),
         Cascade => "Cascade: exile cards from the top of your library until you exile a nonland card that costs less. You may cast it without paying its mana cost. Put the exiled cards on the bottom in a random order".into(),
         ExileUntilNonlandCastFree { below } => format!("Exile cards from the top of your library until you exile a nonland card. You may cast that card without paying its mana cost if its mana value is less than {}. If you don't cast it this way, put it into your hand", value_description(triggering, below)),
@@ -1750,7 +1762,8 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 DelayedEvent::CreatureDies => "a creature dies".into(),
                 DelayedEvent::EndStep { your_turn: false } => "the end step begins".into(),
                 DelayedEvent::EndStep { your_turn: true } => "your end step begins".into(),
-                DelayedEvent::Upkeep => "upkeep begins".into(),
+                DelayedEvent::TappedForMana(predicate) => format!("when you tap {} for mana", predicate_description(predicate, "a permanent")),
+            DelayedEvent::Upkeep => "upkeep begins".into(),
                 DelayedEvent::YouCastSpell(predicate) => format!("you cast a {}", predicate_description(predicate, "spell")),
                 DelayedEvent::Whenever(condition) => condition_description(condition, ""),
             },
@@ -1922,6 +1935,7 @@ fn continuous_description_in(
         EffectDuration::Indefinite => "",
         EffectDuration::WhileYouControlSource => " for as long as you control this",
         EffectDuration::UntilYourNextTurn => " until your next turn",
+        EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
     };
     let amount = |value: &EffectValue| match value {
         EffectValue::Fixed(n) => format!("{n:+}"),

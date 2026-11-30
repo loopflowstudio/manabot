@@ -15,3 +15,12 @@
 - Pass 1 retires the old Half and EntersTappedUnlessControls token names
   without aliasing them to the wider new forms. Flashback retains its
   variant name and can carry an extra-cost list.
+- Pass 2 followed verified FRA Oracle text where it differs from the draft.
+  Karn has five different `{2/color}` symbols and Yuriko locks both players
+  during combat. Geist moved from Pass 5 to provide the noncreature reducer
+  control in the Karn test.
+- Null Summoner reuses the linked exile grant, with the threshold checked for
+  the source's current controller. Uldaros creates exact exile copies and
+  debits the mana value of the chosen spell face from the cast offer's budget.
+- Split second uses the effective stack keyword, including Samut's grant, in
+  the same prohibition gate as Yuriko. The learner reads it as a keyword fact.

@@ -14,7 +14,7 @@ use crate::{
     flow::{
         decision::Decision,
         game::{ActivationSource, CastChoices, Game, PendingChoice},
-        payment::{AnnouncedSpell, CostComponent, Operation, Payment, TapPayment},
+        payment::{CostComponent, Operation, Payment, TapPayment},
         play::CastAuthority,
     },
     state::{
@@ -663,6 +663,25 @@ impl Game {
                                 .join(", ")
                         });
                 }
+                if let Some(PendingChoice::AnnounceHybrid { object, cast, .. }) =
+                    self.pending_choice
+                {
+                    use crate::state::mana::Color;
+                    let options = self.hybrid_options(object, cast)?;
+                    let symbol = |(color, amount): (Color, u8)| {
+                        if color == Color::Generic {
+                            amount.to_string()
+                        } else {
+                            color.symbol().to_string()
+                        }
+                    };
+                    return Some(format!(
+                        "Choose {{{}}} for {{{}/{}}}",
+                        symbol(*options.get(mode)?),
+                        symbol(options[if options[1].0 == Color::Generic { 1 } else { 0 }]),
+                        symbol(options[if options[1].0 == Color::Generic { 0 } else { 1 }]),
+                    ));
+                }
                 if let Some((_, _, CostComponent::AnyOf(branches))) = self.paying() {
                     return branches.get(mode).map(|parts| {
                         parts
@@ -832,7 +851,7 @@ impl Game {
                 let source = ActivationSource::Permanent(permanent_id);
                 if ability.zone != ActivationZone::Battlefield
                     || (!ability.is_mana_ability()
-                        && self.nonmana_activation_prohibited(permanent.object))
+                        && self.nonmana_activation_prohibited(player, permanent.object))
                     || (!ability.announces_x()
                         && !self.activation_targets_available(
                             player,
@@ -1075,6 +1094,9 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Option<u8> {
+        if self.cast_prohibited(player, object) {
+            return None;
+        }
         let spell = cast.spell(&self.state[object]);
         if spell.spell_modes().is_some() && self.legal_spell_modes(player, object, cast).is_empty()
         {
@@ -1082,42 +1104,19 @@ impl Game {
         }
         let cast = self.cast_with_available_targets(player, object, cast)?;
 
-        // Permission opens the zone. An absent payable cost is distinct from {0}.
-        let cost = self.effective_spell_cost(player, object, cast, None)?;
-        // Castability gating sees pooled mana too — until-end-of-combat mana
-        // (firebending) must make spells castable.
-        let Some(additional) = spell.sacrifice_cost() else {
-            if self.can_pay_cast(player, object, cast) {
-                return Some(cost.mana_value);
-            }
-            return (self.alternative_cost_available(player, object, cast)
-                && self.can_pay_cast(
-                    player,
-                    object,
-                    CastChoices {
-                        kicked: true,
-                        ..cast
-                    },
-                ))
-            .then_some(0);
-        };
-        let operation: Operation = Operation::Spell(AnnouncedSpell {
-            object,
-            cast,
-            mode: None,
-            targets: Vec::new(),
-            target_req_indices: Vec::new(),
-            target_divisions: Vec::new(),
-            target_shares: Vec::new(),
-        });
-        (self
-            .payment_candidates(player, &operation, additional)
-            .into_iter()
-            .any(|id| self.can_pay_with_mana_abilities(player, &cost, Some(id)))
-            || additional.or_mana.as_ref().is_some_and(|extra| {
-                self.can_pay_with_mana_abilities(player, &cost.plus(extra), None)
-            }))
-        .then_some(cost.mana_value)
+        if let Some(cost) = self.payable_spell_cost(player, object, cast, None) {
+            return Some(cost.mana_value);
+        }
+        (self.alternative_cost_available(player, object, cast)
+            && self.can_pay_cast(
+                player,
+                object,
+                CastChoices {
+                    kicked: true,
+                    ..cast
+                },
+            ))
+        .then_some(0)
     }
 
     pub(crate) fn pending_choice_action_space(&self) -> Option<ActionSpace> {
@@ -1209,6 +1208,26 @@ impl Game {
                     .map(|perm| vec![perm.id])
                     .unwrap_or_default(),
             )),
+            PendingChoice::AnnounceHybrid {
+                player,
+                object,
+                cast,
+            } => Some(ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: self
+                    .payable_hybrid_options(*player, *object, *cast)
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(mode, payable)| {
+                        payable.then_some(Action::ChooseMode {
+                            player: *player,
+                            mode,
+                        })
+                    })
+                    .collect(),
+                focus: vec![self.state[object].id],
+            }),
             PendingChoice::AdditionalCost {
                 player,
                 object,
@@ -1704,6 +1723,14 @@ impl Game {
             Action::ChooseMode { player, mode }
                 if matches!(
                     self.pending_choice,
+                    Some(PendingChoice::AnnounceHybrid { .. })
+                ) =>
+            {
+                self.announce_hybrid_action(*player, *mode)
+            }
+            Action::ChooseMode { player, mode }
+                if matches!(
+                    self.pending_choice,
                     Some(PendingChoice::AdditionalCost { .. })
                 ) =>
             {
@@ -2144,6 +2171,7 @@ mod identity_tests {
                 paid: false,
                 spends: None,
                 offer: ResolutionCastOffer::AmongExiled {
+                    budget: None,
                     objects: vec![exiled],
                 },
             },

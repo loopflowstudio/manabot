@@ -394,6 +394,8 @@ pub struct CastChoices {
     /// The selected additional-cost branch, if the spell offered a choice.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub additional_cost: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hybrid: Option<HybridAnnouncement>,
     /// Cast without paying its mana cost (CR 118.9): a resolving effect's
     /// free offer or a permission such as Omniscience.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -402,6 +404,25 @@ pub struct CastChoices {
     /// permissions don't apply (CR 608.2g), so no flash surcharge is owed.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolving: bool,
+}
+
+/// A prefix of the announced hybrid symbols. Only the total obligation of
+/// the chosen sides affects the spell's price (CR 107.4e, 601.2b).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize)]
+pub struct HybridAnnouncement {
+    pub count: u16,
+    pub mana: [u8; 7],
+}
+
+impl HybridAnnouncement {
+    pub(crate) fn count(self) -> usize {
+        usize::from(self.count)
+    }
+    pub(super) fn choose(mut self, (color, amount): (crate::state::mana::Color, u8)) -> Self {
+        self.count += 1;
+        self.mana[color as usize] = self.mana[color as usize].saturating_add(amount);
+        self
+    }
 }
 
 /// An activation between announcement and payment. Its finalized ability,
@@ -576,7 +597,7 @@ pub(super) fn serialize_announced_ability<S: serde::Serializer>(
 }
 
 /// Cast-time / activation-time choice pipeline. Casting a spell walks
-/// AnnounceX? -> KickerChoice? -> SpellMode? -> ChooseTargets (per requirement) -> Pay; activating an
+/// AnnounceX? -> optional costs -> hybrid symbols -> SpellMode? -> ChooseTargets -> Pay; activating an
 /// ability walks ActivationX? -> ActivatedTarget? -> Pay.
 #[derive(Clone, Debug, serde::Serialize)]
 pub enum PendingChoice {
@@ -605,6 +626,11 @@ pub enum PendingChoice {
         cast: CastChoices,
     },
     AdditionalCost {
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    },
+    AnnounceHybrid {
         player: PlayerId,
         object: ObjectId,
         cast: CastChoices,
@@ -657,6 +683,7 @@ impl PendingChoice {
         match self {
             Self::Pay { player, .. }
             | Self::AnnounceX { player, .. }
+            | Self::AnnounceHybrid { player, .. }
             | Self::KickerChoice { player, .. }
             | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }

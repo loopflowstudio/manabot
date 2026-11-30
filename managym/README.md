@@ -526,6 +526,12 @@ can supply generic mana while a white creature remains available to convoke
 a white pip for Guardian of Vitu-Ghazi. The player chooses convoke, improvise
 and delve contributions even with automatic mana payment.
 
+Hybrid mana symbols are announced one at a time before targeting (CR 601.2b).
+The caster sees each side that leaves a payable completion. A forced side
+advances immediately. The announcement fixes a concrete mana obligation, so
+taxes and reducers price the chosen colors and the two-generic sides of
+monocolored hybrid symbols. Printed mana value and colors follow the card.
+
 Costs chosen while casting use the kicker choice: bargain
 (`AdditionalCost::Bargain`) adds a `Sacrifice` component toward `Bargain` and
 marks the spell kicked, and a conditional alternative
@@ -622,7 +628,8 @@ witnesses from `flow/mana.rs`. A mana source is reserved while its printed
 upfront cost is pending; `Decision::ManaUpfront` retains the parent decision
 and frame. Only after that obligation finishes do its tap/life/sacrifice costs
 commit and its output become a visible color decision. Mana abilities do not
-create stack objects. The initial fixed-source witness keeps source order;
+create stack objects. A delayed mana trigger such as Molten Tide joins the
+same planner and production path through cleanup. The initial fixed-source witness keeps source order;
 [automatic source preference](#automatic-source-preference) selects the taps.
 A nested automatic prefix considers concrete pool remainders and the parent's
 completion.
@@ -738,6 +745,11 @@ or waterbend contributions could cover the pool shortfall, conservatively
 ignoring colors and tap competition. The cache and lower bound preserve complete
 choices and first witnesses; neither substitutes a fallback for an infeasible
 payment.
+
+The same cast restriction checks priority offers and casts made during
+resolution. Split second and combat-wide prohibitions leave mana abilities
+and trigger placement available. A free cast still owes cost increases and
+additional costs.
 
 Spending restrictions (CR 106.6) are typed: `ManaRestriction::Only` holds
 `SpendPredicate`s naming any subtype a spell must have or an activation's

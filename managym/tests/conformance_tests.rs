@@ -94,6 +94,9 @@ fn render_mana_cost(cost: &ManaCost) -> String {
     for pip in &cost.hybrid {
         out.push_str(&format!("{{{}/{}}}", pip[0].symbol(), pip[1].symbol()));
     }
+    for color in cost.monocolored_hybrid() {
+        out.push_str(&format!("{{2/{}}}", color.symbol()));
+    }
     out
 }
 

@@ -69,6 +69,7 @@ pub(crate) mod obligation {
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
     pub const BEHOLD: u8 = 40;
+    pub(crate) const ANNOUNCE_HYBRID: u8 = 41;
 }
 
 pub(crate) mod opening {
@@ -256,6 +257,7 @@ pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
         DelayedTriggerEvent::YouCastSpell(_) => 5,
         DelayedTriggerEvent::Upkeep => 6,
         DelayedTriggerEvent::Whenever(_) => 8,
+        DelayedTriggerEvent::TappedForMana(_) => 9,
     }
 }
 
@@ -302,6 +304,11 @@ impl ContinuationFrame {
             .iter()
             .map(|pair| [pair[0] as u8, pair[1] as u8])
             .collect();
+        self.hybrid.extend(
+            cost.monocolored_hybrid()
+                .iter()
+                .map(|&color| [crate::state::mana::Color::Generic as u8, color as u8]),
+        );
         self.lesson = !cost.purpose.is_resolving();
     }
 }
@@ -625,6 +632,7 @@ impl Game {
             | DelayedTriggerEvent::CreatureDies
             | DelayedTriggerEvent::YouCastSpell(_)
             | DelayedTriggerEvent::Upkeep
+            | DelayedTriggerEvent::TappedForMana(_)
             | DelayedTriggerEvent::Whenever(_) => None,
         };
         let mut frame = ContinuationFrame {
@@ -645,6 +653,20 @@ impl Game {
         let program = trigger.effects.projection();
         frame.program = program.tokens.clone();
         frame.program_description = program.description.clone();
+        if let DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event {
+            let mut predicate_program = crate::cards::tokens::rules_tokens(
+                predicate.as_ref(),
+                crate::cards::content_pack::default_content_pack(),
+            )
+            .expect("delayed mana trigger predicate");
+            predicate_program.append(&mut frame.program);
+            frame.program = predicate_program;
+            if let Some(description) = &mut frame.program_description {
+                let permanent =
+                    super::ability_description::predicate_description(predicate, "a permanent");
+                *description = format!("Whenever you tap {permanent} for mana, {description}");
+            }
+        }
         frame
     }
 
@@ -974,6 +996,18 @@ impl Game {
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
             }
+            PendingChoice::AnnounceHybrid { object, cast, .. } => {
+                frame.decision = obligation::ANNOUNCE_HYBRID;
+                frame.source = self.object_reference(*object, viewer);
+                frame.kicked = cast.kicked;
+                frame.spell_profile = spell_profile_code(cast.profile);
+                frame.x = i32::from(cast.x);
+                let hybrid = cast.hybrid.unwrap_or_default();
+                frame.mode = Some(hybrid.count());
+                if let Some(cost) = self.unpriced_spell_cost(*object, *cast) {
+                    frame.cost(&cost.with_announced_hybrid(hybrid.count(), hybrid.mana));
+                }
+            }
             PendingChoice::AdditionalCost { object, cast, .. }
             | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
@@ -1262,7 +1296,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
+pub const MAX_DECISION_CODE: u8 = obligation::ANNOUNCE_HYBRID;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1837,7 +1871,7 @@ mod tests {
         assert!(codes
             .iter()
             .all(|code| (1..=MAX_DECISION_CODE).contains(code)));
-        assert_eq!(codes.iter().max(), Some(&MAX_DECISION_CODE));
+        assert_eq!(codes.iter().max(), Some(&obligation::BEHOLD));
     }
 
     #[test]

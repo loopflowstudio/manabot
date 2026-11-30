@@ -668,7 +668,7 @@ fn known_decklist_skips_tokens_spell_copies_and_hidden_cards() {
     game.create_token("token.spirit", OWNER).unwrap();
     game.create_emblem("emblem.chandra_torch_of_defiance", OWNER);
     let id = game.state.id_gen.next_id();
-    game.create_spell_copy(game.state[hand].clone(), id, OWNER);
+    game.create_spell_copy(game.state[hand].clone(), id, OWNER, ZoneType::Stack);
     let manifested = game.manifest(top, OWNER);
     assert!(game.state[manifested].is_face_down());
     game.complete_foretell(OWNER, card);

@@ -389,6 +389,8 @@ impl Game {
                         .map(|target| self.target_mana_value(target))
                         .sum::<u32>()
                     <= x as u32)
+            && (!requirement.distinct_card_types
+                || self.targets_have_distinct_card_types(chosen.clone().chain([target])))
             && (!requirement.shares_creature_type
                 || self.targets_share_creature_type(chosen.chain([target])))
     }
@@ -1392,6 +1394,8 @@ impl Game {
                         source_controller,
                         *player,
                         permanent_defenders,
+                        *size,
+                        attackers,
                         id,
                     )
                 };
@@ -2371,6 +2375,8 @@ impl Game {
                             source_controller,
                             *player,
                             permanent_defenders,
+                            *size,
+                            attackers,
                             id,
                         )
                     })
@@ -2666,9 +2672,25 @@ impl Game {
         controller: PlayerId,
         active: PlayerId,
         permanent_defenders: &[(PermanentId, crate::flow::combat::AttackTarget)],
+        size: crate::state::ability::AttackSize,
+        attackers: &[PermanentId],
         attacker: PermanentId,
     ) -> bool {
         let defender = self.next_player(active);
+        if size == crate::state::ability::AttackSize::AloneAtDefender {
+            let attacked_permanent = |id| {
+                permanent_defenders
+                    .iter()
+                    .find_map(|&(source, target)| (source == id).then_some(target))
+            };
+            let destination = attacked_permanent(attacker);
+            if attackers
+                .iter()
+                .any(|&other| other != attacker && attacked_permanent(other) == destination)
+            {
+                return false;
+            }
+        }
         attacked.includes(controller, defender)
             && (attacked_kind == AttackedKind::PlayerOrPlaneswalker
                 || !permanent_defenders.iter().any(|(a, _)| *a == attacker))

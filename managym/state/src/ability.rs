@@ -393,6 +393,7 @@ pub enum Condition {
         partner: String,
     },
     YourTurn,
+    DuringCombat,
     OpponentControlsMoreCreatures,
     OpponentHasMoreCardsInHand,
     Always,
@@ -735,6 +736,7 @@ impl Condition {
             | Condition::YourTurn
             | Condition::Always
             | Condition::CardsDrawnAtLeast { .. }
+            | Condition::DuringCombat
             | Condition::GraveyardAtLeast { .. }
             | Condition::AnyGraveyardAtLeast { .. }
             | Condition::ControlsAtLeast { .. }
@@ -859,6 +861,8 @@ pub enum AttackSize {
     Any,
     /// Exactly one (CR 506.5).
     Alone,
+    /// Exactly one attacker is declared against this defender.
+    AloneAtDefender,
     /// At least this many declared creatures, including the matching attacker.
     AtLeast(u8),
 }
@@ -868,6 +872,7 @@ impl AttackSize {
         match self {
             Self::Any => true,
             Self::Alone => declared == 1,
+            Self::AloneAtDefender => true,
             Self::AtLeast(n) => declared >= usize::from(n),
         }
     }
@@ -985,13 +990,31 @@ pub enum ObjectProperty {
 pub enum Aggregate {
     Sum,
     Max,
+    Distinct,
 }
 
 impl Aggregate {
+    /// Color sets union when counted distinctly. Sum and max read their sizes.
+    pub fn color_value(self, colors: &crate::mana::Colors) -> i32 {
+        match self {
+            Self::Distinct => i32::from(crate::mana::Color::bits(colors)),
+            _ => colors.len() as i32,
+        }
+    }
+
+    pub fn properties(self, property: ObjectProperty, values: impl Iterator<Item = i32>) -> i32 {
+        if self == Self::Distinct && property == ObjectProperty::Colors {
+            values.fold(0, |union, colors| union | colors).count_ones() as i32
+        } else {
+            self.evaluate(values)
+        }
+    }
+
     pub fn evaluate(self, values: impl Iterator<Item = i32>) -> i32 {
         match self {
             Self::Sum => values.sum(),
             Self::Max => values.max().unwrap_or(0),
+            Self::Distinct => values.collect::<std::collections::BTreeSet<_>>().len() as i32,
         }
     }
 }
@@ -1037,10 +1060,6 @@ pub enum EffectValue {
     /// The greatest number of creatures you control that share a creature
     /// type (CR 205.3m).
     GreatestSharedCreatureType,
-    /// Number of different mana values among the selected battlefield permanents.
-    DistinctManaValues {
-        of: Box<ObjectSelector>,
-    },
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -1545,7 +1564,7 @@ pub enum LinkedChooser {
 
 /// How the effect's controller may cast a card it exiled, during their turn
 /// and while they control its source.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum LinkedGrant {
     /// "by waterbending {X} rather than paying its mana cost, where X is its
     /// mana value" (Hama, the Bloodbender).
@@ -1553,6 +1572,8 @@ pub enum LinkedGrant {
     /// "as though they had flash. Mana of any type can be spent" (Azula,
     /// Cunning Usurper).
     FlashAnyMana,
+    /// Use any mana while the linked source’s current controller meets the condition.
+    AnyMana { condition: Box<Condition> },
 }
 
 /// The next interval actually taken by a controlled player (CR 720).
@@ -1866,6 +1887,11 @@ pub enum Effect {
     /// order.
     Cascade,
     ExileEachLibraryTopCastFree,
+    /// Copy the selected cards in exile, then offer those copies under one mana-value budget.
+    CopyAndCast {
+        what: ObjectSelector,
+        max_total_mana_value: u8,
+    },
     /// "Look at the top card of your library. You may cast that card without
     /// paying its mana cost." Inside `MayOnceEachTurn`, casting spends the
     /// option.
@@ -2271,6 +2297,7 @@ pub enum DelayedEvent {
     },
     /// The matching spell supplies event context, separate from captured subjects.
     YouCastSpell(Box<CardPredicate>),
+    TappedForMana(Box<CardPredicate>),
     Upkeep,
     /// Any ordinary [`TriggerCondition`], matched by the shared trigger matcher.
     Whenever(Box<TriggerCondition>),
@@ -2379,6 +2406,9 @@ pub struct TargetRequirement {
     /// every chosen target must share one creature type with the others.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub shares_creature_type: bool,
+    /// Each targeted card must be assignable to a different card type it has.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct_card_types: bool,
     pub spec: TargetSpec,
     pub min: usize,
     pub max: usize,
@@ -2481,6 +2511,7 @@ impl TargetRequirement {
     pub fn one(spec: TargetSpec) -> Self {
         Self {
             shares_creature_type: false,
+            distinct_card_types: false,
             spec,
             min: 1,
             max: 1,
@@ -2735,6 +2766,7 @@ impl Effect {
             | Effect::Move { what: selector, .. }
             | Effect::MayCastExiled { what: selector, .. }
             | Effect::GrantPlay { what: selector, .. }
+            | Effect::CopyAndCast { what: selector, .. }
             | Effect::Prepare { what: selector }
             | Effect::Unprepare { what: selector }
             | Effect::Tap { what: selector }
@@ -2912,6 +2944,7 @@ impl Effect {
             | Effect::Remember { .. }
             | Effect::ExileUntilNonlandCastFree { .. }
             | Effect::ExileEachLibraryTopCastFree
+            | Effect::CopyAndCast { .. }
             | Effect::Cascade
             | Effect::CumulativeUpkeep { .. }
             | Effect::CastFromHandFree { .. }
@@ -3422,7 +3455,6 @@ impl EffectValue {
             Self::Scaled { value: inner, .. } => inner.reads(read),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of }
             | Self::SpellManaValue(of)
             | Self::SpellManaSpent(of) => of.reads(read),
             _ => false,
@@ -3433,9 +3465,7 @@ impl EffectValue {
         match self {
             Self::SourcePower => true,
             Self::Scaled { value: inner, .. } => inner.reads_source(),
-            Self::Property { of, .. }
-            | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => match of.as_ref() {
+            Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
                 ObjectSelector::This | ObjectSelector::Triggering => true,
                 ObjectSelector::Each {
                     except,
@@ -3467,9 +3497,7 @@ impl EffectValue {
             | Self::LifeAboveStarting(who) => {
                 !matches!(who, PlayerSelector::You | PlayerSelector::EachOpponent)
             }
-            Self::Property { of, .. }
-            | Self::Objects { of, .. }
-            | Self::DistinctManaValues { of } => match of.as_ref() {
+            Self::Property { of, .. } | Self::Objects { of, .. } => match of.as_ref() {
                 ObjectSelector::This | ObjectSelector::Triggering => false,
                 ObjectSelector::Each {
                     of: Scope::YouControl | Scope::OpponentsControl | Scope::Battlefield,

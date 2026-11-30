@@ -18,6 +18,8 @@ pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
         "/ReplacementEffect::EntersTappedUnlessControls",
         None,
     ),
+    (Variant, "EffectValue::DistinctManaValues", None),
+    (Structure, "/EffectValue::DistinctManaValues", None),
     (Variant, "EffectValue::Half", None),
     (Structure, "/EffectValue::Half", None),
     (

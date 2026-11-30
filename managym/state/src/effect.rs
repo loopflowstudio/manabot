@@ -363,6 +363,8 @@ pub enum EffectDuration {
     /// "Until your next turn": ends as the record controller's next turn
     /// begins, before that turn's untap step phases anything in (CR 502.1).
     UntilYourNextTurn,
+    /// Ends when the exact exiled source is cast (CR 611.2).
+    UntilSourceCastFromExile,
 }
 
 /// Whom a continuous effect record affects.

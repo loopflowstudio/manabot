@@ -167,7 +167,7 @@ pub(super) fn has_board_statics(abilities: &[StaticAbility]) -> bool {
                 | StaticAbility::PlayUnownedExiledWithCounter(_)
                 | StaticAbility::PlayGraveyardByPermanentType
                 | StaticAbility::LookAtLibraryTop
-                | StaticAbility::CastFromHandWithoutManaCost
+                | StaticAbility::CastFromHandWithoutManaCost { .. }
                 | StaticAbility::OpponentsCastOnlyFromHand
                 | StaticAbility::GraveyardSpellsHaveFlashback
                 | StaticAbility::CastFromLibraryTop(_)
@@ -296,7 +296,7 @@ impl Drop for BoardScan<'_> {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct StaticPlayPermissions {
     pub look_at_top: bool,
-    pub free_from_hand: bool,
+    pub free_from_hand: Vec<Option<EffectValue>>,
     pub opponents_hand_only: bool,
     pub graveyard_flashback: bool,
     pub library_spells: Vec<CardPredicate>,
@@ -481,7 +481,9 @@ impl Game {
                         .graveyard_type_sources
                         .push((object_id, public_id)),
                     StaticAbility::LookAtLibraryTop => permissions.look_at_top = true,
-                    StaticAbility::CastFromHandWithoutManaCost => permissions.free_from_hand = true,
+                    StaticAbility::CastFromHandWithoutManaCost { max_mv } => {
+                        permissions.free_from_hand.push(max_mv.clone())
+                    }
                     StaticAbility::OpponentsCastOnlyFromHand => {
                         permissions.opponents_hand_only = true
                     }
@@ -1526,7 +1528,10 @@ impl Game {
     }
 
     /// Static prohibitions follow the source's current name in its zone.
-    pub(super) fn nonmana_activation_prohibited(&self, object: ObjectId) -> bool {
+    pub(super) fn nonmana_activation_prohibited(&self, player: PlayerId, object: ObjectId) -> bool {
+        if self.nonmana_priority_locked(player) {
+            return true;
+        }
         if let Some(id) = self.state.permanent_of(object) {
             return self.has_restriction(id, Restriction::CantActivateNonmanaAbilities);
         }
@@ -1683,6 +1688,9 @@ impl Game {
                 )
             }
             Condition::Always => true,
+            Condition::DuringCombat => {
+                self.state.turn.current_phase_kind() == crate::flow::turn::PhaseKind::Combat
+            }
             Condition::YourTurn => self.active_player() == controller,
             Condition::CardsDrawnAtLeast { count } => {
                 self.state.turn.history[controller.0].cards_drawn >= *count

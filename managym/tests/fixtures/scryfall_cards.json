@@ -4169,6 +4169,20 @@
     "toughness": "3",
     "type_line": "Creature — Bird Spirit"
   },
+  "Emrakul, the Exigent Doom": {
+    "colors": [],
+    "keywords": [
+      "Flying",
+      "Trample",
+      "Ward"
+    ],
+    "mana_cost": "{10}",
+    "name": "Emrakul, the Exigent Doom",
+    "oracle_text": "When you cast this spell, untap all lands you control.\nFlying, trample\nWard—Sacrifice three permanents.\n{3}, Exile this card from your hand: Target land gains \"{T}: Add {C}{C}\" until this card is cast from exile. You may cast this card for as long as it remains exiled.",
+    "power": "12",
+    "toughness": "12",
+    "type_line": "Legendary Creature — Eldrazi"
+  },
   "Encouraging Aviator": {
     "colors": [
       "U"
@@ -5521,6 +5535,20 @@
     "toughness": null,
     "type_line": "Sorcery"
   },
+  "Geist of Saint Thalia": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{1}{U}",
+    "name": "Geist of Saint Thalia",
+    "oracle_text": "Flying\nNoncreature spells you cast cost {1} less to cast.",
+    "power": "1",
+    "toughness": "2",
+    "type_line": "Legendary Creature — Spirit Cleric"
+  },
   "Genesis Wave": {
     "colors": [
       "G"
@@ -5658,6 +5686,16 @@
     "power": "3",
     "toughness": "3",
     "type_line": "Legendary Creature — Human Mercenary"
+  },
+  "Gideon's Memorial": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{W}",
+    "name": "Gideon's Memorial",
+    "oracle_text": "Creature tokens you control get +1/+0 and have vigilance.\n{T}: Add one mana of any color. Spend this mana only to cast a planeswalker spell.\n{1}{W}, Discard this card: It deals 4 damage to target attacking or blocking creature.",
+    "type_line": "Legendary Artifact"
   },
   "Gigantosaurus": {
     "colors": [
@@ -7389,6 +7427,25 @@
     "toughness": "2",
     "type_line": "Creature — Human Warrior"
   },
+  "Karn, Gilded Guardian": {
+    "colors": [
+      "B",
+      "G",
+      "R",
+      "U",
+      "W"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Trample"
+    ],
+    "mana_cost": "{2/W}{2/U}{2/B}{2/R}{2/G}",
+    "name": "Karn, Gilded Guardian",
+    "oracle_text": "Vigilance, trample\nWhen Karn enters, draw a card for each color among other artifacts you control.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Artifact Creature — Golem"
+  },
   "Katara, Bending Prodigy": {
     "colors": [
       "U"
@@ -8045,6 +8102,18 @@
     "oracle_text": "You may play an additional land on each of your turns.\n{4}{G}{G}, {T}: Look at the top six cards of your library. You may reveal a creature card with mana value less than or equal to the number of lands you control from among them and put it onto the battlefield. Put the rest on the bottom in a random order.",
     "power": "1",
     "toughness": "4",
+    "type_line": "Legendary Creature — Beast Noble"
+  },
+  "Loot, the Nexus": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{2}{G}",
+    "name": "Loot, the Nexus",
+    "oracle_text": "{T}: Choose a color. Add one mana of that color for each different power among creatures you control.",
+    "power": "2",
+    "toughness": "1",
     "type_line": "Legendary Creature — Beast Noble"
   },
   "Lost Days": {
@@ -9085,6 +9154,21 @@
     "toughness": "4",
     "type_line": "Artifact Creature — Construct"
   },
+  "Null Summoner": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Threshold"
+    ],
+    "mana_cost": "{2}{U}{B}",
+    "name": "Null Summoner",
+    "oracle_text": "When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell.",
+    "power": "4",
+    "toughness": "2",
+    "type_line": "Creature — Human Warlock"
+  },
   "Nullpriest of Oblivion": {
     "colors": [
       "B"
@@ -9158,6 +9242,16 @@
     "power": null,
     "toughness": null,
     "type_line": "Land"
+  },
+  "Omnipresence": {
+    "colors": [
+      "G"
+    ],
+    "keywords": [],
+    "mana_cost": "{5}{G}{G}{G}",
+    "name": "Omnipresence",
+    "oracle_text": "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.",
+    "type_line": "Enchantment"
   },
   "Omniscience": {
     "colors": [
@@ -9789,6 +9883,21 @@
     "toughness": null,
     "type_line": "Legendary Enchantment"
   },
+  "Proft, Sinister Mastermind": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Threshold",
+      "Menace"
+    ],
+    "mana_cost": "{2}{B}",
+    "name": "Proft, Sinister Mastermind",
+    "oracle_text": "Threshold — You can't cast this spell unless there are seven or more cards in your graveyard.\nMenace\n{B}, Discard this card: Target creature gets -3/-1 until end of turn.",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Human Rogue"
+  },
   "Progenitus": {
     "colors": [
       "B",
@@ -9886,6 +9995,21 @@
     "power": "4",
     "toughness": "4",
     "type_line": "Creature — Dragon"
+  },
+  "Pyre Rhymer": {
+    "colors": [
+      "R"
+    ],
+    "keywords": [
+      "Prowess",
+      "Prepared"
+    ],
+    "mana_cost": "{1}{R}{R}",
+    "name": "Pyre Rhymer",
+    "oracle_text": "Prowess\nThis creature enters prepared. (While it's prepared, you may cast a copy of its spell. Doing so unprepares it.)",
+    "power": "3",
+    "toughness": "3",
+    "type_line": "Creature — Elemental Sorcerer"
   },
   "Pyroclasm": {
     "colors": [
@@ -10742,6 +10866,18 @@
     "power": "3",
     "toughness": "1",
     "type_line": "Legendary Creature — Human Rogue"
+  },
+  "Samut, Tyrant of Naktamun": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [],
+    "mana_cost": "{1}{U}",
+    "name": "Samut, Tyrant of Naktamun",
+    "oracle_text": "Instant and sorcery spells you control have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Human Wizard"
   },
   "Sanar, Unfinished Genius": {
     "colors": [
@@ -12596,6 +12732,20 @@
     "toughness": "1",
     "type_line": "Legendary Creature — Human Cleric"
   },
+  "Thalia, the Survivor": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [
+      "Lifelink"
+    ],
+    "mana_cost": "{3}{W}",
+    "name": "Thalia, the Survivor",
+    "oracle_text": "Lifelink\nNoncreature spells your opponents cast cost {1} more to cast.",
+    "power": "3",
+    "toughness": "4",
+    "type_line": "Legendary Creature — Human Soldier"
+  },
   "The Arkenstone": {
     "colors": [],
     "keywords": [],
@@ -13531,6 +13681,21 @@
     "power": "1",
     "toughness": "1",
     "type_line": "Creature — Rat"
+  },
+  "Uldaros Theorix": {
+    "colors": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Flying"
+    ],
+    "mana_cost": "{3}{U}{B}{B}",
+    "name": "Uldaros Theorix",
+    "oracle_text": "Flying\nWhen Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)",
+    "power": "5",
+    "toughness": "5",
+    "type_line": "Legendary Creature — Elder Sphinx"
   },
   "Uncharted Haven": {
     "colors": [],
@@ -14811,6 +14976,18 @@
     "power": "3",
     "toughness": "3",
     "type_line": "Legendary Creature — Spirit Ally"
+  },
+  "Yuriko, Blade of the Mighty": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{3}{W}",
+    "name": "Yuriko, Blade of the Mighty",
+    "oracle_text": "During combat, players can't cast spells or activate abilities that aren't mana abilities.\nWhenever a creature you control attacks a player alone, it gains double strike until end of turn.",
+    "power": "2",
+    "toughness": "3",
+    "type_line": "Legendary Creature — Human Samurai"
   },
   "Yuyan Archers": {
     "colors": [

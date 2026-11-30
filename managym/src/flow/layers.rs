@@ -559,7 +559,6 @@ impl ReadSet {
                 }
                 self.selector(of);
             }
-            EffectValue::DistinctManaValues { of } => self.selector(of),
             EffectValue::LifeTotal(_)
             | EffectValue::LifeAboveStarting(_)
             | EffectValue::LifeGainedThisTurn(_)
@@ -2224,12 +2223,12 @@ impl Eval<'_, '_, '_> {
             .count() as i32
     }
 
-    fn property(&self, id: PermanentId, property: ObjectProperty) -> i32 {
+    fn property(&self, id: PermanentId, property: ObjectProperty, aggregate: Aggregate) -> i32 {
         match property {
             ObjectProperty::Power => self.view(id).power,
             ObjectProperty::Toughness => self.view(id).toughness,
             ObjectProperty::ManaValue => self.game.permanent_mana_value(id),
-            ObjectProperty::Colors => self.view(id).colors.len() as i32,
+            ObjectProperty::Colors => aggregate.color_value(&self.view(id).colors),
             ObjectProperty::Counters(kind) => self.game.state.permanents[id]
                 .as_ref()
                 .map_or(0, |permanent| permanent.counter_count(kind)),
@@ -2310,17 +2309,24 @@ impl Eval<'_, '_, '_> {
                 Aggregate::Sum => {
                     let mut sum = 0;
                     self.for_each_selected_permanent(of, source, |id| {
-                        sum += self.property(id, *property);
+                        sum += self.property(id, *property, *aggregate);
                     });
                     sum
                 }
                 Aggregate::Max => {
                     let mut max: Option<i32> = None;
                     self.for_each_selected_permanent(of, source, |id| {
-                        let value = self.property(id, *property);
+                        let value = self.property(id, *property, *aggregate);
                         max = Some(max.map_or(value, |current| current.max(value)));
                     });
                     max.unwrap_or(0)
+                }
+                Aggregate::Distinct => {
+                    let mut values = Vec::new();
+                    self.for_each_selected_permanent(of, source, |id| {
+                        values.push(self.property(id, *property, *aggregate));
+                    });
+                    aggregate.properties(*property, values.into_iter())
                 }
             },
             EffectValue::Objects { of, predicate, .. } => {
@@ -2334,13 +2340,6 @@ impl Eval<'_, '_, '_> {
                     }
                 });
                 count
-            }
-            EffectValue::DistinctManaValues { of } => {
-                let mut seen = BTreeSet::new();
-                self.for_each_selected_permanent(of, source, |id| {
-                    seen.insert(self.game.permanent_mana_value(id));
-                });
-                seen.len() as i32
             }
             EffectValue::GreatestPowerYouControl { predicate } => controlled()
                 .filter(|&id| self.view(id).is_creature() && self.matches(id, predicate, None))

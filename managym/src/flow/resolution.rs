@@ -22,9 +22,9 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, DelayedEvent, DelayedExpiry, DelayedFrequency,
-            Effect, EffectValue, Except, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+            effect_target_requirements, Ability, Aggregate, DelayedEvent, DelayedExpiry,
+            DelayedFrequency, Effect, EffectValue, Except, LinkedChooser, LinkedExile,
+            ObjectProperty, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -222,34 +222,44 @@ impl Game {
     }
 
     pub(crate) fn permanent_power_or_lki(&self, object: ObjectId) -> Option<i32> {
-        self.object_property_or_lki(object, ObjectProperty::Power)
+        self.object_property_or_lki(object, ObjectProperty::Power, Aggregate::Sum)
     }
 
-    fn object_property_or_lki(&self, object: ObjectId, property: ObjectProperty) -> Option<i32> {
+    fn object_property_or_lki(
+        &self,
+        object: ObjectId,
+        property: ObjectProperty,
+        aggregate: Aggregate,
+    ) -> Option<i32> {
         self.state
             .permanent_of(object)
-            .map(|id| self.live_property(id, property))
+            .map(|id| self.live_property(id, property, aggregate))
             .or_else(|| {
                 self.object_lki(object)
-                    .map(|lki| self.departed_property(lki, property))
+                    .map(|lki| self.departed_property(lki, property, aggregate))
             })
     }
 
     /// A target permanent's or spell's property as it is, or as it last
     /// existed (CR 608.2h). A spell's power and toughness are not read.
-    fn target_property(&self, target: Option<Target>, property: ObjectProperty) -> i32 {
+    fn target_property(
+        &self,
+        target: Option<Target>,
+        property: ObjectProperty,
+        aggregate: Aggregate,
+    ) -> i32 {
         match target {
             Some(Target::Permanent(id)) => self
                 .with_permanent_or_lki(
                     id,
-                    |_| self.live_property(id, property),
-                    |lki| self.departed_property(lki, property),
+                    |_| self.live_property(id, property, aggregate),
+                    |lki| self.departed_property(lki, property, aggregate),
                 )
                 .unwrap_or(0),
             Some(Target::StackSpell(object)) => {
                 self.spell_info(object).map_or(0, |spell| match property {
                     ObjectProperty::ManaValue => i32::from(spell.mana_value),
-                    ObjectProperty::Colors => spell.colors.len() as i32,
+                    ObjectProperty::Colors => aggregate.color_value(&spell.colors),
                     ObjectProperty::Power
                     | ObjectProperty::Toughness
                     | ObjectProperty::Counters(_) => 0,
@@ -259,24 +269,34 @@ impl Game {
         }
     }
 
-    fn live_property(&self, id: PermanentId, property: ObjectProperty) -> i32 {
+    fn live_property(
+        &self,
+        id: PermanentId,
+        property: ObjectProperty,
+        aggregate: Aggregate,
+    ) -> i32 {
         match property {
             ObjectProperty::Power => self.layer_view(id).power,
             ObjectProperty::Toughness => self.layer_view(id).toughness,
             ObjectProperty::ManaValue => self.permanent_mana_value(id),
-            ObjectProperty::Colors => self.layer_view(id).colors.len() as i32,
+            ObjectProperty::Colors => aggregate.color_value(&self.layer_view(id).colors),
             ObjectProperty::Counters(kind) => self.state.permanents[id]
                 .as_ref()
                 .map_or(0, |permanent| permanent.counter_count(kind)),
         }
     }
 
-    fn departed_property(&self, lki: &ObjectLki, property: ObjectProperty) -> i32 {
+    fn departed_property(
+        &self,
+        lki: &ObjectLki,
+        property: ObjectProperty,
+        aggregate: Aggregate,
+    ) -> i32 {
         match property {
             ObjectProperty::Power => lki.power,
             ObjectProperty::Toughness => lki.toughness,
             ObjectProperty::ManaValue => i32::from(lki.battlefield.mana_value),
-            ObjectProperty::Colors => lki.battlefield.colors.len() as i32,
+            ObjectProperty::Colors => aggregate.color_value(&lki.battlefield.colors),
             ObjectProperty::Counters(kind) => lki.counters.get(kind),
         }
     }
@@ -321,45 +341,48 @@ impl Game {
             chosen: Some(choice),
         });
         let controller = frame.controller;
-        let paid_properties = |how, property| {
-            frame
-                .spent
-                .paid_as(how)
-                .filter_map(move |object| self.object_property_or_lki(object, property))
-        };
         match value {
             EffectValue::Property {
                 of,
                 property,
                 aggregate,
-            } => match of.as_ref() {
-                ObjectSelector::This => frame
-                    .source_ref()
-                    .and_then(|source| self.object_property_or_lki(source, *property))
-                    .unwrap_or(0),
-                ObjectSelector::Triggering => self.target_property(frame.context, *property),
-                ObjectSelector::Target(_) => self.target_property(primary(), *property),
-                ObjectSelector::Paid(how) => aggregate.evaluate(paid_properties(*how, *property)),
-                ObjectSelector::Moved => aggregate.evaluate(
-                    frame
-                        .moved_from
-                        .iter()
-                        .filter_map(|id| {
-                            self.object_lki(*id)
-                                .map(|lki| self.departed_property(lki, *property))
-                        })
-                        .chain(
-                            self.selected_permanents(of, frame)
-                                .into_iter()
-                                .map(|id| self.live_property(id, *property)),
-                        ),
-                ),
-                _ => aggregate.evaluate(
-                    self.selected_permanents(of, frame)
-                        .into_iter()
-                        .map(|id| self.live_property(id, *property)),
-                ),
-            },
+            } => {
+                let (property, aggregate) = (*property, *aggregate);
+                let live = |object| self.object_property_or_lki(object, property, aggregate);
+                let target = |target| self.target_property(target, property, aggregate);
+                let read = |id| self.live_property(id, property, aggregate);
+                match of.as_ref() {
+                    ObjectSelector::This => aggregate
+                        .properties(property, frame.source_ref().and_then(live).into_iter()),
+                    ObjectSelector::Triggering => {
+                        aggregate.properties(property, std::iter::once(target(frame.context)))
+                    }
+                    ObjectSelector::Target(_) => aggregate.properties(
+                        property,
+                        primary()
+                            .map(|target_id| target(Some(target_id)))
+                            .into_iter(),
+                    ),
+                    ObjectSelector::Paid(how) => {
+                        aggregate.properties(property, frame.spent.paid_as(*how).filter_map(live))
+                    }
+                    ObjectSelector::Moved => aggregate.properties(
+                        property,
+                        frame
+                            .moved_from
+                            .iter()
+                            .filter_map(|id| {
+                                self.object_lki(*id)
+                                    .map(|lki| self.departed_property(lki, property, aggregate))
+                            })
+                            .chain(self.selected_permanents(of, frame).into_iter().map(read)),
+                    ),
+                    _ => aggregate.properties(
+                        property,
+                        self.selected_permanents(of, frame).into_iter().map(read),
+                    ),
+                }
+            }
             EffectValue::Objects {
                 of,
                 predicate: None,
@@ -391,12 +414,6 @@ impl Game {
                         })
                 })
                 .count() as i32,
-            EffectValue::DistinctManaValues { of } => self
-                .selected_permanents(of, frame)
-                .into_iter()
-                .map(|id| self.permanent_mana_value(id))
-                .collect::<std::collections::BTreeSet<_>>()
-                .len() as i32,
             EffectValue::LifeTotal(who)
             | EffectValue::LifeGainedThisTurn(who)
             | EffectValue::LifeLostThisTurn(who)
@@ -450,20 +467,27 @@ impl Game {
             EffectValue::TargetShare => slot
                 .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TargetPower => self.target_property(primary(), ObjectProperty::Power),
+            EffectValue::TargetPower => {
+                self.target_property(primary(), ObjectProperty::Power, Aggregate::Sum)
+            }
             EffectValue::TriggeringPower => {
-                self.target_property(frame.context, ObjectProperty::Power)
+                self.target_property(frame.context, ObjectProperty::Power, Aggregate::Sum)
             }
             EffectValue::TriggeringManaValue => {
-                self.target_property(frame.context, ObjectProperty::ManaValue)
+                self.target_property(frame.context, ObjectProperty::ManaValue, Aggregate::Sum)
             }
             EffectValue::TargetToughness => {
-                self.target_property(primary(), ObjectProperty::Toughness)
+                self.target_property(primary(), ObjectProperty::Toughness, Aggregate::Sum)
             }
             EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
-            EffectValue::PowerTappedToPay => paid_properties(How::Tapped, ObjectProperty::Power)
+            EffectValue::PowerTappedToPay => frame
+                .spent
+                .paid_as(How::Tapped)
+                .filter_map(|object| {
+                    self.object_property_or_lki(object, ObjectProperty::Power, Aggregate::Sum)
+                })
                 .map(|power| power.max(0))
                 .sum(),
             EffectValue::ManaSpentToCast => i32::from(frame.spent.total()),
@@ -945,9 +969,50 @@ impl Game {
             if requirement.shares_creature_type {
                 self.require_shared_creature_type(&mut slots, index);
             }
+            if requirement.distinct_card_types
+                && !self.targets_have_distinct_card_types(
+                    slots
+                        .iter()
+                        .filter(|slot| slot.requirement == index && slot.legal)
+                        .map(|slot| slot.target),
+                )
+            {
+                for slot in slots.iter_mut().filter(|slot| slot.requirement == index) {
+                    slot.legal = false;
+                }
+            }
         }
         self.require_target_relations(&mut slots, &requirements);
         slots.iter().any(|slot| slot.legal).then_some(slots)
+    }
+
+    /// Match each card to a distinct one of its types. A multitype card may
+    /// move to a different assignment as more targets are announced.
+    pub(super) fn targets_have_distinct_card_types(
+        &self,
+        targets: impl Iterator<Item = Target>,
+    ) -> bool {
+        let mut assignments = vec![0_u16];
+        for target in targets {
+            let Some(object) = self.target_object(target) else {
+                return false;
+            };
+            let types = &self.state[object].types.types;
+            let mut next = Vec::new();
+            for assignment in assignments {
+                next.extend(types.iter().filter_map(|&kind| {
+                    let bit = card_type_bit(kind);
+                    (assignment & bit == 0).then_some(assignment | bit)
+                }));
+            }
+            if next.is_empty() {
+                return false;
+            }
+            next.sort_unstable();
+            next.dedup();
+            assignments = next;
+        }
+        true
     }
 
     /// Clause relations at resolution (CR 608.2b). "Attached to that
@@ -1223,12 +1288,18 @@ impl Game {
                 }
                 // "For as long as you control [this]" with this gone or
                 // already someone else's lasts no time at all.
-                let source_object = frame.source_ref().filter(|source| {
-                    self.lookup_current_permanent(*source)
-                        .ok()
-                        .and_then(|id| self.state.permanents[id].as_ref())
-                        .is_some_and(|permanent| permanent.controller == frame.controller)
-                });
+                let source_object = if *duration == EffectDuration::UntilSourceCastFromExile {
+                    frame
+                        .source_ref()
+                        .filter(|source| self.state.zones.zone_of(*source) == Some(ZoneType::Exile))
+                } else {
+                    frame.source_ref().filter(|source| {
+                        self.lookup_current_permanent(*source)
+                            .ok()
+                            .and_then(|id| self.state.permanents[id].as_ref())
+                            .is_some_and(|permanent| permanent.controller == frame.controller)
+                    })
+                };
                 if *duration == EffectDuration::WhileYouControlSource && source_object.is_none() {
                     return None;
                 }
@@ -1981,6 +2052,9 @@ impl Game {
                 let Some(Target::Player(owner)) = self.present_primary_target(frame) else {
                     return None;
                 };
+                if *zone == ZoneType::Hand {
+                    self.reveal_hand(owner);
+                }
                 let decision = Decision::ExileLinked {
                     player: match chooser {
                         LinkedChooser::Controller => frame.controller,
@@ -1990,7 +2064,7 @@ impl Game {
                     zone: *zone,
                     predicate: predicate.clone(),
                     up_to: *up_to,
-                    grant: *grant,
+                    grant: grant.clone(),
                     grantee: frame.controller,
                     source: frame.source_ref(),
                 };
@@ -2076,7 +2150,39 @@ impl Game {
                 }
                 let decision = Decision::CastDuringResolution {
                     player: frame.controller,
-                    offer: ResolutionCastOffer::AmongExiled { objects },
+                    offer: ResolutionCastOffer::AmongExiled {
+                        objects,
+                        budget: None,
+                    },
+                    paid: false,
+                    spends: None,
+                };
+                (!self.resolution_cast_candidates(&decision).is_empty()).then_some(decision)
+            }
+            Effect::CopyAndCast {
+                what,
+                max_total_mana_value,
+            } => {
+                let mut objects = Vec::new();
+                for object in self.select(what, frame) {
+                    if self.state.zones.zone_of(object) == Some(ZoneType::Exile)
+                        && self.state[object].is_card()
+                    {
+                        let id = self.state.id_gen_mut().next_id();
+                        objects.push(self.create_spell_copy(
+                            self.state[object].clone(),
+                            id,
+                            frame.controller,
+                            ZoneType::Exile,
+                        ));
+                    }
+                }
+                let decision = Decision::CastDuringResolution {
+                    player: frame.controller,
+                    offer: ResolutionCastOffer::AmongExiled {
+                        objects,
+                        budget: Some(*max_total_mana_value),
+                    },
                     paid: false,
                     spends: None,
                 };
@@ -2709,6 +2815,9 @@ impl Game {
                     }],
                     DelayedEvent::YouCastSpell(predicate) => {
                         vec![DelayedTriggerEvent::YouCastSpell(predicate.clone())]
+                    }
+                    DelayedEvent::TappedForMana(predicate) => {
+                        vec![DelayedTriggerEvent::TappedForMana(predicate.clone())]
                     }
                     DelayedEvent::Upkeep => vec![DelayedTriggerEvent::Upkeep],
                     DelayedEvent::Whenever(condition) => {

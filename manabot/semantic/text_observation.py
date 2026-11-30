@@ -254,6 +254,7 @@ _OBLIGATIONS = (
     "choose a pile",
     "choose what an entering attacker attacks",
     "behold",
+    "announce hybrid mana",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -273,11 +274,12 @@ _DELAYED_EVENTS = (
     "the upkeep",
     "its controller's end step",
     "creatures to attack",
+    "its controller to tap a matching permanent for mana",
 )
 
 
 def _frame_decision(kind: int, decision: int) -> str:
-    if kind == 6:
+    if kind in (4, 6):
         return _enum(_OBLIGATIONS, decision)
     if kind in (7, 8):
         return _enum(_TRIGGER_CLASSES, decision)
@@ -414,7 +416,12 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
     generic = (
         cost.cost[6]
         if len(cost.cost) == 7
-        else cost.mana_value - sum(cost.cost) - len(cost.hybrid)
+        else (
+            cost.mana_value
+            - sum(cost.cost)
+            - len(cost.hybrid)
+            - 2 * len(cost.monocolored_hybrid)
+        )
     )
     if generic < 0:
         raise TextEncodingError("inconsistent mana value")
@@ -436,13 +443,15 @@ def _mana(cost: ManaCost | managym.ManaCost | None) -> str:
             strict=True,
         )
     }
+    for color in cost.monocolored_hybrid:
+        symbols += "{2/" + _enum(tuple("WUBRGC"), color) + "}"
     for pair in cost.hybrid:
         if len(pair) != 2:
             raise TextEncodingError("unsupported hybrid cost")
         symbols += (
             "{"
             + "/".join(
-                _enum(tuple("WUBRGC"), value)
+                _enum(tuple("WUBRGC2"), value)
                 if isinstance(value, int)
                 else colors[value]
                 for value in pair
@@ -1275,6 +1284,7 @@ class _Renderer:
             "EndOfTurn": "until end of turn: ",
             "WhileYouControlSource": "while its source's controller controls it: ",
             "UntilYourNextTurn": "until its controller's next turn: ",
+            "UntilSourceCastFromExile": "until its source card is cast from exile: ",
         }.get(effect.duration, "")
         source = (
             f" (from {self.definition(effect.source_registry_key)})"

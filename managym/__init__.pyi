@@ -957,6 +957,7 @@ class EventEntityKindEnum(IntEnum):
 
 class ManaCost:
     hybrid: List[tuple[int, int]]
+    monocolored_hybrid: list[int]
     cost: List[int]
     mana_value: int
     # Number of {X} symbols; mana_value counts none of them (CR 202.3e).
@@ -992,6 +993,7 @@ class Keywords:
     hexproof: bool
     indestructible: bool
     changeling: bool
+    split_second: bool
 
 class Player:
     player_index: int

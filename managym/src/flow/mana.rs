@@ -5461,7 +5461,7 @@ impl Game {
     /// Every triggered mana ability on the battlefield, with its source and
     /// controller, read from one board.
     fn mana_triggers(&self) -> Vec<ManaTrigger> {
-        self.with_layer_board(|board| {
+        let mut triggers = self.with_layer_board(|board| {
             if !board.arithmetic.triggers {
                 return Vec::new();
             }
@@ -5470,7 +5470,10 @@ impl Game {
                 for source in self.iter_battlefield_permanents(controller) {
                     for ability in &board.view(source).triggered_mana_abilities {
                         triggers.push(ManaTrigger {
-                            source,
+                            source: self.state.permanents[source]
+                                .as_ref()
+                                .expect("battlefield source")
+                                .object,
                             controller,
                             ability: ability.clone(),
                         });
@@ -5478,7 +5481,31 @@ impl Game {
                 }
             }
             triggers
-        })
+        });
+        for trigger in &self.state.delayed_triggers {
+            let super::trigger::DelayedTriggerEvent::TappedForMana(predicate) = &trigger.event
+            else {
+                continue;
+            };
+            let [Effect::AddMana {
+                mana,
+                amount: EffectValue::Fixed(1),
+                until_end_of_combat: false,
+            }] = trigger.effects.effects()
+            else {
+                unreachable!("a delayed mana trigger has a fixed immediate output");
+            };
+            triggers.push(ManaTrigger {
+                source: trigger.source_object(),
+                controller: trigger.controller,
+                ability: TriggeredManaAbility {
+                    who: crate::state::ability::Actor::You,
+                    predicate: (**predicate).clone(),
+                    output: TriggeredManaOutput::Fixed(mana.clone()),
+                },
+            });
+        }
+        triggers
     }
 
     /// The planner's estimate of the outputs of the triggered mana abilities
@@ -5541,11 +5568,9 @@ impl Game {
                 trigger.ability.who.includes(trigger.controller, producer)
                     && tapped.matched.contains(&trigger.ability.predicate)
             })
-            .filter_map(|trigger| {
-                Some(PendingManaBonus {
-                    source: self.permanent_object(trigger.source)?,
-                    output: trigger.ability.output,
-                })
+            .map(|trigger| PendingManaBonus {
+                source: trigger.source,
+                output: trigger.ability.output,
             })
             .collect()
     }
@@ -5930,15 +5955,21 @@ impl Game {
             if !object.types.is_castable() {
                 continue;
             }
-            let Some(followup) =
-                self.effective_spell_cost(player, object_id, Default::default(), None)
-            else {
-                continue;
-            };
             if paying.as_ref() == Some(&SpellSnapshot(object.copiable_definition())) {
                 paying = None;
                 continue;
             }
+            let cast = Default::default();
+            let Some(cost) = self.unpriced_spell_cost(object_id, cast) else {
+                continue;
+            };
+            let followup = if cost.monocolored_hybrid().is_empty() {
+                self.price_spell_cost(player, object_id, cast, None, cost)
+            } else if let Some(cost) = self.payable_spell_cost(player, object_id, cast, None) {
+                cost
+            } else {
+                continue;
+            };
             if followup.mana_value == 0 {
                 continue;
             }
@@ -5977,7 +6008,7 @@ impl Game {
                 continue;
             };
             if self.activations_prohibited(source.permanent)
-                || self.nonmana_activation_prohibited(permanent.object)
+                || self.nonmana_activation_prohibited(player, permanent.object)
             {
                 continue;
             }
@@ -6275,7 +6306,7 @@ impl Game {
 /// A triggered mana ability on the battlefield and its controller, the
 /// "you" its `who` is relative to.
 struct ManaTrigger {
-    source: PermanentId,
+    source: ObjectId,
     controller: PlayerId,
     ability: TriggeredManaAbility,
 }

@@ -1023,28 +1023,31 @@ fn facts(obs: &Observation) -> Vec<Fact> {
             );
         }
     }
+    let keyword_names = ["changeling", "split_second"];
     for item in &obs.stack_objects {
-        if item
+        let printed = item
             .spell
             .as_ref()
-            .is_some_and(|spell| spell.keywords.changeling)
-            || item
-                .granted_keywords
-                .as_ref()
-                .is_some_and(|keywords| keywords.changeling)
+            .map_or([false; 2], |s| s.keywords.open_keywords());
+        let granted = item
+            .granted_keywords
+            .as_ref()
+            .map_or([false; 2], |k| k.open_keywords());
+        for (name, (printed, granted)) in keyword_names
+            .into_iter()
+            .zip(printed.into_iter().zip(granted))
         {
-            push(
-                item.stack_object_id,
-                FactKind::Keyword,
-                name_value("changeling"),
-                1,
-            );
+            if printed || granted {
+                push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);
+            }
         }
     }
-    // Counters and changeling on a visible card off the battlefield.
+    // Counters and open keyword facts on visible cards off the battlefield.
     for card in obs.agent_cards.iter().chain(&obs.opponent_cards) {
-        if card.keywords.changeling {
-            push(card.id, FactKind::Keyword, name_value("changeling"), 1);
+        for (name, present) in keyword_names.into_iter().zip(card.keywords.open_keywords()) {
+            if present {
+                push(card.id, FactKind::Keyword, name_value(name), 1);
+            }
         }
         for (kind, count) in &card.counters {
             push(
@@ -1058,8 +1061,13 @@ fn facts(obs: &Observation) -> Vec<Fact> {
     let permanents = || obs.agent_permanents.iter().chain(&obs.opponent_permanents);
     for permanent in permanents() {
         let object = permanent.id;
-        if permanent.keywords.changeling {
-            push(object, FactKind::Keyword, name_value("changeling"), 1);
+        for (name, present) in keyword_names
+            .into_iter()
+            .zip(permanent.keywords.open_keywords())
+        {
+            if present {
+                push(object, FactKind::Keyword, name_value(name), 1);
+            }
         }
         if permanent.plus1_counters > 0 {
             push(

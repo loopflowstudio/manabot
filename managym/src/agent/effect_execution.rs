@@ -1202,7 +1202,7 @@ impl<'a> Projection<'a> {
                     actor: *actor,
                     grantee: *grantee,
                     source: None,
-                    grant: *grant,
+                    grant: grant.clone(),
                 };
                 self.field("bind result", &rules);
                 if let Some(source) = source {
@@ -2016,7 +2016,10 @@ pub(crate) fn project_decision(
                     }
                     out.effects("if declined", if_declined);
                 }
-                ResolutionCastOffer::AmongExiled { objects } => {
+                ResolutionCastOffer::AmongExiled { objects, budget } => {
+                    if let Some(remaining) = budget {
+                        out.field("spell mana value limit", remaining);
+                    }
                     for object in objects {
                         out.object_id("cast from exile", *object);
                     }

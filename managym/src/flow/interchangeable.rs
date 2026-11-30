@@ -579,6 +579,7 @@ impl<'a> ReferenceCensus<'a> {
             kicked: _,
             x: _,
             additional_cost: _,
+            hybrid: _,
             free: _,
             resolving: _,
         } = cast;
@@ -803,6 +804,7 @@ impl<'a> ReferenceCensus<'a> {
             | DelayedTriggerEvent::EndStep { .. }
             | DelayedTriggerEvent::YouCastSpell(_)
             | DelayedTriggerEvent::Upkeep
+            | DelayedTriggerEvent::TappedForMana(_)
             | DelayedTriggerEvent::Whenever(_) => {}
         }
         self.mark_object(source_identity.object());
@@ -993,6 +995,11 @@ impl<'a> ReferenceCensus<'a> {
             PendingChoice::Pay { player: _, payment } => self.walk_payment(payment),
             PendingChoice::ActivatedTarget(targeting) => self.walk_activated_targeting(targeting),
             PendingChoice::AnnounceX {
+                player: _,
+                object,
+                cast,
+            }
+            | PendingChoice::AnnounceHybrid {
                 player: _,
                 object,
                 cast,
@@ -1719,7 +1726,7 @@ impl<'a> ReferenceCensus<'a> {
                         source,
                         predicate: _,
                     } => self.mark_linked_ability_source(*source),
-                    ResolutionCastOffer::AmongExiled { objects }
+                    ResolutionCastOffer::AmongExiled { objects, .. }
                     | ResolutionCastOffer::ChooseExiled {
                         objects,
                         if_declined: _,
@@ -2535,6 +2542,7 @@ impl Game {
                 PendingChoice::Pay { .. } => true,
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
+                | PendingChoice::AnnounceHybrid { .. }
                 | PendingChoice::KickerChoice { .. }
                 | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }

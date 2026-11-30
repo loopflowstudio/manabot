@@ -505,18 +505,19 @@ impl Game {
         self.state.zones.allocate()
     }
 
-    /// A spell copy starts on the stack at incarnation zero. Capture its
+    /// A spell copy starts in its creation zone at incarnation zero. Capture its
     /// creation without emitting a rules zone-change event.
     pub(crate) fn create_spell_copy(
         &mut self,
         source: Object,
         id: PublicId,
         controller: PlayerId,
+        zone: ZoneType,
     ) -> ObjectId {
         let copy = Object::spell_copy(source, id, controller);
         let object = self.add_object(copy);
-        self.state.place_object(object, controller, ZoneType::Stack);
-        self.capture_object_move(object, None, Some(ZoneType::Stack), controller);
+        self.state.place_object(object, controller, zone);
+        self.capture_object_move(object, None, Some(zone), controller);
         object
     }
 

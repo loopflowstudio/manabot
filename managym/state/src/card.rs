@@ -244,6 +244,7 @@ keywords! {
     Hexproof => "hexproof",
     Indestructible => "indestructible",
     Changeling => "changeling",
+    SplitSecond => "split_second",
 }
 
 impl Keyword {
@@ -1386,7 +1387,10 @@ pub enum StaticAbility {
     /// Lotus).
     GraveyardSpellsHaveFlashback,
     /// The controller may cast spells from hand without paying their mana costs.
-    CastFromHandWithoutManaCost,
+    CastFromHandWithoutManaCost {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        max_mv: Option<EffectValue>,
+    },
     /// The controller may cast spells as though they had flash.
     CastSpellsAsThoughFlash(CardPredicate),
     /// Each matching permanent you control has "{T}: Add one mana of any
@@ -1404,6 +1408,17 @@ pub enum StaticAbility {
     /// "[predicate] spells you cast cost {generic} less" while its condition
     /// holds.
     SpellsCostLess(SpellCostReduction),
+    /// CR 601.2f: apply increases before reductions, including to free casts.
+    SpellsCostMore {
+        who: crate::ability::Actor,
+        predicate: CardPredicate,
+        mana: ManaCost,
+    },
+    Prohibit {
+        who: crate::ability::Actor,
+        what: ProhibitedAction,
+        condition: Condition,
+    },
     /// "This spell costs {1} less to cast for each [predicate] you control"
     /// (CR 601.2f); functions while casting, generic floor 0.
     CostsLessPerPermanent(CardPredicate),
@@ -1537,6 +1552,13 @@ pub enum StaticAbility {
         action: StateBasedAction,
         scope: StaticScope,
     },
+}
+
+/// Casting and activation restrictions, distinct from timing permissions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum ProhibitedAction {
+    CastSource,
+    CastOrActivateNonmana,
 }
 
 /// A state-based action a static ability can exempt permanents from.

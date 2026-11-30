@@ -56,8 +56,12 @@ impl Game {
         modification: Modification,
         duration: EffectDuration,
     ) {
-        let source_object =
-            source_object.filter(|_| duration == EffectDuration::WhileYouControlSource);
+        let source_object = source_object.filter(|_| {
+            matches!(
+                duration,
+                EffectDuration::WhileYouControlSource | EffectDuration::UntilSourceCastFromExile
+            )
+        });
         let source = source.and_then(|object| self.observed_source_definition(object));
         let timestamp = self.state.id_gen_mut().next_id();
         let pt_delta = self
@@ -411,7 +415,9 @@ impl Game {
     /// as do effects lasting while their controller controls it.
     pub(crate) fn end_effects_on(&mut self, object: ObjectId) {
         self.end_effects(|effect| {
-            effect.affects_object(object) || effect.source_object == Some(object)
+            effect.affects_object(object)
+                || (effect.duration == EffectDuration::WhileYouControlSource
+                    && effect.source_object == Some(object))
         });
     }
 
@@ -423,7 +429,16 @@ impl Game {
         controller: PlayerId,
     ) {
         self.end_effects(|effect| {
-            effect.source_object == Some(object) && effect.controller != controller
+            effect.duration == EffectDuration::WhileYouControlSource
+                && effect.source_object == Some(object)
+                && effect.controller != controller
+        });
+    }
+
+    pub(super) fn end_until_source_cast_from_exile(&mut self, source: ObjectId) {
+        self.end_effects(|effect| {
+            effect.duration == EffectDuration::UntilSourceCastFromExile
+                && effect.source_object == Some(source)
         });
     }
 

@@ -421,6 +421,8 @@ pub struct KeywordData {
     pub indestructible: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changeling: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub split_second: bool,
 }
 
 /// Number of evergreen keyword columns in each policy keyword block.
@@ -444,7 +446,8 @@ impl KeywordData {
             menace,
             hexproof,
             indestructible,
-            changeling: _, // Open keyword fact.
+            changeling: _, // Open keyword facts.
+            split_second: _,
         } = *self;
         [
             flying,
@@ -462,6 +465,10 @@ impl KeywordData {
             hexproof,
             indestructible,
         ]
+    }
+
+    pub(super) fn open_keywords(&self) -> [bool; 2] {
+        [self.changeling, self.split_second]
     }
 
     /// Evergreen keywords have fixed columns. Other keywords use fact rows.
@@ -482,6 +489,7 @@ impl KeywordData {
             hexproof: keywords.has(Keyword::Hexproof),
             indestructible: keywords.has(Keyword::Indestructible),
             changeling: keywords.has(Keyword::Changeling),
+            split_second: keywords.has(Keyword::SplitSecond),
         }
     }
 }
@@ -2783,6 +2791,10 @@ impl Observation {
                             ..
                         }) => game.target_object(spell.targets[spell.target_shares.len()]),
                         Some(crate::flow::game::PendingChoice::SpellMode {
+                            object: object_id,
+                            ..
+                        })
+                        | Some(crate::flow::game::PendingChoice::AnnounceHybrid {
                             object: object_id,
                             ..
                         })

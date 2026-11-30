@@ -56,6 +56,11 @@ const STATES: &[(&str, &str)] = &[
     ("mixed-life-gain", "Same Food activation with N listeners cycling Cat Collector, Fiendish Panda, Vanguard Seraph and Exemplar of Light"),
     ("fumigate-panda", "Fumigate destroys Panda and N Ogres, leaves N indestructible Oozes, then offers eligible graveyard targets within Panda's last power. Pre-batch listener checks grow quadratically across the departures"),
     ("venom-team", "Venom Connoisseur with N Gray Ogres and two entering Allies; resolve the second ability and grant the whole team deathtouch"),
+    ("karn-twobrid", "Karn announces its five hybrid symbols with basic lands in all five colors and N spare Forests"),
+    ("loot-variable-mana", "Loot and N creatures with repeated and distinct powers competing to fund a cast"),
+    ("molten-mountains", "A prepared Pyre Rhymer and N Mountains; Molten Tide's bonus applies throughout the next payment"),
+    ("uldaros-graveyard", "Cast Uldaros and weigh up to one target per card type amid N graveyard cards"),
+    ("thalia-omnipresence", "N cards in hand, Omnipresence and an opposing Thalia; free routes still owe a spell tax"),
     ("behold-hand-board", "Theorist's Sanctum entering with one Jace in hand, one already on the board and N creatures in hand and on the board"),
     ("warrior-equip-counters", "Warrior's Blades targeting N creatures with mixed +1/+1 counts and one available mana"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
@@ -418,6 +423,40 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seats[0].hand.push("Dread Summons".into());
             seats[1].add("Dryad Militant", size);
         }
+        "karn-twobrid" => {
+            seats[0].cycle(&["Plains", "Island", "Swamp", "Mountain", "Forest"], 5);
+            seats[0].add("Forest", size);
+            seats[0].hand.push("Karn, Gilded Guardian".into());
+        }
+        "loot-variable-mana" => {
+            seats[0].add("Loot, the Nexus", 1);
+            seats[0].add("Gray Ogre", size);
+            seats[0].hand.push("Lightning Strike".into());
+            seats[0].add("Mountain", 1);
+        }
+        "molten-mountains" => {
+            seats[0].entered.push("Pyre Rhymer".into());
+            seats[0].add("Mountain", size.max(2));
+        }
+        "uldaros-graveyard" => {
+            seats[0].hand.push("Uldaros Theorix".into());
+            seats[0].add("Island", 4);
+            seats[0].add("Swamp", 2);
+            seats[0].fill_graveyard(size);
+        }
+        "thalia-omnipresence" => {
+            seats[0].add("Omnipresence", 1);
+            seats[0].add("Gray Ogre", 3);
+            seats[0].add("Island", 1);
+            seats[0].hand.extend(
+                ["Burst Lightning", "Opt", "Lightning Strike"]
+                    .iter()
+                    .cycle()
+                    .take(size)
+                    .map(|name| name.to_string()),
+            );
+            seats[1].add("Thalia, the Survivor", 1);
+        }
         "behold-hand-board" => {
             seats[0].add("The Theorist, Jace Beleren", 1);
             seats[0].add("Gray Ogre", size);
@@ -779,6 +818,8 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "blast-discard"
             | "myojin-discard"
             | "militant-mill"
+            | "molten-mountains"
+            | "uldaros-graveyard"
     ) {
         seats[1].add("Mountain", 1);
         seats[1].hand.push("Lightning Bolt".into());
@@ -954,7 +995,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "behold-hand-board" | "warrior-equip-counters"
+        "behold-hand-board" | "warrior-equip-counters" | "loot-variable-mana"
     ) {
         let state = &mut *env.fixture_game_mut().state;
         let mut creatures = 0;
@@ -963,7 +1004,12 @@ fn build(recipe: &Recipe) -> Env {
                 "The Theorist, Jace Beleren" => {
                     permanent.change_counters(CounterKind::Loyalty, 3);
                 }
-                "Gray Ogre" if recipe.state == "warrior-equip-counters" => {
+                "Gray Ogre"
+                    if matches!(
+                        recipe.state.as_str(),
+                        "warrior-equip-counters" | "loot-variable-mana"
+                    ) =>
+                {
                     permanent.change_counters(CounterKind::PlusOnePlusOne, creatures % 4);
                     creatures += 1;
                 }
@@ -1320,6 +1366,43 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "karn-twobrid" => {
+            let hybrid = follow(root, &[("cast", 0)]);
+            assert_eq!(hybrid.action_space_kind(), Some(ActionSpaceKind::Modal));
+            result.push(("hybrid".into(), hybrid));
+            return result;
+        }
+        "molten-mountains" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            let mut funded = follow(&resolution, &[("resolve", 0)]);
+            assert!(funded
+                .fixture_game_mut()
+                .state
+                .delayed_triggers
+                .iter()
+                .any(|trigger| {
+                    matches!(
+                        trigger.event,
+                        managym::flow::trigger::DelayedTriggerEvent::TappedForMana(_)
+                    )
+                }));
+            result.push(("delayed-mana".into(), funded));
+            return result;
+        }
+        "uldaros-graveyard" => {
+            let cast = follow(root, &[("cast", 0)]);
+            let resolution = before_resolution(cast, false);
+            let targets = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                targets.action_space_kind(),
+                Some(ActionSpaceKind::ChooseTarget)
+            );
+            result.push(("graveyard-targets".into(), targets));
+            return result;
+        }
+        "loot-variable-mana" | "thalia-omnipresence" => return result,
+
         "behold-hand-board" => {
             result.push(("behold".into(), follow(root, &[("land", 0)])));
             return result;

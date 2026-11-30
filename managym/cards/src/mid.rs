@@ -239,7 +239,7 @@ fn slow_land(
 ) -> CardDefinition {
     let [first, second] = colors;
     let text_box = format!(
-        "If you already control at least two other lands, this enters untapped. Otherwise it enters tapped.\n{{T}}: Add {{{first}}} or {{{second}}}."
+        "This land enters tapped unless you control two or more other lands.\n{{T}}: Add {{{first}}} or {{{second}}}."
     );
     CardDefinition {
         key,

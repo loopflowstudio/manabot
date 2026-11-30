@@ -129,7 +129,7 @@ fn omniscience() -> CardDefinition {
             name: "Omniscience".into(),
             mana_cost: Some(ManaCost::parse("{7}{U}{U}{U}")),
             types: CardTypes::new([CardType::Enchantment]),
-            statics: vec![StaticAbility::CastFromHandWithoutManaCost],
+            statics: vec![StaticAbility::CastFromHandWithoutManaCost { max_mv: None }],
             text_box: rules_text.into(),
             ..Default::default()
         },

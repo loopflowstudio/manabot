@@ -339,6 +339,7 @@ fn shared_mana_tap(board: &Board<'_>) -> Option<usize> {
         cost: cost_arr,
         mana_value,
         hybrid,
+        monocolored_hybrid: None,
         x: 0,
     };
     let pool = Mana {

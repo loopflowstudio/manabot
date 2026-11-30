@@ -4,19 +4,19 @@ use managym_state::{
     ability::{
         Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
         DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
-        EffectValue, Except, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector,
-        PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
-        TriggerSubject, TurnStep,
+        EffectValue, Except, KeywordAction, LibraryEnd, LinkedChooser, LinkedGrant, ObjectProperty,
+        ObjectSelector, PaymentCost, Per, PlayWindow, PlayerSelector, Scope, TargetRequirement,
+        TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
         CardTypes, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
-        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StateBasedAction,
-        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
-        TargetCostReduction,
+        PrintedCharacteristics, ProhibitedAction, ReplacementEffect, Restriction, SacrificeCost,
+        SpellCostReduction, StateBasedAction, StaticAbility, StaticContinuous, StaticKeywordGrant,
+        StaticRestriction, StaticScope, TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
-    mana::{Color, Mana, ManaCost, ManaRestriction},
+    mana::{Color, Mana, ManaCost, ManaRestriction, SpendPredicate},
     permanent::CounterKind,
     predicate::CardPredicate,
     zone::ZoneType,
@@ -30,6 +30,19 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         guiding_hydra(),
         gallia_tragic_host(),
         warriors_blades(),
+        karn_gilded_guardian(),
+        loot_the_nexus(),
+        gideons_memorial(),
+        omnipresence(),
+        thalia_the_survivor(),
+        geist_of_saint_thalia(),
+        proft_sinister_mastermind(),
+        samut_tyrant_of_naktamun(),
+        yuriko_blade_of_the_mighty(),
+        emrakul_the_exigent_doom(),
+        null_summoner(),
+        uldaros_theorix(),
+        pyre_rhymer(),
         twinned_vision(),
         infinite_coursework(),
         paradox_shaper(),
@@ -3332,7 +3345,7 @@ fn behold_jace() -> PaymentCost {
 }
 
 fn countersculpt() -> CardDefinition {
-    let text_box = "Additional casting cost: behold a Jace or pay {1}.\nCounter a spell you target, then empower Jace 1.";
+    let text_box = "As an additional cost to cast this spell, behold a Jace or pay {1}. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\nCounter target spell. Empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")";
     CardDefinition {
         key: "fra.countersculpt",
         scryfall_id: "145b928d-a7ff-4fe5-ae4d-bbae7b1d955b",
@@ -3359,7 +3372,7 @@ fn countersculpt() -> CardDefinition {
 }
 
 fn theorists_sanctum() -> CardDefinition {
-    let text_box = "Island ({T}: Add {U}).\nYou may behold a Jace as this enters to have it enter untapped.\n{2}{U}, {T}: Empower Jace 2.";
+    let text_box = "({T}: Add {U}.)\nAs this land enters, you may behold a Jace. If you don't, this land enters tapped. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\n{2}{U}, {T}: Empower Jace 2.";
     CardDefinition {
         key: "fra.theorists_sanctum",
         scryfall_id: "22db5bba-46c9-4a26-821d-303ddb386ea4",
@@ -3384,7 +3397,7 @@ fn theorists_sanctum() -> CardDefinition {
 }
 
 fn guiding_hydra() -> CardDefinition {
-    let text_box = "Put X +1/+1 counters on this creature as it enters.\nAt the start of your combat, you may take a +1/+1 counter off this creature to put one on each of your other creatures.";
+    let text_box = "This creature enters with X +1/+1 counters on it.\nAt the beginning of combat on your turn, you may remove a +1/+1 counter from this creature. If you do, put a +1/+1 counter on each other creature you control.";
     let counter = CounterKind::PlusOnePlusOne;
     CardDefinition {
         key: "fra.guiding_hydra",
@@ -3433,7 +3446,7 @@ fn guiding_hydra() -> CardDefinition {
 }
 
 fn gallia_tragic_host() -> CardDefinition {
-    let text_box = "Menace\n{4}{B}, exile a different creature card from your graveyard: Bring this card back tapped with a +1/+1 counter.";
+    let text_box = "Menace (This creature can't be blocked except by two or more creatures.)\n{4}{B}, Exile another creature card from your graveyard: Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her.";
     CardDefinition {
         key: "fra.gallia_tragic_host",
         scryfall_id: "498fa810-8522-4020-b773-52ad404c9f65",
@@ -3479,7 +3492,7 @@ fn gallia_tragic_host() -> CardDefinition {
 }
 
 fn warriors_blades() -> CardDefinition {
-    let text_box = "On entry, deal 3 damage to any target and gain 3 life.\nThe equipped creature gets +2/+1.\nEquip {3}, reduced by {1} for each +1/+1 counter on the target.";
+    let text_box = "When this Equipment enters, it deals 3 damage to any target and you gain 3 life.\nEquipped creature gets +2/+1.\nEquip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets.";
     CardDefinition {
         key: "fra.warriors_blades",
         scryfall_id: "c63d5b0e-ee72-42ed-aa7e-484ba84507cd",
@@ -3516,7 +3529,7 @@ fn warriors_blades() -> CardDefinition {
 }
 
 fn twinned_vision() -> CardDefinition {
-    let text_box = "Draw one card if cast from your hand, or two cards otherwise.\nFlashback—{1}{U/R}{U/R} and discard a card.";
+    let text_box = "Draw a card. If this spell wasn't cast from your hand, draw two cards instead.\nFlashback—{1}{U/R}{U/R}, Discard a card. (You may cast this card from your graveyard for its flashback cost. Then exile it.)";
     CardDefinition {
         key: "fra.twinned_vision",
         scryfall_id: "55f85984-0137-4899-8993-bbc8c4794d33",
@@ -3537,6 +3550,440 @@ fn twinned_vision() -> CardDefinition {
                 otherwise: vec![Effect::DrawCards { count: 2.into() }],
             }],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn karn_gilded_guardian() -> CardDefinition {
+    CardDefinition {
+        key: "fra.karn_gilded_guardian",
+        scryfall_id: "3abcae65-5b21-4c98-adad-34b8bc76ea3a",
+        printed: PrintedCharacteristics {
+            name: "Karn, Gilded Guardian".into(),
+            mana_cost: Some(ManaCost::parse("{2/W}{2/U}{2/B}{2/R}{2/G}")),
+            types: CardTypes::new([CardType::Artifact, CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Golem".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Trample]),
+            abilities: vec![Ability::enters(vec![Effect::DrawCards {
+                count: ObjectSelector::each_other_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .property(ObjectProperty::Colors, Aggregate::Distinct),
+            }])],
+            text_box: "Vigilance, trample\nWhen Karn enters, draw a card for each color among other artifacts you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn loot_the_nexus() -> CardDefinition {
+    CardDefinition {
+        key: "fra.loot_the_nexus",
+        scryfall_id: "3cfa4fc6-4d90-4576-a83f-6496c7f21104",
+        printed: PrintedCharacteristics {
+            name: "Loot, the Nexus".into(),
+            mana_cost: Some(ManaCost::parse("{2}{G}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Beast".into(), "Noble".into()],
+            power: Some(2),
+            toughness: Some(1),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::AddOneColorManaValue {
+                    amount: ObjectSelector::each_you_control(CardPredicate::creature())
+                        .property(ObjectProperty::Power, Aggregate::Distinct),
+                    chosen_color: false,
+                    creature_purposes: Vec::new(),
+                }],
+                ..Default::default()
+            }],
+            text_box: "{T}: Choose a color. Add one mana of that color for each different power among creatures you control.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gideons_memorial() -> CardDefinition {
+    CardDefinition {
+        key: "fra.gideons_memorial",
+        scryfall_id: "768c0e64-9907-417a-a763-c836fdf36883",
+        printed: PrintedCharacteristics {
+            name: "Gideon's Memorial".into(),
+            mana_cost: Some(ManaCost::parse("{1}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            supertypes: vec!["Legendary".into()],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::YouControl(CardPredicate { token: Some(true), ..CardPredicate::creature() }),
+                None,
+                vec![
+                    Modification::ModifyPt { power: LayerValue::Fixed(1), toughness: LayerValue::Fixed(0) },
+                    Modification::AddKeywords(Keywords::of(&[Keyword::Vigilance])),
+                ],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::Modal {
+                    modes: Color::COLORS.into_iter().map(|color| {
+                        let mut amounts = [0; 6];
+                        amounts[color as usize] = 1;
+                        vec![Effect::add_mana(Mana::restricted_to(
+                            ManaRestriction::only_predicates([SpendPredicate::CastSpell(CardPredicate::card_type(CardType::Planeswalker))].into()),
+                            amounts,
+                        ))]
+                    }).collect(),
+                }],
+                ..Default::default()
+            }, ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                discard_source: true,
+                mana_cost: ManaCost::parse("{1}{W}"),
+                effects: vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::Permanent {
+                    predicate: CardPredicate { in_combat: true, ..CardPredicate::creature() },
+                }))],
+                ..Default::default()
+            }],
+            text_box: "Creature tokens you control get +1/+0 and have vigilance.\n{T}: Add one mana of any color. Spend this mana only to cast a planeswalker spell.\n{1}{W}, Discard this card: It deals 4 damage to target attacking or blocking creature.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn omnipresence() -> CardDefinition {
+    CardDefinition {
+        key: "fra.omnipresence",
+        scryfall_id: "eaf9dc77-c83b-49cf-84be-6bd791cb925e",
+        printed: PrintedCharacteristics {
+            name: "Omnipresence".into(),
+            mana_cost: Some(ManaCost::parse("{5}{G}{G}{G}")),
+            types: CardTypes::new([CardType::Enchantment]),
+            statics: vec![StaticAbility::CastFromHandWithoutManaCost {
+                max_mv: Some(ObjectSelector::each_you_control(CardPredicate::creature()).count()),
+            }],
+            text_box: "You may cast spells with mana value less than or equal to the number of creatures you control from your hand without paying their mana costs.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn thalia_the_survivor() -> CardDefinition {
+    CardDefinition {
+        key: "fra.thalia_the_survivor",
+        scryfall_id: "80226231-9e70-430e-aabc-f262f70b9226",
+        printed: PrintedCharacteristics {
+            name: "Thalia, the Survivor".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Soldier".into()],
+            power: Some(3),
+            toughness: Some(4),
+            keywords: Keywords::of(&[Keyword::Lifelink]),
+            statics: vec![StaticAbility::SpellsCostMore {
+                who: Actor::Opponent,
+                predicate: CardPredicate::noncreature(),
+                mana: ManaCost::parse("{1}"),
+            }],
+            text_box: "Lifelink\nNoncreature spells your opponents cast cost {1} more to cast."
+                .into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn geist_of_saint_thalia() -> CardDefinition {
+    CardDefinition {
+        key: "fra.geist_of_saint_thalia",
+        scryfall_id: "9c334530-0880-46b5-a358-9603eee3cecf",
+        printed: PrintedCharacteristics {
+            name: "Geist of Saint Thalia".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Spirit".into(), "Cleric".into()],
+            power: Some(1),
+            toughness: Some(2),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            statics: vec![StaticAbility::SpellsCostLess(SpellCostReduction {
+                first_on_own_turn: false,
+                predicate: CardPredicate::noncreature(),
+                condition: Condition::Always,
+                generic: 1.into(),
+            })],
+            text_box: "Flying\nNoncreature spells you cast cost {1} less to cast.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn proft_sinister_mastermind() -> CardDefinition {
+    CardDefinition {
+        key: "fra.proft_sinister_mastermind",
+        scryfall_id: "d36b0e06-cb82-4c48-bf35-e76f109116f6",
+        printed: PrintedCharacteristics {
+            name: "Proft, Sinister Mastermind".into(),
+            mana_cost: Some(ManaCost::parse("{2}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Rogue".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            statics: vec![StaticAbility::Prohibit {
+                who: Actor::You,
+                what: ProhibitedAction::CastSource,
+                condition: Condition::not(Condition::GraveyardAtLeast { count: 7, predicate: CardPredicate::default() }),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                discard_source: true,
+                mana_cost: ManaCost::parse("{B}"),
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Target(TargetSpec::Creature),
+                    Modification::ModifyPt { power: (-3).into(), toughness: (-1).into() },
+                )],
+                ..Default::default()
+            }],
+            text_box: "Threshold — You can't cast this spell unless there are seven or more cards in your graveyard.\nMenace\n{B}, Discard this card: Target creature gets -3/-1 until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn samut_tyrant_of_naktamun() -> CardDefinition {
+    CardDefinition {
+        key: "fra.samut_tyrant_of_naktamun",
+        scryfall_id: "6d7d8fa7-ce69-4a8c-9af0-55571393a244",
+        printed: PrintedCharacteristics {
+            name: "Samut, Tyrant of Naktamun".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Wizard".into()],
+            power: Some(2),
+            toughness: Some(1),
+            statics: vec![StaticAbility::KeywordGrant(StaticKeywordGrant {
+                scope: StaticScope::SpellsYouControl(CardPredicate {
+                    card_types_any: vec![CardType::Instant, CardType::Sorcery],
+                    ..Default::default()
+                }),
+                condition: None,
+                keywords: Keywords::of(&[Keyword::SplitSecond]),
+            })],
+            text_box: "Instant and sorcery spells you control have split second. (As long as a spell with split second is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn yuriko_blade_of_the_mighty() -> CardDefinition {
+    CardDefinition {
+        key: "fra.yuriko_blade_of_the_mighty",
+        scryfall_id: "ccbe92a5-42bc-4228-9d5a-212df2f5dc15",
+        printed: PrintedCharacteristics {
+            name: "Yuriko, Blade of the Mighty".into(),
+            mana_cost: Some(ManaCost::parse("{3}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Human".into(), "Samurai".into()],
+            power: Some(2),
+            toughness: Some(3),
+            statics: vec![StaticAbility::Prohibit {
+                who: Actor::AnyPlayer,
+                what: ProhibitedAction::CastOrActivateNonmana,
+                condition: Condition::DuringCombat,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::Attacks {
+                    subject: TriggerSubject::you_control(CardPredicate::creature()),
+                    per: Per::Object,
+                    attackers: AttackSize::AloneAtDefender,
+                    attacked: Actor::AnyPlayer,
+                    attacked_kind: AttackedKind::Player,
+                    nth: None,
+                },
+                intervening_if: None,
+                effects: vec![Effect::until_end_of_turn(
+                    ObjectSelector::Triggering,
+                    Modification::AddKeywords(Keywords::of(&[Keyword::DoubleStrike])),
+                )],
+            }],
+            text_box: "During combat, players can't cast spells or activate abilities that aren't mana abilities.\nWhenever a creature you control attacks a player alone, it gains double strike until end of turn.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn emrakul_the_exigent_doom() -> CardDefinition {
+    CardDefinition {
+        key: "fra.emrakul_the_exigent_doom",
+        scryfall_id: "c3ff8dd3-88a8-49dc-a59b-e2748680623c",
+        printed: PrintedCharacteristics {
+            name: "Emrakul, the Exigent Doom".into(),
+            mana_cost: Some(ManaCost::parse("{10}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Eldrazi".into()],
+            power: Some(12),
+            toughness: Some(12),
+            keywords: Keywords::of(&[Keyword::Flying, Keyword::Trample]),
+            statics: vec![StaticAbility::Ward(PaymentCost::Sacrifice(SacrificeCost {
+                predicate: CardPredicate::default(),
+                count: 3,
+                another: false,
+                or_mana: None,
+            }))],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::YouCastThis,
+                intervening_if: None,
+                effects: vec![Effect::untap(ObjectSelector::each_you_control(CardPredicate::card_type(CardType::Land)))],
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Hand,
+                exile_source: true,
+                mana_cost: ManaCost::parse("{3}"),
+                effects: vec![
+                    Effect::ApplyContinuous {
+                        affected: ObjectSelector::Target(TargetSpec::Permanent { predicate: CardPredicate::card_type(CardType::Land) }),
+                        modification: Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+                            tap_source: true,
+                            effects: vec![Effect::add_mana(Mana::parse("CC"))],
+                            ..Default::default()
+                        })),
+                        duration: EffectDuration::UntilSourceCastFromExile,
+                    },
+                    Effect::GrantPlay {
+                        what: ObjectSelector::This,
+                        until: PlayWindow::WhileExiled,
+                        play_lands: false,
+                        flashback: false,
+                        face_down: false,
+                        condition: None,
+                    },
+                ],
+                ..Default::default()
+            }],
+            text_box: "When you cast this spell, untap all lands you control.\nFlying, trample\nWard—Sacrifice three permanents.\n{3}, Exile this card from your hand: Target land gains \"{T}: Add {C}{C}\" until this card is cast from exile. You may cast this card for as long as it remains exiled.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn null_summoner() -> CardDefinition {
+    CardDefinition {
+        key: "fra.null_summoner",
+        scryfall_id: "3afdc75a-1bf5-4f2f-84eb-d82f77a095cd",
+        printed: PrintedCharacteristics {
+            name: "Null Summoner".into(),
+            mana_cost: Some(ManaCost::parse("{2}{U}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Human".into(), "Warlock".into()],
+            power: Some(4),
+            toughness: Some(2),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::WasCast {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::ExileLinked {
+                    chooser: LinkedChooser::Controller,
+                    target: TargetSpec::Opponent,
+                    zone: ZoneType::Hand,
+                    predicate: CardPredicate::nonland(),
+                    up_to: false,
+                    grant: LinkedGrant::AnyMana {
+                        condition: Box::new(Condition::GraveyardAtLeast { count: 7, predicate: CardPredicate::default() }),
+                    },
+                }],
+            }],
+            text_box: "When this creature enters, if you cast it, target opponent reveals their hand. You choose a nonland card from it. Exile that card.\nThreshold — As long as there are seven or more cards in your graveyard, you may cast the exiled card, and mana of any type can be spent to cast that spell.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn pyre_rhymer() -> CardDefinition {
+    CardDefinition {
+        key: "fra.pyre_rhymer",
+        scryfall_id: "2b0ebea0-86de-4da4-9fe8-dacc1e75c161",
+        printed: PrintedCharacteristics {
+            name: "Pyre Rhymer".into(),
+            mana_cost: Some(ManaCost::parse("{1}{R}{R}")),
+            subtypes: vec!["Elemental".into(), "Sorcerer".into()],
+            power: Some(3),
+            toughness: Some(3),
+            abilities: vec![Ability::prowess()],
+            text_box: "Prowess\nThis creature enters prepared.".into(),
+            ..enters_prepared(PrintedCharacteristics {
+                name: "Molten Tide".into(),
+                mana_cost: Some(ManaCost::parse("{R}")),
+                types: CardTypes::new([CardType::Instant]),
+                spell_effects: vec![Effect::CreateDelayedTrigger {
+                    event: DelayedEvent::TappedForMana(Box::new(CardPredicate {
+                        card_type: Some(CardType::Land),
+                        subtype: Some("Mountain".into()),
+                        ..Default::default()
+                    })),
+                    expiry: DelayedExpiry::ThisTurn,
+                    frequency: DelayedFrequency::EachMatch,
+                    remember: None,
+                    effects: vec![Effect::add_mana(Mana::parse("R"))],
+                }],
+                text_box: "Until end of turn, whenever you tap a Mountain for mana, add an additional {R}.".into(),
+                ..Default::default()
+            })
+        },
+        ..Default::default()
+    }
+}
+
+fn uldaros_theorix() -> CardDefinition {
+    let nonland = TargetSpec::GraveyardCardYouOwn {
+        predicate: CardPredicate::nonland(),
+    };
+    CardDefinition {
+        key: "fra.uldaros_theorix",
+        scryfall_id: "a7ad622a-42ff-48fa-ae95-12e0a5bd9387",
+        printed: PrintedCharacteristics {
+            name: "Uldaros Theorix".into(),
+            mana_cost: Some(ManaCost::parse("{3}{U}{B}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["Legendary".into()],
+            subtypes: vec!["Elder".into(), "Sphinx".into()],
+            power: Some(5),
+            toughness: Some(5),
+            keywords: Keywords::of(&[Keyword::Flying]),
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::WasCast {
+                    condition: Box::new(TriggerCondition::EntersTheBattlefield { subject: TriggerSubject::This }),
+                },
+                intervening_if: None,
+                effects: vec![Effect::TargetClause {
+                    requirement: TargetRequirement {
+                        distinct_card_types: true,
+                        ..TargetRequirement::up_to(8, nonland.clone())
+                    },
+                    effects: vec![
+                        Effect::exile(ObjectSelector::Targets(nonland)),
+                        Effect::CopyAndCast { what: ObjectSelector::Moved, max_total_mana_value: 6 },
+                    ],
+                }],
+            }],
+            text_box: "Flying\nWhen Uldaros Theorix enters, if you cast him, exile up to one target nonland card of each card type from your graveyard. Copy those cards. You may cast any number of spells with total mana value 6 or less from among the copies without paying their mana costs. (Permanent spells cast this way become tokens.)".into(),
             ..Default::default()
         },
         ..Default::default()

@@ -433,7 +433,7 @@ impl Game {
                     }
                 }
                 for pair in &frame.hybrid {
-                    let colors = ["W", "U", "B", "R", "G", "C"];
+                    let colors = ["W", "U", "B", "R", "G", "C", "2"];
                     symbols.push_str(&format!(
                         "{{{}/{}}}",
                         colors[pair[0] as usize], colors[pair[1] as usize]
@@ -523,6 +523,7 @@ impl Game {
             Some(PendingChoice::DivideAmount { .. }) =>
                 ("divide", "Assign damage to this target; each target receives at least 1, and the last target receives the remainder."),
             Some(PendingChoice::DivideAmongTargets { .. }) => ("target_shares", "Assign the indicated target its share. Every target must receive at least one."),
+            Some(PendingChoice::AnnounceHybrid { .. }) => ("mode", "Choose how to pay the hybrid mana symbol."),
             Some(PendingChoice::SpellMode { .. }) => ("mode", "Choose a spell mode."),
             Some(PendingChoice::ActivationX { .. }) => ("announcement", "Choose the value of X. Each choice is a value the announced total cost can pay."),
             Some(PendingChoice::KickerChoice { .. }) => ("additional_cost", cast_option.as_str()),

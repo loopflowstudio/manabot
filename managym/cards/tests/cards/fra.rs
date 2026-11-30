@@ -3869,10 +3869,504 @@ fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
     s.set_player_mana_pool(0, "1UR");
     assert!(castable(&mut s, flashback));
     cast_card(&mut s, flashback);
+    crate::support::play::choose_mode(&mut s, 0);
     select_card(&mut s, discard);
     assert_eq!(top_spell(&s).spent.total(), 3);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
     assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
+}
+
+#[test]
+fn karn_announces_each_hybrid_symbol_before_paying() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{assert_choice_contract, mode_labels, top_spell},
+        play::{cast_card, castable, choose_mode, settle},
+    };
+    use managym::state::{
+        card::StaticAbility, mana::ManaCost, player::ManaPayment, zone::ZoneType,
+    };
+
+    for (pool, reduction, mixed, spent) in [
+        ("WUBRG", false, false, 5),
+        ("10", false, false, 10),
+        ("2WUBRG", false, true, 6),
+        ("9", true, false, 9),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Karn, Gilded Guardian", "Geist of Saint Thalia"]);
+        let geist = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let karn = force_new_card_in_hand(&mut s, 0, "Karn, Gilded Guardian");
+        s.set_player_mana_pool(0, "9");
+        assert!(
+            !castable(&mut s, karn),
+            "Geist cannot reduce a creature spell"
+        );
+        if reduction {
+            let source = s.game().permanent_object(geist).unwrap();
+            s.game_mut().state[source].statics =
+                vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{1}"))];
+        }
+        s.set_player_mana_pool(0, pool);
+        cast_card(&mut s, karn);
+        if mixed {
+            assert_choice_contract(&s);
+            assert_eq!(
+                mode_labels(&s),
+                ["Choose {W} for {2/W}", "Choose {2} for {2/W}"]
+            );
+            choose_mode(&mut s, 1);
+            while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+                choose_mode(&mut s, 0);
+            }
+        }
+        let spell = top_spell(&s);
+        assert_eq!(spell.spent.total(), spent);
+        assert_eq!(
+            s.game().state[spell.object]
+                .mana_cost
+                .as_ref()
+                .unwrap()
+                .mana_value,
+            10
+        );
+    }
+
+    let mut s = five_color_unfunded_setup(&[
+        "Karn, Gilded Guardian",
+        "Craftwork Crusher",
+        "Ironheart, Clever Champion",
+    ]);
+    s.force_permanent_on_battlefield(0, "Craftwork Crusher");
+    s.force_permanent_on_battlefield(0, "Ironheart, Clever Champion");
+    let karn = force_new_card_in_hand(&mut s, 0, "Karn, Gilded Guardian");
+    let first = s.zone_size(0, ZoneType::Library);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "WUBRG");
+    cast_card(&mut s, karn);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        first - 3,
+        "Karn counts the union of all other artifacts' colors"
+    );
+}
+
+#[test]
+fn gideons_memorial_mana_pays_only_for_planeswalker_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{activate_first, castable, choose_mode},
+    };
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let mut s = five_color_unfunded_setup(&[
+        "Gideon's Memorial",
+        "Ajani, Caller of the Pride",
+        "Gray Ogre",
+    ]);
+    let memorial = s.force_permanent_on_battlefield(0, "Gideon's Memorial");
+    let ajani = force_new_card_in_hand(&mut s, 0, "Ajani, Caller of the Pride");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1W");
+    assert!(!castable(&mut s, ogre));
+    assert!(castable(&mut s, ajani));
+    s.allow_priority_floats();
+    activate_first(&mut s, memorial);
+    choose_mode(&mut s, 3);
+    assert!(!castable(&mut s, ogre));
+    let observation = Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        observation.agent.pooled_mana_classes[0]
+            .restriction
+            .as_deref(),
+        Some("planeswalker spells")
+    );
+}
+
+#[test]
+fn loot_counts_signed_distinct_powers_through_the_mana_planner() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+            until_end_of_turn,
+        },
+        inspect::top_spell,
+        play::{cast_card, castable},
+    };
+    use managym::state::{effect::Modification, player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Loot, the Nexus", "Bear Cub", "Gray Ogre", "Lightning Bolt"]);
+    let loot = s.force_permanent_on_battlefield(0, "Loot, the Nexus");
+    clear_summoning_sickness(&mut s, loot);
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: -4,
+            toughness: 0,
+        },
+    );
+    s.set_player_mana_pool(0, "");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    assert!(castable(&mut s, bolt));
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        1,
+        "2 and -2 contribute once each"
+    );
+}
+
+#[test]
+fn thalia_taxes_omnipresence_free_casts() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Thalia, the Survivor",
+        "Omnipresence",
+        "Bear Cub",
+        "Geist of Saint Thalia",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Omnipresence");
+    s.force_permanent_on_battlefield(1, "Thalia, the Survivor");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "1");
+    assert!(!castable(&mut s, bolt), "one creature is needed");
+    s.force_permanent_on_battlefield(0, "Bear Cub");
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, bolt), "the tax still applies");
+    s.set_player_mana_pool(0, "1");
+    assert!(castable(&mut s, bolt));
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.total(), 1);
+    settle(&mut s);
+
+    s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, bolt), "the reducer can remove the tax");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert_eq!(top_spell(&s).spent.total(), 0);
+}
+
+#[test]
+fn proft_needs_threshold_to_cast_but_not_to_activate() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::{can_activate_card, zone_of},
+        play::{activate_card, castable, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Proft, Sinister Mastermind", "Gray Ogre"]);
+    let proft = force_new_card_in_hand(&mut s, 0, "Proft, Sinister Mastermind");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2B");
+    assert!(!castable(&mut s, proft));
+    assert!(can_activate_card(&mut s, proft));
+    activate_card(&mut s, proft, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, proft), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(ogre).power, -1);
+    let proft = force_new_card_in_hand(&mut s, 0, "Proft, Sinister Mastermind");
+    for _ in 0..6 {
+        let card = force_new_card_in_hand(&mut s, 0, "Island");
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "2B");
+    assert!(castable(&mut s, proft));
+}
+
+#[test]
+fn emrakul_land_grant_ends_on_cast_and_survives_uncast_departure() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::{tapped, zone_of},
+        play::{activate_card, cast_card, settle, tap_for_mana},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    for cast in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Emrakul, the Exigent Doom"]);
+        let emrakul = force_new_card_in_hand(&mut s, 0, "Emrakul, the Exigent Doom");
+        let land = s.force_permanent_on_battlefield(0, "Island");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "3");
+        activate_card(&mut s, emrakul, 0);
+        assert!(s.choose_target(Target::Permanent(land)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, emrakul), Some(ZoneType::Exile));
+        assert_eq!(s.game().characteristics(land).activated_abilities.len(), 1);
+        if cast {
+            s.allow_priority_floats();
+            tap_for_mana(&mut s, land);
+            assert!(tapped(&s, land));
+            s.set_player_mana_pool(0, "10");
+            cast_card(&mut s, emrakul);
+            assert!(s
+                .game()
+                .characteristics(land)
+                .activated_abilities
+                .is_empty());
+            settle(&mut s);
+            assert!(!tapped(&s, land));
+        } else {
+            move_card(&mut s, emrakul, ZoneType::Graveyard);
+            assert_eq!(s.game().characteristics(land).activated_abilities.len(), 1);
+        }
+    }
+}
+
+#[test]
+fn null_summoner_reveals_then_grants_threshold_color_freedom() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, move_card},
+        inspect::{offered_cards, zone_of},
+        play::{cast, castable, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Null Summoner", "Gray Ogre", "Lightning Bolt"]);
+    clear_hand(&mut s, 1);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    let land = force_new_card_in_hand(&mut s, 1, "Island");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2UB");
+    cast(&mut s, "Null Summoner");
+    resolve_top(&mut s);
+    target_opponent(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), [bolt]);
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "U");
+    assert!(!castable(&mut s, bolt));
+    for _ in 0..7 {
+        let card = force_new_card_in_hand(&mut s, 0, "Island");
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    assert!(castable(&mut s, bolt));
+}
+
+#[test]
+fn molten_tide_funds_a_cast_from_a_single_mountain_until_cleanup() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{find_owned_card_off_battlefield, top_spell},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&["Pyre Rhymer", "Burst Lightning", "Lightning Strike"]);
+    enter_battlefield(&mut s, "Pyre Rhymer");
+    settle(&mut s);
+    let tide = find_owned_card_off_battlefield(&s, 0, "Molten Tide");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, tide);
+    settle(&mut s);
+    let strike = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+    assert!(castable(&mut s, strike));
+    cast_card(&mut s, strike);
+    target_opponent(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let second = force_new_card_in_hand(&mut s, 0, "Lightning Strike");
+    assert!(!castable(&mut s, second));
+}
+
+#[test]
+fn uldaros_matches_card_types_and_casts_copies_under_one_budget() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{assert_choice_contract, offered_cards, offered_targets, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{ObjectKind, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Uldaros Theorix",
+        "Ironheart, Clever Champion",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Strike",
+    ]);
+    let ironheart = plant_in_graveyard(&mut s, 0, "Ironheart, Clever Champion");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bear = plant_in_graveyard(&mut s, 0, "Bear Cub");
+    let voice = plant_in_graveyard(&mut s, 0, "Lightning Strike");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3UBB");
+    cast(&mut s, "Uldaros Theorix");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(ironheart)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(!offered_targets(&s).contains(&Target::GraveyardCard(bear)));
+    assert!(s.choose_target(Target::GraveyardCard(voice)));
+    resolve_top(&mut s);
+    assert_choice_contract(&s);
+    let copies = offered_cards(&s);
+    let ironheart_copy = copies
+        .iter()
+        .copied()
+        .find(|&id| s.game().state[id].name == "Ironheart, Clever Champion")
+        .unwrap();
+    assert_eq!(s.game().state[ironheart_copy].kind(), ObjectKind::SpellCopy);
+    select_card(&mut s, ironheart_copy);
+    assert_eq!(zone_of(&s, ironheart), Some(ZoneType::Exile));
+    assert!(offered_cards(&s).is_empty(), "only one mana value remains");
+    settle(&mut s);
+    let [copy] = &s.battlefield_permanents_named(0, "Ironheart, Clever Champion")[..] else {
+        panic!("permanent copy should resolve");
+    };
+    assert_eq!(
+        s.game().state[crate::support::inspect::card_of(&s, *copy)].kind(),
+        ObjectKind::Token
+    );
+}
+
+#[test]
+fn twinned_vision_flashback_hybrid_is_announced_before_colored_reduction() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::top_spell,
+        play::{cast_card, castable, select_card},
+    };
+    use managym::state::{card::StaticAbility, mana::ManaCost, player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre", "Geist of Saint Thalia"]);
+    let vision = plant_in_graveyard(&mut s, 0, "Twinned Vision");
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1U");
+    assert!(!castable(&mut s, vision));
+
+    let reducer = s.force_permanent_on_battlefield(0, "Geist of Saint Thalia");
+    let reducer = s.game().permanent_object(reducer).unwrap();
+    s.game_mut().state[reducer].statics =
+        vec![StaticAbility::SpellsCostLessMana(ManaCost::parse("{U}"))];
+    assert!(castable(&mut s, vision));
+    cast_card(&mut s, vision);
+    select_card(&mut s, discard);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+#[test]
+fn samut_locks_spell_and_nonmana_offers_while_a_spell_is_on_stack() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{can_activate_card, has_action},
+        play::{cast_card, castable, settle, target_opponent},
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    let mut s = five_color_unfunded_setup(&[
+        "Samut, Tyrant of Naktamun",
+        "Lightning Bolt",
+        "Burst Lightning",
+        "Proft, Sinister Mastermind",
+        "Swamp",
+    ]);
+    s.force_permanent_on_battlefield(0, "Samut, Tyrant of Naktamun");
+    let swamp = s.force_permanent_on_battlefield(1, "Swamp");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let shock = force_new_card_in_hand(&mut s, 1, "Burst Lightning");
+    let proft = force_new_card_in_hand(&mut s, 1, "Proft, Sinister Mastermind");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "R");
+    s.set_player_mana_pool(1, "RB");
+    s.allow_priority_floats();
+    let reply = |s: &crate::support::game::Scenario| {
+        has_action(
+            s,
+            |action| matches!(action, Action::TapForMana { permanent, .. } if *permanent == swamp),
+        )
+    };
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    s.pass_priority();
+    assert!(!castable(&mut s, shock));
+    assert!(!can_activate_card(&mut s, proft));
+    assert!(reply(&s), "mana abilities remain available");
+    settle(&mut s);
+}
+
+#[test]
+fn yuriko_locks_both_players_and_rewards_the_only_attacker_at_a_player() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand,
+            set_counters,
+        },
+        inspect::{has_action, keywords},
+        play::{castable, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{card::Keyword, game_object::PlayerId, permanent::CounterKind},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Yuriko, Blade of the Mighty",
+        "Gray Ogre",
+        "Ajani, Caller of the Pride",
+        "Burst Lightning",
+    ]);
+    s.force_permanent_on_battlefield(0, "Yuriko, Blade of the Mighty");
+    let player_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, player_attacker);
+    clear_summoning_sickness(&mut s, walker_attacker);
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+    let walker = s.game().permanent_object(ajani).unwrap();
+    let shock = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
+    let reply = force_new_card_in_hand(&mut s, 1, "Burst Lightning");
+    assert!(has_action(&s, |action| matches!(
+        action,
+        Action::PassPriority { .. }
+    )));
+    s.advance_to_step(StepKind::DeclareAttackers);
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        choose(&mut s, |action| {
+            matches!(action, Action::DeclareAttacker { permanent, attack, .. }
+            if (*permanent == player_attacker && *attack == Some(AttackTarget::Player(PlayerId(1))))
+                || (*permanent == walker_attacker && *attack == Some(AttackTarget::Permanent(walker)))
+                || (*permanent != player_attacker && *permanent != walker_attacker && attack.is_none()))
+        });
+    }
+    s.set_player_mana_pool(0, "R");
+    s.set_player_mana_pool(1, "R");
+    assert!(!castable(&mut s, shock));
+    s.pass_priority();
+    assert!(!castable(&mut s, reply));
+    settle(&mut s);
+    assert!(keywords(&s, player_attacker).has(Keyword::DoubleStrike));
+    assert!(!keywords(&s, walker_attacker).has(Keyword::DoubleStrike));
 }

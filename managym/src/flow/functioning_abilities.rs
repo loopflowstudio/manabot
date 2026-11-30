@@ -128,14 +128,18 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CostsLessByGreatestPower(_)
         | StaticAbility::CostsLess { .. }
         | StaticAbility::CostsLessIfTargets(_)
-        | StaticAbility::FlashIf(_) => FunctionZones::Casting,
+        | StaticAbility::FlashIf(_)
+        | StaticAbility::Prohibit {
+            what: crate::state::card::ProhibitedAction::CastSource,
+            ..
+        } => FunctionZones::Casting,
         StaticAbility::Continuous(_)
         | StaticAbility::HexproofFrom(_)
         | StaticAbility::Protection(_)
         | StaticAbility::ControllerHas(_)
         | StaticAbility::SpellsCantBeCountered(_)
         | StaticAbility::GraveyardSpellsHaveFlashback
-        | StaticAbility::CastFromHandWithoutManaCost
+        | StaticAbility::CastFromHandWithoutManaCost { .. }
         | StaticAbility::CastSpellsAsThoughFlash(_)
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::CantBeBlockedIf(_)
@@ -143,6 +147,8 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CantAttackOrBlockUnlessYouControlAnother(_)
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::SpellsCostLess(_)
+        | StaticAbility::SpellsCostMore { .. }
+        | StaticAbility::Prohibit { .. }
         | StaticAbility::NoMaximumHandSize
         | StaticAbility::OpponentsCastOnlyFromHand
         | StaticAbility::AdditionalLandPlayEachPlayer
@@ -364,7 +370,7 @@ impl Game {
         })
     }
 
-    fn try_for_each_functioning_static(
+    pub(super) fn try_for_each_functioning_static(
         &self,
         controller: Option<PlayerId>,
         mut visit: impl FnMut(StaticSource, &StaticAbility) -> ControlFlow<()>,

@@ -1600,6 +1600,8 @@ pub struct PyKeywords {
     pub indestructible: bool,
     #[pyo3(get, set)]
     pub changeling: bool,
+    #[pyo3(get, set)]
+    pub split_second: bool,
 }
 
 #[cfg(feature = "python")]
@@ -1621,6 +1623,7 @@ impl From<KeywordData> for PyKeywords {
             hexproof: value.hexproof,
             indestructible: value.indestructible,
             changeling: value.changeling,
+            split_second: value.split_second,
         }
     }
 }
@@ -1631,6 +1634,8 @@ impl From<KeywordData> for PyKeywords {
 pub struct PyManaCost {
     #[pyo3(get)]
     pub hybrid: Vec<(u8, u8)>,
+    #[pyo3(get)]
+    pub monocolored_hybrid: Vec<u8>,
     #[pyo3(get, set)]
     pub cost: Vec<i32>,
     #[pyo3(get, set)]
@@ -1644,6 +1649,11 @@ pub struct PyManaCost {
 impl From<ManaCost> for PyManaCost {
     fn from(value: ManaCost) -> Self {
         Self {
+            monocolored_hybrid: value
+                .monocolored_hybrid()
+                .iter()
+                .map(|&color| color as u8)
+                .collect(),
             hybrid: value
                 .hybrid
                 .iter()
@@ -1937,6 +1947,7 @@ impl From<PyKeywords> for KeywordData {
             hexproof: value.hexproof,
             indestructible: value.indestructible,
             changeling: value.changeling,
+            split_second: value.split_second,
         }
     }
 }

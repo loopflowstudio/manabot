@@ -809,15 +809,8 @@ fn lunar_insight() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::DistinctManaValues {
-                    of: Box::new(ObjectSelector::each(
-                        Scope::YouControl,
-                        CardPredicate {
-                            not_card_types: vec![CardType::Land],
-                            ..Default::default()
-                        },
-                    )),
-                },
+                count: ObjectSelector::each_you_control(CardPredicate::nonland())
+                    .property(ObjectProperty::ManaValue, Aggregate::Distinct),
             }],
             text_box:
                 "Draw a card for each different mana value among nonland permanents you control."

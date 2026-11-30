@@ -124,7 +124,7 @@ enum Seen {
 /// Evergreen keywords have fixed columns. Changeling uses a keyword fact.
 fn keyword_columns(keyword: Keyword) -> Option<(usize, usize)> {
     Some(match keyword {
-        Keyword::Changeling => return None,
+        Keyword::Changeling | Keyword::SplitSecond => return None,
         Keyword::Flying => (card::FLYING, permanent::FLYING),
         Keyword::Reach => (card::REACH, permanent::REACH),
         Keyword::Haste => (card::HASTE, permanent::HASTE),
@@ -511,6 +511,7 @@ fn duration_code(duration: EffectDuration) -> f32 {
         EffectDuration::Indefinite => 2.0,
         EffectDuration::WhileYouControlSource => 3.0,
         EffectDuration::UntilYourNextTurn => 4.0,
+        EffectDuration::UntilSourceCastFromExile => 5.0,
     }
 }
 
@@ -881,6 +882,7 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::OpponentsCastOnlyFromHand => "Effect::OpponentsCastOnlyFromHand",
         Effect::ExileLinked { .. } => "Effect::ExileLinked",
         Effect::ExileUntilNonlandCastFree { .. } => "Effect::ExileUntilNonlandCastFree",
+        Effect::CopyAndCast { .. } => "Effect::CopyAndCast",
         Effect::ExileEachLibraryTopCastFree => "Effect::ExileEachLibraryTopCastFree",
         Effect::Cascade => "Effect::Cascade",
         Effect::CumulativeUpkeep { .. } => "Effect::CumulativeUpkeep",
@@ -919,7 +921,7 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 104;
+const EFFECT_VARIANTS: usize = 105;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
@@ -1134,6 +1136,10 @@ fn effect_witnesses() -> Vec<Effect> {
             },
         },
         Effect::ExileEachLibraryTopCastFree,
+        Effect::CopyAndCast {
+            what: ObjectSelector::Moved,
+            max_total_mana_value: 6,
+        },
         Effect::Cascade,
         Effect::CumulativeUpkeep {
             each: ManaCost::parse("{1}"),
@@ -1472,6 +1478,7 @@ fn ability_token(ability: &Ability) -> &'static str {
 fn condition_token(condition: &Condition) -> &'static str {
     match condition {
         Condition::YourTurn => "Condition::YourTurn",
+        Condition::DuringCombat => "Condition::DuringCombat",
         Condition::Always => "Condition::Always",
         Condition::CardsDrawnAtLeast { .. } => "Condition::CardsDrawnAtLeast",
         Condition::GraveyardAtLeast { .. } => "Condition::GraveyardAtLeast",
@@ -1647,7 +1654,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "beorn_adds_bear_and_keeps_trample_after_kellan_replaces_types",
         ),
-        StaticAbility::CastFromHandWithoutManaCost => witnessed(
+        StaticAbility::CastFromHandWithoutManaCost { .. } => witnessed(
             "StaticAbility::CastFromHandWithoutManaCost", Seen::Actions("paid and free hand casts have distinct prices"), "Omniscience", "fdn", "omniscience_offers_paid_and_free_casts_with_optional_costs",
         ),
         StaticAbility::CastSpellsAsThoughFlash(_) => witnessed(
@@ -1891,6 +1898,12 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "StaticAbility::SpellsFromOutsideHandCostLess", Seen::Actions("casts a five-mana Adventure with four mana"),
             "Bilbo, Thief in the Night", "hob", "bilbo_graveyard_adventure_replacement_owns_the_exile_permission",
         ),
+        StaticAbility::SpellsCostMore { .. } => witnessed(
+            "StaticAbility::SpellsCostMore", Seen::Actions("the tax applies to a free cast"), "Thalia, the Survivor", "fra", "thalia_taxes_omnipresence_free_casts",
+        ),
+        StaticAbility::Prohibit { .. } => witnessed(
+            "StaticAbility::Prohibit", Seen::Actions("threshold opens the cast"), "Proft, Sinister Mastermind", "fra", "proft_needs_threshold_to_cast_but_not_to_activate",
+        ),
         StaticAbility::SpellsCostLessMana(_) => witnessed(
             "StaticAbility::SpellsCostLessMana",
             Seen::Actions("casts are offered at the reduced cost"),
@@ -2105,7 +2118,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
                 toughness: managym::state::card::LayerValue::Fixed(2),
             }],
         }),
-        StaticAbility::CastFromHandWithoutManaCost,
+        StaticAbility::CastFromHandWithoutManaCost { max_mv: None },
         StaticAbility::CastSpellsAsThoughFlash(CardPredicate::default()),
         StaticAbility::GraveyardSpellsHaveFlashback,
         StaticAbility::GrantsAnyColorManaAbility(creature()),
@@ -2192,6 +2205,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
         },
         StaticAbility::SpellsFromOutsideHandCostLess(1),
         StaticAbility::SpellsCostLessMana(ManaCost::parse("{W}{U}{B}{R}{G}")),
+        StaticAbility::SpellsCostMore {
+            who: Actor::Opponent,
+            predicate: CardPredicate::noncreature(),
+            mana: ManaCost::parse("{1}"),
+        },
+        StaticAbility::Prohibit {
+            who: Actor::You,
+            what: managym::state::card::ProhibitedAction::CastSource,
+            condition: Condition::DuringCombat,
+        },
         StaticAbility::TypeGrant(StaticTypeGrant {
             scope: StaticScope::This,
             types: vec![CardType::Creature],
@@ -2488,7 +2511,12 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         });
         expected.push(format!("Per::{per:?}"));
     }
-    for attackers in [AttackSize::Any, AttackSize::Alone, AttackSize::AtLeast(2)] {
+    for attackers in [
+        AttackSize::Any,
+        AttackSize::Alone,
+        AttackSize::AloneAtDefender,
+        AttackSize::AtLeast(2),
+    ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::you_control(CardPredicate::creature()),
             per: Per::Batch,
@@ -2661,6 +2689,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         EffectDuration::EndOfTurn,
         EffectDuration::Indefinite,
         EffectDuration::UntilYourNextTurn,
+        EffectDuration::UntilSourceCastFromExile,
     ] {
         let effect = Effect::ApplyContinuous {
             affected: ObjectSelector::This,
@@ -4899,6 +4928,7 @@ fn delayed_event_seen(event: &DelayedTriggerEvent) -> (u8, bool) {
         DelayedTriggerEvent::YouCastSpell(_) => (5, false),
         DelayedTriggerEvent::Upkeep => (6, false),
         DelayedTriggerEvent::Whenever(_) => (8, false),
+        DelayedTriggerEvent::TappedForMana(_) => (9, false),
     }
 }
 
@@ -4919,6 +4949,7 @@ fn every_delayed_trigger_event_has_its_own_relation_code() {
         DelayedTriggerEvent::EndStep { your_turn: true },
         DelayedTriggerEvent::YouCastSpell(Box::new(CardPredicate::subtype("Lesson"))),
         DelayedTriggerEvent::Upkeep,
+        DelayedTriggerEvent::TappedForMana(Box::new(CardPredicate::subtype("Mountain"))),
         DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::Attacks {
             subject: TriggerSubject::any(CardPredicate::creature()),
             per: Per::Batch,
@@ -6593,7 +6624,9 @@ fn lunar_insight_catalog_tokens_describe_its_draw_amount() {
     let tokens = tokens_of(&card_definition("Lunar Insight"));
     for variant in [
         "Effect::DrawCards",
-        "EffectValue::DistinctManaValues",
+        "EffectValue::Property",
+        "ObjectProperty::ManaValue",
+        "Aggregate::Distinct",
         "ObjectSelector::Each",
         "Scope::YouControl",
         "CardType::Land",

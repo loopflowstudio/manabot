@@ -507,7 +507,11 @@ pub enum ResolutionCastOffer {
         predicate: CardPredicate,
     },
     /// Exact appearances exiled together, cast in the chooser's order.
-    AmongExiled { objects: Vec<ObjectId> },
+    AmongExiled {
+        objects: Vec<ObjectId>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        budget: Option<u8>,
+    },
     /// Cascade's hit `card`, among every card the cascade `exiled`; those not
     /// cast go on the bottom of the library in a random order.
     Cascade {
@@ -1873,12 +1877,12 @@ impl Game {
             EventBinding::ExileLinked {
                 grantee,
                 source,
-                grant,
+                ref grant,
                 ..
             } => {
                 if let Some(source) = source {
                     for object in moved {
-                        self.grant_exile_linked(object, grantee, source, grant);
+                        self.grant_exile_linked(object, grantee, source, grant.clone());
                     }
                 }
             }
@@ -2311,14 +2315,10 @@ impl Game {
             }
             Decision::CastDuringResolution { player, .. } => {
                 let candidates = self.resolution_cast_candidates(&suspended.decision);
-                let cards: Vec<_> = candidates
-                    .iter()
-                    .map(|(card, _)| self.state.object_of(*card))
-                    .collect();
+                let cards: Vec<_> = candidates.iter().map(|&(object, _)| object).collect();
                 let actions = candidates
                     .into_iter()
-                    .map(|(card, profile)| {
-                        let object = self.state.object_of(card);
+                    .map(|(object, profile)| {
                         if !profile.is_front() {
                             Action::CastSpell {
                                 player: *player,
@@ -3596,9 +3596,7 @@ impl Game {
                 if !self
                     .resolution_cast_candidates(&suspended.decision)
                     .iter()
-                    .any(|(card, inset)| {
-                        self.state.object_of(*card) == *object_id && *inset == profile
-                    })
+                    .any(|&(object, inset)| object == *object_id && inset == profile)
                 {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("not a castable offered card".into()));
@@ -3616,11 +3614,18 @@ impl Game {
                     .and_then(|authority| self.cast_choices(player, object_id, profile, authority))
                     .expect("cast decision");
                 if let Decision::CastDuringResolution {
-                    offer: ResolutionCastOffer::AmongExiled { objects },
+                    offer: ResolutionCastOffer::AmongExiled { objects, budget },
                     ..
                 } = &mut suspended.decision
                 {
                     objects.retain(|object| *object != object_id);
+                    if let Some(remaining) = budget {
+                        *remaining -= cast
+                            .spell(&self.state[object_id])
+                            .mana_cost
+                            .as_ref()
+                            .map_or(0, |mana| mana.mana_value);
+                    }
                 }
                 *self.state.cast_caller_mut() = Some(Box::new(suspended));
                 self.begin_cast(player, object_id, cast)
@@ -3641,7 +3646,7 @@ impl Game {
                     actor: *player,
                     grantee: *grantee,
                     source: *source,
-                    grant: *grant,
+                    grant: grant.clone(),
                 };
                 if !self
                     .linked_exile_candidates(&suspended.decision)
@@ -4073,7 +4078,7 @@ impl Game {
                 .collect(),
             _ => self
                 .state
-                .zone_cards(ZoneType::Graveyard, *owner)
+                .zone_cards(*zone, *owner)
                 .filter(|card| {
                     self.object_matches_predicate(self.state.object_of(*card), predicate)
                 })
@@ -4086,7 +4091,7 @@ impl Game {
     pub(crate) fn resolution_cast_candidates(
         &self,
         decision: &Decision,
-    ) -> Vec<(CardId, SpellProfile)> {
+    ) -> Vec<(ObjectId, SpellProfile)> {
         let Decision::CastDuringResolution {
             player,
             offer,
@@ -4102,46 +4107,53 @@ impl Game {
         {
             return Vec::new();
         }
-        let mut cards: Vec<CardId> = match offer {
+        let mut objects: Vec<ObjectId> = match offer {
             ResolutionCastOffer::Graveyard { .. } => self
                 .state
                 .zone_cards(ZoneType::Graveyard, *player)
+                .map(|card| self.state.object_of(card))
                 .collect(),
-            ResolutionCastOffer::Hand { .. } => {
-                self.state.zone_cards(ZoneType::Hand, *player).collect()
-            }
+            ResolutionCastOffer::Hand { .. } => self
+                .state
+                .zone_cards(ZoneType::Hand, *player)
+                .map(|card| self.state.object_of(card))
+                .collect(),
             ResolutionCastOffer::ChooseExiled { objects, .. }
-            | ResolutionCastOffer::AmongExiled { objects } => objects
+            | ResolutionCastOffer::AmongExiled { objects, .. } => objects
                 .iter()
-                .filter(|object| self.state.zones.zone_of(**object) == Some(ZoneType::Exile))
-                .filter_map(|object| self.state.card_of(*object))
+                .copied()
+                .filter(|object| self.state.zones.zone_of(*object) == Some(ZoneType::Exile))
                 .collect(),
             ResolutionCastOffer::Exiled { object, .. }
             | ResolutionCastOffer::Cascade { object, .. } => self
                 .state
-                .card_of(*object)
-                .filter(|_| self.state.zones.contains(*object, ZoneType::Exile, *player))
+                .zones
+                .contains(*object, ZoneType::Exile, *player)
+                .then_some(*object)
                 .into_iter()
                 .collect(),
             ResolutionCastOffer::ExiledWith { source, .. } => self
                 .state
                 .exiled_with(*source)
                 .filter(|object| self.state.zones.contains(*object, ZoneType::Exile, *player))
-                .filter_map(|object| self.state.card_of(object))
                 .collect(),
             ResolutionCastOffer::LibraryTop { object } => self
                 .library_top_card(*player)
-                .filter(|card| self.state.object_of(*card) == *object)
+                .map(|card| self.state.object_of(card))
+                .filter(|top| top == object)
                 .into_iter()
                 .collect(),
         };
 
-        cards.sort_unstable_by_key(|card| {
-            (self.state[self.state.object_of(*card)].definition_id, *card)
+        objects.sort_unstable_by_key(|object| {
+            (
+                self.state[*object].definition_id,
+                self.state.card_of(*object),
+                *object,
+            )
         });
         let mut candidates = Vec::new();
-        for card in cards {
-            let object = self.state.object_of(card);
+        for object in objects {
             let definition = &self.state[object];
             for profile in definition.spell_profiles() {
                 let cast = self
@@ -4177,12 +4189,22 @@ impl Game {
                             .map_or(0, |cost| cost.mana_value_at(0))
                             < *below
                     }
-                    ResolutionCastOffer::AmongExiled { .. }
+                    ResolutionCastOffer::AmongExiled {
+                        budget: Some(remaining),
+                        ..
+                    } => {
+                        spell
+                            .mana_cost
+                            .as_ref()
+                            .map_or(0, |cost| cost.mana_value_at(0))
+                            <= *remaining
+                    }
+                    ResolutionCastOffer::AmongExiled { budget: None, .. }
                     | ResolutionCastOffer::ChooseExiled { .. }
                     | ResolutionCastOffer::LibraryTop { .. } => true,
                 };
                 if eligible && self.castable_mana_value(*player, object, cast).is_some() {
-                    candidates.push((card, profile));
+                    candidates.push((object, profile));
                 }
             }
         }
