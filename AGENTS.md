@@ -996,7 +996,10 @@ runs. Use an importable top-level synchronous `def play(match)` or
 `def play_batch(matches, emit)`. When seating explicit matches with
 `evaluating(Environment, matches=...)`, give each checkpoint an outside address
 or a fully specified policy reference. For an unseeded policy, pass `seed=None`
-explicitly along with its role. Each worker owns checkpoint loading and
+explicitly along with its role. In a benchmark, a fixed checkpoint pair plays
+its seating once with the declared game count. A `CheckpointSlot` applies its
+seating to every supplied checkpoint and divides the game count across seed
+pairs at each point. Each worker owns checkpoint loading and
 residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework

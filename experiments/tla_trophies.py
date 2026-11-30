@@ -6,15 +6,11 @@ The published pool snapshot supplies both populations on the worker.
 
 from collections.abc import Sequence
 from decimal import Decimal
-from functools import cache
-import os
-from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from etude.eval.records import (
     Benchmark,
     CheckpointSlot,
-    Code,
     Environment,
     Match,
     Seating,
@@ -22,71 +18,43 @@ from etude.eval.records import (
 from etude.eval.result import Emit
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Report, Score
-from etude.spec import Input, Variable
+from etude.spec import Variable
 from etude.train.tracking import track
-from pydantic import Field
 
 from experiments.mana_taps import OBSERVATION
-from experiments.tla_frontier import HEURISTIC, learning, model
-from manabot.data import load_manifest
+from experiments.tla_frontier import learning, model
 from manabot.eval.batch_play import play_deals
 from manabot.eval.pairing import PairingSpec
+from manabot.eval.tla_control import (
+    HEURISTIC as HEURISTIC,
+    Deal as Deal,
+    held_out_deal as held_out_deal,
+    held_out_pairing as held_out_pairing,
+    trophy_heuristic as trophy_heuristic,
+)
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
-from manabot.pools import Pool, PoolCorpus, PoolSplit
-from manabot.sim.heuristic import heuristic_source_paths
-from manabot.sim.matchup import DeckMatchup
+from manabot.recipes.tla_trophy import (
+    POOLS as POOLS,
+    ROOT as ROOT,
+    corpus_input as corpus_input,
+    corpus_path as corpus_path,
+    deck as deck,
+    playable as playable,
+)
 from manabot.sim.registration import EvalPrecision
 from manabot.training.decks import UniformDecks
 from manabot.training.panels import ML, PERF
 from manabot.training.report import behaviour_curves
 from manabot.training.state.game_errors import GameErrorPolicy
-import managym
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
 
 
-ROOT = Path(__file__).resolve().parents[1]
-POOLS = "experiments/data/mtg409/pools-v2/corpus.json"
 RAW_JOB = "trophy-w64-raw"
 BENCHMARK = "tla-trophies-held-out-32"
 ENVIRONMENT_FILES = "d7dab787f31f7e2ff651cf9092c6c9d39a5530ad95ea0e20bf03b64b688e09e8"
-
-
-def corpus_input() -> Input:
-    entry = load_manifest().files[POOLS]
-    return Input(
-        name="pools.json",
-        key=f"sha256/{entry.sha256}",
-        sha256=entry.sha256,
-        size_bytes=entry.bytes,
-        uri=(ROOT / POOLS).as_uri(),
-    )
-
-
-def corpus_path() -> Path:
-    directory = os.environ.get("ETUDE_INPUTS_DIR")
-    return Path(directory) / "pools.json" if directory else ROOT / POOLS
-
-
-@cache
-def playable(split: PoolSplit) -> tuple[Pool, ...]:
-    return tuple(
-        p
-        for p in PoolCorpus.read(corpus_path()).pools
-        if p.split == split
-        and not managym.unsupported_cards([*p.cards, *p.human_build])
-    )
-
-
-def deck(pool: Pool) -> managym.Deck:
-    side = {
-        name: n - pool.human_build.get(name, 0)
-        for name, n in pool.cards.items()
-        if n > pool.human_build.get(name, 0)
-    }
-    return managym.Deck(pool.human_build, side)
 
 
 class Config(StrictModel):
@@ -190,46 +158,6 @@ def training_jobs(
     ]
 
 
-class Deal(StrictModel):
-    first: int
-    second: int
-    seed: int
-    # Keep float32's stored seating keys stable.
-    precision: EvalPrecision = Field(
-        default="float32", exclude_if=lambda value: value == "float32"
-    )
-
-
-def held_out_deal(index: int, precision: EvalPrecision = "float32") -> Deal:
-    return Deal(
-        first=index * 2, second=index * 2 + 1, seed=40900 + index, precision=precision
-    )
-
-
-def held_out_pairing(
-    deal: Deal,
-    pools: tuple[Pool, ...],
-    corpus_sha256: str,
-    *,
-    arena: str = "tla-trophies",
-) -> PairingSpec:
-    first, second = pools[deal.first], pools[deal.second]
-    matchup = DeckMatchup(
-        population_sha256=corpus_sha256,
-        entries=(first.id, second.id),
-        lists=(deck(first), deck(second)),
-        decklists="closed",
-    )
-    return PairingSpec(
-        matchup=matchup,
-        deal=deal.seed,
-        matchup_mode="cross",
-        game_seconds=120,
-        arena=arena,
-        precision=deal.precision,
-    )
-
-
 def pairing_spec(match: Match[Deal]) -> PairingSpec:
     return held_out_pairing(
         Deal.model_validate(match.config), playable("held_out"), corpus_input().sha256
@@ -254,11 +182,6 @@ def benchmark_name(precision: EvalPrecision, heuristic_version: str | None) -> s
         raise ValueError("heuristic_version must not be empty")
     name = f"{BENCHMARK}-{heuristic_version}"
     return name if precision == "float32" else f"{name}-{precision}"
-
-
-def trophy_heuristic(version: str | None) -> Code:
-    config = HEURISTIC if version is None else {**HEURISTIC, "version": version}
-    return Code(name="heuristic", source=heuristic_source_paths(), config=config)
 
 
 def held_out_jobs(

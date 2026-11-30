@@ -252,6 +252,7 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.eval.tla_control",
     "manabot.verify.games",
     "manabot.verify.scenarios",
 )
