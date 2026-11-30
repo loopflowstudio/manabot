@@ -56,3 +56,10 @@
   deals. Use each serial seed's three-point mean to define seed spread. Use
   an $8 cap for the distinct learning launch label, leaving $2 for the
   earlier throughput launches.
+
+- Post-implementation concept review (2026-11-29), taken headless as
+  recommended: revert the persistent `VectorEnv` pool to scoped threads (F1,
+  1a) after pass 4 reads the pool on MLX; land F2 and F3 here (3a); make
+  `supports_pipeline` internal and admit `collection_pipeline` in
+  `admit_execution` (F4, 2a). Irreversible once 0.3.x ships: whether
+  `CollectionSession.supports_pipeline` is public. Chosen: not public.
