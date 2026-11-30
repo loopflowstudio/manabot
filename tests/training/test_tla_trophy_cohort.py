@@ -1,11 +1,12 @@
 """The standing cohort resolves verified checkpoint pins without reading R2."""
 
+from pathlib import Path
 import re
 
 import pytest
 
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy_cohort import cohort
+from manabot.recipes.tla_trophy_cohort import COHORTS, cohort
 
 
 def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
@@ -24,15 +25,15 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
             for pin in control.checkpoints:
                 player = control.player(pin.updates)
                 ref = player.checkpoint
-                record = control.record(pin.updates)
-                assert ref.address == ref.artifact.uri == f"{control.uri}/{record.file}"
-                assert ref.artifact == record.artifact
-                assert ref.address.startswith("r2://manabot/jobs/")
-                assert re.fullmatch(r"[0-9a-f]{64}", pin.sha256)
                 assert (
-                    pin.size_bytes > 0
-                    and ref.at["training_seconds"] == pin.training_seconds
+                    player.name == f"{control.experiment}/{control.run}-u{pin.updates}"
                 )
+                assert ref.address == ref.artifact.uri == f"{control.uri}/{pin.file}"
+                assert ref.address.startswith("r2://manabot/jobs/")
+                assert ref.at == {}
+                assert re.fullmatch(r"[0-9a-f]{64}", pin.sha256)
+                assert ref.artifact.sha256 == pin.sha256
+                assert ref.artifact.size_bytes == pin.size_bytes > 0
     assert selected.teacher == selected.large[0].player(2000)
     assert (selected.saturation_ceiling.attack, selected.saturation_ceiling.block) == (
         0.151,
@@ -40,3 +41,21 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     )
     with pytest.raises(ValueError, match="small has no controls"):
         selected.controls(tla_trophy.SMALL)
+
+
+def test_ledger_names_each_version_and_its_control_runs() -> None:
+    ledger = Path(tla_trophy.__file__).with_suffix(".md").read_text()
+    rows = {
+        cells[1].strip().strip("`"): cells
+        for row in ledger.splitlines()
+        if row.startswith("| `tla-v")
+        for cells in (row.split("|"),)
+    }
+    assert tla_trophy.RECIPE_VERSION in rows
+    assert set(rows) == set(COHORTS)
+    for version, selected in COHORTS.items():
+        control_runs = rows[version][7]
+        assert all(
+            f"`{run.experiment}/{run.run}`" in control_runs
+            for run in (*selected.medium, *selected.large)
+        )

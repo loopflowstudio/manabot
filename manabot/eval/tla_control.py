@@ -48,6 +48,7 @@ from manabot.recipes.tla_trophy_cohort import ControlCheckpoint, ControlRun, coh
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
+from manabot.training.report import head_to_head
 
 if TYPE_CHECKING:
     from etude.jobs import EvalJob, TrainingRunSummary
@@ -196,6 +197,10 @@ def family_tag(version: str, name: str, family: Family) -> str:
     return f"{version}-{name}-{family}"
 
 
+def deal_names(tag: str, count: int) -> tuple[str, ...]:
+    return tuple(f"{tag}-deal-{index + 1}" for index in range(count))
+
+
 def paired_seatings(
     candidate: CheckpointRecord,
     opponent: CheckpointPlayer,
@@ -203,28 +208,17 @@ def paired_seatings(
     count: int,
     tag: str,
 ) -> tuple[Seating[Deal], ...]:
-    candidate_time = candidate.at.get("training_seconds")
-    control_time = opponent.checkpoint.at.get("training_seconds")
-    candidate_update = int(candidate.at["updates"])
-    control_update = int(opponent.checkpoint.at["updates"])
-    comparison = f"{candidate.run}-u{candidate_update}-vs-{opponent.name}"
-    tags = (tag, f"candidate-u{candidate_update}", f"control-u{control_update}")
-    if candidate_time is not None and control_time is not None:
-        tags += (
-            f"candidate-seconds-{candidate_time}",
-            f"control-seconds-{control_time}",
-        )
     players = (checkpoint_player(candidate.ref), opponent)
     return tuple(
         Seating(
-            name=f"{comparison}-deal-{index + 1}",
+            name=name,
             players=players,
             config=held_out_deal(index),
             games=1,
-            tags=tags,
+            tags=(tag,),
             seeds="every",
         )
-        for index in range(count)
+        for index, name in enumerate(deal_names(tag, count))
     )
 
 
@@ -246,32 +240,52 @@ def control_evaluations(
     pools = corpus_input()
     environment = Environment(
         name="tla-trophy-standing",
-        files=digest_files((Path(__file__), ROOT / "manabot/eval/pairing.py")),
+        files=digest_files(
+            (
+                Path(__file__),
+                ROOT / "manabot/eval/pairing.py",
+                ROOT / "manabot/eval/batch_play.py",
+            )
+        ),
         config={"pools": pools.sha256, "heuristic_version": HEURISTIC_VERSION},
     )
+    setup = machine_setup(" --extra artifacts --extra evaluation")
+
+    def benchmark(label: str, seatings: Sequence[Seating[Deal]]) -> Benchmark:
+        return Benchmark(
+            name=label,
+            environment=environment,
+            seatings=tuple(seatings),
+            rollups=CARD_ROLLUPS,
+        )
 
     def job(
-        tag: str,
-        seatings: Sequence[Seating],
+        tournament: Benchmark,
         held: Sequence[CheckpointRecord] = (),
         *,
         hours: float,
+        usd: Decimal,
     ) -> EvalJob:
         return EvalJob(
             play_batch=play_batch,
             checkpoints=held,
-            tournament=Benchmark(
-                name=tag,
-                environment=environment,
-                seatings=tuple(seatings),
-                rollups=CARD_ROLLUPS,
-            ),
+            tournament=tournament,
             inputs=(pools,),
-            setup=machine_setup(" --extra artifacts --extra evaluation"),
+            setup=setup,
             extras=("artifacts", "evaluation"),
             max_hours=hours,
-            max_usd=Decimal("1.30") * Decimal(str(hours)),
+            max_usd=usd,
             max_attempts=1,
+        )
+
+    def paired_benchmark(
+        candidate: CheckpointRecord, opponent: CheckpointPlayer, tag: str, count: int
+    ) -> Benchmark:
+        update = int(candidate.at["updates"])
+        opponent_label = opponent.name.replace("/", "-")
+        label = f"{tag}-{candidate.run}-u{update}-vs-{opponent_label}"
+        return benchmark(
+            label, paired_seatings(candidate, opponent, count=count, tag=tag)
         )
 
     heuristic_tag = family_tag(version, name, "heuristic")
@@ -288,22 +302,29 @@ def control_evaluations(
         )
         for index in range(ENDPOINT_DEALS)
     )
-    jobs = [job(heuristic_tag, heuristic_seatings[:DEALS], checkpoints, hours=1)]
+    jobs = [
+        job(
+            benchmark(heuristic_tag, heuristic_seatings[:DEALS]),
+            checkpoints,
+            hours=1,
+            usd=Decimal("1.30"),
+        )
+    ]
     endpoints = tuple(c for c in checkpoints if c.at.get("updates") == preset.updates)
     if endpoints:
         jobs.append(
             job(
-                f"{heuristic_tag}-endpoint",
-                heuristic_seatings[DEALS:],
+                benchmark(f"{heuristic_tag}-endpoint", heuristic_seatings[DEALS:]),
                 endpoints,
                 hours=1,
+                usd=Decimal("1.30"),
             )
         )
 
     update_tag = family_tag(version, name, "equal-updates")
     time_tag = family_tag(version, name, "equal-time")
     anchor_tag = family_tag(version, name, "anchors")
-    by_family: dict[str, list[Seating[Deal]]] = defaultdict(list)
+    by_family: dict[str, list[Benchmark]] = defaultdict(list)
     stride = 2 * preset.checkpoint_every
     for control in controls:
         for pin in control.checkpoints:
@@ -313,12 +334,12 @@ def control_evaluations(
             opponent = control.player(update)
             for checkpoint in checkpoints:
                 if checkpoint.at.get("updates") == update:
-                    by_family[update_tag].extend(
-                        paired_seatings(
+                    by_family[update_tag].append(
+                        paired_benchmark(
                             checkpoint,
                             opponent,
-                            count=ENDPOINT_DEALS if update == preset.updates else DEALS,
-                            tag=update_tag,
+                            update_tag,
+                            ENDPOINT_DEALS if update == preset.updates else DEALS,
                         )
                     )
 
@@ -332,23 +353,37 @@ def control_evaluations(
         for pair in time_comparisons(
             saved, control, ended=all(run.ended for run in lineage)
         ):
-            by_family[time_tag].extend(
-                paired_seatings(
+            by_family[time_tag].append(
+                paired_benchmark(
                     pair.candidate,
                     control.player(pair.control.updates),
-                    count=ENDPOINT_DEALS if pair.endpoint else DEALS,
-                    tag=time_tag,
+                    time_tag,
+                    ENDPOINT_DEALS if pair.endpoint else DEALS,
                 )
             )
     for checkpoint in endpoints:
         for anchor in selected.anchors:
-            by_family[anchor_tag].extend(
-                paired_seatings(checkpoint, anchor, count=DEALS, tag=anchor_tag)
+            by_family[anchor_tag].append(
+                paired_benchmark(checkpoint, anchor, anchor_tag, DEALS)
             )
 
-    for tag, seatings in by_family.items():
-        if seatings:
-            jobs.append(job(tag, seatings, hours=3))
+    # Etude adds caps when grouping jobs. Allocate the family's $3.90 in
+    # whole cents by deal count, using cumulative shares to keep the exact cap.
+    for tournaments in by_family.values():
+        total = sum(len(tournament.seatings) for tournament in tournaments)
+        deals = cents = 0
+        for tournament in tournaments:
+            count = len(tournament.seatings)
+            deals += count
+            through = 390 * deals // total
+            jobs.append(
+                job(
+                    tournament,
+                    hours=3 * count / total,
+                    usd=Decimal(through - cents) / 100,
+                )
+            )
+            cents = through
     return jobs
 
 
@@ -386,13 +421,13 @@ def control_report(
         score=Score(table="plays", value="score", reference=0.5, range=(0.0, 1.0)),
         evals=(
             Curve(title="Score against the heuristic", matches=heuristic),
-            Curve(
-                title="Score at equal updates",
-                matches=Matches(tag=family_tag(version, name, "equal-updates")),
+            head_to_head(
+                "Score at equal updates",
+                deal_names(family_tag(version, name, "equal-updates"), ENDPOINT_DEALS),
             ),
-            Curve(
-                title="Score at equal active training time",
-                matches=Matches(tag=family_tag(version, name, "equal-time")),
+            head_to_head(
+                "Score at equal active training time",
+                deal_names(family_tag(version, name, "equal-time"), ENDPOINT_DEALS),
             ),
             Curve(
                 title="Score against the anchors",

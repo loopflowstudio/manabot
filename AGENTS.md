@@ -999,8 +999,10 @@ or a fully specified policy reference. For an unseeded policy, pass `seed=None`
 explicitly along with its role. In a benchmark, a fixed checkpoint pair plays
 its seating once with the declared game count. A `CheckpointSlot` applies its
 seating to every supplied checkpoint and divides the game count across seed
-pairs at each point. Each worker owns checkpoint loading and
-residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
+pairs at each point. Etude requires unique seating names within a benchmark.
+To pool fixed pairs in a report, reuse the per-deal names across benchmarks
+and select those names with `Matches(seating=...)`. Each worker owns checkpoint
+loading and residency through `manabot.eval.agents.PolicyCache` (`resident_policies()` for
 batched deals via `manabot.eval.batch_play.play_deals`, `scalar_players(match)`
 for scalar deals). `eval.agent_loader.select_device()` chooses the framework
 and device (`--device`, `MANABOT_EVAL_DEVICE`, `ETUDE_EVAL_DEVICE`, then first
