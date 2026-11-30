@@ -66,3 +66,21 @@ run on Torch, MLX, and Torch, saving one hand optimizer step per update.
   unread `name_candidates` (2a), weight the loss by hidden hand size (3a),
   over-capacity search roots use the native deal (4a). Rerun the 1,200-game
   held-out pilot after passes 5-6 so the report matches the shipped model.
+
+- **Pass 5 checkpoint and archive choices.** SHA-256 hashes the exact file
+  loaded by either backend. The header records model and observation settings
+  and rejects format-bound draft checkpoints. An archive stores one key list
+  per game with ragged root counts. Playable cards take priority over tokens
+  with the same catalog name, matching native deck admission.
+
+Pass 5 smoke used seed 0, 64 closed TLA training games, 50 CPU updates and
+24 held-out games. All 362 roots scored exact multiset likelihood and all
+362 samples materialized. Overall nats per card were 2.2327 physical, 2.1027
+learned and 2.1048 shuffled. The 1,200-game pilot remains in Pass 6.
+
+On one replayed held-out root, median Torch CPU encode over 20 measurements
+was 2.21 ms with catalog caching and 9.02 ms with selected programs encoded on
+each call. Torch CPU and MLX Metal differed by at most 2.4e-7 in finite
+next-card log probabilities on that root. Torch and MLX saved the same
+trainable tensor names. Their Adam state round-tripped exactly, with Torch
+allocating moments lazily for optional encoder branches used by a batch.

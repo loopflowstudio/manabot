@@ -104,16 +104,16 @@ interns it.
   (readings, vocabulary, decision memory), sets
   `value_aggregation="masked_mean"`, `focus_film=False`,
   `attention_feedforward_dim=None`, and passes `validate_training_model`.
-  The memory configuration requires the policy FiLM setting, whose unused
-  tensors are frozen and excluded from the hand checkpoint.
+  The memory configuration requires the policy FiLM setting. The hand
+  encoder omits the layer and keeps name embeddings only when memory or
+  definition names read them.
   Both backends gain one public method,
   `encode_objects(prepared) -> (rows [B, N, D], validity [B, N], definitions
-  [K, D])`, which the policy forward then calls; `definitions` are the
-  program rows the pass encoded (pass 5: the normalized/named definitions
-  board rows read), so the predictor prepares programs for each root's card
-  axis and indexes `e_c` by definition with one card-GRU pass (cached at
-  inference). `tests/model/test_pinned_pilot.py` and
-  parity stay green with no re-record. The RL heads are never trained or saved.
+  [K, D])`. The policy and predictor share the object path, and the predictor
+  scores cards from the same normalized, optionally named definition rows.
+  Training prepares the programs each root reads. Serving caches the catalog.
+  The pinned pilot and backend parity passed. The hand optimizer and checkpoint
+  contain the object encoder and hand head.
 - **Head.** Sequential and order-agnostic. For partial hand `S`,
   `p(c) ∝ avail_c(S) · exp(g(z, e_c, features_c))`; `avail` is the constraint
   pool minus known-library and known-hand copies minus `S`; `z` = masked mean
@@ -145,7 +145,7 @@ raises `ValueError`.
 
 ### Training data
 
-`extract_hand_trajectory(game, cards, space, ...)` replays one completed
+`extract_hand_trajectory(game, space, ...)` replays one completed
 closed game (admission as `extract_game_trajectory`). Candidate decisions are
 first filtered cheaply (opponent hand count > known hand cards, sampling
 stride) so only selected roots pay for encoding and hypothesizing. At each:
@@ -156,8 +156,9 @@ stride) so only selected roots pay for encoding and hypothesizing. At each:
    read `hidden_hand_constraints_json` on the branch; skip covered-out roots;
 3. only then read `hand_snapshot(opponent)` as the target.
 
-Roots store observation bytes, deck counts, constraint counts and target
-counts on the root's deck-scoped card axis (format axis until pass 5). `HandPredictionBuffer` is game-indexed and
+Roots store observation bytes and local count axes over the union of the
+deck and public constraints. The archive stores a definition-key list per
+game and the count rows for each root. `HandPredictionBuffer` is game-indexed and
 bounded (default 512 games × 8 roots per seat), saved as pickle-free `.npz`;
 with decision memory its rows intern prefixes like `MemoryArchive`. The
 replay walk becomes one generator in `deck_gameplay.py` shared with
@@ -176,9 +177,10 @@ constraints, draw one hand per world in one batch, check it, re-deal with
 `materialize_sampled_hand`, score with `flat_mc_scores_fixed_world`.
 `DeckWorld.hand` is a new `HandDraw` record (counts, no log-probability) that
 shares constraint checking with `validate_hand`. Deck pooling weights are
-unchanged. `hands=None` is the physical baseline arm. A predictor whose space
-has decision-memory capacity raises `ValueError` on an `Env` without decision
-memory.
+unchanged. `hands=None` is the physical baseline arm. `HandBelief.sample` takes
+the chooser's native observation. `LearnedHandBelief` encodes it and identifies
+the checkpoint by SHA-256 in `ClosedFlatMCScores`. A predictor whose space has
+decision-memory capacity raises `ValueError` on an `Env` without decision memory.
 
 ### Checkpoint and continuation
 
@@ -188,8 +190,8 @@ unprefixed policy names (so `canonical_name`, `bind_catalog`,
 `mlx_parameters` and the canonical Adam conversion apply), an explicit
 excluded-head set checked strictly on load, head tensors under `hand.`; the
 header records the encoder `ModelConfig`, readings, column names, definition
-keys (no format after pass 5), admitted through `model_interface`. Header
-read is framework-free. `load_hand_predictor(path, fmt)` per backend.
+keys, admitted through `model_interface`. Header read is framework-free.
+`load_hand_predictor(path, device=...)` per backend.
 Continuation adds `hand_belief*.{safetensors,json,npz}` when
 `SelfPlay.hand_belief` is set; optimizer state crosses backends through the
 canonical conversion.
@@ -228,9 +230,8 @@ Drafted in place before implementation (read these when implementing):
 ## Absent and error states
 
 - No hand predictor: native deal, scored as a fixed world.
-- Predictor bound to another observation space, non-acting viewer,
-  or memory-trained predictor on a memoryless `Env`: `ValueError` before any
-  game.
+- Non-acting viewer or memory-trained predictor on a memoryless `Env`:
+  `ValueError` before opening branches.
 - Root with hidden exile slots, a retained selection or over observation
   capacity: native deal, counted. Zero hidden hand cards: the branch's deal is
   already exact; no encode (pass 6).
@@ -286,7 +287,7 @@ credentials, network or telemetry; no `lf security-review`.
 
 Confirmed resolved: fixed-world scoring, chooser events in search, per-game
 memory interning, native fallback for hidden exile/retained selection,
-Torch↔MLX weights and QKV Adam moments. Open, each queued below:
+Torch↔MLX weights and QKV Adam moments. The remaining findings informed passes 5 and 6:
 
 1. **Format lock on a format-free head.** `HandPredictorMetadata(format_identity,
    keys)` (`belief/hand_checkpoint.py:44,106`), `HandBeliefTraining.format_kind/
@@ -319,32 +320,7 @@ Torch↔MLX weights and QKV Adam moments. Open, each queued below:
 2. **Search.** `c02166f07`. 3/3 predicted hands materialized; forced Bolt changed playouts; viewer-equivalent truths gave identical inputs and scores.
 3. **Self-play and continuation.** `f4e5a01a5`. Policy, EMA, Adam and RL sampling bit-identical under co-training and resume.
 4. **MLX.** `f33d401b4`. Weights and AdamW round-trip; Etude resume Torch → MLX → Torch; Metal max log-prob error 4.77e-7.
-5. **Format-free predictor and a clean encoder boundary (next).** Fixes review
-   items 1, 2 and 4 together, since all three reshape the persisted v1 file and
-   the `HandBelief` interface:
-   - Card axis per root is `deck ∪ pool ∪ known hand ∪ known library` over
-     catalog definition keys, padded to `M` (≤ ~45): `definition_ids [B, M]`,
-     counts `[B, M, 4]`. Head weights unchanged. Buffer stores per-game key
-     lists, not dense `[roots, 5, C]`. Programs prepared for those definitions.
-   - Delete `HandPredictorMetadata.format_identity/keys`,
-     `HandBeliefTraining.format_kind/format_sets/build_format`,
-     `OpponentHandPredictor(cards=)`, `LearnedHandBelief(fmt)`, the off-format
-     native fallback and `load_hand_predictor(path, fmt)` → `(path, device)`.
-     Catalog binding stays the encoder's `bind_catalog`.
-   - Exclude `name_candidates` (and `policy_film`) from module, checkpoint and
-     optimizer when unread; guard `PolicyCheckpoint.dimensions()`/`bind_catalog()`
-     for its absence. `encode_objects` returns the normalized/named
-     `definitions` in both backends (pinned pilot and parity stay green).
-     Cache programs on load for inference; pass `inference=not training`; drop
-     the dead `clear_cache()` calls.
-   - `HandBelief.sample` takes the chooser's `managym.Observation` plus per-world
-     deck and constraints and has an `identity` recorded in `ClosedFlatMCScores`;
-     `LearnedHandBelief` owns `encode_policy_batch`. Docs say the real method names.
-   - Tests that would fail if broken: a TLA-trained checkpoint scores a deck with
-     an off-format card; Torch/MLX parity of probabilities and of the
-     post-step tensor set (no `name_candidates`); cached vs uncached encode equal.
-   Teaches: whether deck-scoped scoring keeps pass-1 NLL (smoke) and the cached
-   per-root search cost.
+5. **Format-free predictor and encoder boundary.** `d3294cc4d`. Off-format hands, cached serving, checkpoint identity, and Torch↔MLX continuation verified. On the 64-game smoke, held-out NLL was 2.1027 nats/card (2.2327 physical, 2.1048 shuffled), with 362/362 sampled hands materialized.
 6. **Edges, config and the final numbers.** Review items 3 and 5:
    `hidden_size == 0` branches keep their deal with no encode or re-materialize;
    `ObservationCapacity` in search → native deal, counted; check

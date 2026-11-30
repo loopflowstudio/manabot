@@ -1,51 +1,37 @@
-at: f33d401b4068136897da3fa0fbc1101fc7454e75
+at: d3294cc4d71c13c390f867b727932ff72a03ce13
 first:
   - path: manabot/README.md
-    why: Closed search and self-play co-training usage
-  - path: manabot/backends/mlx.md
-    why: Hand predictor loading and cross-backend continuation
+    why: Loading, closed search, and co-training usage
   - path: experiments/README.md
-    why: Commands for fitting and comparing closed TLA hands
-  - path: experiments/reports/hand_belief.md
-    why: Held-out results and materialization checks
+    why: Commands for measuring held-out conditional hand likelihood
   - path: manabot/belief/hand_prediction.py
-    why: Public count constraints, sampling, and exact likelihood
+    why: Proposed deck axes, sampling protocol, and multiset likelihood
+  - path: manabot/belief/hand_checkpoint.py
+    why: Portable encoder, hand weights, and checkpoint identity
   - path: manabot/sim/search/deck_worlds.py
     why: Sample decks, install hands, and pool fixed worlds
   - path: managym/src/agent/env.rs
-    why: Native rollout reuse with the selected deal intact
+    why: Native rollouts with the selected deal intact
   - path: manabot/belief/hand_trajectories.py
-    why: Viewer rows paired with labels from closed journals
+    why: Viewer observations paired with labels from closed journals
   - path: manabot/belief/hand_training.py
-    why: Bounded replay and portable predictor state
-  - path: manabot/belief/deck_gameplay.py
-    why: Verified replay shared by both belief trainers
+    why: Ragged replay archives and portable optimizer state
   - path: manabot/backends/torch/policy.py
-    why: Object encoding shared with policy inference
+    why: Object encoding shared with the playing policy
   - path: manabot/backends/mlx/policy.py
-    why: MLX object encoding and selected format programs
+    why: MLX object encoding and cached catalog programs
   - path: manabot/backends/torch/hand_prediction.py
-    why: Separate object encoder and conditional card scorer
+    why: Conditional logits on each proposed deck's card axis
   - path: manabot/backends/mlx/hand_prediction.py
-    why: MLX scorer and portable checkpoint admission
-  - path: manabot/backends/torch/hand_prediction_fit.py
-    why: Random-prefix updates, private RNG, and canonical Adam state
-  - path: manabot/backends/mlx/hand_prediction_fit.py
-    why: MLX training and canonical optimizer groups
-  - path: manabot/backends/mlx/state.py
-    why: Portable Adam moments and update counts
-  - path: manabot/backends/mlx/optimizer.py
-    why: Shared Adam update with decoupled weight decay
+    why: MLX scoring and portable checkpoint admission
   - path: manabot/training/loops/self_play.py
-    why: Journal co-training and hand milestones in the loop
+    why: Recorded-game co-training and hand checkpoints
   - path: manabot/training/state/continuation.py
     why: Bind hand state into the Etude save
-  - path: manabot/belief/hand_checkpoint.py
-    why: Portable encoder and hand parameter binding
   - path: experiments/hand_belief.py
     why: Held-out scoring and a fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
-    why: Likelihood, viewer safety, probability parity, and portable continuation
+    why: Off-format probabilities, ragged axes, and portable continuation
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer safety and sampled hands reaching actual playouts
 hide: []
