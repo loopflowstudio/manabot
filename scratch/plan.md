@@ -319,16 +319,10 @@ The layout matrix passed exact leaf parity, including the TLA sample, saved
 fact limits, empty batches, shared effects and history. Focused MLX and Torch
 checks, Torch MPS slab copies, collector memory and admission, both bundled
 pinned pilot replays, Etude replay, public API and package boundaries passed.
-The optional frontier replay requires its checkpoint. CUDA admission and
-the synchronizing-read count have no current evidence. The full Rust suite
+The optional frontier replay requires its checkpoint. The full Rust suite
 is deferred to CI. Formatting passed for touched Rust files.
 
-**2. Forward reads.** One L4 probe counts synchronizing calls per collection
-policy call at HEAD by site. Remove them as designed above; a CUDA-only test
-runs a collection call under `set_sync_debug_mode("error")` up to the result
-copy and is exercised in the L4 job. Serial throughput arms for native
-preparation and for this pass are measured here, so each change has its own
-number.
+**2. Forward reads** committed as `7e8cb18de` and verified on L4. Both sizes went from four waits before readback and four at readback to one explicit wait at readback. See the [serial L4 results](../experiments/reports/collection_overlap.md#2026-11-29-native-preparation-and-cuda-result-readback-mtg-526).
 
 **3. Two cohorts and the persistent pool.** Restore the prototype on
 interleaved even/odd active-slot masks, pool quota minus in-flight rows, no
@@ -382,9 +376,9 @@ Open question from writing the docs:
 
 ## Next
 
-Begin pass 2 by counting collection synchronization sites on an L4 at
-`a531894b6`. Use `manabot/backends/torch/collection.py`, `rl.py` and
-`decision_memory.py` to remove the reads, then compare the serial
-throughput arms in `experiments/collection_overlap.py` within the recorded
-spending cap. Keep the packed numerical evidence and the original sampling
-order.
+Begin pass 3 with the serial pool change in `managym/src/agent/vector_env.rs`
+and `vector_env/slots.rs`, then restore the collector split in
+`manabot/training/rollout/collection.py` and `training/loops/self_play.py`.
+Use the `mtg526-collection` Etude experiment and its forward-stage runs as
+the serial reference. Keep quota, zero-lag likelihood and snapshot-toggle
+checks, then apply the paired L4 keep rule within the same spending cap.

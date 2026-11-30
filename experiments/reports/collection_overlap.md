@@ -139,3 +139,60 @@ Collection decisions/s by update (u1 is warm-up):
 `w384l8` run in the overlap check stopped after u3.
 
 </details>
+
+## 2026-11-29: native preparation and CUDA result readback (MTG-526)
+
+The `mtg526-collection` runs use the same 256-stream exact-quota workload,
+four native workers, two Torch threads, seed 40902, fresh weights and five
+updates on solo RunPod L4s. The reference uses `5a8da0cba`. The native arms at
+`3a4603a0e` use the preparation changes from `a531894b6`. The forward arms at
+`7e8cb18de` add deferred CUDA readback. Each update targets 47,616 learner rows.
+
+The first 256-row collection call at each size ran under Torch's CUDA
+synchronization warning mode. The native-only arms emitted four warnings at
+`rl.require` (legal support, finite logits, finite logs and finite values),
+then four at the action, selected log, value and full-log result copies. The
+forward arms emitted zero operation warnings. Both revisions emitted Torch's
+one-time notice when the debug mode was enabled. The forward queues the result
+copies and waits on one CUDA event. Its L4 regression passed with error mode
+enabled through sampling on a packed, chunked batch with live-token attention,
+transformer decision memory and a categorical critic. The same job passed all
+eight numerical-failure cases across CPU and CUDA.
+
+Rates use total collection decisions divided by total collection time over
+matching ordinals in u2–u4. The compared updates each made 47,616 environment
+decisions and retained all 47,616 learner rows. Each pair excludes an ordinal
+if either run made extra decisions to refill discarded rows.
+
+### `w160l8`
+
+| Change | Paired updates | Before dec/s | After dec/s | Change in rate |
+| --- | --- | ---: | ---: | ---: |
+| Native preparation | u2–u3 | 3,124 | 3,507 | +12.2% |
+| Deferred CUDA readback | u2 | 3,420 | 3,674 | +7.4% |
+
+Preparation fell from 3.79 to 1.92 s per update in the reference/native pair.
+The forward arm refilled discarded rows in u3 and the native-only arm did so
+in u4. The forward comparison uses one matching update and includes host
+variation between rentals.
+
+### `w384l8`
+
+| Change | Paired updates | Before dec/s | After dec/s | Change in rate |
+| --- | --- | ---: | ---: | ---: |
+| Native preparation | u3–u4 | 1,322 | 1,233 | −6.8% |
+| Deferred CUDA readback | u3–u4 | 1,233 | 1,314 | +6.6% |
+
+All three arms refilled discarded rows in u2. Preparation fell from 4.53 to
+2.19 s per update in the reference/native pair. Collection in the native arm
+took 33.90 s in u3 and 43.37 s in u4. The forward arm ended within 0.6% of the
+reference over the pair. The single rentals leave host variability in these
+rates.
+
+The first `w384l8-exact@40902` reference attempt rejected the added
+`sync_probe=False` field at `5a8da0cba`. `w384l8-reference@40902` ran the same
+revision and workload with that field omitted.
+
+Each of the three successful `w160l8` runs cost about $0.06 and each successful
+`w384l8` run about $0.10, as reported by the launcher. The rejected attempt
+cost about $0.02. The launches shared the $10 experiment cap.

@@ -24,3 +24,6 @@
 - Set the benchmark default to 60 rounds per worker count. The first 20-round
   release trial measured 1.22× at two workers. Four 60-round trials measured
   1.05–1.15× on the same 256-row workload.
+
+- Counted the first real 256-row policy call at each size. Torch warns when
+  enabling sync debug mode, so the operation count excludes that notice.
