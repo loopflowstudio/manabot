@@ -94,3 +94,8 @@ allocating moments lazily for optional encoder branches used by a batch.
   getter reports capture enabled even when only `decision_memory_include_own`
   was supplied at construction. The second getter reads the live game's
   own-choice setting, including when no choices have been logged yet.
+
+- **Concept review 3 choices (headless, recorded in the plan):** finish
+  `ObjectEncoder` by skipping every policy/value module (1a), fix all three
+  program-cache issues together (2a), reject open decklists for both
+  `hand_belief` and `deck_belief` in `SelfPlay.valid_settings` (3a).

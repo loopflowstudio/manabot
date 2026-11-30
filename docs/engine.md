@@ -463,7 +463,9 @@ the proposed deck must match the disclosed list exactly.
 Use `Env.decision_observation()` to read the chooser's policy observation with
 the recent events returned by scalar `reset` or `step`. Use
 `Env.decision_memory_enabled()` to check whether the game captures decision
-memory, including at the opening decision when its log is empty.
+memory, including at the opening decision when its log is empty, and
+`Env.decision_memory_include_own()` to check whether that memory also records
+the viewing player's own choices.
 
 Either seat can be choosing when you branch, and finished games also admit a
 hypothesis. The same [private-choice restrictions](#forks-replay-and-determinization)

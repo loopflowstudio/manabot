@@ -284,36 +284,50 @@ credentials, network or telemetry; no `lf security-review`.
 - **Over-capacity search roots fall back to the native deal** (4a), counted
   with the other native roots. Alternative: raise `ObservationCapacity`.
 
-## Concept review 2 (post-implementation, `d5be280cc`)
+## Concept review 3 (`3f10408a2`, `scratch/concept-review.html`)
 
-Confirmed resolved: fixed-world scoring, chooser events in search, per-game
-memory interning, native fallback for hidden exile/retained selection,
-Torch↔MLX weights and QKV Adam moments. The remaining findings informed passes 5 and 6:
+Review 2's findings are resolved by passes 5-6. New findings, each verified
+against code by the reviewer, queued for pass 7 (choices taken headless):
 
-1. **Format lock on a format-free head.** `HandPredictorMetadata(format_identity,
-   keys)` (`belief/hand_checkpoint.py:44,106`), `HandBeliefTraining.format_kind/
-   format_sets` (`belief/hand_prediction.py:28-50`), `LearnedHandBelief(model, fmt)`
-   and dense `[B, C=287]` counts. Off-format cards (a Guildgate) send the root to
-   the native deal; non-TLA closed games are dropped in self-play.
-2. **Encoder leaks.** `name_candidates.embedding.weight` (77,056 params, 10.7%)
-   is unread with `decision_memory="none"` and `definition_names=False`: Torch
-   never steps it, MLX decays it every step. `encode_objects` returns raw
-   `state.programs`, not the normalized/named `definitions` board rows read.
-   `load_hand_predictor` never caches programs: 33.1 ms vs 2.2 ms per root on
-   CPU, plus 3.1 ms re-packing the schedule; `prepare(..., inference=True)` is
-   overloaded during training; `clear_cache()` clears a cache nothing fills.
-   `policy_film` set only to satisfy memory validation, then frozen and stripped.
-3. **Search edges.** `hidden_size == 0` roots still encode and re-materialize;
-   `install_predicted_hands` calls `encode_policy_batch` unguarded
-   (`sim/search/deck_worlds.py:107`) while training skips `ObservationCapacity`;
-   `decision_memory_enabled()` ignores `include_own`.
-4. **Protocol.** `HandBelief` exposes `cards: FormatCards`, `observation_space`
-   and a pre-encoded `ObservationBatch`, with no `identity` in
-   `ClosedFlatMCScores`; `manabot/README.md:765` names `encode`, code
-   `encode_for_sampling`.
-5. **Training config.** `SelfPlay.valid_settings` does not build
-   `hand_belief.encoder_config(model)`, so misaligned heads fail after learner
-   init; `train_steps` drops `r_orig` (per-root mean).
+1. **`ObjectEncoder` is half-stripped (1a).** It skips only `policy_film` and
+   unused `name_candidates` but still builds `action_embedding`,
+   `action_layer`, `policy_head`, `value_head` (39,618 dead params, 18
+   tensors); `EXCLUDED_MODULES` freezing/splicing spans 5 files;
+   `OpponentHandPredictor.__init__` accepts an `ActorCritic` and freezes
+   `EXCLUDED_MODULES`, leaving `name_candidates` (77,056) trainable;
+   `forward()` fails with a bare `AssertionError`. Fix: gate every
+   policy/value-only module (`action_embedding`, `action_layer`,
+   `policy_head`, `value_head`, `value_readout`, `value_token`, `focus_film`,
+   `policy_film`, unused `name_candidates`) on `not self._object_encoder` in
+   both backends, keeping `ActorCritic` construction order identical (pinned
+   pilot must pass unchanged); `ObjectEncoder.forward` raises `TypeError`;
+   `OpponentHandPredictor` requires an `ObjectEncoder`; delete the
+   `excluded_modules` splice in `assemble()` and parameter filtering in the
+   hand checkpoint writer; load matches the tensor set exactly. Saved v1
+   tensor names/shapes unchanged. Alternative 1b (only fix the freeze set)
+   passed over: keeps the blacklist and dead tensors.
+2. **Program cache lifecycle (2a).** `load_hand_predictor` fills the cache;
+   MLX `_encode_objects` reads `static.cache["programs"]` even when training
+   (`mlx/policy.py:942`) → fine-tuning a loaded MLX predictor gives
+   `token_embedding` delta 0.0; Torch `train_steps` leaves the stale cache →
+   next eval raises "cached inference policy changed". Torch
+   `OpponentHandPredictor.prepare` ships `full_programs` to device per root
+   (3.70 MB vs 189 KB on MPS) where `PolicyInference.prepare` drops them
+   (`torch/policy.py:1358`). Fix all three: `train_steps` clears the cache on
+   entry in both backends, MLX guards with `not self.training`, Torch prepare
+   sets `programs=None` when the cache serves. Regression test:
+   `load_hand_predictor → train_steps → encode_for_sampling` on Torch and MLX
+   (MLX asserts nonzero `token_embedding` update). Alternative 2b (defer the
+   transfer) passed over: same three lines.
+3. **Validation and hygiene (3a).** `SelfPlay.valid_settings` rejects
+   `decklists == "open"` (match or deck source) when `hand_belief` or
+   `deck_belief` is set, allowing closed and mixed (today an open run
+   publishes an untrained checkpoint after dropping every game). Alternative
+   3b (hand_belief only) passed over: deck_belief also learns only from
+   closed games, and the check touches only validation. Drop the draft
+   `"hand_predictor" in metadata` guard (`belief/hand_checkpoint.py:57`).
+   Docs fixed in realign: `docs/engine.md` now lists
+   `Env.decision_memory_include_own()`.
 
 ## Passes
 
@@ -323,6 +337,7 @@ Torch↔MLX weights and QKV Adam moments. The remaining findings informed passes
 4. **MLX.** `f33d401b4`. Weights and AdamW round-trip; Etude resume Torch → MLX → Torch; Metal max log-prob error 4.77e-7.
 5. **Format-free predictor and encoder boundary.** `d3294cc4d`. Off-format hands, cached serving, checkpoint identity, and Torch↔MLX continuation verified. On the 64-game smoke, held-out NLL was 2.1027 nats/card (2.2327 physical, 2.1048 shuffled), with 362/362 sampled hands materialized.
 6. **Search edges, early validation and per-card loss.** `f93f655f2`, `399f3ff21`. The [final pilot and demo](../experiments/reports/hand_belief.md) materialized 1,478/1,478 held-out hands and 3/3 demo hands. Acceptance and API checks passed (53 tests).
+7. **Encoder and cache cleanup (next).** Concept review 3 items 1-3 in one pass. Checks: pinned pilot, `tests/belief/test_hand_prediction.py`, `tests/sim/test_closed_deck_search.py`, Torch↔MLX checkpoint parity, a new `load_hand_predictor → train_steps → encode_for_sampling` test per backend, a self-play validation test for open decklists, `scripts/public_api.py check`. No pilot rerun: saved tensors and scoring are unchanged.
 
 ## Deferred findings
 
