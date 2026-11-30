@@ -48,3 +48,8 @@
   needed for the printed resolution instruction.
 - Fblthp uses the existing exact-source move. When that appearance is gone,
   the owner's shuffle still runs even though there is no object left to move.
+- Pass 6 (as-built review questions, headless defaults): fix Ancestral
+  Recall's missing player target here (alternative: separate bug Task);
+  Yuriko's "attacks a player alone" ignores attackers at that player's
+  planeswalkers (alternative: count them); `managym.Keywords.split_second`
+  stays published like `changeling` (alternative: native-only).
