@@ -362,20 +362,20 @@ Passed over: 1b (keep per-forward clones in model layers) and 1c (aligned
 slabs but alignment still in the layers); alignment is a storage/transfer
 fact, not a layer property.
 
-**14. Aligned float slab** (next). Back the float slab with
-`#[repr(C, align(64))]` 16-`f32` blocks and round each `Prepared` float start
-to 64 bytes (`slabs.rs`, `policy_input_bindings.rs`); restore a CPU
-`cpu_input` in `manabot/backends/torch/arrays.py` that clones only a
-misaligned external float leaf (pickled/concatenated) once at transfer; delete
-`projection_input` from `numerics.py`, `policy.py` and `facts.py`; make the
-byte-count assertions (`tests/eval/test_evaluation_policy_inputs.py:111`,
-`tests/model/test_prepare_rows.py:693`) check slab totals; update
-`manabot/policy/README.md`. Must keep: exact capture replay
-(`tests/eval/test_eval_precision_profile.py`, Linux AVX-512 via CI), writable
-zero-copy sharing (`test_evaluation_policy_inputs.py:136`), layout-matrix leaf
-parity, pinned pilot, MLX and MPS slab transfer. Teaches: whether native CPU
-forwards run with zero alignment copies (count `Tensor.clone` in one B=1
-forward; expect 0). Rebuild the extension after the Rust change.
+**14. Aligned float slab** completed in `677c0261b`. After the extension
+rebuild, one native CPU row made zero `Tensor.clone` calls during transfer and
+forward and retained writable sharing. The regression failed against the old
+extension. External float views align at CPU transfer, and accelerator byte
+counts include slab padding. All 118 focused macOS tests and the public API
+check passed, including exact capture replay, layout parity, the pinned pilot,
+MLX parity and MPS slab transfer. Exact replay on Linux AVX-512 goes to CI.
+
+Two loaded M4 Max runs of `scripts/bench_policy_input.py` measured 5.60 and
+6.19 ms per 256-row round at one worker, and 7.95 and 8.61 ms at two (1.42×
+and 1.39×). Both missed the preparation target. Host load averages were
+above 20 against 16 cores. Alternating the CPU alignment helper and the old
+host conversion on the same rebuilt slab gave 6.33 and 6.38 ms medians at
+one worker. A matched native baseline is missing under this load.
 
 ## Done when
 

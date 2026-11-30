@@ -160,3 +160,7 @@ Concept review of `40408b966` F1: took 1a (64-byte-aligned Rust float slab +
 `cpu_input` at Torch CPU transfer; remove `projection_input` from layers).
 Alternatives 1b (keep HEAD) and 1c (aligned slab, layer-side check) passed
 over. Reversible; no serialized or public API change.
+
+The float slab exports complete blocks, including initialized padding. Transfer
+counts track accelerator traffic. The CPU regression counts `Tensor.clone`
+calls during transfer and the forward.

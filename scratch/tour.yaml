@@ -1,4 +1,4 @@
-at: 379cb3f415477b0ea59bfbc75cb82ae82bab897f
+at: 677c0261b13d7cac0aa6c4e03e14f80b91e24951
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -16,10 +16,14 @@ first:
     why: Binds each checkpoint to its preparation plan.
   - path: manabot/policy/prepare.py
     why: Assembles typed policy inputs from native slab views.
+  - path: managym/src/policy_input/slabs.rs
+    why: Aligns every float view within one backing allocation.
   - path: managym/src/python/policy_input_bindings.rs
     why: Releases the GIL and owns slab storage.
   - path: managym/src/policy_input/
     why: Checks vocabularies and projects packed observation rows.
+  - path: manabot/backends/torch/arrays.py
+    why: Shares CPU slabs, aligns external floats, and groups transfers.
   - path: manabot/backends/torch/policy.py
     why: Guards the frozen policy and its inference cache.
   - path: manabot/training/rollout/collection.py
@@ -32,10 +36,6 @@ first:
     why: Bounds Metal forwards and commits successful draws.
   - path: manabot/training/updates/health.py
     why: Reads chunk flags together and diagnoses the first failure.
-  - path: manabot/backends/torch/arrays.py
-    why: Shares CPU views and groups accelerator transfers and readbacks.
-  - path: manabot/backends/torch/numerics.py
-    why: Aligns feature views before CPU linear projections.
   - path: manabot/backends/torch/capture.py
     why: Records learner chunks at their deferred readback boundary.
   - path: manabot/training/updates/objective.py
