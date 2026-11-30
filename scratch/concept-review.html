@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MTG-543 concept review: FRA Part 2 plan, before building</title>
+<title>MTG-543 concept review: FRA Part 2 as built</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,490 +848,489 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>MTG-543 concept review: FRA Part 2 plan, before building</h1>
+<h1>MTG-543 concept review: FRA Part 2 as built</h1>
 
-<p><strong>Area I reviewed:</strong> the rules vocabulary that the plan at <code>d19c7d6bb</code> extends. That covers costs (spell additional costs, activation costs and resolution payments), choices made while casting and resolving, copy effects, value algebra, casting restrictions, and access to cards outside the game. Only <code>scratch/plan.md</code> has changed so far, so I judged each proposed type against the engine at <code>cef3a3206</code>. The question was whether a player's concept gets one owner in code or a fresh fused variant. I reviewed the whole plan, but most weight went to its first slices: hybrid announcement, behold and costs.</p>
+<p><strong>Area reviewed:</strong> the rules vocabulary this branch adds, reviewed against the branch base <code>ac2b7d6bb</code> with all five passes in place (HEAD <code>9af60be93</code>). That covers <code>PaymentCost</code>, <code>Effect</code>, <code>ReplacementEffect</code>, <code>StaticAbility</code>, <code>LayerCount</code>/<code>Aggregate</code>, the new decisions (codes 40–44) and the observation and wire fields they add. The earlier version of this page reviewed the plan before anything was built. The plan's design decisions F1–F14 were the standard. The question for this pass was whether the built types carry them out, or whether second spellings slipped in while the 77 cards were being written.</p>
 
-<p><strong>Verdict:</strong> most slices are faithful to the rules and work as card-by-card additions. The way they are cut does not fit the concepts, though. About a third of the ~35 new variants restate something the engine already has under another name (<code>Half</code>, <code>ColorsAmong</code>, <code>DistinctManaValues</code>, <code>ControlsAtLeast</code>, <code>StateBasedActionDoesntApply</code>, <code>ChooseEntryValue</code>, <code>SacrificeCost.or_mana</code>). The plan also keeps three superseded variants alive "for pinned-pilot digests", but <code>token_renames.rs</code> already handles that case. The biggest mismatch is the <em>cost</em>: one rules concept is authored three ways, and the plan adds to all three.</p>
+<p><strong>Verdict:</strong> the large decisions held. Behold is a <code>PaymentCost</code> paid through one <code>CostComponent</code>. Hybrid announcement happens at CR 601.2b. Temporary copies are layer-1 records, read through one <code>Game::copiable_object</code>. Split second, Yuriko and Proft share one prohibition gate. Proliferate, APNAP "each player may" and Aura entry each have one owner. The engine has no card-specific dispatch. Five smaller concepts got a second spelling during card authoring. None is shipped yet, so each costs about one card edit now and a token rename or deprecation later. The biggest is <strong>who performs a verb</strong>: <code>DrawCardsFor</code> is a <code>&lt;Verb&gt;For</code> twin of <code>DrawCards</code>. It also exposes an older bug: Ancestral Recall draws for its caster and never targets a player.</p>
 
 <h2>Do the people's concepts and the code's concepts line up?</h2>
 
 <table>
-<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept (current + plan)</th><th>Lines up?</th><th>What's wrong</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code concept (as built)</th><th>Lines up?</th><th>What's wrong</th></tr></thead>
 <tbody>
-<tr><td>A cost: "sacrifice three permanents", "remove a counter", "exile another creature card from your graveyard", "behold a Jace or pay {1}"</td><td><code>AdditionalCost</code> (spells), a field bag of ~20 booleans and options on <code>ActivatedAbilityDefinition</code> (abilities), and <code>PaymentCost</code> (ward, "unless pays"). Execution already shares one owner, <code>CostComponent</code>.</td><td><strong>No</strong></td><td>One idea has three authoring names. The plan adds <code>PaymentCost::Sacrifice</code> (sacrifice then exists in all three), <code>exile_graveyard</code> and <code>target_cost_reduction</code> fields, <code>AdditionalCost::BeholdOrPay</code>, and <code>FlashbackCost.extra</code>.</td></tr>
-<tr><td>Behold: choose a matching permanent you control or reveal one from hand, as a cost, as an optional cast choice, as an as-enters choice or while resolving</td><td>Plan: <code>Decision::Behold</code> + <code>AdditionalCost::BeholdOrPay</code> + <code>ReplacementEffect::EntersTappedUnlessBehold</code></td><td><strong>No</strong></td><td>Behold is fused with "or pay" and with "enters tapped". Those two variants cover 2 of the 6 forms Standard uses (see F2). Nothing records which card was beheld.</td></tr>
-<tr><td>Announcing a hybrid payment (CR 601.2b) for <code>{W/U}</code> and for <code>{2/W}</code></td><td>Two-color hybrid is chosen at spend time in the solver. The plan put <code>{2/C}</code> in the solver too, and its own Slice 1 note sends that part back for revision.</td><td><strong>No</strong></td><td>The announcement has no owner, and the defect predates this plan for two-color hybrid (<code>ManaCost::reduced_by</code> ignores hybrid pips).</td></tr>
-<tr><td>A copy effect (CR 707.2, 613.2a layer 1)</td><td><code>ObjectForm::copy</code> (as-enters and created copies). The plan adds <code>Modification::BecomeCopy</code> + <code>Layer::Copy</code> for temporary copies.</td><td><strong>No</strong></td><td>That gives two representations. The copiable-values reader would not see the temporary one, so a Clone of Hall of Echoes copies the land (F4).</td></tr>
-<tr><td>"The number of different X among Y" (colors, powers, mana values, planeswalker types, basic land types, card types)</td><td><code>EffectValue::DistinctManaValues</code>, <code>LayerCount::ColorsAmong</code>, <code>LayerValue::GraveyardCardTypes</code>. The plan adds <code>DistinctColors</code>, <code>DistinctPowers</code>, <code>DistinctPlaneswalkerTypes</code> and <code>LayerCount::BasicLandTypes</code>.</td><td><strong>No</strong></td><td>One question gets a variant per property. <code>EffectValue::Property { of, property, aggregate }</code> already exists, and an aggregate would cover all of them.</td></tr>
-<tr><td>"Choose a creature type" (as it enters or as it resolves)</td><td><code>Decision::ChooseEntryValue</code> + <code>EntryChoice</code> + <code>CardPredicate.chosen_subtype</code>. The plan adds <code>Decision::ChooseResolutionValue</code>, <code>EffectFrame.chosen_subtype</code> and <code>CardPredicate.not_chosen_subtype</code>.</td><td><strong>No</strong></td><td>One choice gets two decisions, and one predicate gets a negated twin. <code>matches_choice</code> already takes the choice as a parameter.</td></tr>
-<tr><td>A card you own from outside the game (CR 400.11)</td><td><code>Player.sideboard</code>, read only by <code>Decision::Learn</code> through a hard-coded Lesson filter. The plan adds <code>Effect::RevealOutsideGameOpponentPicks</code> with two decisions.</td><td><strong>Partly</strong></td><td>"Outside the game" is not a selectable domain. Each card that reaches it brings a fused verb.</td></tr>
-<tr><td>"Players can't cast spells / activate nonmana abilities" (split second, Yuriko, Proft's casting condition)</td><td>Plan: <code>Keyword::SplitSecond</code>, <code>CantCastOrActivateNonmana{during}</code>, <code>CantCastUnless(Condition)</code>, one gate <code>nonmana_priority_locked</code></td><td><strong>Mostly</strong></td><td>The single gate is right. The statics should be one prohibition carrying who, what and while. <code>during</code> lacks <code>who</code>, but Yuriko's lock binds only opponents.</td></tr>
-<tr><td>Legend rule doesn't apply (CR 704.5j)</td><td><code>StaticAbility::StateBasedActionDoesntApply{action, scope}</code>. The plan adds <code>Modification::LegendRuleDoesntApply</code>.</td><td><strong>No</strong></td><td>The plan names the exemption a second way and checks it in a second place (<code>sba.rs</code>).</td></tr>
-<tr><td>"Unless you control two or more other lands"</td><td><code>EntersTappedUnlessControls{predicate}</code>. The plan adds <code>min_count</code>, while <code>Condition::ControlsAtLeast{count, predicate}</code> already exists.</td><td><strong>No</strong></td><td>The plan grows a parallel counter where the condition already counts.</td></tr>
-<tr><td>Half / "for each N" / floor division</td><td><code>EffectValue::Half</code> (floor), <code>Scaled{factor}</code>. The plan adds <code>FloorDiv{divisor}</code> and <code>LayerValue::ScaledDiv</code>.</td><td><strong>No</strong></td><td><code>FloorDiv</code> subsumes <code>Half</code>, yet the plan keeps both.</td></tr>
-<tr><td>Proliferate</td><td>Plan: <code>Effect::Proliferate{times}</code>, <code>Decision::Proliferate</code> making incremental choices over permanents and players</td><td><strong>Yes</strong></td><td>It is a keyword action, its offers are O(N), and counters route through <code>ProposedEvent</code>. Keep it.</td></tr>
-<tr><td>Non-spell Aura entry attachment (CR 303.4f–g)</td><td>Plan: entry decision in <code>proposed_event.rs</code> next to <code>EnterAsCopy</code> and <code>EnterAttacking</code></td><td><strong>Yes</strong></td><td>It is a global rule fix in the entry batch, which is the right owner.</td></tr>
-<tr><td>Each player chooses, then all act (CR 101.4)</td><td><code>EachPlayerChoosesToExile</code>, <code>EachPlayerKeepsCreatures</code>, <code>EachPlayerSacrifices</code>. The plan adds <code>EachPlayerMay</code> + <code>Decision::ApnapMay</code>.</td><td><strong>Partly</strong></td><td>This makes four fused owners of one procedure. The plan's version could be the general one (F9).</td></tr>
+<tr><td>Behold a card as a cost, or "unless you behold" as it enters (CR 701.64)</td><td><code>PaymentCost::Behold(BeholdCost)</code> → <code>CostComponent::Behold</code>; <code>AdditionalCost::Pay</code>, <code>EntryUnless::Pay</code>; <code>How::Beheld</code> on the receipt</td><td>Yes</td><td>There is one cost in every context, and the receipt records the beheld appearance. <code>Decision::Behold(PaymentProgress)</code> is <code>Decision::Payment</code> under its own obligation code (17 match sites pair them). That is acceptable while decision codes stay one per kind.</td></tr>
+<tr><td>Announce how to pay <code>{W/U}</code> or <code>{2/W}</code> (CR 601.2b)</td><td><code>PendingChoice::AnnounceHybrid</code>, <code>ManaCost::with_announced_hybrid</code>, code 41</td><td>Yes</td><td>This follows the [review] choice of two lists, <code>hybrid</code> and <code>monocolored_hybrid</code>. <code>monocolored_hybrid</code> is now a published <code>managym.ManaCost</code> attribute.</td></tr>
+<tr><td>A temporary copy (Hall of Echoes, CR 707.2, 613.2a)</td><td><code>Modification::Copy(Arc&lt;CopiableValues&gt;)</code>; <code>Game::copiable_object</code>/<code>copiable_values</code> for every copy reader</td><td>Yes</td><td>F4 holds. Entry copies, token copies and departure snapshots read the same layer-1 values.</td></tr>
+<tr><td>"Players can't cast spells or activate nonmana abilities" (split second, Yuriko); "you can't cast this unless" (Proft)</td><td><code>StaticAbility::Prohibit{who, what, condition}</code>; <code>nonmana_priority_locked</code> / <code>cast_prohibited</code></td><td>Yes</td><td>There is one gate. Split second is read from the effective stack keyword in that gate rather than expanded into a <code>Prohibit</code>. That is still one owner.</td></tr>
+<tr><td>"Target player draws N" / "each player who does draws seven"</td><td><code>DrawCards{count}</code> (always the resolving player), <code>DrawCardsFor{player, count}</code>, and <code>ForPlayer{player, effects}</code>, whose doc names "each player draws a card"</td><td><strong>No</strong></td><td>One action has three owners. The original verb cannot name its player, so Ancestral Recall (<code>lea.rs</code>) draws for its caster and has no target.</td></tr>
+<tr><td>"You may [do X]"</td><td><code>Effect::May{effects, otherwise}</code> (Verdant Kraken, 1 card) and <code>Effect::Modal{modes: [[X], []]}</code> (existing cards such as <code>mrd.rs</code>). Both build the same <code>Decision::Modal</code>.</td><td><strong>No</strong></td><td>One idea has two spellings, and the new one compiles to the old one.</td></tr>
+<tr><td>"The number of different colors / creature types / basic land types among …"</td><td><code>LayerCount::Distinct{predicate, property}</code> beside the surviving <code>LayerCount::ColorsAmong</code> (TLA) and <code>LayerCount::CreatureTypes{max}</code> (TLA). <code>Aggregate::Distinct</code> per-object values are bitmasks for colors and land types but plain numbers otherwise.</td><td><strong>No</strong></td><td>F5 is half-finished. Layer counts still have a variant per property. One <code>i32</code> carries two meanings, a set or a number, and which one depends on the aggregate the caller passed.</td></tr>
+<tr><td>A replacement that creates a specific token instead (Draconic Visitor)</td><td><code>ReplacementEffect::ReplaceTokenCreation{predicate, token_name: "token.dragon_5_5_r_flying"}</code></td><td><strong>No (name)</strong></td><td>The field is called a name but holds a token <em>key</em>. CLAUDE.md says tokens are created "by key, never by printed name", and <code>CreateToken</code> calls the same field <code>token</code>. It is serialized, so rename it before it ships.</td></tr>
+<tr><td>A non-evergreen keyword (changeling, split second)</td><td>One bool per keyword on <code>KeywordData</code> (wire and <code>managym.Keywords</code>), <code>open_keywords() -&gt; [bool; 2]</code>, and a hand-paired <code>keyword_names</code> array in the encoder</td><td><strong>Partly</strong></td><td>The fact rows are right. Each new keyword, though, needs four parallel edits and adds a public attribute. The keyword's 21st cousin is an engine edit, not a card-file edit.</td></tr>
+<tr><td>Choose a value as it resolves ("choose a creature type", Kindred Judgment)</td><td><code>Effect::ChooseValue{kind: EntryChoiceKind}</code> → <code>EntryQuestion{object: None}</code> → <code>Decision::ChooseEntryValue</code></td><td>Partly</td><td>F7's single decider holds, but "Entry" now names a choice that has no entering object. Renaming it is cosmetic, since the Rust type name is not serialized.</td></tr>
+<tr><td>Reveal cards from outside the game; an opponent picks one (CR 400.11)</td><td><code>ObjectSelector::OutsideGame</code> + <code>SelectCards.distinct_names</code> + <code>Effect::OpponentChoosesRevealed</code>. Learn shares <code>outside_game_candidates</code>.</td><td>Partly</td><td>The domain is real now. Distinct-name selection and the opponent's split each still have a second owner in <code>SearchDistinctNames</code> + <code>DistinctSearchEnd::OpponentSplits</code>.</td></tr>
+<tr><td>"Attacks a player alone" (Yuriko)</td><td><code>AttackSize::AloneAtDefender</code>, whose <code>matches()</code> returns <code>true</code>; the real test is in <code>triggers.rs::attacker_matches</code></td><td>Partly</td><td>The predicate has two owners and one of them always says yes. Attackers at players compare equal through <code>None</code>, which is correct only with one opposing player.</td></tr>
+<tr><td>Each player may, then all act (CR 101.4)</td><td><code>Effect::EachPlayerMay</code>, <code>Decision::EachPlayerMay</code>, <code>PlayerSelector::Accepting</code></td><td>Yes</td><td>This is the general owner. Moving the three older <code>EachPlayer*</code> effects onto it remains deferred.</td></tr>
+<tr><td>Cast copies without paying, under a total budget (Uldaros)</td><td><code>Effect::CopyAndCast{what, max_total_mana_value: u8}</code></td><td>Partly</td><td>This adds an eighth cast-free verb (<code>Cascade</code>, <code>CastFromHandFree</code>, <code>ExileUntilNonlandCastFree</code>, <code>ExileEachLibraryTopCastFree</code>, <code>CastLibraryTopFree</code>, <code>MayCastExiled</code>, …). That family predates this Task.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a cost is three things in code</h2>
+<h2>Biggest mismatch: who performs the verb</h2>
 
-<p>A player knows a cost as one thing: "sacrifice a creature" is the same whether it pays for a spell, an ability or a ward. The engine already executes costs as one sequence of <code>CostComponent</code>s. But card authors write costs three ways:</p>
+<p>CLAUDE.md says an <code>Effect</code> is a verb over a selector, never a <code>&lt;Verb&gt;&lt;Object&gt;</code> twin. Player verbs on this branch already follow that rule: <code>DiscardHand{who}</code>, <code>LoseLife{player}</code>, <code>GivePlayerCounters{player}</code>. Draw does not. Pass 3 needed "accepting players draw seven" (Arc of Fortune) and Pass 4 needed "target player draws three" (Ancestral Craving), and both added a second verb instead of giving the first one its player:</p>
 
-<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1140-1149</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1140"><td class="lf-ln lf-ln-single">1140</td><td>pub enum PaymentCost {</td></tr>
-<tr class="lf-code-row" data-line="1141"><td class="lf-ln lf-ln-single">1141</td><td>    Mana(ManaCost),</td></tr>
-<tr class="lf-code-row" data-line="1142"><td class="lf-ln lf-ln-single">1142</td><td>    Waterbend {</td></tr>
-<tr class="lf-code-row" data-line="1143"><td class="lf-ln lf-ln-single">1143</td><td>        generic: u8,</td></tr>
-<tr class="lf-code-row" data-line="1144"><td class="lf-ln lf-ln-single">1144</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="1145"><td class="lf-ln lf-ln-single">1145</td><td>    Life(u32),</td></tr>
-<tr class="lf-code-row" data-line="1146"><td class="lf-ln lf-ln-single">1146</td><td>    Discard,</td></tr>
-<tr class="lf-code-row" data-line="1147"><td class="lf-ln lf-ln-single">1147</td><td>    /// Multiple costs that must all be paid (e.g. &quot;Ward—{3}, Pay 3 life&quot;).</td></tr>
-<tr class="lf-code-row" data-line="1148"><td class="lf-ln lf-ln-single">1148</td><td>    All(Vec&lt;PaymentCost&gt;),</td></tr>
-<tr class="lf-code-row" data-line="1149"><td class="lf-ln lf-ln-single">1149</td><td>}</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1092-1105</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1092"><td class="lf-ln lf-ln-single">1092</td><td>    /// Discard a chosen card from hand as an activation cost.</td></tr>
-<tr class="lf-code-row" data-line="1093"><td class="lf-ln lf-ln-single">1093</td><td>    #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1094"><td class="lf-ln lf-ln-single">1094</td><td>    pub discard_card: bool,</td></tr>
-<tr class="lf-code-row" data-line="1095"><td class="lf-ln lf-ln-single">1095</td><td>    /// &quot;Tap an untapped [predicate] you control&quot; as an activation cost; the</td></tr>
-<tr class="lf-code-row" data-line="1096"><td class="lf-ln lf-ln-single">1096</td><td>    /// source itself qualifies, and summoning sickness doesn&#39;t matter (not a</td></tr>
-<tr class="lf-code-row" data-line="1097"><td class="lf-ln lf-ln-single">1097</td><td>    /// {T} cost, CR 302.6).</td></tr>
-<tr class="lf-code-row" data-line="1098"><td class="lf-ln lf-ln-single">1098</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1099"><td class="lf-ln lf-ln-single">1099</td><td>    pub tap_cost: Option&lt;TapCost&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1100"><td class="lf-ln lf-ln-single">1100</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1101"><td class="lf-ln lf-ln-single">1101</td><td>    pub remove_counters: Option&lt;(CounterKind, u16)&gt;,</td></tr>
-<tr class="lf-code-row" data-line="1102"><td class="lf-ln lf-ln-single">1102</td><td>    /// &quot;Put N [kind] counters on this&quot; as an activation cost (CR 118.3,</td></tr>
-<tr class="lf-code-row" data-line="1103"><td class="lf-ln lf-ln-single">1103</td><td>    /// 602.2b): paid with the other costs, before the ability is on the stack.</td></tr>
-<tr class="lf-code-row" data-line="1104"><td class="lf-ln lf-ln-single">1104</td><td>    #[serde(skip_serializing_if = &quot;Option::is_none&quot;)]</td></tr>
-<tr class="lf-code-row" data-line="1105"><td class="lf-ln lf-ln-single">1105</td><td>    pub add_counters: Option&lt;(CounterKind, u16)&gt;,</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1592-1596</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1592"><td class="lf-ln lf-ln-single">1592</td><td>pub enum AdditionalCost {</td></tr>
-<tr class="lf-code-row" data-line="1593"><td class="lf-ln lf-ln-single">1593</td><td>    /// &quot;As an additional cost, sacrifice [predicate]&quot;, or pay `or_mana`</td></tr>
-<tr class="lf-code-row" data-line="1594"><td class="lf-ln lf-ln-single">1594</td><td>    /// (boxed: clippy&#39;s enum-size bound).</td></tr>
-<tr class="lf-code-row" data-line="1595"><td class="lf-ln lf-ln-single">1595</td><td>    Sacrifice(Box&lt;SacrificeCost&gt;),</td></tr>
-<tr class="lf-code-row" data-line="1596"><td class="lf-ln lf-ln-single">1596</td><td>    /// Kicker (CR 702.33): an optional cost chosen while casting.</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1606-1609</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1606"><td class="lf-ln lf-ln-single">1606</td><td>    /// otherwise the life is paid as it is cast (CR 119.4: only from a life</td></tr>
-<tr class="lf-code-row" data-line="1607"><td class="lf-ln lf-ln-single">1607</td><td>    /// total of at least that much).</td></tr>
-<tr class="lf-code-row" data-line="1608"><td class="lf-ln lf-ln-single">1608</td><td>    PayLifeOrMana { life: u32, mana: ManaCost },</td></tr>
-<tr class="lf-code-row" data-line="1609"><td class="lf-ln lf-ln-single">1609</td><td>    /// &quot;[If it&#39;s not your turn,] you may exile a [predicate] card from your</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1640-1643</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1640"><td class="lf-ln lf-ln-single">1640</td><td>    /// forage (CR 701.61) is to exile three cards from your graveyard or</td></tr>
-<tr class="lf-code-row" data-line="1641"><td class="lf-ln lf-ln-single">1641</td><td>    /// sacrifice a Food; the caster chooses as the cost is paid.</td></tr>
-<tr class="lf-code-row" data-line="1642"><td class="lf-ln lf-ln-single">1642</td><td>    ForageOr(ManaCost),</td></tr>
-<tr class="lf-code-row" data-line="1643"><td class="lf-ln lf-ln-single">1643</td><td>    /// &quot;You may pay [cost] rather than pay this spell&#39;s mana cost if</td></tr>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:2096-2106</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1934,6 +2094,11 @@ pub enum Effect {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1936" data-line="2096"><td class="lf-ln lf-ln-old">1936</td><td class="lf-ln lf-ln-new">2096</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="2097"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2097</td><td class="lf-sign">+</td><td>    /// The selected players draw in APNAP order (CR 121.2c).</td></tr>
+<tr class="lf-add lf-code-row" data-line="2098"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2098</td><td class="lf-sign">+</td><td>    DrawCardsFor {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">A second draw verb. Resolution handles it in the same arm as <code>DrawCards</code> (<code>resolution.rs</code> <code>Effect::DrawCards { count } | Effect::DrawCardsFor { count, .. }</code>), which shows it is one verb.</td></tr>
+<tr class="lf-add lf-code-row" data-line="2099"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2099</td><td class="lf-sign">+</td><td>        player: PlayerSelector,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2100"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2100</td><td class="lf-sign">+</td><td>        count: EffectValue,</td></tr>
+<tr class="lf-add lf-code-row" data-line="2101"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">2101</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1937" data-line="2102"><td class="lf-ln lf-ln-old">1937</td><td class="lf-ln lf-ln-new">2102</td><td class="lf-sign"> </td><td>    /// Resolving player draws `count` cards, read at resolution. No target.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1938" data-line="2103"><td class="lf-ln lf-ln-old">1938</td><td class="lf-ln lf-ln-new">2103</td><td class="lf-sign"> </td><td>    DrawCards {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1939" data-line="2104"><td class="lf-ln lf-ln-old">1939</td><td class="lf-ln lf-ln-new">2104</td><td class="lf-sign"> </td><td>        count: EffectValue,</td></tr>
 </tbody></table></div></div>
 
-<p>"Or pay mana" alone is fused four times: <code>SacrificeCost.or_mana</code>, <code>PayLifeOrMana</code> and <code>ForageOr</code> today, plus the plan's <code>BeholdOrPay</code>. The plan's cost work lands in all three vocabularies:</p>
+<p>The original verb has no player, so the oldest "target player draws" card in the catalog has always drawn for its caster:</p>
 
-<div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:185-186</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,349 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>  - **Nonmana resolving `PaymentCost`s (CR 118.3, 702.21a):** Add `PaymentCost::Sacrifice { predicate: CardPredicate, count: usize }` and `PaymentCost::RemoveSourceCounters { kind: CounterKind, count: u16 }` (`ability.rs:1140`), wired into `CostComponent::resolving` and `PaymentProgress` (`managym/src/flow/payment.rs`). Unlocks `Emrakul`&#39;s `Ward—Sacrifice three permanents` AND cleanly gives `Guiding Hydra` (Slice 13) native `OptionalPayment` counter removal!</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>PaymentCost::Sacrifice{predicate, count}</code> would be a third sacrifice spelling, beside <code>AdditionalCost::Sacrifice(SacrificeCost)</code> and <code>ActivatedAbilityDefinition.sacrifice</code>.</td></tr>
-<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td>  - **Per-card-type targeting (CR 115.1):** Add `#[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)] pub distinct_card_types: bool` to `TargetRequirement` (`ability.rs:2335`). Uses exact bipartite matching over the ≤7 nonland card types when validating candidate additions so multi-type cards (e.g. Artifact Creature) can cover either type, allowing up to one target per card type with zero combinatorial action blowup.</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="scratch/plan.md"><div class="lf-codeblock-header"><span class="lf-codeblock-path">scratch/plan.md:270-271</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-hunk"><td colspan="4">@@ -0,0 +1,349 @@</td></tr>
-<tr class="lf-add lf-code-row" data-line="270"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">270</td><td class="lf-sign">+</td><td>  - **Target-dependent activated ability cost reduction (CR 602.2b, 601.2f):** Add `#[serde(default, skip_serializing_if = &quot;Option::is_none&quot;)] pub target_cost_reduction: Option&lt;EffectValue&gt;` on `ActivatedAbilityDefinition` (`card.rs`). Filter candidate targets by post-reduction affordability in `priority_activate_ability_actions` / `activated_ability_targets`, and re-price in `cost_components` once target is locked (`Warrior&#39;s Blades`).</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4"><code>target_cost_reduction</code> restates <code>StaticAbility::CostsLessIfTargets(TargetCostReduction)</code> for abilities.</td></tr>
-<tr class="lf-add lf-code-row" data-line="271"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">271</td><td class="lf-sign">+</td><td>  - **Graveyard-exile activation cost:** Add `#[serde(default, skip_serializing_if = &quot;Option::is_none&quot;)] pub exile_graveyard: Option&lt;ExileGraveyardCost&gt;` (`{ predicate: CardPredicate, count: usize, exclude_source: bool }`) on `ActivatedAbilityDefinition` (`card.rs`), checked in `priority_card_ability_actions` &amp; `priority_activate_ability_actions` and paid in `cost_components` (`Gallia, Tragic Host`).</td></tr>
-<tr class="lf-line-note" data-notes><td colspan="4">This adds another field to the bag. CLAUDE.md says costs are variants, "never a new field".</td></tr>
+<div class="lf-codeblock" data-path="managym/cards/src/lea.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/lea.rs:44-61</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="44"><td class="lf-ln lf-ln-single">44</td><td>fn ancestral_recall() -&gt; CardDefinition {</td></tr>
+<tr class="lf-code-row" data-line="45"><td class="lf-ln lf-ln-single">45</td><td>    let text_box = &quot;Target player draws three cards.&quot;;</td></tr>
+<tr class="lf-code-row" data-line="46"><td class="lf-ln lf-ln-single">46</td><td></td></tr>
+<tr class="lf-code-row" data-line="47"><td class="lf-ln lf-ln-single">47</td><td>    CardDefinition {</td></tr>
+<tr class="lf-code-row" data-line="48"><td class="lf-ln lf-ln-single">48</td><td>        key: &quot;lea.ancestral_recall&quot;,</td></tr>
+<tr class="lf-code-row" data-line="49"><td class="lf-ln lf-ln-single">49</td><td>        scryfall_id: &quot;70e7ddf2-5604-41e7-bb9d-ddd03d3e9d0b&quot;,</td></tr>
+<tr class="lf-code-row" data-line="50"><td class="lf-ln lf-ln-single">50</td><td>        printed: PrintedCharacteristics {</td></tr>
+<tr class="lf-code-row" data-line="51"><td class="lf-ln lf-ln-single">51</td><td>            name: &quot;Ancestral Recall&quot;.into(),</td></tr>
+<tr class="lf-code-row" data-line="52"><td class="lf-ln lf-ln-single">52</td><td>            mana_cost: Some(ManaCost::parse(&quot;{U}&quot;)),</td></tr>
+<tr class="lf-code-row" data-line="53"><td class="lf-ln lf-ln-single">53</td><td>            types: CardTypes::new([CardType::Instant]),</td></tr>
+<tr class="lf-code-row" data-line="54"><td class="lf-ln lf-ln-single">54</td><td>            spell_effects: vec![Effect::DrawCards {</td></tr>
+<tr class="lf-code-row" data-line="55"><td class="lf-ln lf-ln-single">55</td><td>                count: EffectValue::Fixed(3),</td></tr>
+<tr class="lf-code-row" data-line="56"><td class="lf-ln lf-ln-single">56</td><td>            }],</td></tr>
+<tr class="lf-code-row" data-line="57"><td class="lf-ln lf-ln-single">57</td><td>            text_box: text_box.into(),</td></tr>
+<tr class="lf-code-row" data-line="58"><td class="lf-ln lf-ln-single">58</td><td>            ..Default::default()</td></tr>
+<tr class="lf-code-row" data-line="59"><td class="lf-ln lf-ln-single">59</td><td>        },</td></tr>
+<tr class="lf-code-row" data-line="60"><td class="lf-ln lf-ln-single">60</td><td>        ..Default::default()</td></tr>
+<tr class="lf-code-row" data-line="61"><td class="lf-ln lf-ln-single">61</td><td>    }</td></tr>
 </tbody></table></div></div>
 
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<pre>// spell additional cost
-AdditionalCost::BeholdOrPay { predicate, mana }
-// as-enters
-ReplacementEffect::EntersTappedUnlessBehold { predicate }
-// ward
-PaymentCost::Sacrifice { predicate, count }
-// Guiding Hydra
-PaymentCost::RemoveSourceCounters { kind, count }
-// Gallia
-ActivatedAbilityDefinition {
-    exile_graveyard: Some(ExileGraveyardCost { .. }),
-    target_cost_reduction: Some(..), ..
-}
-// Twinned Vision
-StaticAbility::FlashbackCost { mana, extra: Vec&lt;AdditionalCost&gt; }
-// still kept beside it
-StaticAbility::Flashback(ManaCost)</pre>
+<pre>/// Resolving player draws `count` cards.
+DrawCards { count: EffectValue },
+/// The selected players draw in APNAP order.
+DrawCardsFor { player: PlayerSelector, count: EffectValue },
+
+// Ancestral Recall: no target, caster draws
+spell_effects: vec![Effect::DrawCards { count: 3.into() }]
+// Ancestral Craving
+Effect::DrawCardsFor { player: target.clone(), count: 3.into() }</pre>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<pre>// one authoring vocabulary of cost parts
-enum PaymentCost {
-    Mana(ManaCost), Life(u32), Discard, Waterbend{..},
-    All(Vec&lt;PaymentCost&gt;),
-    AnyOf(Vec&lt;PaymentCost&gt;),        // "behold a Jace or pay {1}"
-    Sacrifice(SacrificeCost),          // reuse the existing type
-    RemoveCounters { from: ObjectSelector, kind, count },
-    Exile { what: ObjectSelector },    // Chosen over graveyard, except This
-    Behold { predicate, count, distinct, exile: bool },
-}
-// reached from each context once
-AdditionalCost::Pay(PaymentCost)           // spells
-ActivatedAbilityDefinition.costs: Vec&lt;PaymentCost&gt;   // one field, ever
-ReplacementEffect::EntersTappedUnless(EntryUnless)   // Condition | PaymentCost
-StaticAbility::Flashback { mana, extra: Vec&lt;PaymentCost&gt; }  // token rename</pre>
+<pre>/// The selected players draw `count` cards in APNAP order (CR 121.2c).
+DrawCards {
+    #[serde(default, skip_serializing_if = "PlayerSelector::is_you")]
+    who: PlayerSelector,
+    count: EffectValue,
+},
+
+// Ancestral Recall: targets a player (digest moves; it is a fix)
+Effect::DrawCards { who: PlayerSelector::Target(..), count: 3.into() }
+// Ancestral Craving, Arc of Fortune
+Effect::DrawCards { who: target.clone(), count: 3.into() }
+Effect::DrawCards { who: PlayerSelector::Accepting, count: 7.into() }</pre>
 
   </div>
 </div>
 
 
-<p><strong>Recommendation (this work):</strong> make <code>PaymentCost</code> the single vocabulary for every new cost part in this Task, and compile each part to <code>CostComponent</code> once. Countersculpt, Theorist's Sanctum, the Emrakul ward, Guiding Hydra, Gallia, Theoretical Necromancer, Twinned Vision and Warrior's Blades then share one payer, one offer surface and one LLM-text template. The next ~15 ECL/TDM behold cards become card-file edits. <em>Passed over:</em> migrating the existing activation flag bag and <code>PayLifeOrMana</code>/<code>ForageOr</code>/<code>or_mana</code> into it. That migration is correct but touches about 200 card definitions, so it is a separate outcome (F15). <em>Hard to undo once shipped:</em> serialized definition tokens. Choosing names now (<code>AnyOf</code>, <code>Behold</code>) avoids a later rename entry for every FRA card.</p>
+<p><strong>Recommendation (this work):</strong> fold <code>DrawCardsFor</code> into <code>DrawCards{who}</code> while <code>DrawCardsFor</code> is still unshipped, so it needs no rename entry. Leaving <code>who</code> out when it is <code>You</code> keeps every existing draw digest. Fix Ancestral Recall in the same change, with a directed test that it targets the opponent. Its learning program moves, so check the pinned pilot.</p>
+<p><em>Passed over:</em> authoring these as <code>ForPlayer{player, [DrawCards]}</code>. That works for one player, but it runs the effects player by player. Arc of Fortune would then go P1 discard, P1 draw, P2 discard, P2 draw, when all the discards should happen before anyone draws. A player field on the verb is the right shape.</p>
+
+<h2>The other second spellings</h2>
+
+<h3>"You may" is two effects</h3>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1846-1856</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1709,6 +1842,21 @@ pub enum Effect {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1846"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1846</td><td class="lf-sign">+</td><td>    EachPlayerMay {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1847"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1847</td><td class="lf-sign">+</td><td>        effects: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1848"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1848</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="1849"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1849</td><td class="lf-sign">+</td><td>    May {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1850"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1850</td><td class="lf-sign">+</td><td>        effects: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1851"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1851</td><td class="lf-sign">+</td><td>        otherwise: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1852"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1852</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="1853"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1853</td><td class="lf-sign">+</td><td>    ChooseValue {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1854"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1854</td><td class="lf-sign">+</td><td>        kind: crate::card::EntryChoiceKind,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1855"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1855</td><td class="lf-sign">+</td><td>        effects: Vec&lt;Effect&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1856"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1856</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1850,6 +2003,9 @@ pub enum Effect {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1850" data-line="2003"><td class="lf-ln lf-ln-old">1850</td><td class="lf-ln lf-ln-new">2003</td><td class="lf-sign"> </td><td>        target: TargetSpec,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1851" data-line="2004"><td class="lf-ln lf-ln-old">1851</td><td class="lf-ln lf-ln-new">2004</td><td class="lf-sign"> </td><td>        #[serde(skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1852" data-line="2005"><td class="lf-ln lf-ln-old">1852</td><td class="lf-ln lf-ln-new">2005</td><td class="lf-sign"> </td><td>        top: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1853" data-line="2009"><td class="lf-ln lf-ln-old">1853</td><td class="lf-ln lf-ln-new">2009</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1854" data-line="2010"><td class="lf-ln lf-ln-old">1854</td><td class="lf-ln lf-ln-new">2010</td><td class="lf-sign"> </td><td>    /// Reveal each object `what` names (CR 701.20): its definition becomes</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1855" data-line="2011"><td class="lf-ln lf-ln-old">1855</td><td class="lf-ln lf-ln-new">2011</td><td class="lf-sign"> </td><td>    /// public, and a later library placement in this resolution keeps that</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/cards/src/mrd.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/cards/src/mrd.rs:124-126</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="124"><td class="lf-ln lf-ln-single">124</td><td>                    effects: vec![Effect::Modal {</td></tr>
+<tr class="lf-code-row" data-line="125"><td class="lf-ln lf-ln-single">125</td><td>                        modes: vec![vec![Effect::DrawCards { count: 1.into() }], vec![]],</td></tr>
+<tr class="lf-code-row" data-line="126"><td class="lf-ln lf-ln-single">126</td><td>                    }],</td></tr>
+</tbody></table></div></div>
+<p><code>Effect::May</code> resolves to exactly <code>Decision::Modal{modes: [effects, otherwise]}</code>. Verdant Kraken is the only card that uses it. <strong>Recommendation:</strong> delete <code>Effect::May</code> and author Verdant Kraken as <code>Modal</code>. That is one card edit, and no token is retired because <code>May</code> never shipped. <em>Passed over:</em> keeping <code>May</code> as the readable form. That would require migrating every <code>Modal{[X], []}</code> card and adding rename entries, which belongs with a later cleanup Task if wanted at all.</p>
+
+<h3>Distinct counts: <code>Distinct</code> landed beside the variants it replaces</h3>
+<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1240-1262</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1220,6 +1242,10 @@ fn fixed_as_number&lt;S: serde::Serializer&gt;(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1220" data-line="1242"><td class="lf-ln lf-ln-old">1220</td><td class="lf-ln lf-ln-new">1242</td><td class="lf-sign"> </td><td>#[allow(clippy::large_enum_variant)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1221" data-line="1243"><td class="lf-ln lf-ln-old">1221</td><td class="lf-ln lf-ln-new">1243</td><td class="lf-sign"> </td><td>#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1222" data-line="1244"><td class="lf-ln lf-ln-old">1222</td><td class="lf-ln lf-ln-new">1244</td><td class="lf-sign"> </td><td>pub enum LayerCount {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1245"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1245</td><td class="lf-sign">+</td><td>    Distinct {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1246"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1246</td><td class="lf-sign">+</td><td>        predicate: CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1247"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1247</td><td class="lf-sign">+</td><td>        property: crate::ability::ObjectProperty,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1248"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1248</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1223" data-line="1249"><td class="lf-ln lf-ln-old">1223</td><td class="lf-ln lf-ln-new">1249</td><td class="lf-sign"> </td><td>    YouControl(CardPredicate),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1224" data-line="1250"><td class="lf-ln lf-ln-old">1224</td><td class="lf-ln lf-ln-new">1250</td><td class="lf-sign"> </td><td>    Graveyard {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1225" data-line="1251"><td class="lf-ln lf-ln-old">1225</td><td class="lf-ln lf-ln-new">1251</td><td class="lf-sign"> </td><td>        who: crate::ability::Actor,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1248,6 +1274,12 @@ pub enum LayerValue {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1248" data-line="1274"><td class="lf-ln lf-ln-old">1248</td><td class="lf-ln lf-ln-new">1274</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1249" data-line="1275"><td class="lf-ln lf-ln-old">1249</td><td class="lf-ln lf-ln-new">1275</td><td class="lf-sign"> </td><td>    /// A battlefield, graveyard or counter count read in the current layer context.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1250" data-line="1276"><td class="lf-ln lf-ln-old">1250</td><td class="lf-ln lf-ln-new">1276</td><td class="lf-sign"> </td><td>    Count(Box&lt;LayerCount&gt;),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1251" data-line="1283"><td class="lf-ln lf-ln-old">1251</td><td class="lf-ln lf-ln-new">1283</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1252" data-line="1284"><td class="lf-ln lf-ln-old">1252</td><td class="lf-ln lf-ln-new">1284</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1253" data-line="1285"><td class="lf-ln lf-ln-old">1253</td><td class="lf-ln lf-ln-new">1285</td><td class="lf-sign"> </td><td>impl LayerValue {</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:1007-1072</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -985,13 +1002,71 @@ pub enum ObjectProperty {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="989" data-line="1007"><td class="lf-ln lf-ln-old">989</td><td class="lf-ln lf-ln-new">1007</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="990" data-line="1008"><td class="lf-ln lf-ln-old">990</td><td class="lf-ln lf-ln-new">1008</td><td class="lf-sign"> </td><td>impl Aggregate {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1009"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1009</td><td class="lf-sign">+</td><td>    /// Color sets union when counted distinctly. Sum and max read their sizes.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1010"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1010</td><td class="lf-sign">+</td><td>    pub fn color_value(self, colors: &amp;crate::mana::Colors) -&gt; i32 {</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">With <code>Distinct</code> this returns a color <em>bitmask</em>. With any other aggregate it returns a count. <code>properties</code> then ORs the bitmasks. Callers in <code>layers.rs</code>, <code>statics.rs</code> and <code>resolution.rs</code> must pass the aggregate down to the per-object read to get the right meaning.</td></tr>
+<tr class="lf-add lf-code-row" data-line="1011"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1011</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1012"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1012</td><td class="lf-sign">+</td><td>            Self::Distinct =&gt; i32::from(crate::mana::Color::bits(colors)),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1013"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1013</td><td class="lf-sign">+</td><td>            _ =&gt; colors.len() as i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1014"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1014</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1015"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1015</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1016"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1016</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1017"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1017</td><td class="lf-sign">+</td><td>    pub fn basic_land_types(self, subtypes: &amp;[String]) -&gt; i32 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1018"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1018</td><td class="lf-sign">+</td><td>        let bits = [&quot;Plains&quot;, &quot;Island&quot;, &quot;Swamp&quot;, &quot;Mountain&quot;, &quot;Forest&quot;]</td></tr>
+<tr class="lf-add lf-code-row" data-line="1019"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1019</td><td class="lf-sign">+</td><td>            .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1020"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1020</td><td class="lf-sign">+</td><td>            .enumerate()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1021"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1021</td><td class="lf-sign">+</td><td>            .filter(|(_, name)| {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1022"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1022</td><td class="lf-sign">+</td><td>                subtypes</td></tr>
+<tr class="lf-add lf-code-row" data-line="1023"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1023</td><td class="lf-sign">+</td><td>                    .iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1024"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1024</td><td class="lf-sign">+</td><td>                    .any(|subtype| subtype.eq_ignore_ascii_case(name))</td></tr>
+<tr class="lf-add lf-code-row" data-line="1025"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1025</td><td class="lf-sign">+</td><td>            })</td></tr>
+<tr class="lf-add lf-code-row" data-line="1026"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1026</td><td class="lf-sign">+</td><td>            .fold(0u32, |bits, (index, _)| bits | (1 &lt;&lt; index));</td></tr>
+<tr class="lf-add lf-code-row" data-line="1027"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1027</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign">+</td><td>            Self::Distinct =&gt; bits as i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1029"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign">+</td><td>            _ =&gt; bits.count_ones() as i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1030"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1031"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1032"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign">+</td><td>    pub fn properties(self, property: ObjectProperty, values: impl Iterator&lt;Item = i32&gt;) -&gt; i32 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign">+</td><td>        if self == Self::Distinct</td></tr>
+<tr class="lf-add lf-code-row" data-line="1035"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign">+</td><td>            &amp;&amp; matches!(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1036"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1036</td><td class="lf-sign">+</td><td>                property,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1037"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1037</td><td class="lf-sign">+</td><td>                ObjectProperty::Colors | ObjectProperty::BasicLandTypes</td></tr>
+<tr class="lf-add lf-code-row" data-line="1038"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1038</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="1039"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1039</td><td class="lf-sign">+</td><td>        {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1040"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1040</td><td class="lf-sign">+</td><td>            values.fold(0, |union, colors| union | colors).count_ones() as i32</td></tr>
+<tr class="lf-add lf-code-row" data-line="1041"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1041</td><td class="lf-sign">+</td><td>        } else {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1042"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1042</td><td class="lf-sign">+</td><td>            self.evaluate(values)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1043"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1043</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1044"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1044</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1045"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1045</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="1046"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1046</td><td class="lf-sign">+</td><td>    pub fn subtypes(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1047"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1047</td><td class="lf-sign">+</td><td>        self,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1048"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1048</td><td class="lf-sign">+</td><td>        category: crate::subtype::SubtypeCategory,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1049"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1049</td><td class="lf-sign">+</td><td>        sets: impl Iterator&lt;Item = Vec&lt;String&gt;&gt;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1050"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1050</td><td class="lf-sign">+</td><td>    ) -&gt; i32 {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1051"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1051</td><td class="lf-sign">+</td><td>        let matching =</td></tr>
+<tr class="lf-add lf-code-row" data-line="1052"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1052</td><td class="lf-sign">+</td><td>            |subtype: &amp;String| crate::subtype::subtype_category(subtype) == Some(category);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1053"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1053</td><td class="lf-sign">+</td><td>        match self {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1054"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1054</td><td class="lf-sign">+</td><td>            Self::Distinct =&gt; sets</td></tr>
+<tr class="lf-add lf-code-row" data-line="1055"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1055</td><td class="lf-sign">+</td><td>                .flatten()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1056"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1056</td><td class="lf-sign">+</td><td>                .filter(matching)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1057"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1057</td><td class="lf-sign">+</td><td>                .collect::&lt;std::collections::BTreeSet&lt;_&gt;&gt;()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1058"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1058</td><td class="lf-sign">+</td><td>                .len() as i32,</td></tr>
+<tr class="lf-add lf-code-row" data-line="1059"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1059</td><td class="lf-sign">+</td><td>            _ =&gt; self.evaluate(</td></tr>
+<tr class="lf-add lf-code-row" data-line="1060"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1060</td><td class="lf-sign">+</td><td>                sets.map(|set| set.iter().filter(|subtype| matching(subtype)).count() as i32),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1061"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1061</td><td class="lf-sign">+</td><td>            ),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1062"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1062</td><td class="lf-sign">+</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1063"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1063</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="1064"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1064</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="991" data-line="1065"><td class="lf-ln lf-ln-old">991</td><td class="lf-ln lf-ln-new">1065</td><td class="lf-sign"> </td><td>    pub fn evaluate(self, values: impl Iterator&lt;Item = i32&gt;) -&gt; i32 {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="992" data-line="1066"><td class="lf-ln lf-ln-old">992</td><td class="lf-ln lf-ln-new">1066</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="993" data-line="1067"><td class="lf-ln lf-ln-old">993</td><td class="lf-ln lf-ln-new">1067</td><td class="lf-sign"> </td><td>            Self::Sum =&gt; values.sum(),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="994" data-line="1068"><td class="lf-ln lf-ln-old">994</td><td class="lf-ln lf-ln-new">1068</td><td class="lf-sign"> </td><td>            Self::Max =&gt; values.max().unwrap_or(0),</td></tr>
+<tr class="lf-add lf-code-row" data-line="1069"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1069</td><td class="lf-sign">+</td><td>            Self::Distinct =&gt; values.collect::&lt;std::collections::BTreeSet&lt;_&gt;&gt;().len() as i32,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="995" data-line="1070"><td class="lf-ln lf-ln-old">995</td><td class="lf-ln lf-ln-new">1070</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="996" data-line="1071"><td class="lf-ln lf-ln-old">996</td><td class="lf-ln lf-ln-new">1071</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="997" data-line="1072"><td class="lf-ln lf-ln-old">997</td><td class="lf-ln lf-ln-new">1072</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1037,10 +1112,6 @@ pub enum EffectValue {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1037" data-line="1112"><td class="lf-ln lf-ln-old">1037</td><td class="lf-ln lf-ln-new">1112</td><td class="lf-sign"> </td><td>    /// The greatest number of creatures you control that share a creature</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1038" data-line="1113"><td class="lf-ln lf-ln-old">1038</td><td class="lf-ln lf-ln-new">1113</td><td class="lf-sign"> </td><td>    /// type (CR 205.3m).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1039" data-line="1114"><td class="lf-ln lf-ln-old">1039</td><td class="lf-ln lf-ln-new">1114</td><td class="lf-sign"> </td><td>    GreatestSharedCreatureType,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1040"><td class="lf-ln lf-ln-old">1040</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Number of different mana values among the selected battlefield permanents.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1041"><td class="lf-ln lf-ln-old">1041</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    DistinctManaValues {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1042"><td class="lf-ln lf-ln-old">1042</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        of: Box&lt;ObjectSelector&gt;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1043"><td class="lf-ln lf-ln-old">1043</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1044" data-line="1115"><td class="lf-ln lf-ln-old">1044</td><td class="lf-ln lf-ln-new">1115</td><td class="lf-sign"> </td><td>    /// Excess damage (CR 120.4a) the resolution&#39;s latest damage instruction</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1045" data-line="1116"><td class="lf-ln lf-ln-old">1045</td><td class="lf-ln lf-ln-new">1116</td><td class="lf-sign"> </td><td>    /// dealt to its permanent; 0 outside a resolution.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1046" data-line="1117"><td class="lf-ln lf-ln-old">1046</td><td class="lf-ln lf-ln-new">1117</td><td class="lf-sign"> </td><td>    ExcessDamage,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1050,6 +1121,8 @@ pub enum EffectValue {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1050" data-line="1121"><td class="lf-ln lf-ln-old">1050</td><td class="lf-ln lf-ln-new">1121</td><td class="lf-sign"> </td><td>    TriggeringAmount,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1051" data-line="1122"><td class="lf-ln lf-ln-old">1051</td><td class="lf-ln lf-ln-new">1122</td><td class="lf-sign"> </td><td>    /// Total life actually lost to this scope&#39;s latest LoseLife instruction.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1052" data-line="1123"><td class="lf-ln lf-ln-old">1052</td><td class="lf-ln lf-ln-new">1123</td><td class="lf-sign"> </td><td>    LifeLostThisWay,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1053" data-line="1126"><td class="lf-ln lf-ln-old">1053</td><td class="lf-ln lf-ln-new">1126</td><td class="lf-sign"> </td><td>    /// The source permanent&#39;s current power (&quot;where X is this creature&#39;s</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1054" data-line="1127"><td class="lf-ln lf-ln-old">1054</td><td class="lf-ln lf-ln-new">1127</td><td class="lf-sign"> </td><td>    /// power&quot;); last-known power after departure, 0 outside a resolution.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1055" data-line="1128"><td class="lf-ln lf-ln-old">1055</td><td class="lf-ln lf-ln-new">1128</td><td class="lf-sign"> </td><td>    SourcePower,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -1070,6 +1143,7 @@ pub enum EffectValue {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1070" data-line="1143"><td class="lf-ln lf-ln-old">1070</td><td class="lf-ln lf-ln-new">1143</td><td class="lf-sign"> </td><td>    PermanentsSacrificedThisTurn,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1071" data-line="1144"><td class="lf-ln lf-ln-old">1071</td><td class="lf-ln lf-ln-new">1144</td><td class="lf-sign"> </td><td>    /// &quot;The number of spells you&#39;ve cast this turn.&quot;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1072" data-line="1145"><td class="lf-ln lf-ln-old">1072</td><td class="lf-ln lf-ln-new">1145</td><td class="lf-sign"> </td><td>    SpellsCastThisTurn,</td></tr>
+</tbody></table></div></div>
+<p><strong>Recommendation (this work):</strong> fold <code>LayerCount::ColorsAmong(p)</code> into <code>Distinct{predicate: p, property: Colors}</code> with one <code>token_renames.rs</code> entry, which affects one TLA card. Make the per-object read return a typed <code>PropertyValue::{Number(i32), Set(u32)}</code> so the aggregate folds sets by union and numbers by sum, max or distinct, with no hidden encoding. <code>CreatureTypes{max}</code> caps its count, which <code>Distinct</code> cannot express, and Tarmogoyf's <code>GraveyardCardTypes{offset}</code> needs an offset. Both stay until the <code>EffectValue</code>/<code>LayerValue</code> algebras merge, which is already deferred.</p>
+
+<h3><code>ReplaceTokenCreation.token_name</code> holds a key</h3>
+<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:672-679</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -664,6 +672,10 @@ pub enum ReplacementEffect {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="664" data-line="672"><td class="lf-ln lf-ln-old">664</td><td class="lf-ln lf-ln-new">672</td><td class="lf-sign"> </td><td>    MultiplyTokens {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="665" data-line="673"><td class="lf-ln lf-ln-old">665</td><td class="lf-ln lf-ln-new">673</td><td class="lf-sign"> </td><td>        multiplier: i32,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="666" data-line="674"><td class="lf-ln lf-ln-old">666</td><td class="lf-ln lf-ln-new">674</td><td class="lf-sign"> </td><td>    },</td></tr>
+<tr class="lf-add lf-code-row" data-line="675"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">675</td><td class="lf-sign">+</td><td>    ReplaceTokenCreation {</td></tr>
+<tr class="lf-add lf-code-row" data-line="676"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">676</td><td class="lf-sign">+</td><td>        predicate: CardPredicate,</td></tr>
+<tr class="lf-add lf-code-row" data-line="677"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">677</td><td class="lf-sign">+</td><td>        token_name: String,</td></tr>
+<tr class="lf-add lf-code-row" data-line="678"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">678</td><td class="lf-sign">+</td><td>    },</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="667" data-line="679"><td class="lf-ln lf-ln-old">667</td><td class="lf-ln lf-ln-new">679</td><td class="lf-sign"> </td><td>    /// &quot;You may have this creature enter as a copy of [a creature in</td></tr>
+</tbody></table></div></div>
+<p><strong>Recommendation (this work):</strong> rename the field to <code>token</code>, as on <code>CreateToken</code>. It is serialized and not yet shipped, so this costs nothing now and a rename entry later.</p>
+
+<h3>Open keywords are hand-paired arrays</h3>
+<div class="lf-codeblock" data-path="managym/src/agent/observation.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation.rs:420-472</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -421,6 +421,8 @@ pub struct KeywordData {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="421" data-line="421"><td class="lf-ln lf-ln-old">421</td><td class="lf-ln lf-ln-new">421</td><td class="lf-sign"> </td><td>    pub indestructible: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="422" data-line="422"><td class="lf-ln lf-ln-old">422</td><td class="lf-ln lf-ln-new">422</td><td class="lf-sign"> </td><td>    #[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="423" data-line="423"><td class="lf-ln lf-ln-old">423</td><td class="lf-ln lf-ln-new">423</td><td class="lf-sign"> </td><td>    pub changeling: bool,</td></tr>
+<tr class="lf-add lf-code-row" data-line="424"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">424</td><td class="lf-sign">+</td><td>    #[serde(default, skip_serializing_if = &quot;std::ops::Not::not&quot;)]</td></tr>
+<tr class="lf-add lf-code-row" data-line="425"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">425</td><td class="lf-sign">+</td><td>    pub split_second: bool,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="424" data-line="426"><td class="lf-ln lf-ln-old">424</td><td class="lf-ln lf-ln-new">426</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="425" data-line="427"><td class="lf-ln lf-ln-old">425</td><td class="lf-ln lf-ln-new">427</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="426" data-line="428"><td class="lf-ln lf-ln-old">426</td><td class="lf-ln lf-ln-new">428</td><td class="lf-sign"> </td><td>/// Number of evergreen keyword columns in each policy keyword block.</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -444,7 +446,8 @@ impl KeywordData {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="444" data-line="446"><td class="lf-ln lf-ln-old">444</td><td class="lf-ln lf-ln-new">446</td><td class="lf-sign"> </td><td>            menace,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="445" data-line="447"><td class="lf-ln lf-ln-old">445</td><td class="lf-ln lf-ln-new">447</td><td class="lf-sign"> </td><td>            hexproof,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="446" data-line="448"><td class="lf-ln lf-ln-old">446</td><td class="lf-ln lf-ln-new">448</td><td class="lf-sign"> </td><td>            indestructible,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="447"><td class="lf-ln lf-ln-old">447</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            changeling: _, // Open keyword fact.</td></tr>
+<tr class="lf-add lf-code-row" data-line="449"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">449</td><td class="lf-sign">+</td><td>            changeling: _, // Open keyword facts.</td></tr>
+<tr class="lf-add lf-code-row" data-line="450"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">450</td><td class="lf-sign">+</td><td>            split_second: _,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="448" data-line="451"><td class="lf-ln lf-ln-old">448</td><td class="lf-ln lf-ln-new">451</td><td class="lf-sign"> </td><td>        } = *self;</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="449" data-line="452"><td class="lf-ln lf-ln-old">449</td><td class="lf-ln lf-ln-new">452</td><td class="lf-sign"> </td><td>        [</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="450" data-line="453"><td class="lf-ln lf-ln-old">450</td><td class="lf-ln lf-ln-new">453</td><td class="lf-sign"> </td><td>            flying,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -464,6 +467,10 @@ impl KeywordData {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="464" data-line="467"><td class="lf-ln lf-ln-old">464</td><td class="lf-ln lf-ln-new">467</td><td class="lf-sign"> </td><td>        ]</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="465" data-line="468"><td class="lf-ln lf-ln-old">465</td><td class="lf-ln lf-ln-new">468</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="466" data-line="469"><td class="lf-ln lf-ln-old">466</td><td class="lf-ln lf-ln-new">469</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="470"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">470</td><td class="lf-sign">+</td><td>    pub(super) fn open_keywords(&amp;self) -&gt; [bool; 2] {</td></tr>
+<tr class="lf-add lf-code-row" data-line="471"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">471</td><td class="lf-sign">+</td><td>        [self.changeling, self.split_second]</td></tr>
+<tr class="lf-add lf-code-row" data-line="472"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">472</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="467" data-line="474"><td class="lf-ln lf-ln-old">467</td><td class="lf-ln lf-ln-new">474</td><td class="lf-sign"> </td><td>    /// Evergreen keywords have fixed columns. Other keywords use fact rows.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="468" data-line="475"><td class="lf-ln lf-ln-old">468</td><td class="lf-ln lf-ln-new">475</td><td class="lf-sign"> </td><td>    pub fn from_keywords(keywords: &amp;Keywords) -&gt; Self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="469" data-line="476"><td class="lf-ln lf-ln-old">469</td><td class="lf-ln lf-ln-new">476</td><td class="lf-sign"> </td><td>        Self {</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/agent/observation_encoder.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/src/agent/observation_encoder.rs:1028-1046</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -1023,28 +1025,31 @@ fn facts(obs: &amp;Observation) -&gt; Vec&lt;Fact&gt; {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1028"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1028</td><td class="lf-sign">+</td><td>    let keyword_names = [&quot;changeling&quot;, &quot;split_second&quot;];</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1026" data-line="1029"><td class="lf-ln lf-ln-old">1026</td><td class="lf-ln lf-ln-new">1029</td><td class="lf-sign"> </td><td>    for item in &amp;obs.stack_objects {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1030"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1030</td><td class="lf-sign">+</td><td>        let printed = item</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1028" data-line="1031"><td class="lf-ln lf-ln-old">1028</td><td class="lf-ln lf-ln-new">1031</td><td class="lf-sign"> </td><td>            .spell</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1029" data-line="1032"><td class="lf-ln lf-ln-old">1029</td><td class="lf-ln lf-ln-new">1032</td><td class="lf-sign"> </td><td>            .as_ref()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1030"><td class="lf-ln lf-ln-old">1030</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .is_some_and(|spell| spell.keywords.changeling)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1031"><td class="lf-ln lf-ln-old">1031</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            || item</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1032"><td class="lf-ln lf-ln-old">1032</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .granted_keywords</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1033"><td class="lf-ln lf-ln-old">1033</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .as_ref()</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1034"><td class="lf-ln lf-ln-old">1034</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                .is_some_and(|keywords| keywords.changeling)</td></tr>
+<tr class="lf-add lf-code-row" data-line="1033"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1033</td><td class="lf-sign">+</td><td>            .map_or([false; 2], |s| s.keywords.open_keywords());</td></tr>
+<tr class="lf-add lf-code-row" data-line="1034"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1034</td><td class="lf-sign">+</td><td>        let granted = item</td></tr>
+<tr class="lf-add lf-code-row" data-line="1035"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1035</td><td class="lf-sign">+</td><td>            .granted_keywords</td></tr>
+<tr class="lf-add lf-code-row" data-line="1036"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1036</td><td class="lf-sign">+</td><td>            .as_ref()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1037"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1037</td><td class="lf-sign">+</td><td>            .map_or([false; 2], |k| k.open_keywords());</td></tr>
+<tr class="lf-add lf-code-row" data-line="1038"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1038</td><td class="lf-sign">+</td><td>        for (name, (printed, granted)) in keyword_names</td></tr>
+<tr class="lf-add lf-code-row" data-line="1039"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1039</td><td class="lf-sign">+</td><td>            .into_iter()</td></tr>
+<tr class="lf-add lf-code-row" data-line="1040"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1040</td><td class="lf-sign">+</td><td>            .zip(printed.into_iter().zip(granted))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1035" data-line="1041"><td class="lf-ln lf-ln-old">1035</td><td class="lf-ln lf-ln-new">1041</td><td class="lf-sign"> </td><td>        {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1036"><td class="lf-ln lf-ln-old">1036</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            push(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1037"><td class="lf-ln lf-ln-old">1037</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                item.stack_object_id,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1038"><td class="lf-ln lf-ln-old">1038</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                FactKind::Keyword,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1039"><td class="lf-ln lf-ln-old">1039</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                name_value(&quot;changeling&quot;),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1040"><td class="lf-ln lf-ln-old">1040</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                1,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1041"><td class="lf-ln lf-ln-old">1041</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            );</td></tr>
+<tr class="lf-add lf-code-row" data-line="1042"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1042</td><td class="lf-sign">+</td><td>            if printed || granted {</td></tr>
+<tr class="lf-add lf-code-row" data-line="1043"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1043</td><td class="lf-sign">+</td><td>                push(item.stack_object_id, FactKind::Keyword, name_value(name), 1);</td></tr>
+<tr class="lf-add lf-code-row" data-line="1044"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">1044</td><td class="lf-sign">+</td><td>            }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1042" data-line="1045"><td class="lf-ln lf-ln-old">1042</td><td class="lf-ln lf-ln-new">1045</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1043" data-line="1046"><td class="lf-ln lf-ln-old">1043</td><td class="lf-ln lf-ln-new">1046</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1044"><td class="lf-ln lf-ln-old">1044</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    // Counters and changeling on a visible card off the battlefield.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="1045" data-line="1048"><td class="lf-ln lf-ln-old">1045</td><td class="lf-ln lf-ln-new">1048</td><td class="lf-sign"> </td><td>    for card in obs.agent_cards.iter().chain(&amp;obs.opponent_cards) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="1046"><td class="lf-ln lf-ln-old">1046</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if card.keywords.changeling {</td></tr>
+</tbody></table></div></div>
+<p>Each non-evergreen keyword currently needs a <code>KeywordData</code> bool, a <code>from_keywords</code> line, an <code>open_keywords</code> slot and a matching <code>keyword_names</code> entry, and it adds a public <code>managym.Keywords</code> attribute. If the two arrays drift, the encoder silently writes the wrong keyword name. <strong>Recommendation (separate outcome, small):</strong> declare a <code>Keyword::FACT_KEYWORDS</code> list next to the <code>keywords!</code> declaration and have the encoder iterate <code>keywords.has(k)</code> with <code>k.name()</code>. <code>KeywordData</code> keeps <code>changeling</code>/<code>split_second</code> for the wire, but no new one is added. The irreversible part is <code>managym.Keywords.split_second</code> in <code>tests/public_api.json</code>, a published attribute that follows changeling's precedent. Question 3 asks about it.</p>
+
+<h3>Yuriko's "alone" has two owners</h3>
+<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:866-882</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -859,6 +865,8 @@ pub enum AttackSize {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="860" data-line="866"><td class="lf-ln lf-ln-old">860</td><td class="lf-ln lf-ln-new">866</td><td class="lf-sign"> </td><td>    /// Exactly one (CR 506.5).</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="861" data-line="867"><td class="lf-ln lf-ln-old">861</td><td class="lf-ln lf-ln-new">867</td><td class="lf-sign"> </td><td>    Alone,</td></tr>
+<tr class="lf-add lf-code-row" data-line="868"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">868</td><td class="lf-sign">+</td><td>    /// Exactly one attacker is declared against this defender.</td></tr>
+<tr class="lf-add lf-code-row" data-line="869"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">869</td><td class="lf-sign">+</td><td>    AloneAtDefender,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="862" data-line="870"><td class="lf-ln lf-ln-old">862</td><td class="lf-ln lf-ln-new">870</td><td class="lf-sign"> </td><td>    /// At least this many declared creatures, including the matching attacker.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="863" data-line="871"><td class="lf-ln lf-ln-old">863</td><td class="lf-ln lf-ln-new">871</td><td class="lf-sign"> </td><td>    AtLeast(u8),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="864" data-line="872"><td class="lf-ln lf-ln-old">864</td><td class="lf-ln lf-ln-new">872</td><td class="lf-sign"> </td><td>}</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -868,6 +876,7 @@ impl AttackSize {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="868" data-line="876"><td class="lf-ln lf-ln-old">868</td><td class="lf-ln lf-ln-new">876</td><td class="lf-sign"> </td><td>        match self {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="869" data-line="877"><td class="lf-ln lf-ln-old">869</td><td class="lf-ln lf-ln-new">877</td><td class="lf-sign"> </td><td>            Self::Any =&gt; true,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="870" data-line="878"><td class="lf-ln lf-ln-old">870</td><td class="lf-ln lf-ln-new">878</td><td class="lf-sign"> </td><td>            Self::Alone =&gt; declared == 1,</td></tr>
+<tr class="lf-add lf-code-row" data-line="879"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">879</td><td class="lf-sign">+</td><td>            Self::AloneAtDefender =&gt; true,</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">This always matches. The real test is in <code>triggers.rs</code> <code>attacker_matches</code>, which checks <code>size == AloneAtDefender</code> before the shared checks.</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="871" data-line="880"><td class="lf-ln lf-ln-old">871</td><td class="lf-ln lf-ln-new">880</td><td class="lf-sign"> </td><td>            Self::AtLeast(n) =&gt; declared &gt;= usize::from(n),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="872" data-line="881"><td class="lf-ln lf-ln-old">872</td><td class="lf-ln lf-ln-new">881</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="873" data-line="882"><td class="lf-ln lf-ln-old">873</td><td class="lf-ln lf-ln-new">882</td><td class="lf-sign"> </td><td>    }</td></tr>
+</tbody></table></div></div>
+<p><strong>Recommendation (this work, small):</strong> move the per-defender test into one place, either <code>AttackSize::matches</code> with the attack destinations passed in or <code>attacker_matches</code> alone, and compare attackers by <code>AttackTarget</code>, including the attacked player, instead of <code>Option&lt;target&gt;</code> where every player attack is <code>None</code>.</p>
+
+<h2>Separate outcomes (not this Task)</h2>
+<ul>
+<li><strong>Distinct-name selection and the opponent's split, one owner.</strong> <code>SearchDistinctNames{end: OpponentSplits}</code> (Gifts-style) could become <code>SelectCards{Zone(Library), distinct_names}</code> + an opponent-split effect, the same pair Extrapolate uses. That takes rename entries for the existing distinct-name cards, a replay check through <code>finish_distinct_name_search</code>, and the pinned pilot.</li>
+<li><strong>The cast-free family.</strong> <code>CopyAndCast</code>, <code>Cascade</code>, <code>CastFromHandFree</code>, <code>ExileUntilNonlandCastFree</code>, <code>ExileEachLibraryTopCastFree</code>, <code>CastLibraryTopFree</code> and <code>MayCastExiled</code> share one procedure: offer exact objects for casting under a permission and a budget. Unifying them takes one <code>CastWithoutPaying{what, budget, copy}</code> verb plus renames across about 15 cards.</li>
+<li>F15 cost migration, the <code>EachPlayer*</code> migration and the <code>EffectValue</code>/<code>LayerValue</code> merge stay deferred as the plan records. <code>LayerValue::Scaled</code> is now a further duplicate of <code>EffectValue::Scaled</code> waiting on that merge.</li>
+<li>Prior art (Forge/XMage behold receipts, hybrid announcement, temporary copies) still has not been checked.</li>
+</ul>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1: one cost vocabulary for new cost parts (PaymentCost → CostComponent)</span>
+    <span class="lf-decision-title">Fold DrawCardsFor into DrawCards{who}; fix Ancestral Recall&#39;s missing target</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>See the section above. Reproduction: author Emrakul's "Ward—Sacrifice three permanents" and Gallia's "exile another creature card from your graveyard" under the plan. Each lands in a different type with its own castability or activatability check, and the two checks (<code>can_pay_mana || can_behold</code> in <code>flow/payment.rs</code>, and <code>exile_graveyard</code> in <code>priority_activate_ability_actions</code>) drift apart. Targets: <code>managym/state/src/ability.rs</code> <code>PaymentCost</code>, <code>managym/src/flow/payment.rs</code> <code>CostComponent</code>, <code>ActivatedAbilityDefinition</code>.</p>
+<p>Narrowest repro: Ancestral Recall cast with the opponent's library empty. The caster draws three, and no player target is offered. Targets: <code>managym/state/src/ability.rs</code> <code>Effect::DrawCards</code>/<code>DrawCardsFor</code>; <code>flow/resolution.rs</code> draw arm; <code>cards/src/lea.rs::ancestral_recall</code>; <code>fra.rs</code> Arc of Fortune and Ancestral Craving; <code>agent/ability_description.rs</code>; observability guard.</p>
 </div>
-  <div data-choice="f1" data-label="F1: one cost vocabulary for new cost parts (PaymentCost → CostComponent)">
+  <div data-choice="f1" data-label="Fold DrawCardsFor into DrawCards{who}; fix Ancestral Recall&#39;s missing target">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F2: Behold is a keyword action with a receipt, not two fused variants</span>
+    <span class="lf-decision-title">Delete Effect::May; author Verdant Kraken as Modal</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The coverage ledgers use behold in six forms: "behold X or pay {N}" (Countersculpt, Kinsbaile Aspirant, Silvergill Mentor, Caustic Exhale); an optional cast-time behold whose receipt later instructions read (Osseous, Dispelling and Piercing Exhale); behold-and-exile with a linked return (the five ECL Champions); behold N distinct objects (Kindle the Inner Flame, Celestial Reunion); a resolving behold (Sarkhan, Dragon Ascendant; Elven Passage); and as-enters (Theorist's Sanctum). The plan's <code>BeholdOrPay</code> and <code>EntersTappedUnlessBehold</code> cover forms 1 and 6.</p>
-<p>Recommendation: <code>PaymentCost::Behold{predicate, count, distinct, exile}</code> paid by one <code>CostComponent::Behold</code>, with the beheld object recorded as an <code>ObjectBinding</code> so <code>Condition::Moved</code>/"if you beheld" and linked exile can read it. Keep <code>Decision::Behold</code> as the one choice. Its offers are matching permanents (public), matching hand cards (revealing only that card) and decline when optional. Reproduction to keep: opponent observation before, during and after a hand behold shows only the revealed card, and a fork plus replay of that Command is identical.</p>
+<p>Targets: <code>state/src/ability.rs</code> <code>Effect::May</code> and its <code>reads</code>/<code>target_spec</code> arms; <code>flow/resolution.rs</code> <code>Effect::May</code> arm; <code>cards/src/fra.rs</code> Verdant Kraken; observability rows.</p>
 </div>
-  <div data-choice="f2" data-label="F2: Behold is a keyword action with a receipt, not two fused variants">
+  <div data-choice="f2" data-label="Delete Effect::May; author Verdant Kraken as Modal">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F3: hybrid announcement owns both hybrid kinds (finish Slice 1&#39;s rule)</span>
+    <span class="lf-decision-title">Fold LayerCount::ColorsAmong into Distinct; type the per-object property value</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<p>The plan's Slice 1 note correctly moves <code>{2/C}</code> to CR 601.2b announcement. The same rule already fails for two-color hybrid. <code>ManaCost::reduced_by</code> skips hybrid pips:</p>
-<div class="lf-codeblock" data-path="managym/state/src/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/mana.rs:831-845</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="831"><td class="lf-ln lf-ln-single">831</td><td>    pub fn reduced_by(&amp;self, reduction: &amp;ManaCost) -&gt; ManaCost {</td></tr>
-<tr class="lf-code-row" data-line="832"><td class="lf-ln lf-ln-single">832</td><td>        let mut out = self.clone();</td></tr>
-<tr class="lf-code-row" data-line="833"><td class="lf-ln lf-ln-single">833</td><td>        let generic = Color::Generic as usize;</td></tr>
-<tr class="lf-code-row" data-line="834"><td class="lf-ln lf-ln-single">834</td><td>        for (slot, &amp;count) in reduction.cost.iter().enumerate() {</td></tr>
-<tr class="lf-code-row" data-line="835"><td class="lf-ln lf-ln-single">835</td><td>            let colored = if slot == generic {</td></tr>
-<tr class="lf-code-row" data-line="836"><td class="lf-ln lf-ln-single">836</td><td>                0</td></tr>
-<tr class="lf-code-row" data-line="837"><td class="lf-ln lf-ln-single">837</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="838"><td class="lf-ln lf-ln-single">838</td><td>                out.cost[slot].min(count)</td></tr>
-<tr class="lf-code-row" data-line="839"><td class="lf-ln lf-ln-single">839</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="840"><td class="lf-ln lf-ln-single">840</td><td>            out.cost[slot] -= colored;</td></tr>
-<tr class="lf-code-row" data-line="841"><td class="lf-ln lf-ln-single">841</td><td>            out.cost[generic] = out.cost[generic].saturating_sub(count - colored);</td></tr>
-<tr class="lf-code-row" data-line="842"><td class="lf-ln lf-ln-single">842</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="843"><td class="lf-ln lf-ln-single">843</td><td>        out.update_mana_value();</td></tr>
-<tr class="lf-code-row" data-line="844"><td class="lf-ln lf-ln-single">844</td><td>        out</td></tr>
-<tr class="lf-code-row" data-line="845"><td class="lf-ln lf-ln-single">845</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p>Counterexample: Twinned Vision's flashback costs <code>{1}{U/R}{U/R}</code>. Under a <code>SpellsCostLessMana({U})</code> source, the engine removes the <code>{1}</code> and leaves <code>{U/R}{U/R}</code>. A caster who announces <code>{U}{U}</code> owes <code>{1}{U}</code>. Both total 2 but demand different colors.</p>
-<p>Recommendation: one <code>HybridPip { Pair([Color;2]), Monocolored(Color) }</code> list on <code>ManaCost</code>, named <code>monocolored_hybrid</code>, not <code>two_brid</code>. Add an announced form on the spell entry, resolved before <code>effective_spell_cost</code>, with sequential per-pip offers that skip forced ones. For the cost of a two-color hybrid digest change, this removes the solver's hybrid branch search, and <code>paid_with</code> no longer needs its "which the caller decides" exception.</p>
+<p>Targets: <code>state/src/card.rs</code> <code>LayerCount</code>; <code>state/src/ability.rs</code> <code>Aggregate::{color_value, basic_land_types, properties, subtypes}</code>; <code>flow/layers.rs</code> around <code>LayerCount::Distinct</code>; <code>flow/statics.rs:1425</code>; <code>flow/resolution.rs:264-307</code>; <code>tla.rs:3403</code>; <code>token_renames.rs</code>.</p>
 </div>
-  <div data-choice="f3" data-label="F3: hybrid announcement owns both hybrid kinds (finish Slice 1&#39;s rule)">
+  <div data-choice="f3" data-label="Fold LayerCount::ColorsAmong into Distinct; type the per-object property value">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F4: one copy-effect authority; copiable values must see temporary copies</span>
+    <span class="lf-decision-title">Rename ReplaceTokenCreation.token_name to token</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/state/src/game_object.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/game_object.rs:662-675</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="662"><td class="lf-ln lf-ln-single">662</td><td>pub struct ObjectForm {</td></tr>
-<tr class="lf-code-row" data-line="663"><td class="lf-ln lf-ln-single">663</td><td>    /// The object&#39;s own printing while it shows another face (a manifest&#39;s</td></tr>
-<tr class="lf-code-row" data-line="664"><td class="lf-ln lf-ln-single">664</td><td>    /// 2/2, a meld result, an entry copy, an inset spell, a modal back face),</td></tr>
-<tr class="lf-code-row" data-line="665"><td class="lf-ln lf-ln-single">665</td><td>    /// restored by its next zone move (CR 400.7, 707.5, 708.9, 712.4c).</td></tr>
-<tr class="lf-code-row" data-line="666"><td class="lf-ln lf-ln-single">666</td><td>    backing: Option&lt;Face&gt;,</td></tr>
-<tr class="lf-code-row" data-line="667"><td class="lf-ln lf-ln-single">667</td><td>    /// A transforming object&#39;s raw faces. A double-faced card that has not</td></tr>
-<tr class="lf-code-row" data-line="668"><td class="lf-ln lf-ln-single">668</td><td>    /// transformed reads them from the catalog instead.</td></tr>
-<tr class="lf-code-row" data-line="669"><td class="lf-ln lf-ln-single">669</td><td>    faces: Option&lt;TransformingFaces&gt;,</td></tr>
-<tr class="lf-code-row" data-line="670"><td class="lf-ln lf-ln-single">670</td><td>    /// Face down (CR 708.2): `backing` holds the hidden printing.</td></tr>
-<tr class="lf-code-row" data-line="671"><td class="lf-ln lf-ln-single">671</td><td>    face_down: bool,</td></tr>
-<tr class="lf-code-row" data-line="672"><td class="lf-ln lf-ln-single">672</td><td>    /// The copy effect that made this object a copy (CR 707.2); the shown</td></tr>
-<tr class="lf-code-row" data-line="673"><td class="lf-ln lf-ln-single">673</td><td>    /// face is then the copiable values that effect produced.</td></tr>
-<tr class="lf-code-row" data-line="674"><td class="lf-ln lf-ln-single">674</td><td>    copy: Option&lt;crate::effect::CopyEffect&gt;,</td></tr>
-<tr class="lf-code-row" data-line="675"><td class="lf-ln lf-ln-single">675</td><td>}</td></tr>
-</tbody></table></div></div>
-<p>As-enters and created copies bake into <code>ObjectForm::copy</code>. The plan's <code>Modification::BecomeCopy</code> + <code>Layer::Copy</code> creates a second representation. Counterexample: Hall of Echoes becomes a copy of a legend, then a Clone enters copying Hall. CR 707.2 and 613.2a say the Clone copies the legend. <code>CopiableValues</code> (<code>game_object.rs:746,766</code>, <code>zones.rs:472</code>) reads only the form, so the Clone becomes a land.</p>
-<p>Recommendation: one function computes copiable values as printed → form copy → layer-1 records in timestamp order. Every copy reader (token copies, EnterAsCopy, <code>CopyException</code> chains) calls it. Add the Clone-of-Hall test.</p>
+<p>Targets: <code>state/src/card.rs:675</code>, <code>flow/proposed_event.rs:611,2467</code>, <code>fra.rs</code> Draconic Visitor.</p>
 </div>
-  <div data-choice="f4" data-label="F4: one copy-effect authority; copiable values must see temporary copies">
+  <div data-choice="f4" data-label="Rename ReplaceTokenCreation.token_name to token">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f5">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F5: &#39;number of different X&#39; is an Aggregate, not four new values</span>
+    <span class="lf-decision-title">One owner for AloneAtDefender, keyed by the full attack target</span>
     <span class="lf-decision-rec">Recommended: Fix here</span>
   </div>
   <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/state/src/ability.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/ability.rs:973-997</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="973"><td class="lf-ln lf-ln-single">973</td><td>pub enum ObjectProperty {</td></tr>
-<tr class="lf-code-row" data-line="974"><td class="lf-ln lf-ln-single">974</td><td>    Power,</td></tr>
-<tr class="lf-code-row" data-line="975"><td class="lf-ln lf-ln-single">975</td><td>    Toughness,</td></tr>
-<tr class="lf-code-row" data-line="976"><td class="lf-ln lf-ln-single">976</td><td>    ManaValue,</td></tr>
-<tr class="lf-code-row" data-line="977"><td class="lf-ln lf-ln-single">977</td><td>    /// How many of the five colors it is (CR 105.2), `0..=5`.</td></tr>
-<tr class="lf-code-row" data-line="978"><td class="lf-ln lf-ln-single">978</td><td>    Colors,</td></tr>
-<tr class="lf-code-row" data-line="979"><td class="lf-ln lf-ln-single">979</td><td>    /// How many counters of this kind are on it (&quot;the number of soul</td></tr>
-<tr class="lf-code-row" data-line="980"><td class="lf-ln lf-ln-single">980</td><td>    /// counters on this artifact&quot;).</td></tr>
-<tr class="lf-code-row" data-line="981"><td class="lf-ln lf-ln-single">981</td><td>    Counters(CounterKind),</td></tr>
-<tr class="lf-code-row" data-line="982"><td class="lf-ln lf-ln-single">982</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="983"><td class="lf-ln lf-ln-single">983</td><td></td></tr>
-<tr class="lf-code-row" data-line="984"><td class="lf-ln lf-ln-single">984</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]</td></tr>
-<tr class="lf-code-row" data-line="985"><td class="lf-ln lf-ln-single">985</td><td>pub enum Aggregate {</td></tr>
-<tr class="lf-code-row" data-line="986"><td class="lf-ln lf-ln-single">986</td><td>    Sum,</td></tr>
-<tr class="lf-code-row" data-line="987"><td class="lf-ln lf-ln-single">987</td><td>    Max,</td></tr>
-<tr class="lf-code-row" data-line="988"><td class="lf-ln lf-ln-single">988</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="989"><td class="lf-ln lf-ln-single">989</td><td></td></tr>
-<tr class="lf-code-row" data-line="990"><td class="lf-ln lf-ln-single">990</td><td>impl Aggregate {</td></tr>
-<tr class="lf-code-row" data-line="991"><td class="lf-ln lf-ln-single">991</td><td>    pub fn evaluate(self, values: impl Iterator&lt;Item = i32&gt;) -&gt; i32 {</td></tr>
-<tr class="lf-code-row" data-line="992"><td class="lf-ln lf-ln-single">992</td><td>        match self {</td></tr>
-<tr class="lf-code-row" data-line="993"><td class="lf-ln lf-ln-single">993</td><td>            Self::Sum =&gt; values.sum(),</td></tr>
-<tr class="lf-code-row" data-line="994"><td class="lf-ln lf-ln-single">994</td><td>            Self::Max =&gt; values.max().unwrap_or(0),</td></tr>
-<tr class="lf-code-row" data-line="995"><td class="lf-ln lf-ln-single">995</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="996"><td class="lf-ln lf-ln-single">996</td><td>    }</td></tr>
-<tr class="lf-code-row" data-line="997"><td class="lf-ln lf-ln-single">997</td><td>}</td></tr>
-</tbody></table></div></div>
-<p>Add <code>Aggregate::Distinct</code> for scalar properties: power stays signed, so Loot's −2 ≠ +2, and mana value works the same way. Add set-valued properties (<code>Colors</code>, <code>Subtypes(SubtypeCategory)</code>, <code>CardTypes</code>, <code>BasicLandTypes</code>) with a union-count aggregate. <code>DistinctColors</code>, <code>DistinctPowers</code> and <code>DistinctPlaneswalkerTypes</code> then become <code>Property{..}</code> values, and <code>DistinctManaValues</code> (1 card) folds in through <code>token_renames.rs</code>. The layer algebra has the same gap (<code>LayerCount::ColorsAmong</code>, <code>GraveyardCardTypes</code>, the planned <code>BasicLandTypes</code>). Use one <code>LayerCount::Distinct</code> there, and leave unifying the two algebras as a separate outcome.</p>
+<p>Targets: <code>state/src/ability.rs:879</code>, <code>flow/triggers.rs:2711</code>. Add a directed test in which a second creature attacks a planeswalker while Yuriko's creature attacks the player. The expected result depends on question 2.</p>
 </div>
-  <div data-choice="f5" data-label="F5: &#39;number of different X&#39; is an Aggregate, not four new values">
+  <div data-choice="f5" data-label="One owner for AloneAtDefender, keyed by the full attack target">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
   </div>
 </div>
-
 
 <div class="lf-decision" data-decision-id="f6">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F6: don&#39;t keep superseded variants &#39;for pinned-pilot digests&#39;</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>The plan keeps <code>StaticAbility::AttacksDespiteDefender</code> beside <code>CombatRule::AttacksDespiteDefender</code>, <code>CastFromHandWithoutManaCost</code> beside <code>…UpTo{max_mv}</code>, <code>Flashback(ManaCost)</code> beside <code>FlashbackCost</code>, and <code>EffectValue::Half</code> beside <code>FloorDiv</code>. Card use on main: AttacksDespiteDefender 1, CastFromHandWithoutManaCost 1, Half 1, Flashback 12. The repository's rule is a rename entry in <code>managym/src/cards/token_renames.rs</code>, then <code>tests/model/test_pinned_pilot.py</code>, and otherwise <code>scripts/pinned_pilot.py record --reason</code>. Fold each into the extended variant: <code>max_mv: Option&lt;EffectValue&gt;</code>, <code>Flashback{mana, extra}</code>, <code>Scaled{factor, divisor}</code>.</p>
-</div>
-  <div data-choice="f6" data-label="F6: don&#39;t keep superseded variants &#39;for pinned-pilot digests&#39;">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f7">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F7: &#39;choose a creature type&#39; at resolution reuses the entry choice</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/state/src/predicate.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/predicate.rs:199-213</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="199"><td class="lf-ln lf-ln-single">199</td><td></td></tr>
-<tr class="lf-code-row" data-line="200"><td class="lf-ln lf-ln-single">200</td><td>    /// Only a choice of the requested kind binds a source-relative predicate.</td></tr>
-<tr class="lf-code-row" data-line="201"><td class="lf-ln lf-ln-single">201</td><td>    pub fn matches_choice(</td></tr>
-<tr class="lf-code-row" data-line="202"><td class="lf-ln lf-ln-single">202</td><td>        &amp;self,</td></tr>
-<tr class="lf-code-row" data-line="203"><td class="lf-ln lf-ln-single">203</td><td>        choice: Option&lt;&amp;crate::permanent::EntryChoice&gt;,</td></tr>
-<tr class="lf-code-row" data-line="204"><td class="lf-ln lf-ln-single">204</td><td>        name: &amp;str,</td></tr>
-<tr class="lf-code-row" data-line="205"><td class="lf-ln lf-ln-single">205</td><td>        has_color: impl FnOnce(Color) -&gt; bool,</td></tr>
-<tr class="lf-code-row" data-line="206"><td class="lf-ln lf-ln-single">206</td><td>        has_subtype: impl FnOnce(&amp;str) -&gt; bool,</td></tr>
-<tr class="lf-code-row" data-line="207"><td class="lf-ln lf-ln-single">207</td><td>    ) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="208"><td class="lf-ln lf-ln-single">208</td><td>        use crate::permanent::EntryChoice;</td></tr>
-<tr class="lf-code-row" data-line="209"><td class="lf-ln lf-ln-single">209</td><td>        (!self.chosen_color || matches!(choice, Some(EntryChoice::Color(c)) if has_color(*c)))</td></tr>
-<tr class="lf-code-row" data-line="210"><td class="lf-ln lf-ln-single">210</td><td>            &amp;&amp; (!self.chosen_name || matches!(choice, Some(EntryChoice::CardName(n)) if n == name))</td></tr>
-<tr class="lf-code-row" data-line="211"><td class="lf-ln lf-ln-single">211</td><td>            &amp;&amp; (!self.chosen_subtype</td></tr>
-<tr class="lf-code-row" data-line="212"><td class="lf-ln lf-ln-single">212</td><td>                || matches!(choice, Some(EntryChoice::CreatureType(s)) if has_subtype(s)))</td></tr>
-<tr class="lf-code-row" data-line="213"><td class="lf-ln lf-ln-single">213</td><td>    }</td></tr>
-</tbody></table></div></div>
-<p><code>matches_choice</code> already takes the choice as an argument. Kindred Judgment needs the frame to supply <code>EntryChoice::CreatureType</code> as that argument, plus a negation. Use <code>CardPredicate::not</code> or an <code>except</code> on <code>Each</code>, which already exists, rather than a <code>not_chosen_subtype</code> twin. Generalize <code>Decision::ChooseEntryValue{question}</code> so its subject is an entering object <em>or</em> the resolving frame, instead of adding <code>ChooseResolutionValue</code>. Academy, the LLM text and the action space then have one "choose a type" prompt.</p>
-</div>
-  <div data-choice="f7" data-label="F7: &#39;choose a creature type&#39; at resolution reuses the entry choice">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f8">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F8: &#39;outside the game&#39; is a selection domain shared with Learn</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Learn reads <code>Player.sideboard</code> with a hard-coded Lesson filter (<code>flow/decision.rs</code> <code>eligible_lesson</code>). Extrapolate the Impossible would add <code>RevealOutsideGameOpponentPicks</code>, <code>SelectOutsideGame</code> and <code>OpponentPicksRevealed</code>. Instead, make outside-the-game a domain of the existing selection (<code>SelectCards</code> with an outside-game origin and <code>distinct_names</code>). Learn becomes that domain with a Lesson predicate. The opponent's pick generalizes <code>OpponentSplitsRevealed</code> (an opponent chooses among revealed cards) beyond the library. Privacy reproduction: before the reveal the opponent's frame shows no sideboard definitions, after it shows exactly the two, and the unchosen card stays outside the game.</p>
-</div>
-  <div data-choice="f8" data-label="F8: &#39;outside the game&#39; is a selection domain shared with Learn">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f9">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F9: make the CR 101.4 &#39;each player chooses, then all act&#39; owner general</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Arc of Fortune's <code>EachPlayerMay</code>/<code>ApnapMay</code> should be shaped as the general owner. Every player answers in APNAP order before anyone acts, then each player's effects run, with draws batched where the rules make them simultaneous. Migrating <code>EachPlayerChoosesToExile</code>, <code>EachPlayerKeepsCreatures</code> and <code>EachPlayerSacrifices</code> onto it is a <strong>separate outcome</strong>: three cards' worth of definitions, renames and replay checks.</p>
-</div>
-  <div data-choice="f9" data-label="F9: make the CR 101.4 &#39;each player chooses, then all act&#39; owner general">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f10">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F10: one casting/activation prohibition static</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Merge <code>CantCastOrActivateNonmana{during}</code> and <code>CantCastUnless(Condition)</code> into <code>StaticAbility::Prohibit{who: Actor, what: {Spells, NonmanaAbilities}, while: Condition}</code>. <code>Keyword::SplitSecond</code> expands into it at registration, the way <code>Ward</code> expands into its trigger. Keep the plan's single gate. This also fixes a hole: the plan's variant has no <code>who</code>, but Yuriko locks only opponents.</p>
-</div>
-  <div data-choice="f10" data-label="F10: one casting/activation prohibition static">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f11">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F11: reuse StateBasedAction for the player-scoped legend exemption</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<div class="lf-codeblock" data-path="managym/state/src/card.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-path">managym/state/src/card.rs:1512-1532</span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="1512"><td class="lf-ln lf-ln-single">1512</td><td>    /// &quot;[Scope] aren&#39;t subject to [action]&quot;: that state-based action stops</td></tr>
-<tr class="lf-code-row" data-line="1513"><td class="lf-ln lf-ln-single">1513</td><td>    /// applying to permanents `scope` covers; every other state-based action</td></tr>
-<tr class="lf-code-row" data-line="1514"><td class="lf-ln lf-ln-single">1514</td><td>    /// and destruction still do.</td></tr>
-<tr class="lf-code-row" data-line="1515"><td class="lf-ln lf-ln-single">1515</td><td>    StateBasedActionDoesntApply {</td></tr>
-<tr class="lf-code-row" data-line="1516"><td class="lf-ln lf-ln-single">1516</td><td>        action: StateBasedAction,</td></tr>
-<tr class="lf-code-row" data-line="1517"><td class="lf-ln lf-ln-single">1517</td><td>        scope: StaticScope,</td></tr>
-<tr class="lf-code-row" data-line="1518"><td class="lf-ln lf-ln-single">1518</td><td>    },</td></tr>
-<tr class="lf-code-row" data-line="1519"><td class="lf-ln lf-ln-single">1519</td><td>}</td></tr>
-<tr class="lf-code-row" data-line="1520"><td class="lf-ln lf-ln-single">1520</td><td></td></tr>
-<tr class="lf-code-row" data-line="1521"><td class="lf-ln lf-ln-single">1521</td><td>/// A state-based action a static ability can exempt permanents from.</td></tr>
-<tr class="lf-code-row" data-line="1522"><td class="lf-ln lf-ln-single">1522</td><td>#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]</td></tr>
-<tr class="lf-code-row" data-line="1523"><td class="lf-ln lf-ln-single">1523</td><td>#[repr(u8)]</td></tr>
-<tr class="lf-code-row" data-line="1524"><td class="lf-ln lf-ln-single">1524</td><td>pub enum StateBasedAction {</td></tr>
-<tr class="lf-code-row" data-line="1525"><td class="lf-ln lf-ln-single">1525</td><td>    /// A planeswalker with 0 loyalty is put into its owner&#39;s graveyard</td></tr>
-<tr class="lf-code-row" data-line="1526"><td class="lf-ln lf-ln-single">1526</td><td>    /// (CR 704.5i).</td></tr>
-<tr class="lf-code-row" data-line="1527"><td class="lf-ln lf-ln-single">1527</td><td>    ZeroLoyalty = 0,</td></tr>
-<tr class="lf-code-row" data-line="1528"><td class="lf-ln lf-ln-single">1528</td><td>    /// A player who controls two or more legendary permanents with the same</td></tr>
-<tr class="lf-code-row" data-line="1529"><td class="lf-ln lf-ln-single">1529</td><td>    /// name chooses one and puts the rest into their owners&#39; graveyards</td></tr>
-<tr class="lf-code-row" data-line="1530"><td class="lf-ln lf-ln-single">1530</td><td>    /// (CR 704.5j).</td></tr>
-<tr class="lf-code-row" data-line="1531"><td class="lf-ln lf-ln-single">1531</td><td>    LegendRule = 1,</td></tr>
-<tr class="lf-code-row" data-line="1532"><td class="lf-ln lf-ln-single">1532</td><td>}</td></tr>
-</tbody></table></div></div>
-<p>Hall of Echoes needs <code>Modification::StateBasedActionDoesntApply(StateBasedAction)</code> on a player record. Check it in the same place the static's layer-6 bitset is read, with one <code>Game::sba_exempt(permanent, action)</code>, rather than adding a <code>LegendRuleDoesntApply</code> branch in <code>sba.rs</code>.</p>
-</div>
-  <div data-choice="f11" data-label="F11: reuse StateBasedAction for the player-scoped legend exemption">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f12">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F12: slow lands are EntersTappedUnless(Condition::ControlsAtLeast)</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p><code>Condition::ControlsAtLeast{count, predicate}</code> already counts. Replace <code>EntersTappedUnlessControls{predicate}</code> (6 cards: 5 in TLA, 1 in FRA) with <code>EntersTappedUnless(EntryUnless)</code>, where <code>EntryUnless</code> is <code>Condition</code> or <code>PaymentCost</code>. That one variant also serves Theorist's Sanctum (F2), and the rename goes through <code>token_renames.rs</code>. Keep the plan's test that a simultaneous entrant doesn't count.</p>
-</div>
-  <div data-choice="f12" data-label="F12: slow lands are EntersTappedUnless(Condition::ControlsAtLeast)">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f13">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F13: activation-cost reductions share the spell&#39;s target-dependent reduction</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>Warrior's Blades' "costs less for each counter on target creature" is <code>CostsLessIfTargets(TargetCostReduction)</code> applied to an ability. Under F1, express it once as a reduction that reads the locked target, shared by <code>effective_spell_cost</code> and activation pricing. The plan's target filtering by post-reduction affordability is correct; keep it.</p>
-</div>
-  <div data-choice="f13" data-label="F13: activation-cost reductions share the spell&#39;s target-dependent reduction">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f14">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F14: Molten Tide&#39;s mana trigger: player record or delayed trigger?</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
-  </div>
-  <div class="lf-decision-body">
-<p>"Until end of turn, whenever you tap a Mountain for mana, add {R}" is a CR 603.7c "whenever … this turn" delayed triggered mana ability. The plan's <code>Modification::TriggeredMana</code> on a player works if <code>Game::mana_triggers</code> reads it beside permanent sources. Either way, name it for what it is and make sure the planner sees it. See question 4.</p>
-</div>
-  <div data-choice="f14" data-label="F14: Molten Tide&#39;s mana trigger: player record or delayed trigger?">
-    <button type="button" data-value="Fix here">Fix here</button>
-    <button type="button" data-value="File Task">File Task</button>
-    <button type="button" data-value="Drop">Drop</button>
-  </div>
-</div>
-
-
-<div class="lf-decision" data-decision-id="f15">
-  <div class="lf-decision-head">
-    <span class="lf-decision-title">F15: migrate the activation-cost flag bag onto PaymentCost</span>
+    <span class="lf-decision-title">Derive open-keyword facts from one declared list</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-<p>After F1 lands, move <code>discard_source</code>, <code>discard_card</code>, <code>tap_cost</code>, <code>remove_counters</code>, <code>add_counters</code>, <code>sacrifice</code>, <code>exile_source</code>, <code>life_cost</code>, <code>exile_grantor</code> and <code>tap_grantor</code> into <code>costs: Vec&lt;PaymentCost&gt;</code>. Fold <code>PayLifeOrMana</code>, <code>ForageOr</code> and <code>SacrificeCost.or_mana</code> into <code>AnyOf</code> in the same move. This touches roughly 200 definitions plus renames and needs its own pinned-pilot proof, so it is separate from this Task.</p>
-<button data-lf='{"kind":"task.create","directory":"/Users/jack/src/manabot.mtg-543-close-fra-part","request_id":"__LF_REQUEST_ID__","title":"Migrate activated-ability cost fields and fused or-pay costs onto PaymentCost","request":null,"wave":null,"parent":null,"graph":null,"session":null,"run":false}'>File Task</button>
+<p>Targets: <code>agent/observation.rs:470</code>, <code>agent/observation_encoder.rs:1028</code>, the <code>keywords!</code> declaration in <code>state/src/card.rs</code>.</p>
 </div>
-  <div data-choice="f15" data-label="F15: migrate the activation-cost flag bag onto PaymentCost">
+  <div data-choice="f6" data-label="Derive open-keyword facts from one declared list">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f7">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Unify distinct-name search and the opponent&#39;s split with the outside-game selection</span>
+    <span class="lf-decision-rec">Recommended: File Task</span>
+  </div>
+  <div class="lf-decision-body">
+<p>Targets: <code>Effect::SearchDistinctNames</code>, <code>DistinctSearchEnd</code>, <code>Effect::OpponentChoosesRevealed</code>, <code>flow/decision.rs::finish_distinct_name_search</code>.</p>
+</div>
+  <div data-choice="f7" data-label="Unify distinct-name search and the opponent&#39;s split with the outside-game selection">
+    <button type="button" data-value="Fix here">Fix here</button>
+    <button type="button" data-value="File Task">File Task</button>
+    <button type="button" data-value="Drop">Drop</button>
+  </div>
+</div>
+
+<div class="lf-decision" data-decision-id="f8">
+  <div class="lf-decision-head">
+    <span class="lf-decision-title">Rename EntryChoiceKind / ChooseEntryValue now that resolution uses them</span>
+    <span class="lf-decision-rec">Recommended: Drop</span>
+  </div>
+  <div class="lf-decision-body">
+<p>This is cosmetic. Rust type names are not serialized here. Do it only alongside f3 if the code is already being touched.</p>
+</div>
+  <div data-choice="f8" data-label="Rename EntryChoiceKind / ChooseEntryValue now that resolution uses them">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1339,29 +1338,17 @@ StaticAbility::Flashback { mana, extra: Vec&lt;PaymentCost&gt; }  // token renam
 </div>
 
 
-<h2>Slices that line up (keep as planned)</h2>
-<ul>
-<li>Proliferate as a keyword action with O(N) incremental offers and counters through <code>ProposedEvent</code>.</li>
-<li>Aura entry attachment (CR 303.4f–g) as an entry-batch decision.</li>
-<li>Surveil <code>this_way</code> propagation, <code>Condition::TargetMatches</code> falling back to LKI, and <code>EffectValue::Property</code> reading every zone. These are bug fixes at their owners.</li>
-<li>One <code>combat_damage_amount</code> helper that never rewrites power.</li>
-<li>Seeded random discard from <code>state.rng</code>.</li>
-<li>Selecting <code>SpendPredicate::CastSpell(CardPredicate)</code> spend restrictions through existing <code>PooledManaClassData</code> rows.</li>
-</ul>
-
-<h2>Prior art</h2>
-<p>Forge (<code>Cost</code> made of <code>CostPart</code>s) and XMage (<code>Costs</code> of <code>Cost</code>) each author costs as one composable list, shared by spells, activated abilities and "unless pays" effects. That is F1's shape. I did not re-check how either engine handles behold receipts, hybrid announcement or temporary copies in this pass, so those remain open for the realign step.</p>
+<h2>Verification not run in this pass</h2>
+<p>This pass ran no Rust or Python tests. The plan records debug FRA, observability, Scryfall, pinned-pilot, public-API and Academy fixture checks for each pass through <code>29109950d</code>. Since then, <code>e0af4402e</code> refreshed fixtures and <code>9af60be93</code> recorded the tour, and neither added a concept. Findings f1–f5 change serialized rules types, so the pass that applies them must rerun the FRA and LEA card suites, the observability guard, <code>tests/model/test_pinned_pilot.py</code> and <code>scripts/public_api.py check</code>.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>F1/F15 boundary: should this Task add <code>ActivatedAbilityDefinition.costs: Vec&lt;PaymentCost&gt;</code> and use it only for new FRA cards, leaving the old flags for F15? Or should new FRA cards use the old flag style until F15? (I recommend the first.)</li>
-<li>F3: is changing two-color hybrid's serialized shape and moving its choice to announcement acceptable within this Task, given the digest movement on every hybrid card? Or should two-color hybrid get only the announcement, with its <code>Vec&lt;[Color;2]&gt;</code> field unchanged?</li>
-<li>F6: is it fine for this Task to adopt pinned-pilot rename entries for <code>Flashback</code> (12 cards), <code>EntersTappedUnlessControls</code> (6), <code>Half</code>, <code>DistinctManaValues</code>, <code>CastFromHandWithoutManaCost</code> and <code>AttacksDespiteDefender</code>?</li>
-<li>F14: should Molten Tide's ability be a player continuous-effect record, as planned, or a delayed triggered mana ability through <code>CreateDelayedTrigger</code> with an end-of-turn lifetime?</li>
-<li>F8: is the outside-game domain (Learn plus Extrapolate) in scope here, or should Extrapolate ship on the plan's fused verb with the unification filed separately? I recommend in scope, since it removes two of the plan's decision codes.</li>
+<li>Should f1 fix Ancestral Recall in this Task? It moves an LEA card's learning program. The alternative is a separate bug Task with this branch adding only <code>DrawCards{who}</code>.</li>
+<li>Yuriko: under CR 506.5, does a creature "attack a player alone" when another creature attacks that player's planeswalker? The build currently says yes, because only attackers at the same destination count.</li>
+<li>Is <code>managym.Keywords.split_second</code> acceptable as a published attribute? It follows changeling. The alternative is to keep it native-only as a fact row and leave it off the public stub.</li>
 </ol>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-543"},"directory":"/Users/jack/src/manabot.mtg-543-close-fra-part","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"d19c7d6bb","path":"scratch/concept-review.html","build_id":"07581519a3637f29","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-543"},"directory":"/Users/jack/src/manabot.mtg-543-close-fra-part","base":"ac2b7d6bbe05ab0787bc0e4f57d9223234415038","head":"9af60be93","path":"scratch/concept-review.html","build_id":"c59e33797666fdf8","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

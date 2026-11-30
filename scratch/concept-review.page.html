@@ -1,182 +1,144 @@
-<h1>MTG-543 concept review: FRA Part 2 plan, before building</h1>
+<h1>MTG-543 concept review: FRA Part 2 as built</h1>
 
-<p><strong>Area I reviewed:</strong> the rules vocabulary that the plan at <code>d19c7d6bb</code> extends. That covers costs (spell additional costs, activation costs and resolution payments), choices made while casting and resolving, copy effects, value algebra, casting restrictions, and access to cards outside the game. Only <code>scratch/plan.md</code> has changed so far, so I judged each proposed type against the engine at <code>cef3a3206</code>. The question was whether a player's concept gets one owner in code or a fresh fused variant. I reviewed the whole plan, but most weight went to its first slices: hybrid announcement, behold and costs.</p>
+<p><strong>Area reviewed:</strong> the rules vocabulary this branch adds, reviewed against the branch base <code>ac2b7d6bb</code> with all five passes in place (HEAD <code>9af60be93</code>). That covers <code>PaymentCost</code>, <code>Effect</code>, <code>ReplacementEffect</code>, <code>StaticAbility</code>, <code>LayerCount</code>/<code>Aggregate</code>, the new decisions (codes 40–44) and the observation and wire fields they add. The earlier version of this page reviewed the plan before anything was built. The plan's design decisions F1–F14 were the standard. The question for this pass was whether the built types carry them out, or whether second spellings slipped in while the 77 cards were being written.</p>
 
-<p><strong>Verdict:</strong> most slices are faithful to the rules and work as card-by-card additions. The way they are cut does not fit the concepts, though. About a third of the ~35 new variants restate something the engine already has under another name (<code>Half</code>, <code>ColorsAmong</code>, <code>DistinctManaValues</code>, <code>ControlsAtLeast</code>, <code>StateBasedActionDoesntApply</code>, <code>ChooseEntryValue</code>, <code>SacrificeCost.or_mana</code>). The plan also keeps three superseded variants alive "for pinned-pilot digests", but <code>token_renames.rs</code> already handles that case. The biggest mismatch is the <em>cost</em>: one rules concept is authored three ways, and the plan adds to all three.</p>
+<p><strong>Verdict:</strong> the large decisions held. Behold is a <code>PaymentCost</code> paid through one <code>CostComponent</code>. Hybrid announcement happens at CR 601.2b. Temporary copies are layer-1 records, read through one <code>Game::copiable_object</code>. Split second, Yuriko and Proft share one prohibition gate. Proliferate, APNAP "each player may" and Aura entry each have one owner. The engine has no card-specific dispatch. Five smaller concepts got a second spelling during card authoring. None is shipped yet, so each costs about one card edit now and a token rename or deprecation later. The biggest is <strong>who performs a verb</strong>: <code>DrawCardsFor</code> is a <code>&lt;Verb&gt;For</code> twin of <code>DrawCards</code>. It also exposes an older bug: Ancestral Recall draws for its caster and never targets a player.</p>
 
 <h2>Do the people's concepts and the code's concepts line up?</h2>
 
 <table>
-<thead><tr><th>Domain concept (what a player knows)</th><th>Code concept (current + plan)</th><th>Lines up?</th><th>What's wrong</th></tr></thead>
+<thead><tr><th>Domain concept</th><th>Code concept (as built)</th><th>Lines up?</th><th>What's wrong</th></tr></thead>
 <tbody>
-<tr><td>A cost: "sacrifice three permanents", "remove a counter", "exile another creature card from your graveyard", "behold a Jace or pay {1}"</td><td><code>AdditionalCost</code> (spells), a field bag of ~20 booleans and options on <code>ActivatedAbilityDefinition</code> (abilities), and <code>PaymentCost</code> (ward, "unless pays"). Execution already shares one owner, <code>CostComponent</code>.</td><td><strong>No</strong></td><td>One idea has three authoring names. The plan adds <code>PaymentCost::Sacrifice</code> (sacrifice then exists in all three), <code>exile_graveyard</code> and <code>target_cost_reduction</code> fields, <code>AdditionalCost::BeholdOrPay</code>, and <code>FlashbackCost.extra</code>.</td></tr>
-<tr><td>Behold: choose a matching permanent you control or reveal one from hand, as a cost, as an optional cast choice, as an as-enters choice or while resolving</td><td>Plan: <code>Decision::Behold</code> + <code>AdditionalCost::BeholdOrPay</code> + <code>ReplacementEffect::EntersTappedUnlessBehold</code></td><td><strong>No</strong></td><td>Behold is fused with "or pay" and with "enters tapped". Those two variants cover 2 of the 6 forms Standard uses (see F2). Nothing records which card was beheld.</td></tr>
-<tr><td>Announcing a hybrid payment (CR 601.2b) for <code>{W/U}</code> and for <code>{2/W}</code></td><td>Two-color hybrid is chosen at spend time in the solver. The plan put <code>{2/C}</code> in the solver too, and its own Slice 1 note sends that part back for revision.</td><td><strong>No</strong></td><td>The announcement has no owner, and the defect predates this plan for two-color hybrid (<code>ManaCost::reduced_by</code> ignores hybrid pips).</td></tr>
-<tr><td>A copy effect (CR 707.2, 613.2a layer 1)</td><td><code>ObjectForm::copy</code> (as-enters and created copies). The plan adds <code>Modification::BecomeCopy</code> + <code>Layer::Copy</code> for temporary copies.</td><td><strong>No</strong></td><td>That gives two representations. The copiable-values reader would not see the temporary one, so a Clone of Hall of Echoes copies the land (F4).</td></tr>
-<tr><td>"The number of different X among Y" (colors, powers, mana values, planeswalker types, basic land types, card types)</td><td><code>EffectValue::DistinctManaValues</code>, <code>LayerCount::ColorsAmong</code>, <code>LayerValue::GraveyardCardTypes</code>. The plan adds <code>DistinctColors</code>, <code>DistinctPowers</code>, <code>DistinctPlaneswalkerTypes</code> and <code>LayerCount::BasicLandTypes</code>.</td><td><strong>No</strong></td><td>One question gets a variant per property. <code>EffectValue::Property { of, property, aggregate }</code> already exists, and an aggregate would cover all of them.</td></tr>
-<tr><td>"Choose a creature type" (as it enters or as it resolves)</td><td><code>Decision::ChooseEntryValue</code> + <code>EntryChoice</code> + <code>CardPredicate.chosen_subtype</code>. The plan adds <code>Decision::ChooseResolutionValue</code>, <code>EffectFrame.chosen_subtype</code> and <code>CardPredicate.not_chosen_subtype</code>.</td><td><strong>No</strong></td><td>One choice gets two decisions, and one predicate gets a negated twin. <code>matches_choice</code> already takes the choice as a parameter.</td></tr>
-<tr><td>A card you own from outside the game (CR 400.11)</td><td><code>Player.sideboard</code>, read only by <code>Decision::Learn</code> through a hard-coded Lesson filter. The plan adds <code>Effect::RevealOutsideGameOpponentPicks</code> with two decisions.</td><td><strong>Partly</strong></td><td>"Outside the game" is not a selectable domain. Each card that reaches it brings a fused verb.</td></tr>
-<tr><td>"Players can't cast spells / activate nonmana abilities" (split second, Yuriko, Proft's casting condition)</td><td>Plan: <code>Keyword::SplitSecond</code>, <code>CantCastOrActivateNonmana{during}</code>, <code>CantCastUnless(Condition)</code>, one gate <code>nonmana_priority_locked</code></td><td><strong>Mostly</strong></td><td>The single gate is right. The statics should be one prohibition carrying who, what and while. <code>during</code> lacks <code>who</code>, but Yuriko's lock binds only opponents.</td></tr>
-<tr><td>Legend rule doesn't apply (CR 704.5j)</td><td><code>StaticAbility::StateBasedActionDoesntApply{action, scope}</code>. The plan adds <code>Modification::LegendRuleDoesntApply</code>.</td><td><strong>No</strong></td><td>The plan names the exemption a second way and checks it in a second place (<code>sba.rs</code>).</td></tr>
-<tr><td>"Unless you control two or more other lands"</td><td><code>EntersTappedUnlessControls{predicate}</code>. The plan adds <code>min_count</code>, while <code>Condition::ControlsAtLeast{count, predicate}</code> already exists.</td><td><strong>No</strong></td><td>The plan grows a parallel counter where the condition already counts.</td></tr>
-<tr><td>Half / "for each N" / floor division</td><td><code>EffectValue::Half</code> (floor), <code>Scaled{factor}</code>. The plan adds <code>FloorDiv{divisor}</code> and <code>LayerValue::ScaledDiv</code>.</td><td><strong>No</strong></td><td><code>FloorDiv</code> subsumes <code>Half</code>, yet the plan keeps both.</td></tr>
-<tr><td>Proliferate</td><td>Plan: <code>Effect::Proliferate{times}</code>, <code>Decision::Proliferate</code> making incremental choices over permanents and players</td><td><strong>Yes</strong></td><td>It is a keyword action, its offers are O(N), and counters route through <code>ProposedEvent</code>. Keep it.</td></tr>
-<tr><td>Non-spell Aura entry attachment (CR 303.4f–g)</td><td>Plan: entry decision in <code>proposed_event.rs</code> next to <code>EnterAsCopy</code> and <code>EnterAttacking</code></td><td><strong>Yes</strong></td><td>It is a global rule fix in the entry batch, which is the right owner.</td></tr>
-<tr><td>Each player chooses, then all act (CR 101.4)</td><td><code>EachPlayerChoosesToExile</code>, <code>EachPlayerKeepsCreatures</code>, <code>EachPlayerSacrifices</code>. The plan adds <code>EachPlayerMay</code> + <code>Decision::ApnapMay</code>.</td><td><strong>Partly</strong></td><td>This makes four fused owners of one procedure. The plan's version could be the general one (F9).</td></tr>
+<tr><td>Behold a card as a cost, or "unless you behold" as it enters (CR 701.64)</td><td><code>PaymentCost::Behold(BeholdCost)</code> → <code>CostComponent::Behold</code>; <code>AdditionalCost::Pay</code>, <code>EntryUnless::Pay</code>; <code>How::Beheld</code> on the receipt</td><td>Yes</td><td>There is one cost in every context, and the receipt records the beheld appearance. <code>Decision::Behold(PaymentProgress)</code> is <code>Decision::Payment</code> under its own obligation code (17 match sites pair them). That is acceptable while decision codes stay one per kind.</td></tr>
+<tr><td>Announce how to pay <code>{W/U}</code> or <code>{2/W}</code> (CR 601.2b)</td><td><code>PendingChoice::AnnounceHybrid</code>, <code>ManaCost::with_announced_hybrid</code>, code 41</td><td>Yes</td><td>This follows the [review] choice of two lists, <code>hybrid</code> and <code>monocolored_hybrid</code>. <code>monocolored_hybrid</code> is now a published <code>managym.ManaCost</code> attribute.</td></tr>
+<tr><td>A temporary copy (Hall of Echoes, CR 707.2, 613.2a)</td><td><code>Modification::Copy(Arc&lt;CopiableValues&gt;)</code>; <code>Game::copiable_object</code>/<code>copiable_values</code> for every copy reader</td><td>Yes</td><td>F4 holds. Entry copies, token copies and departure snapshots read the same layer-1 values.</td></tr>
+<tr><td>"Players can't cast spells or activate nonmana abilities" (split second, Yuriko); "you can't cast this unless" (Proft)</td><td><code>StaticAbility::Prohibit{who, what, condition}</code>; <code>nonmana_priority_locked</code> / <code>cast_prohibited</code></td><td>Yes</td><td>There is one gate. Split second is read from the effective stack keyword in that gate rather than expanded into a <code>Prohibit</code>. That is still one owner.</td></tr>
+<tr><td>"Target player draws N" / "each player who does draws seven"</td><td><code>DrawCards{count}</code> (always the resolving player), <code>DrawCardsFor{player, count}</code>, and <code>ForPlayer{player, effects}</code>, whose doc names "each player draws a card"</td><td><strong>No</strong></td><td>One action has three owners. The original verb cannot name its player, so Ancestral Recall (<code>lea.rs</code>) draws for its caster and has no target.</td></tr>
+<tr><td>"You may [do X]"</td><td><code>Effect::May{effects, otherwise}</code> (Verdant Kraken, 1 card) and <code>Effect::Modal{modes: [[X], []]}</code> (existing cards such as <code>mrd.rs</code>). Both build the same <code>Decision::Modal</code>.</td><td><strong>No</strong></td><td>One idea has two spellings, and the new one compiles to the old one.</td></tr>
+<tr><td>"The number of different colors / creature types / basic land types among …"</td><td><code>LayerCount::Distinct{predicate, property}</code> beside the surviving <code>LayerCount::ColorsAmong</code> (TLA) and <code>LayerCount::CreatureTypes{max}</code> (TLA). <code>Aggregate::Distinct</code> per-object values are bitmasks for colors and land types but plain numbers otherwise.</td><td><strong>No</strong></td><td>F5 is half-finished. Layer counts still have a variant per property. One <code>i32</code> carries two meanings, a set or a number, and which one depends on the aggregate the caller passed.</td></tr>
+<tr><td>A replacement that creates a specific token instead (Draconic Visitor)</td><td><code>ReplacementEffect::ReplaceTokenCreation{predicate, token_name: "token.dragon_5_5_r_flying"}</code></td><td><strong>No (name)</strong></td><td>The field is called a name but holds a token <em>key</em>. CLAUDE.md says tokens are created "by key, never by printed name", and <code>CreateToken</code> calls the same field <code>token</code>. It is serialized, so rename it before it ships.</td></tr>
+<tr><td>A non-evergreen keyword (changeling, split second)</td><td>One bool per keyword on <code>KeywordData</code> (wire and <code>managym.Keywords</code>), <code>open_keywords() -&gt; [bool; 2]</code>, and a hand-paired <code>keyword_names</code> array in the encoder</td><td><strong>Partly</strong></td><td>The fact rows are right. Each new keyword, though, needs four parallel edits and adds a public attribute. The keyword's 21st cousin is an engine edit, not a card-file edit.</td></tr>
+<tr><td>Choose a value as it resolves ("choose a creature type", Kindred Judgment)</td><td><code>Effect::ChooseValue{kind: EntryChoiceKind}</code> → <code>EntryQuestion{object: None}</code> → <code>Decision::ChooseEntryValue</code></td><td>Partly</td><td>F7's single decider holds, but "Entry" now names a choice that has no entering object. Renaming it is cosmetic, since the Rust type name is not serialized.</td></tr>
+<tr><td>Reveal cards from outside the game; an opponent picks one (CR 400.11)</td><td><code>ObjectSelector::OutsideGame</code> + <code>SelectCards.distinct_names</code> + <code>Effect::OpponentChoosesRevealed</code>. Learn shares <code>outside_game_candidates</code>.</td><td>Partly</td><td>The domain is real now. Distinct-name selection and the opponent's split each still have a second owner in <code>SearchDistinctNames</code> + <code>DistinctSearchEnd::OpponentSplits</code>.</td></tr>
+<tr><td>"Attacks a player alone" (Yuriko)</td><td><code>AttackSize::AloneAtDefender</code>, whose <code>matches()</code> returns <code>true</code>; the real test is in <code>triggers.rs::attacker_matches</code></td><td>Partly</td><td>The predicate has two owners and one of them always says yes. Attackers at players compare equal through <code>None</code>, which is correct only with one opposing player.</td></tr>
+<tr><td>Each player may, then all act (CR 101.4)</td><td><code>Effect::EachPlayerMay</code>, <code>Decision::EachPlayerMay</code>, <code>PlayerSelector::Accepting</code></td><td>Yes</td><td>This is the general owner. Moving the three older <code>EachPlayer*</code> effects onto it remains deferred.</td></tr>
+<tr><td>Cast copies without paying, under a total budget (Uldaros)</td><td><code>Effect::CopyAndCast{what, max_total_mana_value: u8}</code></td><td>Partly</td><td>This adds an eighth cast-free verb (<code>Cascade</code>, <code>CastFromHandFree</code>, <code>ExileUntilNonlandCastFree</code>, <code>ExileEachLibraryTopCastFree</code>, <code>CastLibraryTopFree</code>, <code>MayCastExiled</code>, …). That family predates this Task.</td></tr>
 </tbody>
 </table>
 
-<h2>Biggest mismatch: a cost is three things in code</h2>
+<h2>Biggest mismatch: who performs the verb</h2>
 
-<p>A player knows a cost as one thing: "sacrifice a creature" is the same whether it pays for a spell, an ability or a ward. The engine already executes costs as one sequence of <code>CostComponent</code>s. But card authors write costs three ways:</p>
+<p>CLAUDE.md says an <code>Effect</code> is a verb over a selector, never a <code>&lt;Verb&gt;&lt;Object&gt;</code> twin. Player verbs on this branch already follow that rule: <code>DiscardHand{who}</code>, <code>LoseLife{player}</code>, <code>GivePlayerCounters{player}</code>. Draw does not. Pass 3 needed "accepting players draw seven" (Arc of Fortune) and Pass 4 needed "target player draws three" (Ancestral Craving), and both added a second verb instead of giving the first one its player:</p>
 
-<lf-file path="managym/state/src/ability.rs" lines="1140-1149"></lf-file>
-<lf-file path="managym/state/src/card.rs" lines="1092-1105"></lf-file>
-<lf-file path="managym/state/src/card.rs" lines="1592-1596"></lf-file>
-<lf-file path="managym/state/src/card.rs" lines="1606-1609"></lf-file>
-<lf-file path="managym/state/src/card.rs" lines="1640-1643"></lf-file>
-
-<p>"Or pay mana" alone is fused four times: <code>SacrificeCost.or_mana</code>, <code>PayLifeOrMana</code> and <code>ForageOr</code> today, plus the plan's <code>BeholdOrPay</code>. The plan's cost work lands in all three vocabularies:</p>
-
-<lf-diff path="scratch/plan.md" lines="185-186">
-<lf-note line="185"><code>PaymentCost::Sacrifice{predicate, count}</code> would be a third sacrifice spelling, beside <code>AdditionalCost::Sacrifice(SacrificeCost)</code> and <code>ActivatedAbilityDefinition.sacrifice</code>.</lf-note>
+<lf-diff path="managym/state/src/ability.rs" lines="2096-2106">
+<lf-note line="2098">A second draw verb. Resolution handles it in the same arm as <code>DrawCards</code> (<code>resolution.rs</code> <code>Effect::DrawCards { count } | Effect::DrawCardsFor { count, .. }</code>), which shows it is one verb.</lf-note>
 </lf-diff>
-<lf-diff path="scratch/plan.md" lines="270-271">
-<lf-note line="270"><code>target_cost_reduction</code> restates <code>StaticAbility::CostsLessIfTargets(TargetCostReduction)</code> for abilities.</lf-note>
-<lf-note line="271">This adds another field to the bag. CLAUDE.md says costs are variants, "never a new field".</lf-note>
-</lf-diff>
+
+<p>The original verb has no player, so the oldest "target player draws" card in the catalog has always drawn for its caster:</p>
+
+<lf-file path="managym/cards/src/lea.rs" lines="44-61"></lf-file>
 
 <lf-component name="before-after">
 <div slot="before">
-<pre>// spell additional cost
-AdditionalCost::BeholdOrPay { predicate, mana }
-// as-enters
-ReplacementEffect::EntersTappedUnlessBehold { predicate }
-// ward
-PaymentCost::Sacrifice { predicate, count }
-// Guiding Hydra
-PaymentCost::RemoveSourceCounters { kind, count }
-// Gallia
-ActivatedAbilityDefinition {
-    exile_graveyard: Some(ExileGraveyardCost { .. }),
-    target_cost_reduction: Some(..), ..
-}
-// Twinned Vision
-StaticAbility::FlashbackCost { mana, extra: Vec&lt;AdditionalCost&gt; }
-// still kept beside it
-StaticAbility::Flashback(ManaCost)</pre>
+<pre>/// Resolving player draws `count` cards.
+DrawCards { count: EffectValue },
+/// The selected players draw in APNAP order.
+DrawCardsFor { player: PlayerSelector, count: EffectValue },
+
+// Ancestral Recall: no target, caster draws
+spell_effects: vec![Effect::DrawCards { count: 3.into() }]
+// Ancestral Craving
+Effect::DrawCardsFor { player: target.clone(), count: 3.into() }</pre>
 </div>
 <div slot="after">
-<pre>// one authoring vocabulary of cost parts
-enum PaymentCost {
-    Mana(ManaCost), Life(u32), Discard, Waterbend{..},
-    All(Vec&lt;PaymentCost&gt;),
-    AnyOf(Vec&lt;PaymentCost&gt;),        // "behold a Jace or pay {1}"
-    Sacrifice(SacrificeCost),          // reuse the existing type
-    RemoveCounters { from: ObjectSelector, kind, count },
-    Exile { what: ObjectSelector },    // Chosen over graveyard, except This
-    Behold { predicate, count, distinct, exile: bool },
-}
-// reached from each context once
-AdditionalCost::Pay(PaymentCost)           // spells
-ActivatedAbilityDefinition.costs: Vec&lt;PaymentCost&gt;   // one field, ever
-ReplacementEffect::EntersTappedUnless(EntryUnless)   // Condition | PaymentCost
-StaticAbility::Flashback { mana, extra: Vec&lt;PaymentCost&gt; }  // token rename</pre>
+<pre>/// The selected players draw `count` cards in APNAP order (CR 121.2c).
+DrawCards {
+    #[serde(default, skip_serializing_if = "PlayerSelector::is_you")]
+    who: PlayerSelector,
+    count: EffectValue,
+},
+
+// Ancestral Recall: targets a player (digest moves; it is a fix)
+Effect::DrawCards { who: PlayerSelector::Target(..), count: 3.into() }
+// Ancestral Craving, Arc of Fortune
+Effect::DrawCards { who: target.clone(), count: 3.into() }
+Effect::DrawCards { who: PlayerSelector::Accepting, count: 7.into() }</pre>
 </div>
 </lf-component>
 
-<p><strong>Recommendation (this work):</strong> make <code>PaymentCost</code> the single vocabulary for every new cost part in this Task, and compile each part to <code>CostComponent</code> once. Countersculpt, Theorist's Sanctum, the Emrakul ward, Guiding Hydra, Gallia, Theoretical Necromancer, Twinned Vision and Warrior's Blades then share one payer, one offer surface and one LLM-text template. The next ~15 ECL/TDM behold cards become card-file edits. <em>Passed over:</em> migrating the existing activation flag bag and <code>PayLifeOrMana</code>/<code>ForageOr</code>/<code>or_mana</code> into it. That migration is correct but touches about 200 card definitions, so it is a separate outcome (F15). <em>Hard to undo once shipped:</em> serialized definition tokens. Choosing names now (<code>AnyOf</code>, <code>Behold</code>) avoids a later rename entry for every FRA card.</p>
+<p><strong>Recommendation (this work):</strong> fold <code>DrawCardsFor</code> into <code>DrawCards{who}</code> while <code>DrawCardsFor</code> is still unshipped, so it needs no rename entry. Leaving <code>who</code> out when it is <code>You</code> keeps every existing draw digest. Fix Ancestral Recall in the same change, with a directed test that it targets the opponent. Its learning program moves, so check the pinned pilot.</p>
+<p><em>Passed over:</em> authoring these as <code>ForPlayer{player, [DrawCards]}</code>. That works for one player, but it runs the effects player by player. Arc of Fortune would then go P1 discard, P1 draw, P2 discard, P2 draw, when all the discards should happen before anyone draws. A player field on the verb is the right shape.</p>
+
+<h2>The other second spellings</h2>
+
+<h3>"You may" is two effects</h3>
+<lf-diff path="managym/state/src/ability.rs" lines="1846-1856"></lf-diff>
+<lf-file path="managym/cards/src/mrd.rs" lines="124-126"></lf-file>
+<p><code>Effect::May</code> resolves to exactly <code>Decision::Modal{modes: [effects, otherwise]}</code>. Verdant Kraken is the only card that uses it. <strong>Recommendation:</strong> delete <code>Effect::May</code> and author Verdant Kraken as <code>Modal</code>. That is one card edit, and no token is retired because <code>May</code> never shipped. <em>Passed over:</em> keeping <code>May</code> as the readable form. That would require migrating every <code>Modal{[X], []}</code> card and adding rename entries, which belongs with a later cleanup Task if wanted at all.</p>
+
+<h3>Distinct counts: <code>Distinct</code> landed beside the variants it replaces</h3>
+<lf-diff path="managym/state/src/card.rs" lines="1240-1262"></lf-diff>
+<lf-diff path="managym/state/src/ability.rs" lines="1007-1072">
+<lf-note line="1010">With <code>Distinct</code> this returns a color <em>bitmask</em>. With any other aggregate it returns a count. <code>properties</code> then ORs the bitmasks. Callers in <code>layers.rs</code>, <code>statics.rs</code> and <code>resolution.rs</code> must pass the aggregate down to the per-object read to get the right meaning.</lf-note>
+</lf-diff>
+<p><strong>Recommendation (this work):</strong> fold <code>LayerCount::ColorsAmong(p)</code> into <code>Distinct{predicate: p, property: Colors}</code> with one <code>token_renames.rs</code> entry, which affects one TLA card. Make the per-object read return a typed <code>PropertyValue::{Number(i32), Set(u32)}</code> so the aggregate folds sets by union and numbers by sum, max or distinct, with no hidden encoding. <code>CreatureTypes{max}</code> caps its count, which <code>Distinct</code> cannot express, and Tarmogoyf's <code>GraveyardCardTypes{offset}</code> needs an offset. Both stay until the <code>EffectValue</code>/<code>LayerValue</code> algebras merge, which is already deferred.</p>
+
+<h3><code>ReplaceTokenCreation.token_name</code> holds a key</h3>
+<lf-diff path="managym/state/src/card.rs" lines="672-679"></lf-diff>
+<p><strong>Recommendation (this work):</strong> rename the field to <code>token</code>, as on <code>CreateToken</code>. It is serialized and not yet shipped, so this costs nothing now and a rename entry later.</p>
+
+<h3>Open keywords are hand-paired arrays</h3>
+<lf-diff path="managym/src/agent/observation.rs" lines="420-472"></lf-diff>
+<lf-diff path="managym/src/agent/observation_encoder.rs" lines="1028-1046"></lf-diff>
+<p>Each non-evergreen keyword currently needs a <code>KeywordData</code> bool, a <code>from_keywords</code> line, an <code>open_keywords</code> slot and a matching <code>keyword_names</code> entry, and it adds a public <code>managym.Keywords</code> attribute. If the two arrays drift, the encoder silently writes the wrong keyword name. <strong>Recommendation (separate outcome, small):</strong> declare a <code>Keyword::FACT_KEYWORDS</code> list next to the <code>keywords!</code> declaration and have the encoder iterate <code>keywords.has(k)</code> with <code>k.name()</code>. <code>KeywordData</code> keeps <code>changeling</code>/<code>split_second</code> for the wire, but no new one is added. The irreversible part is <code>managym.Keywords.split_second</code> in <code>tests/public_api.json</code>, a published attribute that follows changeling's precedent. Question 3 asks about it.</p>
+
+<h3>Yuriko's "alone" has two owners</h3>
+<lf-diff path="managym/state/src/ability.rs" lines="866-882">
+<lf-note line="879">This always matches. The real test is in <code>triggers.rs</code> <code>attacker_matches</code>, which checks <code>size == AloneAtDefender</code> before the shared checks.</lf-note>
+</lf-diff>
+<p><strong>Recommendation (this work, small):</strong> move the per-defender test into one place, either <code>AttackSize::matches</code> with the attack destinations passed in or <code>attacker_matches</code> alone, and compare attackers by <code>AttackTarget</code>, including the attacked player, instead of <code>Option&lt;target&gt;</code> where every player attack is <code>None</code>.</p>
+
+<h2>Separate outcomes (not this Task)</h2>
+<ul>
+<li><strong>Distinct-name selection and the opponent's split, one owner.</strong> <code>SearchDistinctNames{end: OpponentSplits}</code> (Gifts-style) could become <code>SelectCards{Zone(Library), distinct_names}</code> + an opponent-split effect, the same pair Extrapolate uses. That takes rename entries for the existing distinct-name cards, a replay check through <code>finish_distinct_name_search</code>, and the pinned pilot.</li>
+<li><strong>The cast-free family.</strong> <code>CopyAndCast</code>, <code>Cascade</code>, <code>CastFromHandFree</code>, <code>ExileUntilNonlandCastFree</code>, <code>ExileEachLibraryTopCastFree</code>, <code>CastLibraryTopFree</code> and <code>MayCastExiled</code> share one procedure: offer exact objects for casting under a permission and a budget. Unifying them takes one <code>CastWithoutPaying{what, budget, copy}</code> verb plus renames across about 15 cards.</li>
+<li>F15 cost migration, the <code>EachPlayer*</code> migration and the <code>EffectValue</code>/<code>LayerValue</code> merge stay deferred as the plan records. <code>LayerValue::Scaled</code> is now a further duplicate of <code>EffectValue::Scaled</code> waiting on that merge.</li>
+<li>Prior art (Forge/XMage behold receipts, hybrid announcement, temporary copies) still has not been checked.</li>
+</ul>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="F1: one cost vocabulary for new cost parts (PaymentCost → CostComponent)" recommendation="Fix here">
-<p>See the section above. Reproduction: author Emrakul's "Ward—Sacrifice three permanents" and Gallia's "exile another creature card from your graveyard" under the plan. Each lands in a different type with its own castability or activatability check, and the two checks (<code>can_pay_mana || can_behold</code> in <code>flow/payment.rs</code>, and <code>exile_graveyard</code> in <code>priority_activate_ability_actions</code>) drift apart. Targets: <code>managym/state/src/ability.rs</code> <code>PaymentCost</code>, <code>managym/src/flow/payment.rs</code> <code>CostComponent</code>, <code>ActivatedAbilityDefinition</code>.</p>
+<lf-component name="decision" id="f1" title="Fold DrawCardsFor into DrawCards{who}; fix Ancestral Recall's missing target" recommendation="Fix here">
+<p>Narrowest repro: Ancestral Recall cast with the opponent's library empty. The caster draws three, and no player target is offered. Targets: <code>managym/state/src/ability.rs</code> <code>Effect::DrawCards</code>/<code>DrawCardsFor</code>; <code>flow/resolution.rs</code> draw arm; <code>cards/src/lea.rs::ancestral_recall</code>; <code>fra.rs</code> Arc of Fortune and Ancestral Craving; <code>agent/ability_description.rs</code>; observability guard.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="Delete Effect::May; author Verdant Kraken as Modal" recommendation="Fix here">
+<p>Targets: <code>state/src/ability.rs</code> <code>Effect::May</code> and its <code>reads</code>/<code>target_spec</code> arms; <code>flow/resolution.rs</code> <code>Effect::May</code> arm; <code>cards/src/fra.rs</code> Verdant Kraken; observability rows.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="Fold LayerCount::ColorsAmong into Distinct; type the per-object property value" recommendation="Fix here">
+<p>Targets: <code>state/src/card.rs</code> <code>LayerCount</code>; <code>state/src/ability.rs</code> <code>Aggregate::{color_value, basic_land_types, properties, subtypes}</code>; <code>flow/layers.rs</code> around <code>LayerCount::Distinct</code>; <code>flow/statics.rs:1425</code>; <code>flow/resolution.rs:264-307</code>; <code>tla.rs:3403</code>; <code>token_renames.rs</code>.</p>
+</lf-component>
+<lf-component name="decision" id="f4" title="Rename ReplaceTokenCreation.token_name to token" recommendation="Fix here">
+<p>Targets: <code>state/src/card.rs:675</code>, <code>flow/proposed_event.rs:611,2467</code>, <code>fra.rs</code> Draconic Visitor.</p>
+</lf-component>
+<lf-component name="decision" id="f5" title="One owner for AloneAtDefender, keyed by the full attack target" recommendation="Fix here">
+<p>Targets: <code>state/src/ability.rs:879</code>, <code>flow/triggers.rs:2711</code>. Add a directed test in which a second creature attacks a planeswalker while Yuriko's creature attacks the player. The expected result depends on question 2.</p>
+</lf-component>
+<lf-component name="decision" id="f6" title="Derive open-keyword facts from one declared list" recommendation="File Task">
+<p>Targets: <code>agent/observation.rs:470</code>, <code>agent/observation_encoder.rs:1028</code>, the <code>keywords!</code> declaration in <code>state/src/card.rs</code>.</p>
+</lf-component>
+<lf-component name="decision" id="f7" title="Unify distinct-name search and the opponent's split with the outside-game selection" recommendation="File Task">
+<p>Targets: <code>Effect::SearchDistinctNames</code>, <code>DistinctSearchEnd</code>, <code>Effect::OpponentChoosesRevealed</code>, <code>flow/decision.rs::finish_distinct_name_search</code>.</p>
+</lf-component>
+<lf-component name="decision" id="f8" title="Rename EntryChoiceKind / ChooseEntryValue now that resolution uses them" recommendation="Drop">
+<p>This is cosmetic. Rust type names are not serialized here. Do it only alongside f3 if the code is already being touched.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="F2: Behold is a keyword action with a receipt, not two fused variants" recommendation="Fix here">
-<p>The coverage ledgers use behold in six forms: "behold X or pay {N}" (Countersculpt, Kinsbaile Aspirant, Silvergill Mentor, Caustic Exhale); an optional cast-time behold whose receipt later instructions read (Osseous, Dispelling and Piercing Exhale); behold-and-exile with a linked return (the five ECL Champions); behold N distinct objects (Kindle the Inner Flame, Celestial Reunion); a resolving behold (Sarkhan, Dragon Ascendant; Elven Passage); and as-enters (Theorist's Sanctum). The plan's <code>BeholdOrPay</code> and <code>EntersTappedUnlessBehold</code> cover forms 1 and 6.</p>
-<p>Recommendation: <code>PaymentCost::Behold{predicate, count, distinct, exile}</code> paid by one <code>CostComponent::Behold</code>, with the beheld object recorded as an <code>ObjectBinding</code> so <code>Condition::Moved</code>/"if you beheld" and linked exile can read it. Keep <code>Decision::Behold</code> as the one choice. Its offers are matching permanents (public), matching hand cards (revealing only that card) and decline when optional. Reproduction to keep: opponent observation before, during and after a hand behold shows only the revealed card, and a fork plus replay of that Command is identical.</p>
-</lf-component>
-
-<lf-component name="decision" id="f3" title="F3: hybrid announcement owns both hybrid kinds (finish Slice 1's rule)" recommendation="Fix here">
-<p>The plan's Slice 1 note correctly moves <code>{2/C}</code> to CR 601.2b announcement. The same rule already fails for two-color hybrid. <code>ManaCost::reduced_by</code> skips hybrid pips:</p>
-<lf-file path="managym/state/src/mana.rs" lines="831-845"></lf-file>
-<p>Counterexample: Twinned Vision's flashback costs <code>{1}{U/R}{U/R}</code>. Under a <code>SpellsCostLessMana({U})</code> source, the engine removes the <code>{1}</code> and leaves <code>{U/R}{U/R}</code>. A caster who announces <code>{U}{U}</code> owes <code>{1}{U}</code>. Both total 2 but demand different colors.</p>
-<p>Recommendation: one <code>HybridPip { Pair([Color;2]), Monocolored(Color) }</code> list on <code>ManaCost</code>, named <code>monocolored_hybrid</code>, not <code>two_brid</code>. Add an announced form on the spell entry, resolved before <code>effective_spell_cost</code>, with sequential per-pip offers that skip forced ones. For the cost of a two-color hybrid digest change, this removes the solver's hybrid branch search, and <code>paid_with</code> no longer needs its "which the caller decides" exception.</p>
-</lf-component>
-
-<lf-component name="decision" id="f4" title="F4: one copy-effect authority; copiable values must see temporary copies" recommendation="Fix here">
-<lf-file path="managym/state/src/game_object.rs" lines="662-675"></lf-file>
-<p>As-enters and created copies bake into <code>ObjectForm::copy</code>. The plan's <code>Modification::BecomeCopy</code> + <code>Layer::Copy</code> creates a second representation. Counterexample: Hall of Echoes becomes a copy of a legend, then a Clone enters copying Hall. CR 707.2 and 613.2a say the Clone copies the legend. <code>CopiableValues</code> (<code>game_object.rs:746,766</code>, <code>zones.rs:472</code>) reads only the form, so the Clone becomes a land.</p>
-<p>Recommendation: one function computes copiable values as printed → form copy → layer-1 records in timestamp order. Every copy reader (token copies, EnterAsCopy, <code>CopyException</code> chains) calls it. Add the Clone-of-Hall test.</p>
-</lf-component>
-
-<lf-component name="decision" id="f5" title="F5: 'number of different X' is an Aggregate, not four new values" recommendation="Fix here">
-<lf-file path="managym/state/src/ability.rs" lines="973-997"></lf-file>
-<p>Add <code>Aggregate::Distinct</code> for scalar properties: power stays signed, so Loot's −2 ≠ +2, and mana value works the same way. Add set-valued properties (<code>Colors</code>, <code>Subtypes(SubtypeCategory)</code>, <code>CardTypes</code>, <code>BasicLandTypes</code>) with a union-count aggregate. <code>DistinctColors</code>, <code>DistinctPowers</code> and <code>DistinctPlaneswalkerTypes</code> then become <code>Property{..}</code> values, and <code>DistinctManaValues</code> (1 card) folds in through <code>token_renames.rs</code>. The layer algebra has the same gap (<code>LayerCount::ColorsAmong</code>, <code>GraveyardCardTypes</code>, the planned <code>BasicLandTypes</code>). Use one <code>LayerCount::Distinct</code> there, and leave unifying the two algebras as a separate outcome.</p>
-</lf-component>
-
-<lf-component name="decision" id="f6" title="F6: don't keep superseded variants 'for pinned-pilot digests'" recommendation="Fix here">
-<p>The plan keeps <code>StaticAbility::AttacksDespiteDefender</code> beside <code>CombatRule::AttacksDespiteDefender</code>, <code>CastFromHandWithoutManaCost</code> beside <code>…UpTo{max_mv}</code>, <code>Flashback(ManaCost)</code> beside <code>FlashbackCost</code>, and <code>EffectValue::Half</code> beside <code>FloorDiv</code>. Card use on main: AttacksDespiteDefender 1, CastFromHandWithoutManaCost 1, Half 1, Flashback 12. The repository's rule is a rename entry in <code>managym/src/cards/token_renames.rs</code>, then <code>tests/model/test_pinned_pilot.py</code>, and otherwise <code>scripts/pinned_pilot.py record --reason</code>. Fold each into the extended variant: <code>max_mv: Option&lt;EffectValue&gt;</code>, <code>Flashback{mana, extra}</code>, <code>Scaled{factor, divisor}</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f7" title="F7: 'choose a creature type' at resolution reuses the entry choice" recommendation="Fix here">
-<lf-file path="managym/state/src/predicate.rs" lines="199-213"></lf-file>
-<p><code>matches_choice</code> already takes the choice as an argument. Kindred Judgment needs the frame to supply <code>EntryChoice::CreatureType</code> as that argument, plus a negation. Use <code>CardPredicate::not</code> or an <code>except</code> on <code>Each</code>, which already exists, rather than a <code>not_chosen_subtype</code> twin. Generalize <code>Decision::ChooseEntryValue{question}</code> so its subject is an entering object <em>or</em> the resolving frame, instead of adding <code>ChooseResolutionValue</code>. Academy, the LLM text and the action space then have one "choose a type" prompt.</p>
-</lf-component>
-
-<lf-component name="decision" id="f8" title="F8: 'outside the game' is a selection domain shared with Learn" recommendation="Fix here">
-<p>Learn reads <code>Player.sideboard</code> with a hard-coded Lesson filter (<code>flow/decision.rs</code> <code>eligible_lesson</code>). Extrapolate the Impossible would add <code>RevealOutsideGameOpponentPicks</code>, <code>SelectOutsideGame</code> and <code>OpponentPicksRevealed</code>. Instead, make outside-the-game a domain of the existing selection (<code>SelectCards</code> with an outside-game origin and <code>distinct_names</code>). Learn becomes that domain with a Lesson predicate. The opponent's pick generalizes <code>OpponentSplitsRevealed</code> (an opponent chooses among revealed cards) beyond the library. Privacy reproduction: before the reveal the opponent's frame shows no sideboard definitions, after it shows exactly the two, and the unchosen card stays outside the game.</p>
-</lf-component>
-
-<lf-component name="decision" id="f9" title="F9: make the CR 101.4 'each player chooses, then all act' owner general" recommendation="Fix here">
-<p>Arc of Fortune's <code>EachPlayerMay</code>/<code>ApnapMay</code> should be shaped as the general owner. Every player answers in APNAP order before anyone acts, then each player's effects run, with draws batched where the rules make them simultaneous. Migrating <code>EachPlayerChoosesToExile</code>, <code>EachPlayerKeepsCreatures</code> and <code>EachPlayerSacrifices</code> onto it is a <strong>separate outcome</strong>: three cards' worth of definitions, renames and replay checks.</p>
-</lf-component>
-
-<lf-component name="decision" id="f10" title="F10: one casting/activation prohibition static" recommendation="Fix here">
-<p>Merge <code>CantCastOrActivateNonmana{during}</code> and <code>CantCastUnless(Condition)</code> into <code>StaticAbility::Prohibit{who: Actor, what: {Spells, NonmanaAbilities}, while: Condition}</code>. <code>Keyword::SplitSecond</code> expands into it at registration, the way <code>Ward</code> expands into its trigger. Keep the plan's single gate. This also fixes a hole: the plan's variant has no <code>who</code>, but Yuriko locks only opponents.</p>
-</lf-component>
-
-<lf-component name="decision" id="f11" title="F11: reuse StateBasedAction for the player-scoped legend exemption" recommendation="Fix here">
-<lf-file path="managym/state/src/card.rs" lines="1512-1532"></lf-file>
-<p>Hall of Echoes needs <code>Modification::StateBasedActionDoesntApply(StateBasedAction)</code> on a player record. Check it in the same place the static's layer-6 bitset is read, with one <code>Game::sba_exempt(permanent, action)</code>, rather than adding a <code>LegendRuleDoesntApply</code> branch in <code>sba.rs</code>.</p>
-</lf-component>
-
-<lf-component name="decision" id="f12" title="F12: slow lands are EntersTappedUnless(Condition::ControlsAtLeast)" recommendation="Fix here">
-<p><code>Condition::ControlsAtLeast{count, predicate}</code> already counts. Replace <code>EntersTappedUnlessControls{predicate}</code> (6 cards: 5 in TLA, 1 in FRA) with <code>EntersTappedUnless(EntryUnless)</code>, where <code>EntryUnless</code> is <code>Condition</code> or <code>PaymentCost</code>. That one variant also serves Theorist's Sanctum (F2), and the rename goes through <code>token_renames.rs</code>. Keep the plan's test that a simultaneous entrant doesn't count.</p>
-</lf-component>
-
-<lf-component name="decision" id="f13" title="F13: activation-cost reductions share the spell's target-dependent reduction" recommendation="Fix here">
-<p>Warrior's Blades' "costs less for each counter on target creature" is <code>CostsLessIfTargets(TargetCostReduction)</code> applied to an ability. Under F1, express it once as a reduction that reads the locked target, shared by <code>effective_spell_cost</code> and activation pricing. The plan's target filtering by post-reduction affordability is correct; keep it.</p>
-</lf-component>
-
-<lf-component name="decision" id="f14" title="F14: Molten Tide's mana trigger: player record or delayed trigger?" recommendation="Fix here">
-<p>"Until end of turn, whenever you tap a Mountain for mana, add {R}" is a CR 603.7c "whenever … this turn" delayed triggered mana ability. The plan's <code>Modification::TriggeredMana</code> on a player works if <code>Game::mana_triggers</code> reads it beside permanent sources. Either way, name it for what it is and make sure the planner sees it. See question 4.</p>
-</lf-component>
-
-<lf-component name="decision" id="f15" title="F15: migrate the activation-cost flag bag onto PaymentCost" recommendation="File Task">
-<p>After F1 lands, move <code>discard_source</code>, <code>discard_card</code>, <code>tap_cost</code>, <code>remove_counters</code>, <code>add_counters</code>, <code>sacrifice</code>, <code>exile_source</code>, <code>life_cost</code>, <code>exile_grantor</code> and <code>tap_grantor</code> into <code>costs: Vec&lt;PaymentCost&gt;</code>. Fold <code>PayLifeOrMana</code>, <code>ForageOr</code> and <code>SacrificeCost.or_mana</code> into <code>AnyOf</code> in the same move. This touches roughly 200 definitions plus renames and needs its own pinned-pilot proof, so it is separate from this Task.</p>
-<button data-lf='{"kind":"task.create","title":"Migrate activated-ability cost fields and fused or-pay costs onto PaymentCost"}'>File Task</button>
-</lf-component>
-
-<h2>Slices that line up (keep as planned)</h2>
-<ul>
-<li>Proliferate as a keyword action with O(N) incremental offers and counters through <code>ProposedEvent</code>.</li>
-<li>Aura entry attachment (CR 303.4f–g) as an entry-batch decision.</li>
-<li>Surveil <code>this_way</code> propagation, <code>Condition::TargetMatches</code> falling back to LKI, and <code>EffectValue::Property</code> reading every zone. These are bug fixes at their owners.</li>
-<li>One <code>combat_damage_amount</code> helper that never rewrites power.</li>
-<li>Seeded random discard from <code>state.rng</code>.</li>
-<li>Selecting <code>SpendPredicate::CastSpell(CardPredicate)</code> spend restrictions through existing <code>PooledManaClassData</code> rows.</li>
-</ul>
-
-<h2>Prior art</h2>
-<p>Forge (<code>Cost</code> made of <code>CostPart</code>s) and XMage (<code>Costs</code> of <code>Cost</code>) each author costs as one composable list, shared by spells, activated abilities and "unless pays" effects. That is F1's shape. I did not re-check how either engine handles behold receipts, hybrid announcement or temporary copies in this pass, so those remain open for the realign step.</p>
+<h2>Verification not run in this pass</h2>
+<p>This pass ran no Rust or Python tests. The plan records debug FRA, observability, Scryfall, pinned-pilot, public-API and Academy fixture checks for each pass through <code>29109950d</code>. Since then, <code>e0af4402e</code> refreshed fixtures and <code>9af60be93</code> recorded the tour, and neither added a concept. Findings f1–f5 change serialized rules types, so the pass that applies them must rerun the FRA and LEA card suites, the observability guard, <code>tests/model/test_pinned_pilot.py</code> and <code>scripts/public_api.py check</code>.</p>
 
 <h2>Questions</h2>
 <ol>
-<li>F1/F15 boundary: should this Task add <code>ActivatedAbilityDefinition.costs: Vec&lt;PaymentCost&gt;</code> and use it only for new FRA cards, leaving the old flags for F15? Or should new FRA cards use the old flag style until F15? (I recommend the first.)</li>
-<li>F3: is changing two-color hybrid's serialized shape and moving its choice to announcement acceptable within this Task, given the digest movement on every hybrid card? Or should two-color hybrid get only the announcement, with its <code>Vec&lt;[Color;2]&gt;</code> field unchanged?</li>
-<li>F6: is it fine for this Task to adopt pinned-pilot rename entries for <code>Flashback</code> (12 cards), <code>EntersTappedUnlessControls</code> (6), <code>Half</code>, <code>DistinctManaValues</code>, <code>CastFromHandWithoutManaCost</code> and <code>AttacksDespiteDefender</code>?</li>
-<li>F14: should Molten Tide's ability be a player continuous-effect record, as planned, or a delayed triggered mana ability through <code>CreateDelayedTrigger</code> with an end-of-turn lifetime?</li>
-<li>F8: is the outside-game domain (Learn plus Extrapolate) in scope here, or should Extrapolate ship on the plan's fused verb with the unification filed separately? I recommend in scope, since it removes two of the plan's decision codes.</li>
+<li>Should f1 fix Ancestral Recall in this Task? It moves an LEA card's learning program. The alternative is a separate bug Task with this branch adding only <code>DrawCards{who}</code>.</li>
+<li>Yuriko: under CR 506.5, does a creature "attack a player alone" when another creature attacks that player's planeswalker? The build currently says yes, because only attackers at the same destination count.</li>
+<li>Is <code>managym.Keywords.split_second</code> acceptable as a published attribute? It follows changeling. The alternative is to keep it native-only as a fact row and leave it off the public stub.</li>
 </ol>
