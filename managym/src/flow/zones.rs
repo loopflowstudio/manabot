@@ -812,16 +812,12 @@ impl Game {
         self.move_object_with_entry(object, to_zone, ZoneEntry::default())
     }
 
-    /// Put the selected card onto the battlefield face down under the chooser's control.
+    /// Put the selected card onto the battlefield face down in a fixture.
     pub fn manifest(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
         self.move_object_with_entry(
             object,
             ZoneType::Battlefield,
-            ZoneEntry {
-                face: EntryFace::Manifested,
-                controller: Some(controller),
-                ..Default::default()
-            },
+            ZoneEntry::manifested(controller),
         )
     }
 

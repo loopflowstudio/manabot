@@ -33,8 +33,8 @@ use crate::{
         payment::{AnnouncedSpell, CostComponent, Help, Operation, Payment, PaymentProgress},
         priority::PriorityState,
         proposed_event::{
-            DiscardCause, EntryDecision, EntryFace, EntryQuestion, EventBatch, EventBinding,
-            PendingEvent, ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
+            DiscardCause, EntryFace, EntryQuestion, EventBatch, EventBinding, PendingEvent,
+            ProposedDamageTarget, ProposedEvent, ReplacementId, ZoneEntry,
         },
         statics::Characteristics,
         trigger::{
@@ -1494,15 +1494,9 @@ impl<'a> ReferenceCensus<'a> {
                 player: _,
                 questions,
             } => {
-                for EntryDecision {
-                    member: _,
-                    object,
-                    decision,
-                    look_at_opponent_hand: _,
-                } in questions
-                {
-                    self.mark_object(*object);
-                    self.walk_decision(decision, false);
+                for question in questions {
+                    self.mark_object(question.entrant());
+                    self.walk_decision(&question.decision, false);
                 }
             }
             Decision::ChooseEntryValue {
