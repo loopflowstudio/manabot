@@ -147,10 +147,11 @@ returns loss, draw and win logits, and its value is P(win) − P(loss); a
 
 Each object has 64 channels. Two self-attention blocks, each with four heads, mix
 up to 386 padded object slots: two players, 256 cards and 128 permanents (128
-cards and 64 permanents per seat; a fresh `ObservationConfig` allots 60 cards,
-256 permanents per seat and 32 stack objects, for 666 slots). An
-action concatenates its 64-channel projection with two 64-channel focus objects,
-giving 192 channels, and passes through 192 → 64 → 64 to the policy head.
+cards and 64 permanents per seat in that pilot's v7 input). A fresh v11
+`ObservationConfig` allots 666 slots, with 60 cards and 256 permanents per
+seat, two player rows and 32 stack objects. An action concatenates its
+64-channel projection with two 64-channel focus objects, giving 192 channels,
+and passes through 192 → 64 → 64 to the policy head.
 
 The model encodes each complete shared effect once and sums its vector into every
 explicitly named affected object before attention. Duplicate memberships retain
@@ -423,9 +424,9 @@ Metal graph recompiles. Padding the used object columns with empty (all-zero
 validity) columns via `manabot.policy.buckets.bucket` (`MIN_BUCKET = 8`) bounds
 the attention width to a small set of powers of two (at most `{8, 16, 32, 64,
 128, 256, 512, N}` on the default 666-slot board) and collapses
-`attention_columns` to `None` (no
-gather or scatter) whenever the batch is empty, the table width is at most 8, or
-the bucket reaches the table width. Every added padding column has zero validity
+`attention_columns` to `None` (no gather or scatter) whenever the batch is
+empty, the table width is at most 8, or the bucket reaches the table width.
+Every added padding column has zero validity
 in every row, so it is masked in softmax keys, zeroed after attention, and
 scattered back to its original object slot as zero before action scoring and
 value pooling.
@@ -715,7 +716,7 @@ dtypes).
 | `agent_cards`, `opponent_cards` | 60 × 58 (`cards_per_player`) | Cards outside the battlefield and stack |
 | `agent_permanents`, `opponent_permanents` | 256 × 62 (`permanents_per_player`) | Permanents with their characteristics |
 | `stack` | 32 × 48 (`stack_objects`) | Spells and abilities, top first |
-| `player_turn_state`, `card_turn_state` | 2 × 15, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
+| `player_turn_state`, `card_turn_state` | 2 × 16, 2 × 60 (`cards_per_player`) | Per-seat and per-card turn state (above) |
 | `relations` | 256 × 52 (`relations`) | Stack entries, targets, clauses, modes, costs, suspended payments, waiting triggers |
 | `facts` | 512 × 12 (`facts`) | One row per object and detail of an open vocabulary |
 | `effects`, `effect_details`, `effect_members` | 128 × 18 (`effects`), 4096 × 3 (`effect_details`), 2048 × 2 (`effect_members`) | Each active effect once, with its payload tokens and affected objects |
@@ -752,9 +753,11 @@ when equal to `256`, `128`, `4096` and `2048`, and are excluded from
 One compatibility rule applies both when loading a checkpoint and when preparing
 or scoring a batch at runtime:
 
-- **Model contract (must match):** columns, dtypes, `max_focus_objects`,
-  decision-memory table presence (enabled vs disabled), and the three **object
-  strides** (`cards_per_player`, `permanents_per_player`, `stack_objects`).
+- **Model contract:** buffer presence, dtypes, `max_focus_objects`, and the
+  three **object strides** (`cards_per_player`, `permanents_per_player`,
+  `stack_objects`) must agree. Checkpoint loading admits saved column prefixes
+  as described in [what a checkpoint is bound to](#what-a-checkpoint-is-bound-to).
+  A batch being prepared must supply the runtime layout's full column widths.
   Object strides set object-table coordinates and determine the padded object
   pool read by `historical_mean` value heads and belief models.
 - **Run limits (may vary):** all remaining row limits (`actions`, `events`,
@@ -768,7 +771,10 @@ or scoring a batch at runtime:
   its saved object strides.
 
 Seating two checkpoints together in one shared vector evaluation or match still
-requires matching observation configurations.
+requires matching observation configurations. Arena registration binds the
+exact resolved observation shapes used for evaluation. Create a new
+registration for a changed evaluation layout and retain the recorded ABI on
+existing evidence.
 
 #### Cost of `max_permanents_per_player=256` on padded forwards
 

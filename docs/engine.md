@@ -932,12 +932,11 @@ assert reloaded.layout.limits == limits
 accepts only v11 (any other `policy_input_version` raises `ValueError`).
 `limits` defaults to `managym.ObservationLimits()` and is exposed as
 `layout.limits`. `focus_objects` (positive, default `2`) is a structural layout
-parameter that fixes the column width of `action_focus`, not a row limit. The
-legacy flat `max_*` keyword arguments on `ObservationLayout` remain accepted as
-a compatibility shim emitting `DeprecationWarning` for removal in `0.4.0`
-(`max_focus_objects` forwards to `focus_objects`); combining a flat limit
-keyword with `limits=`, or `max_focus_objects` with `focus_objects`, raises
-`ValueError`.
+parameter that fixes the column width of `action_focus`. The legacy flat
+`max_*` keywords on `ObservationLayout` emit `DeprecationWarning` for removal
+in `0.4.0`. `max_focus_objects` forwards to `focus_objects`. Combining a flat
+limit keyword with `limits=`, or `max_focus_objects` with `focus_objects`,
+raises `ValueError`.
 
 `ObservationBatch.from_bytes(data)` validates the layout, CSR offsets,
 capacities and native joins once in Rust on load and raises `ValueError` on
@@ -955,7 +954,7 @@ directly. For `RolloutPool`, pair
 `pool.set_observation_layout(layout, action_overflow="error")` with
 `pool.encode_active_batch()` and `pool.step_active_batch(actions)`.
 
-An observation that does not fit any configured limit raises
+An observation that exceeds a configured limit raises
 `managym.ObservationCapacity`, a `ValueError` naming the field, the count and
 the capacity:
 
@@ -970,14 +969,16 @@ except managym.ObservationCapacity as error:
 # observation capacity exceeded: agent_cards plus sideboard 7 > 4
 ```
 
-Catch that type to count or recover from a game that outgrew its capacities;
-`encode_observation_batch` raises it for every table limit, including more legal
-actions than slots without `action_overflow="first-legal"`. A vector
+Catch that type to count or recover from a game that outgrew its capacities.
+`encode_observation_batch` raises it when required rows exceed capacity. With
+`action_overflow="first-legal"`, the encoder keeps the first legal offers up
+to the configured action limit. The `events` limit sets the size of the
+recent-event window, which retains the newest available events. A vector
 environment's step raises `managym.AgentError` with the same message for an
 unrecovered failure (its retained evidence names that class) and records
 `ObservationCapacity` as the failure class when it recovers the game. Any other
 `ValueError` means the request or serialized batch is invalid, or the position
-contains `managym.unrepresentable_state(obs)`. Nothing is truncated to fit.
+contains `managym.unrepresentable_state(obs)`.
 
 ### Observation limits
 
@@ -1015,10 +1016,8 @@ all `0` (decision-memory tables omitted) or all positive (all four tables
 present). `policy_history=True` also caps `events` at `32`. Invalid limits raise
 `ValueError`.
 
-Two bounds are intentionally outside `ObservationLimits`: `focus_objects` is a
-structural parameter on `ObservationLayout` that fixes the width of
-`action_focus`, and `known_library` is fixed at 20 rows per seat by the engine's
-library-knowledge state.
+`known_library` has a fixed layout of 20 rows per seat, enough for the ten
+public and ten private facts the engine can retain for one library.
 
 Each limit has one of two roles:
 
@@ -1141,10 +1140,9 @@ chooses its treatment from the kind
 
 The layout comes from the column table the native encoder writes through, so
 it cannot drift from the packed batch. Reading it starts no game and imports no
-Torch. Row capacities are configured through `ObservationLimits` (via
-`ObservationLayout` or `ObservationConfig`): row limits can be raised for a run
-without changing the model, while object strides remain part of the model
-contract. State is never truncated.
+Torch. Row capacities are configured through `ObservationLimits` via
+`ObservationLayout` or `ObservationConfig`. Object strides are part of the
+model contract, and other row limits can vary between compatible runs.
 
 A later engine release can append columns to the layout. Save the package
 version and world identity with collected batches, and look columns up by name
