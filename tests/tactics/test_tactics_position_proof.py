@@ -142,3 +142,23 @@ def test_launch_crackback_puzzles_prove_game_wins_and_losses(key: str) -> None:
         index: (result.turn, result.winner)
         for index, result in proof.refutations.items()
     } == {0: (2, VILLAIN)}
+
+
+@pytest.mark.parametrize(
+    ("key", "traps"),
+    (
+        ("blocking/vehicle_can_block_now", 2),
+        ("holding_up/keep_rings_for_the_manland", 1),
+    ),
+)
+def test_defensive_puzzles_prove_real_losses_and_win_the_crackback(
+    key: str, traps: int
+) -> None:
+    position = read_position(SUITE_ROOT / "positions" / f"{key}.json")
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert proof.win[-1].turn == 3
+    assert {
+        index: (outcome.turn, outcome.winner)
+        for index, outcome in proof.refutations.items()
+    } == {index: (2, VILLAIN) for index in range(traps)}

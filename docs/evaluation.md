@@ -907,9 +907,10 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions. The initial TLA launch corpus has 40 positions
-across all ten categories below. The full suite targets at least ten positions
-in each category. Every admitted position has a two-sided proof.
+win-or-lose tactical positions. The suite currently has 60 positions across
+all ten categories, including 11 blocking and 10 holding-up positions. The
+full suite targets at least ten positions in each category. Every admitted
+position has a two-sided proof.
 The right play forces a game win by the deadline against
 every legal villain reply. For each trap, the proof finds a strategy that
 prevents a timely hero win, through a villain win, a draw, or a game still

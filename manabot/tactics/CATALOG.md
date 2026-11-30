@@ -18,7 +18,8 @@ hero's second turn.
 
 ## Launch targets
 
-The TLA launch subset admits 40 positions across all ten categories.
+The TLA launch roster fixes the 40 positions used in calibration across all
+ten categories. Later admissions enter the full suite.
 All 102 TLA-only candidates use definition keys in the retained calibration
 checkpoints' writer catalogs. These three positions prove turn-two game
 losses for their authored traps.
@@ -115,6 +116,12 @@ separately from defining cards.
 
 ## blocking
 
+The admitted [blocking positions](positions/blocking/) include two combat
+lanes with different legal blockers, menace, first strike damage, and a
+death trigger that creates the second attacker. The Warship position tests
+crew payment and timing, with game losses for both traps.
+[Warship position](positions/blocking/vehicle_can_block_now.json).
+
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
 | `take_the_small_hit_to_keep_the_lord` | 3 | **TLA** · White Lotus Reinforcements; Suki, Courageous Rescuer; Treetop Freedom Fighters; Earth Kingdom Soldier; Glider Kids | Trade the expendable Ally with the larger ground creature and absorb the smaller aerial hit. Chumping with the lord avoids the same damage but leaves the white team too small to force the return kill. | [Lax][lax] |
@@ -152,6 +159,14 @@ separately from defining cards.
 | `save_the_small_attacker_with_split_second` | 1 | **TLA** · Earth Kingdom Protectors; White Lotus Reinforcements; Lightning Bolt<br>**Existing** · Monastery Swiftspear<br>**New** · Sudden Death | Shrink the key blocker past zero without exposing the removal to Protectors' activation. Killing an irrelevant blocker opens a line for the indestructible Ally to soak lethal. | [Chapin, Shortcuts][chapin-shortcuts] |
 
 ## holding_up
+
+The admitted holding-up positions include Razor Rings against an animated
+Treetop Village, Fleeting Flight to preserve the winning blocker, and Swords
+to Plowshares in response to firebreathing. All three show the turn-two
+attack on the reference line.
+[Razor Rings](positions/holding_up/keep_rings_for_the_manland.json),
+[Fleeting Flight](positions/holding_up/reserve_the_flight_for_villain.json),
+[Swords to Plowshares](positions/holding_up/keep_swords_for_firebreathing.json).
 
 | Candidate | Win by turn | Cards by scope | Proposed win and trap | Source |
 | --- | ---: | --- | --- | --- |
