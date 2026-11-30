@@ -1733,13 +1733,15 @@ mod tests {
         let observation = vector.envs[0].scenario_refresh().unwrap();
         assert_eq!(observation.action_space.actions.len(), 71);
         let config = ObservationEncoderConfig {
-            limits: crate::agent::observation_limits::ObservationLimits {
-                actions: 64,
-                cards_per_player: 128,
+            layout: crate::agent::observation_layout::ObservationLayoutConfig {
+                limits: crate::agent::observation_limits::ObservationLimits {
+                    actions: 64,
+                    cards_per_player: 128,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             action_overflow: ActionOverflow::FirstLegal,
-            ..ObservationEncoderConfig::default()
         };
         let encoded = InputRows::read(&observation, &config).unwrap();
         assert_eq!(encoded.count("actions"), 64);

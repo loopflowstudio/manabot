@@ -2970,7 +2970,13 @@
           "dtypes": {
             "kind": "property"
           },
+          "focus_objects": {
+            "kind": "property"
+          },
           "limits": {
+            "kind": "property"
+          },
+          "policy_history": {
             "kind": "property"
           },
           "shapes": {

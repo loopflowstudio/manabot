@@ -208,10 +208,15 @@ class ObservationSelection:
             raise ValueError("cannot concatenate empty observation selections")
         first = parts[0]
         capacities = first.memory.capacities if first.memory is not None else None
+        config = first.space.config
         for part in parts:
+            if part.layout != first.layout:
+                raise ValueError("native observation layouts differ")
+            other = part.space.config
             if (
-                part.space is not first.space
-                and part.space.config != first.space.config
+                other.decision_memory_include_own != config.decision_memory_include_own
+                or other.mana_payment != config.mana_payment
+                or other.mana_floats != config.mana_floats
             ):
                 raise ValueError("native observation configs differ")
             memory = part.memory
@@ -236,9 +241,14 @@ class ObservationSelection:
         )
 
     @cached_property
+    def layout(self) -> managym.ObservationLayout:
+        """The producer layout shared by the selected native rows."""
+        return self.coordinates[0][0].layout if self.coordinates else self.space.layout
+
+    @cached_property
     def batch(self) -> managym.ObservationBatch:
         if not self.coordinates:
-            return managym.encode_observation_batch([], self.space.layout)
+            return managym.encode_observation_batch([], self.layout)
         source = self.coordinates[0][0]
         if source.batch_size == len(self.coordinates) and all(
             batch is source and index == i
@@ -265,17 +275,14 @@ class ObservationSelection:
 
     @property
     def action_capacity(self) -> int:
-        layout = (
-            self.coordinates[0][0].layout if self.coordinates else self.space.layout
-        )
-        return layout.limits.actions
+        return self.layout.limits.actions
 
     @cached_property
     def fields(self) -> tuple[str, ...]:
         """Projectable fields. Interned decision memory lives on the selection."""
         return tuple(
             key
-            for key in self.space.shapes
+            for key in self.layout.shapes
             if self.memory is None or key not in MEMORY_FIELDS
         )
 
@@ -288,7 +295,7 @@ class ObservationSelection:
                 np.arange(self.action_capacity) < self.action_counts[:, None]
             ).astype(np.float32)
         if not self.coordinates:
-            return np.empty((0, *self.space.shapes[key]), self.space.dtypes[key])
+            return np.empty((0, *self.layout.shapes[key]), self.layout.dtypes[key])
         return self.spans.dense(key)
 
     def select(self, indexes: np.ndarray | slice) -> "ObservationSelection":

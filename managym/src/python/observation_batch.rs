@@ -6,7 +6,8 @@ mod archive;
 use super::bindings::{map_agent_err, map_encode_err, PyEnv, PyObservation};
 use super::layout_bindings::{ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    observation::Observation, observation_encoder::ObservationEncoderConfig,
+    observation::Observation,
+    observation_encoder::{ActionOverflow, ObservationEncoderConfig},
     observation_rows::PackedRows,
 };
 use pyo3::{
@@ -29,6 +30,7 @@ struct FrozenTable {
 #[pyclass(frozen, module = "managym")]
 pub struct ObservationBatch {
     layout: Py<ObservationLayout>,
+    action_overflow: ActionOverflow,
     tables: BTreeMap<String, FrozenTable>,
     #[pyo3(get)]
     batch_size: usize,
@@ -76,7 +78,12 @@ impl ObservationBatch {
             .getattr("_restore_observation_batch")?;
         Ok((
             restore,
-            (self.layout.bind(py), self.batch_size, self.tables(py)?),
+            (
+                self.layout.bind(py),
+                self.batch_size,
+                self.tables(py)?,
+                self.action_overflow == ActionOverflow::FirstLegal,
+            ),
         )
             .into_py(py))
     }
@@ -92,11 +99,20 @@ impl ObservationBatch {
     /// Gather arbitrary coordinates across compatible native batches, including repeats.
     fn gather(&self, py: Python<'_>, rows: Vec<(PyRef<'_, Self>, usize)>) -> PyResult<Self> {
         let config = self.layout.borrow(py).config;
+        let mut action_overflow = if rows.is_empty() {
+            self.action_overflow
+        } else {
+            ActionOverflow::Error
+        };
         for (batch, index) in &rows {
             if *index >= batch.batch_size || batch.layout.borrow(py).config != config {
                 return Err(PyValueError::new_err(
                     "invalid observation batch coordinate or layout",
                 ));
+            }
+            // Error-mode rows are also valid under first-legal encoding.
+            if batch.action_overflow == ActionOverflow::FirstLegal {
+                action_overflow = ActionOverflow::FirstLegal;
             }
         }
         let mut tables = BTreeMap::new();
@@ -142,6 +158,7 @@ impl ObservationBatch {
         }
         Ok(Self {
             layout: self.layout.clone_ref(py),
+            action_overflow,
             tables,
             batch_size: rows.len(),
         })
@@ -174,6 +191,7 @@ impl ObservationBatch {
             .collect();
         Self {
             layout: self.layout.clone_ref(py),
+            action_overflow: self.action_overflow,
             tables,
             batch_size: self.batch_size,
         }
@@ -200,7 +218,7 @@ pub(super) fn config(
 ) -> PyResult<ObservationEncoderConfig> {
     Ok(ObservationEncoderConfig {
         action_overflow: overflow.parse().map_err(PyValueError::new_err)?,
-        ..layout.config
+        layout: layout.config,
     })
 }
 
@@ -217,7 +235,7 @@ pub(super) fn batch(
             .map_err(map_encode_err)?;
         batch_size += 1;
     }
-    Ok(freeze(py, layout, rows, batch_size))
+    Ok(freeze(py, layout, rows, batch_size, config.action_overflow))
 }
 
 pub(super) fn freeze(
@@ -225,6 +243,7 @@ pub(super) fn freeze(
     layout: Py<ObservationLayout>,
     rows: PackedRows,
     batch_size: usize,
+    action_overflow: ActionOverflow,
 ) -> ObservationBatch {
     let tables = {
         let schema = layout.borrow(py);
@@ -251,6 +270,7 @@ pub(super) fn freeze(
     };
     ObservationBatch {
         layout,
+        action_overflow,
         tables,
         batch_size,
     }
@@ -303,11 +323,13 @@ impl FrozenTable {
 }
 
 #[pyfunction]
+#[pyo3(signature = (layout, batch_size, tables, first_legal=false))]
 fn _restore_observation_batch(
     py: Python<'_>,
     layout: Py<ObservationLayout>,
     batch_size: usize,
     tables: &Bound<'_, PyDict>,
+    first_legal: bool,
 ) -> PyResult<ObservationBatch> {
     let schema = layout.borrow(py);
     if tables.len() != schema.packed.len() {
@@ -328,6 +350,11 @@ fn _restore_observation_batch(
     drop(schema);
     Ok(ObservationBatch {
         layout,
+        action_overflow: if first_legal {
+            ActionOverflow::FirstLegal
+        } else {
+            ActionOverflow::Error
+        },
         batch_size,
         tables: restored,
     })

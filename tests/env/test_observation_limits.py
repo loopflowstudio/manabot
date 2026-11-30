@@ -7,6 +7,7 @@ import numpy as np
 from pydantic import ValidationError
 import pytest
 
+from manabot.backends.torch import rollout as torch_rollout
 from manabot.backends.torch.bot import evaluate_observation
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match
@@ -14,6 +15,8 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.model.architecture import architecture_identity
 from manabot.model.world import checkpoint_world, validate_checkpoint_world
+from manabot.policy.spans import ObservationSelection, batch_layout
+from manabot.training.rollout.actions import PackedActions
 from manabot.verify.text_observation import reset_to_first_main
 import managym
 
@@ -30,10 +33,23 @@ def test_limit_defaults_and_layout_pickle() -> None:
     limits = managym.ObservationLimits(relations=66, effects=12, actions=64)
     assert hash(limits) == hash(pickle.loads(pickle.dumps(limits, protocol=0)))
     assert pickle.loads(pickle.dumps(limits)) == limits
-    layout = managym.ObservationLayout(limits=limits, focus_objects=3)
-    restored = pickle.loads(pickle.dumps(layout))
-    assert restored.shapes == layout.shapes
-    assert restored.limits == limits
+    layout = managym.ObservationLayout(
+        limits=limits, focus_objects=3, policy_history=True
+    )
+    assert layout.focus_objects == 3
+    assert layout.policy_history
+    assert repr(layout) == (
+        f"ObservationLayout(policy_history=True, focus_objects=3, limits={limits!r})"
+    )
+    for protocol in (0, pickle.HIGHEST_PROTOCOL):
+        restored = pickle.loads(pickle.dumps(layout, protocol=protocol))
+        assert restored == layout
+        assert restored.shapes == layout.shapes
+        assert hash(restored) == hash(layout)
+        assert batch_layout(restored) is batch_layout(layout)
+    assert layout != managym.ObservationLayout(limits=limits, focus_objects=3)
+    assert layout != managym.ObservationLayout(limits=limits, policy_history=True)
+    assert layout != managym.ObservationLayout(focus_objects=3, policy_history=True)
     assert ObservationConfig().model_dump().get("max_relations") is None
     assert ObservationConfig(max_relations=66).model_dump()["max_relations"] == 66
 
@@ -106,6 +122,10 @@ def test_relation_and_permanent_limits_reach_native_archive_and_policy(
         space, ModelConfig(hidden_dim=16, num_attention_heads=2), bucketed_shapes=True
     ).eval()
     with policy.inference_scope() as inference:
+        with pytest.raises(
+            managym.ObservationCapacity, match="continuation relations 66 > 64"
+        ):
+            evaluate_observation(inference, space, crowded_board)
         # The baseline's serving path widens actions from one to the legal count.
         probabilities, value = evaluate_observation(inference, runtime, crowded_board)
     assert len(probabilities) == len(crowded_board.action_space.actions) > 1
@@ -129,3 +149,37 @@ def test_checkpoint_binding_allows_row_limits_and_preserves_object_strides() -> 
     )
     with pytest.raises(ValueError, match="incompatible agent_permanents"):
         validate_checkpoint_world(checkpoint, other, configs)
+
+
+def test_selection_packs_and_concatenates_at_producer_capacity(
+    crowded_board: managym.Observation,
+) -> None:
+    space = ObservationSpace(ObservationConfig(max_actions=1))
+    count = len(crowded_board.action_space.actions)
+    capacity = count + 2
+    runtime = ObservationSpace(ObservationConfig(max_actions=capacity))
+    batch = managym.encode_observation_batch([crowded_board], runtime.layout)
+    narrow = ObservationSelection(space, ((batch, 0),))
+    restored = managym.ObservationBatch.from_bytes(batch.to_bytes())
+    joined = ObservationSelection.concatenate(
+        [narrow, ObservationSelection(runtime, ((restored, 0),))]
+    )
+    assert joined.layout == joined.batch.layout == runtime.layout
+    mask = np.broadcast_to(np.arange(capacity) < count, (2, capacity))
+    logs = np.where(mask, -np.log(count), -np.inf)
+    packed = PackedActions.pack(joined, logs, validator=torch_rollout)
+    assert packed.capacity == capacity
+    assert packed.legal_counts.tolist() == [count, count]
+    np.testing.assert_array_equal(joined.project("actions_valid"), mask)
+    np.testing.assert_array_equal(packed.log_probabilities, logs[mask])
+
+    truncated = managym.encode_observation_batch(
+        [crowded_board], space.layout, "first-legal"
+    )
+    with pytest.raises(ValueError, match="native observation layouts differ"):
+        ObservationSelection.concatenate(
+            [narrow, ObservationSelection(space, ((truncated, 0),))]
+        )
+    empty = narrow.select(slice(0, 0))
+    assert empty.layout == space.layout
+    assert empty.project("actions").shape == (0, *empty.layout.shapes["actions"])

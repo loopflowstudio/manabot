@@ -925,16 +925,17 @@ raw = batch.to_bytes()
 reloaded = managym.ObservationBatch.from_bytes(raw)
 assert reloaded.batch_size == batch.batch_size
 assert reloaded.action_counts == batch.action_counts
-assert reloaded.layout.limits == limits
+assert reloaded.layout == layout
 ```
 
 `ObservationLayout(*, policy_input_version=11, policy_history=False, focus_objects=2, limits=None)`
 accepts only v11 (any other `policy_input_version` raises `ValueError`).
 `limits` defaults to `managym.ObservationLimits()` and is exposed as
-`layout.limits`. `focus_objects` (positive, default `2`) is a structural layout
-parameter that fixes the column width of `action_focus`. The legacy flat
-`max_*` keywords on `ObservationLayout` emit `DeprecationWarning` for removal
-in `0.4.0`. `max_focus_objects` forwards to `focus_objects`. Combining a flat
+`layout.limits`. Layout equality and hashing use the limits, `focus_objects`,
+and `policy_history`. `focus_objects` (positive, default `2`) fixes the column
+width of `action_focus`. The legacy flat `max_*` keywords on `ObservationLayout`
+emit `DeprecationWarning` for removal in `0.4.0`.
+`max_focus_objects` forwards to `focus_objects`. Combining a flat
 limit keyword with `limits=`, or `max_focus_objects` with `focus_objects`,
 raises `ValueError`.
 
@@ -942,8 +943,11 @@ raises `ValueError`.
 capacities and native joins once in Rust on load and raises `ValueError` on
 corrupt, truncated, out-of-bounds or non-v11 bytes. The reader requires the same
 packed schema and byte order as the writer. Format-1 archives keep their flat
-`max_*` wire keys; archives written before the relation and shared-effect limits
-were configurable decode with their historical 64/128/4096/2048 values.
+`max_*` wire keys and record the batch's action overflow mode. Gathering rows
+encoded under either mode records `first-legal` when any selected row came from
+a batch encoded with that mode. Archives written before the relation and
+shared-effect limits were configurable decode with their historical
+64/128/4096/2048 values.
 
 For vector environments, register the layout and per-stream outcome arrays
 (`rewards` float64, `terminated` uint8, `truncated` uint8) with

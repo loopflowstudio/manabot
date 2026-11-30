@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-/// Up to 64 relation rows, columns named by `observation_layout::relation`.
+/// Relation row width, with columns named by `observation_layout::relation`.
 /// Overflow is an admission error, never truncation. Zero is padding/absence
 /// for selectors. Granted keywords follow `KeywordData` field order.
 pub const RELATION_DIM: usize = relation::WIDTH;

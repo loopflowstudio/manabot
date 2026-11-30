@@ -19,7 +19,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
-from manabot.model.world import current_binding_form, expected_world
+from manabot.model.world import validate_checkpoint_world
 from manabot.sim.evaluation_records import (
     audit_view,
     evaluation_metadata,
@@ -197,12 +197,11 @@ def replay_environment(
         env, observation = build_scenario_env(
             SCENARIOS[name], space, int(game["deal_seed"])
         )
-        binding = game["world_binding"]
-        if expected_world(binding, space, env.match.to_rust()) != current_binding_form(
-            binding
-        ):
+        try:
+            validate_checkpoint_world(game, space, env.match.to_rust())
+        except ValueError as error:
             env.close()
-            raise ValueError("scenario world/setup/input mismatch")
+            raise ValueError(f"scenario world/setup/input mismatch: {error}") from error
         return env, observation
     # A game recorded before the world label was removed carries it beside
     # the card digest; only the cards are compared.

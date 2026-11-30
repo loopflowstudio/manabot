@@ -11,7 +11,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{continuation::MAX_DECISION_CODE, observation_encoder::FactKind};
+use super::{
+    continuation::MAX_DECISION_CODE, observation_encoder::FactKind,
+    observation_limits::ObservationLimits,
+};
 
 /// What a column's stored value is: the closed set every consumer chooses its
 /// treatment from. `scale` is the divisor the encoder already applied (1 when
@@ -931,9 +934,27 @@ pub fn decision_memory_layout() -> BTreeMap<String, ArrayLayout> {
     ])
 }
 
+/// Inputs that determine the logical shape and packed schema of a batch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ObservationLayoutConfig {
+    pub limits: ObservationLimits,
+    pub focus_objects: usize,
+    pub policy_history: bool,
+}
+
+impl Default for ObservationLayoutConfig {
+    fn default() -> Self {
+        Self {
+            limits: ObservationLimits::default(),
+            focus_objects: 2,
+            policy_history: false,
+        }
+    }
+}
+
 /// Resolve each variable extent once, at the capacities the encoder will use.
 pub fn configured_arrays(
-    config: &super::observation_encoder::ObservationEncoderConfig,
+    config: &ObservationLayoutConfig,
 ) -> Result<BTreeMap<String, ArrayLayout>, String> {
     config.limits.validate()?;
     if config.focus_objects == 0 {

@@ -1673,16 +1673,19 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
 }
 fn config(obs: &Observation) -> ObservationEncoderConfig {
     ObservationEncoderConfig {
-        limits: managym::agent::observation_limits::ObservationLimits {
-            cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
-            permanents_per_player: obs
-                .agent_permanents
-                .len()
-                .max(obs.opponent_permanents.len())
-                .max(40),
-            actions: obs.action_space.actions.len().max(512),
-            facts: 4096,
-            events: obs.recent_events.len().max(32),
+        layout: managym::agent::observation_layout::ObservationLayoutConfig {
+            limits: managym::agent::observation_limits::ObservationLimits {
+                cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
+                permanents_per_player: obs
+                    .agent_permanents
+                    .len()
+                    .max(obs.opponent_permanents.len())
+                    .max(40),
+                actions: obs.action_space.actions.len().max(512),
+                facts: 4096,
+                events: obs.recent_events.len().max(32),
+                ..Default::default()
+            },
             ..Default::default()
         },
         ..Default::default()
@@ -1732,7 +1735,7 @@ fn run(
     let actor = root.current_agent_index().unwrap();
     let obs = root.observation_for_player(actor).unwrap();
     let config = config(&obs);
-    let arrays = configured_arrays(&config).unwrap();
+    let arrays = configured_arrays(&config.layout).unwrap();
     for &layer in LAYERS {
         if !layers.is_empty()
             && !layers

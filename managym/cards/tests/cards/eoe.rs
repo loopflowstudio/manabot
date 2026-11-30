@@ -381,7 +381,7 @@ fn dominion_bracelet_exiles_the_chosen_grantor_at_the_equipped_price() {
                     .unwrap();
                 assert_eq!(
                     encoded.row("action_focus", action_index)[slot] as usize,
-                    2 + 2 * config.limits.cards_per_player + row
+                    2 + 2 * config.layout.limits.cards_per_player + row
                 );
             }
             assert_eq!(

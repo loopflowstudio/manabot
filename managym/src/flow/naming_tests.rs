@@ -146,8 +146,11 @@ fn catalog_naming_is_a_complete_bounded_hierarchy_beyond_512() {
 
     // The policy input encodes group spans at ordinary capacity.
     let config = ObservationEncoderConfig {
-        limits: crate::agent::observation_limits::ObservationLimits {
-            actions: NAME_BRANCHING,
+        layout: crate::agent::observation_layout::ObservationLayoutConfig {
+            limits: crate::agent::observation_limits::ObservationLimits {
+                actions: NAME_BRANCHING,
+                ..Default::default()
+            },
             ..Default::default()
         },
         ..Default::default()
@@ -372,8 +375,11 @@ fn catalog_naming_cost_attribution() {
     });
     let obs = Observation::for_player(&game, PlayerId(0));
     let config = ObservationEncoderConfig {
-        limits: crate::agent::observation_limits::ObservationLimits {
-            actions: NAME_BRANCHING,
+        layout: crate::agent::observation_layout::ObservationLayoutConfig {
+            limits: crate::agent::observation_limits::ObservationLimits {
+                actions: NAME_BRANCHING,
+                ..Default::default()
+            },
             ..Default::default()
         },
         ..Default::default()

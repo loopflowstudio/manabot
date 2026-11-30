@@ -750,8 +750,8 @@ dumps and experiment identities stable, `max_relations`, `max_effects`,
 when equal to `256`, `128`, `4096` and `2048`, and are excluded from
 `architecture_identity`.
 
-One compatibility rule applies both when loading a checkpoint and when preparing
-or scoring a batch at runtime:
+The same compatibility rule applies when loading a checkpoint, replaying a
+scenario trace, and preparing or scoring a batch at runtime.
 
 - **Model contract:** buffer presence, dtypes, `max_focus_objects`, and the
   three **object strides** (`cards_per_player`, `permanents_per_player`,
@@ -763,12 +763,11 @@ or scoring a batch at runtime:
 - **Run limits (may vary):** all remaining row limits (`actions`, `events`,
   `facts`, `relations`, `effects`, `effect_details`, `effect_members`, and
   positive `decision_*` capacities). Preparation reads capacities and bucket
-  bounds from the incoming `batch.layout`, so a checkpoint trained with one row
-  limit can score a batch encoded with another — for example,
-  `evaluate_observation` widening `max_actions` on a decision with more legal
-  offers than the checkpoint's `max_actions`, or a checkpoint saved before
-  `max_relations` existed loading at the runtime default of 256 while keeping
-  its saved object strides.
+  bounds from the incoming batch or selection's `layout`. When a decision has
+  more legal offers than the supplied observation space allows,
+  `evaluate_observation` widens only its action capacity. A checkpoint saved
+  before `max_relations` existed loads at the runtime default of 256 relations
+  and keeps its saved object strides.
 
 Seating two checkpoints together in one shared vector evaluation or match still
 requires matching observation configurations. Arena registration binds the

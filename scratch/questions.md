@@ -24,11 +24,12 @@ Assumptions taken at kickoff with nobody present; each is reversible.
    fixes `managym`'s 0.3.x API shape once shipped).
 7. **Format-1 batch archives keep flat wire keys** with legacy 64/128/4096/2048
    decode defaults; no format bump.
+8. **Gathering a mix of overflow modes preserves first-legal provenance.**
+   If any selected row was encoded with first-legal, the gathered batch records
+   first-legal. Strict rows fit their limits and would be identical in either mode.
 
 Noticed, not planned:
 
-- (now in pass 1) `bot.py::evaluate_observation`'s action widening fails at
-  `policy/spans.py:381`.
 - Resuming or warm-starting a run under larger object limits than it began
   with (what MTG-540 would need for 96 → 256 mid-run) is sound for
   `masked_mean` models and not for `historical_mean` or belief models. Nothing

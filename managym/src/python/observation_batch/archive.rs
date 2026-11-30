@@ -3,11 +3,12 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    observation_encoder::{ActionOverflow, FactKind, ObservationEncoderConfig},
+    observation_encoder::{ActionOverflow, FactKind},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
-        detail, effect, fact, history, member, name, relation, ArrayLayout, Storage,
+        detail, effect, fact, history, member, name, relation, ArrayLayout, ObservationLayoutConfig,
+        Storage,
     },
     observation_limits::ObservationLimits,
 };
@@ -70,12 +71,12 @@ fn legacy_effect_members() -> usize {
 }
 
 impl SavedConfig {
-    fn from_encoder(config: ObservationEncoderConfig) -> Self {
+    fn from_layout(config: ObservationLayoutConfig, action_overflow: ActionOverflow) -> Self {
         Self {
             layout: "OneToken".into(),
             turn_state: true,
             policy_history: config.policy_history,
-            action_overflow: config.action_overflow,
+            action_overflow,
             max_focus_objects: config.focus_objects,
             max_cards_per_player: config.limits.cards_per_player,
             max_permanents_per_player: config.limits.permanents_per_player,
@@ -94,10 +95,9 @@ impl SavedConfig {
         }
     }
 
-    fn encoder(&self) -> ObservationEncoderConfig {
-        ObservationEncoderConfig {
+    fn layout_config(&self) -> ObservationLayoutConfig {
+        ObservationLayoutConfig {
             policy_history: self.policy_history,
-            action_overflow: self.action_overflow,
             focus_objects: self.max_focus_objects,
             limits: ObservationLimits {
                 cards_per_player: self.max_cards_per_player,
@@ -155,7 +155,7 @@ pub(super) fn encode<'py>(
     let layout = batch.layout.borrow(py);
     let mut bytes = serde_json::to_vec(&Header {
         format: FORMAT.into(),
-        config: SavedConfig::from_encoder(layout.config),
+        config: SavedConfig::from_layout(layout.config, batch.action_overflow),
         batch_size: batch.batch_size,
         schema: schema(&layout),
     })
@@ -302,7 +302,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         header.config.layout == "OneToken" && header.config.turn_state,
         "observation batch requires policy input v11; v0.2.7 is the last release supporting v9-v10",
     )?;
-    let layout = ObservationLayout::from_config(header.config.encoder())?;
+    let layout = ObservationLayout::from_config(header.config.layout_config())?;
     require(
         header.schema == schema(&layout),
         "incompatible packed observation layout",
@@ -341,6 +341,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         .collect();
     Ok(ObservationBatch {
         layout: Py::new(py, layout)?,
+        action_overflow: header.config.action_overflow,
         batch_size: header.batch_size,
         tables,
     })

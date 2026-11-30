@@ -2,8 +2,7 @@
 // PyO3's #[pyfunction] wrappers trigger false-positive `useless_conversion`.
 #![allow(clippy::useless_conversion)]
 use crate::agent::{
-    observation_encoder::ObservationEncoderConfig,
-    observation_layout::{self as native_layout, ValueLayout},
+    observation_layout::{self as native_layout, ObservationLayoutConfig, ValueLayout},
     observation_limits::{observation_limits, CapacityRole, ObservationLimits as NativeLimits},
 };
 use native_layout::ArrayLayout;
@@ -168,13 +167,13 @@ impl PackedTableLayout {
 #[pyclass(frozen, module = "managym")]
 #[derive(Clone)]
 pub struct ObservationLayout {
-    pub config: ObservationEncoderConfig,
+    pub config: ObservationLayoutConfig,
     pub arrays: BTreeMap<String, ArrayLayout>,
     pub packed: BTreeMap<String, PackedTableLayout>,
 }
 
 impl ObservationLayout {
-    pub fn from_config(config: ObservationEncoderConfig) -> PyResult<Self> {
+    pub fn from_config(config: ObservationLayoutConfig) -> PyResult<Self> {
         let arrays = native_layout::configured_arrays(&config).map_err(PyValueError::new_err)?;
         let packed = arrays
             .iter()
@@ -287,12 +286,37 @@ impl ObservationLayout {
                 *field = value;
             }
         }
-        Self::from_config(ObservationEncoderConfig {
+        Self::from_config(ObservationLayoutConfig {
             policy_history,
             limits: limits.map_or(legacy, |limits| limits.0),
-            focus_objects: focus_objects.or(max_focus_objects).unwrap_or(2),
-            ..Default::default()
+            focus_objects: focus_objects
+                .or(max_focus_objects)
+                .unwrap_or_else(|| ObservationLayoutConfig::default().focus_objects),
         })
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.config == other.config
+    }
+
+    fn __hash__(&self) -> u64 {
+        let mut hasher = DefaultHasher::new();
+        self.config.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    fn __repr__(&self) -> String {
+        let history = if self.policy_history() {
+            "True"
+        } else {
+            "False"
+        };
+        format!(
+            "ObservationLayout(policy_history={}, focus_objects={}, limits={})",
+            history,
+            self.focus_objects(),
+            self.limits().__repr__(),
+        )
     }
 
     // Spaces travel with policies through deepcopy, pickle (all protocols) and spawned workers.
@@ -311,6 +335,16 @@ impl ObservationLayout {
     #[getter]
     fn limits(&self) -> ObservationLimits {
         ObservationLimits(self.config.limits)
+    }
+
+    #[getter]
+    fn focus_objects(&self) -> usize {
+        self.config.focus_objects
+    }
+
+    #[getter]
+    fn policy_history(&self) -> bool {
+        self.config.policy_history
     }
 
     /// Whether a saved shape agrees with the model's fixed axes.

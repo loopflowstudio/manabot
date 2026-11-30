@@ -64,7 +64,7 @@ class PackedActions:
         Padding must be checked here because it is deliberately not retained.
         """
         counts = observation.action_counts.astype(np.int64, copy=False)
-        mask = np.arange(observation.space.config.max_actions) < counts[:, None]
+        mask = np.arange(observation.action_capacity) < counts[:, None]
         valid = validator.packing_mask(mask, log_probabilities)
         return cls(
             np.concatenate(([0], counts.cumsum())).astype(np.int64),
