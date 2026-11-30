@@ -20,12 +20,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 ## Passes
 
 1. 17Lands lethal turns to verified positions — `4df6f11cf`.
-2. Written coverage and survey measurements. Fetch Pro Tour reports and Top 8
-   decklists from Wayback, extract prose fields into the same turn record, and
-   emit candidates and gaps through the existing output path. Add the cache
-   fixture and run a real sample across the two sources. Measure overlap for
-   FDN replay data, Forge puzzles, magic.gg decklists and the archived Top 8s
-   for the survey.
+2. Cached Pro Tour coverage, mixed-source run and catalog survey — `bb89d8f90`.
 3. Evidence and report. Publish `experiments/reports/pro_game_ingest.md` with
    source rankings, state completeness, measured catalog overlap, cost per
    position, reachable volume, failure modes, highest-leverage gaps and the
@@ -81,30 +76,53 @@ controls. Training, Rust rules, and suite admission are outside this change.
   offer different blockers and attackers. Existing authored admissions still
   bind their original digests after token support.
 
-## Pass 2 entry points
+## Pass 2 evidence
 
-- `manabot/tactics/ingest/turn.py` defines the shared records and
-  `manabot/tactics/ingest/__main__.py` owns the CLI and output funnel.
-  The coverage source should return `ExtractedTurn` through that same path.
-  Compute missing cards, mechanics, and snapshot gaps in Python. A prose
-  excerpt can anchor a turn without supplying the state required for proof.
-- Use `claude -p --model haiku --output-format json`. Save the actual model
-  id and token usage. Cache the source bytes and raw reply outside `--out`.
-  Key replies by source digest, prompt digest, and model. Keep invalid
-  extraction evidence with `extractor_invalid`. Skip and count Wayback's
-  temporarily-offline documents and pace its requests at least two seconds
-  apart. Public source text passes through the tools as data.
-- The four seed matches are Kyoto 2009 final, Honolulu 2006 semifinal, Dragons
-  of Tarkir 2015 final, and Chicago 2000 quarterfinal. The fetched research
-  files are under `/tmp/mtgsrc.txoXDp` on this machine. Start with
-  `c_kyo09.json`, `kyo_f.html.txt`, `kyo_d.html.txt`, `hon_sf.html.txt`,
-  `hon_d.html.txt`, `chi_q.html.txt`, `pd.json`, and `forge_pz.json`.
-  Use a smaller `--max-bytes` for the 10–25-turn mixed-source demonstration.
-  The 6 MB run supplies the broader yield and proof point evidence.
-- The four full source and output checks are a mixed batch, five deterministic
-  all-response positions with refuted traps, suite verdicts if available,
-  and a report with observed rates. Check `docs/evaluation.md#tactics-ingestion`
-  against the CLI. Coverage and the report are marked as pending there.
+- Run `--source mixed --set TLA --rank mythic --max-bytes 650000` for the small
+  demonstration. `.runs/mtg539-mixed.g1JZW1/results/` and the fresh cached
+  `.runs/mtg539-mixed.QsyUNN/results/` matched byte for byte. The first run,
+  with the source documents cached from a preliminary probe and four fresh
+  Claude calls, took 63.85 s. Both runs read 95 mythic TLA games
+  from 1,121 complete archive rows and 17 reported games from four Pro Tour
+  matches. They retained 12 records (five TLA, six partial prose, one
+  invalid extraction). Three reconstructed and two verified. Both verified
+  TLA positions held under all legal villain responses at the tested
+  decision. TLA candidates had both entry life totals in 5/5 and covered
+  93/93 distinct names. Prose had both entry life totals in 0/6, both
+  registered main decks in 3/6, and covered 12/42 distinct names. A 17-word
+  Kyoto excerpt exceeded the 16-word limit and the full reply is retained.
+- The final coverage prompt used `claude-haiku-5-5` four times across the
+  six downloaded documents. Usage was 24,346 input tokens including cache
+  reads and writes and 8,709 output tokens. The four CLI estimated costs
+  totalled USD 0.00743443. The preliminary prompt probe totalled another
+  USD 0.00721140. No coverage result verified. A spot check found a Chicago
+  candidate where the cited attack preceded a later, unspecified finish.
+  Treat excerpt validation as a source check and count the evidence gap
+  separately from catalog overlap. Chicago's advertised Top 8 archive URL
+  returned a Wayback 404, so the seed match uses the report alone.
+- The cached mixed candidate and gap SHA-256s are
+  `9d135389952fc735310946f8ada635cbe174b457e7e28a827604f9581509b06f`
+  and `9d2312af6a51b4b95b9faee5f459cc364dc8ea9591e65b78e11ddfeb792767da`.
+  The two positions are already in the broader 6 MB TLA result.
+- Survey evidence and its measurement script are in
+  `.runs/mtg539-survey.RkdqgI/{metrics.json,measure.py}`. Distinct verbatim
+  names were compared with 1,146 native card names and 46 token display
+  names. FDN PremierDraft had 294/299 in a 300,001-byte prefix (518 complete
+  games of all ranks). Forge had 40/415 across 32 evenly spaced puzzles
+  from 379 indexed at `c526d43f19ff1e337deec61cd2f2fdf31ceb8159`. Forge
+  counts named cards in the saved zones and omits Forge token keys and
+  precast scripts. The magic.gg Arena Championship 13 A–K page had 92/395
+  across 89 decks including sideboards. The two Top 8 pages had 16/215 in
+  the union of 16 decklists including sideboards (Kyoto 9/104 and Honolulu
+  12/119). The two Dragons of Tarkir finalist decks embedded in the match
+  report added the separate measurement 14/54. All three snapshots together
+  had 24/262. These are samples of availability, and a name hit does not
+  establish the rules state needed to replay its card.
+- The cached coverage CLI, pacing, public replay and deterministic controls
+  passed four focused tests. Pass 3 should write
+  `experiments/reports/pro_game_ingest.md`, check the 6 MB funnel in two
+  fresh output directories with cached sources, and carry the all-response
+  and suite-admission evidence from pass 1 into the report.
 
 ## Survey baseline (fetched 2026-11-30)
 

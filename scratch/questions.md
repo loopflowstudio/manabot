@@ -20,3 +20,10 @@
   opponent-response diagnostic and the suite difficulty gate. Basic lands
   preserve the opponent's hidden hand size. Fixed refuting-block scripts
   remain deferred because their offers can differ across continuations.
+- Use a single `--source mixed` choice to combine the seed archives and
+  bounded replay prefix. Include registered main decks in candidate rows
+  and count sideboards in the decklist survey.
+- Treat written excerpts as partial evidence. An exact excerpt supports
+  attribution, while a source can still omit the lethal action or entry
+  state. Skip an unavailable archive document and preserve file bytes and
+  replies for offline reruns of available documents.

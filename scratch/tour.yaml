@@ -1,19 +1,25 @@
-at: 4df6f11cf367a476e3b6fd66991ba37ed067feec
+at: bb89d8f90d4a38b9f66b942c1cd8692453e94352
 first:
   - path: docs/evaluation.md
     why: Run the ingester and read its evidence.
   - path: manabot/tactics/ingest/turn.py
-    why: Source observations and game verification records.
+    why: Shared turn observations and verification records.
+  - path: manabot/tactics/ingest/coverage.py
+    why: Archived reports, cached extraction, and incomplete evidence.
+  - path: manabot/tactics/ingest/coverage_html.py
+    why: Source paragraphs and registered decks.
   - path: manabot/tactics/ingest/replay_archive.py
     why: Bounded public archive and turn snapshot extraction.
+  - path: manabot/tactics/ingest/__main__.py
+    why: Combined output funnel and offline verification.
   - path: manabot/tactics/ingest/reconstruct.py
     why: Catalog binding and explicit snapshot gaps.
   - path: manabot/tactics/ingest/turn_search.py
     why: Complete the source turn through native choices.
   - path: manabot/tactics/ingest/verification.py
     why: Prove controls at the tested decision.
-  - path: manabot/tactics/play.py
-    why: Place tokens in the shared position builder.
+  - path: tests/tactics/test_tactics_coverage.py
+    why: Cached CLI outputs, invalid evidence, and Wayback pacing.
   - path: tests/tactics/test_tactics_ingest.py
     why: Real replay and deterministic output tests.
 hide: []
