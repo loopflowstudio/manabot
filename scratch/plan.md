@@ -34,15 +34,46 @@ uv run python scripts/public_api.py check
   and notes the pooled interval is read from records until Etude draws it.
 - Pass 5 (`c273d15a1`): shared slot tournaments per control pin, one cohort endpoint per seed, and updated trial docs.
 
-Pass 5 acceptance passed (109 pass, 1 MLX skip), including both synthetic
-pages. Across 0.40×–2.50× every tested lineage has one endpoint and keeps
-its running comparisons as more checkpoints arrive. The two-seed MEDIUM
-fixtures declare 21 jobs at 1.0× and 1.5×. Total caps with training are USD
-22.90 and USD 23.55. At 1.5× the seeds use different last pins on one control,
-so the eval cap is USD 17.55, USD 0.65 above the review estimate. Adding a
-seed with the same pins leaves the schedule's job count unchanged. Distinct
-paces can add pins. The control-speed 3-seed MEDIUM and one-seed LARGE fixtures
-total USD 25.90 and USD 27.55 respectively. No GPU jobs launched.
+  Acceptance 109 pass, 1 MLX skip. Two-seed MEDIUM: 21 jobs, USD 22.90
+  (1.0×) / 23.55 (1.5×) with training; 3-seed MEDIUM USD 25.90, LARGE USD
+  27.55. No GPU jobs launched.
+
+## Pass 6 — review 6 fixes (next)
+
+Review 6 (`scratch/concept-review.html`, on `10a2906e2`) found three
+in-scope mismatches, all irreversible once MTG-509 evaluates. Taken headless
+as the review's recommendations (1a, 2a, 3a); confirm at ship-review.
+
+1. **Promotion must not change `Environment.files`.** `RECIPE_VERSION` and
+   the presets live in `manabot/recipes/tla_trophy_spec.py`, which
+   `tla_control.py:224` hashes via `digest_files`; every promotion PR changes
+   environment identity for all trials. Move the immutable pool/deck helpers
+   (`ROOT`, `POOLS`, `corpus_input`, `corpus_path`, `playable`, `deck`) to
+   `manabot/recipes/tla_trophy_pools.py` and hash only that; move
+   `RECIPE_VERSION` + `Preset`/`SMALL`/`MEDIUM`/`LARGE` into
+   `tla_trophy_cohort.py`; delete `tla_trophy_spec.py`; convert importers
+   (`tla_trophy.py`, `tla_control.py`, `experiments/tla_trophies.py`,
+   template, tests, package-boundary test, docs). Test: environment digest
+   unchanged when the cohort module changes.
+2. **Emit `equal-time` before `equal-updates`** in `control_evaluations()`
+   (`tla_control.py:312`). At 1.0× Etude's `advance.py` dedupes all matches
+   into the first-declared job, so equal-time (the objective) never writes
+   `tournament.json`. Test the declaration order.
+3. **Stop equal-time past the control end.** In `time_comparisons()`
+   (`tla_control.py:147`), break once `seconds > control_end` and the previous
+   eligible checkpoint is at least as close to `control_end`. Removes 32-deal
+   post-endpoint tails (MEDIUM 0.95×, LARGE 0.40×–0.95×, up to +16.8%). Test
+   with a 0.95× lineage: no point after its endpoint; prefix-monotone.
+4. **Preset in tags.** `family_tag(version, preset, name, family)` →
+   `{version}-{preset}-{name}-{family}` so an in-place MEDIUM→LARGE
+   continuation (`--until updates=2000`) never collides with MEDIUM seatings.
+   Rewrite `docs/experiments.md` ~line 450 ("Use separate experiment files…")
+   to the real contract: a continuation stays in its experiment/job, with
+   preset-scoped tags and one-preset `control_report`; RC verification trains
+   fresh.
+
+Teaches: whether the split keeps the template at one short file and the
+acceptance check green; update offline report fixtures for renamed tags.
 
 ## Choices for ship-review
 
@@ -62,6 +93,11 @@ total USD 25.90 and USD 27.55 respectively. No GPU jobs launched.
 - Remove scratch/ in the final pre-land commit.
 
 ## Deferred findings
+
+- **F-new (Etude):** `etude/controller/advance.py:256` writes no
+  `tournament.json` for an `EvalJob` whose matches are all claimed by another
+  tournament; write the lightweight record without a worker so the
+  100%-overlapped `equal-updates` family persists in archived views.
 
 - **F4 (Etude):** `etude/page.py` `_points` sets `Point.interval = None` when a
   seated point meets >1 opponent; pool paired plays across opponents instead.

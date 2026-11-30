@@ -10,3 +10,9 @@
 - Should routine 3-seed RC / LARGE evaluations get standing cap approval?
   The control-speed fixtures total USD 25.90 and USD 27.55 with training
   under the current Etude caps. Different paces can use more distinct pins.
+- Review 6 (irreversible once a trial evaluates), taken headless: split
+  `tla_trophy_pools.py` (hashed) from version/presets (in the cohort module)
+  and emit equal-time first (passed over: distinct base seeds per family,
+  doubling 1.0× games); stop equal-time past the control end (passed over:
+  drop tails only when ended, not prefix-monotone); preset name in tags
+  (passed over: drop the in-place continuation claim).
