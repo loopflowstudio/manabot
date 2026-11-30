@@ -259,8 +259,8 @@ TLA trophy trials test one change at a time against one versioned incumbent
 at `tla-v1`) without re-training a baseline. Its version, presets and trophy
 pools live in the training-free
 [`manabot/recipes/tla_trophy_spec.py`](../manabot/recipes/tla_trophy_spec.py),
-which evaluation workers import without the training stack. The frozen control checkpoints and
-anchors live in
+which evaluation workers import without the training stack. The frozen control
+checkpoints and anchors live in
 [`manabot/recipes/tla_trophy_cohort.py`](../manabot/recipes/tla_trophy_cohort.py),
 the head-to-head evaluator in
 [`manabot/eval/tla_control.py`](../manabot/eval/tla_control.py), and the version
@@ -281,13 +281,13 @@ from pydantic import Field
 
 from manabot.eval.tla_control import control_evaluations, control_report
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy import MEDIUM
+from manabot.recipes.tla_trophy_spec import MEDIUM, RECIPE_VERSION
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
 
 NAME = "epochs-2"
-VERSION = tla_trophy.RECIPE_VERSION  # a copied trial freezes this, e.g. "tla-v1"
+VERSION = RECIPE_VERSION  # a copied trial freezes this, e.g. "tla-v1"
 PRESET = MEDIUM
 
 
@@ -398,11 +398,12 @@ pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
    control checkpoint pair only when each is the other's nearest by
    `training_seconds` and the two times differ by at most 15%, so each
    candidate checkpoint meets at most one checkpoint of each control run. Once
-   the candidate has ended, the last mutual pair at the overlap is the endpoint
-   (160 deals). A running candidate gets a pair only once it passes that time;
-   pairs are never extrapolated, and a pair once played is never replaced by a
-   later one. A much faster candidate that wants full control hours continues
-   with `--until updates=N`.
+   the candidate has ended, the last mutual pair gets 160 deals. That pair can
+   include a control checkpoint just past the candidate's final time if it
+   meets the same tolerance. While the candidate is running, each pairing
+   waits for the candidate to reach the control's time, so later checkpoints
+   cannot change a pair already played. A much faster candidate that wants full
+   control hours continues with `--until updates=N`.
 4. **Anchors.** Candidate endpoint against each anchor checkpoint in the cohort
    (32 deals). Anchors are frozen checkpoints only; the heuristic is family 1.
    For `tla-v1`, the one anchor is the champion
@@ -425,7 +426,10 @@ Each evaluation job gets its own cap sized by its deal count (0.5 h / USD 0.65
 per 32-deal job, 1.0 h / USD 1.30 per 160-deal job), large enough to cover a
 machine's startup, so an incremental pass or `etude eval --retry-failed` of one
 tournament can run. A full pass reserves the sum of those caps, since Etude adds
-the caps of grouped jobs.
+the caps of grouped jobs. A two-seed `MEDIUM` fixture with a full checkpoint
+grid and control training times declares 43 jobs with USD 32.50 in evaluation
+caps. Candidate pace determines the scheduled pairs, and delivered matches
+reduce the work remaining on subsequent passes.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 the control runs' training panels (combat saturation, RSS, pace, loss) with

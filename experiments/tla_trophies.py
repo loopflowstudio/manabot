@@ -34,7 +34,7 @@ from manabot.eval.tla_control import (
 )
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
-from manabot.recipes.tla_trophy import (
+from manabot.recipes.tla_trophy_spec import (
     POOLS as POOLS,
     ROOT as ROOT,
     corpus_input as corpus_input,

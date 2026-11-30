@@ -12,7 +12,7 @@ from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
 from etude.report import Include
 
-from manabot.recipes.tla_trophy import RECIPE_VERSION, Preset
+from manabot.recipes.tla_trophy_spec import RECIPE_VERSION, Preset
 
 
 @dataclass(frozen=True)

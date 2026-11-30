@@ -7,8 +7,16 @@ from pathlib import Path
 
 from etude.checkpoints import CheckpointRecord, PolicyKey
 from etude.controller.experiment import Experiment
-from etude.eval.records import Benchmark, CheckpointPlayer, Code, Tournament, assemble
+from etude.eval.records import (
+    Benchmark,
+    CheckpointPlayer,
+    CheckpointSlot,
+    Code,
+    Tournament,
+    assemble,
+)
 from etude.eval.tournament import evaluating
+from etude.experiment import state_of
 from etude.jobs import (
     Checkpoints,
     EvalJob,
@@ -19,13 +27,16 @@ from etude.jobs import (
 )
 from etude.page import build
 from etude.records import ArtifactRef
-from etude.report import Include, Matches, Report
+from etude.report import Include, Matches
+from etude.train.read import read_all
 import pytest
 
+from experiments import tla_trial_template
 from manabot.eval import tla_control
-from manabot.recipes.tla_trophy import LARGE, MEDIUM, SMALL, Preset
 from manabot.recipes.tla_trophy_cohort import ControlRun, cohort
+from manabot.recipes.tla_trophy_spec import LARGE, MEDIUM, SMALL, Preset
 from manabot.sim.heuristic import HEURISTIC_VERSION
+from tests.fixtures.training_records import recording
 
 EXPERIMENT = "tla_trial_template"
 NAME = "epochs-2"
@@ -76,34 +87,58 @@ def candidate(
 def test_equal_time_pairs_follow_the_overlap_in_both_directions() -> None:
     control = cohort().medium[0]
     fast = candidate(control, speed=1.8)
-    pairs = tla_control.equal_time_pairs(fast.checkpoints, control, ended=True)
-    endpoint, opponent = pairs[-1]
-    assert endpoint.at["updates"] == 400
-    assert opponent.updates == 250
-    assert all(pin.updates < 400 for _, pin in pairs)
+    pairs = tla_control.time_comparisons(fast.checkpoints, control, ended=True)
+    assert pairs[-1] == tla_control.TimePair(
+        fast.checkpoints[-1], control.checkpoints[4], endpoint=True
+    )
     slow = candidate(control, speed=1 / 1.5)
-    endpoint, opponent = tla_control.equal_time_pairs(
-        slow.checkpoints, control, ended=True
-    )[-1]
-    assert (endpoint.at["updates"], opponent.updates) == (250, 400)
+    pairs = tla_control.time_comparisons(slow.checkpoints, control, ended=True)
+    assert pairs[-1] == tla_control.TimePair(
+        slow.checkpoints[4], control.checkpoints[6], endpoint=True
+    )
+    assert len({pair.candidate.key for pair in pairs}) == len(pairs)
+
+
+@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
+def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> None:
+    controls = cohort().controls(preset)
+    for source in controls:
+        for opponent in controls:
+            for speed in (0.4, 0.65, 0.9, 1.0, 1.1, 1.5, 1.8, 2.5):
+                records = candidate(source, speed=speed, end=preset.updates).checkpoints
+                ended = tla_control.time_comparisons(records, opponent, ended=True)
+                assert ended and ended[-1].endpoint
+                assert all(not pair.endpoint for pair in ended[:-1])
+                assert len({pair.candidate.key for pair in ended}) == len(ended)
+                assert len({pair.control.updates for pair in ended}) == len(ended)
+                final_pairs = [replace(pair, endpoint=False) for pair in ended]
+                prior: list[tla_control.TimePair] = []
+                for size in range(1, len(records) + 1):
+                    running = tla_control.time_comparisons(
+                        records[:size], opponent, ended=False
+                    )
+                    assert running[: len(prior)] == prior
+                    assert running == final_pairs[: len(running)]
+                    prior = running
 
 
 def test_equal_time_waits_for_running_overlap_and_keeps_a_failed_endpoint() -> None:
     control = cohort().medium[0]
     clipped = candidate(control, speed=0.9, end=300)
-    running = tla_control.equal_time_pairs(clipped.checkpoints, control, ended=False)
-    failed = tla_control.equal_time_pairs(clipped.checkpoints, control, ended=True)
+    running = tla_control.time_comparisons(clipped.checkpoints, control, ended=False)
+    failed = tla_control.time_comparisons(clipped.checkpoints, control, ended=True)
     assert all(
-        pin.training_seconds <= clipped.checkpoints[-1].at["training_seconds"]
-        for _, pin in running
+        pair.control.training_seconds <= clipped.checkpoints[-1].at["training_seconds"]
+        for pair in running
     )
     assert running == failed[:-1]
-    endpoint, opponent = failed[-1]
-    assert (endpoint.at["updates"], opponent.updates) == (300, 350)
+    assert failed[-1] == tla_control.TimePair(
+        clipped.checkpoints[-1], control.checkpoints[6], endpoint=True
+    )
     early = candidate(control, speed=3, end=50)
-    assert tla_control.equal_time_pairs(early.checkpoints, control, ended=True) == []
+    assert tla_control.time_comparisons(early.checkpoints, control, ended=True) == []
     untimed = clipped.checkpoints[0].model_copy(update={"at": {"updates": 50}})
-    assert tla_control.equal_time_pairs([untimed], control, ended=True) == []
+    assert tla_control.time_comparisons([untimed], control, ended=True) == []
 
 
 def schedule(job: EvalJob, state: ExperimentState) -> Tournament:
@@ -124,7 +159,7 @@ def family_jobs(jobs: list[EvalJob], family: str) -> list[EvalJob]:
     ]
 
 
-def test_trial_seats_both_seeds_and_lowers_verified_control_inputs() -> None:
+def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     first, second = cohort().medium
     third_seed = candidate(first, speed=1.8, seed=40903)
     runs = (candidate(first), candidate(second), third_seed)
@@ -132,20 +167,28 @@ def test_trial_seats_both_seeds_and_lowers_verified_control_inputs() -> None:
     jobs = tla_control.control_evaluations(state.runs, name=NAME, preset=MEDIUM)
     by_name = {job.name: job for job in jobs}
     assert len(by_name) == len(jobs)
+    for job in jobs:
+        assert isinstance(job.tournament, Benchmark)
+        extended = len(job.tournament.seatings) > 32
+        assert job.require_hours() == (1 if extended else 0.5)
+        assert job.max_usd == Decimal("1.30" if extended else "0.65")
     families = {
         family: family_jobs(jobs, family)
         for family in ("equal-updates", "equal-time", "anchors")
     }
+    assert len(families["equal-updates"]) == 8
+    assert len(families["anchors"]) == 1
     for family, group in families.items():
-        assert sum(job.require_hours() for job in group) == pytest.approx(3)
-        assert sum(job.max_usd for job in group if job.max_usd is not None) == Decimal(
-            "3.90"
-        )
+        first_seat = CheckpointPlayer if family == "equal-time" else CheckpointSlot
         for job in group:
             assert isinstance(job.tournament, Benchmark)
             seatings = job.tournament.seatings
-            assert len({seat.players[0].key for seat in seatings}) == 1
+            assert all(isinstance(seat.players[0], first_seat) for seat in seatings)
             assert len({seat.players[1].key for seat in seatings}) == 1
+            assert all(
+                seat.games == (1 if family == "equal-time" else 3) for seat in seatings
+            )
+            assert all(seat.seeds == "every" for seat in seatings)
             assert [seat.name for seat in seatings] == [
                 f"{PREFIX}-{family}-deal-{i}" for i in range(1, len(seatings) + 1)
             ]
@@ -191,14 +234,25 @@ def test_trial_seats_both_seeds_and_lowers_verified_control_inputs() -> None:
         for job in families["equal-time"]
         for match in schedule(job, state).schedule()
     ]
-    timed_endpoints = Counter()
+    expected_deals = {40901: 7 * 32 + 160, 40902: 7 * 32 + 160, 40903: 4 * 32 + 160}
+    deals_by_seed: Counter[tuple[int, str]] = Counter()
+    timed_endpoints: Counter[str] = Counter()
     for called in matches:
         a, b = called.match.players
         assert isinstance(a, CheckpointPlayer) and isinstance(b, CheckpointPlayer)
+        assert a.checkpoint.policy is not None and a.checkpoint.policy.seed is not None
+        deals_by_seed[a.checkpoint.policy.seed, b.name.rsplit("-u", 1)[0]] += 1
         assert called.tags == (f"{PREFIX}-equal-time",)
         if a.checkpoint.key == third_seed.checkpoints[-1].key:
             timed_endpoints[b.checkpoint.address] += 1
-    assert timed_endpoints == {first.player(250).checkpoint.address: 160}
+    assert deals_by_seed == {
+        (seed, f"{control.experiment}/{control.run}"): deals
+        for seed, deals in expected_deals.items()
+        for control in (first, second)
+    }
+    assert timed_endpoints == {
+        control.player(250).checkpoint.address: 160 for control in (first, second)
+    }
     assert len({called.match.key for called in matches}) == len(matches)
 
     anchors = [
@@ -241,12 +295,41 @@ def test_failed_run_densifies_only_its_overlapping_endpoint() -> None:
     jobs = tla_control.control_evaluations([run], name=NAME, preset=MEDIUM)
     assert not family_jobs(jobs, "anchors")
     assert f"{PREFIX}-heuristic-endpoint" not in {job.name for job in jobs}
-    (endpoint,) = (
-        job.tournament
+    assert {
+        job.tournament.seatings[0].players[1].key
         for job in family_jobs(jobs, "equal-time")
         if isinstance(job.tournament, Benchmark) and len(job.tournament.seatings) == 160
-    )
-    assert endpoint.seatings[0].players[1] == control.player(350)
+    } == {opponent.player(350).key for opponent in cohort().medium}
+
+
+def test_terminal_time_pairs_extend_the_running_tournaments() -> None:
+    runs = tuple(candidate(control, state="running") for control in cohort().medium)
+    running = {
+        job.name: job
+        for job in family_jobs(
+            tla_control.control_evaluations(runs, name=NAME, preset=MEDIUM),
+            "equal-time",
+        )
+    }
+    finished = tuple(replace(run, state="finished") for run in runs)
+    final = {
+        job.name: job
+        for job in family_jobs(
+            tla_control.control_evaluations(finished, name=NAME, preset=MEDIUM),
+            "equal-time",
+        )
+    }
+    assert running.keys() <= final.keys()
+    extended = 0
+    for name, old in running.items():
+        new = assemble([old.recorded(), final[name].recorded()]).schedule()
+        keys = {called.match.key for called in new}
+        assert {
+            called.match.key for called in assemble([old.recorded()]).schedule()
+        } <= keys
+        assert len(keys) in (32, 160)
+        extended += len(keys) == 160
+    assert extended > 0
 
 
 def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
@@ -286,25 +369,30 @@ def test_page_pools_paired_controls_and_places_only_candidates(
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(directory))
     monkeypatch.setattr(tla_control, "DEALS", 2)
     monkeypatch.setattr(tla_control, "ENDPOINT_DEALS", 4)
+    monkeypatch.setattr(tla_trial_template, "PRESET", preset)
 
     controls = cohort().controls(preset)
     first_update = 2 * preset.checkpoint_every
-    runs = tuple(
-        candidate(
-            replace(
-                control,
-                checkpoints=tuple(
-                    pin
-                    for pin in control.checkpoints
-                    if pin.updates in (first_update, preset.updates)
-                ),
-            ),
-            end=preset.updates,
-        )
-        for control in controls
-    )
-    state = ExperimentState(experiment=EXPERIMENT, runs=runs)
-    jobs = tla_control.control_evaluations(runs, name=NAME, preset=preset)
+    for control in controls:
+        run = candidate(control, end=preset.updates)
+        with recording(
+            experiment=EXPERIMENT,
+            run=run.name,
+            job=NAME,
+            seed=control.seed,
+            clocks=("updates", "training_seconds"),
+            directory=directory,
+            strict=True,
+        ) as training:
+            for checkpoint in run.checkpoints:
+                if checkpoint.at["updates"] in (first_update, preset.updates):
+                    training.checkpoint(checkpoint.artifact, checkpoint.at)
+
+    state = state_of(read_all(directory, EXPERIMENT), EXPERIMENT, retained=())
+    runs = state.runs
+    jobs = tla_trial_template.eval_jobs(state)
+    checkpoints = {c.key: c for run in runs for c in run.checkpoints}
+    expected_coverage: Counter[tuple[str, int, str]] = Counter()
     for job in jobs:
         assert isinstance(job.tournament, Benchmark)
         with evaluating(
@@ -316,7 +404,10 @@ def test_page_pools_paired_controls_and_places_only_candidates(
             directory=directory,
         ) as active:
             for match in active.matches:
-                opponent = match.players[1]
+                learner, opponent = match.players
+                assert isinstance(learner, CheckpointPlayer)
+                checkpoint = checkpoints[learner.checkpoint.key]
+                expected_coverage[checkpoint.run, checkpoint.ordinal, job.name] += 1
                 value = 0.6 if "@40902-" in opponent.name else 0.8
                 active.store(
                     match,
@@ -328,22 +419,27 @@ def test_page_pools_paired_controls_and_places_only_candidates(
                     },
                 )
 
-    def report() -> Report:
-        return tla_control.control_report(NAME, preset)
-
     page = build(
         directory,
-        Experiment(name=EXPERIMENT, eval=None, file=Path(__file__), report=report),
+        Experiment(
+            name=EXPERIMENT,
+            eval=tla_trial_template.eval_jobs,
+            file=Path(tla_trial_template.__file__),
+            report=tla_trial_template.report,
+        ),
     )
     # The compiler offers each tournament and its family tag, the fixed
     # deal names, and a handful of panel unions and global choices.
     assert len(page.selections) <= 2 * len(jobs) + 2 * tla_control.ENDPOINT_DEALS + 5
-    assert all(
-        player.line in {run.line for run in runs}
-        and player.at["updates"] <= preset.updates
-        for player in page.players
-        if player.placed
-    )
+    assert not page.notes
+    assert {
+        (player.run, player.ordinal) for player in page.players if player.placed
+    } == {(checkpoint.run, checkpoint.ordinal) for checkpoint in checkpoints.values()}
+    assert {
+        (coverage.run, coverage.ordinal, coverage.tournament): coverage.played
+        for coverage in page.coverage
+    } == expected_coverage
+    assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
     for panel_index in (1, 2):
         selection = page.panel_selections[panel_index].selection
         assert selection is not None and page.drawn[selection].seated
@@ -353,11 +449,7 @@ def test_page_pools_paired_controls_and_places_only_candidates(
             if point.selection == selection and point.commit is None and not point.split
         }
         expected = {
-            (run.line, checkpoint.at["updates"]): (
-                (0.7 if preset == MEDIUM else 0.6)
-                if panel_index == 1
-                else (0.8 if run.seed == 40901 else 0.6)
-            )
+            (run.line, checkpoint.at["updates"]): 0.7 if preset == MEDIUM else 0.6
             for run in runs
             for checkpoint in run.checkpoints
         }
@@ -365,9 +457,24 @@ def test_page_pools_paired_controls_and_places_only_candidates(
 
     anchor_selection = page.panel_selections[3].selection
     assert anchor_selection is not None and not page.drawn[anchor_selection].seated
-    assert not next(
-        player for player in page.players if player.name == cohort().teacher.name
-    ).placed
+    anchor = next(
+        index
+        for index, player in enumerate(page.players)
+        if player.name == cohort().teacher.name
+    )
+    assert not page.players[anchor].placed
+    assert {
+        (
+            page.players[cell.subject].line,
+            page.players[cell.subject].at["updates"],
+        ): cell.value
+        for cell in page.cells
+        if cell.selection == anchor_selection
+        and cell.opponent == anchor
+        and cell.commit is None
+        and not cell.split
+        and not cell.fixed
+    } == pytest.approx({(run.line, preset.updates): 0.6 for run in runs})
 
 
 def test_empty_trial_and_unsupported_declarations() -> None:

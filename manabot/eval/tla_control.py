@@ -1,7 +1,8 @@
 """Held-out deals and checkpoint comparisons for standing TLA trophy trials.
 
-Heuristic panels use Etude's checkpoint slot across seeds. Head-to-head
-panels seat exact checkpoint pairs, so each deal is played once per pair.
+Etude's checkpoint slots share a tournament across candidate seeds at one
+update. Equal-time tournaments seat exact pairs because the updates can differ
+by seed. Each deal is played once per candidate and opponent checkpoint pair.
 """
 
 from __future__ import annotations
@@ -36,7 +37,8 @@ from manabot.eval.pairing import PairingSpec
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
-from manabot.recipes.tla_trophy import (
+from manabot.recipes.tla_trophy_cohort import ControlCheckpoint, ControlRun, cohort
+from manabot.recipes.tla_trophy_spec import (
     RECIPE_VERSION,
     ROOT,
     Preset,
@@ -44,11 +46,9 @@ from manabot.recipes.tla_trophy import (
     deck,
     playable,
 )
-from manabot.recipes.tla_trophy_cohort import ControlCheckpoint, ControlRun, cohort
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import EvalPrecision
-from manabot.training.report import head_to_head
 
 if TYPE_CHECKING:
     from etude.jobs import EvalJob, TrainingRunSummary
@@ -124,9 +124,13 @@ def play_batch(matches: Sequence[Match[Deal]], emit: Emit[Deal]) -> None:
 
 def nearest_index(times: Sequence[float], target: float) -> int:
     """Index of the closest sorted time, preferring the earlier one on a tie."""
-    after = min(bisect_left(times, target), len(times) - 1)
-    before = max(0, after - 1)
-    return min((before, after), key=lambda i: (abs(times[i] - target), i))
+    after = bisect_left(times, target)
+    if after == 0:
+        return after
+    before = times[after - 1]
+    if after == len(times) or target - before <= times[after] - target:
+        return bisect_left(times, before)
+    return after
 
 
 def comparable_time(first: float, second: float) -> bool:
@@ -143,11 +147,11 @@ class TimePair:
 def time_comparisons(
     candidate: Sequence[CheckpointRecord], control: ControlRun, *, ended: bool
 ) -> list[TimePair]:
-    """Pair over the observed overlap and include the nearest shorter endpoint.
+    """Pair mutual nearest checkpoints within the time tolerance.
 
-    Once a running candidate passes a control time, its ordinary pairing is
-    stable. At a terminal candidate's shorter endpoint, the nearest control
-    may sit just past it. Both readings still use the same tolerance.
+    A running candidate must pass a control time before its nearest checkpoint
+    can no longer change. When the candidate ends, its last mutual pair gets
+    the endpoint deals, even if the control checkpoint is just beyond its time.
     """
     timed = sorted(
         (
@@ -161,36 +165,20 @@ def time_comparisons(
     if not timed or not control.checkpoints:
         return []
     times = [record.at["training_seconds"] for record in timed]
-    final_control = control.checkpoints[-1]
-    pairs: dict[tuple[str, int], TimePair] = {}
-    for pin in control.checkpoints:
-        if pin.training_seconds > times[-1]:
+    control_times = [pin.training_seconds for pin in control.checkpoints]
+    pairs: list[TimePair] = []
+    for j, pin in enumerate(control.checkpoints):
+        if not ended and pin.training_seconds > times[-1]:
             break
-        index = nearest_index(times, pin.training_seconds)
-        if comparable_time(times[index], pin.training_seconds):
-            checkpoint = timed[index]
-            pairs[checkpoint.key, pin.updates] = TimePair(
-                checkpoint, pin, pin == final_control
-            )
-
-    if ended and times[-1] < final_control.training_seconds:
-        control_times = [pin.training_seconds for pin in control.checkpoints]
-        pin = control.checkpoints[nearest_index(control_times, times[-1])]
-        if comparable_time(times[-1], pin.training_seconds):
-            checkpoint = timed[-1]
-            pairs[checkpoint.key, pin.updates] = TimePair(
-                checkpoint, pin, endpoint=True
-            )
-    return list(pairs.values())
-
-
-def equal_time_pairs(
-    candidate: Sequence[CheckpointRecord], control: ControlRun, *, ended: bool
-) -> list[tuple[CheckpointRecord, ControlCheckpoint]]:
-    return [
-        (pair.candidate, pair.control)
-        for pair in time_comparisons(candidate, control, ended=ended)
-    ]
+        i = nearest_index(times, pin.training_seconds)
+        if j == nearest_index(control_times, times[i]) and comparable_time(
+            times[i], pin.training_seconds
+        ):
+            pairs.append(TimePair(timed[i], pin))
+    if ended and pairs:
+        last = pairs[-1]
+        pairs[-1] = TimePair(last.candidate, last.control, endpoint=True)
+    return pairs
 
 
 def family_tag(version: str, name: str, family: Family) -> str:
@@ -199,27 +187,6 @@ def family_tag(version: str, name: str, family: Family) -> str:
 
 def deal_names(tag: str, count: int) -> tuple[str, ...]:
     return tuple(f"{tag}-deal-{index + 1}" for index in range(count))
-
-
-def paired_seatings(
-    candidate: CheckpointRecord,
-    opponent: CheckpointPlayer,
-    *,
-    count: int,
-    tag: str,
-) -> tuple[Seating[Deal], ...]:
-    players = (checkpoint_player(candidate.ref), opponent)
-    return tuple(
-        Seating(
-            name=name,
-            players=players,
-            config=held_out_deal(index),
-            games=1,
-            tags=(tag,),
-            seeds="every",
-        )
-        for index, name in enumerate(deal_names(tag, count))
-    )
 
 
 def control_evaluations(
@@ -245,52 +212,72 @@ def control_evaluations(
                 Path(__file__),
                 ROOT / "manabot/eval/pairing.py",
                 ROOT / "manabot/eval/batch_play.py",
+                ROOT / "manabot/recipes/tla_trophy_spec.py",
             )
         ),
         config={"pools": pools.sha256, "heuristic_version": HEURISTIC_VERSION},
     )
     setup = machine_setup(" --extra artifacts --extra evaluation")
 
-    def benchmark(label: str, seatings: Sequence[Seating[Deal]]) -> Benchmark:
-        return Benchmark(
-            name=label,
-            environment=environment,
-            seatings=tuple(seatings),
-            rollups=CARD_ROLLUPS,
-        )
-
     def job(
-        tournament: Benchmark,
-        held: Sequence[CheckpointRecord] = (),
-        *,
-        hours: float,
-        usd: Decimal,
+        label: str,
+        seatings: tuple[Seating[Deal], ...],
+        held: Sequence[CheckpointRecord],
     ) -> EvalJob:
+        extended = len(seatings) > DEALS
         return EvalJob(
             play_batch=play_batch,
             checkpoints=held,
-            tournament=tournament,
+            tournament=Benchmark(
+                name=label,
+                environment=environment,
+                seatings=seatings,
+                rollups=CARD_ROLLUPS,
+            ),
             inputs=(pools,),
             setup=setup,
             extras=("artifacts", "evaluation"),
-            max_hours=hours,
-            max_usd=usd,
+            max_hours=1.0 if extended else 0.5,
+            max_usd=Decimal("1.30" if extended else "0.65"),
             max_attempts=1,
         )
 
-    def paired_benchmark(
-        candidate: CheckpointRecord, opponent: CheckpointPlayer, tag: str, count: int
-    ) -> Benchmark:
-        update = int(candidate.at["updates"])
-        opponent_label = opponent.name.replace("/", "-")
-        label = f"{tag}-{candidate.run}-u{update}-vs-{opponent_label}"
-        return benchmark(
-            label, paired_seatings(candidate, opponent, count=count, tag=tag)
+    games = len({run.seed for run in runs})
+
+    def comparison(
+        opponent: CheckpointPlayer,
+        tag: str,
+        count: int,
+        *,
+        held: Sequence[CheckpointRecord] = (),
+        candidate: CheckpointRecord | None = None,
+    ) -> EvalJob:
+        label = opponent.name.replace("/", "-")
+        if candidate is not None:
+            update = int(candidate.at["updates"])
+            label = f"{candidate.run}-u{update}-vs-{label}"
+        players = (
+            CheckpointSlot() if candidate is None else checkpoint_player(candidate.ref),
+            opponent,
+        )
+        return job(
+            f"{tag}-{label}",
+            tuple(
+                Seating(
+                    name=seat_name,
+                    players=players,
+                    config=held_out_deal(index),
+                    games=games if candidate is None else 1,
+                    tags=(tag,),
+                    seeds="every",
+                )
+                for index, seat_name in enumerate(deal_names(tag, count))
+            ),
+            held,
         )
 
     heuristic_tag = family_tag(version, name, "heuristic")
     heuristic = trophy_heuristic(HEURISTIC_VERSION)
-    games = len({run.seed for run in runs})
     heuristic_seatings = tuple(
         Seating(
             name=f"Held-out pair {index + 1}",
@@ -302,88 +289,58 @@ def control_evaluations(
         )
         for index in range(ENDPOINT_DEALS)
     )
-    jobs = [
-        job(
-            benchmark(heuristic_tag, heuristic_seatings[:DEALS]),
-            checkpoints,
-            hours=1,
-            usd=Decimal("1.30"),
-        )
-    ]
+    jobs = [job(heuristic_tag, heuristic_seatings[:DEALS], checkpoints)]
     endpoints = tuple(c for c in checkpoints if c.at.get("updates") == preset.updates)
     if endpoints:
         jobs.append(
             job(
-                benchmark(f"{heuristic_tag}-endpoint", heuristic_seatings[DEALS:]),
+                f"{heuristic_tag}-endpoint",
+                heuristic_seatings[DEALS:],
                 endpoints,
-                hours=1,
-                usd=Decimal("1.30"),
             )
         )
 
     update_tag = family_tag(version, name, "equal-updates")
     time_tag = family_tag(version, name, "equal-time")
     anchor_tag = family_tag(version, name, "anchors")
-    by_family: dict[str, list[Benchmark]] = defaultdict(list)
     stride = 2 * preset.checkpoint_every
     for control in controls:
         for pin in control.checkpoints:
             update = pin.updates
             if update % stride and update != preset.updates:
                 continue
-            opponent = control.player(update)
-            for checkpoint in checkpoints:
-                if checkpoint.at.get("updates") == update:
-                    by_family[update_tag].append(
-                        paired_benchmark(
-                            checkpoint,
-                            opponent,
-                            update_tag,
-                            ENDPOINT_DEALS if update == preset.updates else DEALS,
-                        )
+            held = tuple(c for c in checkpoints if c.at.get("updates") == update)
+            if held:
+                jobs.append(
+                    comparison(
+                        control.player(update),
+                        update_tag,
+                        ENDPOINT_DEALS if update == preset.updates else DEALS,
+                        held=held,
                     )
+                )
 
-    by_seed = {run.seed: run for run in controls}
     by_line: dict[str, list[TrainingRunSummary]] = defaultdict(list)
     for run in runs:
         by_line[run.line].append(run)
     for lineage in by_line.values():
-        control = by_seed.get(lineage[0].seed, controls[0])
         saved = [checkpoint for run in lineage for checkpoint in run.checkpoints]
-        for pair in time_comparisons(
-            saved, control, ended=all(run.ended for run in lineage)
-        ):
-            by_family[time_tag].append(
-                paired_benchmark(
-                    pair.candidate,
-                    control.player(pair.control.updates),
-                    time_tag,
-                    ENDPOINT_DEALS if pair.endpoint else DEALS,
+        ended = all(run.ended for run in lineage)
+        for control in controls:
+            for pair in time_comparisons(saved, control, ended=ended):
+                jobs.append(
+                    comparison(
+                        control.player(pair.control.updates),
+                        time_tag,
+                        ENDPOINT_DEALS if pair.endpoint else DEALS,
+                        candidate=pair.candidate,
+                    )
                 )
-            )
-    for checkpoint in endpoints:
-        for anchor in selected.anchors:
-            by_family[anchor_tag].append(
-                paired_benchmark(checkpoint, anchor, anchor_tag, DEALS)
-            )
-
-    # Etude adds caps when grouping jobs. Allocate the family's $3.90 in
-    # whole cents by deal count, using cumulative shares to keep the exact cap.
-    for tournaments in by_family.values():
-        total = sum(len(tournament.seatings) for tournament in tournaments)
-        deals = cents = 0
-        for tournament in tournaments:
-            count = len(tournament.seatings)
-            deals += count
-            through = 390 * deals // total
-            jobs.append(
-                job(
-                    tournament,
-                    hours=3 * count / total,
-                    usd=Decimal(through - cents) / 100,
-                )
-            )
-            cents = through
+    if endpoints:
+        jobs.extend(
+            comparison(anchor, anchor_tag, DEALS, held=endpoints)
+            for anchor in selected.anchors
+        )
     return jobs
 
 
@@ -391,6 +348,7 @@ def control_report(
     name: str, preset: Preset, *, version: str = RECIPE_VERSION
 ) -> Report:
     from manabot.training.panels import ML, PERF
+    from manabot.training.report import head_to_head
 
     selected = cohort(version)
     controls = selected.controls(preset)

@@ -8,13 +8,13 @@ from pydantic import Field
 
 from manabot.eval.tla_control import control_evaluations, control_report
 from manabot.recipes import tla_trophy
-from manabot.recipes.tla_trophy import MEDIUM
+from manabot.recipes.tla_trophy_spec import MEDIUM, RECIPE_VERSION
 
 if TYPE_CHECKING:
     from manabot.training.loops.self_play import SelfPlay
 
 NAME = "epochs-2"
-VERSION = tla_trophy.RECIPE_VERSION  # Freeze this as a literal when copying.
+VERSION = RECIPE_VERSION  # Freeze this as a literal when copying.
 PRESET = MEDIUM
 
 

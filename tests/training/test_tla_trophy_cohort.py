@@ -5,13 +5,13 @@ import re
 
 import pytest
 
-from manabot.recipes import tla_trophy
+from manabot.recipes import tla_trophy_spec
 from manabot.recipes.tla_trophy_cohort import COHORTS, cohort
 
 
 def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
     selected = cohort()
-    for preset in (tla_trophy.MEDIUM, tla_trophy.LARGE):
+    for preset in (tla_trophy_spec.MEDIUM, tla_trophy_spec.LARGE):
         controls = selected.controls(preset)
         assert tuple(control.seed for control in controls) == preset.seeds
         for control in controls:
@@ -40,18 +40,18 @@ def test_cohort_pins_are_ordered_outside_checkpoints() -> None:
         0.111,
     )
     with pytest.raises(ValueError, match="small has no controls"):
-        selected.controls(tla_trophy.SMALL)
+        selected.controls(tla_trophy_spec.SMALL)
 
 
 def test_ledger_names_each_version_and_its_control_runs() -> None:
-    ledger = Path(tla_trophy.__file__).with_suffix(".md").read_text()
+    ledger = Path(tla_trophy_spec.__file__).with_name("tla_trophy.md").read_text()
     rows = {
         cells[1].strip().strip("`"): cells
         for row in ledger.splitlines()
         if row.startswith("| `tla-v")
         for cells in (row.split("|"),)
     }
-    assert tla_trophy.RECIPE_VERSION in rows
+    assert tla_trophy_spec.RECIPE_VERSION in rows
     assert set(rows) == set(COHORTS)
     for version, selected in COHORTS.items():
         control_runs = rows[version][7]
