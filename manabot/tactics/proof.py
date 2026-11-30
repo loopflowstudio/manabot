@@ -1,8 +1,8 @@
 """Check a reference win and search for trap escapes and unintended lines."""
 
 from collections.abc import Iterator
-from dataclasses import dataclass
-from itertools import count
+from contextlib import contextmanager
+from dataclasses import dataclass, field
 from typing import Literal
 
 from manabot.tactics.choices import HERO, PlayedAction, PositionError
@@ -39,19 +39,49 @@ class Proof:
     win: tuple[PlayedAction, ...]
     nodes: int
     failures: tuple[ProofFailure, ...]
-    # None means the probe did not establish either outcome.
-    draws_possible: bool | None = None
+
+
+@dataclass(frozen=True)
+class DrawProbe:
+    # None means the probe exhausted its budget.
+    draws_possible: bool | None
+    nodes: int
 
 
 class NodeLimit(ValueError):
     """The adversary has not exhausted the legal continuations."""
 
 
+@dataclass
+class NodeBudget:
+    """Count expanded nodes, including work spent before an error."""
+
+    limit: int
+    used: int = field(default=0, init=False)
+
+    @property
+    def remaining(self) -> int:
+        return self.limit - self.used
+
+    def visit(self) -> None:
+        if self.remaining <= 0:
+            raise NodeLimit(self.limit)
+        self.used += 1
+
+    @contextmanager
+    def reserve(self, limit: int) -> Iterator["NodeBudget"]:
+        """Lend part of the remaining allowance and charge only spent nodes."""
+        child = NodeBudget(min(limit, self.remaining))
+        try:
+            yield child
+        finally:
+            self.used += child.used
+
+
 def adversary(
     start: Play,
     position: Position,
-    nodes: Iterator[int],
-    limit: int,
+    budget: NodeBudget,
     allowed: tuple[tuple[int, ...], ...] = (),
     *,
     find_draw: bool = False,
@@ -65,17 +95,17 @@ def adversary(
             remaining = tuple(prefix[1:] for prefix in prefixes if prefix[0] == index)
             if () in remaining:
                 continue
+            budget.visit()
             yield play_hero_action(play.fork(), index, position), remaining
 
     # Keep only the current ancestry, even for wide payment/target prompts.
+    budget.visit()
     stack = [iter(((start, allowed),))]
     while stack:
         node = next(stack[-1], None)
         if node is None:
             stack.pop()
             continue
-        if next(nodes) > limit:
-            raise NodeLimit(limit)
         play, prefixes = node
         if find_draw and play.drew:
             return play.line
@@ -96,16 +126,14 @@ def prove(
     seed: int,
     *,
     setup: managym.GameSetup | None = None,
-    node_limit: int = NODE_LIMIT,
-    check_draws: bool = False,
-    draw_node_limit: int | None = None,
+    budget: NodeBudget | None = None,
 ) -> Proof:
-    """Check the controls, with an optional separate allowance to look for draws."""
+    """Check the reference win, traps, and wins outside the allowed openings."""
+    if budget is None:
+        budget = NodeBudget(NODE_LIMIT)
+    start = budget.used
     root = build_position(
-        position,
-        seed,
-        setup if setup is not None else matchup(position),
-        track_draws=check_draws,
+        position, seed, setup if setup is not None else matchup(position)
     )
     scripted = play_line(root.fork(), position, position.win)
     win = finish(scripted, position, continuation(position.win_then))
@@ -119,37 +147,33 @@ def prove(
         play = play_line(root.fork(), position, line)
         prefixes.append(hero_choices(play.line))
 
-    nodes = count(1)
     failures: list[ProofFailure] = []
     try:
         for i, trap in enumerate(position.traps):
             trapped = play_line(root.fork(), position, trap)
-            witness = adversary(trapped, position, nodes, node_limit)
+            witness = adversary(trapped, position, budget)
             if witness is not None:
                 failures.append(ProofFailure("trap_wins", witness, trap=i))
-        witness = adversary(root, position, nodes, node_limit, tuple(prefixes))
+        witness = adversary(root, position, budget, tuple(prefixes))
         if witness is not None:
             failures.append(ProofFailure("unintended_line", witness))
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
-        return Proof(seed, win.line, node_limit, tuple(failures))
-    draws_possible = win.drew
-    if draw_node_limit is not None and any(
-        failure.code == "unintended_line" for failure in failures
-    ):
-        return Proof(seed, win.line, next(nodes) - 1, tuple(failures))
-    if draws_possible is False:
-        control_nodes = next(nodes) - 1
-        nodes = count(control_nodes + 1)
-        limit = (
-            node_limit if draw_node_limit is None else control_nodes + draw_node_limit
-        )
+    return Proof(seed, win.line, budget.used - start, tuple(failures))
+
+
+def probe_draws(
+    position: Position, seed: int, setup: managym.GameSetup, budget: NodeBudget
+) -> DrawProbe:
+    """Look for a draw along any hero opening under the configured opponent."""
+    start = budget.used
+    draws_possible = None
+    if budget.remaining:
+        root = build_position(position, seed, setup, track_draws=True)
         try:
-            # Include allowed openings here. Later choices after a correct
-            # opening can still depend on a draw.
             draws_possible = (
-                adversary(root, position, nodes, limit, find_draw=True) is not None
+                adversary(root, position, budget, find_draw=True) is not None
             )
         except NodeLimit:
-            return Proof(seed, win.line, limit, tuple(failures))
-    return Proof(seed, win.line, next(nodes) - 1, tuple(failures), draws_possible)
+            pass
+    return DrawProbe(draws_possible, budget.used - start)

@@ -1238,15 +1238,18 @@ sample obeys `--set`, `--event`, `--rank`, and `--max-bytes`.
 
 ```sh
 uv run python -m manabot.tactics.ingest verify \
+  --set TLA \
   .runs/tactics-ingest/positions/tla_0fd353e6197f1788_t6.json
 ```
 
-`verify` runs offline. It uses the suite's validation rules with the file's
-`limited_set`, saved from the replay archive. Files without a set use TLA.
-The suite's own `validate` command uses TLA. The verifier checks eight deals
+The offline verifier uses `--set` for Limited deck legality and the Flat MC
+deck sampler and defaults to TLA. For other sets, use the `turn.limited_set`
+recorded in `candidates.jsonl`. An unknown set fails the command. The
+tactics suite's own `validate` command uses TLA. The verifier checks eight deals
 if it finds a reachable draw or exhausts the draw probe, and requires a random
-solve rate of at most 0.20. It also checks all legal opponent replies on the
-first winning deal. Exit zero requires suite `accept` and a response check
+solve rate of at most 0.20. It checks all legal opponent replies on deal 0
+only, the first deal that reached the injection point, and prints its seed.
+Exit zero requires suite `accept` and a response check
 that returns `forced` or `incomplete`.
 
 Each file under `positions/` is a tactics `Position` in the `lethal` family
@@ -1276,25 +1279,29 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   `extractor_invalid`).
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
   legal wins using the recorded lands, casts, activated abilities, and
-  attackers. It tries opposing targets, positive values of X, and general
-  payment before manual taps. It prefers wins that reproduce the recorded
-  blockers and final life.
+  attackers. It tries opposing targets, larger positive values of X, and general
+  payment before manual taps. For variable creature target counts, it tries an
+  available recorded land play first and starts X near the number of untapped
+  defenders absent from the recorded blocks. Search collects up to 12 distinct
+  winning choice sequences, with at most 512 additional nodes after the first
+  win. Proof tries the retained lines that match recorded blockers first,
+  using final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`
-  to test later hero decisions in order before blockers. These attempts
-  share 50,000 proof nodes per turn. The control search checks the win,
+  to test later hero decisions in order before blockers. Controls, draw probes,
+  additional deals, and response checks share 50,000 proof nodes per turn.
+  The control search checks the win,
   traps, and any wins that bypass the tested choice against the native
   heuristic. The draw probe has a separate allowance within the turn
   budget. A reachable draw or an exhausted probe calls for confirmation on
   seven more deals using the remaining turn budget.
 - **Diagnostics.** `responses.outcome` follows the reference from the tested
-  decision and checks all legal villain replies on that deal. A different
+  decision and checks all legal villain replies on deal 0 only. A different
   reply lets the hero adapt with any legal continuation. `forced` means
   every defense allows lethal. `refuted` means a defense prevents it.
-  `incomplete` means the 50,000-node search could not decide. The number of
+  `incomplete` means the search ended before deciding. The number of
   terminal branches records how many endings the search reached.
   The random screen uses 32 solver seeds across the deals proved during
-  ingestion. If the draw probe times out, it also screens the first deal
-  alone. `heuristic_solved` measures the first deal.
+  ingestion. `heuristic_solved` measures the first deal.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
   card names without proxy substitution. The engine proves the reconstructed
   position and the reported traps under its configured opponent. The source

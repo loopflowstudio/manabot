@@ -143,9 +143,6 @@ class Position(StrictModel):
     name: Annotated[str, Field(pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")]
     family: Family
     note: Annotated[str, Field(min_length=1)]
-    limited_set: str | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
     decks: Decks
     setup: Setup
     prelude: Line = ()

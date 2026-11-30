@@ -35,7 +35,7 @@ from manabot.tactics.position import (
     Scry,
     Target,
 )
-from manabot.tactics.proof import NodeLimit
+from manabot.tactics.proof import NodeBudget, NodeLimit
 import managym
 from managym import ActionEnum as ActionType
 
@@ -49,6 +49,7 @@ SOURCE_ACTIONS: dict[
     int(ActionType.SELECT_CARD): "select",
     int(ActionType.LEARN_DISCARD): "discard",
 }
+COMPLETION_WINDOW = 512
 
 
 @dataclass(frozen=True)
@@ -179,17 +180,17 @@ def completion(
     root: Play, position: Position, recorded: RecordedChoices, *, node_limit: int
 ) -> Iterator[Completion]:
     """Search action permutations, targets, and payments within the source envelope."""
-    seen = 0
+    budget = NodeBudget(node_limit)
+    first_win: int | None = None
 
     def visit(
         play: Play, remaining: RecordedChoices, line: Line, traps: tuple[Line, ...]
     ) -> Iterator[Completion]:
-        nonlocal seen
-        seen += 1
-        if seen > node_limit:
-            raise NodeLimit(node_limit)
+        nonlocal first_win
         if finished(play, position):
             if remaining.complete() and solved(play, position):
+                if first_win is None:
+                    first_win = budget.used
                 obs = play.obs
                 villain = (
                     obs.agent if obs.agent.player_index == VILLAIN else obs.opponent
@@ -214,35 +215,48 @@ def completion(
             and source.name in recorded.variable_creature_targets
             and any(offer.announces_x for offer in offers)
         ):
-            # For a variable creature target count, first try enough targets
-            # to account for the defenders absent from the recorded blocks.
+            # Aim for as many targets as there are untapped defenders absent
+            # from the recorded blocks.
             untapped_creatures = sum(
                 not perm.tapped and perm.characteristics.card_types.is_creature
                 for perm in obs.opponent_permanents
             )
             preferred_x = max(0, untapped_creatures - len(recorded.blockers))
+        # A land can fund more targets. Other turns keep their native
+        # cast/land order so they reach the same payment searches.
+        prefer_land = not recorded.variable_creature_targets.isdisjoint(remaining.casts)
+
+        def offer_order(
+            entry: tuple[int, Choice],
+        ) -> tuple[bool, bool, bool, bool, bool, bool, int]:
+            index, choice = entry
+            offer = offers[index]
+            x = offer.mode_index if offer.announces_x else None
+            x_rank = 0
+            if x is not None:
+                x_rank = abs(x - preferred_x) if preferred_x else -x
+            return (
+                offer.is_mana_ability,
+                isinstance(choice, (Pass, Decline)),
+                isinstance(choice, Pay) and choice.card is not None,
+                prefer_land
+                and not (isinstance(choice, CardChoice) and choice.kind == "play_land"),
+                isinstance(choice, Target) and choice.side == "hero",
+                x == 0,
+                x_rank,
+            )
+
         # Prefer the recorded moves over administrative steps. A manual
         # priority mana activation is unnecessary if the engine can auto-pay.
-        # Funding a variable target count can change which X offers exist.
-        prefer_land = not recorded.variable_creature_targets.isdisjoint(remaining.casts)
-        authored.sort(
-            key=lambda entry: (
-                offers[entry[0]].is_mana_ability,
-                isinstance(entry[1], (Pass, Decline)),
-                isinstance(entry[1], Pay) and entry[1].card is not None,
-                prefer_land
-                and (
-                    not isinstance(entry[1], CardChoice) or entry[1].kind != "play_land"
-                ),
-                isinstance(entry[1], Target) and entry[1].side == "hero",
-                offers[entry[0]].announces_x and offers[entry[0]].mode_index == 0,
-                abs((offers[entry[0]].mode_index or 0) - preferred_x)
-                if preferred_x and offers[entry[0]].announces_x
-                else 0,
-            )
-        )
+        authored.sort(key=offer_order)
         for i, choice in authored:
             for rest in consume(remaining, choice, offers[i]):
+                if (
+                    first_win is not None
+                    and budget.used - first_win >= COMPLETION_WINDOW
+                ):
+                    return
+                budget.visit()
                 child = play_hero_action(play.fork(), i, position)
                 if rest.attackers and not finished(child, position):
                     if int(child.obs.turn.phase) > int(managym.PhaseEnum.COMBAT):
@@ -254,6 +268,7 @@ def completion(
                 )
                 yield from visit(child, rest, (*line, choice), (*traps, *alternatives))
 
+    budget.visit()
     yield from visit(root, recorded, (), ())
 
 
@@ -303,17 +318,13 @@ def all_villain_responses(
     position: Position,
     reference: tuple[PlayedAction, ...],
     *,
-    node_limit: int,
+    budget: NodeBudget,
 ) -> ResponseCheck:
     """Keep the reference until the villain deviates, then let the hero adapt."""
-    nodes = 0
     terminals = 0
 
     def visit(play: Play, reference_step: int | None) -> bool:
-        nonlocal nodes, terminals
-        nodes += 1
-        if nodes > node_limit:
-            raise NodeLimit(node_limit)
+        nonlocal terminals
         if finished(play, position):
             terminals += 1
             return solved(play, position)
@@ -321,6 +332,7 @@ def all_villain_responses(
         hero = play.obs.agent.player_index == HERO
         if reference_step is not None and hero:
             index = reference[reference_step].index
+            budget.visit()
             return visit(step_position(play, index, position), reference_step + 1)
 
         def branches() -> Iterator[bool]:
@@ -331,11 +343,13 @@ def all_villain_responses(
                     and index == reference[reference_step].index
                     else None
                 )
+                budget.visit()
                 yield visit(step_position(play.fork(), index, position), following)
 
         return any(branches()) if hero else all(branches())
 
     try:
+        budget.visit()
         outcome = "forced" if visit(root, 0) else "refuted"
     except (NodeLimit, RecursionError):
         outcome = "incomplete"

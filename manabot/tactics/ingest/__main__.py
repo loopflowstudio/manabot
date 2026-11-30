@@ -15,12 +15,14 @@ from manabot.tactics.ingest.reconstruct import catalog, observed_names
 from manabot.tactics.ingest.replay_archive import seventeen_lands
 from manabot.tactics.ingest.turn import ExtractedTurn
 from manabot.tactics.ingest.verification import (
+    INGEST_PROOF_LIMIT,
     ingest_format,
     response_check,
     verify_turn,
 )
 from manabot.tactics.play import matchup
 from manabot.tactics.position import read_position
+from manabot.tactics.proof import NodeBudget
 from manabot.tactics.validation import review, validate
 import managym
 
@@ -120,9 +122,10 @@ def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> No
     print(f"Wrote {out}/{{candidates.jsonl,positions/,gaps.json}}")
 
 
-def verify(path: Path) -> int:
+def verify(path: Path, set_code: str | None = None) -> int:
+    deck_format = ingest_format(set_code)
     position = read_position(path)
-    validation = validate(position, deck_format=ingest_format(position))
+    validation = validate(position, deck_format=deck_format)
     verdict = review(validation)
     print(f"Position {position.key}")
     print(f"  suite = {verdict.decision} ({len(validation.proofs)} proof deals)")
@@ -134,16 +137,20 @@ def verify(path: Path) -> int:
         random = ladder.random
         print(f"  random_rate = {random.rate} ({random.solved}/{random.trials})")
     refuted = False
-    for proof in validation.proofs:
-        if any(failure.code == "win_failed" for failure in proof.failures):
-            continue
-        response = response_check(position, proof, matchup(position))
-        refuted = response.outcome == "refuted"
-        print(
-            f"  all_responses = {response.outcome} "
-            f"(seed {proof.seed}, {response.terminal_branches} terminal branches)"
-        )
-        break
+    if validation.proofs:
+        proof = validation.proofs[0]
+        if not any(failure.code == "win_failed" for failure in proof.failures):
+            response = response_check(
+                position,
+                proof,
+                matchup(position),
+                budget=NodeBudget(INGEST_PROOF_LIMIT),
+            )
+            refuted = response.outcome == "refuted"
+            print(
+                f"  all_responses = {response.outcome} "
+                f"(deal 0 only, seed {proof.seed}, {response.terminal_branches} terminal branches)"
+            )
     return int(verdict.decision != "accept" or refuted)
 
 
@@ -164,10 +171,15 @@ def main() -> int:
     ingest.add_argument("--out", type=Path, required=True)
     offline = commands.add_parser("verify")
     offline.add_argument("path", type=Path)
+    offline.add_argument(
+        "--set", dest="set_code", help="Limited booster set (default: TLA)"
+    )
     args = parser.parse_args()
     try:
         if args.command == "verify":
-            return verify(args.path)
+            return verify(args.path, args.set_code)
+        if args.source != "coverage":
+            ingest_format(args.set_code)
         counters: Counter[str] = Counter()
         turns = chain(
             coverage_turns(args.cache_dir, counters)

@@ -23,7 +23,7 @@ from manabot.tactics.play import (
     solved,
 )
 from manabot.tactics.position import CardChoice, Decks, Family, Target, read_position
-from manabot.tactics.proof import Proof, ProofFailure, prove
+from manabot.tactics.proof import NodeBudget, Proof, ProofFailure, probe_draws, prove
 from manabot.tactics.validation import Validation, review, validate
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
@@ -81,22 +81,19 @@ def test_draw_probe_has_its_own_node_allowance() -> None:
     position = read_position(LETHAL)
     controls = prove(position, 0)
     assert not controls.failures
-    unknown = prove(
-        position, 0, node_limit=controls.nodes, check_draws=True, draw_node_limit=0
-    )
-    assert not unknown.failures
+    setup = matchup(position)
+    budget = NodeBudget(controls.nodes + 2000)
+    with budget.reserve(controls.nodes) as control:
+        assert prove(position, 0, setup=setup, budget=control) == controls
+    assert budget.used == controls.nodes
+
+    unknown = probe_draws(position, 0, setup, NodeBudget(0))
     assert unknown.draws_possible is None
-    assert unknown.nodes == controls.nodes
-    no_draw = prove(
-        position,
-        0,
-        node_limit=controls.nodes,
-        check_draws=True,
-        draw_node_limit=2000,
-    )
-    assert not no_draw.failures
+    assert unknown.nodes == 0
+    no_draw = probe_draws(position, 0, setup, budget)
     assert no_draw.draws_possible is False
-    assert no_draw.nodes > controls.nodes
+    assert no_draw.nodes > 0
+    assert budget.used == controls.nodes + no_draw.nodes
 
 
 def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
@@ -217,9 +214,9 @@ def test_deals_advance_past_skipped_main_and_detect_an_optional_first_turn_draw(
             ),
         }
     )
-    proof = prove(revised, 0, check_draws=True)
+    proof = prove(revised, 0)
     assert not proof.failures
-    assert proof.draws_possible
+    assert probe_draws(revised, 0, matchup(revised), NodeBudget(2000)).draws_possible
 
 
 def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(

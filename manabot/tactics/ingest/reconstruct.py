@@ -330,7 +330,6 @@ def reconstruct(
         name=turn.key,
         family="lethal",
         note=f"Turn {turn.turn} from {turn.provenance.locator}",
-        limited_set=turn.limited_set,
         decks=Decks(hero=turn.hero_deck, villain=dict(villain_deck)),
         setup=Setup(
             hero=SeatSetup(hand=turn.hero.hand, battlefield=hero, life=turn.hero.life),

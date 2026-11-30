@@ -61,3 +61,8 @@
   filtering them and report what they test (2a); run the all-responses
   check on deal 0 only and document that (3a); fix f1-f3 in this Task and
   file the f4 OOM separately (4b).
+- Pass 6 tried opposing targets and descending positive X in native
+  cast/land order. On `tla_4ff5667293092119_t6` it exhausted 50,000 search
+  nodes before any completion. Keep the variable creature target ordering for
+  that class of offers. Collect up to 12 distinct completions and spend up
+  to 512 more search nodes after the first win.

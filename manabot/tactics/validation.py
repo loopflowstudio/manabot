@@ -9,7 +9,15 @@ from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
 from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup, suite_format
 from manabot.tactics.position import Position
-from manabot.tactics.proof import NODE_LIMIT, Proof, ProofCode, prove
+from manabot.tactics.proof import (
+    NODE_LIMIT,
+    DrawProbe,
+    NodeBudget,
+    Proof,
+    ProofCode,
+    probe_draws,
+    prove,
+)
 import managym
 
 ReasonCode = (
@@ -41,6 +49,7 @@ class Reason(StrictModel):
 
 class Validation(StrictModel):
     proofs: tuple[Proof, ...] = ()
+    draw_probe: DrawProbe | None = None
     skipped_openings: tuple[int, ...] = ()
     ladder: Ladder | None = None
     errors: tuple[Reason, ...] = ()
@@ -48,6 +57,14 @@ class Validation(StrictModel):
     @property
     def seeds(self) -> tuple[int, ...]:
         return tuple(proof.seed for proof in self.proofs)
+
+    @property
+    def required_deals(self) -> int:
+        return (
+            1
+            if self.draw_probe and self.draw_probe.draws_possible is False
+            else DEAL_COUNT
+        )
 
 
 class Verdict(StrictModel):
@@ -67,32 +84,23 @@ def prove_deals(
     setup: managym.GameSetup,
     *,
     node_limit: int,
-    first: Proof | None = None,
-    remaining_nodes: int | None = None,
 ) -> Validation:
-    """Prove the suite's reached deals, optionally confirming a first clean proof."""
-    proofs = [first] if first is not None else []
+    """Prove the suite's reached deals and survey draws on the first one."""
+    proofs: list[Proof] = []
+    draw_probe = None
     skipped: list[int] = []
     errors: list[Reason] = []
-    deals = 1 if first is not None and first.draws_possible is False else DEAL_COUNT
-    start = first.seed + 1 if first is not None else 0
-    for seed in range(start, OPENING_SEED_LIMIT):
-        if len(proofs) == deals:
-            break
-        limit = node_limit
-        if remaining_nodes is not None:
-            limit = min(limit, remaining_nodes // (deals - len(proofs)))
-            if limit < 1:
-                errors.append(Reason(code="adversary_incomplete", seed=seed))
-                break
+    deals = DEAL_COUNT
+    for seed in range(OPENING_SEED_LIMIT):
+        budget = NodeBudget(node_limit)
         try:
-            proof = prove(
-                position,
-                seed,
-                setup=setup,
-                node_limit=limit,
-                check_draws=not proofs,
-            )
+            proof = prove(position, seed, setup=setup, budget=budget)
+            if not proofs and not any(
+                failure.code == "win_failed" for failure in proof.failures
+            ):
+                draw_probe = probe_draws(position, seed, setup, budget)
+                if draw_probe.draws_possible is False:
+                    deals = 1
         except OpeningMainSkipped:
             skipped.append(seed)
             continue
@@ -100,13 +108,8 @@ def prove_deals(
             errors.append(validation_error(error, seed))
             break
         proofs.append(proof)
-        if remaining_nodes is not None:
-            remaining_nodes -= proof.nodes
-        if first is None and len(proofs) == 1 and proof.draws_possible is False:
-            deals = 1
-        if proof.failures and (
-            first is not None
-            or any(failure.code == "win_failed" for failure in proof.failures)
+        if len(proofs) == deals or any(
+            failure.code == "win_failed" for failure in proof.failures
         ):
             break
     else:
@@ -121,6 +124,7 @@ def prove_deals(
 
     return Validation(
         proofs=tuple(proofs),
+        draw_probe=draw_probe,
         skipped_openings=tuple(skipped),
         errors=tuple(errors),
     )
@@ -192,8 +196,7 @@ def review(
     if not reasons and (
         validation.ladder is None
         or not validation.proofs
-        or len(validation.proofs)
-        != (1 if validation.proofs[0].draws_possible is False else DEAL_COUNT)
+        or len(validation.proofs) != validation.required_deals
     ):
         reasons.append(
             Reason(code="ladder_failed", message="incomplete admission evidence")

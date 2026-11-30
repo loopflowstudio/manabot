@@ -1,7 +1,6 @@
 """Use the tactics suite to check and diagnose completed source lines."""
 
 from collections.abc import Iterator
-from dataclasses import replace
 
 from manabot.tactics.ingest.reconstruct import Catalog, ability_sources, reconstruct
 from manabot.tactics.ingest.turn import (
@@ -28,12 +27,20 @@ from manabot.tactics.play import (
     suite_format,
 )
 from manabot.tactics.position import Line, Position
-from manabot.tactics.proof import NODE_LIMIT, NodeLimit, Proof, prove
+from manabot.tactics.proof import (
+    NODE_LIMIT,
+    NodeBudget,
+    NodeLimit,
+    Proof,
+    probe_draws,
+    prove,
+)
 from manabot.tactics.score import code_solver, score_deal
-from manabot.tactics.validation import DEAL_COUNT, OPENING_SEED_LIMIT, prove_deals
+from manabot.tactics.validation import DEAL_COUNT, OPENING_SEED_LIMIT
 import managym
 
 SEARCH_LIMIT = 50_000
+COMPLETION_LIMIT = 12
 INGEST_PROOF_LIMIT = 50_000
 
 
@@ -88,25 +95,26 @@ def deals(position: Position, setup: managym.GameSetup) -> Iterator[tuple[int, P
 
 
 def response_check(
-    position: Position, proof: Proof, setup: managym.GameSetup
+    position: Position, proof: Proof, setup: managym.GameSetup, *, budget: NodeBudget
 ) -> ResponseCheck:
     return all_villain_responses(
         build_position(position, proof.seed, setup),
         position,
         proof.win,
-        node_limit=SEARCH_LIMIT,
+        budget=budget,
     )
 
 
-def ingest_format(position: Position) -> managym.format.Limited:
+def ingest_format(set_code: str | None) -> managym.format.Limited:
     return (
         suite_format()
-        if position.limited_set is None
-        else managym.format.Limited.of_boosters([position.limited_set])
+        if set_code is None
+        else managym.format.Limited.of_boosters([set_code.lower()])
     )
 
 
 def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
+    deck_format = ingest_format(turn.limited_set)
     position, gaps = reconstruct(turn, cards)
     if position is None:
         reason = next(gap.detail for gap in gaps if gap.blocking)
@@ -123,7 +131,7 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
 
     verdict = Verification(key=turn.key, status="replay_inconsistent", gaps=gaps)
     try:
-        if issues := deck_issues(position, ingest_format(position)):
+        if issues := deck_issues(position, deck_format):
             return verdict.model_copy(
                 update={
                     "status": "rejected",
@@ -166,37 +174,60 @@ def verify_turn(turn: ExtractedTurn, cards: Catalog) -> Verification:
         ),
     )
     verdict = verdict.model_copy(update={"seed": seed, "reason": "no_recorded_win"})
-    best_agreement = (False, False)
-    remaining = INGEST_PROOF_LIMIT
+    completions: dict[Line, Completion] = {}
     try:
         for result in completion(root, position, reference, node_limit=SEARCH_LIMIT):
-            agreement = result.agreement(turn.recorded)
-            if verdict.position is not None and agreement <= best_agreement:
-                continue
-            checked, remaining = verify_completion(
-                turn.key, gaps, root, position, result, seed, setup, remaining
-            )
-            if checked.position is not None or (
-                verdict.position is None
-                and (
-                    verdict.status == "replay_inconsistent"
-                    or agreement > best_agreement
-                )
-            ):
-                verdict, best_agreement = checked, agreement
-            if remaining < 2 or (
-                checked.position is not None and agreement == (True, True)
-            ):
+            completions.setdefault(result.line, result)
+            if len(completions) == COMPLETION_LIMIT:
                 break
     except (NodeLimit, RecursionError):
-        if verdict.status == "replay_inconsistent":
-            return verdict.model_copy(update={"reason": "search_incomplete"})
+        verdict = verdict.model_copy(update={"reason": "search_incomplete"})
     except (ValueError, managym.AgentError) as error:
+        verdict = verdict.model_copy(
+            update={"reason": "replay_error", "message": str(error)}
+        )
+
+    budget = NodeBudget(INGEST_PROOF_LIMIT)
+    ranked = sorted(
+        completions.values(),
+        key=lambda result: result.agreement(turn.recorded),
+        reverse=True,
+    )
+    for result in ranked:
+        checked = verify_completion(
+            turn.key, gaps, root, position, result, seed, setup, budget
+        )
+        if checked.position is not None:
+            return checked
         if verdict.status == "replay_inconsistent":
-            return verdict.model_copy(
-                update={"reason": "replay_error", "message": str(error)}
-            )
+            verdict = checked
+        if budget.remaining < 2:
+            break
     return verdict
+
+
+def confirm_deals(
+    position: Position, seed: int, setup: managym.GameSetup, budget: NodeBudget
+) -> tuple[int, ...]:
+    """Return the confirmed seed sequence, empty if any control could not be proved."""
+    seeds = [seed]
+    for other_seed in range(seed + 1, OPENING_SEED_LIMIT):
+        limit = min(NODE_LIMIT, budget.remaining // (DEAL_COUNT - len(seeds)))
+        if not limit:
+            break
+        try:
+            with budget.reserve(limit) as control:
+                proof = prove(position, other_seed, setup=setup, budget=control)
+        except OpeningMainSkipped:
+            continue
+        except (ValueError, managym.AgentError):
+            break
+        if proof.failures:
+            break
+        seeds.append(other_seed)
+        if len(seeds) == DEAL_COUNT:
+            return tuple(seeds)
+    return ()
 
 
 def verify_completion(
@@ -207,8 +238,8 @@ def verify_completion(
     result: Completion,
     seed: int,
     setup: managym.GameSetup,
-    remaining: int,
-) -> tuple[Verification, int]:
+    budget: NodeBudget,
+) -> Verification:
     verdict = Verification(
         key=key,
         status="replay_consistent",
@@ -219,72 +250,57 @@ def verify_completion(
         reason="no_trap",
     )
     if not result.traps:
-        return verdict, remaining
+        return verdict
 
-    candidates = tuple(proof_candidates(root, position, result))
+    try:
+        candidates = tuple(proof_candidates(root, position, result))
+    except (ValueError, managym.AgentError) as error:
+        return verdict.model_copy(
+            update={"reason": "proof_error", "message": str(error)}
+        )
     first_reason = None
     for index, candidate in enumerate(candidates):
         # Leave room for a draw probe even on the last cut. Confirmation uses
         # the turn's remaining nodes rather than the first deal's cut limit.
+        remaining = budget.remaining
         limit = min(remaining // (len(candidates) - index), remaining * 3 // 4)
         if limit < 1:
             break
-        draw_limit = min(max(limit, remaining // 4), remaining - limit)
         try:
-            proof = prove(
-                candidate,
-                seed,
-                setup=setup,
-                node_limit=limit,
-                check_draws=True,
-                draw_node_limit=draw_limit,
-            )
+            with budget.reserve(limit) as control:
+                proof = prove(candidate, seed, setup=setup, budget=control)
         except (ValueError, managym.AgentError):
-            remaining -= limit + draw_limit
             first_reason = first_reason or "proof_error"
             continue
-        remaining -= proof.nodes
         proved = retain_controls(candidate, proof)
         if isinstance(proved, str):
             first_reason = first_reason or proved
             continue
 
-        responses = response_check(proved, proof, setup)
+        draw_limit = min(max(limit, remaining // 4), remaining - limit)
+        try:
+            with budget.reserve(draw_limit) as draw:
+                probe = probe_draws(proved, seed, setup, draw)
+            responses = response_check(proved, proof, setup, budget=budget)
+        except (ValueError, managym.AgentError):
+            first_reason = first_reason or "proof_error"
+            continue
         if responses.outcome == "refuted":
             return verdict.model_copy(
                 update={
                     "reason": "refuted",
                     "diagnostics": Diagnostics(responses=responses),
                 }
-            ), remaining
+            )
 
         seeds = (seed,)
-        if proof.draws_possible is not False:
-            confirmation = prove_deals(
-                proved,
-                setup,
-                node_limit=NODE_LIMIT,
-                first=replace(proof, failures=()),
-                remaining_nodes=remaining,
-            )
-            remaining -= sum(p.nodes for p in confirmation.proofs[1:])
-            if confirmation.errors:
-                remaining -= remaining // (DEAL_COUNT - len(confirmation.proofs))
-            if (
-                confirmation.errors
-                or len(confirmation.proofs) != DEAL_COUNT
-                or any(p.failures for p in confirmation.proofs)
-            ):
+        if probe.draws_possible is not False:
+            seeds = confirm_deals(proved, seed, setup, budget)
+            if not seeds:
                 first_reason = first_reason or "draw_controls_unconfirmed"
                 continue
-            seeds = confirmation.seeds
         try:
             random = score_random(proved, setup, seeds)
-            if proof.draws_possible is None and random.rate <= RANDOM_CEILING:
-                # The offline probe has more nodes and could rule out a draw.
-                opening_random = score_random(proved, setup, (seed,))
-                if opening_random.rate > RANDOM_CEILING:
-                    random = opening_random
             diagnostics = Diagnostics(
                 responses=responses,
                 random_wins=random.solved,
@@ -313,9 +329,9 @@ def verify_completion(
             trap_lines=proved.traps,
             position=proved,
             diagnostics=diagnostics,
-        ), remaining
+        )
     if verdict.reason == "no_trap":
         verdict = verdict.model_copy(
             update={"reason": first_reason or "adversary_incomplete"}
         )
-    return verdict, remaining
+    return verdict

@@ -1,14 +1,19 @@
 """Ingestion tests use public 17Lands evidence and a small authored control."""
 
 from collections import Counter
+from collections.abc import Iterator
 import gzip
 import json
 from pathlib import Path
 
-from pytest import CaptureFixture, MonkeyPatch
+from pytest import CaptureFixture, MonkeyPatch, raises
 
 from manabot.infra.identity import file_sha256
-from manabot.tactics.ingest import __main__ as ingest_cli, turn_search
+from manabot.tactics.ingest import (
+    __main__ as ingest_cli,
+    turn_search,
+    verification as ingest_verification,
+)
 from manabot.tactics.ingest.__main__ import run, verify
 from manabot.tactics.ingest.reconstruct import ability_sources, catalog, reconstruct
 from manabot.tactics.ingest.replay_archive import lookup, replay_turns
@@ -16,17 +21,24 @@ from manabot.tactics.ingest.turn import (
     Ability,
     Board,
     ExtractedTurn,
+    Gap,
     Provenance,
     Recorded,
     ResponseCheck,
+    Verification,
 )
-from manabot.tactics.ingest.turn_search import all_villain_responses
+from manabot.tactics.ingest.turn_search import (
+    Completion,
+    RecordedChoices,
+    all_villain_responses,
+)
 from manabot.tactics.ingest.verification import verify_turn
 from manabot.tactics.play import Play, build_position, matchup, step_position
 from manabot.tactics.position import (
     CardChoice,
     Decks,
     Decline,
+    Line,
     Mode,
     Pay,
     PermanentSetup,
@@ -37,7 +49,7 @@ from manabot.tactics.position import (
     TurnGoal,
     read_position,
 )
-from manabot.tactics.proof import prove
+from manabot.tactics.proof import NodeBudget, prove
 from manabot.tactics.validation import validate
 import managym
 
@@ -167,13 +179,65 @@ def test_controls_and_output_are_reproducible(
     monkeypatch.setattr(
         ingest_cli,
         "response_check",
-        lambda *_: ResponseCheck(outcome="refuted", terminal_branches=1),
+        lambda *_, **_kwargs: ResponseCheck(outcome="refuted", terminal_branches=1),
     )
     assert verify(output) == 1
 
 
-def test_ingestion_uses_source_limited_set_for_offline_verification(
-    tmp_path: Path, capsys: CaptureFixture[str]
+def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    turn = ExtractedTurn(
+        key="ranked_completions",
+        provenance=PROVENANCE,
+        hero=Board(life=20, lands=("Mountain",), hand=("Mountain",)),
+        villain=Board(life=1, hand_count=0),
+        hero_deck={"Mountain": 40},
+        villain_deck={},
+        recorded=Recorded(eot_life=0),
+    )
+    first = Completion((Mode(mode=1),), (), (), -1)
+    exact = Completion((Mode(mode=2),), (), (), 0)
+    spare = Completion((Mode(mode=3),), (), (), -1)
+    searched = False
+    tried: list[Line] = []
+
+    def completions(
+        _root: Play, _position: Position, _recorded: RecordedChoices, *, node_limit: int
+    ) -> Iterator[Completion]:
+        nonlocal searched
+        assert node_limit > 0
+        yield from (first, exact, exact, spare)
+        searched = True
+
+    def check(
+        key: str,
+        gaps: tuple[Gap, ...],
+        _root: Play,
+        position: Position,
+        result: Completion,
+        seed: int,
+        _setup: managym.GameSetup,
+        budget: NodeBudget,
+    ) -> Verification:
+        assert searched
+        assert budget.used == len(tried)
+        budget.visit()
+        tried.append(result.line)
+        if result is first:
+            return Verification(key=key, status="verified", position=position)
+        return Verification(
+            key=key, status="replay_consistent", reason="refuted", seed=seed, gaps=gaps
+        )
+
+    monkeypatch.setattr(ingest_verification, "completion", completions)
+    monkeypatch.setattr(ingest_verification, "verify_completion", check)
+    assert verify_turn(turn, catalog()).status == "verified"
+    assert tried == [exact.line, first.line]
+
+
+def test_ingestion_uses_explicit_limited_set_for_offline_verification(
+    tmp_path: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
 ) -> None:
     flyer = "Healer's Hawk"
     turn = ExtractedTurn(
@@ -196,10 +260,23 @@ def test_ingestion_uses_source_limited_set_for_offline_verification(
     run(iter((turn,)), Counter(), tmp_path / "results")
     path = tmp_path / "results/positions/double_burst.json"
     position = read_position(path)
-    assert position.limited_set == "fdn"
+    assert "limited_set" not in json.loads(path.read_text())
+    row = json.loads((path.parents[1] / "candidates.jsonl").read_text())
+    assert row["turn"]["limited_set"] == "fdn"
     assert validate(position).errors[0].code == "build_error"
-    assert verify(path) == 0
-    assert "suite = accept" in capsys.readouterr().out
+    monkeypatch.setattr("sys.argv", ["ingest", "verify", str(path), "--set", "FDN"])
+    assert ingest_cli.main() == 0
+    output = capsys.readouterr().out
+    assert "suite = accept" in output
+    assert "deal 0 only" in output
+
+    monkeypatch.setattr("sys.argv", ["ingest", "verify", str(path), "--set", "badset"])
+    assert ingest_cli.main() == 1
+    assert "unknown booster set" in capsys.readouterr().err
+
+    invalid = turn.model_copy(update={"limited_set": "badset"})
+    with raises(ValueError, match="unknown booster set"):
+        verify_turn(invalid, catalog())
 
 
 def test_easy_turn_stays_in_funnel_without_a_position(tmp_path: Path) -> None:
@@ -425,17 +502,20 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
 
     monkeypatch.setattr(turn_search, "step_position", step)
     response = all_villain_responses(
-        build_position(position, 0, setup), position, reference.win, node_limit=100
+        build_position(position, 0, setup),
+        position,
+        reference.win,
+        budget=NodeBudget(100),
     )
     assert saw_modal
     assert response.outcome == "forced"
     assert response.terminal_branches > 0
-    assert (
-        all_villain_responses(
-            build_position(position, 0, setup), position, reference.win, node_limit=1
-        ).outcome
-        == "incomplete"
+    budget = NodeBudget(1)
+    response = all_villain_responses(
+        build_position(position, 0, setup), position, reference.win, budget=budget
     )
+    assert response.outcome == "incomplete"
+    assert budget.used == 1
 
     path = tmp_path / "alternate_blocks.json"
     path.write_text(position.model_dump_json())
