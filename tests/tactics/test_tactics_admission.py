@@ -105,7 +105,7 @@ def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
 
 def test_first_deal_timeout_stops_reconstruction_validation() -> None:
     result = validate(
-        read_position(LETHAL), node_limit=1, deck_format=suite_format(tla=True)
+        read_position(LETHAL), node_limit=1, mode="reconstructed"
     )
     assert result.seeds == (0,)
     assert result.draw_probe is None
@@ -113,6 +113,17 @@ def test_first_deal_timeout_stops_reconstruction_validation() -> None:
     assert [reason.code for reason in review(result).reasons] == [
         "adversary_incomplete"
     ]
+
+
+def test_authored_construction_checks_also_apply_with_a_selected_format() -> None:
+    position = read_position(LETHAL)
+    hidden = position.setup.villain.model_copy(update={"hand": ("Island",)})
+    position = position.model_copy(
+        update={"setup": position.setup.model_copy(update={"villain": hidden})}
+    )
+    validation = validate(position, deck_format=suite_format(tla=True))
+    assert [reason.code for reason in validation.errors] == ["hidden_villain_card"]
+    assert validation.proofs == ()
 
 
 def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None:

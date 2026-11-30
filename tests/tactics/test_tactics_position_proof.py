@@ -66,8 +66,11 @@ def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
         for action in outcome.line
     )
 
-    proof = prove(position, 0)
+    # The refutation fits this budget when the proof searches the villain's
+    # deviation directly instead of rediscovering the attack and block line.
+    proof = prove(position, 0, node_limit=8)
     assert [failure.code for failure in proof.failures] == ["win_failed"]
+    assert proof.failures[0].line == outcome.line
 
 
 def test_traps_and_cooks_use_the_deadline_and_node_budget() -> None:

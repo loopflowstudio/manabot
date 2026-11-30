@@ -186,25 +186,27 @@ def validate(
     *,
     node_limit: int = NODE_LIMIT,
     deck_format: managym.format.Limited | None = None,
+    mode: Literal["authored", "reconstructed"] = "authored",
 ) -> Validation:
-    """Validate an authored suite position or a reconstruction in its source format."""
+    """Run authored construction checks or survey draws in reconstructed games."""
     rules = deck_format if deck_format is not None else suite_format(tla=False)
     if issues := deck_issues(position, rules):
         return Validation(
             errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
         )
-    if deck_format is None:
+    if mode == "authored":
         if errors := construction_errors(position):
             return Validation(errors=errors)
-        tla = suite_format(tla=True)
-        if not deck_issues(position, tla):
-            rules = tla
+        if deck_format is None:
+            tla = suite_format(tla=True)
+            if not deck_issues(position, tla):
+                rules = tla
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
     validation = prove_deals(
-        position, setup, node_limit=node_limit, survey_draws=deck_format is not None
+        position, setup, node_limit=node_limit, survey_draws=mode == "reconstructed"
     )
     if validation.errors or any(proof.failures for proof in validation.proofs):
         return validation

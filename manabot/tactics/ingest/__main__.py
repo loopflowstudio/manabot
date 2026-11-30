@@ -14,15 +14,8 @@ from manabot.tactics.ingest.coverage import coverage_turns
 from manabot.tactics.ingest.reconstruct import catalog, observed_names
 from manabot.tactics.ingest.replay_archive import seventeen_lands
 from manabot.tactics.ingest.turn import ExtractedTurn
-from manabot.tactics.ingest.verification import (
-    INGEST_PROOF_LIMIT,
-    ingest_format,
-    response_check,
-    verify_turn,
-)
-from manabot.tactics.play import matchup
+from manabot.tactics.ingest.verification import ingest_format, verify_turn
 from manabot.tactics.position import read_position
-from manabot.tactics.proof import NodeBudget
 from manabot.tactics.validation import review, validate
 import managym
 
@@ -125,7 +118,7 @@ def run(turns: Iterator[ExtractedTurn], counters: Counter[str], out: Path) -> No
 def verify(path: Path, set_code: str | None = None) -> int:
     deck_format = ingest_format(set_code)
     position = read_position(path)
-    validation = validate(position, deck_format=deck_format)
+    validation = validate(position, deck_format=deck_format, mode="reconstructed")
     verdict = review(validation)
     print(f"Position {position.key}")
     print(f"  suite = {verdict.decision} ({len(validation.proofs)} proof deals)")
@@ -136,22 +129,7 @@ def verify(path: Path, set_code: str | None = None) -> int:
         print(f"  band = {ladder.band}")
         random = ladder.random
         print(f"  random_rate = {random.rate} ({random.solved}/{random.trials})")
-    refuted = False
-    if validation.proofs:
-        proof = validation.proofs[0]
-        if not any(failure.code == "win_failed" for failure in proof.failures):
-            response = response_check(
-                position,
-                proof,
-                matchup(position),
-                budget=NodeBudget(INGEST_PROOF_LIMIT),
-            )
-            refuted = response.outcome == "refuted"
-            print(
-                f"  all_responses = {response.outcome} "
-                f"(deal 0 only, seed {proof.seed}, {response.terminal_branches} terminal branches)"
-            )
-    return int(verdict.decision != "accept" or refuted)
+    return int(verdict.decision != "accept")
 
 
 def main() -> int:

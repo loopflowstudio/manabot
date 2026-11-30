@@ -13,13 +13,12 @@ from manabot.tactics.choices import (
     matches,
     subjects,
 )
-from manabot.tactics.ingest.turn import Recorded, ResponseCheck
+from manabot.tactics.ingest.turn import Recorded
 from manabot.tactics.play import (
     Play,
     commit,
     finished,
     solved,
-    step_position,
 )
 from manabot.tactics.position import (
     Block,
@@ -34,7 +33,7 @@ from manabot.tactics.position import (
     Scry,
     Target,
 )
-from manabot.tactics.proof import NodeBudget, NodeLimit
+from manabot.tactics.proof import NodeBudget
 import managym
 from managym import ActionEnum as ActionType
 
@@ -272,7 +271,10 @@ def completion(
         # Prefer the recorded moves over administrative steps. A manual
         # priority mana activation is unnecessary if the engine can auto-pay.
         authored.sort(key=offer_order)
+        auto_pay_won = False
         for i, choice in authored:
+            if auto_pay_won and isinstance(choice, Pay) and choice.card is not None:
+                continue
             for rest in consume(remaining, choice, offers[i]):
                 if (
                     first_win is not None
@@ -317,9 +319,12 @@ def completion(
                     for j, alternative in authored
                     if i != j and trap_alternative(choice, alternative, offers[j])
                 )
-                yield from visit(
+                for result in visit(
                     child, rest, child_line, (*traps, *alternatives), history
-                )
+                ):
+                    if isinstance(choice, Pay) and choice.card is None:
+                        auto_pay_won = True
+                    yield result
 
     budget.visit()
     yield from visit(root, recorded, (), (), ())
@@ -362,46 +367,3 @@ def trap_alternative(
             and (choice.kind, choice.card) != (alternative.kind, alternative.card)
         )
     return isinstance(choice, Mode) and isinstance(alternative, Mode)
-
-
-def all_villain_responses(
-    root: Play,
-    position: Position,
-    reference: tuple[PlayedAction, ...],
-    *,
-    budget: NodeBudget,
-) -> ResponseCheck:
-    """Keep the reference until the villain deviates, then let the hero adapt."""
-    terminals = 0
-
-    def visit(play: Play, reference_step: int | None) -> bool:
-        nonlocal terminals
-        if finished(play, position):
-            terminals += 1
-            return solved(play, position)
-
-        hero = play.obs.agent.player_index == HERO
-        if reference_step is not None and hero:
-            index = reference[reference_step].index
-            budget.visit()
-            return visit(step_position(play, index, position), reference_step + 1)
-
-        def branches() -> Iterator[bool]:
-            for index in range(len(play.obs.action_space.actions)):
-                following = (
-                    reference_step + 1
-                    if reference_step is not None
-                    and index == reference[reference_step].index
-                    else None
-                )
-                budget.visit()
-                yield visit(step_position(play.fork(), index, position), following)
-
-        return any(branches()) if hero else all(branches())
-
-    try:
-        budget.visit()
-        outcome = "forced" if visit(root, 0) else "refuted"
-    except (NodeLimit, RecursionError):
-        outcome = "incomplete"
-    return ResponseCheck(outcome=outcome, terminal_branches=terminals)

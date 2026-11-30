@@ -214,20 +214,25 @@ def prove(
     failures: list[ProofFailure] = []
     refutations: dict[int, Outcome] = {}
     try:
-        # Check the reference plays, including after villain branches. A
-        # cooperative terminal variation alone does not certify a solution.
+        # The recorded suffix already wins when the villain stays on the
+        # reference. At the first different reply the hero can adapt.
         reference = root.fork()
         for action in win.line:
-            reference = commit(reference, action.index, position)
-            if action.seat == HERO:
-                outcome = adversary(reference, position, budget)
-                if not outcome.won:
-                    return Proof(
-                        seed,
-                        win.line,
-                        budget.used - start,
-                        (ProofFailure("win_failed", outcome.line),),
+            if action.seat != HERO:
+                for index in range(len(reference.obs.action_space.actions)):
+                    if index == action.index:
+                        continue
+                    outcome = adversary(
+                        commit(reference.fork(), index, position), position, budget
                     )
+                    if not outcome.won:
+                        return Proof(
+                            seed,
+                            win.line,
+                            budget.used - start,
+                            (ProofFailure("win_failed", outcome.line),),
+                        )
+            reference = commit(reference, action.index, position)
 
         for i, trap in enumerate(position.traps):
             trapped = play_line(root.fork(), position, trap)

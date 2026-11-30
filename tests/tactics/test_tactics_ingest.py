@@ -9,7 +9,7 @@ from pathlib import Path
 from pytest import CaptureFixture, MonkeyPatch, raises
 
 from manabot.infra.identity import file_sha256
-from manabot.tactics.admission import SUITE_ROOT
+from manabot.tactics import proof as tactics_proof
 from manabot.tactics.choices import HERO, PlayedAction
 from manabot.tactics.ingest import (
     __main__ as ingest_cli,
@@ -26,16 +26,11 @@ from manabot.tactics.ingest.turn import (
     Gap,
     Provenance,
     Recorded,
-    ResponseCheck,
     Verification,
 )
-from manabot.tactics.ingest.turn_search import (
-    Completion,
-    RecordedChoices,
-    all_villain_responses,
-)
+from manabot.tactics.ingest.turn_search import Completion, RecordedChoices
 from manabot.tactics.ingest.verification import verify_turn
-from manabot.tactics.play import Play, build_position, matchup, step_position
+from manabot.tactics.play import Play, build_position, commit, matchup, play_line
 from manabot.tactics.position import (
     CardChoice,
     Decks,
@@ -52,8 +47,8 @@ from manabot.tactics.position import (
     Target,
     read_position,
 )
-from manabot.tactics.proof import DrawProbe, NodeBudget, NodeLimit, Proof, prove
-from manabot.tactics.validation import DEAL_COUNT, validate
+from manabot.tactics.proof import NodeBudget, Proof, prove
+from manabot.tactics.validation import validate
 import managym
 
 FIXTURES = Path(__file__).with_name("fixtures")
@@ -117,13 +112,9 @@ def test_public_turn_treats_the_zero_filled_opponent_snapshot_as_unplayed(
     assert verified.position is not None, verified.reason
     assert verified.position.prelude
     assert verified.tested_move == 7
-    assert verified.diagnostics.responses is not None
-    assert verified.diagnostics.responses.outcome == "forced"
 
 
-def test_controls_and_output_are_reproducible(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
+def test_controls_and_output_are_reproducible(tmp_path: Path) -> None:
     # Derived from the authored burn_the_blocker control. Source omits target
     # and mode, so the engine must complete both to clear the blocker.
     turn = ExtractedTurn(
@@ -162,7 +153,6 @@ def test_controls_and_output_are_reproducible(
         for row in (first / "candidates.jsonl").read_text().splitlines()
     ]
     assert approved["status"] == "verified"
-    assert approved["diagnostics"]["responses"]["outcome"] == "forced"
     assert rejected["status"] == "rejected"
     assert rejected["gaps"][0] == {
         "kind": "missing_card",
@@ -179,12 +169,6 @@ def test_controls_and_output_are_reproducible(
     ]
     assert position.traps
     assert verify(output) == 0
-    monkeypatch.setattr(
-        ingest_cli,
-        "response_check",
-        lambda *_, **_kwargs: ResponseCheck(outcome="refuted", terminal_branches=1),
-    )
-    assert verify(output) == 1
 
 
 def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
@@ -245,7 +229,7 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
         if result is first:
             return Verification(key=key, status="verified", position=position)
         return Verification(
-            key=key, status="replay_consistent", reason="refuted", seed=seed, gaps=gaps
+            key=key, status="replay_consistent", reason="win_failed", seed=seed, gaps=gaps
         )
 
     monkeypatch.setattr(ingest_verification, "completion", completions)
@@ -255,43 +239,32 @@ def test_completions_are_deduplicated_ranked_and_checked_until_one_passes(
     assert tried == [exact, delayed, first]
 
 
-def test_incomplete_response_check_leaves_proof_budget_for_draw_deals(
-    monkeypatch: MonkeyPatch,
-) -> None:
-    position = read_position(SUITE_ROOT / "positions/lethal/burn_the_blocker.json")
+def test_refuted_completion_stops_before_later_cuts(monkeypatch: MonkeyPatch) -> None:
+    position = read_position(Path(__file__).with_name("positions") / "greedy_block.json")
     setup = matchup(position)
     root = build_position(position, 0, setup)
-    proof = prove(position, 0, setup=setup)
-    result = Completion(position.win, position.traps, proof.win, 0)
-    budget = NodeBudget(proof.nodes * DEAL_COUNT + 100)
+    win = play_line(root.fork(), position, position.win)
+    traps = (*position.traps, (position.win[0], Decline(card="First-Time Flyer")))
+    result = Completion(position.win, traps, win.line, 0)
+    assert len(tuple(ingest_verification.proof_candidates(root, position, result))) == 2
+    tried: list[Line] = []
 
-    def draw_found(
-        _position: Position, _seed: int, _setup: managym.GameSetup, draw: NodeBudget
-    ) -> DrawProbe:
-        draw.visit()
-        return DrawProbe(draws_possible=True, nodes=draw.used)
-
-    def timeout(
-        _position: Position,
-        _proof: Proof,
-        _setup: managym.GameSetup,
+    def check(
+        candidate: Position,
+        seed: int,
         *,
+        setup: managym.GameSetup,
         budget: NodeBudget,
-    ) -> ResponseCheck:
-        with raises(NodeLimit):
-            for _ in range(budget.remaining + 1):
-                budget.visit()
-        return ResponseCheck(outcome="incomplete", terminal_branches=1)
+    ) -> Proof:
+        tried.append(candidate.prelude)
+        return prove(candidate, seed, setup=setup, budget=budget)
 
-    monkeypatch.setattr(ingest_verification, "probe_draws", draw_found)
-    monkeypatch.setattr(ingest_verification, "response_check", timeout)
+    monkeypatch.setattr(ingest_verification, "prove", check)
     checked = ingest_verification.verify_completion(
-        position.key, (), root, position, result, 0, setup, budget
+        position.key, (), root, position, result, 0, setup, NodeBudget(100)
     )
-    assert checked.status == "verified", checked.reason
-    assert checked.diagnostics.responses == ResponseCheck(
-        outcome="incomplete", terminal_branches=1
-    )
+    assert (checked.status, checked.reason) == ("replay_consistent", "win_failed")
+    assert tried == [()]
 
 
 def test_ingestion_uses_explicit_limited_set_for_offline_verification(
@@ -327,7 +300,7 @@ def test_ingestion_uses_explicit_limited_set_for_offline_verification(
     assert ingest_cli.main() == 0
     output = capsys.readouterr().out
     assert "suite = accept" in output
-    assert "deal 0 only" in output
+    assert "proof deals" in output
 
     monkeypatch.setattr("sys.argv", ["ingest", "verify", str(path), "--set", "badset"])
     assert ingest_cli.main() == 1
@@ -358,7 +331,9 @@ def test_easy_turn_stays_in_funnel_without_a_position(tmp_path: Path) -> None:
     assert verdict["diagnostics"]["random_wins"] == 10
 
 
-def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers() -> None:
+def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers(
+    monkeypatch: MonkeyPatch,
+) -> None:
     creature = "Otter-Penguin"
     wave = "Crashing Wave"
     turn = ExtractedTurn(
@@ -373,7 +348,19 @@ def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers() 
         villain_deck={creature: 2},
         recorded=Recorded(casts=(wave,), attackers=(creature,) * 2, eot_life=0),
     )
-    result = verify_turn(turn, catalog())
+    manual_taps: set[tuple[PlayedAction, ...]] = set()
+
+    def track_payment(play: Play, index: int, position: Position) -> Play:
+        if (
+            play.obs.action_space.actions[index].action_type
+            == managym.ActionEnum.TAP_FOR_COST
+        ):
+            manual_taps.add(play.line)
+        return commit(play, index, position)
+
+    cards = catalog()
+    monkeypatch.setattr(turn_search, "commit", track_payment)
+    result = verify_turn(turn, cards)
     assert result.position is not None, result.reason
     target = Target(side="villain", card=creature)
     assert result.position.win[:5] == (
@@ -383,8 +370,17 @@ def test_variable_targets_cover_unrecorded_blockers_without_tapping_attackers() 
         target,
         Pay(),
     )
-    assert result.diagnostics.responses is not None
-    assert result.diagnostics.responses.outcome == "forced"
+    position, _ = reconstruct(turn, cards)
+    assert position is not None
+    payment = play_line(
+        build_position(position, 0, matchup(position)), position, result.position.win[:4]
+    )
+    assert any(
+        action.action_type == managym.ActionEnum.TAP_FOR_COST
+        for action in payment.obs.action_space.actions
+    )
+    assert manual_taps
+    assert payment.line not in manual_taps
 
 
 def test_unsupported_battlefield_objects_are_classified_before_build() -> None:
@@ -514,7 +510,7 @@ def test_ingestion_proves_the_first_target_before_the_later_attack() -> None:
     )
 
 
-def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
+def test_proof_adapts_to_new_damage_prompt_and_verify_uses_suite(
     tmp_path: Path,
     monkeypatch: MonkeyPatch,
     capsys: CaptureFixture[str],
@@ -546,10 +542,6 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
         horizon_turns=1,
     )
     setup = matchup(position)
-    reference = prove(position, 0, setup=setup)
-    assert not reference.failures
-    assert all(action.mode is None for action in reference.win)
-
     saw_modal = False
 
     def step(play: Play, index: int, position: Position) -> Play:
@@ -557,24 +549,13 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
         saw_modal |= (
             play.obs.action_space.action_space_type == managym.ActionSpaceEnum.MODAL
         )
-        return step_position(play, index, position)
+        return commit(play, index, position)
 
-    monkeypatch.setattr(turn_search, "step_position", step)
-    response = all_villain_responses(
-        build_position(position, 0, setup),
-        position,
-        reference.win,
-        budget=NodeBudget(100),
-    )
+    monkeypatch.setattr(tactics_proof, "commit", step)
+    proof = prove(position, 0, setup=setup)
+    assert not proof.failures
+    assert all(action.mode is None for action in proof.win)
     assert saw_modal
-    assert response.outcome == "forced"
-    assert response.terminal_branches > 0
-    budget = NodeBudget(1)
-    response = all_villain_responses(
-        build_position(position, 0, setup), position, reference.win, budget=budget
-    )
-    assert response.outcome == "incomplete"
-    assert budget.used == 1
 
     path = tmp_path / "alternate_blocks.json"
     path.write_text(position.model_dump_json())
@@ -582,4 +563,3 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
     output = capsys.readouterr().out
     assert "suite = modify (1 proof deals)" in output
     assert "too_easy" in output
-    assert "all_responses = forced" in output

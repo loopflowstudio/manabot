@@ -8,14 +8,12 @@ from manabot.tactics.ingest.turn import (
     Diagnostics,
     ExtractedTurn,
     Gap,
-    ResponseCheck,
     Verification,
 )
 from manabot.tactics.ingest.turn_search import (
     Completion,
     RecordedChoices,
     TacticalKey,
-    all_villain_responses,
     completion,
     opening_cuts,
 )
@@ -97,17 +95,6 @@ def deals(position: Position, setup: managym.GameSetup) -> Iterator[tuple[int, P
             yield seed, build_position(position, seed, setup)
         except OpeningMainSkipped:
             continue
-
-
-def response_check(
-    position: Position, proof: Proof, setup: managym.GameSetup, *, budget: NodeBudget
-) -> ResponseCheck:
-    return all_villain_responses(
-        build_position(position, proof.seed, setup),
-        position,
-        proof.win,
-        budget=budget,
-    )
 
 
 def ingest_format(set_code: str | None) -> managym.format.Limited:
@@ -280,6 +267,9 @@ def verify_completion(
             continue
         proved = retain_controls(candidate, proof)
         if isinstance(proved, str):
+            # A cut can move past a winning defense on the full reference.
+            if proved == "win_failed":
+                return verdict.model_copy(update={"reason": proved})
             first_reason = first_reason or proved
             continue
 
@@ -287,25 +277,9 @@ def verify_completion(
         try:
             with budget.reserve(draw_limit) as draw:
                 probe = probe_draws(proved, seed, setup, draw)
-            response_limit = budget.remaining // cuts_left
-            if probe.draws_possible is not False:
-                # Budget each confirmation using the work of the first proof.
-                confirmation_floor = max(1, proof.nodes) * (DEAL_COUNT - 1)
-                response_limit = max(
-                    0, min(response_limit, budget.remaining - confirmation_floor)
-                )
-            with budget.reserve(response_limit) as response:
-                responses = response_check(proved, proof, setup, budget=response)
         except (ValueError, managym.AgentError):
             first_reason = first_reason or "proof_error"
             continue
-        if responses.outcome == "refuted":
-            return verdict.model_copy(
-                update={
-                    "reason": "refuted",
-                    "diagnostics": Diagnostics(responses=responses),
-                }
-            )
 
         seeds = (seed,)
         if probe.draws_possible is not False:
@@ -316,7 +290,6 @@ def verify_completion(
         try:
             random = score_random(proved, setup, seeds)
             diagnostics = Diagnostics(
-                responses=responses,
                 random_wins=random.solved,
                 random_trials=random.trials,
                 random_rate=random.rate,

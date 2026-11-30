@@ -83,13 +83,7 @@ class ExtractedTurn(StrictModel):
     gaps: tuple[Gap, ...] = ()
 
 
-class ResponseCheck(StrictModel):
-    outcome: Literal["forced", "refuted", "incomplete"]
-    terminal_branches: NonNegativeInt
-
-
 class Diagnostics(StrictModel):
-    responses: ResponseCheck | None = None
     random_wins: int | None = None
     random_trials: int | None = None
     random_rate: float | None = None

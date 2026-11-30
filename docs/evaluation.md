@@ -1260,10 +1260,8 @@ recorded in `candidates.jsonl`. An unknown set fails the command. The
 tactics suite's own `validate` command applies the authored suite's deck and
 construction rules. The ingestion verifier checks eight deals if it finds a
 reachable draw or exhausts the draw probe, and requires a random solve rate
-of at most 0.20. Each proved deal covers all legal opponent replies. The extra
-response diagnostic follows the reference on the first deal that reached the
-injection point and prints its seed. Exit zero requires suite `accept` and a
-response check that returns `forced` or `incomplete`.
+of at most 0.20. Each proved deal covers all legal opponent replies. Exit zero
+requires suite `accept`.
 
 Each file under `positions/` is a tactics `Position` in the `lethal` category
 with a turn-one win goal. A token permanent uses `PermanentSetup.token` with
@@ -1293,32 +1291,29 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
   legal wins using the recorded lands, casts, activated abilities, and
   attackers. It tries opposing targets, larger positive values of X, and general
-  payment before manual taps. For variable creature target counts, it tries an
-  available recorded land play first and starts X near the number of untapped
-  defenders absent from the recorded blocks. Search collects up to 12 distinct
+  payment before manual taps. Once automatic payment leads to a recorded win,
+  search skips the other manual taps at that prompt. For variable creature
+  target counts, it tries an available recorded land play first and starts X
+  near the number of untapped defenders absent from the recorded blocks.
+  Search collects up to 12 distinct
   winning choice sequences, with at most 512 additional nodes after the first
   win. The completion key skips mana payments and passes followed by another
   decision in the same step. The remaining choices keep their seat and step.
   Proof tries the retained lines that match recorded blockers first, using
   final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`
-  to test later hero decisions in order before blockers. Controls, draw probes,
-  additional deals, and response checks share 50,000 proof nodes per turn.
+  to test later hero decisions in order before blockers. A refuting defense
+  ends the check for that completion. Controls, draw probes, and additional
+  deals share 50,000 proof nodes per turn.
   The native heuristic supplies the reference defense during completion.
-  The shared control search proves the win, traps, and alternate openings
-  against all legal opponent replies. The draw probe has a separate allowance
+  The proof follows the reference and checks for a winning continuation
+  after each different opponent reply. It also checks traps and alternate
+  openings against optimal play. The draw probe has a separate allowance
   within the turn budget. A reachable draw or an exhausted probe calls for
-  confirmation on seven more deals. The response check has its own limit and
-  leaves confirmation nodes based on the first proof's cost. Offline validation
-  stops if the first deal exhausts its control proof budget.
-- **Diagnostics.** `responses.outcome` follows the reference from the tested
-  decision and checks all legal villain replies on deal 0 only. A different
-  reply lets the hero adapt with any legal continuation. `forced` means
-  every defense allows lethal. `refuted` means a defense prevents it.
-  `incomplete` means the search ended before deciding. The number of
-  terminal branches records how many endings the search reached.
-  The random screen uses 32 solver seeds across the deals proved during
-  ingestion. `heuristic_solved` measures the first deal.
+  confirmation on seven more deals. Offline validation stops if the first
+  deal exhausts its control proof budget.
+- **Diagnostics.** The random screen uses 32 solver seeds across the deals
+  proved during ingestion. `heuristic_solved` measures the first deal.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
   card names without proxy substitution. The engine proves the reconstructed
   position and the reported traps under its configured opponent. The source
