@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ship Review: MTG-526 — Native Policy Input Preparation, Deferred CUDA Readback, and Opt-In Two-Cohort Collection</title>
+<title>Ship Review: MTG-526 &amp;mdash; Native Policy Input Preparation, Deferred CUDA &amp;amp; MLX Readback, and Opt-In Two-Cohort Collection</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -848,16 +848,16 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Ship Review: MTG-526 — Native Policy Input Preparation, Deferred CUDA Readback, and Opt-In Two-Cohort Collection</h1>
+<h1>Ship Review: MTG-526 &mdash; Native Policy Input Preparation, Deferred CUDA &amp; MLX Readback, and Opt-In Two-Cohort Collection</h1>
 
-<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>44c4c9f81</code> against <code>origin/main</code>)</p>
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>3e60f75a9</code> against <code>origin/main</code>)</p>
 
 <h2>1. What was built</h2>
 
 <p>Three changes land together in PR #659:</p>
 <ol>
   <li><strong>GIL-free Rust policy-input preparation &amp; 4-slab device transfer (all callers):</strong> Packed v11 checkpoint admission and CSR-to-<code>Prepared</code> host projection run in one Rust call (<code>managym._managym._policy_input</code>) with the GIL released, emitting four contiguous per-dtype slabs (<code>float32</code>, <code>int64</code>, <code>int32</code>, <code>bool</code>). Serial collection, learner prefetch, evaluation, Academy, and MLX all get the faster host preparation automatically with zero configuration change.</li>
-  <li><strong>Deferred CUDA result readback (Torch collection):</strong> Collection forwards fold legal-support and finiteness checks into one device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in a single CUDA event wait (down from 8 synchronizing host waits per policy call to 1).</li>
+  <li><strong>Deferred collection readback (both Torch CUDA and MLX Metal):</strong> Collection forwards fold legal-support and finiteness checks into a device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in one synchronization point (down from 8 waits &rarr; 1 on CUDA, and 5 scalar / 6 WDL flushes &rarr; 1 on single-chunk MLX), with RNG rollback and strict diagnostic rerun on any numerical failure.</li>
   <li><strong>Opt-in interleaved two-cohort collection (<code>collection_pipeline=True</code>):</strong> On Torch CPU/CUDA two-seat exact-quota self-play with even stream counts, even and odd slots alternate so the main thread commits, steps, encodes, and prepares cohort B in Rust while one worker thread runs GPU inference on cohort A with zero policy lag.</li>
 </ol>
 
@@ -873,7 +873,7 @@ workers=1, 2.09 ms per round
 workers=2, 2.33 ms per round      (1.11&times;, gate 1.2&times;)
 workers=4, 3.13 ms per round</code></pre>
 
-<p><strong>End-to-end collection &amp; training across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
+<p><strong>End-to-end collection across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
 
 <table>
   <thead>
@@ -891,33 +891,33 @@ workers=4, 3.13 ms per round</code></pre>
       <td><strong>CUDA L4 &middot; <code>w160l8</code></strong></td>
       <td>3,124 dec/s (15.2 s)</td>
       <td>3,507 (+12.2%)</td>
-      <td>3,674 (+7.4% u2)</td>
+      <td>3,674 (+7.4% u2; syncs 8 &rarr; 1)</td>
       <td><strong>4,074 dec/s</strong> (11.7 s)</td>
-      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674. Syncs: 8 &rarr; 1.</td>
+      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674.</td>
     </tr>
     <tr>
       <td><strong>CUDA L4 &middot; <code>w384l8</code></strong></td>
       <td>1,322 dec/s (36.0 s)</td>
       <td>1,233 (&minus;6.8%, noisy)</td>
-      <td>1,314 (+6.6%)</td>
+      <td>1,314 (+6.6%; syncs 8 &rarr; 1)</td>
       <td><strong>1,691 dec/s</strong> (28.2 s)</td>
       <td>+27.9% vs baseline; +20.4% vs serial (1,405) on <strong>n=1</strong> clean update (40903 u4).</td>
     </tr>
     <tr>
       <td><strong>MLX M4 Max &middot; <code>w160l8</code></strong></td>
       <td>2,562 dec/s (prep 0.274 s)</td>
-      <td><strong>2,627</strong> (+2.5%, prep 0.113 s, &minus;59%)</td>
-      <td>n/a</td>
+      <td>2,627 (+2.5%, prep &minus;59%)</td>
+      <td><strong>2,869 vs 2,763 (+3.9%)</strong></td>
       <td>Excluded (stays serial)</td>
-      <td>Training +1.4% (692 &rarr; 702). Total host share 10.6% (~12% overlap ceiling, below 15% gate).</td>
+      <td>A/B pairs +5.2%, +2.4%; policy 2.152 &rarr; 2.041 s; syncs 5/6 &rarr; 1. Host share 10.6% (~12% overlap ceiling).</td>
     </tr>
     <tr>
       <td><strong>MLX M4 Max &middot; <code>w384l8</code></strong></td>
       <td>890 dec/s (prep 0.558 s)</td>
-      <td><strong>930</strong> (+4.4%, prep 0.200 s, &minus;64%)</td>
-      <td>n/a</td>
+      <td>930 (+4.4%, prep &minus;64%)</td>
+      <td><strong>1,246 vs 1,210 (+3.0%)</strong></td>
       <td>Excluded (stays serial)</td>
-      <td>Total host share 7.1% (~8% overlap ceiling, below 15% gate). <code>mx.eval</code> released GIL in 10/10 probes.</td>
+      <td>A/B pairs +6.2%, &minus;0.3%; policy 5.887 &rarr; 5.677 s (lower load on deferred). Host share 7.1% (~8% ceiling).</td>
     </tr>
   </tbody>
 </table>
@@ -1130,7 +1130,7 @@ workers=4, 3.13 ms per round</code></pre>
 </tbody></table></div></div>
 
 <h3>2.2 Pure-slab Torch transfer and single-wait CUDA readback</h3>
-<p>Because Rust keeps <code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> out-of-band, every byte in the four slabs belongs to a device-bound <code>Prepared</code> leaf. <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
+<p>Every byte in the four Rust slabs belongs to a device-bound <code>Prepared</code> leaf (<code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> return out-of-band). <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
 
 <div class="lf-codeblock" data-path="manabot/backends/torch/arrays.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/torch/arrays.py:37-54</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
 <tr class="lf-hunk"><td colspan="4">@@ -34,6 +35,22 @@ def to_numpy(tensor: Tensor) -&gt; np.ndarray:</td></tr>
@@ -1328,7 +1328,149 @@ workers=4, 3.13 ms per round</code></pre>
 <tr class="lf-ctx lf-code-row" data-old-line="144" data-line="309"><td class="lf-ln lf-ln-old">144</td><td class="lf-ln lf-ln-new">309</td><td class="lf-sign"> </td><td>        )</td></tr>
 </tbody></table></div></div>
 
-<h3>2.3 Interleaved even/odd two-cohort collection</h3>
+<h3>2.3 Deferred MLX collection readback (Pass 7)</h3>
+<p>MLX collection mirrors Torch&rsquo;s pattern: <code>policy_logs(..., check_numerics=False)</code> skips eager <code>require</code> flushes, WDL outcomes stay as <code>mx.array</code> until the final <code>mx.eval</code>, split chunks schedule asynchronously via <code>mx.async_eval</code> while bounding live activations, and the split key commits only after <code>valid_chunks.all()</code> succeeds.</p>
+
+<div class="lf-codeblock" data-path="manabot/backends/mlx/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/backends/mlx/collection.py:103-195</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -89,19 +94,6 @@ class CollectionScope:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="103"><td class="lf-ln lf-ln-old">103</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            raise</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="104"><td class="lf-ln lf-ln-old">104</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="105" data-line="97"><td class="lf-ln lf-ln-old">105</td><td class="lf-ln lf-ln-new">97</td><td class="lf-sign"> </td><td>    def sample(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="106" data-line="98"><td class="lf-ln lf-ln-old">106</td><td class="lf-ln lf-ln-new">98</td><td class="lf-sign"> </td><td>        self,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="107" data-line="99"><td class="lf-ln lf-ln-old">107</td><td class="lf-ln lf-ln-new">99</td><td class="lf-sign"> </td><td>        observation: ObservationSelection,</td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -109,45 +101,97 @@ class CollectionScope:</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="109" data-line="101"><td class="lf-ln lf-ln-old">109</td><td class="lf-ln lf-ln-new">101</td><td class="lf-sign"> </td><td>        *,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="110" data-line="102"><td class="lf-ln lf-ln-old">110</td><td class="lf-ln lf-ln-new">102</td><td class="lf-sign"> </td><td>        execution_rows: int | None = None,</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="111" data-line="103"><td class="lf-ln lf-ln-old">111</td><td class="lf-ln lf-ln-new">103</td><td class="lf-sign"> </td><td>    ) -&gt; SampledRows:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="112"><td class="lf-ln lf-ln-old">112</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        logs_parts: list[mx.array] = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="113"><td class="lf-ln lf-ln-old">113</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        value_parts: list[mx.array] = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="114"><td class="lf-ln lf-ln-old">114</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        outcome_parts: list[np.ndarray] = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="115"><td class="lf-ln lf-ln-old">115</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        needs_parts: list[np.ndarray] = []</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="116"><td class="lf-ln lf-ln-old">116</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        agent = self.inference.agent</td></tr>
+<tr class="lf-add lf-code-row" data-line="104"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">104</td><td class="lf-sign">+</td><td>        parts: list[ForwardRows] = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="105"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">105</td><td class="lf-sign">+</td><td>        needs: list[np.ndarray] = []</td></tr>
+<tr class="lf-add lf-code-row" data-line="106"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">106</td><td class="lf-sign">+</td><td>        remaining = len(observation.coordinates)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="117" data-line="107"><td class="lf-ln lf-ln-old">117</td><td class="lf-ln lf-ln-new">107</td><td class="lf-sign"> </td><td>        for obs in prepared_chunks(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="118" data-line="108"><td class="lf-ln lf-ln-old">118</td><td class="lf-ln lf-ln-new">108</td><td class="lf-sign"> </td><td>            observation, execution_rows, self.inference.prepare, profiler</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="119" data-line="109"><td class="lf-ln lf-ln-old">119</td><td class="lf-ln lf-ln-new">109</td><td class="lf-sign"> </td><td>        ):</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="120" data-line="110"><td class="lf-ln lf-ln-old">120</td><td class="lf-ln lf-ln-new">110</td><td class="lf-sign"> </td><td>            with profiler.track(&quot;Policy inference and action selection&quot;):</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="121"><td class="lf-ln lf-ln-old">121</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                logits, value = agent.forward_distribution(obs)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="122"><td class="lf-ln lf-ln-old">122</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                logs_parts.append(self._policy_logs(logits, obs))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="123"><td class="lf-ln lf-ln-old">123</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                value = value.astype(mx.float32)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="124"><td class="lf-ln lf-ln-old">124</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                if agent.config.value_kind == &quot;categorical_wdl&quot;:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="125"><td class="lf-ln lf-ln-old">125</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    outcomes = outcome_probabilities(value)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="126"><td class="lf-ln lf-ln-old">126</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    value = expected_outcome(outcomes)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="127"><td class="lf-ln lf-ln-old">127</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    outcome_parts.append(to_numpy(outcomes))</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="128"><td class="lf-ln lf-ln-old">128</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                require(</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="129"><td class="lf-ln lf-ln-old">129</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    mx.isfinite(value),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="130"><td class="lf-ln lf-ln-old">130</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    &quot;nonfinite_collection_values&quot;,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="131"><td class="lf-ln lf-ln-old">131</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    values=value,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="132"><td class="lf-ln lf-ln-old">132</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    valid=mx.array(obs.legal),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="133"><td class="lf-ln lf-ln-old">133</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                )</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="134"><td class="lf-ln lf-ln-old">134</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                value_parts.append(value.reshape(-1))</td></tr>
+<tr class="lf-add lf-code-row" data-line="111"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">111</td><td class="lf-sign">+</td><td>                part = self._forward_rows(obs, check_numerics=False)</td></tr>
+<tr class="lf-add lf-code-row" data-line="112"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">112</td><td class="lf-sign">+</td><td>                remaining -= obs.batch</td></tr>
+<tr class="lf-add lf-code-row" data-line="113"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">113</td><td class="lf-sign">+</td><td>                # Metal runs the previous chunk during host preparation. Drain it</td></tr>
+<tr class="lf-add lf-code-row" data-line="114"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">114</td><td class="lf-sign">+</td><td>                # before launching another so forward activations stay bounded.</td></tr>
+<tr class="lf-add lf-code-row" data-line="115"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">115</td><td class="lf-sign">+</td><td>                if parts:</td></tr>
+<tr class="lf-add lf-code-row" data-line="116"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">116</td><td class="lf-sign">+</td><td>                    mx.eval(parts[-1])</td></tr>
+<tr class="lf-add lf-code-row" data-line="117"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">117</td><td class="lf-sign">+</td><td>                if remaining:</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">On split groups, runs the prior chunk asynchronously during host preparation and drains it before launching the next to bound Metal memory.</td></tr>
+<tr class="lf-add lf-code-row" data-line="118"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">118</td><td class="lf-sign">+</td><td>                    mx.async_eval(part)</td></tr>
+<tr class="lf-add lf-code-row" data-line="119"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">119</td><td class="lf-sign">+</td><td>                parts.append(part)</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="135" data-line="120"><td class="lf-ln lf-ln-old">135</td><td class="lf-ln lf-ln-new">120</td><td class="lf-sign"> </td><td>                if obs.bucket_needs is not None:</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="136"><td class="lf-ln lf-ln-old">136</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>                    needs_parts.append(obs.bucket_needs)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="137"><td class="lf-ln lf-ln-old">137</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            del obs, logits, value</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="138"><td class="lf-ln lf-ln-old">138</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        # Draw once for the original group, independent of execution chunk size.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="139"><td class="lf-ln lf-ln-old">139</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        logs = mx.concatenate(logs_parts)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="140"><td class="lf-ln lf-ln-old">140</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        values = mx.concatenate(value_parts)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="141"><td class="lf-ln lf-ln-old">141</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        actions = mx.random.categorical(logs, key=self.session.next_key())</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="142"><td class="lf-ln lf-ln-old">142</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        selected = action_logs(logs, actions)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="143"><td class="lf-ln lf-ln-old">143</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        mx.eval(actions, selected, values, logs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="121"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">121</td><td class="lf-sign">+</td><td>                    needs.append(obs.bucket_needs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="122"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">122</td><td class="lf-sign">+</td><td>            del obs</td></tr>
+<tr class="lf-add lf-code-row" data-line="123"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">123</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="124"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">124</td><td class="lf-sign">+</td><td>        with profiler.track(&quot;Policy inference and action selection&quot;):</td></tr>
+<tr class="lf-add lf-code-row" data-line="125"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">125</td><td class="lf-sign">+</td><td>            logs = mx.concatenate([part.logs for part in parts])</td></tr>
+<tr class="lf-add lf-code-row" data-line="126"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">126</td><td class="lf-sign">+</td><td>            values = mx.concatenate([part.values for part in parts])</td></tr>
+<tr class="lf-add lf-code-row" data-line="127"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">127</td><td class="lf-sign">+</td><td>            health = mx.stack([part.healthy for part in parts])</td></tr>
+<tr class="lf-add lf-code-row" data-line="128"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">128</td><td class="lf-sign">+</td><td>            wdl = [part.outcomes for part in parts if part.outcomes is not None]</td></tr>
+<tr class="lf-add lf-code-row" data-line="129"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">129</td><td class="lf-sign">+</td><td>            outcomes = mx.concatenate(wdl) if wdl else None</td></tr>
+<tr class="lf-add lf-code-row" data-line="130"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">130</td><td class="lf-sign">+</td><td>            # Use finite scores for rejected groups and commit the key only on success.</td></tr>
+<tr class="lf-add lf-code-row" data-line="131"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">131</td><td class="lf-sign">+</td><td>            next_key, draw = mx.random.split(self.session._key)</td></tr>
+<tr class="lf-add lf-code-row" data-line="132"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">132</td><td class="lf-sign">+</td><td>            scores = mx.where(health.all(), logs, 0.0)</td></tr>
+<tr class="lf-add lf-code-row" data-line="133"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">133</td><td class="lf-sign">+</td><td>            actions = mx.random.categorical(scores, key=draw)</td></tr>
+<tr class="lf-add lf-code-row" data-line="134"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">134</td><td class="lf-sign">+</td><td>            selected = action_logs(logs, actions)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Single <code>mx.eval</code> evaluates actions, log-probs, values, health flags, and optional WDL outcomes together (5/6 flushes &rarr; 1 on single-chunk groups).</td></tr>
+<tr class="lf-add lf-code-row" data-line="135"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">135</td><td class="lf-sign">+</td><td>            mx.eval(actions, selected, values, logs, health, outcomes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="136"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">136</td><td class="lf-sign">+</td><td>            valid_chunks = to_numpy(health)</td></tr>
+<tr class="lf-add lf-code-row" data-line="137"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">137</td><td class="lf-sign">+</td><td>            if not valid_chunks.all():</td></tr>
+<tr class="lf-add lf-code-row" data-line="138"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">138</td><td class="lf-sign">+</td><td>                chunk = int(np.argmin(valid_chunks))</td></tr>
+<tr class="lf-add lf-code-row" data-line="139"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">139</td><td class="lf-sign">+</td><td>                start = chunk * len(parts[0].logs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="140"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">140</td><td class="lf-sign">+</td><td>                part = parts[chunk]</td></tr>
+<tr class="lf-add lf-code-row" data-line="141"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">141</td><td class="lf-sign">+</td><td>                rows = observation.select(slice(start, start + len(part.logs)))</td></tr>
+<tr class="lf-add lf-code-row" data-line="142"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">142</td><td class="lf-sign">+</td><td>                self._diagnose(rows, part)</td></tr>
+<tr class="lf-line-note" data-notes><td colspan="4">Commits the next split key only after health passes; rejected chunks clear memory and re-run strict diagnostics.</td></tr>
+<tr class="lf-add lf-code-row" data-line="143"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">143</td><td class="lf-sign">+</td><td>            self.session._key = next_key</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="144" data-line="144"><td class="lf-ln lf-ln-old">144</td><td class="lf-ln lf-ln-new">144</td><td class="lf-sign"> </td><td>        return SampledRows(</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="145" data-line="145"><td class="lf-ln lf-ln-old">145</td><td class="lf-ln lf-ln-new">145</td><td class="lf-sign"> </td><td>            to_numpy(actions).astype(np.int64),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="146" data-line="146"><td class="lf-ln lf-ln-old">146</td><td class="lf-ln lf-ln-new">146</td><td class="lf-sign"> </td><td>            to_numpy(selected),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="147" data-line="147"><td class="lf-ln lf-ln-old">147</td><td class="lf-ln lf-ln-new">147</td><td class="lf-sign"> </td><td>            to_numpy(values),</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="148" data-line="148"><td class="lf-ln lf-ln-old">148</td><td class="lf-ln lf-ln-new">148</td><td class="lf-sign"> </td><td>            to_numpy(logs),</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="149"><td class="lf-ln lf-ln-old">149</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            np.concatenate(outcome_parts) if outcome_parts else None,</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="150"><td class="lf-ln lf-ln-old">150</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            np.concatenate(needs_parts) if needs_parts else None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="149"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">149</td><td class="lf-sign">+</td><td>            to_numpy(outcomes) if outcomes is not None else None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="150"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">150</td><td class="lf-sign">+</td><td>            np.concatenate(needs) if needs else None,</td></tr>
+<tr class="lf-add lf-code-row" data-line="151"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">151</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="152"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">152</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="153"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">153</td><td class="lf-sign">+</td><td>    def _forward_rows(</td></tr>
+<tr class="lf-add lf-code-row" data-line="154"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">154</td><td class="lf-sign">+</td><td>        self, obs: Prepared[np.ndarray], *, check_numerics: bool</td></tr>
+<tr class="lf-add lf-code-row" data-line="155"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">155</td><td class="lf-sign">+</td><td>    ) -&gt; ForwardRows:</td></tr>
+<tr class="lf-add lf-code-row" data-line="156"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">156</td><td class="lf-sign">+</td><td>        agent = self.inference.agent</td></tr>
+<tr class="lf-add lf-code-row" data-line="157"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">157</td><td class="lf-sign">+</td><td>        logits, value = agent.forward_distribution(obs)</td></tr>
+<tr class="lf-add lf-code-row" data-line="158"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">158</td><td class="lf-sign">+</td><td>        valid = mx.array(obs.legal)</td></tr>
+<tr class="lf-add lf-code-row" data-line="159"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">159</td><td class="lf-sign">+</td><td>        try:</td></tr>
+<tr class="lf-add lf-code-row" data-line="160"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">160</td><td class="lf-sign">+</td><td>            logs = policy_logs(logits, valid, check_numerics=check_numerics)</td></tr>
+<tr class="lf-add lf-code-row" data-line="161"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">161</td><td class="lf-sign">+</td><td>        except NumericalError as error:</td></tr>
+<tr class="lf-add lf-code-row" data-line="162"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">162</td><td class="lf-sign">+</td><td>            error.tensors.update(</td></tr>
+<tr class="lf-add lf-code-row" data-line="163"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">163</td><td class="lf-sign">+</td><td>                (f&quot;observation/{name}&quot;, mx.array(array))</td></tr>
+<tr class="lf-add lf-code-row" data-line="164"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">164</td><td class="lf-sign">+</td><td>                for name, array in observation_arrays(obs).items()</td></tr>
+<tr class="lf-add lf-code-row" data-line="165"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">165</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="166"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">166</td><td class="lf-sign">+</td><td>            raise</td></tr>
+<tr class="lf-add lf-code-row" data-line="167"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">167</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="168"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">168</td><td class="lf-sign">+</td><td>        outcomes = None</td></tr>
+<tr class="lf-add lf-code-row" data-line="169"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">169</td><td class="lf-sign">+</td><td>        if agent.config.value_kind == &quot;categorical_wdl&quot;:</td></tr>
+<tr class="lf-add lf-code-row" data-line="170"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">170</td><td class="lf-sign">+</td><td>            outcomes = outcome_probabilities(value)</td></tr>
+<tr class="lf-add lf-code-row" data-line="171"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">171</td><td class="lf-sign">+</td><td>            value = expected_outcome(outcomes)</td></tr>
+<tr class="lf-add lf-code-row" data-line="172"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">172</td><td class="lf-sign">+</td><td>        if check_numerics:</td></tr>
+<tr class="lf-add lf-code-row" data-line="173"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">173</td><td class="lf-sign">+</td><td>            require(</td></tr>
+<tr class="lf-add lf-code-row" data-line="174"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">174</td><td class="lf-sign">+</td><td>                mx.isfinite(value),</td></tr>
+<tr class="lf-add lf-code-row" data-line="175"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">175</td><td class="lf-sign">+</td><td>                &quot;nonfinite_collection_values&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="176"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">176</td><td class="lf-sign">+</td><td>                values=value,</td></tr>
+<tr class="lf-add lf-code-row" data-line="177"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">177</td><td class="lf-sign">+</td><td>                valid=valid,</td></tr>
+<tr class="lf-add lf-code-row" data-line="178"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">178</td><td class="lf-sign">+</td><td>            )</td></tr>
+<tr class="lf-add lf-code-row" data-line="179"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">179</td><td class="lf-sign">+</td><td>        # Nonfinite legal logits cannot produce all finite legal logs.</td></tr>
+<tr class="lf-add lf-code-row" data-line="180"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">180</td><td class="lf-sign">+</td><td>        healthy = (</td></tr>
+<tr class="lf-add lf-code-row" data-line="181"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">181</td><td class="lf-sign">+</td><td>            (mx.isfinite(logs) | mx.logical_not(valid)).all() &amp; mx.isfinite(value).all()</td></tr>
+<tr class="lf-add lf-code-row" data-line="182"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">182</td><td class="lf-sign">+</td><td>            if obs.legal_support</td></tr>
+<tr class="lf-add lf-code-row" data-line="183"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">183</td><td class="lf-sign">+</td><td>            else mx.array(False)</td></tr>
+<tr class="lf-add lf-code-row" data-line="184"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">184</td><td class="lf-sign">+</td><td>        )</td></tr>
+<tr class="lf-add lf-code-row" data-line="185"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">185</td><td class="lf-sign">+</td><td>        return ForwardRows(logs, value.reshape(-1), outcomes, healthy)</td></tr>
+<tr class="lf-add lf-code-row" data-line="186"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">186</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="187"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">187</td><td class="lf-sign">+</td><td>    def _diagnose(self, rows: ObservationSelection, part: ForwardRows) -&gt; None:</td></tr>
+<tr class="lf-add lf-code-row" data-line="188"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">188</td><td class="lf-sign">+</td><td>        # A rejected forward may have retained invalid GRU states.</td></tr>
+<tr class="lf-add lf-code-row" data-line="189"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">189</td><td class="lf-sign">+</td><td>        self.inference.memory.clear()</td></tr>
+<tr class="lf-add lf-code-row" data-line="190"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">190</td><td class="lf-sign">+</td><td>        obs = self.inference.agent.prepare(rows, inference=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="191"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">191</td><td class="lf-sign">+</td><td>        self._forward_rows(obs, check_numerics=True)</td></tr>
+<tr class="lf-add lf-code-row" data-line="192"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">192</td><td class="lf-sign">+</td><td>        raise NumericalError(</td></tr>
+<tr class="lf-add lf-code-row" data-line="193"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">193</td><td class="lf-sign">+</td><td>            &quot;nonfinite_collection_outputs&quot;,</td></tr>
+<tr class="lf-add lf-code-row" data-line="194"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">194</td><td class="lf-sign">+</td><td>            {&quot;logs&quot;: part.logs, &quot;values&quot;: part.values, &quot;valid&quot;: mx.array(obs.legal)},</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="151" data-line="195"><td class="lf-ln lf-ln-old">151</td><td class="lf-ln lf-ln-new">195</td><td class="lf-sign"> </td><td>        )</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="152" data-line="196"><td class="lf-ln lf-ln-old">152</td><td class="lf-ln lf-ln-new">196</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="153" data-line="197"><td class="lf-ln lf-ln-old">153</td><td class="lf-ln lf-ln-new">197</td><td class="lf-sign"> </td><td></td></tr>
+</tbody></table></div></div>
+
+<h3>2.4 Interleaved even/odd two-cohort collection</h3>
 <p>Even and odd slots alternate so fixed contiguous <code>VectorEnv</code> worker ranges stay busy on every half-step. Pool quota subtracts the in-flight cohort&rsquo;s reserved slots so the batch still hits <code>num_envs &times; num_steps</code> exactly.</p>
 
 <div class="lf-codeblock" data-path="manabot/training/rollout/collection.py"><div class="lf-codeblock-header"><span class="lf-codeblock-path">manabot/training/rollout/collection.py:1997-2050</span><button type="button" class="lf-btn-quiet" data-notes-toggle>Hide line notes</button></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
@@ -1456,11 +1598,12 @@ workers=4, 3.13 ms per round</code></pre>
     </ul>
   </li>
   <li><strong>Early execution admission:</strong> <code>backend.runtime.admit_execution(device, *, live_tokens, collection_pipeline=False)</code> refuses MLX and Torch MPS before policy creation or state resume.</li>
-  <li><strong>Internal native boundary:</strong>
+  <li><strong>Internal native &amp; backend boundaries:</strong>
     <ul>
       <li><code>managym._managym._policy_input</code> and <code>_PreparedBuffer</code> &mdash; registered via <code>setattr</code> so they stay private and out of <code>managym.__all__</code> / <code>__init__.pyi</code>.</li>
       <li><code>PackedInput(tables, native)</code> in <code>manabot/policy/prepare.py</code> &mdash; checkpoint-bound handle cached lazily on <code>Spec</code> (dropped on pickle/copy so stale plans never survive <code>replace(spec, tables=...)</code>).</li>
-      <li><code>ObservationSpans.tables</code> &mdash; now a lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
+      <li><code>ObservationSpans.tables</code> &mdash; lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
+      <li><code>ForwardRows</code> (NamedTuple) and <code>policy_logs(..., check_numerics=True)</code> in <code>manabot/backends/mlx/{collection,rl}.py</code> &mdash; allows MLX array-tree scheduling across chunked collection with strict rerun on failure.</li>
     </ul>
   </li>
   <li><strong>Unchanged snapshot &amp; protocol surfaces:</strong>
@@ -1484,7 +1627,7 @@ workers=4, 3.13 ms per round</code></pre>
       <li>Kept MLX serial (host share 10.6% / 7.1% leaves &lt;15% overlap ceiling) and kept <code>decision_memory</code> prefix assembly + Torch&rsquo;s ~10-element catalog length sort in Python.</li>
     </ul>
   </li>
-  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical.</li>
+  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical on both Torch and MLX (CPU).</li>
   <li><strong>Invariants that must hold:</strong>
     <ul>
       <li>Rust reads only the frozen plan compiled from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>, never the running engine&rsquo;s catalog.</li>
@@ -1498,13 +1641,13 @@ workers=4, 3.13 ms per round</code></pre>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">F1: Fold learner minibatch rl.policy_logs syncs per optimizer step</span>
+    <span class="lf-decision-title">F1: Fold learner minibatch rl.policy_logs syncs per optimizer step (Torch + MLX)</span>
     <span class="lf-decision-rec">Recommended: File Task</span>
   </div>
   <div class="lf-decision-body">
-  <p>Learning is 55&ndash;60% of L4 update wall time (and grows with model size), and the PPO / damped-policy loop still runs three <code>rl.require</code> host syncs per minibatch. Applying Pass 2&rsquo;s device-flag pattern across <code>manabot/backends/torch/rl.py</code> and <code>manabot/training/updates/</code> (~100 lines plus L4 measurement) targets the side that dominates larger models.</p>
+  <p>Learning is 55&ndash;60% of L4 update wall time (and even more on MLX, and grows with model size), yet the PPO / damped-policy update loop still runs three <code>rl.require</code> host syncs per minibatch on both Torch and MLX. Applying the deferred device-flag pattern across <code>manabot/backends/{torch,mlx}/rl.py</code> and <code>manabot/training/updates/</code> targets the dominant side of larger-model training.</p>
 </div>
-  <div data-choice="f1" data-label="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step">
+  <div data-choice="f1" data-label="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step (Torch + MLX)">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1547,9 +1690,9 @@ workers=4, 3.13 ms per round</code></pre>
 <h2>6. Decisions needed</h2>
 
 <div data-choice="q1" data-label="1. Keep or strip two-cohort overlap (collection_pipeline)?">
-  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA readback ship either way.</p>
+  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA + MLX readback ship either way.</p>
   <button data-value="1a">1a. Keep collection_pipeline opt-in as built in PR #659 (proceed toward deliver)</button>
-  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA readback</button>
+  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA + MLX readback</button>
 </div>
 
 <div data-choice="q2" data-label="2. Disposition of Findings F1–F3">
@@ -1567,10 +1710,10 @@ workers=4, 3.13 ms per round</code></pre>
 </div>
 
 <div data-question="q4" data-label="Notes or changes">
-  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery…"></textarea>
+  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery&hellip;"></textarea>
 </div>
 </main>
-<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-526"},"directory":"/Users/jack/src/manabot.mtg-526-move-hot-host","base":"60191eea1235507faa906bc2c3ca80d6d6043237","head":"44c4c9f81","path":"scratch/ship-review.html","build_id":"ca937c21f68a5643","protocol":{"revision":11,"min_revision":10}}</script>
+<script type="application/json" id="lf-page">{"work":{"kind":"task","issue":"MTG-526"},"directory":"/Users/jack/src/manabot.mtg-526-move-hot-host","base":"cef3a3206f699b0db14d31df1f3adf6258ea60ce","head":"3e60f75a9","path":"scratch/ship-review.html","build_id":"c84bcb498537c886","protocol":{"revision":11,"min_revision":10}}</script>
 <script>
 (function () {
   "use strict";

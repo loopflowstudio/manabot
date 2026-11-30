@@ -1,13 +1,13 @@
-<h1>Ship Review: MTG-526 — Native Policy Input Preparation, Deferred CUDA Readback, and Opt-In Two-Cohort Collection</h1>
+<h1>Ship Review: MTG-526 &mdash; Native Policy Input Preparation, Deferred CUDA &amp; MLX Readback, and Opt-In Two-Cohort Collection</h1>
 
-<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>44c4c9f81</code> against <code>origin/main</code>)</p>
+<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>3e60f75a9</code> against <code>origin/main</code>)</p>
 
 <h2>1. What was built</h2>
 
 <p>Three changes land together in PR #659:</p>
 <ol>
   <li><strong>GIL-free Rust policy-input preparation &amp; 4-slab device transfer (all callers):</strong> Packed v11 checkpoint admission and CSR-to-<code>Prepared</code> host projection run in one Rust call (<code>managym._managym._policy_input</code>) with the GIL released, emitting four contiguous per-dtype slabs (<code>float32</code>, <code>int64</code>, <code>int32</code>, <code>bool</code>). Serial collection, learner prefetch, evaluation, Academy, and MLX all get the faster host preparation automatically with zero configuration change.</li>
-  <li><strong>Deferred CUDA result readback (Torch collection):</strong> Collection forwards fold legal-support and finiteness checks into one device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in a single CUDA event wait (down from 8 synchronizing host waits per policy call to 1).</li>
+  <li><strong>Deferred collection readback (both Torch CUDA and MLX Metal):</strong> Collection forwards fold legal-support and finiteness checks into a device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in one synchronization point (down from 8 waits &rarr; 1 on CUDA, and 5 scalar / 6 WDL flushes &rarr; 1 on single-chunk MLX), with RNG rollback and strict diagnostic rerun on any numerical failure.</li>
   <li><strong>Opt-in interleaved two-cohort collection (<code>collection_pipeline=True</code>):</strong> On Torch CPU/CUDA two-seat exact-quota self-play with even stream counts, even and odd slots alternate so the main thread commits, steps, encodes, and prepares cohort B in Rust while one worker thread runs GPU inference on cohort A with zero policy lag.</li>
 </ol>
 
@@ -23,7 +23,7 @@ workers=1, 2.09 ms per round
 workers=2, 2.33 ms per round      (1.11&times;, gate 1.2&times;)
 workers=4, 3.13 ms per round</code></pre>
 
-<p><strong>End-to-end collection &amp; training across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
+<p><strong>End-to-end collection across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
 
 <table>
   <thead>
@@ -41,33 +41,33 @@ workers=4, 3.13 ms per round</code></pre>
       <td><strong>CUDA L4 &middot; <code>w160l8</code></strong></td>
       <td>3,124 dec/s (15.2 s)</td>
       <td>3,507 (+12.2%)</td>
-      <td>3,674 (+7.4% u2)</td>
+      <td>3,674 (+7.4% u2; syncs 8 &rarr; 1)</td>
       <td><strong>4,074 dec/s</strong> (11.7 s)</td>
-      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674. Syncs: 8 &rarr; 1.</td>
+      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674.</td>
     </tr>
     <tr>
       <td><strong>CUDA L4 &middot; <code>w384l8</code></strong></td>
       <td>1,322 dec/s (36.0 s)</td>
       <td>1,233 (&minus;6.8%, noisy)</td>
-      <td>1,314 (+6.6%)</td>
+      <td>1,314 (+6.6%; syncs 8 &rarr; 1)</td>
       <td><strong>1,691 dec/s</strong> (28.2 s)</td>
       <td>+27.9% vs baseline; +20.4% vs serial (1,405) on <strong>n=1</strong> clean update (40903 u4).</td>
     </tr>
     <tr>
       <td><strong>MLX M4 Max &middot; <code>w160l8</code></strong></td>
       <td>2,562 dec/s (prep 0.274 s)</td>
-      <td><strong>2,627</strong> (+2.5%, prep 0.113 s, &minus;59%)</td>
-      <td>n/a</td>
+      <td>2,627 (+2.5%, prep &minus;59%)</td>
+      <td><strong>2,869 vs 2,763 (+3.9%)</strong></td>
       <td>Excluded (stays serial)</td>
-      <td>Training +1.4% (692 &rarr; 702). Total host share 10.6% (~12% overlap ceiling, below 15% gate).</td>
+      <td>A/B pairs +5.2%, +2.4%; policy 2.152 &rarr; 2.041 s; syncs 5/6 &rarr; 1. Host share 10.6% (~12% overlap ceiling).</td>
     </tr>
     <tr>
       <td><strong>MLX M4 Max &middot; <code>w384l8</code></strong></td>
       <td>890 dec/s (prep 0.558 s)</td>
-      <td><strong>930</strong> (+4.4%, prep 0.200 s, &minus;64%)</td>
-      <td>n/a</td>
+      <td>930 (+4.4%, prep &minus;64%)</td>
+      <td><strong>1,246 vs 1,210 (+3.0%)</strong></td>
       <td>Excluded (stays serial)</td>
-      <td>Total host share 7.1% (~8% overlap ceiling, below 15% gate). <code>mx.eval</code> released GIL in 10/10 probes.</td>
+      <td>A/B pairs +6.2%, &minus;0.3%; policy 5.887 &rarr; 5.677 s (lower load on deferred). Host share 7.1% (~8% ceiling).</td>
     </tr>
   </tbody>
 </table>
@@ -91,7 +91,7 @@ workers=4, 3.13 ms per round</code></pre>
 <lf-file path="managym/src/python/policy_input_bindings.rs" lines="214-266"></lf-file>
 
 <h3>2.2 Pure-slab Torch transfer and single-wait CUDA readback</h3>
-<p>Because Rust keeps <code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> out-of-band, every byte in the four slabs belongs to a device-bound <code>Prepared</code> leaf. <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
+<p>Every byte in the four Rust slabs belongs to a device-bound <code>Prepared</code> leaf (<code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> return out-of-band). <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
 
 <lf-diff path="manabot/backends/torch/arrays.py" lines="37-54">
   <lf-note line="42">Queues all async pinned host copies first, then synchronizes once on one CUDA event.</lf-note>
@@ -106,7 +106,16 @@ workers=4, 3.13 ms per round</code></pre>
   <lf-note line="271">Cold diagnostic path restores RNG state and re-runs with a fresh empty <code>collection_memory()</code> so failed GRU states cannot poison <code>NumericalError</code> evidence.</lf-note>
 </lf-diff>
 
-<h3>2.3 Interleaved even/odd two-cohort collection</h3>
+<h3>2.3 Deferred MLX collection readback (Pass 7)</h3>
+<p>MLX collection mirrors Torch&rsquo;s pattern: <code>policy_logs(..., check_numerics=False)</code> skips eager <code>require</code> flushes, WDL outcomes stay as <code>mx.array</code> until the final <code>mx.eval</code>, split chunks schedule asynchronously via <code>mx.async_eval</code> while bounding live activations, and the split key commits only after <code>valid_chunks.all()</code> succeeds.</p>
+
+<lf-diff path="manabot/backends/mlx/collection.py" lines="103-195">
+  <lf-note line="117">On split groups, runs the prior chunk asynchronously during host preparation and drains it before launching the next to bound Metal memory.</lf-note>
+  <lf-note line="134">Single <code>mx.eval</code> evaluates actions, log-probs, values, health flags, and optional WDL outcomes together (5/6 flushes &rarr; 1 on single-chunk groups).</lf-note>
+  <lf-note line="142">Commits the next split key only after health passes; rejected chunks clear memory and re-run strict diagnostics.</lf-note>
+</lf-diff>
+
+<h3>2.4 Interleaved even/odd two-cohort collection</h3>
 <p>Even and odd slots alternate so fixed contiguous <code>VectorEnv</code> worker ranges stay busy on every half-step. Pool quota subtracts the in-flight cohort&rsquo;s reserved slots so the batch still hits <code>num_envs &times; num_steps</code> exactly.</p>
 
 <lf-diff path="manabot/training/rollout/collection.py" lines="1997-2050">
@@ -128,11 +137,12 @@ workers=4, 3.13 ms per round</code></pre>
     </ul>
   </li>
   <li><strong>Early execution admission:</strong> <code>backend.runtime.admit_execution(device, *, live_tokens, collection_pipeline=False)</code> refuses MLX and Torch MPS before policy creation or state resume.</li>
-  <li><strong>Internal native boundary:</strong>
+  <li><strong>Internal native &amp; backend boundaries:</strong>
     <ul>
       <li><code>managym._managym._policy_input</code> and <code>_PreparedBuffer</code> &mdash; registered via <code>setattr</code> so they stay private and out of <code>managym.__all__</code> / <code>__init__.pyi</code>.</li>
       <li><code>PackedInput(tables, native)</code> in <code>manabot/policy/prepare.py</code> &mdash; checkpoint-bound handle cached lazily on <code>Spec</code> (dropped on pickle/copy so stale plans never survive <code>replace(spec, tables=...)</code>).</li>
-      <li><code>ObservationSpans.tables</code> &mdash; now a lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
+      <li><code>ObservationSpans.tables</code> &mdash; lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
+      <li><code>ForwardRows</code> (NamedTuple) and <code>policy_logs(..., check_numerics=True)</code> in <code>manabot/backends/mlx/{collection,rl}.py</code> &mdash; allows MLX array-tree scheduling across chunked collection with strict rerun on failure.</li>
     </ul>
   </li>
   <li><strong>Unchanged snapshot &amp; protocol surfaces:</strong>
@@ -156,7 +166,7 @@ workers=4, 3.13 ms per round</code></pre>
       <li>Kept MLX serial (host share 10.6% / 7.1% leaves &lt;15% overlap ceiling) and kept <code>decision_memory</code> prefix assembly + Torch&rsquo;s ~10-element catalog length sort in Python.</li>
     </ul>
   </li>
-  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical.</li>
+  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical on both Torch and MLX (CPU).</li>
   <li><strong>Invariants that must hold:</strong>
     <ul>
       <li>Rust reads only the frozen plan compiled from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>, never the running engine&rsquo;s catalog.</li>
@@ -168,8 +178,8 @@ workers=4, 3.13 ms per round</code></pre>
 
 <h2>5. Findings (outside PR #659)</h2>
 
-<lf-component name="decision" id="f1" title="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step" recommendation="File Task">
-  <p>Learning is 55&ndash;60% of L4 update wall time (and grows with model size), and the PPO / damped-policy loop still runs three <code>rl.require</code> host syncs per minibatch. Applying Pass 2&rsquo;s device-flag pattern across <code>manabot/backends/torch/rl.py</code> and <code>manabot/training/updates/</code> (~100 lines plus L4 measurement) targets the side that dominates larger models.</p>
+<lf-component name="decision" id="f1" title="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step (Torch + MLX)" recommendation="File Task">
+  <p>Learning is 55&ndash;60% of L4 update wall time (and even more on MLX, and grows with model size), yet the PPO / damped-policy update loop still runs three <code>rl.require</code> host syncs per minibatch on both Torch and MLX. Applying the deferred device-flag pattern across <code>manabot/backends/{torch,mlx}/rl.py</code> and <code>manabot/training/updates/</code> targets the dominant side of larger-model training.</p>
 </lf-component>
 
 <lf-component name="decision" id="f2" title="F2: Re-verify pipelined L4 throughput with restored scoped VectorEnv workers" recommendation="File Task">
@@ -183,9 +193,9 @@ workers=4, 3.13 ms per round</code></pre>
 <h2>6. Decisions needed</h2>
 
 <div data-choice="q1" data-label="1. Keep or strip two-cohort overlap (collection_pipeline)?">
-  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA readback ship either way.</p>
+  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA + MLX readback ship either way.</p>
   <button data-value="1a">1a. Keep collection_pipeline opt-in as built in PR #659 (proceed toward deliver)</button>
-  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA readback</button>
+  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA + MLX readback</button>
 </div>
 
 <div data-choice="q2" data-label="2. Disposition of Findings F1–F3">
@@ -203,5 +213,5 @@ workers=4, 3.13 ms per round</code></pre>
 </div>
 
 <div data-question="q4" data-label="Notes or changes">
-  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery…"></textarea>
+  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery&hellip;"></textarea>
 </div>

@@ -5,12 +5,14 @@ The latter removed dense observation transport after the first two passes.
 
 ## Outcome
 
-Someone training two-seat exact-quota self-play on an L4 turns on
-`collection_pipeline` and collects more decisions per second at both `w160l8`
-and `w384l8`, with every stored row sampled from the update's own weights.
-Everyone else (serial collection, the learner's prefetch thread, MLX, Academy
-and evaluation inference) gets the same `Prepared` arrays several times faster,
-from one native call that does not hold the GIL.
+Every caller (serial collection, the learner's prefetch thread, MLX, Academy
+and evaluation inference) gets the same `Prepared` arrays several times faster
+from one GIL-free native call with four-slab transfer; both Torch CUDA and MLX
+defer collection and learner-minibatch numerical syncs to one readback per
+step; two-cohort collection overlap (`collection_pipeline`) is stripped before
+shipping (recorded as evaluated in `experiments/reports/collection_overlap.md`);
+and the two QA CLI rough edges (`manabot sim` uncached card GRU and
+`managym academy opponents --policy`) are fixed.
 
 ## What the kickoff probes found
 
@@ -273,14 +275,11 @@ reading comes from the benchmark script, not a test. L4 runs launch under
 ## Exclusions
 
 - Decision-memory assembly in Rust.
-- Folding the learner's per-minibatch `require` syncs (see Deferred findings).
 - Legacy observation transport and v9/v10 support removed in PR #612.
-- MLX cohorts, Torch MPS, CUDA graphs or `torch.compile`.
+- Two-cohort collection overlap (`collection_pipeline`, stripped in Pass 8 per ship-review `1b`), Torch MPS, CUDA graphs or `torch.compile`.
 - Cross-process inference, shared-memory rings, policy lag, free-threaded
   Python.
-- Overlap for `complete-games` closure or one learning seat.
-- Changing a recipe's default closure or turning the pipeline on by default;
-  that needs a learning comparison of its own.
+- Changing a recipe's default closure.
 
 ## What goes
 
@@ -350,49 +349,52 @@ All four CUDA combat probes completed.
 
 **7. Deferred MLX collection readback** completed in `113abc376`. Both M4 Max model sizes now read each group once. Pooled collection gained 3.9% and 3.0% at `w160l8` and `w384l8`, with active training at −1.0% and +8.7%. The wide reverse-order pair was flat in collection and its training rates reflect different host loads. Exact scalar and WDL draws, numerical evidence and RNG recovery passed on Metal. [M4 Max results](../experiments/reports/collection_overlap.md#2026-11-30-deferred-mlx-collection-readback-mtg-526)
 
-Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-review-notes.md`): +3.9% / +3.0% collection on the M4 Max, below MTG-496's +15% gate, kept because it is fewer syncs with identical draws. No implementation work remains; ship-review questions 1–3 (`collection_pipeline` keep, F1–F3 reading, irreversible contract choices) await Jack Heart's call.
+Pass 7 answered the ship-review request ("lets at least try it", `scratch/ship-review-notes.md`): +3.9% / +3.0% collection on the M4 Max, kept because it is fewer syncs with identical draws. Ship review (2026-11-30, verbatim in `scratch/ship-review-notes.md`) selected: `1b` (strip two-cohort overlap), `3a` (confirm private `_policy_input` and unchanged `CollectorSnapshot`), `F1: Fix here` (fold learner minibatch syncs on Torch + MLX), `F2: Drop`, and `F3: Fix here` (fix `manabot sim` uncached card GRU and `managym academy opponents --policy`). Three passes remain:
+
+**8. Strip two-cohort overlap (`collection_pipeline`) (next — ship-review `1b`, `3a`).**
+- Delete two-cohort orchestration and public/internal surface added for `collection_pipeline`:
+  - `manabot/training/rollout/collection.py`: remove `_collect_cohorts`, `_prepare_cohort`, `_finish_inference`, `_commit_cohort`, `CohortDecision`, `collection_pipeline` parameter/field on `open_collector` and `Collector`, and unused `reserved` parameter on `_pool_quota_active` if serial doesn't use it.
+  - `manabot/training/rollout/numerics.py` and `manabot/backends/torch/collection.py`: remove `PipelinedScope`, `InferredChunk`, `CollectionSession._supports_pipeline`, `prepare_step`, `second_cohort_memory`, while **keeping** deferred CUDA readback, `CollectionScope.sample`, safe `torch.where` multinomial, and clean GRU `NumericalError` diagnostics.
+  - `manabot/training/loops/self_play.py`, `manabot/backends/torch/runtime.py`, `manabot/backends/mlx/runtime.py`, `manabot/training/state/backend.py`: remove `collection_pipeline` setting, validation, `learner_digest` exclusion, `supports_collection_pipeline`, and `admit_execution(..., collection_pipeline=...)`.
+  - `tests/public_api.json`: remove `collection_pipeline` from `open_collector` so the published API has zero breaking or unnecessary additions (`scripts/public_api.py check` passes).
+  - Docs: remove the `collection_pipeline` / overlapping two-seat exact-quota paragraphs from `docs/training.md`, `docs/training-loop.md`, `manabot/README.md`, and remove cohort-only tests from `tests/training/test_batch_closure.py`, `tests/training/test_collection_readback.py`, `tests/verify/test_continuation_input.py` (keeping all serial exact-quota, deferred-readback, numerical-failure, and native-prep tests).
+  - `experiments/reports/collection_overlap.md`: keep the recorded L4 and MLX measurements intact (never rewrite frozen evidence) and add a brief dated note stating two-cohort overlap was stripped before shipping because fast Rust stepping + native prep already shrank host work to ~4.5–5.3 s/update (shrinking overlap toward ~3% whole-update on larger models). Clean up any broken references in `experiments/collection_overlap.py` so imports/tests stay green.
+  - Note: also check `tests/eval/test_eval_precision_profile.py::test_capture_replays_arena_logits_and_builds_grid` (failed by 1 ULP, `2.3e-10`, on Ubuntu CI) if touched or reproducible.
+
+**9. Fold learner minibatch `rl.policy_logs` syncs per optimizer step on Torch + MLX (ship-review `F1: Fix here`).**
+- Across `manabot/backends/torch/rl.py`, `manabot/backends/mlx/rl.py`, and `manabot/training/updates/` (PPO / damped-policy / any minibatch accumulation loop calling `rl.policy_logs` or per-minibatch `require`):
+  - Fold the three per-minibatch `rl.require` syncs (legal support, finite logits, finite logs — plus any value/ratio/loss finite checks inside minibatch accumulation) into a device `health` flag checked once per optimizer step (before applying gradients / stepping the optimizer).
+  - Preserve exact `NumericalError` diagnostics and invariants on failure by re-running the failing minibatch with strict checks without corrupting model/optimizer weights.
+  - Add focused tests on both Torch (including CUDA sync-debug check if applicable, plus CPU parity & numerical-failure rollback) and MLX (exact parity, numerical failure, zero weight mutation on failure).
+  - Measure learner and whole-update throughput before vs after on M4 Max MLX (serial, one MLX process at a time) and on solo L4 CUDA if within budget, recording results in `experiments/reports/collection_overlap.md`.
+
+**10. Fix pre-existing QA CLI rough edges (ship-review `F3: Fix here`).**
+- `manabot sim`: open `PolicyInference` (or reuse the cached inference scope) so decisions don't re-run the card-program GRU on every step (~88 ms → ~3 ms); verify with a focused test.
+- `managym academy opponents`: accept and honor `--policy` (shared policy/opponent options) so registered specs appear in the listing; verify with a focused test.
+- Keep package boundaries clean (`tests/test_package_boundaries.py`, `scripts/public_api.py check`).
 
 ## Done when
 
 - `scripts/bench_policy_input.py` shows preparation ≤ 5 ms per 256 rows and
   flat under two threads on the M4 Max.
 - Parity, pinned pilot, public API and package-boundary checks pass.
-- The report states the synchronizing reads per policy call before and after,
-  and collection decisions per second at `w160l8` and `w384l8` for each change
-  separately.
-- The report has MLX numbers beside CUDA for native preparation, the
-  worker pool, deferred MLX collection syncs and end-to-end collection/training,
-  and says with numbers whether cohorts are excluded on MLX.
-- Concept-review findings F1–F7 are fixed, and their focused regressions pass.
-- Two cohorts either clear +15% at both sizes with the zero-lag test and a
-  learning curve inside seed spread, and ship opt-in; or they are deleted and
-  the report says by how much they missed and why.
+- Two-cohort overlap (`collection_pipeline`) is cleanly removed from code,
+  docs, tests, and `tests/public_api.json`, with the closeout decision noted in
+  `experiments/reports/collection_overlap.md`.
+- Collection and learner minibatch numerical syncs are folded on both Torch and
+  MLX, with tests verifying parity, strict `NumericalError` recovery, and
+  measured CUDA + MLX impact recorded in
+  `experiments/reports/collection_overlap.md`.
+- Both QA CLI fixes (`manabot sim` cached `PolicyInference` and
+  `managym academy opponents --policy`) land with focused tests.
 
 ## Deferred findings
 
-- **Learner minibatch syncs** (concept review): the PPO/damped-policy loop calls
-  `rl.policy_logs`, three `require` syncs per minibatch. Once pass 2 proves the
-  device-flag pattern, a separate Task (~100 lines in
-  `manabot/backends/torch/rl.py` and `manabot/training/updates/`) can fold them
-  per optimizer step and measure learner wall time on the L4.
-
-- **Pipelined L4 with scoped threads** (concept review F1): the cohorts were
-  measured only with the persistent pool. After F1, one paired pipelined
-  `w160l8` L4 comparison (scoped vs the pool commit) under `--max-usd 2`
-  would show whether scoped spawns cost anything there. If they do, the fix
-  is a non-spinning condvar pool with a real `VectorEnv.close()`.
+None. (F1 and F3 pulled into Passes 9–10; F2 dropped with `collection_pipeline`.)
 
 ## User-facing docs
 
-Written before implementation so pass 3 either keeps them as shipped or removes
-the `collection_pipeline` paragraphs alongside the cohorts if the keep rule
-misses:
-
-- `docs/training.md` (`### Batch closure` / `#### Overlapping two-seat exact quota`)
-- `docs/training-loop.md` (`### Play`, `open_collector(..., collection_pipeline=True)`)
-- `manabot/README.md` (batch closure summary)
+- `docs/training.md`, `docs/training-loop.md`, `manabot/README.md`: remove `collection_pipeline` / overlapping two-seat exact-quota paragraphs in Pass 8.
 - `manabot/policy/README.md` (GIL-free native v11 admission/preparation, four-slab `Prepared` views, float contract)
 - `managym/README.md` (`VectorEnv` scoped workers, GIL-free `ObservationBatch.gather`)
-
-`backend.runtime.admit_execution` checks `collection_pipeline` before
-policy creation or resume.
+- `manabot/backends/mlx.md` (deferred MLX collection/learner syncs and chunk limits)
