@@ -132,6 +132,14 @@ bands and collection-only timing. C4 read-only `DeckAxis.basics` and a residual
 basic-land limit sized to the format by default. The shared printed-colour
 helper remains deferred.
 
+**After Pass 5 (ef1cffaf8, at 024bc07c8), settled.** No fix-here findings;
+C1–C4 verified in `af31e4963`. Kept as is: the scalar `score_deck_arm` loop
+beside batched `log_probabilities`, and the experiment-private
+`HeuristicSnapshotPolicy` reset through the pre-game `check` hook. The only
+mismatch is the printed-colour duplication (Deferred findings; review option
+1a: file a small `managym` Task after MTG-525 merges). origin/main
+`60191eea1` had no commits past the base.
+
 ## Design
 
 ### Belief and container — `manabot/belief/deck_completion.py` (Torch-free)
