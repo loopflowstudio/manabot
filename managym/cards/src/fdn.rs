@@ -261,7 +261,10 @@ fn revenge_of_the_rats() -> CardDefinition {
             name: "Revenge of the Rats".into(),
             mana_cost: Some(ManaCost::parse("{2}{B}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{B}{B}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{B}{B}"),
+                extra: Vec::new(),
+            }],
             // Counted as it resolves; cast with flashback, the spell is on
             // the stack and not among the creature cards (CR 702.34a).
             spell_effects: vec![Effect::CreateToken {
@@ -425,6 +428,7 @@ fn hungry_ghoul() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}"),
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
@@ -734,6 +738,7 @@ fn ravenous_amulet() -> CardDefinition {
                     mana_cost: ManaCost::parse("{1}"),
                     tap_source: true,
                     sacrifice: Some(SacrificeCost {
+                        count: 1,
                         predicate: CardPredicate {
                             card_type: Some(CardType::Creature),
                             ..Default::default()
@@ -837,6 +842,7 @@ fn luminous_rebuke() -> CardDefinition {
             ))],
             targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
             statics: vec![StaticAbility::CostsLessIfTargets(TargetCostReduction {
+                per_counter: None,
                 predicate: CardPredicate {
                     tapped: true,
                     card_type: Some(CardType::Creature),
@@ -1572,7 +1578,10 @@ fn bulk_up() -> CardDefinition {
             name: "Bulk Up".into(),
             mana_cost: Some(ManaCost::parse("{1}{R}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{4}{R}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{4}{R}{R}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![Effect::until_end_of_turn(
                 ObjectSelector::Target(TargetSpec::Creature),
                 Modification::ModifyPt {
@@ -3871,7 +3880,10 @@ fn electroduplicate() -> CardDefinition {
             name: "Electroduplicate".into(),
             mana_cost: Some(ManaCost::parse("{2}{R}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{R}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{R}{R}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![Effect::CreateTokenCopy {
                 count: 1.into(),
                 of: ObjectSelector::Target(TargetSpec::CreatureYouControl),
@@ -4633,7 +4645,10 @@ fn inspiration_from_beyond() -> CardDefinition {
             name: "Inspiration from Beyond".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Sorcery]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{U}{U}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{U}{U}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![
                 Effect::MillCards {
                     count: 3.into(),
@@ -4715,6 +4730,7 @@ fn arbiter_of_woe() -> CardDefinition {
             toughness: Some(4),
             keywords: Keywords::of(&[Keyword::Flying]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: None,

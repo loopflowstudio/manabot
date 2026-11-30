@@ -10,6 +10,18 @@ use crate::agent::record_vocabulary::content_names;
 pub const TOKENS: &[(TokenKind, &str, Option<&str>)] = &[
     (
         Variant,
+        "ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (
+        Structure,
+        "/ReplacementEffect::EntersTappedUnlessControls",
+        None,
+    ),
+    (Variant, "EffectValue::Half", None),
+    (Structure, "/EffectValue::Half", None),
+    (
+        Variant,
         "ReplacementEffect::PreventCombatDamageToOrFromSelf",
         None,
     ),

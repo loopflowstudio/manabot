@@ -488,12 +488,15 @@ impl Game {
                         && super::layers::matches_view(self, *id, predicate, view, pred_source)
                 })
                 .count() as i32,
-            EffectValue::Half(inner) => self
-                .effect_value_in(inner, frame, slot, chosen)
-                .div_euclid(2),
-            EffectValue::Scaled { factor, value } => {
-                factor.saturating_mul(self.effect_value_in(value, frame, slot, chosen))
-            }
+            EffectValue::Scaled {
+                factor,
+                divisor,
+                value,
+            } => EffectValue::scale(
+                self.effect_value_in(value, frame, slot, chosen),
+                *factor,
+                *divisor,
+            ),
             EffectValue::Fixed(value) => *value,
             EffectValue::CreaturesWithCounters => self
                 .layer_views(self.iter_battlefield_permanents(controller))
@@ -2434,12 +2437,15 @@ impl Game {
                 cost,
                 if_paid,
                 if_declined,
-            } => Some(Decision::Payment(PaymentProgress::new(
-                frame.controller,
-                CostComponent::resolving(cost),
-                if_paid.clone(),
-                if_declined.clone(),
-            ))),
+            } => Some(
+                PaymentProgress::new(
+                    frame.controller,
+                    CostComponent::resolving(cost),
+                    if_paid.clone(),
+                    if_declined.clone(),
+                )
+                .decision(),
+            ),
             Effect::MayCastExiled { what, if_declined } => {
                 let decision = Decision::CastDuringResolution {
                     player: frame.controller,
@@ -2495,7 +2501,7 @@ impl Game {
                     Vec::new(),
                 );
                 payment.spends = Some(key);
-                Some(Decision::Payment(payment))
+                Some(payment.decision())
             }
             Effect::If {
                 condition,
@@ -2923,7 +2929,7 @@ impl Game {
                     Vec::new(),
                 );
                 payment.counters_on_decline = Some(target);
-                Some(Decision::Payment(payment))
+                Some(payment.decision())
             }
             Effect::TargetCreaturesDealPowerDamageToLastTarget => {
                 let (victim_slot, attackers) = frame.targets.split_last()?;

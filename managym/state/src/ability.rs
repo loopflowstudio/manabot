@@ -1092,12 +1092,12 @@ pub enum EffectValue {
     TargetPower,
     /// Permanents `controller` owns that an opponent controls.
     OwnedPermanentsOpponentsControl,
-    /// Half the inner value, rounded down ("half X cards, rounded down").
-    Half(Box<EffectValue>),
-    /// `factor` times the inner value ("2 life for each Gate you control"):
-    /// one quantity, so one event (CR 119.9) rather than `factor` of them.
+    /// Multiply the inner value by `factor`, then divide, rounding down.
+    /// The result is one quantity and produces one event (CR 119.9).
     Scaled {
         factor: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        divisor: Option<std::num::NonZeroU16>,
         value: Box<EffectValue>,
     },
     /// The greatest power among creatures `controller` controls that match
@@ -1146,6 +1146,42 @@ pub enum PaymentCost {
     Discard,
     /// Multiple costs that must all be paid (e.g. "Ward—{3}, Pay 3 life").
     All(Vec<PaymentCost>),
+    /// Choose one complete way to pay the stated cost.
+    AnyOf(Vec<PaymentCost>),
+    Sacrifice(crate::card::SacrificeCost),
+    RemoveCounters {
+        from: ObjectSelector,
+        kind: CounterKind,
+        count: u16,
+    },
+    Exile {
+        what: ObjectSelector,
+    },
+    Behold(BeholdCost),
+}
+
+/// Choose permanents you control or reveal cards from your hand (CR 701.64).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct BeholdCost {
+    pub predicate: CardPredicate,
+    pub count: usize,
+    /// If required, choose objects with different names.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub distinct: bool,
+    /// Exile the chosen objects as part of this payment.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exile: bool,
+}
+
+impl BeholdCost {
+    pub fn one(predicate: CardPredicate) -> Self {
+        Self {
+            predicate,
+            count: 1,
+            distinct: false,
+            exile: false,
+        }
+    }
 }
 
 impl PaymentCost {
@@ -1155,7 +1191,13 @@ impl PaymentCost {
         match self {
             Self::Mana(cost) => Some(cost.clone()),
             Self::Waterbend { generic } => Some(ManaCost::default().with_generic(*generic)),
-            Self::Life(_) | Self::Discard => None,
+            Self::Life(_)
+            | Self::Discard
+            | Self::AnyOf(_)
+            | Self::Sacrifice(_)
+            | Self::RemoveCounters { .. }
+            | Self::Exile { .. }
+            | Self::Behold(_) => None,
             Self::All(parts) => parts
                 .iter()
                 .filter_map(Self::mana)
@@ -1168,7 +1210,7 @@ impl PaymentCost {
         match self {
             Self::Life(life) => *life,
             Self::All(parts) => parts.iter().map(Self::life).sum(),
-            Self::Mana(_) | Self::Waterbend { .. } | Self::Discard => 0,
+            _ => 0,
         }
     }
 }
@@ -3356,6 +3398,12 @@ impl Effect {
 }
 
 impl EffectValue {
+    pub fn scale(value: i32, factor: i32, divisor: Option<std::num::NonZeroU16>) -> i32 {
+        let divisor = divisor.map_or(1, |n| i64::from(n.get()));
+        let scaled = (i64::from(factor) * i64::from(value)).div_euclid(divisor);
+        scaled.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
+    }
+
     fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Property {
@@ -3371,7 +3419,7 @@ impl EffectValue {
             Self::TriggeringPower
             | Self::TriggeringManaValue
             | Self::SpellsCastBeforeTriggering(_) => read == ContextRead::TriggeringObject,
-            Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.reads(read),
+            Self::Scaled { value: inner, .. } => inner.reads(read),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctManaValues { of }
@@ -3384,7 +3432,7 @@ impl EffectValue {
     pub fn reads_source(&self) -> bool {
         match self {
             Self::SourcePower => true,
-            Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.reads_source(),
+            Self::Scaled { value: inner, .. } => inner.reads_source(),
             Self::Property { of, .. }
             | Self::Objects { of, .. }
             | Self::DistinctManaValues { of } => match of.as_ref() {
@@ -3411,7 +3459,7 @@ impl EffectValue {
     }
     pub fn is_resolution_only(&self) -> bool {
         match self {
-            Self::Half(inner) | Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
+            Self::Scaled { value: inner, .. } => inner.is_resolution_only(),
             Self::LifeTotal(who)
             | Self::LifeLostThisTurn(who)
             | Self::LifeGainedThisTurn(who)

@@ -1192,6 +1192,20 @@ These choices are on by default for every consumer. They do not expose undo,
 or production at priority unless a seat
 [asks for it](#mana-taps-at-priority-and-during-payment).
 
+### Behold and other nonmana costs
+
+When Countersculpt is cast, its caster chooses a payable additional cost
+before choosing the target spell. To behold, choose a Jace you control or
+reveal an eligible Jace card from your hand. The opposing viewer learns only
+the printing you reveal. Theorist's Sanctum offers the same choice during
+entry, with decline leaving it tapped. A land that needs two other lands to
+enter untapped counts lands already on the battlefield under its entering
+controller.
+
+Warrior's Blades offers each creature its controller can afford to equip
+after reading that creature's +1/+1 counters. Twinned Vision's printed
+flashback route requires both the stated mana and a discard.
+
 ### Mana taps at priority and during payment
 
 The seat chooses when to offer mana abilities at priority, including sources

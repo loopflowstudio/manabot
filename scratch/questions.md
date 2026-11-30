@@ -9,3 +9,9 @@
   These serialized names are hard to undo once shipped.
 - F8: outside-game selection domain (Learn + Extrapolate) in scope.
 - F14: Molten Tide as a delayed triggered mana ability, not a player record.
+- Pass 1 stores the exact beheld appearance as a `How::Beheld` contribution
+  on the existing payment receipt. `ObjectSelector::Paid` reads it. This
+  reuses the cast's paid-object binding alongside the viewer's hand minima.
+- Pass 1 retires the old Half and EntersTappedUnlessControls token names
+  without aliasing them to the wider new forms. Flashback retains its
+  variant name and can carry an extra-cost list.

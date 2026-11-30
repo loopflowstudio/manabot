@@ -26,11 +26,25 @@ fn payment_cost_part(cost: &PaymentCost) -> String {
         PaymentCost::Life(n) => format!("Pay {n} life"),
         PaymentCost::Discard => "Discard a card".into(),
         PaymentCost::Waterbend { generic } => format!("Waterbend {{{generic}}}"),
-        PaymentCost::All(parts) => parts
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_cost_part)
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
+        PaymentCost::Sacrifice(cost) => format!("Sacrifice {} permanents", cost.count),
+        PaymentCost::RemoveCounters { count, kind, .. } => format!(
+            "Remove {count} {} counters",
+            crate::agent::ability_description::counter_description(*kind)
+        ),
+        PaymentCost::Exile { .. } => "Exile a card".into(),
+        PaymentCost::Behold(cost) => format!(
+            "Behold {}",
+            crate::agent::ability_description::predicate_description(&cost.predicate, "a card")
+        ),
     }
 }
 

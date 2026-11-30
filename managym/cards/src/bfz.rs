@@ -90,6 +90,7 @@ fn vampiric_rites() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{1}{B}"),
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: false,
                     or_mana: None,

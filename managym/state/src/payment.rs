@@ -46,6 +46,7 @@ pub enum How {
     Exiled,
     Discarded,
     Returned,
+    Beheld,
 }
 
 /// The part of the cost an object paid.

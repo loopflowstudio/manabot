@@ -23,6 +23,7 @@ fn deadly_dispute() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Instant]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()

@@ -14990,5 +14990,134 @@
     "power": "2",
     "toughness": "2",
     "type_line": "Legendary Creature — Zombie Warlock"
+  },
+  "Countersculpt": {
+    "colors": [
+      "U"
+    ],
+    "keywords": [
+      "Surveil",
+      "Empower Jace",
+      "Behold"
+    ],
+    "mana_cost": "{U}{U}",
+    "name": "Countersculpt",
+    "oracle_text": "As an additional cost to cast this spell, behold a Jace or pay {1}. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\nCounter target spell. Empower Jace 1. (Put a loyalty counter on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Deserted Beach": {
+    "colors": [],
+    "keywords": [],
+    "name": "Deserted Beach",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {W} or {U}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Gallia, Tragic Host": {
+    "colors": [
+      "B"
+    ],
+    "keywords": [
+      "Menace"
+    ],
+    "mana_cost": "{1}{B}",
+    "name": "Gallia, Tragic Host",
+    "oracle_text": "Menace (This creature can't be blocked except by two or more creatures.)\n{4}{B}, Exile another creature card from your graveyard: Return this card from your graveyard to the battlefield tapped with a +1/+1 counter on her.",
+    "power": "2",
+    "toughness": "1",
+    "type_line": "Legendary Creature — Zombie Satyr"
+  },
+  "Guiding Hydra": {
+    "colors": [
+      "W"
+    ],
+    "keywords": [],
+    "mana_cost": "{X}{W}",
+    "name": "Guiding Hydra",
+    "oracle_text": "This creature enters with X +1/+1 counters on it.\nAt the beginning of combat on your turn, you may remove a +1/+1 counter from this creature. If you do, put a +1/+1 counter on each other creature you control.",
+    "power": "1",
+    "toughness": "0",
+    "type_line": "Creature — Hydra Horror"
+  },
+  "Haunted Ridge": {
+    "colors": [],
+    "keywords": [],
+    "name": "Haunted Ridge",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {B} or {R}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Overgrown Farmland": {
+    "colors": [],
+    "keywords": [],
+    "name": "Overgrown Farmland",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Rockfall Vale": {
+    "colors": [],
+    "keywords": [],
+    "name": "Rockfall Vale",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {G}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Shipwreck Marsh": {
+    "colors": [],
+    "keywords": [],
+    "name": "Shipwreck Marsh",
+    "oracle_text": "This land enters tapped unless you control two or more other lands.\n{T}: Add {U} or {B}.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land"
+  },
+  "Theorist's Sanctum": {
+    "colors": [],
+    "keywords": [
+      "Empower Jace",
+      "Behold"
+    ],
+    "name": "Theorist's Sanctum",
+    "oracle_text": "({T}: Add {U}.)\nAs this land enters, you may behold a Jace. If you don't, this land enters tapped. (To behold a Jace, choose a Jace you control or reveal a Jace card from your hand.)\n{2}{U}, {T}: Empower Jace 2.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Land — Island"
+  },
+  "Twinned Vision": {
+    "colors": [
+      "R",
+      "U"
+    ],
+    "keywords": [
+      "Flashback"
+    ],
+    "mana_cost": "{1}{U/R}",
+    "name": "Twinned Vision",
+    "oracle_text": "Draw a card. If this spell wasn't cast from your hand, draw two cards instead.\nFlashback—{1}{U/R}{U/R}, Discard a card. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+    "power": null,
+    "toughness": null,
+    "type_line": "Instant"
+  },
+  "Warrior's Blades": {
+    "colors": [
+      "R",
+      "W"
+    ],
+    "keywords": [
+      "Equip"
+    ],
+    "mana_cost": "{2}{R}{W}",
+    "name": "Warrior's Blades",
+    "oracle_text": "When this Equipment enters, it deals 3 damage to any target and you gain 3 life.\nEquipped creature gets +2/+1.\nEquip {3}. This ability costs {1} less to activate for each +1/+1 counter on the creature it targets.",
+    "power": null,
+    "toughness": null,
+    "type_line": "Artifact — Equipment"
   }
 }

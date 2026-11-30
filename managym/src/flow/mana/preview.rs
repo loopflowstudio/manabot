@@ -220,6 +220,18 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
+                let cast = if self.spell_cost_branches(*object, cast).len() > 1 {
+                    let options = self.spell_cost_options(player, *object, cast);
+                    let [index] = options.as_slice() else {
+                        return Ok(PaymentPreview::needs_additional_cost());
+                    };
+                    CastChoices {
+                        additional_cost: Some(*index),
+                        ..cast
+                    }
+                } else {
+                    cast
+                };
                 let owed = self.spell_owed(player, *object, cast);
                 if will_owe_a_choice(&owed) {
                     return Ok(PaymentPreview::needs_additional_cost());
@@ -258,6 +270,47 @@ impl Game {
                         targeting.cast,
                         Some(&targets),
                     )
+                }
+                Some(PendingChoice::ActivatedTarget(targeting))
+                    if targeting.ability.target_cost_reduction.is_some() =>
+                {
+                    let ability = &targeting.ability;
+                    let requirements = ability.target_requirements();
+                    let completes = targeting.requirement + 1 == requirements.len()
+                        && targeting.clause_slots(targeting.requirement).count() + 1
+                            >= requirements[targeting.requirement].max_for(targeting.x, false);
+                    if !completes {
+                        return Ok(PaymentPreview::message(
+                            PaymentPreviewState::NeedsChoice,
+                            "Choose the remaining targets to determine the activation cost.",
+                        ));
+                    }
+                    let mut operation = Operation::activation(
+                        targeting.source,
+                        targeting.ability_index,
+                        ability.clone(),
+                        targeting.x,
+                    );
+                    if let Operation::Activation { targets, .. } = &mut operation {
+                        targets.extend(targeting.chosen.iter().copied().chain([*target]));
+                    }
+                    let owed = self.cost_components(player, &operation);
+                    if will_owe_a_choice(&owed) {
+                        return Ok(PaymentPreview::needs_additional_cost());
+                    }
+                    let CostComponent::Mana { cost, .. } = &owed[0] else {
+                        unreachable!()
+                    };
+                    let cost = cost.clone();
+                    position.to_mut().pending_choice = Some(PendingChoice::Pay {
+                        player,
+                        payment: Box::new(Payment {
+                            owed,
+                            operation,
+                            receipt: Default::default(),
+                        }),
+                    });
+                    Some(cost)
                 }
                 _ => None,
             },
@@ -308,6 +361,12 @@ impl Game {
                 ..
             } => {
                 let ability = &self.characteristics(*permanent).activated_abilities[*ability_index];
+                if ability.target_cost_reduction.is_some() {
+                    return Ok(PaymentPreview::message(
+                        PaymentPreviewState::NeedsChoice,
+                        "Choose a target to determine the activation cost.",
+                    ));
+                }
                 if ability.mana_choices().is_some()
                     || ability.mana_cost.mana_value == 0 && ability.mana_cost.x == 0
                 {

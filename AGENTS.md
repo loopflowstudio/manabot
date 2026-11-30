@@ -753,6 +753,7 @@ minima. Ordinary rules moves update facts through the engine hooks. Viewer-knowl
 `TrackedState`'s narrow accessors: they do not invalidate layered-characteristic
 or mana caches. Keep long printed text in
 a local `text_box` binding so rustfmt can format the definition.
+`Mana::parse` reads production such as `"WU"`. `ManaCost::parse` reads printed costs such as `"{W}{U}"`.
 The default pack registers every definition in name order (`cards/content_pack.rs`).
 Card tests mirror the set files: `managym/cards/tests/cards/<set>.rs`, one module
 per set under the single `tests/cards.rs` target of the cards crate (the engine is

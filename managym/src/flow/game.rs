@@ -391,6 +391,9 @@ pub struct CastChoices {
     /// The announced value of X (CR 107.3, 601.2b).
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub x: u8,
+    /// The selected additional-cost branch, if the spell offered a choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub additional_cost: Option<usize>,
     /// Cast without paying its mana cost (CR 118.9): a resolving effect's
     /// free offer or a permission such as Omniscience.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -601,6 +604,11 @@ pub enum PendingChoice {
         #[serde(flatten)]
         cast: CastChoices,
     },
+    AdditionalCost {
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    },
     /// Announcing the value of X for an activated ability (CR 602.2b,
     /// 601.2b), with the finalized ability already fixed.
     ActivationX {
@@ -650,6 +658,7 @@ impl PendingChoice {
             Self::Pay { player, .. }
             | Self::AnnounceX { player, .. }
             | Self::KickerChoice { player, .. }
+            | Self::AdditionalCost { player, .. }
             | Self::ActivationX { player, .. }
             | Self::SpellMode { player, .. }
             | Self::DivideAmongTargets { player, .. }

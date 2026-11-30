@@ -272,7 +272,10 @@ fn esper_origins() -> CardDefinition {
                     otherwise: vec![],
                 },
             ],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{G}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },

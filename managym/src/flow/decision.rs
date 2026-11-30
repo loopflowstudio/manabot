@@ -625,6 +625,7 @@ impl KeepLimit {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Decision {
+    Behold(PaymentProgress),
     OrderEntryChoices {
         player: PlayerId,
         questions: Vec<super::proposed_event::EntryDecision>,
@@ -938,7 +939,7 @@ pub enum Decision {
 impl Decision {
     pub fn player(&self) -> PlayerId {
         match self {
-            Decision::Payment(payment) => payment.player,
+            Decision::Payment(payment) | Decision::Behold(payment) => payment.player,
             Decision::OrderMeldedCards { player, .. }
             | Decision::AssignCombatDamage { player, .. }
             | Decision::OrderReplacement { player, .. }
@@ -1039,6 +1040,7 @@ impl Decision {
             | Decision::SearchNamed { .. }
             | Decision::ManaUpfront { .. }
             | Decision::Payment(_)
+            | Decision::Behold(_)
             | Decision::ManaChoice { .. }
             | Decision::ManaSpend { .. }
             | Decision::ChooseObject { .. }
@@ -2027,8 +2029,81 @@ impl Game {
                     focus: source_focus,
                 }
             }
-            Decision::Payment(payment) => {
+            Decision::Payment(payment) | Decision::Behold(payment) => {
                 let player = payment.player;
+                let source = payment.entry.or_else(|| suspended.frame.source_ref());
+                let cost_frame;
+                let frame = if payment.entry.is_some() {
+                    cost_frame = self.cost_frame(player, source);
+                    &cost_frame
+                } else {
+                    &suspended.frame
+                };
+                let tail_payable = self.can_pay_remaining_tail(payment);
+                if let Some(
+                    component @ (CostComponent::Sacrifice(..)
+                    | CostComponent::Exile { .. }
+                    | CostComponent::Remove { .. }
+                    | CostComponent::Behold { .. }),
+                ) = payment.current()
+                {
+                    let mut actions = Vec::new();
+                    if tail_payable
+                        && self.can_pay_component(
+                            player,
+                            source,
+                            frame,
+                            component,
+                            &payment.receipt,
+                        )
+                    {
+                        actions.extend(
+                            self.cost_objects(player, source, frame, component, &payment.receipt)
+                                .into_iter()
+                                .map(|object| Action::SelectCard { player, object }),
+                        );
+                    }
+                    if payment.can_decline() {
+                        actions.push(Action::Decline { player });
+                    }
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::LookAndSelect,
+                        actions,
+                        focus: payment
+                            .entry
+                            .map(|object| vec![self.state[object].id])
+                            .unwrap_or(source_focus),
+                    });
+                }
+                if let Some(CostComponent::AnyOf(branches)) = payment.current() {
+                    let mut actions: Vec<_> = branches
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, branch)| {
+                            tail_payable
+                                && branch.iter().all(|part| {
+                                    self.can_pay_component(
+                                        player,
+                                        source,
+                                        frame,
+                                        part,
+                                        &payment.receipt,
+                                    )
+                                })
+                        })
+                        .map(|(mode, _)| Action::ChooseMode { player, mode })
+                        .collect();
+                    if payment.can_decline() {
+                        actions.push(Action::Decline { player });
+                    }
+                    return Some(ActionSpace {
+                        player: Some(player),
+                        kind: ActionSpaceKind::Modal,
+                        actions,
+                        focus: source_focus,
+                    });
+                }
                 let tail_payable = self.can_pay_remaining_tail(payment);
                 let (cost, help) = match payment.owed.first() {
                     Some(CostComponent::Discard) => {
@@ -2839,6 +2914,87 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
+            (
+                Decision::Payment(payment) | Decision::Behold(payment),
+                Action::SelectCard { object, .. },
+            ) if matches!(
+                payment.current(),
+                Some(
+                    CostComponent::Sacrifice(..)
+                        | CostComponent::Exile { .. }
+                        | CostComponent::Remove { .. }
+                        | CostComponent::Behold { .. }
+                )
+            ) =>
+            {
+                let source = payment.entry.or_else(|| suspended.frame.source_ref());
+                let cost_frame;
+                let frame = if payment.entry.is_some() {
+                    cost_frame = self.cost_frame(payment.player, source);
+                    &cost_frame
+                } else {
+                    &suspended.frame
+                };
+                let component = &payment.owed[0];
+                if !self.can_pay_remaining_tail(payment)
+                    || !self.can_pay_component(
+                        payment.player,
+                        source,
+                        frame,
+                        component,
+                        &payment.receipt,
+                    )
+                    || !self
+                        .cost_objects(payment.player, source, frame, component, &payment.receipt)
+                        .contains(object)
+                {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("object cannot pay this cost".into()));
+                }
+                let (Decision::Payment(mut payment) | Decision::Behold(mut payment)) =
+                    suspended.decision
+                else {
+                    unreachable!()
+                };
+                if self.pay_cost_object(
+                    payment.player,
+                    &mut payment.owed[0],
+                    &mut payment.receipt,
+                    *object,
+                ) {
+                    self.advance_resolution_payment(payment, suspended.frame);
+                } else {
+                    self.continue_resolution(suspended.frame, Some(payment.decision()));
+                }
+                Ok(())
+            }
+            (Decision::Payment(payment), Action::ChooseMode { mode, .. })
+                if matches!(payment.current(), Some(CostComponent::AnyOf(_))) =>
+            {
+                let Some(CostComponent::AnyOf(branches)) = payment.current() else {
+                    unreachable!()
+                };
+                let source = payment.entry.or_else(|| suspended.frame.source_ref());
+                let Some(branch) = branches.get(*mode).filter(|branch| {
+                    self.can_pay_remaining_tail(payment)
+                        && branch.iter().all(|part| {
+                            self.can_pay_component(
+                                payment.player,
+                                source,
+                                &suspended.frame,
+                                part,
+                                &payment.receipt,
+                            )
+                        })
+                }) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("unpayable alternative".into()));
+                };
+                let branch = branch.clone();
+                payment.owed.splice(..1, branch);
+                self.continue_resolution(suspended.frame, Some(payment.clone().decision()));
+                Ok(())
+            }
             (Decision::Payment(payment), Action::SelectCard { object, .. })
                 if matches!(payment.owed.first(), Some(CostComponent::Discard)) =>
             {
@@ -2927,7 +3083,17 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (Decision::Payment(payment), Action::Decline { .. }) if payment.can_decline() => {
+            (Decision::Payment(payment) | Decision::Behold(payment), Action::Decline { .. })
+                if payment.can_decline() =>
+            {
+                if payment.entry.is_some() {
+                    suspended
+                        .frame
+                        .batch
+                        .as_mut()
+                        .expect("retained entry")
+                        .decline_entry_payment();
+                }
                 match payment.counters_on_decline {
                     Some(Target::StackSpell(object_id)) => {
                         suspended.frame.batch = Some(self.counter_spells(
@@ -5233,6 +5399,55 @@ mod payment_tests {
         },
     };
     use std::collections::BTreeMap;
+
+    #[test]
+    fn sacrifice_three_resolution_payment_reserves_distinct_permanents() {
+        let player = PlayerId(0);
+        let cost = PaymentCost::Sacrifice(crate::state::card::SacrificeCost {
+            count: 3,
+            predicate: CardPredicate::default(),
+            another: false,
+            or_mana: None,
+        });
+        let names = ["Island", "Plains", "Swamp"];
+        for board in [2, 3] {
+            let mut game = payment_game_with_deck(
+                cost.clone(),
+                names.into_iter().map(|name| (name.into(), 16)).collect(),
+            );
+            for name in names.into_iter().take(board) {
+                game.scenario_force_battlefield(player, name, true).unwrap();
+            }
+            game.publish_action_space(game.suspended_decision_action_space().unwrap());
+            for remaining in (1..=board).rev() {
+                let actions = &game.action_space().unwrap().actions;
+                if board == 2 {
+                    assert_eq!(actions, &[Action::Decline { player }]);
+                    game.step(0).unwrap();
+                    break;
+                }
+                assert_eq!(game.battlefield_permanents(player).len(), board);
+                assert_eq!(
+                    actions
+                        .iter()
+                        .filter(|action| matches!(action, Action::SelectCard { .. }))
+                        .count(),
+                    remaining
+                );
+                assert_eq!(
+                    actions
+                        .iter()
+                        .any(|action| matches!(action, Action::Decline { .. })),
+                    remaining == board
+                );
+                game.step(0).unwrap();
+            }
+            assert_eq!(
+                game.battlefield_permanents(player).len(),
+                if board == 3 { 0 } else { 2 }
+            );
+        }
+    }
 
     fn payment_game(cost: PaymentCost) -> Game {
         payment_game_with_deck(cost, BTreeMap::from([("Island".into(), 40)]))

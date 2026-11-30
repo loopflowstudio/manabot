@@ -56,6 +56,8 @@ const STATES: &[(&str, &str)] = &[
     ("mixed-life-gain", "Same Food activation with N listeners cycling Cat Collector, Fiendish Panda, Vanguard Seraph and Exemplar of Light"),
     ("fumigate-panda", "Fumigate destroys Panda and N Ogres, leaves N indestructible Oozes, then offers eligible graveyard targets within Panda's last power. Pre-batch listener checks grow quadratically across the departures"),
     ("venom-team", "Venom Connoisseur with N Gray Ogres and two entering Allies; resolve the second ability and grant the whole team deathtouch"),
+    ("behold-hand-board", "Theorist's Sanctum entering with one Jace in hand, one already on the board and N creatures in hand and on the board"),
+    ("warrior-equip-counters", "Warrior's Blades targeting N creatures with mixed +1/+1 counts and one available mana"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
     ("myojin-discard", "Myojin of Night's Reach makes an opponent simultaneously discard N Wilt-Leaf Lieges and N Gray Ogres"),
     ("lathril-elves", "Lathril and N other untapped Elves; the planner checks a complete payment per next tap. Defaults 10,11,12"),
@@ -415,6 +417,20 @@ fn recipe(name: &str, size: usize) -> Recipe {
             seats[0].add("Swamp", 10);
             seats[0].hand.push("Dread Summons".into());
             seats[1].add("Dryad Militant", size);
+        }
+        "behold-hand-board" => {
+            seats[0].add("The Theorist, Jace Beleren", 1);
+            seats[0].add("Gray Ogre", size);
+            seats[0].hand.push("Theorist's Sanctum".into());
+            seats[0].hand.push("The Theorist, Jace Beleren".into());
+            seats[0]
+                .hand
+                .extend(std::iter::repeat_n("Hill Giant".into(), size));
+        }
+        "warrior-equip-counters" => {
+            seats[0].add("Warrior's Blades", 1);
+            seats[0].add("Mountain", 1);
+            seats[0].add("Gray Ogre", size.max(4));
         }
         "blast-discard" => {
             seats[0].add("Mountain", 5);
@@ -936,6 +952,25 @@ fn build(recipe: &Recipe) -> Env {
             .unwrap()
             .change_counters(counter, 1);
     }
+    if matches!(
+        recipe.state.as_str(),
+        "behold-hand-board" | "warrior-equip-counters"
+    ) {
+        let state = &mut *env.fixture_game_mut().state;
+        let mut creatures = 0;
+        for permanent in state.permanents.iter_mut().flatten() {
+            match state.objects[permanent.object.slot()].name.as_str() {
+                "The Theorist, Jace Beleren" => {
+                    permanent.change_counters(CounterKind::Loyalty, 3);
+                }
+                "Gray Ogre" if recipe.state == "warrior-equip-counters" => {
+                    permanent.change_counters(CounterKind::PlusOnePlusOne, creatures % 4);
+                    creatures += 1;
+                }
+                _ => {}
+            }
+        }
+    }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
     }
@@ -1033,6 +1068,7 @@ fn nth_action(env: &mut Env, kind: &str, nth: usize) -> Option<usize> {
     let offered = actions(env);
     let matching = offered.iter().enumerate().filter(|(_, a)| match kind {
         "cast" => matches!(a, Action::CastSpell { .. }),
+        "land" => matches!(a, Action::PlayLand { .. }),
         "activate" => matches!(
             a,
             Action::ActivateAbility { .. } | Action::ActivateCardAbility { .. }
@@ -1284,6 +1320,14 @@ fn before_resolution(mut env: Env, after_first: bool) -> Env {
 fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut result = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "behold-hand-board" => {
+            result.push(("behold".into(), follow(root, &[("land", 0)])));
+            return result;
+        }
+        "warrior-equip-counters" => {
+            result.push(("equip-targets".into(), follow(root, &[("activate", 0)])));
+            return result;
+        }
         "joraga-blocks" => {
             let cast = follow(root, &[("cast", 0)]);
             let resolution = before_resolution(cast, false);
@@ -1744,7 +1788,7 @@ fn run(
         for sample in 0..samples {
             let mut env = root.fork().unwrap();
             let mut vector = VectorEnv::new(1, 7, true, [PlayerPolicy::Agent; 2]);
-            let buffer = std::cell::RefCell::new(PackedRows::new(&arrays));
+            let mut buffer = std::sync::Mutex::new(PackedRows::new(&arrays));
             if layer == "vector" {
                 vector.reset_all(root.player_configs().to_vec()).unwrap();
                 vector.benchmark_load_root(root).unwrap();
@@ -1813,7 +1857,11 @@ fn run(
                 }
                 "observe" => {
                     let observation = env.observation_for_player(actor).unwrap();
-                    buffer.borrow_mut().append(&observation, &config).unwrap();
+                    buffer
+                        .get_mut()
+                        .unwrap()
+                        .append(&observation, &config)
+                        .unwrap();
                     black_box(&buffer);
                     Output::Observation {
                         cards: observation.agent_cards.len() + observation.opponent_cards.len(),
@@ -1829,7 +1877,7 @@ fn run(
                 "vector" => {
                     let result = vector
                         .step_isolated_into(&[0], &[true], false, |_, obs, _, _, _| {
-                            buffer.borrow_mut().append(obs, &config)?;
+                            buffer.lock().unwrap().append(obs, &config)?;
                             Ok(())
                         })
                         .unwrap();

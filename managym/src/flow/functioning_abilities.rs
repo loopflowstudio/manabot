@@ -119,7 +119,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::CantBeCountered => FunctionZones::Stack,
         StaticAbility::BeginOnBattlefield | StaticAbility::Foretell(_) => FunctionZones::Hand,
-        StaticAbility::Flashback(_) | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
+        StaticAbility::Flashback { .. } | StaticAbility::CastFromGraveyardRemovingCounters(_) => {
             FunctionZones::Graveyard
         }
         StaticAbility::CostsLessPerPermanent(_)
@@ -232,7 +232,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         ReplacementEffect::EntersPrepared
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::EntersTapped
-        | ReplacementEffect::EntersTappedUnlessControls { .. }
+        | ReplacementEffect::EntersTappedUnless(_)
         | ReplacementEffect::EntersWithCounters {
             on: EntryScope::This,
             ..

@@ -12,8 +12,8 @@ use super::decision::Decision;
 use crate::state::{
     ability::{Actor, EffectValue},
     card::{
-        DamageRecipient, DamageSource, DamageTransform, EntryScope, GraveyardMover, Redirect,
-        SpellProfile,
+        DamageRecipient, DamageSource, DamageTransform, EntryScope, EntryUnless, GraveyardMover,
+        Redirect, SpellProfile,
     },
 };
 use crate::{
@@ -542,8 +542,9 @@ impl ReplacementCandidate {
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Add(_) => "Increase the damage".into(),
             },
-            ReplacementEffect::EntersTapped
-            | ReplacementEffect::EntersTappedUnlessControls { .. } => "Enter tapped".into(),
+            ReplacementEffect::EntersTapped | ReplacementEffect::EntersTappedUnless(_) => {
+                "Enter tapped".into()
+            }
             ReplacementEffect::EntersWithCounters { kind, count, .. } => {
                 let count = match count {
                     EffectValue::Fixed(n) => n.to_string(),
@@ -583,6 +584,8 @@ pub(crate) struct PendingEvent {
     pub(crate) copy_chosen: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) second_card_first: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) entry_payment: Option<crate::state::ability::PaymentCost>,
 }
 
 /// A logical simultaneous event: its current proposals in replacement order,
@@ -616,6 +619,13 @@ pub struct EntryDecision {
 }
 
 impl EventBatch {
+    pub(crate) fn decline_entry_payment(&mut self) {
+        let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
+            unreachable!("entry payment belongs to a zone move")
+        };
+        entry.tapped = true;
+    }
+
     pub(crate) fn answer_entry(&mut self, choice: crate::state::permanent::EntryChoice) {
         let ProposedEvent::ZoneMove { entry, .. } = &mut self.events[self.cursor].event else {
             unreachable!("entry choice belongs to a zone move")
@@ -850,6 +860,7 @@ impl Game {
             applied: Vec::new(),
             copy_chosen: false,
             second_card_first: None,
+            entry_payment: None,
         })
     }
 
@@ -879,6 +890,11 @@ impl Game {
                     decision,
                     look_at_opponent_hand: false,
                 });
+                batch.cursor += 1;
+                continue;
+            }
+            if let Some(question) = self.entry_payment_question(member, pending) {
+                questions.push(question);
                 batch.cursor += 1;
                 continue;
             }
@@ -1247,10 +1263,41 @@ impl Game {
         q: EntryDecision,
     ) -> Decision {
         batch.cursor = q.member;
+        if matches!(&q.decision, Decision::Payment(p) | Decision::Behold(p) if p.entry.is_some()) {
+            batch.events[q.member].entry_payment = None;
+        }
         if q.look_at_opponent_hand {
             self.remember_hand(PlayerId(1 - q.decision.player().0));
         }
         q.decision
+    }
+
+    fn entry_payment_question(
+        &self,
+        member: usize,
+        pending: &PendingEvent,
+    ) -> Option<EntryDecision> {
+        let cost = pending.entry_payment.as_ref()?;
+        let ProposedEvent::ZoneMove {
+            object_id: object, ..
+        } = pending.event
+        else {
+            unreachable!("entry payment belongs to a zone move")
+        };
+        let player = self.affected_player(&pending.event);
+        let mut progress = super::payment::PaymentProgress::new(
+            player,
+            super::payment::CostComponent::resolving(cost),
+            Vec::new(),
+            Vec::new(),
+        );
+        progress.entry = Some(object);
+        Some(EntryDecision {
+            member,
+            object,
+            decision: progress.decision(),
+            look_at_opponent_hand: false,
+        })
     }
 
     fn entry_value_question(&self, member: usize, pending: &PendingEvent) -> Option<EntryDecision> {
@@ -1979,45 +2026,50 @@ impl Game {
                 // Entry conditions read the prospective controller, including
                 // a spell or reanimation controlled by someone other than its owner.
                 let entering_controller = self.entry_controller(*object_id, entry);
-                let mut entries: Vec<_> = self
-                    .entry_replacements(*object_id, entry)
-                    .iter()
-                    .enumerate()
-                    .filter_map(|(definition_index, effect)| {
-                        let effect = match effect {
-                            ReplacementEffect::EntersPrepared | ReplacementEffect::EntersTapped => {
-                                effect.clone()
-                            }
-                            ReplacementEffect::EntersWithCounters {
-                                on: EntryScope::This,
-                                condition,
-                                ..
-                            } if self.entry_condition(
-                                condition.as_ref(),
-                                *object_id,
-                                entry,
-                                entering_controller,
-                            ) =>
-                            {
-                                effect.clone()
-                            }
-                            ReplacementEffect::EntersTappedUnlessControls { predicate }
-                                if !self
-                                    .battlefield_permanents(entering_controller)
-                                    .into_iter()
-                                    .any(|id| self.permanent_matches_predicate(id, predicate)) =>
-                            {
-                                ReplacementEffect::EntersTapped
-                            }
-                            _ => return None,
-                        };
-                        Some(ReplacementCandidate::printed(
-                            source,
-                            definition_index,
-                            effect,
-                        ))
-                    })
-                    .collect();
+                let mut entries: Vec<_> =
+                    self.entry_replacements(*object_id, entry)
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(definition_index, effect)| {
+                            let effect = match effect {
+                                ReplacementEffect::EntersPrepared
+                                | ReplacementEffect::EntersTapped => effect.clone(),
+                                ReplacementEffect::EntersWithCounters {
+                                    on: EntryScope::This,
+                                    condition,
+                                    ..
+                                } if self.entry_condition(
+                                    condition.as_ref(),
+                                    *object_id,
+                                    entry,
+                                    entering_controller,
+                                ) =>
+                                {
+                                    effect.clone()
+                                }
+                                ReplacementEffect::EntersTappedUnless(
+                                    crate::state::card::EntryUnless::Condition(condition),
+                                ) if !self.entry_condition(
+                                    Some(condition),
+                                    source,
+                                    entry,
+                                    entering_controller,
+                                ) =>
+                                {
+                                    ReplacementEffect::EntersTapped
+                                }
+                                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(_)) => {
+                                    effect.clone()
+                                }
+                                _ => return None,
+                            };
+                            Some(ReplacementCandidate::printed(
+                                source,
+                                definition_index,
+                                effect,
+                            ))
+                        })
+                        .collect();
                 // CR 306.5b is intrinsic to the face that will enter, including
                 // a face chosen by an earlier enter-as-a-copy replacement.
                 if let Some(face) = self.battlefield_entry_face(*object_id, entry) {
@@ -2369,6 +2421,12 @@ impl Game {
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersPrepared) => {
                 entry.prepared = true;
+            }
+            (
+                ProposedEvent::ZoneMove { .. },
+                ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(cost)),
+            ) => {
+                pending.entry_payment = Some(cost.clone());
             }
             (ProposedEvent::ZoneMove { entry, .. }, ReplacementEffect::EntersTapped) => {
                 entry.tapped = true;

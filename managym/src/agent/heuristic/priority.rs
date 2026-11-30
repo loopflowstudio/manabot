@@ -229,8 +229,22 @@ fn land(board: &Board<'_>, available: &Mana) -> Option<usize> {
             let tapped = profile.is_some_and(|p| {
                 p.printed.replacement_effects.iter().any(|r| match r {
                     ReplacementEffect::EntersTapped => true,
-                    ReplacementEffect::EntersTappedUnlessControls { predicate: rule } => {
-                        !board.permanents(true).iter().any(|p| predicate(p, rule))
+                    ReplacementEffect::EntersTappedUnless(
+                        crate::state::card::EntryUnless::Condition(
+                            crate::state::ability::Condition::ControlsAtLeast {
+                                count,
+                                predicate: rule,
+                                distinct_names: false,
+                            },
+                        ),
+                    ) => {
+                        board
+                            .permanents(true)
+                            .iter()
+                            .filter(|p| predicate(p, rule))
+                            .take(*count)
+                            .count()
+                            < *count
                     }
                     _ => false,
                 })

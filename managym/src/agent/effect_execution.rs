@@ -1252,6 +1252,7 @@ pub(crate) fn contribution_phrase(game: &Game, viewer: PlayerId, paid: &Contribu
         How::Exiled => "exiled",
         How::Discarded => "discarded",
         How::Returned => "returned",
+        How::Beheld => "beheld",
     };
     let toward = match paid.toward {
         Toward::Printed => "",
@@ -1797,8 +1798,21 @@ pub(crate) fn project_decision(
             out.field("selection", &(predicate, selected, min_select, max_select));
             out.field("placement", &(random_order, reveal, to_battlefield));
         }
-        Decision::Payment(progress) => {
-            out.field("remaining payment", &progress.owed);
+        Decision::Payment(progress) | Decision::Behold(progress) => {
+            if matches!(progress.current(), Some(CostComponent::Behold { chosen, .. }) if !chosen.is_empty())
+            {
+                let mut owed = progress.owed.clone();
+                owed[0].clear_choice_ids();
+                out.field("remaining payment", &owed);
+            } else {
+                out.field("remaining payment", &progress.owed);
+            }
+            if let Some(CostComponent::Behold { cost, chosen }) = progress.current() {
+                out.field("remaining", &cost.count.saturating_sub(chosen.len()));
+                for object in chosen {
+                    out.object("selected", *object);
+                }
+            }
             out.receipt(&progress.receipt, None);
             out.effects("if paid", &progress.if_paid);
             out.effects("if declined", &progress.if_declined);

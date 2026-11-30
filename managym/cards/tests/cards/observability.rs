@@ -1790,7 +1790,7 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "serpent_of_the_pass_is_cheaper_per_graveyard_spell_and_flashes_with_three_lessons",
         ),
-        StaticAbility::Flashback(_) => witnessed(
+        StaticAbility::Flashback { .. } => witnessed(
             "StaticAbility::Flashback",
             Seen::Actions("the graveyard card is offered as a cast"),
             "Rockalanche",
@@ -1981,6 +1981,13 @@ fn block_restriction_token(restriction: &BlockRestriction) -> &'static str {
 /// No wildcard: a new `AdditionalCost` must be named here.
 fn cost_seen(cost: &AdditionalCost) -> Witnessed {
     match cost {
+        AdditionalCost::Pay(_) => witnessed(
+            "AdditionalCost::Pay",
+            Seen::Actions("the spell offers payable branches followed by eligible behold choices"),
+            "Countersculpt",
+            "fra",
+            "countersculpt_announces_payable_additional_costs",
+        ),
         AdditionalCost::Sacrifice(_) => witnessed(
             "AdditionalCost::Sacrifice",
             Seen::Actions("the cast is offered only with a sacrifice available"),
@@ -2131,7 +2138,10 @@ fn static_witnesses() -> Vec<StaticAbility> {
             )),
         },
         StaticAbility::FlashIf(Condition::YourTurn),
-        StaticAbility::Flashback(ManaCost::parse("{2}")),
+        StaticAbility::Flashback {
+            mana: ManaCost::parse("{2}"),
+            extra: Vec::new(),
+        },
         StaticAbility::CastFromGraveyardRemovingCounters(6),
         StaticAbility::Foretell(ManaCost::parse("{2}")),
         StaticAbility::NoMaximumHandSize,
@@ -2157,6 +2167,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             toughness: 1,
         }),
         StaticAbility::CostsLessIfTargets(TargetCostReduction {
+            per_counter: None,
             predicate: creature(),
             generic: 1,
         }),
@@ -2218,7 +2229,9 @@ fn static_witnesses() -> Vec<StaticAbility> {
 
 fn cost_witnesses() -> Vec<AdditionalCost> {
     vec![
+        AdditionalCost::Pay(PaymentCost::Discard),
         AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::creature(),
             another: false,
             or_mana: None,
@@ -6342,12 +6355,8 @@ fn delayed_lifetime_reaches_tokens_and_relation_rows_independently() {
                 until_next_turn: expiry == DelayedExpiry::UntilYourNextTurn,
                 ..Default::default()
             };
-            let rows = managym::agent::continuation::encode_rows(
-                &[frame],
-                0,
-                &Default::default(),
-            )
-            .unwrap();
+            let rows = managym::agent::continuation::encode_rows(&[frame], 0, &Default::default())
+                .unwrap();
             assert_eq!(rows[0][28], 6, "event code stays on header");
             assert_eq!(rows[1][0], 9);
             assert_eq!(rows[1][28], i64::from(code));

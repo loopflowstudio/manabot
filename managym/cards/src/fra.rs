@@ -2,17 +2,18 @@
 use super::enters_prepared;
 use managym_state::{
     ability::{
-        Ability, Actor, Aggregate, AttackSize, AttackedKind, CompareOp, Condition, DamageKind,
-        DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue,
-        Except, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector, PaymentCost, Per,
-        PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject,
-        TurnStep,
+        Ability, Actor, Aggregate, AttackSize, AttackedKind, BeholdCost, CompareOp, Condition,
+        DamageKind, DamageRecipientFilter, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+        EffectValue, Except, KeywordAction, LibraryEnd, ObjectProperty, ObjectSelector,
+        PaymentCost, Per, PlayerSelector, Scope, TargetRequirement, TargetSpec, TriggerCondition,
+        TriggerSubject, TurnStep,
     },
     card::{
         ActivatedAbilityDefinition, ActivationZone, AdditionalCost, CardDefinition, CardType,
-        CardTypes, InsetSpell, Keyword, Keywords, LayerCount, LayerValue, PrintedCharacteristics,
-        ReplacementEffect, Restriction, SacrificeCost, StateBasedAction, StaticAbility,
-        StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        CardTypes, EntryScope, EntryUnless, InsetSpell, Keyword, Keywords, LayerCount, LayerValue,
+        PrintedCharacteristics, ReplacementEffect, Restriction, SacrificeCost, StateBasedAction,
+        StaticAbility, StaticContinuous, StaticKeywordGrant, StaticRestriction, StaticScope,
+        TargetCostReduction,
     },
     effect::{CopyException, EffectDuration, Modification},
     mana::{Color, Mana, ManaCost, ManaRestriction},
@@ -24,6 +25,12 @@ use managym_state::{
 pub(super) fn cards() -> Vec<CardDefinition> {
     vec![
         ajani_resolute(),
+        countersculpt(),
+        theorists_sanctum(),
+        guiding_hydra(),
+        gallia_tragic_host(),
+        warriors_blades(),
+        twinned_vision(),
         infinite_coursework(),
         paradox_shaper(),
         woodwork_prodigy(),
@@ -883,12 +890,14 @@ fn planeswalker_land(
         printed: PrintedCharacteristics {
             name: name.into(),
             types: CardTypes::new([CardType::Land]),
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(EntryUnless::Condition(Condition::ControlsAtLeast {
+                distinct_names: false,
+                count: 1,
                 predicate: CardPredicate {
                     card_type: Some(CardType::Planeswalker),
                     ..Default::default()
                 },
-            }],
+            }))],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
@@ -2602,6 +2611,7 @@ fn silence_the_echo() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{1}{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature_or_planeswalker(),
                 another: false,
                 or_mana: Some(ManaCost::parse("{3}")),
@@ -2818,6 +2828,7 @@ fn edgar_ancient_bloodlord() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature_or_planeswalker(),
                     another: true,
                     or_mana: None,
@@ -3308,6 +3319,222 @@ fn face_yourself() -> CardDefinition {
                         effects: vec![Effect::sacrifice_this()],
                     })),
                 ],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn behold_jace() -> PaymentCost {
+    PaymentCost::Behold(BeholdCost::one(CardPredicate::subtype("Jace")))
+}
+
+fn countersculpt() -> CardDefinition {
+    let text_box = "Additional casting cost: behold a Jace or pay {1}.\nCounter a spell you target, then empower Jace 1.";
+    CardDefinition {
+        key: "fra.countersculpt",
+        scryfall_id: "145b928d-a7ff-4fe5-ae4d-bbae7b1d955b",
+        printed: PrintedCharacteristics {
+            name: "Countersculpt".into(),
+            mana_cost: Some(ManaCost::parse("{U}{U}")),
+            types: CardTypes::new([CardType::Instant]),
+            additional_costs: vec![AdditionalCost::Pay(PaymentCost::AnyOf(vec![
+                behold_jace(),
+                PaymentCost::Mana(ManaCost::parse("{1}")),
+            ]))],
+            spell_effects: [Effect::CounterSpell {
+                what: ObjectSelector::Target(TargetSpec::Spell),
+                exile: false,
+            }]
+            .into_iter()
+            .chain(Effect::empower_jace(1))
+            .collect(),
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn theorists_sanctum() -> CardDefinition {
+    let text_box = "Island ({T}: Add {U}).\nYou may behold a Jace as this enters to have it enter untapped.\n{2}{U}, {T}: Empower Jace 2.";
+    CardDefinition {
+        key: "fra.theorists_sanctum",
+        scryfall_id: "22db5bba-46c9-4a26-821d-303ddb386ea4",
+        printed: PrintedCharacteristics {
+            name: "Theorist's Sanctum".into(),
+            types: CardTypes::new([CardType::Land]),
+            subtypes: vec!["Island".into()],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(EntryUnless::Pay(
+                behold_jace(),
+            ))],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                mana_cost: ManaCost::parse("{2}{U}"),
+                effects: Effect::empower_jace(2),
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn guiding_hydra() -> CardDefinition {
+    let text_box = "Put X +1/+1 counters on this creature as it enters.\nAt the start of your combat, you may take a +1/+1 counter off this creature to put one on each of your other creatures.";
+    let counter = CounterKind::PlusOnePlusOne;
+    CardDefinition {
+        key: "fra.guiding_hydra",
+        scryfall_id: "a53eb840-039d-4c45-b701-d58cb26b1a6c",
+        printed: PrintedCharacteristics {
+            name: "Guiding Hydra".into(),
+            mana_cost: Some(ManaCost::parse("{X}{W}")),
+            types: CardTypes::new([CardType::Creature]),
+            subtypes: vec!["Hydra".into(), "Horror".into()],
+            power: Some(1),
+            toughness: Some(0),
+            replacement_effects: vec![ReplacementEffect::EntersWithCounters {
+                on: EntryScope::This,
+                kind: counter,
+                count: EffectValue::X,
+                condition: None,
+            }],
+            abilities: vec![Ability::Triggered {
+                condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),
+                intervening_if: None,
+                effects: vec![Effect::OptionalPayment {
+                    cost: PaymentCost::RemoveCounters {
+                        from: ObjectSelector::ExactSource,
+                        kind: counter,
+                        count: 1,
+                    },
+                    if_paid: vec![Effect::put_counters(
+                        ObjectSelector::Each {
+                            of: Scope::YouControl,
+                            predicate: CardPredicate::creature(),
+                            except: Some(Except::This),
+                            max_mana_value: None,
+                            exact_mana_value: None,
+                        },
+                        counter,
+                        1,
+                    )],
+                    if_declined: Vec::new(),
+                }],
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn gallia_tragic_host() -> CardDefinition {
+    let text_box = "Menace\n{4}{B}, exile a different creature card from your graveyard: Bring this card back tapped with a +1/+1 counter.";
+    CardDefinition {
+        key: "fra.gallia_tragic_host",
+        scryfall_id: "498fa810-8522-4020-b773-52ad404c9f65",
+        printed: PrintedCharacteristics {
+            name: "Gallia, Tragic Host".into(),
+            mana_cost: Some(ManaCost::parse("{1}{B}")),
+            types: CardTypes::new([CardType::Creature]),
+            supertypes: vec!["legendary".into()],
+            subtypes: vec!["Zombie".into(), "Satyr".into()],
+            power: Some(2),
+            toughness: Some(1),
+            keywords: Keywords::of(&[Keyword::Menace]),
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                zone: ActivationZone::Graveyard,
+                mana_cost: ManaCost::parse("{4}{B}"),
+                costs: vec![PaymentCost::Exile {
+                    what: ObjectSelector::ZoneMatching {
+                        except: Some(Except::This),
+                        zone: ZoneType::Graveyard,
+                        owner: Actor::You,
+                        predicate: CardPredicate::creature(),
+                    },
+                }],
+                effects: vec![Effect::Move {
+                    what: ObjectSelector::ExactSource,
+                    to: ZoneType::Battlefield,
+                    tapped: true,
+                    with_counter: Some(CounterKind::PlusOnePlusOne.into()),
+                    unrevealed: false,
+                    face_down: false,
+                    library_end: None,
+                    transformed: false,
+                    under: None,
+                    linked: None,
+                }],
+                ..Default::default()
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn warriors_blades() -> CardDefinition {
+    let text_box = "On entry, deal 3 damage to any target and gain 3 life.\nThe equipped creature gets +2/+1.\nEquip {3}, reduced by {1} for each +1/+1 counter on the target.";
+    CardDefinition {
+        key: "fra.warriors_blades",
+        scryfall_id: "c63d5b0e-ee72-42ed-aa7e-484ba84507cd",
+        printed: PrintedCharacteristics {
+            name: "Warrior's Blades".into(),
+            mana_cost: Some(ManaCost::parse("{2}{R}{W}")),
+            types: CardTypes::new([CardType::Artifact]),
+            subtypes: vec!["Equipment".into()],
+            abilities: vec![Ability::enters(vec![
+                Effect::deal_damage(3, ObjectSelector::Target(TargetSpec::AnyTarget)),
+                Effect::gain_life(3),
+            ])],
+            statics: vec![StaticAbility::continuous(
+                StaticScope::Attached,
+                None,
+                vec![Modification::ModifyPt {
+                    power: LayerValue::Fixed(2),
+                    toughness: LayerValue::Fixed(1),
+                }],
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                target_cost_reduction: Some(TargetCostReduction {
+                    predicate: CardPredicate::creature(),
+                    generic: 1,
+                    per_counter: Some(CounterKind::PlusOnePlusOne),
+                }),
+                ..ActivatedAbilityDefinition::equip(ManaCost::parse("{3}"))
+            }],
+            text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn twinned_vision() -> CardDefinition {
+    let text_box = "Draw one card if cast from your hand, or two cards otherwise.\nFlashback—{1}{U/R}{U/R} and discard a card.";
+    CardDefinition {
+        key: "fra.twinned_vision",
+        scryfall_id: "55f85984-0137-4899-8993-bbc8c4794d33",
+        printed: PrintedCharacteristics {
+            name: "Twinned Vision".into(),
+            mana_cost: Some(ManaCost::parse("{1}{U/R}")),
+            types: CardTypes::new([CardType::Instant]),
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{1}{U/R}{U/R}"),
+                extra: vec![PaymentCost::Discard],
+            }],
+            spell_effects: vec![Effect::If {
+                condition: Condition::CastFrom {
+                    zone: Some(ZoneType::Hand),
+                    owner: Some(Actor::You),
+                },
+                then: vec![Effect::DrawCards { count: 1.into() }],
+                otherwise: vec![Effect::DrawCards { count: 2.into() }],
             }],
             text_box: text_box.into(),
             ..Default::default()

@@ -226,6 +226,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         add(TokenKind::Text, name);
     }
     add(TokenKind::Variant, "CostComponent::Discard");
+    add(TokenKind::Field, "additional_cost");
     // Variable loyalty costs are supported before a printed ability uses one.
     add(TokenKind::Variant, "LoyaltyCost::MinusX");
     // These modifications are record names. Their bodies also emit closing tokens.
@@ -295,11 +296,29 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ),
         ("Bending", &["Water", "Earth", "Fire", "Air"][..]),
         // What a payment made during resolution still owes.
-        ("CostComponent", &["Mana", "Life"][..]),
+        (
+            "CostComponent",
+            &[
+                "Mana",
+                "Life",
+                "AnyOf",
+                "Sacrifice",
+                "Remove",
+                "Exile",
+                "Behold",
+            ][..],
+        ),
         // What a payment's contributing objects did and paid for.
         (
             "How",
-            &["Tapped", "Sacrificed", "Exiled", "Discarded", "Returned"][..],
+            &[
+                "Tapped",
+                "Sacrificed",
+                "Exiled",
+                "Discarded",
+                "Returned",
+                "Beheld",
+            ][..],
         ),
         (
             "Toward",
@@ -545,6 +564,7 @@ mod tests {
             flashback: true,
             from_prepared: true,
             x: 1,
+            additional_cost: Some(0),
             free: true,
             resolving: true,
         });

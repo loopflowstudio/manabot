@@ -391,8 +391,13 @@ mh2.vile_entomber	fdn
 mid.bloodtithe_collector	dbl fdn j25
 mid.cathar_commando	dbl fdn inr mb2 sld
 mid.consider	clu dbl ltc mb2 mkc pio pw22 sld spg tdc tle woc
+mid.deserted_beach	fra
 mid.eaten_alive	dbl fdn inr j22 j25
+mid.haunted_ridge	fra
 mid.join_the_dance	dbl inr tle
+mid.overgrown_farmland	fra
+mid.rockfall_vale	fra
+mid.shipwreck_marsh	fra
 mid.stromkirk_bloodthief	dbl fdn
 mir.pacifism	10e 6ed 7ed 8ed 9ed a25 anb ath bbd brb ddc dmr dtk dvd ema fdn iko j25 jmp m10 m11 m12 m13 m14 m20 msc ons plst ps11 psal tmp tpr usg wc04
 mkm.make_your_move	fdn msc tmt

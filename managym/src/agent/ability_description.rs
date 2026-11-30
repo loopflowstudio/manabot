@@ -1301,12 +1301,20 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 ),
             }
         }
-        EffectValue::Half(value) => format!(
-            "half of {}, rounded down",
-            value_description(triggering, value)
-        ),
-        EffectValue::Scaled { factor, value } => {
-            format!("{factor} times {}", value_description(triggering, value))
+        EffectValue::Scaled {
+            factor,
+            divisor,
+            value,
+        } => {
+            let value = value_description(triggering, value);
+            match (*factor, divisor.map(std::num::NonZeroU16::get)) {
+                (1, Some(2)) => format!("half of {value}, rounded down"),
+                (1, Some(divisor)) => format!("{value} divided by {divisor}, rounded down"),
+                (factor, Some(divisor)) => {
+                    format!("{factor} times {value} divided by {divisor}, rounded down")
+                }
+                (factor, None) => format!("{factor} times {value}"),
+            }
         }
         EffectValue::OwnedPermanentsOpponentsControl => {
             "the number of permanents you own that your opponents control".into()
@@ -1493,11 +1501,24 @@ fn payment_description(cost: &PaymentCost) -> String {
         // Read after "pays" and "You may pay": the amount only.
         PaymentCost::Discard => "a discarded card".into(),
         PaymentCost::Life(life) => format!("{life} life"),
-        PaymentCost::All(parts) => parts
+        PaymentCost::All(parts) | PaymentCost::AnyOf(parts) => parts
             .iter()
             .map(payment_description)
             .collect::<Vec<_>>()
-            .join(", "),
+            .join(if matches!(cost, PaymentCost::AnyOf(_)) {
+                " or "
+            } else {
+                ", "
+            }),
+        PaymentCost::Sacrifice(cost) => format!("{} sacrificed permanents", cost.count),
+        PaymentCost::RemoveCounters { kind, count, .. } => {
+            format!("{count} removed {} counters", counter_description(*kind))
+        }
+        PaymentCost::Exile { .. } => "an exiled card".into(),
+        PaymentCost::Behold(cost) => format!(
+            "behold {}",
+            predicate_description(&cost.predicate, "a card")
+        ),
     }
 }
 

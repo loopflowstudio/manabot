@@ -34,6 +34,7 @@ fn koma_cosmos_serpent() -> CardDefinition {
     // (CR 700.2a), so each mode is its own ability with the shared cost.
     let mode = |effects: Vec<Effect>| ActivatedAbilityDefinition {
         sacrifice: Some(SacrificeCost {
+            count: 1,
             predicate: CardPredicate::subtype("Serpent"),
             another: true,
             or_mana: None,
@@ -115,6 +116,7 @@ fn immersturm_predator() -> CardDefinition {
             }],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate::creature(),
                     another: true,
                     or_mana: None,

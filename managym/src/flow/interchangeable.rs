@@ -578,6 +578,7 @@ impl<'a> ReferenceCensus<'a> {
             flash_surcharge: _,
             kicked: _,
             x: _,
+            additional_cost: _,
             free: _,
             resolving: _,
         } = cast;
@@ -996,6 +997,11 @@ impl<'a> ReferenceCensus<'a> {
                 object,
                 cast,
             }
+            | PendingChoice::AdditionalCost {
+                object,
+                player: _,
+                cast,
+            }
             | PendingChoice::KickerChoice {
                 player: _,
                 object,
@@ -1096,7 +1102,19 @@ impl<'a> ReferenceCensus<'a> {
             | CostComponent::Life(_)
             | CostComponent::RemoveSourceCounters(..)
             | CostComponent::AddCounters(..)
-            | CostComponent::Source(_) => {}
+            | CostComponent::Source(_)
+            | CostComponent::Exile { .. }
+            | CostComponent::Remove { .. } => {}
+            CostComponent::AnyOf(choices) => {
+                for component in choices.iter().flatten() {
+                    self.walk_cost_component(component);
+                }
+            }
+            CostComponent::Behold { chosen, .. } => {
+                for &object in chosen {
+                    self.mark_object(object);
+                }
+            }
             CostComponent::Mana { cost: _, help } => {
                 let Help {
                     waterbend: _,
@@ -1126,9 +1144,11 @@ impl<'a> ReferenceCensus<'a> {
             receipt,
             if_paid: _,
             if_declined: _,
+            entry,
             spends,
             counters_on_decline,
         } = progress;
+        self.mark_opt_object(*entry);
         for component in owed {
             self.walk_cost_component(component);
         }
@@ -1297,6 +1317,7 @@ impl<'a> ReferenceCensus<'a> {
                 applied,
                 copy_chosen: _,
                 second_card_first: _,
+                entry_payment: _,
             } = pending;
             match event {
                 ProposedEvent::Damage {
@@ -1520,7 +1541,9 @@ impl<'a> ReferenceCensus<'a> {
             | Decision::Modal { .. }
             | Decision::Learn { .. }
             | Decision::Discard { .. } => {}
-            Decision::Payment(progress) => self.walk_payment_progress(progress),
+            Decision::Payment(progress) | Decision::Behold(progress) => {
+                self.walk_payment_progress(progress)
+            }
             Decision::ManaSpend {
                 player: _,
                 cost: _,
@@ -2513,6 +2536,7 @@ impl Game {
                 PendingChoice::ActivatedTarget { .. }
                 | PendingChoice::AnnounceX { .. }
                 | PendingChoice::KickerChoice { .. }
+                | PendingChoice::AdditionalCost { .. }
                 | PendingChoice::ActivationX { .. }
                 | PendingChoice::SpellMode { .. }
                 | PendingChoice::DivideAmongTargets { .. }
@@ -2527,6 +2551,7 @@ impl Game {
             Decision::EnterAsCopy { .. }
             | Decision::SearchNamed { .. }
             | Decision::Payment(_)
+            | Decision::Behold(_)
             | Decision::ManaUpfront { .. }
             | Decision::ChooseObject { .. }
             | Decision::SelectCards { .. }

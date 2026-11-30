@@ -707,6 +707,7 @@ fn my_precious() -> CardDefinition {
         text_box: adventure_text.into(),
         additional_costs: vec![managym_state::card::AdditionalCost::Sacrifice(Box::new(
             managym_state::card::SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: None,

@@ -444,6 +444,9 @@ pub struct StaticTriggeredGrant {
 pub struct TargetCostReduction {
     pub predicate: CardPredicate,
     pub generic: u8,
+    /// Multiply the reduction by the number of these counters on the target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub per_counter: Option<CounterKind>,
 }
 
 /// A static rule-changing restriction: "[scope] can't attack or block",
@@ -587,6 +590,12 @@ pub enum EntryChoiceKind {
     CardName,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum EntryUnless {
+    Condition(Condition),
+    Pay(PaymentCost),
+}
+
 /// Declarative replacement/prevention effects supported by the curated
 /// proposed-event slice (CR 614-616).
 ///
@@ -631,11 +640,9 @@ pub enum ReplacementEffect {
     },
     /// This object enters the battlefield tapped (CR 614.1c).
     EntersTapped,
-    /// This object enters tapped unless its entering controller already
-    /// controls a permanent matching `predicate` (CR 614.1c, 614.12).
-    EntersTappedUnlessControls {
-        predicate: CardPredicate,
-    },
+    /// This object enters tapped unless its entering controller meets the
+    /// stated exception (CR 614.1c, 614.12).
+    EntersTappedUnless(EntryUnless),
     EntersWithCounters {
         on: EntryScope,
         kind: CounterKind,
@@ -1016,9 +1023,15 @@ impl ActivationZone {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct SacrificeCost {
+    #[serde(skip_serializing_if = "sacrifices_one")]
+    pub count: usize,
     pub predicate: CardPredicate,
     pub another: bool,
     pub or_mana: Option<ManaCost>,
+}
+
+fn sacrifices_one(count: &usize) -> bool {
+    *count == 1
 }
 
 /// The exact object whose `attached_grants().nth(index)` an ability granted to
@@ -1079,6 +1092,10 @@ impl std::fmt::Display for LoyaltyCost {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct ActivatedAbilityDefinition {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub costs: Vec<PaymentCost>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target_cost_reduction: Option<TargetCostReduction>,
     /// A loyalty symbol in the activation cost (CR 606.2).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loyalty: Option<LoyaltyCost>,
@@ -1417,7 +1434,11 @@ pub enum StaticAbility {
     FlashIf(Condition),
     /// Printed flashback (CR 702.34): castable from its owner's graveyard for
     /// this cost, then exiled instead of going anywhere else.
-    Flashback(ManaCost),
+    Flashback {
+        mana: ManaCost,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        extra: Vec<PaymentCost>,
+    },
     /// "You may cast this card from your graveyard by removing N counters
     /// from among creatures you control in addition to paying its other
     /// costs" (Quilled Greatwurm): a printed graveyard cast whose additional
@@ -1590,6 +1611,7 @@ pub enum BlockRestriction {
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum AdditionalCost {
+    Pay(PaymentCost),
     /// "As an additional cost, sacrifice [predicate]", or pay `or_mana`
     /// (boxed: clippy's enum-size bound).
     Sacrifice(Box<SacrificeCost>),
@@ -1605,7 +1627,10 @@ pub enum AdditionalCost {
     /// [mana]": chosen like kicker, the mana marks the spell kicked;
     /// otherwise the life is paid as it is cast (CR 119.4: only from a life
     /// total of at least that much).
-    PayLifeOrMana { life: u32, mana: ManaCost },
+    PayLifeOrMana {
+        life: u32,
+        mana: ManaCost,
+    },
     /// "[If it's not your turn,] you may exile a [predicate] card from your
     /// hand rather than pay this spell's mana cost" (CR 118.9): chosen like
     /// kicker, which marks the spell kicked; it then costs no mana, and its
@@ -2124,7 +2149,8 @@ impl PrintedCharacteristics {
             | AdditionalCost::ForageOr(_)
             | AdditionalCost::AlternativeMana { .. }
             | AdditionalCost::Discard
-            | AdditionalCost::ExileFromHandAlternative { .. } => None,
+            | AdditionalCost::ExileFromHandAlternative { .. }
+            | AdditionalCost::Pay(_) => None,
         })
     }
 
@@ -2221,9 +2247,16 @@ impl PrintedCharacteristics {
         })
     }
 
-    pub fn flashback(&self) -> Option<&ManaCost> {
+    pub fn payment_costs(&self) -> impl Iterator<Item = &PaymentCost> {
+        self.additional_costs.iter().filter_map(|cost| match cost {
+            AdditionalCost::Pay(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    pub fn flashback(&self) -> Option<(&ManaCost, &[PaymentCost])> {
         self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Flashback(cost) => Some(cost),
+            StaticAbility::Flashback { mana, extra } => Some((mana, extra.as_slice())),
             _ => None,
         })
     }

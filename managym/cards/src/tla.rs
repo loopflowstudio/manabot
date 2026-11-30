@@ -667,13 +667,17 @@ fn abandoned_air_temple() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -742,13 +746,17 @@ fn agna_qel_a() -> CardDefinition {
                 ],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -1529,13 +1537,17 @@ fn ba_sing_se() -> CardDefinition {
                 }],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -2777,6 +2789,7 @@ fn deadly_precision() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate {
                     card_types_any: vec![CardType::Artifact, CardType::Creature],
                     ..Default::default()
@@ -3741,7 +3754,10 @@ fn fire_nation_attacks() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{4}{R}")),
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![Effect::create_tokens("token.soldier", 2)],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{8}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{8}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -3890,13 +3906,17 @@ fn fire_nation_palace() -> CardDefinition {
                 )],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -5700,6 +5720,7 @@ fn june_bounty_hunter() -> CardDefinition {
             )],
             activated_abilities: vec![ActivatedAbilityDefinition {
                 sacrifice: Some(SacrificeCost {
+                    count: 1,
                     predicate: CardPredicate {
                         card_type: Some(CardType::Creature),
                         ..Default::default()
@@ -7758,13 +7779,17 @@ fn realm_of_koh() -> CardDefinition {
                 effects: vec![Effect::create_tokens("token.spirit", 1)],
                 ..Default::default()
             }],
-            replacement_effects: vec![ReplacementEffect::EntersTappedUnlessControls {
-                predicate: CardPredicate {
-                    supertype: Some("basic".into()),
-                    card_type: Some(CardType::Land),
-                    ..Default::default()
-                },
-            }],
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                managym_state::card::EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 1,
+                    predicate: CardPredicate {
+                        supertype: Some("basic".into()),
+                        card_type: Some(CardType::Land),
+                        ..Default::default()
+                    },
+                }),
+            )],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -7849,7 +7874,10 @@ fn rockalanche() -> CardDefinition {
                 },
                 what: ObjectSelector::Target(TargetSpec::LandYouControl),
             }],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{G}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{5}{G}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8575,7 +8603,10 @@ fn solstice_revelations() -> CardDefinition {
                     },
                 },
             }],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{6}{R}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{6}{R}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -8935,6 +8966,7 @@ fn swampsnare_trap() -> CardDefinition {
             targeting: vec![TargetRequirement::one(TargetSpec::Creature)],
             statics: vec![
                 StaticAbility::CostsLessIfTargets(TargetCostReduction {
+                    per_counter: None,
                     predicate: CardPredicate {
                         keyword: Some(Keyword::Flying),
                         card_type: Some(CardType::Creature),
@@ -10713,7 +10745,11 @@ fn wan_shi_tong_librarian() -> CardDefinition {
                             EffectValue::X,
                         ),
                         Effect::DrawCards {
-                            count: EffectValue::Half(Box::new(EffectValue::X)),
+                            count: EffectValue::Scaled {
+                                factor: 1,
+                                divisor: std::num::NonZeroU16::new(2),
+                                value: Box::new(EffectValue::X),
+                            },
                         },
                     ],
                 },

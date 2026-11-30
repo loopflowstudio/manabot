@@ -5,10 +5,11 @@ use managym_state::{
         TargetRequirement, TargetSpec, TriggerCondition, TriggerSubject, TurnStep,
     },
     card::{
-        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes, Keyword,
-        Keywords, PrintedCharacteristics, SacrificeCost, StaticAbility,
+        ActivatedAbilityDefinition, AdditionalCost, CardDefinition, CardType, CardTypes,
+        EntryUnless, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, SacrificeCost,
+        StaticAbility,
     },
-    mana::ManaCost,
+    mana::{Mana, ManaCost},
     permanent::CounterKind,
     predicate::CardPredicate,
 };
@@ -21,6 +22,36 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         join_the_dance(),
         stromkirk_bloodthief(),
         bloodtithe_collector(),
+        slow_land(
+            "mid.deserted_beach",
+            "38367ee5-154b-44cb-8974-422038d039df",
+            "Deserted Beach",
+            ["W", "U"],
+        ),
+        slow_land(
+            "mid.haunted_ridge",
+            "b200e822-be36-4e59-bd0e-9d0188a68df8",
+            "Haunted Ridge",
+            ["B", "R"],
+        ),
+        slow_land(
+            "mid.overgrown_farmland",
+            "84a76e0f-49fc-4087-8859-98f4a4deacdf",
+            "Overgrown Farmland",
+            ["G", "W"],
+        ),
+        slow_land(
+            "mid.rockfall_vale",
+            "eaff0a1e-b65a-422f-8f9f-65fac037047d",
+            "Rockfall Vale",
+            ["R", "G"],
+        ),
+        slow_land(
+            "mid.shipwreck_marsh",
+            "7579824a-6e46-442b-95ff-03fea4adbba6",
+            "Shipwreck Marsh",
+            ["U", "B"],
+        ),
     ]
 }
 
@@ -125,7 +156,10 @@ fn join_the_dance() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{G}{W}")),
             types: CardTypes::new([CardType::Sorcery]),
             spell_effects: vec![Effect::create_tokens("token.human", 2)],
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{3}{G}{W}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{3}{G}{W}"),
+                extra: Vec::new(),
+            }],
             text_box: text_box.into(),
             ..Default::default()
         },
@@ -177,6 +211,7 @@ fn eaten_alive() -> CardDefinition {
             mana_cost: Some(ManaCost::parse("{B}")),
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Sacrifice(Box::new(SacrificeCost {
+                count: 1,
                 predicate: CardPredicate::creature(),
                 another: false,
                 or_mana: Some(ManaCost::parse("{3}{B}")),
@@ -190,6 +225,41 @@ fn eaten_alive() -> CardDefinition {
                 },
             ))],
             text_box: text_box.into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+fn slow_land(
+    key: &'static str,
+    scryfall_id: &'static str,
+    name: &str,
+    colors: [&str; 2],
+) -> CardDefinition {
+    let [first, second] = colors;
+    let text_box = format!(
+        "If you already control at least two other lands, this enters untapped. Otherwise it enters tapped.\n{{T}}: Add {{{first}}} or {{{second}}}."
+    );
+    CardDefinition {
+        key,
+        scryfall_id,
+        printed: PrintedCharacteristics {
+            name: name.into(),
+            types: CardTypes::new([CardType::Land]),
+            replacement_effects: vec![ReplacementEffect::EntersTappedUnless(
+                EntryUnless::Condition(Condition::ControlsAtLeast {
+                    distinct_names: false,
+                    count: 2,
+                    predicate: CardPredicate::card_type(CardType::Land),
+                }),
+            )],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                tap_source: true,
+                effects: vec![Effect::mana_choice(colors.map(Mana::parse))],
+                ..Default::default()
+            }],
+            text_box,
             ..Default::default()
         },
         ..Default::default()

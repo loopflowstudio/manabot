@@ -238,6 +238,25 @@ impl Game {
         self.remember_hand(player);
     }
 
+    /// Reveal chosen hand cards and retain their public definition minima.
+    pub(crate) fn reveal_hand_cards(&mut self, player: PlayerId, objects: &[ObjectId]) {
+        let mut counts = std::collections::BTreeMap::new();
+        for &object in objects {
+            let definition = self.state[object].definition_id;
+            *counts.entry(definition).or_insert(0_u32) += 1;
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+        let known = self.state.known_hand_mut(player);
+        for (definition, count) in counts {
+            let minimum = known.entry(definition).or_default();
+            *minimum = (*minimum).max(count);
+        }
+        self.remember_decklist(player, objects);
+    }
+
     /// In a two-player game, inspecting the opponent's hand establishes the
     /// same definition minima as revealing it, without a reveal event.
     pub(crate) fn remember_hand(&mut self, player: PlayerId) {

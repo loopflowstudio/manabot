@@ -253,6 +253,7 @@ _OBLIGATIONS = (
     "partition piles",
     "choose a pile",
     "choose what an entering attacker attacks",
+    "behold",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (

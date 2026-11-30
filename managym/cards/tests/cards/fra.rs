@@ -228,10 +228,8 @@ fn theorist_loyalty_is_paid_before_resolution_and_shared_across_abilities() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::permanent,
-            observation_rows::InputRows,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::permanent, observation_rows::InputRows,
         },
         flow::turn::StepKind,
         state::{game_object::PlayerId, permanent::CounterKind},
@@ -668,8 +666,7 @@ fn proxy_protects_the_next_cast_and_plan_counts_only_noncreature_casts() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
             observation_rows::InputRows,
         },
         state::{
@@ -864,10 +861,8 @@ fn emblems_buff_only_their_controllers_creatures_after_the_walker_dies() {
     };
     use managym::{
         agent::{
-            observation::Observation,
-            observation_encoder::ObservationEncoderConfig,
-            observation_layout::card,
-            observation_rows::InputRows,
+            observation::Observation, observation_encoder::ObservationEncoderConfig,
+            observation_layout::card, observation_rows::InputRows,
         },
         cards::content_pack::default_content_pack,
         state::{
@@ -3572,4 +3567,312 @@ fn integrated_tomik_and_kaito_planeswalker_combat() {
         hand_before,
         "damage to a planeswalker does not trigger Kaito's combat-damage-to-player trigger"
     );
+}
+
+#[test]
+fn countersculpt_announces_payable_additional_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{counters_of, now, top_spell, zone_of},
+        play::{cast_card, choose_mode, select_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::Target, permanent::CounterKind, player::ManaPayment, zone::ZoneType,
+    };
+
+    for (jace_in_play, jace_in_hand, mana, choose_mana) in [
+        (true, false, "UU", false),
+        (false, true, "1UU", false),
+        (false, true, "1UU", true),
+        (false, false, "1UU", true),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Countersculpt",
+            "Gray Ogre",
+            "The Theorist, Jace Beleren",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "2R");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        let spell = now(&s, ogre);
+        let countersculpt = force_new_card_in_hand(&mut s, 0, "Countersculpt");
+        let jace =
+            jace_in_hand.then(|| force_new_card_in_hand(&mut s, 0, "The Theorist, Jace Beleren"));
+        let beheld = if jace_in_play {
+            s.game_mut()
+                .create_token("token.jace", managym::state::game_object::PlayerId(0))
+                .unwrap();
+            let jace = s.battlefield_permanents_named(0, "Jace")[0];
+            crate::support::game::set_counters(&mut s, jace, CounterKind::Loyalty, 1);
+            Some(s.game().state.permanents[jace].as_ref().unwrap().object)
+        } else {
+            jace
+        };
+        s.set_player_mana_pool(0, mana);
+        cast_card(&mut s, countersculpt);
+        if jace_in_hand {
+            choose_mode(&mut s, usize::from(choose_mana));
+        }
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        if !choose_mana {
+            select_card(&mut s, beheld.unwrap());
+        }
+        spend_colorless(&mut s);
+        assert_eq!(top_spell(&s).spent.total(), if choose_mana { 3 } else { 2 });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        let token = s.battlefield_permanents_named(0, "Jace")[0];
+        assert_eq!(
+            counters_of(&s, token, CounterKind::Loyalty),
+            if jace_in_play { 2 } else { 1 }
+        );
+    }
+}
+
+#[test]
+fn theorists_sanctum_behold_is_private_until_the_selected_card_is_revealed() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{now, tapped},
+        play::{activate_first, choose, settle},
+    };
+    use managym::{
+        agent::{
+            action::Action, observation::Observation,
+            observation_encoder::ObservationEncoderConfig, observation_rows::InputRows,
+        },
+        decision::Command,
+        state::{game_object::PlayerId, permanent::CounterKind, player::ManaPayment},
+    };
+    for reveal in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Theorist's Sanctum",
+            "The Theorist, Jace Beleren",
+            "Gray Ogre",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let land = force_new_card_in_hand(&mut s, 0, "Theorist's Sanctum");
+        let jace = force_new_card_in_hand(&mut s, 0, "The Theorist, Jace Beleren");
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let jace_definition = s.game().state[jace].definition_id.0;
+        let other =
+            |s: &crate::support::game::Scenario| Observation::for_player(s.game(), PlayerId(1));
+        assert!(other(&s).opponent.known_hand.is_empty());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |action| matches!(action, Action::PlayLand { object, .. } if *object == land),
+        );
+        let before = other(&s);
+        assert!(before.opponent.known_hand.is_empty());
+        assert!(before.action_space.actions.is_empty());
+        InputRows::read(&before, &ObservationEncoderConfig::default()).unwrap();
+        let frame = s.game().semantic_decision_frame().unwrap();
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|action| {
+                if reveal {
+                    matches!(action, Action::SelectCard { object, .. } if *object == jace)
+                } else {
+                    matches!(action, Action::Decline { .. })
+                }
+            })
+            .unwrap();
+        let offer_id = frame.offers[index].id.0;
+        let command = Command {
+            command_id: "sanctum-behold".into(),
+            expected_revision: frame.revision,
+            offer_id,
+            answers: vec![],
+            object_preconditions: frame
+                .object_candidates
+                .into_iter()
+                .filter(|candidate| candidate.offer_id == offer_id)
+                .collect(),
+        };
+        let mut fork = s.game().clone();
+        s.game_mut().execute_semantic_command(&command).unwrap();
+        assert!(Observation::for_player(&fork, PlayerId(1))
+            .opponent
+            .known_hand
+            .is_empty());
+        fork.execute_semantic_command(&command).unwrap();
+        assert_eq!(
+            s.game().state.deterministic_hash(),
+            fork.state.deterministic_hash()
+        );
+        let land = s.game().state.permanent_of(now(&s, land)).unwrap();
+        assert_eq!(tapped(&s, land), !reveal);
+        let known = other(&s).opponent.known_hand;
+        if reveal {
+            assert_eq!(known, [(jace_definition, 1)].into());
+            s.set_player_mana_pool(0, "2U");
+            activate_first(&mut s, land);
+            settle(&mut s);
+            let token = s.battlefield_permanents_named(0, "Jace")[0];
+            assert_eq!(
+                crate::support::inspect::counters_of(&s, token, CounterKind::Loyalty),
+                2
+            );
+        } else {
+            assert!(known.is_empty());
+        }
+    }
+}
+
+#[test]
+fn guiding_hydra_may_pay_one_counter_at_combat() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose, choose_mode, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{permanent::CounterKind, player::ManaPayment},
+    };
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Guiding Hydra", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Guiding Hydra");
+        s.set_player_mana_pool(0, "2W");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        let hydra = s.battlefield_permanents_named(0, "Guiding Hydra")[0];
+        let kind = CounterKind::PlusOnePlusOne;
+        assert_eq!(counters_of(&s, hydra, kind), 2);
+        s.advance_until(
+            |s| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|action| matches!(action, Action::SelectCard { .. }))
+            },
+            "Hydra combat payment".into(),
+        );
+        choose(&mut s, |action| {
+            if pay {
+                matches!(action, Action::SelectCard { .. })
+            } else {
+                matches!(action, Action::Decline { .. })
+            }
+        });
+        assert_eq!(counters_of(&s, hydra, kind), 2 - i32::from(pay));
+        assert_eq!(counters_of(&s, ogre, kind), i32::from(pay));
+    }
+}
+
+#[test]
+fn gallia_exiles_another_graveyard_creature_for_its_return() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, plant_in_graveyard},
+        inspect::{can_activate_card, counters_of, offered_cards, tapped, zone_of},
+        play::{activate_card, select_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment, zone::ZoneType};
+    for moved in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Gallia, Tragic Host", "Gray Ogre", "Island"]);
+        let gallia = plant_in_graveyard(&mut s, 0, "Gallia, Tragic Host");
+        let land = plant_in_graveyard(&mut s, 0, "Island");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "4B");
+        assert!(!can_activate_card(&mut s, gallia));
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate_card(&mut s, gallia, 0);
+        assert!(offered_cards(&s).contains(&ogre));
+        assert!(!offered_cards(&s).contains(&gallia));
+        assert!(!offered_cards(&s).contains(&land));
+        select_card(&mut s, ogre);
+        if moved {
+            move_card(&mut s, gallia, ZoneType::Exile);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        if moved {
+            assert_eq!(zone_of(&s, gallia), Some(ZoneType::Exile));
+        } else {
+            let gallia = s.battlefield_permanents_named(0, "Gallia, Tragic Host")[0];
+            assert!(tapped(&s, gallia));
+            assert_eq!(counters_of(&s, gallia, CounterKind::PlusOnePlusOne), 1);
+        }
+    }
+}
+
+#[test]
+fn warriors_blades_only_offers_targets_with_payable_equip_costs() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        inspect::has_action,
+        play::{activate_first, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, permanent::CounterKind, player::ManaPayment},
+    };
+    for mana in ["", "1"] {
+        let mut s =
+            five_color_unfunded_setup(&["Warrior's Blades", "Gray Ogre", "Hill Giant", "Bear Cub"]);
+        let blades = s.force_permanent_on_battlefield(0, "Warrior's Blades");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bears = s.force_permanent_on_battlefield(0, "Bear Cub");
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+        set_counters(&mut s, bears, CounterKind::PlusOnePlusOne, 4);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, mana);
+        activate_first(&mut s, blades);
+        let offered = |id| {
+            has_action(
+                &s,
+                |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(p), .. } if *p == id),
+            )
+        };
+        assert!(!offered(ogre));
+        assert_eq!(offered(giant), mana == "1");
+        assert!(offered(bears));
+        let target = if mana == "1" { giant } else { bears };
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        assert_eq!(
+            s.game().characteristics(target).power,
+            if mana == "1" { 7 } else { 8 }
+        );
+    }
+}
+
+#[test]
+fn twinned_vision_draws_two_only_when_cast_from_outside_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{top_spell, zone_of},
+        play::{cast_card, castable, select_card, settle},
+    };
+    use managym::state::{player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Twinned Vision", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let hand_cast = force_new_card_in_hand(&mut s, 0, "Twinned Vision");
+    let library = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "1U");
+    cast_card(&mut s, hand_cast);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    let flashback = plant_in_graveyard(&mut s, 0, "Twinned Vision");
+    let discard = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let library = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "1UR");
+    assert!(castable(&mut s, flashback));
+    cast_card(&mut s, flashback);
+    select_card(&mut s, discard);
+    assert_eq!(top_spell(&s).spent.total(), 3);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    assert_eq!(zone_of(&s, discard), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, flashback), Some(ZoneType::Exile));
 }

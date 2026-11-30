@@ -2786,6 +2786,10 @@ impl Observation {
                             object: object_id,
                             ..
                         })
+                        | Some(crate::flow::game::PendingChoice::AdditionalCost {
+                            object: object_id,
+                            ..
+                        })
                         | Some(crate::flow::game::PendingChoice::KickerChoice {
                             object: object_id,
                             ..
@@ -2974,7 +2978,7 @@ fn ward_life(cost: Option<&PaymentCost>) -> i32 {
 /// ward and for a ward whose price is its mana value.
 fn ward_program(cost: Option<&PaymentCost>) -> Vec<(u16, i32)> {
     match cost {
-        Some(cost @ (PaymentCost::Life(_) | PaymentCost::Discard | PaymentCost::All(_))) => {
+        Some(cost) if !matches!(cost, PaymentCost::Mana(_) | PaymentCost::Waterbend { .. }) => {
             crate::cards::tokens::rules_tokens(cost, default_content_pack())
                 .expect("registered rules payload")
         }

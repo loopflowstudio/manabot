@@ -68,6 +68,7 @@ pub(crate) mod obligation {
     pub(crate) const CHOOSE_TO_EXILE: u8 = 26;
     pub(crate) const ORDER_LIBRARY_TOP: u8 = 27;
     pub(crate) const ASSIGN_COMBAT_DAMAGE: u8 = 32;
+    pub const BEHOLD: u8 = 40;
 }
 
 pub(crate) mod opening {
@@ -904,6 +905,10 @@ impl Game {
                         frame.waterbend = payment.waterbends();
                         frame.cost(payment.mana().0);
                     }
+                    CostComponent::Behold { cost, chosen } => {
+                        frame.decision = obligation::BEHOLD;
+                        frame.mode = Some(cost.count.saturating_sub(chosen.len()));
+                    }
                     // A cost of several taps shows how many are still owed.
                     CostComponent::Tap(cost, _)
                         if cost.count
@@ -969,7 +974,8 @@ impl Game {
                 frame.spell_profile = spell_profile_code(cast.profile);
                 frame.x = i32::from(cast.x);
             }
-            PendingChoice::KickerChoice { object, cast, .. }
+            PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::KickerChoice { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 frame.source = self.object_reference(*object, viewer);
                 frame.spell_profile = spell_profile_code(cast.profile);
@@ -1129,6 +1135,13 @@ impl Game {
                 frame.mode = Some(*remaining);
                 frame.context = Some(self.target_reference(Target::Player(*owner), viewer));
             }
+            Decision::Behold(progress) => {
+                frame.source = progress
+                    .entry
+                    .map(|object| self.object_reference(object, viewer))
+                    .unwrap_or_default();
+                frame.can_decline = progress.can_decline();
+            }
             Decision::Payment(progress) => {
                 if let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() {
                     frame.cost(cost);
@@ -1249,7 +1262,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = 39;
+pub const MAX_DECISION_CODE: u8 = obligation::BEHOLD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1264,6 +1277,7 @@ pub fn decision_code(decision: &Decision) -> u8 {
         Decision::ChooseEntryValue { .. } => 36,
         Decision::OrderReplacement { .. } => 29,
         Decision::EnterAttacking { .. } => 39,
+        Decision::Behold(_) => obligation::BEHOLD,
         Decision::EnterAsCopy { .. } => 30,
         Decision::ChoosePaymentX { .. } => 24,
         Decision::SearchNamed { .. } => 25,
@@ -1585,6 +1599,7 @@ mod tests {
             kind: crate::state::card::EntryChoiceKind::Color,
         };
         let decisions = [
+            Decision::Behold(PaymentProgress::new(player, vec![], vec![], vec![])),
             Decision::OrderEntryChoices {
                 player,
                 questions: Vec::new(),

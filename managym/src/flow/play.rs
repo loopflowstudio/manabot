@@ -13,6 +13,7 @@
 
 use std::{
     borrow::{Borrow, Cow},
+    collections::BTreeMap,
     sync::Arc,
 };
 
@@ -26,7 +27,7 @@ use crate::{
             ActivatedTargeting, ActivationSource, CastChoices, DivisionParent, Game, PendingChoice,
             SpellTargeting,
         },
-        payment::{bargain_cost, AnnouncedSpell, Help, Operation, Payment},
+        payment::{bargain_cost, AnnouncedSpell, CostComponent, Help, Operation, Payment},
         proposed_event::{EntryFace, EventBinding, ZoneEntry},
         turn::{PhaseKind, StepKind},
     },
@@ -34,7 +35,7 @@ use crate::{
         ability::{EffectValue, TargetRequirement},
         card::{
             ActivatedAbilityDefinition, ActivationZone, AdditionalCost, PrintedCharacteristics,
-            SpellProfile, StaticAbility,
+            SpellProfile, StaticAbility, TargetCostReduction,
         },
         effect::Modification,
         game_object::{AbilitySource, CardId, Object, ObjectId, PermanentId, PlayerId, Target},
@@ -271,7 +272,10 @@ impl Game {
                         && self
                             .granted_flashback_cost(object)
                             .as_ref()
-                            .is_some_and(|cost| Some(cost) != printed)
+                            .is_some_and(|cost| {
+                                printed
+                                    .is_none_or(|(mana, extra)| cost != mana || !extra.is_empty())
+                            })
                     {
                         routes.push(PlayRoute::GrantedFlashback);
                     }
@@ -493,7 +497,7 @@ impl Game {
             spell.mana_cost.clone()
         } else {
             match cast.route? {
-                PlayRoute::PrintedFlashback => spell.flashback().cloned(),
+                PlayRoute::PrintedFlashback => spell.flashback().map(|(mana, _)| mana.clone()),
                 PlayRoute::GrantedFlashback => self.granted_flashback_cost(object),
                 PlayRoute::Grant(_) => self.grant_base_cost(cast.grant(self, object)?, spell),
                 _ => spell.mana_cost.clone(),
@@ -511,6 +515,37 @@ impl Game {
                 .map_or(ZoneType::Stack, |spell| spell.cast_from),
             Some(zone) => zone,
         }
+    }
+
+    /// Alternatives are fixed before targeting (CR 601.2b). The printed
+    /// flashback extras apply only to that printed route.
+    pub(crate) fn spell_cost_branches(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<Vec<CostComponent>> {
+        let spell = cast.spell(&self.state[object]);
+        let extra = if cast.route == Some(PlayRoute::PrintedFlashback) {
+            spell.flashback().map_or(&[][..], |(_, extra)| extra)
+        } else {
+            &[]
+        };
+        let mut costs = spell.payment_costs().chain(extra).peekable();
+        if costs.peek().is_none() {
+            return Vec::new();
+        }
+        CostComponent::alternatives(costs.flat_map(CostComponent::resolving).collect())
+    }
+
+    pub(crate) fn spell_extra_costs(
+        &self,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<CostComponent> {
+        self.spell_cost_branches(object, cast)
+            .into_iter()
+            .nth(cast.additional_cost.unwrap_or(0))
+            .unwrap_or_default()
     }
 
     /// The total cost to cast `card` right now with the announced `cast`
@@ -533,6 +568,11 @@ impl Game {
         };
         if cast.flash_surcharge {
             cost = cost.plus(card_ref.flash_surcharge()?);
+        }
+        for component in self.spell_extra_costs(object, cast) {
+            if let CostComponent::Mana { cost: extra, .. } = component {
+                cost = cost.plus(&extra.with_x(cast.x));
+            }
         }
         if let Some(additional) = card_ref.required_waterbend() {
             cost = cost.plus(&additional.with_x(cast.x));
@@ -584,20 +624,19 @@ impl Game {
             cost = cost.reduced_generic(u8::try_from(count).unwrap_or(u8::MAX));
         }
         if let Some(reduction) = card_ref.cost_reduction_if_targets() {
-            let earns = |target: &Target| {
-                matches!(target, Target::Permanent(id)
-                    if self.permanent_matches_predicate(*id, &reduction.predicate))
+            let amount = match targets {
+                Some(targets) => self.target_reduction(reduction, targets.iter().copied()),
+                None => self.target_reduction(
+                    reduction,
+                    card_ref
+                        .target_requirements()
+                        .iter()
+                        .flat_map(|requirement| {
+                            self.legal_spell_targets(player, object, card_ref, requirement)
+                        }),
+                ),
             };
-            let applies = match targets {
-                Some(targets) => targets.iter().any(earns),
-                None => card_ref.target_requirements().iter().any(|requirement| {
-                    self.legal_spell_targets(player, object, card_ref, requirement)
-                        .any(|target| earns(&target))
-                }),
-            };
-            if applies {
-                cost = cost.reduced_generic(reduction.generic);
-            }
+            cost = cost.reduced_generic(amount);
         }
         // CR 601.2h: any-type spending applies to the total cost, once
         // additional costs and reductions are settled (CR 601.2f): Tinybones's
@@ -799,6 +838,34 @@ impl Game {
         cast: CastChoices,
         targets: Option<&[Target]>,
     ) -> bool {
+        if cast.additional_cost.is_none() {
+            let branches = self.spell_cost_branches(object, cast);
+            if branches.len() > 1 {
+                return (0..branches.len()).any(|index| {
+                    self.can_pay_cast_with_targets(
+                        player,
+                        object,
+                        CastChoices {
+                            additional_cost: Some(index),
+                            ..cast
+                        },
+                        targets,
+                    )
+                });
+            }
+        }
+        let extra = self.spell_extra_costs(object, cast);
+        if !extra.is_empty() {
+            let frame = self.cost_frame(player, Some(object));
+            let receipt = PaymentReceipt::default();
+            if extra
+                .iter()
+                .filter(|part| !matches!(part, CostComponent::Mana { .. }))
+                .any(|part| !self.can_pay_component(player, Some(object), &frame, part, &receipt))
+            {
+                return false;
+            }
+        }
         if self.uses_exile_alternative(object, cast)
             && self
                 .exile_alternative_objects(player, object, cast)
@@ -1139,6 +1206,29 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
+        if cast.additional_cost.is_none() && self.spell_cost_branches(object, cast).len() > 1 {
+            match self.spell_cost_options(player, object, cast).as_slice() {
+                [] => return Err(AgentError("no payable additional cost".into())),
+                [index] => {
+                    return self.begin_mode_selection(
+                        player,
+                        object,
+                        CastChoices {
+                            additional_cost: Some(*index),
+                            ..cast
+                        },
+                    )
+                }
+                _ => {
+                    self.pending_choice = Some(PendingChoice::AdditionalCost {
+                        player,
+                        object,
+                        cast,
+                    });
+                    return Ok(());
+                }
+            }
+        }
         if cast.spell(&self.state[object]).spell_modes().is_some() {
             if self.legal_spell_modes(player, object, cast).is_empty() {
                 return Err(AgentError("no legal spell mode".into()));
@@ -1151,6 +1241,57 @@ impl Game {
             return Ok(());
         }
         self.advance_target_selection(SpellTargeting::new(player, object, cast, None))
+    }
+
+    pub(crate) fn spell_cost_options(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: CastChoices,
+    ) -> Vec<usize> {
+        (0..self.spell_cost_branches(object, cast).len())
+            .filter(|&index| {
+                self.can_pay_cast(
+                    player,
+                    object,
+                    CastChoices {
+                        additional_cost: Some(index),
+                        ..cast
+                    },
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) fn choose_spell_cost(
+        &mut self,
+        player: PlayerId,
+        index: usize,
+    ) -> Result<(), AgentError> {
+        let Some(PendingChoice::AdditionalCost {
+            player: chooser,
+            object,
+            cast,
+        }) = self.pending_choice
+        else {
+            return Err(AgentError("no additional cost choice is pending".into()));
+        };
+        if chooser != player
+            || !self
+                .spell_cost_options(player, object, cast)
+                .contains(&index)
+        {
+            return Err(AgentError("illegal additional cost".into()));
+        }
+        self.pending_choice = None;
+        self.begin_mode_selection(
+            player,
+            object,
+            CastChoices {
+                additional_cost: Some(index),
+                ..cast
+            },
+        )
     }
 
     pub(crate) fn spell_mode_action(
@@ -1383,6 +1524,31 @@ impl Game {
         }
     }
 
+    pub(crate) fn target_reduction(
+        &self,
+        reduction: &TargetCostReduction,
+        targets: impl Iterator<Item = Target>,
+    ) -> u8 {
+        targets
+            .filter_map(|target| match target {
+                Target::Permanent(id)
+                    if self.permanent_matches_predicate(id, &reduction.predicate) =>
+                {
+                    let count = reduction
+                        .per_counter
+                        .map_or(1, |kind| self.live_permanent(id).counters.get(kind));
+                    Some(
+                        reduction
+                            .generic
+                            .saturating_mul(u8::try_from(count).unwrap_or(u8::MAX)),
+                    )
+                }
+                _ => None,
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
     /// With a target-dependent reduction, a choice that would leave the
     /// spell's total cost unpayable is not offered (CR 601.2f-h).
     pub(crate) fn target_leaves_cost_payable(
@@ -1397,6 +1563,7 @@ impl Game {
             .spell(&self.state[object])
             .cost_reduction_if_targets()
             .is_none()
+            && cast.additional_cost.is_none()
         {
             return true;
         }
@@ -1740,6 +1907,9 @@ impl Game {
             return self.activate_mana_ability(player, permanent_id, ability_index);
         }
         self.check_permanent_activation_terms(player, permanent_id, ability)?;
+        if !self.activation_costs_payable(player, permanent.object, ability) {
+            return Err(AgentError("cannot pay activation costs".into()));
+        }
         if !permanent.can_pay_counters(ability) {
             return Err(AgentError("cannot pay counter cost".into()));
         }
@@ -1911,6 +2081,9 @@ impl Game {
             .card_ability_in_zone(player, card, ability_index)
             .ok_or_else(|| AgentError("no ability of this card functions here".into()))?;
         self.check_activation_terms(player, ability)?;
+        if !self.activation_costs_payable(player, object, ability) {
+            return Err(AgentError("cannot pay activation costs".into()));
+        }
         let mana_cost = self.card_activation_cost(player, card, ability);
         let mut ability = Box::new(ability.clone());
         ability.mana_cost = mana_cost;
@@ -2146,6 +2319,8 @@ impl Game {
             .zip(targeting.chosen.iter().copied())
             .collect();
         let chosen: Vec<Target> = targeting.clause_targets(requirement).collect();
+        let ability = targeting.ability.borrow();
+        let mut payable = BTreeMap::new();
         let candidates: Vec<Target> = self
             .legal_clause_targets(clause, player, ability_source)
             .filter(|target| {
@@ -2154,6 +2329,27 @@ impl Game {
                         self.legal_clause_targets(later, player, ability_source)
                             .collect()
                     })
+                    && ability
+                        .target_cost_reduction
+                        .as_ref()
+                        .is_none_or(|reduction| {
+                            let amount = self.target_reduction(
+                                reduction,
+                                targeting.chosen.iter().copied().chain([*target]),
+                            );
+                            let mana = ability.mana_cost.with_x(u8::try_from(x).unwrap_or(u8::MAX));
+                            let amount = amount.min(mana.generic());
+                            *payable.entry(amount).or_insert_with(|| {
+                                let operation = Operation::activation(
+                                    source,
+                                    targeting.ability_index,
+                                    ability,
+                                    x,
+                                );
+                                let cost = mana.reduced_generic(amount);
+                                self.can_pay_announced_activation(player, &cost, &operation, None)
+                            })
+                        })
             })
             .collect();
         if !clause.shares_creature_type {

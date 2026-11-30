@@ -36,7 +36,10 @@ fn think_twice() -> CardDefinition {
             name: "Think Twice".into(),
             mana_cost: Some(ManaCost::parse("{1}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            statics: vec![StaticAbility::Flashback(ManaCost::parse("{2}{U}"))],
+            statics: vec![StaticAbility::Flashback {
+                mana: ManaCost::parse("{2}{U}"),
+                extra: Vec::new(),
+            }],
             spell_effects: vec![Effect::DrawCards {
                 count: EffectValue::Fixed(1),
             }],
@@ -56,7 +59,7 @@ printed: PrintedCharacteristics {
 name: "Mystical Teachings".into(),
 mana_cost: Some(ManaCost::parse("{3}{U}")),
 types: CardTypes::new([CardType::Instant]),
-statics: vec![StaticAbility::Flashback(ManaCost::parse("{5}{B}"))],
+statics: vec![StaticAbility::Flashback { mana: ManaCost::parse("{5}{B}"), extra: Vec::new() }],
 spell_effects: vec![Effect::search_library(CardPredicate { any_of: vec![
 CardPredicate {card_type: Some(CardType::Instant), ..Default::default()},
 CardPredicate {keyword: Some(Keyword::Flash), ..Default::default()}

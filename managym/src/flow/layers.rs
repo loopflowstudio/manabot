@@ -528,9 +528,7 @@ impl ReadSet {
 
     fn value(&mut self, value: &EffectValue) {
         match value {
-            EffectValue::Half(inner) | EffectValue::Scaled { value: inner, .. } => {
-                self.value(inner)
-            }
+            EffectValue::Scaled { value: inner, .. } => self.value(inner),
             EffectValue::GraveyardMatching { predicate, .. } if predicate.reads_power() => {
                 self.fields |= CARD_TYPES
             }
@@ -2298,10 +2296,11 @@ impl Eval<'_, '_, '_> {
         let controller = self.controller_of(source);
         let controlled = || self.controlled(controller);
         match value {
-            EffectValue::Half(inner) => self.comparison_value(inner, source).div_euclid(2),
-            EffectValue::Scaled { factor, value } => {
-                factor.saturating_mul(self.comparison_value(value, source))
-            }
+            EffectValue::Scaled {
+                factor,
+                divisor,
+                value,
+            } => EffectValue::scale(self.comparison_value(value, source), *factor, *divisor),
             EffectValue::SourcePower => source.permanent.map_or(0, |id| self.view(id).power),
             EffectValue::Property {
                 of,
