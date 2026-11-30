@@ -272,9 +272,7 @@ credentials, network or telemetry; no `lf security-review`.
 
 1. **Signal and encoder, Torch.** Built in `0f2aa0b08` and `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md) scored 1.9925 nats/hidden card against 2.2233 physical and 2.0033 shuffled, with 1,478/1,478 materializations. Keep late fusion.
 2. **Search.** Built in `c02166f07`. The TLA demo materialized 3/3 predicted hands, a forced Lightning Bolt changed fixed-world playouts, and distinct hidden truth yielded identical inputs and scores. Search uses the chooser's event-bearing observation to match the training rows.
-3. **Self-play and continuation.** Setting, decoupled step, prefix-interned
-   buffer, publish, save/restore; bit-identical-policy and deterministic-resume
-   tests.
+3. **Self-play and continuation.** Built in `f4e5a01a5`. Torch co-training and resume preserve policy, EMA, Adam and RL sampling bit-for-bit. The canonical hand Adam names match the hand checkpoint, and shared `hand_training.py` owns journal replay and portable host state for MLX.
 4. **MLX.** `encode_objects`, matched modules, Torch→MLX probability parity,
    cross-backend resume through the canonical Adam conversion; docs.
 

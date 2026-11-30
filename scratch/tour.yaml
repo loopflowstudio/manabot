@@ -1,7 +1,7 @@
-at: c02166f0791e240fa2068ded7baf8fb10df63081
+at: f4e5a01a562ea50309479bddeee5f914087e0261
 first:
   - path: manabot/README.md
-    why: Closed search usage and native deal cases
+    why: Closed search and self-play co-training usage
   - path: experiments/README.md
     why: Commands for fitting and comparing closed TLA hands
   - path: experiments/reports/hand_belief.md
@@ -14,6 +14,8 @@ first:
     why: Native rollout reuse with the selected deal intact
   - path: manabot/belief/hand_trajectories.py
     why: Viewer rows paired with labels from closed journals
+  - path: manabot/belief/hand_training.py
+    why: Bounded replay and portable predictor state
   - path: manabot/belief/deck_gameplay.py
     why: Verified replay shared by both belief trainers
   - path: manabot/backends/torch/policy.py
@@ -21,13 +23,17 @@ first:
   - path: manabot/backends/torch/hand_prediction.py
     why: Separate object encoder and conditional card scorer
   - path: manabot/backends/torch/hand_prediction_fit.py
-    why: Random-prefix update and gradient path
+    why: Random-prefix updates, private RNG, and canonical Adam state
+  - path: manabot/training/loops/self_play.py
+    why: Journal co-training and hand milestones in the loop
+  - path: manabot/training/state/continuation.py
+    why: Bind hand state into the Etude save
   - path: manabot/belief/hand_checkpoint.py
     why: Portable encoder and hand parameter binding
   - path: experiments/hand_belief.py
     why: Held-out scoring and a fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
-    why: Likelihood, viewer safety, and checkpoint regressions
+    why: Likelihood, viewer safety, and deterministic self-play resume
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer safety and sampled hands reaching actual playouts
 hide: []

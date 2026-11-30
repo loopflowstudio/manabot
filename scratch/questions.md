@@ -36,8 +36,16 @@ Choices made with nobody present; each is reversible unless marked.
   Scalar Python environments enable the existing event retention used by
   vector decision observations. The decision-memory guard reads the capture
   setting so a new game with zero records still qualifies.
+- **Archive rows and interned prefixes per game.** Evicting a game releases
+  the batch and its memory. The warmup counts games with usable hand targets
+  across the run. The saved cursor visits older backlog before a new attempt's
+  journal, regardless of shard filenames.
 
 On the authored TLA root at seed 7, the local debug extension completed all
 96 playouts in each arm (8 decks × 4 rollouts × 3 offers). The native deal arm
 took 21.76 s and the predictor arm 24.39 s. This is elapsed time for two
 different sets of playouts on one root.
+
+The default TLA replay buffer held 7,908 roots from 512 pilot games without
+decision memory. Journal replay took 259.56 s on the local debug extension.
+The 3.32 MiB archive took 0.67 s to write and 0.35 s to restore.
