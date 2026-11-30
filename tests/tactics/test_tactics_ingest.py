@@ -38,6 +38,7 @@ from manabot.tactics.position import (
     CardChoice,
     Decks,
     Decline,
+    Goal,
     Line,
     Mode,
     Pay,
@@ -46,7 +47,6 @@ from manabot.tactics.position import (
     SeatSetup,
     Setup,
     Target,
-    TurnGoal,
     read_position,
 )
 from manabot.tactics.proof import NodeBudget, prove
@@ -263,7 +263,8 @@ def test_ingestion_uses_explicit_limited_set_for_offline_verification(
     assert "limited_set" not in json.loads(path.read_text())
     row = json.loads((path.parents[1] / "candidates.jsonl").read_text())
     assert row["turn"]["limited_set"] == "fdn"
-    assert validate(position).errors[0].code == "build_error"
+    tla = ingest_verification.ingest_format("TLA")
+    assert validate(position, deck_format=tla).errors[0].code == "build_error"
     monkeypatch.setattr("sys.argv", ["ingest", "verify", str(path), "--set", "FDN"])
     assert ingest_cli.main() == 0
     output = capsys.readouterr().out
@@ -464,7 +465,7 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
     flyer = CardChoice(kind="attack", card="First-Time Flyer")
     position = Position(
         name="alternate_blocks",
-        family="lethal",
+        category="lethal",
         note="An unblocked flyer deals lethal even if the Crawler is double blocked.",
         decks=Decks(
             hero={"Forest": 38, ground.card: 1, flyer.card: 1}, villain={"Forest": 40}
@@ -481,9 +482,9 @@ def test_response_search_adapts_to_new_damage_prompt_and_verify_uses_suite(
             ),
         ),
         prelude=(ground,),
-        win=(flyer,),
+        win=(flyer, Decline(card="Ally"), Decline(card="Ally")),
         traps=((Decline(card=flyer.card),),),
-        goal=TurnGoal(kind="win_by", turn=1),
+        goal=Goal(kind="win_by", turn=1),
         horizon_turns=1,
     )
     setup = matchup(position)

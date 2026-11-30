@@ -1,22 +1,19 @@
 {
   "name": "dont_block_inspector",
-  "family": "blocking",
-  "note": "Let the one-power menace attacker through and trade with the larger threats.",
+  "category": "blocking",
+  "note": "Let the menace attacker through, cover Cat-Owl with the flyer, and survive to attack for lethal on turn three.",
   "decks": {
     "hero": {"Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Plains": 37, "Turtle-Duck": 1},
     "villain": {"Callous Inspector": 1, "Cat-Owl": 1, "Plains": 37, "Serpent of the Pass": 1}
   },
   "setup": {
     "hero": {
-      "battlefield": [
-        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
-        {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 1}},
-        {"name": "Turtle-Duck", "counters": {"plus_one_plus_one": 2}}
-      ],
+      "battlefield": [{"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}}, {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 1}}, {"name": "Turtle-Duck", "counters": {"plus_one_plus_one": 2}}],
       "life": 2
     },
     "villain": {
-      "battlefield": [{"name": "Cat-Owl"}, {"name": "Callous Inspector"}, {"name": "Serpent of the Pass"}]
+      "battlefield": [{"name": "Cat-Owl"}, {"name": "Callous Inspector"}, {"name": "Serpent of the Pass"}],
+      "life": 4
     }
   },
   "prelude": [
@@ -32,13 +29,20 @@
   "win": [
     {"kind": "block", "card": "Turtle-Duck", "attacker": "Serpent of the Pass"},
     {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Serpent of the Pass"},
-    {"kind": "block", "card": "First-Time Flyer", "attacker": "Cat-Owl"}
+    {"kind": "block", "card": "First-Time Flyer", "attacker": "Cat-Owl"},
+    {"kind": "mode", "mode": 6},
+    {"kind": "pass"},
+    {"kind": "play_land", "card": "Plains"},
+    {"kind": "attack", "card": "Earth Kingdom Soldier"},
+    {"kind": "attack", "card": "First-Time Flyer"}
   ],
-  "traps": [[{"kind": "block", "card": "Turtle-Duck", "attacker": "Callous Inspector"}]],
-  "goal": {"kind": "and", "goals": [
-    {"kind": "life_at_least", "life": 1},
-    {"kind": "absent", "card": "Cat-Owl", "side": "villain"},
-    {"kind": "absent", "card": "Serpent of the Pass", "side": "villain"}
-  ]},
-  "horizon_turns": 2
+  "allow_prefixes": [
+    [{"kind": "decline", "card": "Turtle-Duck"}]
+  ],
+  "traps": [
+    [{"kind": "block", "card": "Turtle-Duck", "attacker": "Callous Inspector"}],
+    [{"kind": "block", "card": "Turtle-Duck", "attacker": "Serpent of the Pass"}, {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Serpent of the Pass"}, {"kind": "decline", "card": "First-Time Flyer"}]
+  ],
+  "goal": {"kind": "win_by", "turn": 3},
+  "horizon_turns": 3
 }

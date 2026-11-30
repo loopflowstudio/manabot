@@ -4,7 +4,6 @@ The command selects and opens the backend. A policy is bound to the position's
 decks once, then it sees only the ordinary acting viewer's policy input.
 """
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal, cast
 
@@ -14,9 +13,17 @@ from manabot.policy.protocol import BackendPolicy
 from manabot.sim.anchors import RandomMatchupPlayer
 from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
 from manabot.sim.players import build_code_player
-from manabot.tactics.choices import PlayedAction
-from manabot.tactics.play import Solver, build_position, finish, matchup, solved
+from manabot.tactics.choices import HERO, PlayedAction, PositionError
+from manabot.tactics.play import (
+    Solver,
+    build_position,
+    commit,
+    finished,
+    matchup,
+    solved,
+)
 from manabot.tactics.position import Position
+from manabot.tactics.proof import NODE_LIMIT, NodeBudget, refuting_action
 import managym
 
 Baseline = Literal["random", "heuristic"]
@@ -38,15 +45,30 @@ def code_solver(kind: Baseline, seed: int) -> Solver:
 
 
 def score_deal(
-    position: Position, seed: int, setup: managym.GameSetup, solver: Solver
+    position: Position,
+    seed: int,
+    setup: managym.GameSetup,
+    solver: Solver,
+    *,
+    node_limit: int = NODE_LIMIT,
 ) -> DealResult:
-    play = finish(build_position(position, seed, setup), position, solver)
+    play = build_position(position, seed, setup)
+    budget = NodeBudget(node_limit)
+    while not finished(play, position):
+        if len(play.line) >= 2_000:
+            raise PositionError(f"{position.key}: exceeded 2,000 decisions")
+        index = (
+            solver(play.env, play.obs)
+            if play.obs.agent.player_index == HERO
+            else refuting_action(play, position, budget)
+        )
+        play = commit(play, index, position)
     return DealResult(seed, solved(play, position), play.line)
 
 
 def score_checkpoint(
-    position: Position, seeds: Sequence[int], policy: BackendPolicy
-) -> tuple[DealResult, ...]:
+    position: Position, seed: int, policy: BackendPolicy
+) -> DealResult:
     space = policy.observation_space
     if (
         policy.belief_count_buckets
@@ -66,4 +88,4 @@ def score_checkpoint(
             batch = encode_policy_batch(space, [obs])
             return int(inference.infer(batch).logits[0].argmax())
 
-        return tuple(score_deal(position, seed, setup, greedy) for seed in seeds)
+        return score_deal(position, seed, setup, greedy)

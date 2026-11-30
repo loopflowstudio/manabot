@@ -6,7 +6,6 @@ from dataclasses import asdict, dataclass
 from itertools import groupby
 from multiprocessing.connection import Connection, wait
 from pathlib import Path
-from statistics import mean
 
 from manabot.infra.files import atomic_json, exclusive_file_lock
 from manabot.infra.identity import file_sha256
@@ -15,7 +14,7 @@ from manabot.sim.child import ChildProcess
 from manabot.tactics.admission import Suite, SuitePosition
 from manabot.tactics.ladder import Band
 from manabot.tactics.play import matchup
-from manabot.tactics.position import Family
+from manabot.tactics.position import Category, Subset
 from manabot.tactics.score import (
     Baseline,
     DealResult,
@@ -30,20 +29,20 @@ SolverSpec = Baseline | Path
 @dataclass(frozen=True)
 class PositionResult:
     position: str
-    family: Family
+    category: Category
     band: Band
-    deals: tuple[DealResult, ...] = ()
+    deal: DealResult | None = None
     failed: str | None = None
 
     @property
     def rate(self) -> float | None:
-        return mean(deal.solved for deal in self.deals) if self.deals else None
+        return float(self.deal.solved) if self.deal is not None else None
 
 
 @dataclass(frozen=True)
 class Aggregate:
     positions: int
-    solved: float
+    solved: int
     rate: float
 
 
@@ -53,9 +52,10 @@ class SuiteResult:
     solver: str
     checkpoint_sha256: str | None
     positions: tuple[PositionResult, ...]
-    families: dict[Family, Aggregate]
+    categories: dict[Category, Aggregate]
     bands: dict[Band, Aggregate]
     overall: Aggregate | None
+    subset: Subset
 
     @property
     def failures(self) -> tuple[PositionResult, ...]:
@@ -69,12 +69,12 @@ def error_message(error: Exception) -> str:
 def position_result(
     entry: SuitePosition,
     *,
-    deals: tuple[DealResult, ...] = (),
+    deal: DealResult | None = None,
     failed: str | None = None,
 ) -> PositionResult:
     position = entry.position
     return PositionResult(
-        position.key, position.family, entry.admission.band, deals, failed
+        position.key, position.category, entry.admission.band, deal, failed
     )
 
 
@@ -82,19 +82,16 @@ def score_entry(
     entry: SuitePosition, solver: Baseline | BackendPolicy
 ) -> PositionResult:
     position = entry.position
-    seeds = entry.admission.seeds
+    seed = entry.admission.seed
     try:
         if isinstance(solver, str):
             setup = matchup(position)
-            deals = tuple(
-                score_deal(position, seed, setup, code_solver(solver, seed))
-                for seed in seeds
-            )
+            deal = score_deal(position, seed, setup, code_solver(solver, seed))
         else:
-            deals = score_checkpoint(position, seeds, solver)
+            deal = score_checkpoint(position, seed, solver)
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
-    return position_result(entry, deals=deals)
+    return position_result(entry, deal=deal)
 
 
 def collect_scores(
@@ -141,7 +138,8 @@ def aggregate(rows: Iterable[PositionResult]) -> Aggregate | None:
     rates = [rate for row in rows if (rate := row.rate) is not None]
     if not rates:
         return None
-    return Aggregate(len(rates), sum(rates), mean(rates))
+    solved = int(sum(rates))
+    return Aggregate(len(rates), solved, solved / len(rates))
 
 
 def aggregate_by[K: str](
@@ -171,9 +169,10 @@ def score_suite(suite: Suite, solver: SolverSpec, *, workers: int) -> SuiteResul
         f"checkpoint:{solver}" if isinstance(solver, Path) else solver,
         checkpoint_digest,
         rows,
-        aggregate_by(rows, lambda row: row.family),
+        aggregate_by(rows, lambda row: row.category),
         aggregate_by(rows, lambda row: row.band),
         aggregate(rows),
+        suite.subset,
     )
 
 
@@ -188,9 +187,9 @@ def render_report(result: SuiteResult) -> str:
         "Fast training feedback and competency diagnosis. "
         "Use paired tournaments for release and promotion decisions.",
         "",
-        f"{len(result.positions)} positions · suite `{result.identity}`",
+        f"{len(result.positions)} positions · subset `{result.subset}` · suite `{result.identity}`",
         "",
-        f"Solver `{result.solver}` · closed decklists · CPU",
+        f"Solver `{result.solver}` · closed decklists · refuting villain · CPU",
     ]
     if result.checkpoint_sha256 is not None:
         lines.append(f"Checkpoint SHA-256 `{result.checkpoint_sha256}`")
@@ -199,32 +198,32 @@ def render_report(result: SuiteResult) -> str:
         lines.extend(("", f"**{len(failures)} position(s) failed**", ""))
         for row in failures:
             lines.append(f"- `{row.position}` — {row.failed}")
-    lines.extend(("", "| Family | Solved | Rate |", "| --- | ---: | ---: |"))
-    for name in sorted({row.family for row in result.positions}):
-        summary = result.families.get(name)
+    lines.extend(("", "| Category | Solved | Rate |", "| --- | ---: | ---: |"))
+    for name in sorted({row.category for row in result.positions}):
+        summary = result.categories.get(name)
         if summary is None:
             lines.append(f"| {name} | — | — |")
         else:
             lines.append(
-                f"| {name} | {summary.solved:g}/{summary.positions} | {summary.rate:.1%} |"
+                f"| {name} | {summary.solved}/{summary.positions} | {summary.rate:.1%} |"
             )
     overall = result.overall
     if overall is not None:
         lines.append(
-            f"| **Overall** | **{overall.solved:g}/{overall.positions}** | **{overall.rate:.1%}** |"
+            f"| **Overall** | **{overall.solved}/{overall.positions}** | **{overall.rate:.1%}** |"
         )
     if result.bands:
         lines.extend(("", "| Band | Solved | Rate |", "| --- | ---: | ---: |"))
         for band, summary in result.bands.items():
             lines.append(
-                f"| {band} | {summary.solved:g}/{summary.positions} | {summary.rate:.1%} |"
+                f"| {band} | {summary.solved}/{summary.positions} | {summary.rate:.1%} |"
             )
     lines.extend(
-        ("", "| Position | Family | Band | Rate |", "| --- | --- | --- | ---: |")
+        ("", "| Position | Category | Band | Rate |", "| --- | --- | --- | ---: |")
     )
     for row in result.positions:
         rate = "failed" if row.failed is not None else format_rate(row.rate)
-        lines.append(f"| {row.position} | {row.family} | {row.band} | {rate} |")
+        lines.append(f"| {row.position} | {row.category} | {row.band} | {rate} |")
     return "\n".join(lines) + "\n"
 
 

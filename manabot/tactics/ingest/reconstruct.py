@@ -10,12 +10,12 @@ from pydantic import BaseModel, TypeAdapter
 from manabot.tactics.ingest.turn import Ability, Board, ExtractedTurn, Gap
 from manabot.tactics.position import (
     Decks,
+    Goal,
     Pass,
     PermanentSetup,
     Position,
     SeatSetup,
     Setup,
-    TurnGoal,
 )
 import managym
 
@@ -328,7 +328,7 @@ def reconstruct(
     # the hidden count without giving the opponent an invented response spell.
     return Position(
         name=turn.key,
-        family="lethal",
+        category="lethal",
         note=f"Turn {turn.turn} from {turn.provenance.locator}",
         decks=Decks(hero=turn.hero_deck, villain=dict(villain_deck)),
         setup=Setup(
@@ -341,6 +341,6 @@ def reconstruct(
         ),
         win=(Pass(),),
         traps=((Pass(),),),
-        goal=TurnGoal(kind="win_by", turn=1),
+        goal=Goal(kind="win_by", turn=1),
         horizon_turns=1,
     ), tuple(gaps)

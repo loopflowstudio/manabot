@@ -75,8 +75,8 @@ Source rows retain the Limited set. Offline verification takes `--set`.
   `DISCARD + SELECT_CARD` while `turn_search.py` maps every `SELECT_CARD`
   to `select` (live drift).
 - **Hero locked to reference until villain deviates** in
-  `all_villain_responses()`; a full hero AND-OR search would take a
-  larger node budget. Diagnostic only.
+  `all_villain_responses()` for diagnostic branch counts. The shared
+  proof now uses the suite's two-sided search for wins, traps, and cooks.
 
 - **Choice/action and Position shell cleanup** (review f6), one small PR
   after MTG-535 and MTG-539 land: move `choice_for_offer` beside

@@ -1,18 +1,14 @@
 {
   "name": "counter_grants_trample",
-  "family": "combat_math",
-  "note": "Attack with both creatures and assign Water Tribe Rallier’s excess trample damage to the opponent.",
+  "category": "lethal",
+  "note": "Attack with both creatures and assign Water Tribe Rallier\u2019s excess trample damage to the opponent.",
   "decks": {
     "hero": {"Badgermole": 1, "First-Time Flyer": 1, "Plains": 37, "Water Tribe Rallier": 1},
     "villain": {"Otter-Penguin": 2, "Plains": 38}
   },
   "setup": {
     "hero": {
-      "battlefield": [
-        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 4}},
-        {"name": "Badgermole", "tapped": true},
-        {"name": "First-Time Flyer"}
-      ]
+      "battlefield": [{"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 4}}, {"name": "Badgermole", "tapped": true}, {"name": "First-Time Flyer"}]
     },
     "villain": {
       "battlefield": [{"name": "Otter-Penguin"}, {"name": "Otter-Penguin", "tapped": true}],
@@ -22,9 +18,12 @@
   "win": [
     {"kind": "attack", "card": "First-Time Flyer"},
     {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "block", "card": "Otter-Penguin", "attacker": "Water Tribe Rallier"},
     {"kind": "mode", "mode": 1}
   ],
-  "traps": [[{"kind": "decline", "card": "First-Time Flyer"}]],
+  "traps": [
+    [{"kind": "decline"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }

@@ -13,6 +13,7 @@ from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO
 from manabot.tactics.play import Solver
 from manabot.tactics.position import Position
+from manabot.tactics.proof import NODE_LIMIT
 from manabot.tactics.score import code_solver, score_deal
 import managym
 from managym.decision import Observation
@@ -71,7 +72,11 @@ def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
 
 
 def score_random(
-    position: Position, setup: managym.GameSetup, seeds: Sequence[int]
+    position: Position,
+    setup: managym.GameSetup,
+    seeds: Sequence[int],
+    *,
+    node_limit: int = NODE_LIMIT,
 ) -> SolveCount:
     random_wins = sum(
         score_deal(
@@ -79,6 +84,7 @@ def score_random(
             seeds[solver_seed % len(seeds)],
             setup,
             code_solver("random", solver_seed),
+            node_limit=node_limit,
         ).solved
         for solver_seed in range(RANDOM_TRIALS)
     )
@@ -90,17 +96,16 @@ def run_ladder(
     setup: managym.GameSetup,
     seeds: Sequence[int],
     deck_format: managym.format.Limited,
+    *,
+    node_limit: int,
 ) -> Ladder:
-    random = score_random(position, setup, seeds)
-    heuristic_wins = sum(
-        score_deal(position, seed, setup, code_solver("heuristic", seed)).solved
-        for seed in seeds
-    )
+    def play(seed: int, solver: Solver) -> bool:
+        return score_deal(position, seed, setup, solver, node_limit=node_limit).solved
+
+    random = score_random(position, setup, seeds, node_limit=node_limit)
+    heuristic_wins = sum(play(seed, code_solver("heuristic", seed)) for seed in seeds)
     belief = UniformDeckBelief(deck_format)
-    flat_mc_wins = sum(
-        score_deal(position, seed, setup, flat_mc_solver(seed, belief)).solved
-        for seed in seeds
-    )
+    flat_mc_wins = sum(play(seed, flat_mc_solver(seed, belief)) for seed in seeds)
     return Ladder(
         random=random,
         heuristic=SolveCount(solved=heuristic_wins, trials=len(seeds)),

@@ -72,3 +72,8 @@
   f1 response-check reservation, f2 tactical-key completion dedup and f3
   deal-0 `adversary_incomplete` stop here (2a; 2b/2c defer f2 or all);
   keep Limited-only formats (3a; 3b widens now with no Constructed source).
+- MTG-535 sync at `185a43a0a`: keep the ingestion plan and reading order.
+  Reconstructed lines record both seats under the win-only schema. Use the
+  shared two-sided proof even when a source reconstruction needs hidden
+  basic-land fillers or additional deals. Authored suite validation keeps
+  empty villain hands, uniform libraries, and one proved deal.

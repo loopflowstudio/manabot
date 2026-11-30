@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 
+from manabot.tactics.choices import HERO
 from manabot.tactics.ingest.reconstruct import Catalog, ability_sources, reconstruct
 from manabot.tactics.ingest.turn import (
     Diagnostics,
@@ -51,7 +52,10 @@ def proof_candidates(
         update={
             "win": result.line,
             "traps": result.traps,
-            "tactic_steps": min(map(len, result.traps)),
+            "tactic_steps": sum(
+                action.seat == HERO
+                for action in result.trace[: min(map(len, result.traps))]
+            ),
         }
     )
     # When alternatives earlier in the turn are too numerous, demonstrate
@@ -107,7 +111,7 @@ def response_check(
 
 def ingest_format(set_code: str | None) -> managym.format.Limited:
     return (
-        suite_format()
+        suite_format(tla=True)
         if set_code is None
         else managym.format.Limited.of_boosters([set_code.lower()])
     )

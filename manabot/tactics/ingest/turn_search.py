@@ -18,7 +18,6 @@ from manabot.tactics.play import (
     Play,
     commit,
     finished,
-    play_hero_action,
     solved,
     step_position,
 )
@@ -118,7 +117,13 @@ def choice_for_offer(
     elif kind == ActionType.SCRY_BOTTOM:
         return Scry(to="bottom")
     elif int(kind) in SOURCE_ACTIONS and name:
-        choice = CardChoice(kind=SOURCE_ACTIONS[int(kind)], card=name)
+        card_kind = SOURCE_ACTIONS[int(kind)]
+        if (
+            card_kind == "select"
+            and obs.action_space.action_space_type == managym.ActionSpaceEnum.DISCARD
+        ):
+            card_kind = "discard"
+        choice = CardChoice(kind=card_kind, card=name)
     else:
         return None
 
@@ -184,7 +189,11 @@ def completion(
     first_win: int | None = None
 
     def visit(
-        play: Play, remaining: RecordedChoices, line: Line, traps: tuple[Line, ...]
+        play: Play,
+        remaining: RecordedChoices,
+        line: Line,
+        traps: tuple[Line, ...],
+        defense_history: tuple[managym.Observation, ...],
     ) -> Iterator[Completion]:
         nonlocal first_win
         if finished(play, position):
@@ -257,7 +266,35 @@ def completion(
                 ):
                     return
                 budget.visit()
-                child = play_hero_action(play.fork(), i, position)
+                child = commit(play.fork(), i, position)
+                child_line = (*line, choice)
+                history = defense_history
+                if (
+                    not finished(child, position)
+                    and child.obs.agent.player_index == VILLAIN
+                ):
+                    # The heuristic supplies one reference variation. Proof
+                    # independently checks the other legal defenses.
+                    heuristic = managym.Heuristic()
+                    for prior in history:
+                        heuristic.select_action(prior)
+                    while (
+                        not finished(child, position)
+                        and child.obs.agent.player_index == VILLAIN
+                    ):
+                        response = child.obs
+                        index = heuristic.select_action(response)
+                        reply = choice_for_offer(response, index, subjects(response))
+                        if reply is None:
+                            break
+                        child_line = (*child_line, reply)
+                        history = (*history, response)
+                        child = commit(child, index, position)
+                    if (
+                        not finished(child, position)
+                        and child.obs.agent.player_index == VILLAIN
+                    ):
+                        continue
                 if rest.attackers and not finished(child, position):
                     if int(child.obs.turn.phase) > int(managym.PhaseEnum.COMBAT):
                         continue
@@ -266,10 +303,12 @@ def completion(
                     for j, alternative in authored
                     if i != j and trap_alternative(choice, alternative, offers[j])
                 )
-                yield from visit(child, rest, (*line, choice), (*traps, *alternatives))
+                yield from visit(
+                    child, rest, child_line, (*traps, *alternatives), history
+                )
 
     budget.visit()
-    yield from visit(root, recorded, (), ())
+    yield from visit(root, recorded, (), (), ())
 
 
 def opening_cuts(
@@ -279,8 +318,7 @@ def opening_cuts(
     play = root.fork()
     prelude: Line = ()
     cuts: dict[int, Line] = {}
-    hero_moves = 0
-    for action in trace:
+    for index, action in enumerate(trace):
         if action.step >= int(managym.StepEnum.COMBAT_DECLARE_BLOCKERS):
             break
         obs = play.obs
@@ -288,8 +326,7 @@ def opening_cuts(
         if choice is None:
             break
         if action.seat == HERO:
-            cuts[hero_moves] = prelude
-            hero_moves += 1
+            cuts[index] = prelude
         prelude = (*prelude, choice)
         play = commit(play, action.index, position)
     return cuts

@@ -17,7 +17,7 @@ first:
   - path: manabot/tactics/ingest/verification.py
     why: Rank completions and spend one budget on proof.
   - path: manabot/tactics/proof.py
-    why: Run control proofs and draw probes independently.
+    why: Prove both seats' choices and survey draw reachability independently.
   - path: manabot/tactics/validation.py
     why: Collect suite evidence using the selected deck format.
   - path: manabot/tactics/ladder.py

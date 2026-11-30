@@ -908,11 +908,13 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions across ten categories (targeting at least 10
-admitted positions per category). Every admitted position is backed by a
-two-sided proof: the right play forces a game win by the turn horizon against
-every legal villain reply, and each tempting trap loses to a proved villain
-refutation.
+win-or-lose tactical positions. The current TLA corpus has 26 positions in
+five categories. The suite targets at least ten positions in each category
+below. Every admitted position is backed by a
+two-sided proof. The right play forces a game win by the deadline against
+every legal villain reply. For each trap, the proof finds a strategy that
+prevents a timely hero win, through a villain win, a draw, or a game still
+live at the deadline.
 
 | Category | Skill tested |
 | --- | --- |
@@ -989,7 +991,7 @@ checkpoint once and choosing greedily by argmax over legal actions).
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
   against the proof's search-backed adversary. Whenever hero reaches a state
-  with no forced win by `horizon_turns`, villain plays a proved refutation;
+  with no forced win by `goal.turn`, villain plays a proved refutation;
   otherwise villain plays in fixed action order. A position counts as solved
   only when hero actually wins the game by `goal.turn`, so a checkpoint is
   credited only for lines that force the win and convert after the key move.
@@ -1090,35 +1092,42 @@ line, trap lines, and `win_by` goal (see
   deck's cards beyond the setup cards are not copies of a single basic land
   type (`nonuniform_library`). Decks must contain at least 40 cards from the
   engine catalog; positions whose decks are also legal TLA set Limited decks
-  belong to the `--subset tla` launch subset.
+  belong to the `--subset tla` launch subset. Choose card interactions with
+  deterministic outcomes through the deadline. The proof branches on player
+  decisions in the admitted deal.
 - **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
   with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
   `scry`, `select`, or `discard`, with an optional zero-based `index` among
-  matching offers for duplicate permanents. Matching zero or multiple legal
-  actions without a valid disambiguator is a validation error naming the choice
-  and offered actions.
+  matching offers for duplicate permanents. Choices follow the native chooser,
+  so a line can include both seats, such as the villain block between the
+  hero's attack and combat trick. Traps and allowed prefixes end with a hero
+  choice. Matching zero or multiple legal actions without a valid
+  disambiguator is a validation error naming the choice and offered actions.
 - **`Goal`.** Only `{"kind": "win_by", "turn": N}` (with `turn <= horizon_turns`).
   Non-terminal board predicates are not accepted; every puzzle is stated as
   forcing a game win or losing to a refutation.
 - **Two-sided admission checks.** `validate` takes the first eligible deal seed
   in order (skipping deals where opening-hand forced pass skipping crosses
-  hero's turn-1 main priority) and runs an AND-OR search to `horizon_turns`
+  hero's turn-1 main priority) and runs an AND-OR search to `goal.turn`
   where hero nodes succeed if at least one legal action forces a win and
   villain nodes succeed only if every legal reply (blocks, activations,
   priority passes) still loses:
   1. **Win proof:** the root position is a forced win (`win_by(turn)`) against
-     every legal villain reply; `win` is verified as a reference principal
-     variation shown to readers.
+     every legal villain reply. `win` records a complete reference variation
+     through the terminal win. The proof checks that each hero choice in the
+     reference preserves the forced win.
   2. **Trap proof:** after each trap in `traps`, the two-sided search must find
-     a villain refutation strategy under which no hero continuation can win
-     (`trap_wins` otherwise).
-  3. **Cook check:** from the root, any hero line diverging from `win` within
-     the first `tactic_steps` decisions (outside `allow_prefixes`) that also
-     forces a win against every villain reply is an `unintended_line`. All
-     searches for a position share a node budget (200,000 nodes by default);
-     exceeding it reports `adversary_incomplete`.
+     a villain refutation strategy under which no hero continuation wins by
+     the deadline (`trap_wins` otherwise). Validation shows a representative
+     line for each refutation.
+  3. **Cook check:** at tested hero decisions on the reference and allowed
+     prefixes, an unlisted choice that still forces a win is an
+     `unintended_line`. `tactic_steps` counts hero choices. An unauthored
+     villain reply leaves the continuation to the solver. All searches for a
+     position share a budget of 200,000 nodes by default. Exceeding it reports
+     `adversary_incomplete`.
   4. **Ladder:** against the refuting villain, `random` over 32 solver seeds
      must solve ≤ 0.20 (`too_easy` otherwise). Native-v4 `heuristic` and
      closed-decklist flat MC (256 rollouts under `UniformDeckBelief`) are
@@ -1245,14 +1254,15 @@ uv run python -m manabot.tactics.ingest verify \
 The offline verifier uses `--set` for Limited deck legality and the Flat MC
 deck sampler and defaults to TLA. For other sets, use the `turn.limited_set`
 recorded in `candidates.jsonl`. An unknown set fails the command. The
-tactics suite's own `validate` command uses TLA. The verifier checks eight deals
-if it finds a reachable draw or exhausts the draw probe, and requires a random
-solve rate of at most 0.20. It checks all legal opponent replies on deal 0
-only, the first deal that reached the injection point, and prints its seed.
-Exit zero requires suite `accept` and a response check
-that returns `forced` or `incomplete`.
+tactics suite's own `validate` command applies the authored suite's deck and
+construction rules. The ingestion verifier checks eight deals if it finds a
+reachable draw or exhausts the draw probe, and requires a random solve rate
+of at most 0.20. Each proved deal covers all legal opponent replies. The extra
+response diagnostic follows the reference on the first deal that reached the
+injection point and prints its seed. Exit zero requires suite `accept` and a
+response check that returns `forced` or `incomplete`.
 
-Each file under `positions/` is a tactics `Position` in the `lethal` family
+Each file under `positions/` is a tactics `Position` in the `lethal` category
 with a turn-one win goal. A token permanent uses `PermanentSetup.token` with
 a catalog key such as `"token.ally"` or `"token.clue"`.
 
@@ -1289,9 +1299,9 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   For each completion, ingestion tries the full turn, then uses a `prelude`
   to test later hero decisions in order before blockers. Controls, draw probes,
   additional deals, and response checks share 50,000 proof nodes per turn.
-  The control search checks the win,
-  traps, and any wins that bypass the tested choice against the native
-  heuristic. The draw probe has a separate allowance within the turn
+  The native heuristic supplies the reference defense during completion.
+  The shared control search proves the win, traps, and alternate openings
+  against all legal opponent replies. The draw probe has a separate allowance within the turn
   budget. A reachable draw or an exhausted probe calls for confirmation on
   seven more deals using the remaining turn budget.
 - **Diagnostics.** `responses.outcome` follows the reference from the tested

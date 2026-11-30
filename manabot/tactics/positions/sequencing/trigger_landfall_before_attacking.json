@@ -1,6 +1,6 @@
 {
   "name": "trigger_landfall_before_attacking",
-  "family": "sequencing",
+  "category": "sequencing",
   "note": "Play the land before combat so Rabaroo Troop can attack over the ground defense.",
   "decks": {
     "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Plains": 37, "Rabaroo Troop": 1},
@@ -23,7 +23,9 @@
     {"kind": "attack", "card": "First-Time Flyer"},
     {"kind": "target", "side": "hero", "card": "First-Time Flyer"}
   ],
-  "traps": [[{"kind": "pass"}]],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }

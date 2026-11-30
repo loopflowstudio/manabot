@@ -1,5 +1,6 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
+from collections import Counter
 from typing import Literal
 
 from pydantic import PositiveInt
@@ -13,6 +14,7 @@ from manabot.tactics.proof import (
     NODE_LIMIT,
     DrawProbe,
     NodeBudget,
+    NodeLimit,
     Proof,
     ProofCode,
     probe_draws,
@@ -26,13 +28,23 @@ ReasonCode = (
         "illegal_choice",
         "ambiguous_choice",
         "ladder_failed",
+        "hidden_villain_card",
+        "nonuniform_library",
         "seed_dependent",
         "too_easy",
     ]
     | ProofCode
 )
 FATAL = frozenset(
-    {"build_error", "illegal_choice", "ambiguous_choice", "win_failed", "ladder_failed"}
+    {
+        "build_error",
+        "hidden_villain_card",
+        "nonuniform_library",
+        "illegal_choice",
+        "ambiguous_choice",
+        "win_failed",
+        "ladder_failed",
+    }
 )
 DEAL_COUNT = 8
 OPENING_SEED_LIMIT = 256
@@ -61,9 +73,9 @@ class Validation(StrictModel):
     @property
     def required_deals(self) -> int:
         return (
-            1
-            if self.draw_probe and self.draw_probe.draws_possible is False
-            else DEAL_COUNT
+            DEAL_COUNT
+            if self.draw_probe and self.draw_probe.draws_possible is not False
+            else 1
         )
 
 
@@ -79,24 +91,64 @@ def validation_error(error: Exception, seed: int | None = None) -> Reason:
     return Reason(code=code, seed=seed, message=str(error))
 
 
+def construction_errors(position: Position) -> tuple[Reason, ...]:
+    if position.setup.villain.hand:
+        return (
+            Reason(
+                code="hidden_villain_card",
+                message="villain must start with an empty hand",
+            ),
+        )
+    errors: list[Reason] = []
+    basics = set(managym.format.Limited.basic_cards())
+    for side, deck, seat in (
+        ("hero", position.decks.hero, position.setup.hero),
+        ("villain", position.decks.villain, position.setup.villain),
+    ):
+        counts = Counter(deck)
+        counts.subtract(seat.hand)
+        counts.subtract(perm.name for perm in seat.battlefield if perm.name is not None)
+        missing = sorted(name for name, count in counts.items() if count < 0)
+        if missing:
+            errors.append(
+                Reason(
+                    code="build_error",
+                    message=f"{side} deck lacks copies for setup: {', '.join(missing)}",
+                )
+            )
+            continue
+        filler = +counts
+        if len(filler) != 1 or not filler.keys() <= basics:
+            errors.append(
+                Reason(
+                    code="nonuniform_library",
+                    message=f"{side} library must contain one basic land type, got {dict(sorted(filler.items()))}",
+                )
+            )
+    return tuple(errors)
+
+
 def prove_deals(
     position: Position,
     setup: managym.GameSetup,
     *,
     node_limit: int,
+    survey_draws: bool,
 ) -> Validation:
     """Prove the suite's reached deals and survey draws on the first one."""
     proofs: list[Proof] = []
     draw_probe = None
     skipped: list[int] = []
     errors: list[Reason] = []
-    deals = DEAL_COUNT
+    deals = DEAL_COUNT if survey_draws else 1
     for seed in range(OPENING_SEED_LIMIT):
         budget = NodeBudget(node_limit)
         try:
             proof = prove(position, seed, setup=setup, budget=budget)
-            if not proofs and not any(
-                failure.code == "win_failed" for failure in proof.failures
+            if (
+                survey_draws
+                and not proofs
+                and not any(failure.code == "win_failed" for failure in proof.failures)
             ):
                 draw_probe = probe_draws(position, seed, setup, budget)
                 if draw_probe.draws_possible is False:
@@ -136,24 +188,34 @@ def validate(
     node_limit: int = NODE_LIMIT,
     deck_format: managym.format.Limited | None = None,
 ) -> Validation:
-    rules = suite_format() if deck_format is None else deck_format
+    """Validate an authored suite position or a reconstruction in its source format."""
+    rules = deck_format if deck_format is not None else suite_format(tla=False)
     if issues := deck_issues(position, rules):
         return Validation(
             errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
         )
+    if deck_format is None:
+        if errors := construction_errors(position):
+            return Validation(errors=errors)
+        tla = suite_format(tla=True)
+        if not deck_issues(position, tla):
+            rules = tla
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
-    validation = prove_deals(position, setup, node_limit=node_limit)
-    if validation.errors or any(
-        failure.code == "win_failed"
-        for proof in validation.proofs
-        for failure in proof.failures
-    ):
+    validation = prove_deals(
+        position, setup, node_limit=node_limit, survey_draws=deck_format is not None
+    )
+    if validation.errors or any(proof.failures for proof in validation.proofs):
         return validation
     try:
-        ladder = run_ladder(position, setup, validation.seeds, rules)
+        ladder = run_ladder(
+            position, setup, validation.seeds, rules, node_limit=node_limit
+        )
+    except NodeLimit:
+        reason = Reason(code="adversary_incomplete")
+        return validation.model_copy(update={"errors": (reason,)})
     except ChoiceError as error:
         return validation.model_copy(update={"errors": (validation_error(error),)})
     except (ValueError, managym.AgentError) as error:

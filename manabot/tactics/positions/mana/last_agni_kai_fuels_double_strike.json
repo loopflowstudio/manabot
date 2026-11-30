@@ -1,6 +1,6 @@
 {
   "name": "last_agni_kai_fuels_double_strike",
-  "family": "resource_timing",
+  "category": "mana",
   "note": "Choose the fight with enough excess damage to pay for Twin Blades.",
   "decks": {
     "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Mountain": 35, "The Last Agni Kai": 1, "Twin Blades": 1, "Water Tribe Rallier": 1},
@@ -9,19 +9,10 @@
   "setup": {
     "hero": {
       "hand": ["The Last Agni Kai", "Twin Blades"],
-      "battlefield": [
-        {"name": "Mountain"},
-        {"name": "Mountain"},
-        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 3}},
-        {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}},
-        {"name": "First-Time Flyer"}
-      ]
+      "battlefield": [{"name": "Mountain"}, {"name": "Mountain"}, {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 3}}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}}, {"name": "First-Time Flyer"}]
     },
     "villain": {
-      "battlefield": [
-        {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}},
-        {"name": "Otter-Penguin"}
-      ],
+      "battlefield": [{"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}, {"name": "Otter-Penguin"}],
       "life": 10
     }
   },
@@ -38,9 +29,12 @@
     {"kind": "attack", "card": "Water Tribe Rallier"},
     {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"},
     {"kind": "cast", "card": "Twin Blades"},
-    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"},
+    {"kind": "block", "card": "Serpent of the Pass", "attacker": "Water Tribe Rallier"}
   ],
-  "traps": [[{"kind": "target", "side": "villain", "card": "Serpent of the Pass"}]],
+  "traps": [
+    [{"kind": "target", "side": "villain", "card": "Serpent of the Pass"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }
