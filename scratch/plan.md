@@ -260,6 +260,13 @@ repeat, the test fails and the break is declared with
    pointers with `R` addresses. The debug acceptance filter plus
    `test(meld) | test(fallback)` passed 22 tests. The rebuilt CPython 3.13
    debug extension passed all 3 pinned-pilot and effect-execution tests.
+5. **Post-pass-4 concept review** (`scratch/concept-review.html` at
+   `62e6d2db6`): every code concept aligned; the one finding in scope, a
+   stale `F<frame>#<ordinal>` example comment in
+   `docs/observation-and-model.md`, was corrected to the `R` labels in this
+   realign. The remaining mismatch (asymmetric owner/pointer contract, raw
+   `last known definition`) is the accepted 0.3.x boundary below. No
+   implementation work remains.
 
 The two overflow regressions use constructed positions. The original MTG-540
 R2 receipts have not been replayed. Engine Budget remains for CI.
@@ -280,6 +287,10 @@ Updated ahead of implementation:
   shared snapshots, and compact copiable forms.
 
 ## Deferred findings
+
+Open for `ship-review`: the irreversible choice to ship `last known in frame`
+with byte-identical owners (review Q1a, kickoff 1a) taken headless; the
+alternative is holding for a symmetric observation-level LKI table.
 
 - **Raw-integer `last known definition` (0.4.0).** `lki()` (`:886`) and
   `spell_lki()` (`:421`) emit `CardDefId` as a learned integer, against

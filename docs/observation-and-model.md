@@ -986,7 +986,8 @@ prog = rows[rows["kind"] == kind]
 # Frame 1 holds the departed object's snapshot; frame 2 holds its own
 # `pre-event object` slot and `last known in frame` pointing at (1, 1).
 
-# Decision capture describes the pointer as `F<frame>#<ordinal>`.
+# Decision capture labels the owner `last known snapshot: R<frame>#<ordinal>`
+# and the pointer `last known in frame: R<frame>#<ordinal>`.
 # Decision context emits one "Last known ..." line in `pending`:
 context = json.loads(env.decision_context_json(viewer))
 # One line in context["pending"] starts with "Last known Ran and Shaw:".
