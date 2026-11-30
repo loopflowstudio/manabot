@@ -39,8 +39,11 @@ class Play:
     villain_choices: int = 0
     villain_history: tuple[managym.Observation, ...] = ()
     horizon_board: managym.Observation | None = None
-    track_draws: bool = False
-    drew: bool = False
+    # None skips the draw survey on deals used only for controls or scoring.
+    drew: bool | None = None
+
+    def fork(self) -> "Play":
+        return replace(self, env=self.env.clone_env())
 
 
 class OpeningMainSkipped(PositionError):
@@ -113,7 +116,7 @@ def build_position(
         obs = env.edit_game_state(edits)
 
     # Refreshing an injected root publishes priority without running the tick.
-    play = Play(env, obs, track_draws=track_draws)
+    play = Play(env, obs, drew=False if track_draws else None)
     if len(obs.action_space.actions) == 1:
         play = step_position(play, 0, position)
     for choice in position.prelude:
@@ -202,7 +205,7 @@ def horizon_board(cuts: list[managym.Env], horizon: int) -> managym.Observation:
 
 def step_position(play: Play, index: int, position: Position) -> Play:
     board_goal = checks_board(position.goal)
-    watch_draws = play.track_draws and not play.drew
+    watch_draws = play.drew is False
     if board_goal or watch_draws:
         # Forced passes may cross the deadline and resolve the next upkeep
         # within one step. The last cleanup cut belongs to the measured turn.
@@ -239,12 +242,13 @@ def commit(play: Play, index: int, position: Position) -> Play:
     return replace(step_position(play, index, position), line=(*play.line, evidence))
 
 
-def settle_villain(play: Play, position: Position) -> Play:
-    """Continue to the next hero decision or the goal boundary.
+def play_hero_action(play: Play, index: int, position: Position) -> Play:
+    """Play the hero offer and all villain replies up to the next hero decision.
 
     A fork keeps the inputs to the stateful heuristic so its combat plans
     can be reconstructed independently of the choices made on siblings.
     """
+    play = commit(play, index, position)
     heuristic = None
     script = position.villain.script
     while not finished(play, position) and play.obs.agent.player_index == VILLAIN:
@@ -271,9 +275,7 @@ def play_line(play: Play, position: Position, line: Line) -> Play:
             raise PositionError(
                 f"position ended before {choice.model_dump_json(exclude_none=True)}"
             )
-        play = settle_villain(
-            commit(play, resolve_choice(play.obs, choice), position), position
-        )
+        play = play_hero_action(play, resolve_choice(play.obs, choice), position)
     return play
 
 
@@ -288,7 +290,5 @@ def finish(play: Play, position: Position, solver: Solver) -> Play:
     while not finished(play, position):
         if len(play.line) >= 2_000:
             raise PositionError(f"{position.key}: exceeded 2,000 decisions")
-        play = settle_villain(
-            commit(play, solver(play.env, play.obs), position), position
-        )
+        play = play_hero_action(play, solver(play.env, play.obs), position)
     return play

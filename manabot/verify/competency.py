@@ -24,17 +24,13 @@ import numpy as np
 from manabot.env.env import Env
 from manabot.env.match import Match, Reward
 from manabot.env.observation import ObservationSpace
+from manabot.env.offers import cast_offers
 from manabot.infra.config import MatchConfig, RewardConfig
 from manabot.policy.protocol import PolicyLoader
 from manabot.sim.search.flat_mc import (
     make_player,
     spec_name,
     wilson_interval,
-)
-from manabot.tactics.observe import (
-    action_casts,
-    battlefield_permanents,
-    find_cast_action,
 )
 import managym
 
@@ -94,7 +90,7 @@ class BehaviorProbe:
     _pending_bolt: bool = False
     _pending_counter: bool = False
 
-    def observe(self, raw: Any, action: int) -> None:
+    def observe(self, raw: managym.Observation, action: int) -> None:
         kind = int(raw.action_space.action_space_type)
         if kind == SPACE_TARGET:
             if self._pending_bolt:
@@ -109,12 +105,13 @@ class BehaviorProbe:
         if kind != SPACE_PRIORITY:
             return
 
-        counter_index = find_cast_action(raw, "Counterspell")
-        if counter_index is not None:
+        offers = cast_offers(raw)
+        cast = offers.get(action)
+        if "Counterspell" in offers.values():
             self.counter_windows += 1
             first_window = not self._seen_counter_window
             self._seen_counter_window = True
-            if action_casts(raw, action) == "Counterspell":
+            if cast == "Counterspell":
                 self.counter_casts += 1
                 if first_window:
                     self.counter_casts_first_window += 1
@@ -124,7 +121,7 @@ class BehaviorProbe:
                 else:
                     self._pending_counter = True
 
-        if action_casts(raw, action) == "Lightning Bolt":
+        if cast == "Lightning Bolt":
             self.bolt_casts += 1
             self._pending_bolt = True
 
@@ -134,7 +131,7 @@ class BehaviorProbe:
         if (
             bool(raw.agent.is_active)
             and int(raw.turn.phase) in (PHASE_PRECOMBAT, PHASE_POSTCOMBAT)
-            and not list(raw.stack_objects)
+            and not raw.stack_objects
             and any(
                 c.characteristics.name == "Counterspell" and int(c.zone) == ZONE_HAND
                 for c in raw.agent_cards
@@ -142,22 +139,19 @@ class BehaviorProbe:
         ):
             untapped_lands = sum(
                 1
-                for perm in battlefield_permanents(raw, "agent")
+                for perm in raw.agent_permanents
                 if bool(perm.characteristics.card_types.is_land)
                 and not bool(perm.tapped)
             )
             creature_costs = [
                 int(c.characteristics.mana_cost.mana_value)
-                for index in range(len(raw.action_space.actions))
                 for c in raw.agent_cards
-                if (name := action_casts(raw, index)) is not None
-                and c.characteristics.name == name
+                if c.characteristics.name in offers.values()
                 and int(c.zone) == ZONE_HAND
                 and bool(c.characteristics.card_types.is_creature)
             ]
             if creature_costs and untapped_lands - min(creature_costs) < 2:
                 self.hold_windows += 1
-                cast = action_casts(raw, action)
                 if cast is not None:
                     for c in raw.agent_cards:
                         if c.characteristics.name == cast and bool(
@@ -187,7 +181,7 @@ class BehaviorProbe:
         focus = int(chosen.focus[0]) if chosen.focus else -1
         villain_creatures = [
             perm
-            for perm in battlefield_permanents(raw, "opponent")
+            for perm in raw.opponent_permanents
             if bool(perm.characteristics.card_types.is_creature)
         ]
         # Target-quality is only meaningful when there was a real choice
@@ -206,7 +200,7 @@ class BehaviorProbe:
                 if multi and int(perm.characteristics.power) >= max_power:
                     self.bolt_biggest += 1
                 return
-        for perm in battlefield_permanents(raw, "agent"):
+        for perm in raw.agent_permanents:
             if int(perm.id) == focus:
                 self.bolt_own += 1
                 return

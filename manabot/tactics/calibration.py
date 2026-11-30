@@ -82,8 +82,8 @@ def group_agreement(group: str, rows: tuple[CheckpointScore, ...]) -> GroupAgree
         rho = correlation(rates, held_out, method="ranked")
     except StatisticsError:
         rho = None  # Constant rates have no rank correlation.
-    zero_index = next(i for i, row in enumerate(rows) if row.checkpoint.update == 0)
-    zero_last = rates[zero_index] == min(rates) and rates.count(rates[zero_index]) == 1
+    # read_cohort orders each group by update and requires a later checkpoint.
+    zero_last = rates[0] < min(rates[1:])
     if not zero_last or (rho is not None and rho < REFUTING_RHO):
         verdict: Verdict = "refuted"
     elif rho is None or rho < PREDICTED_RHO:
@@ -148,7 +148,8 @@ def render_calibration(result: CalibrationResult) -> str:
     )
     for row in result.checkpoints:
         checkpoint = row.checkpoint
-        rate = format_rate(row.solve_rate) if row.solve_rate is not None else "failed"
+        solve_rate = row.solve_rate
+        rate = format_rate(solve_rate) if solve_rate is not None else "failed"
         lines.append(
             f"| {checkpoint.label} | {checkpoint.group} | {checkpoint.update} |"
             f" {rate} | {format_rate(checkpoint.held_out_win_rate)} |"

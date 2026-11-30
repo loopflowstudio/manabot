@@ -63,31 +63,19 @@ def side(seat: int) -> Side:
 
 
 def subjects(obs: managym.Observation) -> dict[int, Subject]:
-    by_id = {
-        obs.agent.id: Subject(side(obs.agent.player_index)),
-        obs.opponent.id: Subject(side(obs.opponent.player_index)),
-    }
-    seat_for_player = {
-        obs.agent.id: obs.agent.player_index,
-        obs.opponent.id: obs.opponent.player_index,
-    }
+    owners = {p.id: side(p.player_index) for p in (obs.agent, obs.opponent)}
+    by_id = {identity: Subject(owner) for identity, owner in owners.items()}
     for card in (*obs.agent_cards, *obs.opponent_cards):
-        by_id[card.id] = Subject(
-            side(seat_for_player[card.owner_id]), card.characteristics.name
-        )
+        by_id[card.id] = Subject(owners[card.owner_id], card.characteristics.name)
     for perm in (*obs.agent_permanents, *obs.opponent_permanents):
-        subject = Subject(
-            side(seat_for_player[perm.controller_id]), perm.characteristics.name
-        )
+        subject = Subject(owners[perm.controller_id], perm.characteristics.name)
         by_id[perm.id] = subject
         if perm.object_id is not None:
             by_id[perm.object_id] = subject
     for spell in obs.stack_objects:
         if spell.characteristics is None:
             continue
-        subject = Subject(
-            side(seat_for_player[spell.controller_id]), spell.characteristics.name
-        )
+        subject = Subject(owners[spell.controller_id], spell.characteristics.name)
         by_id[spell.stack_object_id] = subject
         if spell.object_id is not None:
             by_id[spell.object_id] = subject

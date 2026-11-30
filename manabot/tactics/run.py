@@ -1,8 +1,9 @@
 """Score admitted positions in CPU children and retain deterministic reports."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import ExitStack
 from dataclasses import asdict, dataclass
+from itertools import groupby
 from multiprocessing.connection import Connection, wait
 from pathlib import Path
 from statistics import mean
@@ -61,10 +62,6 @@ class SuiteResult:
         return tuple(row for row in self.positions if row.failed is not None)
 
 
-def label(solver: SolverSpec) -> str:
-    return f"checkpoint:{solver}" if isinstance(solver, Path) else solver
-
-
 def error_message(error: Exception) -> str:
     return f"{type(error).__name__}: {error}"
 
@@ -82,20 +79,19 @@ def position_result(
 
 
 def score_entry(
-    entry: SuitePosition, solver: SolverSpec, policy: BackendPolicy | None
+    entry: SuitePosition, solver: Baseline | BackendPolicy
 ) -> PositionResult:
     position = entry.position
     seeds = entry.admission.seeds
     try:
-        if isinstance(solver, Path):
-            assert policy is not None
-            deals = tuple(score_checkpoint(position, seeds, policy))
-        else:
+        if isinstance(solver, str):
             setup = matchup(position)
             deals = tuple(
                 score_deal(position, seed, setup, code_solver(solver, seed))
                 for seed in seeds
             )
+        else:
+            deals = score_checkpoint(position, seeds, solver)
     except (ValueError, RuntimeError, OSError) as error:
         return position_result(entry, failed=error_message(error))
     return position_result(entry, deals=deals)
@@ -148,39 +144,35 @@ def aggregate(rows: Iterable[PositionResult]) -> Aggregate | None:
     return Aggregate(len(rates), sum(rates), mean(rates))
 
 
+def aggregate_by[K: str](
+    rows: tuple[PositionResult, ...], key: Callable[[PositionResult], K]
+) -> dict[K, Aggregate]:
+    return {
+        name: summary
+        for name, group in groupby(sorted(rows, key=key), key)
+        if (summary := aggregate(group)) is not None
+    }
+
+
 def score_suite(suite: Suite, solver: SolverSpec, *, workers: int) -> SuiteResult:
-    checkpoint_digest = None
-    if isinstance(solver, Path):
-        try:
-            checkpoint_digest = file_sha256(solver)
-        except OSError as error:
-            rows = tuple(
-                position_result(entry, failed=error_message(error))
-                for entry in suite.positions
-            )
-        else:
-            rows = collect_scores(suite, solver, workers)
+    try:
+        checkpoint_digest = file_sha256(solver) if isinstance(solver, Path) else None
+    except OSError as error:
+        checkpoint_digest = None
+        rows = tuple(
+            position_result(entry, failed=error_message(error))
+            for entry in suite.positions
+        )
     else:
         rows = collect_scores(suite, solver, workers)
 
-    families = {
-        family: summary
-        for family in sorted({row.family for row in rows})
-        if (summary := aggregate(row for row in rows if row.family == family))
-        is not None
-    }
-    bands = {
-        band: summary
-        for band in sorted({row.band for row in rows})
-        if (summary := aggregate(row for row in rows if row.band == band)) is not None
-    }
     return SuiteResult(
         suite.identity,
-        label(solver),
+        f"checkpoint:{solver}" if isinstance(solver, Path) else solver,
         checkpoint_digest,
         rows,
-        families,
-        bands,
+        aggregate_by(rows, lambda row: row.family),
+        aggregate_by(rows, lambda row: row.band),
         aggregate(rows),
     )
 
@@ -237,10 +229,12 @@ def render_report(result: SuiteResult) -> str:
 
 
 def result_payload(result: SuiteResult) -> dict[str, object]:
-    return {
-        **asdict(result),
-        "positions": [{**asdict(row), "rate": row.rate} for row in result.positions],
-    }
+    payload = asdict(result)
+    payload["positions"] = [
+        {**data, "rate": row.rate}
+        for data, row in zip(payload["positions"], result.positions, strict=True)
+    ]
+    return payload
 
 
 def write_report(out: Path, report: str, payload: object) -> str:

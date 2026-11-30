@@ -252,18 +252,12 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
-    "manabot.tactics.__main__",
-    "manabot.tactics.admission",
-    "manabot.tactics.calibration",
-    "manabot.tactics.choices",
-    "manabot.tactics.ladder",
-    "manabot.tactics.observe",
-    "manabot.tactics.play",
-    "manabot.tactics.position",
-    "manabot.tactics.proof",
-    "manabot.tactics.run",
-    "manabot.tactics.score",
-    "manabot.tactics.validation",
+    "manabot.env.offers",
+    *(
+        f"manabot.tactics.{path.stem}"
+        for path in sorted((REPO_ROOT / "manabot/tactics").glob("*.py"))
+        if path.stem != "__init__"
+    ),
     "manabot.verify.games",
 )
 

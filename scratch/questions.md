@@ -40,3 +40,5 @@ Assumptions taken with nobody present; each is reversible.
   criterion. Relative checkpoint paths are based on the cohort JSON directory.
   A measured refutation writes results and exits successfully. An incomplete
   cohort writes failure details and exits non-zero.
+- The compression pass uses the retained four-worker `w160l8` update-2000
+  JSON and Markdown as the byte-for-byte check on scoring.

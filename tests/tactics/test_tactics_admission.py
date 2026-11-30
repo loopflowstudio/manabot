@@ -43,6 +43,7 @@ def test_ladder_reviews_constructed_tactics(
 ) -> None:
     validation = validate(read_position(source))
     assert validation.seeds == tuple(range(deals))
+    assert all(proof.nodes > 0 and not proof.failures for proof in validation.proofs)
     assert validation.ladder is not None
     assert validation.ladder.random.solved == random_wins
     assert validation.ladder.random.trials == 32
@@ -65,9 +66,12 @@ def test_proof_reports_cooks_traps_and_incomplete_search() -> None:
     easy = position.model_copy(update={"setup": setup})
     verdict = review(validate(easy))
     assert verdict.decision == "modify"
-    witness_codes = {reason.code for reason in verdict.reasons if reason.line}
-    assert witness_codes == {"trap_wins", "unintended_line"}
-    assert all(reason.seed is not None for reason in verdict.reasons if reason.line)
+    witnesses = [reason for reason in verdict.reasons if reason.line]
+    assert [reason.code for reason in witnesses] == ["trap_wins", "unintended_line"]
+    for witness in witnesses:
+        assert witness.seed == 0
+        assert witness.line[0].subjects == ("hero/Otter-Penguin",)
+        assert witness.line[0].declared is True
     incomplete = review(validate(position, node_limit=1))
     assert incomplete.decision == "modify"
     assert "adversary_incomplete" in {reason.code for reason in incomplete.reasons}
