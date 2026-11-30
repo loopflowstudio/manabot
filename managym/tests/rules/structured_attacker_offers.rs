@@ -288,7 +288,7 @@ fn structured_attacker_offer_exhausts_two_deck_declarations_past_32() {
         )
         .game()
         .clone();
-        let set = root.structured_offers().expect("structured attacker offer");
+        let set = root.decision_candidate_surface().expect("structured attacker offer");
         let offer = attacker_offer(&set);
         let (role, candidates) = attacker_candidates(offer);
         assert_eq!(candidates.len(), 6);
@@ -428,7 +428,7 @@ fn structured_attacker_adapter_matches_seeded_two_deck_traces() {
 
                 if space.kind == ActionSpaceKind::DeclareAttacker {
                     let set = structured
-                        .structured_offers()
+                        .decision_candidate_surface()
                         .expect("structured attacker offer in acceptance game");
                     let offer = attacker_offer(&set);
                     let mut answers = Vec::new();

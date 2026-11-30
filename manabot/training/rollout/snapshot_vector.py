@@ -9,7 +9,6 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 import json
 from typing import Annotated, Literal, Protocol, runtime_checkable
-import warnings
 
 import numpy as np
 from pydantic import Field
@@ -151,14 +150,9 @@ class SnapshotVector(Protocol):
 
     def install_slots(self, installs: Sequence[SlotInstall]) -> list[InstalledSlot]: ...
 
-    def write_observations_for_players(
-        self,
-        players: Sequence[int | None],
-        buffers: dict[str, np.ndarray],
-        action_overflow: Literal["error", "first-legal"] = "error",
-        *,
-        layout: managym.ObservationLayout,
-    ) -> Sequence[managym.ObservationRead]: ...
+    def observations_for_players(
+        self, players: Sequence[int | None]
+    ) -> tuple[Sequence[managym.ObservationRead], managym.ObservationBatch]: ...
 
 
 SnapshotVectorFactory = Callable[[ObservationSpace, Match, int, int], SnapshotVector]
@@ -304,30 +298,3 @@ class RecordedSnapshotVector(RecordedVectorEnv):
             )
             for result in self.load_slots_into_buffers(loads)
         ]
-
-
-class InMemorySnapshotVector:
-    """Deprecated native one-worker factory, removed in 0.3.0."""
-
-    @staticmethod
-    def factory(
-        observation_space: ObservationSpace, match: Match, num_envs: int, seed: int
-    ) -> SnapshotVector:
-        return InMemorySnapshotVector(observation_space, num_envs, seed)
-
-    def __new__(
-        cls, observation_space: ObservationSpace, num_envs: int, seed: int
-    ) -> SnapshotVector:
-        warnings.warn(
-            "InMemorySnapshotVector is deprecated and will be removed in 0.3.0; "
-            "use open_collector(..., snapshots=True)",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        memory = observation_space.config
-        return RecordedSnapshotVector(
-            num_envs=num_envs,
-            seed=seed,
-            decision_memory=memory.max_decision_records > 0,
-            decision_memory_include_own=memory.decision_memory_include_own,
-        )

@@ -395,7 +395,7 @@ fn snapshot_and_game_over_preserve_and_clear_aliases() {
         mana_floats: [ManaFloats::All, ManaFloats::Off],
         ..GameSetup::from(vec![])
     };
-    let mut env = Env::new(487, true, false, false);
+    let mut env = Env::new(487, true, false);
     env.reset(setup).unwrap();
     // Keep both opening hands.
     env.step(0).unwrap();
@@ -2230,7 +2230,7 @@ fn published_decision_seam_clears_aliases_with_action_space() {
 
     // Applying a search action (playing a Mountain) updates the published
     // decision cleanly and presentation cuts carry neither space nor aliases.
-    let offers = game.structured_search_offers().unwrap();
+    let offers = game.decision_surface().unwrap();
     let play_offer = offers
         .projection()
         .offers
@@ -2255,7 +2255,9 @@ fn published_decision_seam_clears_aliases_with_action_space() {
 
 #[test]
 fn combat_preview_and_compound_lowering_normalize_combat_plans() {
-    use managym::flow::combat_preview::{CombatPlan, PlannedBlock};
+    use managym::flow::decision_group::{
+        DecisionAddress, DecisionChoice, DecisionOutcome, PlannedBlock,
+    };
 
     let entries = [("Mountain", 24), ("Boggart Brute", 8), ("Gray Ogre", 8)];
     for skip_trivial in [true, false] {
@@ -2280,20 +2282,26 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
 
         // Preview drafting only tokens[0] (the LAST-asked token).
         let frame = game.semantic_decision_frame().unwrap();
-        let events_from = game.state.observation_events.len();
-        let plan_one = CombatPlan {
-            attackers: vec![render_perm(&game, tokens[0]).into()],
-            blocks: Vec::new(),
+        let addr0 = DecisionAddress {
+            viewer: p0.0,
+            revision: frame.revision,
+            fingerprint: frame.fingerprint.clone(),
         };
-        let preview_one = game
-            .combat_preview(p0, frame.revision, &frame.fingerprint, &plan_one)
-            .unwrap();
+        let events_from = game.state.observation_events.len();
+        let plan_one = DecisionChoice::DeclareAttackers {
+            attackers: vec![render_perm(&game, tokens[0]).into()],
+        };
+        let preview_one = game.preview(Some(&addr0), &plan_one).unwrap();
         assert!(
             preview_one.refused.is_none(),
             "skip_trivial={skip_trivial}: {:?}",
             preview_one.refused
         );
-        assert_eq!(preview_one.declared_attackers.len(), 1);
+        let Some(DecisionOutcome::DeclareAttackers { attackers: dec_one }) = &preview_one.outcome
+        else {
+            panic!("expected DeclareAttackers outcome");
+        };
+        assert_eq!(dec_one.len(), 1);
         let mut followed = game.clone();
         for step in &preview_one.steps {
             followed.step(step.action_index).unwrap();
@@ -2301,18 +2309,19 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
         assert_eq!(declared_attacker_count(&followed, events_from), 1);
 
         // Preview drafting tokens[0] and tokens[1] (2nd & 3rd asked).
-        let plan_two = CombatPlan {
+        let plan_two = DecisionChoice::DeclareAttackers {
             attackers: vec![
                 render_perm(&game, tokens[0]).into(),
                 render_perm(&game, tokens[1]).into(),
             ],
-            blocks: Vec::new(),
         };
-        let preview_two = game
-            .combat_preview(p0, frame.revision, &frame.fingerprint, &plan_two)
-            .unwrap();
+        let preview_two = game.preview(Some(&addr0), &plan_two).unwrap();
         assert!(preview_two.refused.is_none(), "{:?}", preview_two.refused);
-        assert_eq!(preview_two.declared_attackers.len(), 2);
+        let Some(DecisionOutcome::DeclareAttackers { attackers: dec_two }) = &preview_two.outcome
+        else {
+            panic!("expected DeclareAttackers outcome");
+        };
+        assert_eq!(dec_two.len(), 2);
 
         // Compound DeclareAttackers with 3 identical tokens folds to 1 count-based role (counts 1..=3).
         let offers = game.compound_offers().unwrap();
@@ -2360,9 +2369,13 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
         // Split-block drafted on non-canonical blockers (blk[1] -> att[0], blk[0] -> att[1]),
         // skipping blk[2] (first asked) and naming folded attacker att[0] first!
         let bframe = bgame.semantic_decision_frame().unwrap();
+        let baddr = DecisionAddress {
+            viewer: p1.0,
+            revision: bframe.revision,
+            fingerprint: bframe.fingerprint.clone(),
+        };
         let bevents_from = bgame.state.observation_events.len();
-        let split_plan = CombatPlan {
-            attackers: Vec::new(),
+        let split_plan = DecisionChoice::DeclareBlockers {
             blocks: vec![
                 PlannedBlock {
                     blocker: render_perm(&bgame, blk[1]),
@@ -2374,9 +2387,7 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
                 },
             ],
         };
-        let split_preview = bgame
-            .combat_preview(p1, bframe.revision, &bframe.fingerprint, &split_plan)
-            .unwrap();
+        let split_preview = bgame.preview(Some(&baddr), &split_plan).unwrap();
         assert!(
             split_preview.refused.is_none(),
             "skip_trivial={skip_trivial}: {:?}",
@@ -2393,8 +2404,7 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
         );
 
         // Double-block drafted on folded attacker att[0] using last two blockers (blk[1], blk[0]).
-        let double_plan = CombatPlan {
-            attackers: Vec::new(),
+        let double_plan = DecisionChoice::DeclareBlockers {
             blocks: vec![
                 PlannedBlock {
                     blocker: render_perm(&bgame, blk[1]),
@@ -2406,9 +2416,7 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
                 },
             ],
         };
-        let double_preview = bgame
-            .combat_preview(p1, bframe.revision, &bframe.fingerprint, &double_plan)
-            .unwrap();
+        let double_preview = bgame.preview(Some(&baddr), &double_plan).unwrap();
         assert!(
             double_preview.refused.is_none(),
             "skip_trivial={skip_trivial}: {:?}",
@@ -2495,9 +2503,13 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
     declare_all_attackers_and_advance_to_blockers(&mut mgame, p0);
     // m1 was declared first, so m0 is the folded Menace attacker.
     let mframe = mgame.semantic_decision_frame().unwrap();
+    let maddr = DecisionAddress {
+        viewer: p1.0,
+        revision: mframe.revision,
+        fingerprint: mframe.fingerprint.clone(),
+    };
     let mevents_from = mgame.state.observation_events.len();
-    let mplan = CombatPlan {
-        attackers: Vec::new(),
+    let mplan = DecisionChoice::DeclareBlockers {
         blocks: vec![
             PlannedBlock {
                 blocker: render_perm(&mgame, b0),
@@ -2509,9 +2521,7 @@ fn combat_preview_and_compound_lowering_normalize_combat_plans() {
             },
         ],
     };
-    let mpreview = mgame
-        .combat_preview(p1, mframe.revision, &mframe.fingerprint, &mplan)
-        .unwrap();
+    let mpreview = mgame.preview(Some(&maddr), &mplan).unwrap();
     assert!(mpreview.refused.is_none(), "{:?}", mpreview.refused);
     let mut mfollow = mgame.clone();
     for step in &mpreview.steps {

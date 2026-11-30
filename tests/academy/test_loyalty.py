@@ -5,8 +5,12 @@ import json
 from manabot.semantic.text_observation import capture_text_decision
 from manabot.verify.text_observation import reset_to_first_main
 import managym
-from managym.combat import CombatPlan, PlannedAttack, preview_combat
 from managym.decision import Command, DecisionFrame
+from managym.decision_group import (
+    DeclareAttackersChoice,
+    DeclareAttackersDecision,
+    PlannedAttack,
+)
 from managym.enums import ZoneEnum
 from managym.experience_projection import describe_actions, serialize_observation
 
@@ -109,28 +113,25 @@ def test_declared_defender_is_bound_to_the_offer_and_survives_cold_replay() -> N
     assert walker in frame.offers[2]["label"]
     assert walker in capture_text_decision(env).actions[2].description
     assert walker in describe_actions(obs)[2]["description"]
-    address = dict(
-        viewer=frame.actor, revision=frame.revision, fingerprint=frame.fingerprint
-    )
-    ask = preview_combat(env, **address, plan=CombatPlan())
-    creature = ask.declarable[0]
+    active = env.decision(frame.actor)
+    assert isinstance(active, DeclareAttackersDecision)
+    creature = active.declarable[0]
     (defender,) = creature.can_attack
-    plan = CombatPlan(
-        attackers=[PlannedAttack(**creature.creature.model_dump(), defender=defender)]
+    choice = DeclareAttackersChoice(
+        attackers=[PlannedAttack(**creature.item.model_dump(), defender=defender)]
     )
-    preview = preview_combat(env, **address, plan=plan)
-    assert preview.refused is None
-    step = next(s for s in preview.steps if s.attack)
-    assert step.defender == defender
+    preview = env.preview(choice, at=active.address)
+    assert preview.refused is None and preview.complete
+    step = next(s for s in preview.steps if s.item == creature.item)
     subjects = json.loads(env.decision_offer_subjects_json(frame.actor))[
         step.action_index
     ]
     assert [(s["role"], s["object"]["subject"]["id"]) for s in subjects] == [
-        ("source", step.creature.model_dump()),
+        ("source", creature.item.model_dump()),
         ("target", defender.model_dump()),
     ]
     bindings = frame.object_candidates
-    assert len(bindings) == len(ask.declarable)
+    assert len(bindings) == len(active.declarable)
     command = Command(
         "attack-Jace", frame.revision, step.action_index, object_preconditions=bindings
     )
