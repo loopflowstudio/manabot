@@ -1,45 +1,49 @@
-at: 0ea9e7ca9171c5263690f07e4ed47aca6ff989f0
+at: ee7c6e4a55339cc837e4bab42bf3b73a618cf9aa
 first:
   - path: docs/training.md
     why: Reading sampled module norms and numerical incidents
   - path: docs/observation-and-model.md
-    why: Attention settings and checkpoint identity
+    why: Attention switches and checkpoint compatibility
   - path: docs/learning.md
-    why: Policy-logit z-loss and its recorded metric
+    why: Policy z-loss and its actor-weighted metric
   - path: manabot/infra/config.py
-    why: Attention defaults, validation and serialization
+    why: Valid attention configurations and default serialization
   - path: manabot/training/learning.py
-    why: Validated coefficient for the damped policy objective
+    why: Damped policy coefficient and serialization
   - path: manabot/training/updates/health.py
-    why: Module names, pre-step samples, and independent incident snapshots
+    why: Module grouping, sampling cadence, and incident snapshots
   - path: manabot/backends/torch/learner.py
-    why: Sampling around PyTorch clipping and optimizer checks
+    why: Measuring named gradients across in-place clipping
   - path: manabot/backends/mlx/learner.py
-    why: Sampling MLX weights and gradient leaves
-  - path: manabot/backends/torch/object_attention.py
-    why: Headwise normalization and exclusive projection in Torch
-  - path: manabot/backends/mlx/object_attention.py
-    why: Matching head operations for MLX attention layouts
-  - path: manabot/training/updates/objective.py
-    why: Damped actor loss with the optional legal-logit penalty
-  - path: manabot/backends/torch/rl.py
-    why: Shared validation for stable log-softmax and legal partition
-  - path: manabot/backends/mlx/rl.py
-    why: One masked logsumexp for both policy outputs
-  - path: manabot/training/updates/damped_policy.py
-    why: Shared actor weighting for the loss and metric
+    why: Sampling immutable parameter and gradient leaves
   - path: manabot/training/panels.py
-    why: Report series for module norms and z-loss
-  - path: tests/training/test_report_helpers.py
-    why: Default and eight-layer model coverage and report rendering
+    why: Which modules appear together in reports
+  - path: manabot/backends/torch/object_attention.py
+    why: Padded and packed attention share head operations
+  - path: manabot/backends/torch/live_tokens.py
+    why: Jagged attention within each observation
+  - path: manabot/backends/mlx/object_attention.py
+    why: Compact layout around the same head operations
+  - path: manabot/backends/torch/policy.py
+    why: Identical layer configuration throughout the stack
+  - path: manabot/backends/mlx/policy.py
+  - path: manabot/training/updates/objective.py
+    why: Optional actor penalty on legal logits
+  - path: manabot/backends/torch/rl.py
+    why: Stable normalized logs and legal partition
+  - path: manabot/backends/mlx/rl.py
+  - path: manabot/training/updates/damped_policy.py
+    why: Actor weighting for last-minibatch diagnostics
   - path: tests/model/test_attention_stabilization.py
-    why: Default equivalence and switched padded and jagged attention
+    why: Default equivalence, head mathematics, and layout parity
   - path: tests/model/test_mlx_backend.py
-    why: Compact backward, zero-vector projection, and bfloat16 parity
-  - path: tests/training/test_self_play_loop.py
-    why: Stored metrics and switched checkpoints from self-play
+    why: Backward and bfloat16 parity
   - path: tests/training/test_numerical_health.py
-    why: Layer collapse, stored metrics and incident coverage
+    why: Layer collapse, missing gradients, and incident evidence
+  - path: tests/training/test_self_play_loop.py
+    why: Stored metrics and checkpoint identity after training
+  - path: tests/training/test_report_helpers.py
+    why: Report coverage for default and eight-layer policies
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of three optional model settings
