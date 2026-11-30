@@ -223,3 +223,28 @@ index membership across grants, ability loss and phasing.
   Both assertions produced the same values on `cef3a3206`, using only the
   vector callback mutex needed to compile the base harness.
 - Engine Budget remains for CI.
+
+## Performance review decision
+
+Advance to compression. The preceding pass targeted repeated battlefield scans
+of Hare's deck-construction ability. Against the same-machine branch base
+(`cef3a3206`), final resolution instructions at 4, 8 and 16 Hares differed by
++0.60%, +0.51% and −0.03%. The earlier 2.7–3.3% penalty disappeared at the
+largest board, with the same Rabbit counts, legal actions and observations as
+before the index change. The debug index test passed again on the reviewed
+tree, including a Hare whose granted battlefield ability functions at slot 1.
+
+The final uninstrumented release retired 0.93% fewer instructions for
+`bench_steps` and 0.26% fewer for `bench_search` than the base in **Engine
+measurement**, with matching behavior digests. The review rerun retired
+36,968,871,434 instructions for steps and reproduced the 512-game digest.
+Search reproduced all three score digests, simulation counts and zero caps.
+Host contention limits any wall-time claim. A two-second CPU sample of the final search found
+`evaluate_board` at the top of 193 stacks and mana payment source enumeration
+at the top of 79. The profile and instruction counts give no further
+card-specific optimization target.
+
+The superlinear trigger dispatch remains an `engine-performance` follow-up.
+In `managym/examples/bench_states.rs`, the `hare-apparent` resolution visits
+20, 72 and 272 sources on both arms for zero triggered abilities. The base
+already pays this cost for the same Rabbit entries.
