@@ -83,7 +83,11 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
-from manabot.eval.agents import AGENTS, play_scalar, registration
+from manabot.eval.agents import (
+    registration,
+    resident_policies,
+    scalar_players,
+)
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
 from manabot.experiment.setup import machine_setup
@@ -91,8 +95,6 @@ from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.identity import StrictModel, canonical_sha256, file_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.infra.runtime import regime_tag
-from manabot.policy.checkpoint import read_container
-from manabot.sim.agent import GamePlayer
 from manabot.sim.matchup import DeckMatchup
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
 from manabot.training.decks import UniformDecks
@@ -976,7 +978,6 @@ def evaluation_jobs(
         return []
     return [
         EvalJob(
-            agents=AGENTS,
             # Etude discovers this file with runpy; callbacks need an importable
             # module identity even when eval_jobs itself came from <run_path>.
             play=tla_frontier.play,
@@ -1045,20 +1046,23 @@ def _registration(
             ),
         ), None
     path = player.checkpoint.path
-    checkpoint = read_container(path)
+    read = resident_policies().read
+    checkpoint = read(player.checkpoint)
     if checkpoint.space.config != observation:
         raise ValueError("checkpoint observation differs from frontier protocol")
     return registration(
-        player, name=name, match=setup, content_suite=matchup.content_suite, role=role
+        player,
+        name=name,
+        match=setup,
+        content_suite=matchup.content_suite,
+        role=role,
+        read=read,
     ), path
 
 
-async def play(match: Match[Pair], agents: Sequence[object]) -> Tables:
-    return await play_scalar(play_match, match, agents)
-
-
-def play_match(match: Match[Pair], agents: Sequence[GamePlayer]) -> Tables:
+def play(match: Match[Pair]) -> Tables:
     """One sampled pair/deal, four policy/deck/seat legs, with failure denominators."""
+    agents = scalar_players(match)
     protocol = PROTOCOL
     pair = Pair.model_validate(match.config)
     if pair not in protocol.pairs:

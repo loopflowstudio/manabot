@@ -54,7 +54,7 @@ CUDA. All five shipped recipes (`local`, `baseline`, `elemental`,
 Torch MPS self-play requires Torch 2.15 or newer. Training monitoring and
 search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
 [Training devices](../docs/training.md#run-training) ·
-[Etude agents](../docs/evaluation.md#etude-agents)
+[Etude evaluation](../docs/evaluation.md#etude-evaluation)
 
 The loop logs completed updates and cumulative transitions, publishes raw
 and configured EMA policies, and saves the learner, Adam, EMA and counts under
@@ -1185,16 +1185,21 @@ execution remain outside it.
 
 ### Managed evaluation inference
 
-Etude owns process allocation, model residency and batching for `--runner managed`.
-The loader in `manabot.eval.agents.AGENTS` returns deterministic masked logits from
-Prepared rows. Torch-free game agents prepare observations and sample from each
-decision seed. Native play and replay run in the Etude game process. TLA
-trophies use `play_many` to step and refill concurrent games, batching policy
-rows within each round. See [Etude agents](../docs/evaluation.md#etude-agents)
-for callback contracts and compute identities.
+Etude owns the persistent worker pool, checkpoint-locality bucketing and retries
+for managed evaluations (`EvalJob(play=...)`, `EvalJob(play_batch=...)`, and
+`--runner managed`). Each worker resolves its device from `MANABOT_EVAL_DEVICE`,
+`ETUDE_EVAL_DEVICE`, or the first available target, loads checkpoints through
+`manabot.eval.agent_loader.load_with_precision` into a process-local
+`PolicyCache`, and prepares observations and samples actions from each decision
+seed in the same process. Native play and replay run inside the worker. TLA
+trophies use `play_batch` (`manabot.eval.batch_play.play_deals`) to step and
+refill concurrent games while batching policy rows within each round. See
+[Etude evaluation](../docs/evaluation.md#etude-evaluation) for callback
+contracts and compute identities.
 
-For local evaluation, each Manabot worker steps its own vector and retains
-recently used policies across batches. See
+For standalone local evaluation (`--runner vector`),
+`manabot.eval.workers.eval_workers` runs the same per-worker vector and policy
+cache without Etude. See
 [in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
 
 ### Native decision text

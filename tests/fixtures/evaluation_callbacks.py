@@ -6,7 +6,7 @@ The game process calls this importable bridge rather than importing a closure.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from multiprocessing.connection import Client, Listener
 import os
@@ -17,16 +17,15 @@ from threading import Thread
 from etude.eval.records import Match
 from etude.eval.result import EvalResult, Result, Tables
 from etude.eval.run import EvalRun
-from etude.jobs import Agents
 import pytest
 
 from manabot.env.env import Env
 from manabot.infra.config import MatchConfig
-from manabot.sim.agent import GameChoice, GamePlayer
+from manabot.sim.agent import GameChoice
 import managym
 
 
-async def play_callback(match: Match, agents: Sequence[object]) -> Tables | Result:
+def play_callback(match: Match) -> Tables | Result:
     """Run the fixture in its owning process and retain SDK execution in a child."""
     with Client(os.environ["MANABOT_TEST_CALLBACK"], authkey=b"fixture") as connection:
         connection.send(match)
@@ -38,7 +37,7 @@ async def play_callback(match: Match, agents: Sequence[object]) -> Tables | Resu
 
 @contextmanager
 def callback_bridge(
-    callback: Callable[..., Tables | Result],
+    callback: Callable[[Match], Tables | Result],
 ) -> Iterator[None]:
     with tempfile.TemporaryDirectory(prefix="eval-fixture-") as folder:
         address = str(Path(folder) / "callback.sock")
@@ -54,7 +53,7 @@ def callback_bridge(
                         if request is None:
                             return
                         try:
-                            result = callback(request, ())
+                            result = callback(request)
                         except Exception as error:
                             connection.send((None, error))
                         else:
@@ -82,14 +81,14 @@ def bridge_callbacks(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def play(
         run: EvalRun,
-        callback: Callable[..., Tables | Result],
+        callback: Callable[[Match], Tables | Result],
         *,
-        agents: Agents | None = None,
+        workers: int | None = None,
     ) -> EvalResult:
         if "<locals>" not in callback.__qualname__:
-            return original(run, callback, agents=agents)
+            return original(run, callback, workers=workers)
         with callback_bridge(callback):
-            return original(run, play_callback, agents=agents)
+            return original(run, play_callback, workers=workers)
 
     monkeypatch.setattr(EvalRun, "play", play)
 
@@ -98,19 +97,14 @@ class PanicException(BaseException):
     """Controlled PyO3-shaped panic for exercising BaseException retention."""
 
 
-async def play_native_case(match: Match, agents: Sequence[object]) -> Result:
-    from manabot.eval.agents import play_scalar
-
-    return await play_scalar(play_native_case_scalar, match, agents)
-
-
-def play_native_case_scalar(match: Match, agents: Sequence[GamePlayer]) -> Result:
+def play_native_case(match: Match) -> Result:
     """Run real native games with one injected player failure or clock expiry."""
     import sys
     import time
     from types import SimpleNamespace
     from unittest.mock import patch
 
+    from manabot.eval.agents import scalar_players
     from manabot.eval.card_evaluation import verification_spec
     from manabot.eval.match import play_cell
     import managym
@@ -118,7 +112,7 @@ def play_native_case_scalar(match: Match, agents: Sequence[GamePlayer]) -> Resul
     assert "torch" not in sys.modules, "the Etude game callback imported Torch"
     spec = verification_spec(8)
     case = str(match.config["case"])
-    first = agents[0]
+    first, second = scalar_players(match)
 
     class Injected:
         space = first.space
@@ -147,7 +141,7 @@ def play_native_case_scalar(match: Match, agents: Sequence[GamePlayer]) -> Resul
 
     built = {
         spec.players[0].player_id: Injected(),
-        spec.players[1].player_id: agents[1],
+        spec.players[1].player_id: second,
     }
     root = Path(os.environ["ETUDE_OUTPUT_DIR"]) / match.key
     clock = SimpleNamespace(
