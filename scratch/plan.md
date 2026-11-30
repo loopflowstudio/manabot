@@ -375,3 +375,20 @@ nothing is written outward except the calibration result bytes through
 2. **Admission, CLI, and CPU workers** (`f9a303e63`). The lethal position is admitted at 2/32 random solves. Combat and held-instant were rejected at 11/32. The held-instant ladder took 37.1 s for eight deals. The retained checkpoint solved the admitted position and wrote byte-identical JSON and Markdown on two runs, with the timed CLI run taking 1.79 s.
 3. **Suite and legacy removal** (`aedbd67da`, `3be8ddc3d`). Both admission batches accepted all 36 positions on 120 deals. The four-worker `w160l8` update-2000 smoke took 4.62 and 4.09 s and returned byte-identical JSON and Markdown (16/36, including 0/6 holding instants). Nine final focused tests passed.
 4. **Calibration** (`99b043256`, `3c7c174b0`). The frozen suite scored all 16 retained checkpoints in 55.05 s with four CPU workers. Update 0 ranked last in each size, and ρ was 0.233 for `w64` and 0.731 for `w160l8`, refuting the prediction at the `w64` threshold. The `w160l8` update-2000 score matched the preceding pass's two identical smoke runs. The report and published evidence are ready for review. The suite is uncalibrated for ranking checkpoints.
+
+## Status after decision pass 1 (2026-11-30)
+
+All four Done-when items are backed by commits: 36 admitted positions
+(`admitted.json`), the timed byte-identical `w160l8` smoke, the calibration
+report with its failed rank agreement, and S1–S5 removed. No implementation
+work remains. Pass 4 did not tune positions after scoring, as the plan
+required.
+
+Open for review (not an implementation step): the brief made rank agreement an
+acceptance gate, and the calibration refuted it (ρ 0.233 `w64`, 0.731
+`w160l8`; update 0 last in both). `docs/evaluation.md:912` says the suite is
+uncalibrated for ranking checkpoints. Two ways forward, neither taken here:
+ship the suite as a competency diagnostic, which is what the docs now say, or
+hold the PR until a revised suite is authored and recalibrated under a new
+committed paragraph on fresh checkpoints. Note that within-size late ranks are
+also noise in the tournament (`w64` flat after update 1000).
