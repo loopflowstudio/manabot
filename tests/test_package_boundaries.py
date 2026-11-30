@@ -252,11 +252,16 @@ _TORCH_FREE_MODULES = (
     "manabot.sim.supervision",
     "manabot.sim.threads",
     "manabot.eval.game",
+    "manabot.tactics.__main__",
+    "manabot.tactics.admission",
     "manabot.tactics.choices",
+    "manabot.tactics.ladder",
     "manabot.tactics.play",
     "manabot.tactics.position",
     "manabot.tactics.proof",
+    "manabot.tactics.run",
     "manabot.tactics.score",
+    "manabot.tactics.validation",
     "manabot.verify.games",
     "manabot.verify.scenarios",
 )
@@ -558,6 +563,7 @@ _BACKEND_ROOTS = frozenset(
         "manabot/eval/local.py",
         "manabot/sim/native_game.py",
         "manabot/sim/sim.py",
+        "manabot/tactics/__main__.py",
     )
 )
 # Only these actual CLI/child entry-point scopes choose a backend in mixed modules.

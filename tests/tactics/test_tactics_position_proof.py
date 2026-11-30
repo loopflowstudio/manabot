@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from manabot.tactics.admission import SUITE_ROOT
 from manabot.tactics.choices import PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
@@ -16,6 +17,7 @@ from manabot.tactics.proof import prove
 import managym
 
 POSITIONS = Path(__file__).parent / "positions"
+LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
 
 
 @pytest.mark.parametrize(
@@ -27,7 +29,8 @@ POSITIONS = Path(__file__).parent / "positions"
     ],
 )
 def test_reference_lines_win_and_alternatives_lose(name: str, deals: int) -> None:
-    position = read_position(POSITIONS / f"{name}.json")
+    path = LETHAL if name == LETHAL.stem else POSITIONS / f"{name}.json"
+    position = read_position(path)
     for seed in range(deals):
         result = prove(position, seed)
         assert not result.failures
@@ -35,7 +38,7 @@ def test_reference_lines_win_and_alternatives_lose(name: str, deals: int) -> Non
 
 
 def test_injection_and_side_sensitive_choices() -> None:
-    position = read_position(POSITIONS / "burn_the_blocker.json")
+    position = read_position(LETHAL)
     root = build_position(position, 0, matchup(position))
     assert root.obs.decklists_closed
     assert root.obs.opponent.main_counts is None

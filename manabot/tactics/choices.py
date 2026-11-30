@@ -33,6 +33,12 @@ class PositionError(ValueError):
     """An authored root or line cannot be played as specified."""
 
 
+class ChoiceError(PositionError):
+    def __init__(self, message: str, *, ambiguous: bool) -> None:
+        super().__init__(message)
+        self.ambiguous = ambiguous
+
+
 @dataclass(frozen=True)
 class Subject:
     side: Side
@@ -186,7 +192,8 @@ def resolve_choice(obs: managym.Observation, choice: Choice) -> int:
     offered = [
         action_evidence(obs, i, action, by_id) for i, action in enumerate(actions)
     ]
-    raise PositionError(
+    raise ChoiceError(
         f"{choice.model_dump_json(exclude_none=True)} resolved to {indexes}; "
-        f"offered actions: {offered}"
+        f"offered actions: {offered}",
+        ambiguous=index is None and len(indexes) > 1,
     )

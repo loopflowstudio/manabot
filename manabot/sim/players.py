@@ -8,6 +8,7 @@ Torch. Search and checkpoint players are built by `guidance`.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from manabot.env.env import Env
@@ -42,7 +43,11 @@ CodePlayer = (
 
 def build_code_player(registration: PlayerRegistration, *, seed: int) -> CodePlayer:
     """Build a code player; `seed` drives the random anchor and demo search."""
-    spec = registration.player_spec
+    return build_code_player_spec(registration.player_spec, seed=seed)
+
+
+def build_code_player_spec(spec: Mapping[str, Any], *, seed: int) -> CodePlayer:
+    """Build the same selector for local play without an arena registration."""
     kind = spec["kind"]
     if kind == "demo_search":
         return DemoSearchPlayer(dict(spec), seed)

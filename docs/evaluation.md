@@ -948,11 +948,13 @@ checkpoint once and choosing greedily by argmax over legal actions).
 
 - **Setup and seeds.** Every position runs under
   `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
-  deck admission checked once per position. Positions with no draws before
-  `horizon_turns` run 1 deal seed; positions with draws run 8 deal seeds.
-  Repeated runs write byte-identical `results.json` (including the chosen
-  action line for each position and deal seed) and `report.md`; no replay
-  traces are written.
+  deck admission checked once per position. Validation takes the first eligible
+  deals in seed order, skipping deals where the opening hand gives hero no
+  priority offer in the first main phase. It admits 1 deal when the search
+  exhausts the position without seeing a draw by `horizon_turns` and 8 deals
+  when a draw can occur or the search cannot rule one out. Scoring reuses the
+  recorded deals. Repeated runs write byte-identical `results.json` and
+  `report.md`. Each deal includes the chosen action line.
 - **Failures and exclusions.** Admission or capacity failures mark that
   position `failed` rather than a tactical miss, exclude it from family and
   band means, list it in the report header, and exit non-zero. Belief and
@@ -964,89 +966,36 @@ checkpoint once and choosing greedily by argmax over legal actions).
 
 Every checked-in position lives at
 `manabot/tactics/positions/<family>/<name>.json` and must pass `validate`
-before `score` will run it:
+before `score` will run it.
 
 ```sh
-uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_flyer.json
+uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_blocker.json
 ```
+
+For one path, the command emits a JSON object with the position, verdict,
+reasons, validation evidence, and derived band. For multiple paths it emits an
+array. For example, a verdict for a candidate that passes its proofs but is
+solved too often by random play contains these fields:
 
 ```json
 {
   "decision": "modify",
   "reasons": [
-    {
-      "code": "unintended_line",
-      "line": [
-        {"kind": "pass"},
-        {"kind": "cast", "card": "Firebending Lesson"},
-        {"kind": "target", "side": "villain", "card": "First-Time Flyer"}
-      ]
-    }
+    {"code": "too_easy", "rate": {"solved": 11, "trials": 32}}
   ]
 }
 ```
 
 Run `validate` with one or more position paths, or with no paths to check the
 entire suite. Pass `--attempt N` and `--max-attempts M` (default `1` and `3`)
-from an iterative authoring loop, and pass `--admit` to record accepted
-positions' digests, validation summaries, and derived bands in
-`manabot/tactics/admitted.json`.
+from an iterative authoring loop. Add `--admit` to record accepted positions
+at their suite paths. The command writes their digests, proved deals, solver
+counts, and derived bands to `manabot/tactics/admitted.json`. The command exits
+non-zero if any position receives `modify` or `abandon`.
 
-A position file records puzzle facts only (no band or attempt number):
-
-```json
-{
-  "name": "burn_the_flyer",
-  "family": "lethal",
-  "note": "Burn the flying blocker so First-Time Flyer grows from the Lesson and deals exact lethal.",
-  "decks": {
-    "hero": {"Island": 9, "Mountain": 8, "First-Time Flyer": 2, "Firebending Lesson": 4, "...": "..."},
-    "villain": {"Plains": 9, "Island": 8, "First-Time Flyer": 2, "Water Tribe Rallier": 2, "...": "..."}
-  },
-  "setup": {
-    "hero": {
-      "life": 10,
-      "hand": ["Firebending Lesson"],
-      "battlefield": [
-        {"name": "Mountain", "tapped": false, "counters": {}, "damage": 0},
-        {"name": "First-Time Flyer", "tapped": false, "counters": {}, "damage": 0}
-      ]
-    },
-    "villain": {
-      "life": 2,
-      "hand": [],
-      "battlefield": [
-        {"name": "First-Time Flyer", "tapped": false, "counters": {}, "damage": 0},
-        {"name": "Water Tribe Rallier", "tapped": false, "counters": {}, "damage": 0}
-      ]
-    }
-  },
-  "prelude": [],
-  "villain": {"script": [], "then": "heuristic"},
-  "tactic_steps": 2,
-  "allow_prefixes": [
-    [
-      {"kind": "pass"},
-      {"kind": "cast", "card": "Firebending Lesson"},
-      {"kind": "target", "side": "villain", "card": "First-Time Flyer"}
-    ]
-  ],
-  "win": [
-    {"kind": "cast", "card": "Firebending Lesson"},
-    {"kind": "target", "side": "villain", "card": "First-Time Flyer"},
-    {"kind": "attack", "card": "First-Time Flyer"}
-  ],
-  "win_then": "pass",
-  "traps": [
-    [
-      {"kind": "cast", "card": "Firebending Lesson"},
-      {"kind": "target", "side": "villain", "card": "Water Tribe Rallier"}
-    ]
-  ],
-  "goal": {"kind": "win_by", "turn": 1},
-  "horizon_turns": 1
-}
-```
+The [burn the blocker position](../manabot/tactics/positions/lethal/burn_the_blocker.json)
+shows the full schema. The authored JSON records the setup, tested choices,
+reference and trap lines, and goal.
 
 - **Rebuilding from spec.** Each run resets with the deal seed, keeps opening
   hands, injects hands, battlefield and life at seat 0's turn-1 main priority
@@ -1072,7 +1021,7 @@ A position file records puzzle facts only (no band or attempt number):
      `"heuristic"`) must satisfy `goal` on every deal seed.
   2. **Trap proof:** after each trap in `traps`, an exhaustive search over all
      hero continuations to `horizon_turns` against the fixed villain must find
-     no line that reaches `goal`.
+     zero lines that reach `goal`.
   3. **Cook check:** from the root, every hero line diverging from `win` within
      the first `tactic_steps` decisions (outside `allow_prefixes`) is searched
      to `horizon_turns`; any passing line is an `unintended_line` (budget
@@ -1084,9 +1033,11 @@ A position file records puzzle facts only (no band or attempt number):
      `beyond_flat_mc`.
 - **Verdicts and identity.** `review` returns `accept`, `modify` (`trap_wins`,
   `too_easy`, `unintended_line`, `seed_dependent`, `adversary_incomplete`), or
-  `abandon` (build error, illegal or ambiguous choice, failed win control, or
-  any failure at `attempt >= max_attempts`). The suite's identity hashes every
-  canonical position file with `managym.world_identity()["card_digest"]` and
+  `abandon` (build error, illegal or ambiguous choice, failed win control,
+  technical ladder failure, or any failure at `attempt >= max_attempts`).
+  Trap and cook reasons include the deal seed and native action line. The
+  suite's identity hashes every canonical position file with
+  `managym.world_identity()["card_digest"]` and
   `HEURISTIC_VERSION`; changing the native heuristic version requires
   revalidating the suite.
 

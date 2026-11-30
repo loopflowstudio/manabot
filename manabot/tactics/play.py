@@ -39,6 +39,12 @@ class Play:
     villain_choices: int = 0
     villain_history: tuple[managym.Observation, ...] = ()
     horizon_board: managym.Observation | None = None
+    track_draws: bool = False
+    drew: bool = False
+
+
+class OpeningMainSkipped(PositionError):
+    """The deal had no native hero priority offer at the injection point."""
 
 
 def matchup(position: Position) -> managym.GameSetup:
@@ -54,7 +60,13 @@ def matchup(position: Position) -> managym.GameSetup:
     ).to_rust()
 
 
-def build_position(position: Position, seed: int, setup: managym.GameSetup) -> Play:
+def build_position(
+    position: Position,
+    seed: int,
+    setup: managym.GameSetup,
+    *,
+    track_draws: bool = False,
+) -> Play:
     """Rebuild the root, preserving ordinary native decisions after injection."""
     env = managym.Env(seed=seed)
     obs = keep_opening_hands(env, env.reset(setup)[0])
@@ -64,7 +76,9 @@ def build_position(position: Position, seed: int, setup: managym.GameSetup) -> P
         or obs.agent.player_index != HERO
         or obs.action_space.action_space_type != managym.ActionSpaceEnum.PRIORITY
     ):
-        raise PositionError(f"{position.key}: expected hero turn-one main priority")
+        raise OpeningMainSkipped(
+            f"{position.key}: deal {seed} skipped hero turn-one main priority"
+        )
 
     for seat, authored in (
         (HERO, position.setup.hero),
@@ -99,10 +113,12 @@ def build_position(position: Position, seed: int, setup: managym.GameSetup) -> P
         obs = env.edit_game_state(edits)
 
     # Refreshing an injected root publishes priority without running the tick.
+    play = Play(env, obs, track_draws=track_draws)
     if len(obs.action_space.actions) == 1:
-        obs = env.step(0)[0]
+        play = step_position(play, 0, position)
     for choice in position.prelude:
-        obs = env.step(resolve_choice(obs, choice))[0]
+        play = step_position(play, resolve_choice(play.obs, choice), position)
+    obs = play.obs
     if (
         obs.game_over
         or obs.agent.player_index != HERO
@@ -111,7 +127,7 @@ def build_position(position: Position, seed: int, setup: managym.GameSetup) -> P
         raise PositionError(
             f"{position.key}: the prelude must stop at a live hero decision"
         )
-    return Play(env, obs)
+    return play
 
 
 def finished(play: Play, position: Position) -> bool:
@@ -184,24 +200,43 @@ def horizon_board(cuts: list[managym.Env], horizon: int) -> managym.Observation:
     raise PositionError(f"no native cleanup position for turn {horizon}")
 
 
+def step_position(play: Play, index: int, position: Position) -> Play:
+    board_goal = checks_board(position.goal)
+    watch_draws = play.track_draws and not play.drew
+    if board_goal or watch_draws:
+        # Forced passes may cross the deadline and resolve the next upkeep
+        # within one step. The last cleanup cut belongs to the measured turn.
+        play.env.enable_presentation()
+    obs = play.env.step(index)[0]
+    board = None
+    drew = play.drew
+    if board_goal or watch_draws:
+        cuts = play.env.take_presentation_positions()
+        if board_goal and obs.turn.turn_number > position.horizon_turns:
+            board = horizon_board(cuts, position.horizon_turns)
+        if watch_draws:
+            drew = has_draw(obs, position.horizon_turns)
+            if not drew and obs.turn.turn_number > play.obs.turn.turn_number:
+                drew = any(
+                    has_draw(cut.observation_for_player(HERO), position.horizon_turns)
+                    for cut in cuts
+                )
+    return replace(play, obs=obs, horizon_board=board, drew=drew)
+
+
+def has_draw(obs: managym.Observation, horizon: int) -> bool:
+    return obs.turn.turn_number <= horizon and bool(
+        obs.agent.turn_history.cards_drawn or obs.opponent.turn_history.cards_drawn
+    )
+
+
 def commit(play: Play, index: int, position: Position) -> Play:
     """Step the owned environment in place and retain the selected offer."""
     actions = play.obs.action_space.actions
     if index < 0 or index >= len(actions):
         raise PositionError(f"solver chose {index} from {len(actions)} offered actions")
     evidence = action_evidence(play.obs, index, actions[index], subjects(play.obs))
-    capture = checks_board(position.goal)
-    if capture:
-        # Forced passes may cross the deadline and resolve the next upkeep
-        # within one step. The last cleanup cut belongs to the measured turn.
-        play.env.enable_presentation()
-    obs = play.env.step(index)[0]
-    board = None
-    if capture:
-        cuts = play.env.take_presentation_positions()
-        if obs.turn.turn_number > position.horizon_turns:
-            board = horizon_board(cuts, position.horizon_turns)
-    return replace(play, obs=obs, line=(*play.line, evidence), horizon_board=board)
+    return replace(step_position(play, index, position), line=(*play.line, evidence))
 
 
 def settle_villain(play: Play, position: Position) -> Play:

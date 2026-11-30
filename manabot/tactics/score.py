@@ -6,14 +6,21 @@ decks once, then it sees only the ordinary acting viewer's policy input.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal, cast
 
+from manabot.env.env import Env
 from manabot.env.observation import encode_policy_batch
 from manabot.model.world import validate_agent_setup
 from manabot.policy.protocol import BackendPolicy
+from manabot.sim.anchors import RandomMatchupPlayer
+from manabot.sim.heuristic import HEURISTIC_VERSION, HeuristicPlayer
+from manabot.sim.players import build_code_player_spec
 from manabot.tactics.choices import PlayedAction
 from manabot.tactics.play import Solver, build_position, finish, matchup, solved
 from manabot.tactics.position import Position
 import managym
+
+Baseline = Literal["random", "heuristic"]
 
 
 @dataclass(frozen=True)
@@ -21,6 +28,19 @@ class DealResult:
     seed: int
     solved: bool
     line: tuple[PlayedAction, ...]
+
+
+def code_solver(kind: Baseline, seed: int) -> Solver:
+    player = build_code_player_spec(
+        {"kind": kind, "version": HEURISTIC_VERSION}, seed=seed
+    )
+    assert isinstance(player, (HeuristicPlayer, RandomMatchupPlayer))
+
+    def act(env: managym.Env, obs: managym.Observation) -> int:
+        # These two scalar anchors ignore their compatibility Env argument.
+        return player.act(cast(Env, env), obs)
+
+    return act
 
 
 def score_deal(

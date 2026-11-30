@@ -1,0 +1,29 @@
+{
+  "positions": {
+    "lethal/burn_the_blocker": {
+      "band": "beyond_flat_mc",
+      "deals": [
+        {
+          "nodes": 60,
+          "seed": 0
+        }
+      ],
+      "digest": "f04fb404f244ee43da90d720aaec79908688177068afba6782046a42eae28bb5",
+      "ladder": {
+        "flat_mc": {
+          "solved": 0,
+          "trials": 1
+        },
+        "heuristic": {
+          "solved": 0,
+          "trials": 1
+        },
+        "random": {
+          "solved": 2,
+          "trials": 32
+        }
+      }
+    }
+  },
+  "version": 1
+}

@@ -19,6 +19,7 @@ from manabot.tactics.play import (
     solved,
 )
 from manabot.tactics.position import Position
+import managym
 
 NODE_LIMIT = 200_000
 ProofCode = Literal[
@@ -39,6 +40,7 @@ class Proof:
     win: tuple[PlayedAction, ...]
     nodes: int
     failures: tuple[ProofFailure, ...]
+    draws_possible: bool | None = None
 
 
 class NodeLimit(ValueError):
@@ -51,6 +53,8 @@ def adversary(
     nodes: Iterator[int],
     limit: int,
     allowed: tuple[tuple[int, ...], ...] = (),
+    *,
+    find_draw: bool = False,
 ) -> tuple[PlayedAction, ...] | None:
     """Find a passing line outside allowed prefixes, or exhaust the tree."""
 
@@ -74,8 +78,10 @@ def adversary(
         if next(nodes) > limit:
             raise NodeLimit(limit)
         play, prefixes = node
+        if find_draw and play.drew:
+            return play.line
         if finished(play, position):
-            if not prefixes and solved(play, position):
+            if not find_draw and not prefixes and solved(play, position):
                 return play.line
         else:
             stack.append(children(play, prefixes))
@@ -86,9 +92,21 @@ def hero_choices(line: tuple[PlayedAction, ...]) -> tuple[int, ...]:
     return tuple(action.index for action in line if action.seat == HERO)
 
 
-def prove(position: Position, seed: int, *, node_limit: int = NODE_LIMIT) -> Proof:
+def prove(
+    position: Position,
+    seed: int,
+    *,
+    setup: managym.GameSetup | None = None,
+    node_limit: int = NODE_LIMIT,
+    check_draws: bool = False,
+) -> Proof:
     """Use one node budget for all searches of a deal."""
-    root = build_position(position, seed, matchup(position))
+    root = build_position(
+        position,
+        seed,
+        setup if setup is not None else matchup(position),
+        track_draws=check_draws,
+    )
     scripted = play_line(
         replace(root, env=root.env.clone_env()), position, position.win
     )
@@ -117,4 +135,14 @@ def prove(position: Position, seed: int, *, node_limit: int = NODE_LIMIT) -> Pro
     except NodeLimit:
         failures.append(ProofFailure("adversary_incomplete"))
         return Proof(seed, win.line, node_limit, tuple(failures))
-    return Proof(seed, win.line, next(nodes) - 1, tuple(failures))
+    draws_possible = True if check_draws else None
+    if check_draws and not win.drew:
+        try:
+            # Include allowed openings here. Later choices after a correct
+            # opening can still depend on a draw.
+            draws_possible = (
+                adversary(root, position, nodes, node_limit, find_draw=True) is not None
+            )
+        except NodeLimit:
+            return Proof(seed, win.line, node_limit, tuple(failures), True)
+    return Proof(seed, win.line, next(nodes) - 1, tuple(failures), draws_possible)
