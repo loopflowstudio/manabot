@@ -15,7 +15,10 @@
 - Cut the turn at the earliest provable hero decision (full turn first,
   then ascending) under one per-candidate budget; latest-first cutting
   tested only trailing attacker toggles (concept review, 1dc7dd9f6).
-  Earlier choices go in `Position.prelude`; record the tested move.
+  Earlier choices go in `Position.prelude`; record the tested move. Divide
+  the remaining proof nodes among untried cuts so an expensive full turn
+  leaves room for a later tactic. Draw-sensitive controls confirm seven
+  more deals from the same remaining budget.
 - `ingest verify` delegates to suite `validate()`/`review()` and adds the
   all-response diagnostic (forced | refuted | incomplete) beside it. Basic lands
   preserve the opponent's hidden hand size. Fixed refuting-block scripts
@@ -27,8 +30,8 @@
   attribution, while a source can still omit the lethal action or entry
   state. Skip an unavailable archive document and preserve file bytes and
   replies for offline reruns of available documents.
-- Use both fresh cached wall times for scale estimates. Recreate the earlier
-  full-turn Earthbending Lesson file from the emitted position and the exact
-  retained controls in the report.
+- Use both fresh cached wall times for scale estimates. Withdraw the earlier
+  full-turn Earthbending Lesson verdict because its two animated permanents
+  entered as their printed non-creature types.
 - Keep MTG-539's scratch notes and reading order when syncing MTG-535.
   The suite's own notes and tour remain in MTG-535's history.

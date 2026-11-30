@@ -1088,9 +1088,9 @@ uv run python -m manabot.tactics.ingest run \
 Funnel
   games read              921
   turning points          109
-  reconstructed            38
-  replay consistent        14
-  verified                 10
+  reconstructed            35
+  replay consistent        12
+  verified                 11
 Wrote .runs/tactics-ingest/{candidates.jsonl,positions/,gaps.json}
 ```
 
@@ -1143,25 +1143,19 @@ sample obeys `--set`, `--event`, `--rank`, and `--max-bytes`.
 
 ```sh
 uv run python -m manabot.tactics.ingest verify \
-  .runs/tactics-ingest/positions/tla_fe825bf413d3f152_t9.json
+  .runs/tactics-ingest/positions/tla_0fd353e6197f1788_t6.json
 ```
 
-```text
-Position lethal/tla_fe825bf413d3f152_t9 (seed 0)
-  prove PASS (1 traps refuted, 27 nodes)
-  forced_all_responses = True (4 terminal branches)
-  random_rate = 0.125 (4/32)
-  heuristic_solved = True
-```
+`verify` runs offline. It prints the same suite verdict as
+`uv run python -m manabot.tactics validate <file>` and exits zero on
+`accept`. Both check the controls across eight deals if a draw is possible
+and require a random solve rate of at most 0.20. When a reference win
+replays, `verify` also reports the all-response diagnostic on its first
+winning deal.
 
-`verify` requires no network. Every file under `positions/` is a standard
-`manabot.tactics` `Position` (`family: "lethal"`, `goal: {"kind": "win_by",
-"turn": 1}`), so `uv run python -m manabot.tactics validate <file>` reads it
-directly and applies the suite's additional difficulty bar (`random <= 0.20`).
-Token permanents use `PermanentSetup.token` — a catalog key from
-`managym.token_definitions()` such as `"token.ally"`, `"token.clue"`, or
-`"token.food"`, exclusive with `name` — injected through
-`GameStateEdit.create_token`.
+Each file under `positions/` is a tactics `Position` in the `lethal` family
+with a turn-one win goal. A token permanent uses `PermanentSetup.token` with
+a catalog key such as `"token.ally"` or `"token.clue"`.
 
 ### Outputs, verification rules, and limits
 
@@ -1169,31 +1163,38 @@ Token permanents use `PermanentSetup.token` — a catalog key from
   (source, locator, retrieval time, extractor, resolved model id and usage when
   used, `source_sha256`), verbatim board, deck, and recorded turn actions,
   `gaps`, status (`verified`, `replay_consistent`, `replay_inconsistent`, or
-  `rejected`), rejection reason, and diagnostics. Retaining every turn keeps
-  card-overlap and gap counts exact.
+  `rejected`), rejection reason, and diagnostics. For a verified turn,
+  `tested_move` indexes the full `pro_line` from zero, `prelude_length`
+  counts the replayed opening choices across both seats, and `trap_lines`
+  start at the tested position. Retaining every turn keeps card-overlap and
+  gap counts exact.
 - **`positions/<name>.json`** contains only turns that passed `prove`.
 - **`gaps.json`** ranks every blocking gap by how many candidates it affects,
   across five kinds: `missing_card`, `missing_mechanic`, `injection`
-  (`graveyard_spell`, `animated_permanent`, `library_order`, `stack`,
-  `mana_pool`, `phase`, `turn_number`), `ambiguous` (`token_variant`,
-  `mid_turn_draw`, `opponent_mana`, `attachment`, `counters`, `tapped`,
-  `face_down`, `hidden_hand`), and `source` (`conceded`, `prose_only`,
-  `missing_entry_snapshot`, `extractor_invalid`).
+  (`graveyard_spell`, `animated_permanent`, `transformed_face`, `token_copy`,
+  `library_order`, `stack`, `mana_pool`, `phase`, `turn_number`),
+  `ambiguous` (`token_variant`, `mid_turn_draw`, `opponent_mana`,
+  `attachment`, `counters`, `tapped`, `face_down`, `hidden_hand`),
+  and `source` (`conceded`, `prose_only`, `missing_entry_snapshot`,
+  `extractor_invalid`).
 - **Verification steps.** Replay consistency searches up to 50,000 nodes for
   a legal win using the recorded lands, casts, activated abilities, and
   attackers. Synthesized choices include mana payments and targets. Ingestion
-  tries the full turn first. When full-turn proof fails, it can replay the
-  opening choices in a `prelude` and prove a later decision before blockers
-  are declared. The ingester gives each proof 2,500 nodes. `prove` checks
-  the win, searches for ways to recover from each trap, and checks for
-  unintended wins that bypass the tested choice. The prototype uses the
-  native heuristic for the opponent. Searching for a scripted refuting block
-  is deferred.
-- **Diagnostics.** `forced_all_responses` checks the fixed reference from
-  the tested decision under every legal villain response with a basic-land
-  hand. An exhausted search reports an unknown result. The proof can pass
-  with a false or unknown diagnostic. `random_rate` (32 solver seeds) and
-  `heuristic_solved` measure how often those solvers find the win.
+  tries the full turn first and then replays the opening in a `prelude`
+  to try later hero decisions with trap alternatives in order, up to
+  blockers. These attempts share 50,000 proof nodes per candidate.
+  `prove` checks the win, trap
+  controls, and any wins that bypass the tested choice against the native
+  heuristic. If it cannot rule out a draw, the remaining proof budget must
+  also cover the controls on seven more deals.
+- **Diagnostics.** `responses.outcome` follows the reference from the tested
+  decision and checks all legal villain replies on that deal. A different
+  reply lets the hero adapt with any legal continuation. `forced` means
+  every defense allows lethal. `refuted` means a defense prevents it.
+  `incomplete` means the 50,000-node search could not decide. The number of
+  terminal branches records how many endings the search reached.
+  `random_rate` (32 solver seeds) and `heuristic_solved` measure the solvers
+  on the ingestion deal. The offline verifier prints the suite's random rate.
 - **Scope and caveats.** Ingestion targets lethal turns only and uses verbatim
   card names without proxy substitution. The engine proves the reconstructed
   position and the reported traps under its configured opponent. The source
