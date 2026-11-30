@@ -20,3 +20,7 @@
   place via `training_job(..., budget=LARGE)` and `--resume --seed`
   (passed over 1b: drop continuation, run LARGE fresh, ~USD 1 more); move
   heuristic tournaments onto `ControlRun`; size eval caps by total deals.
+- Review 8 (reversible), taken headless as 1a: `control_evaluations(state,
+  …, seeds=None)` with `games` from all job lines, honest LARGE membership
+  (failed and fresh LARGE runs evaluated), heuristic bounded by preset
+  (passed over 1c: drop continuation, run LARGE fresh).
