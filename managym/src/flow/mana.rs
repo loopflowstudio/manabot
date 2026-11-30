@@ -13,6 +13,7 @@ mod help;
 mod interchangeable;
 mod preview;
 mod profile;
+pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
 pub use preview::PaymentPreview;
 use profile::ActivationFacts;

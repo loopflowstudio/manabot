@@ -43,6 +43,7 @@ def heuristic_source_paths() -> list[Path]:
         rules / "priority.rs",
         rules / "prompt.rs",
         rules / "value.rs",
+        root / "src/flow/mana/autotapper.rs",
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]

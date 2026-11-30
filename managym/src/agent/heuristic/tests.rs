@@ -1022,3 +1022,56 @@ fn heuristic_combat_damage_plan_uses_only_the_capped_amounts() {
         0
     );
 }
+
+#[test]
+fn heuristic_manual_mana_tap_shares_autotapper_followup_and_reluctance() {
+    use crate::state::mana::ManaCost;
+
+    let basic = |id: i32, name: &str| {
+        let mut p = PermanentData {
+            id,
+            controller_id: 10,
+            registry_key: definition(name),
+            ..Default::default()
+        };
+        p.card_types.is_land = true;
+        p
+    };
+    let mut obs = board(Space::PayOrNot);
+    let mut elf = creature(103, 10, 1, 1);
+    elf.registry_key = definition("Llanowar Elves");
+    obs.agent_permanents
+        .extend([basic(101, "Mountain"), basic(102, "Island"), elf]);
+
+    // Holding Lightning Bolt ({R}): paying {1} should tap the Island (index 1),
+    // keeping Mountain ({R}) untapped for Bolt and Llanowar Elves untapped as a creature.
+    let mut bolt = card(201, "Lightning Bolt", 1);
+    bolt.mana_cost = ManaCost::parse("{R}");
+    obs.agent_cards.push(bolt);
+
+    let generic_one = ManaCost::parse("{1}");
+    obs.continuation.push(ContinuationFrame {
+        kind: kind::OBLIGATION,
+        decision: obligation::PAYMENT,
+        controller: 0,
+        cost: Some(generic_one.cost),
+        ..Default::default()
+    });
+    for id in [101, 102, 103] {
+        let mut opt = offer(Action::TapForCost, &[id], None);
+        opt.is_mana_ability = true;
+        obs.action_space.actions.push(opt);
+    }
+    assert_eq!(choose(&obs), 1);
+
+    // Without Bolt in hand, paying {1} still avoids tapping Llanowar Elves
+    // when a basic land can pay (even if Llanowar Elves is offered first).
+    obs.agent_cards.clear();
+    obs.action_space.actions.clear();
+    for id in [103, 102] {
+        let mut opt = offer(Action::TapForCost, &[id], None);
+        opt.is_mana_ability = true;
+        obs.action_space.actions.push(opt);
+    }
+    assert_eq!(choose(&obs), 1);
+}
