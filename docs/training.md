@@ -703,6 +703,44 @@ Saved regimes' stages never declared their closure: one seat with neither
 `games_per_stream` nor `game_errors` ran as exact quota, anything else as
 complete games. `SelfPlay` always states its closure.
 
+#### Overlapping two-seat exact quota
+
+On Torch (`cpu` or `cuda`), `SelfPlay.collection_pipeline=True` overlaps host
+work and policy inference across two interleaved stream cohorts:
+
+```python
+settings = settings.model_copy(
+    update={
+        "batch_closure": "exact-quota",
+        "transitions": 192,
+        "collection_pipeline": True,
+    }
+)
+# Even and odd streams alternate: while one cohort runs policy forward and
+# sampling, the other commits, steps, encodes, retains and prepares on the host.
+```
+
+Weights change only between updates, so every stored row is sampled from the
+update's own policy (zero policy lag). Each cohort is its own row group with
+one sampling call, so a pipelined run draws a different action stream from a
+serial run with the same seed; `collection_pipeline=False` (the default,
+omitted from serialized `SelfPlay` configs when off) stays unchanged.
+
+The option is opt-in and requires `batch_closure="exact-quota"`,
+`learning_seats="both"`, an even number of native v11 streams
+(`streams >= 2`, `observation.policy_input_version == 11`) and the Torch
+backend on `cpu` or `cuda`. Odd streams, one learning seat, `"complete-games"`,
+non-v11 inputs and devices other than `cpu` or `cuda` fail validation when
+`SelfPlay` is built; MLX is refused before collection starts.
+
+With `game_errors` and `recover_capacity=True`, a failed game discards
+uncommitted rows and refills across the pool to `streams × transitions`, just
+as serial exact quota does. A numerical failure on the inference thread joins
+the worker and raises the same `NumericalError` with its logits and
+`observation/*` tensors. Paused native stream state is identical between serial
+and pipelined modes, so a saved run can switch `collection_pipeline` on or off
+across `etude continue` or collector snapshot restore.
+
 ### Costs and counters
 
 Each update logs collection and optimization time separately from

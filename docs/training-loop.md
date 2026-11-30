@@ -174,6 +174,40 @@ collection, `opponent_mode="learning"` (`collect_pair`), and `game_errors`
 without `recover_capacity=True`; with `learning_seats="both"` it also rejects
 `observation_space.config.policy_history_version == 1` (set by `SelfPlay` for
 `model.recent_events=True`).
+
+For two-seat exact-quota self-play on Torch (`cpu` or `cuda`), pass
+`collection_pipeline=True` to overlap host stepping, encoding, retention and
+preparation for one stream cohort with policy inference and sampling for the
+other:
+
+```python
+collector = open_collector(
+    space,
+    match,
+    reward,
+    num_envs=4,
+    seed=0,
+    opponent_mode="self",
+    learning_seats="both",
+    batch_closure="exact-quota",
+    collection_pipeline=True,
+    numerics=CollectionSession(device="cpu", seed=0),
+)
+batch = collect(collector, agent, 32)
+print(batch.actions.shape, len(batch.trajectories or ()))
+# (128, 1) 8  (interleaved even/odd cohorts; different sampling stream from serial)
+```
+
+Even and odd streams alternate as two cohorts, with all game mutation kept on
+the calling thread and zero policy lag (weights never change during `collect`).
+`collection_pipeline=True` requires an even `num_envs >= 2`,
+`opponent_mode="self"`, `learning_seats="both"`, `batch_closure="exact-quota"`,
+native v11 observations (`root=None`), and a `CollectionSession` whose
+`supports_pipeline` is `True` (Torch on CPU or CUDA; MLX and Torch MPS are
+refused). Each cohort samples once as its own row group, so the action stream
+differs from `collection_pipeline=False` at the same seed. Saved collector
+snapshots carry no cohort mode, so `collection_pipeline` can be toggled when
+restoring a snapshot.
 Collection never changes weights. A native game failure raises unless the
 collector is given a `GameErrorPolicy`
 ([game failures](training.md#game-failures)).

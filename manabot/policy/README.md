@@ -26,11 +26,17 @@ the full action width.
   `admit` on the host and prepare the views it validated.
   Malformed input raises `ValueError` naming the check; nothing is truncated
   or repaired.
-- `spans.py` reads immutable packed values and offsets for the native
-  batch. Admission binds the batch layout and checks checkpoint vocabularies.
-  Preparation uses the offsets for slot coordinates and restores the model's
-  padding where its arithmetic depends on shape. A copied or read-only
-  dictionary goes through the full dense checks.
+- `spans.py` reads immutable packed values and offsets for native v11 batches.
+  `Tables` compiles its checkpoint readings, lookup tables and layout constants
+  lazily into a frozen native plan. Native admission and preparation run in one
+  GIL-free Rust call over that plan, checking layout, bounds and checkpoint
+  vocabularies and writing four contiguous per-dtype slabs (`float32`, `int64`,
+  `int32`, `bool`) that `Prepared` views without copying; `on_device` then
+  transfers four slabs instead of walking individual leaves. Decision memory
+  (`prepare_memory`) stays in Python and attaches to the result. An unsupported
+  layout or out-of-range index raises `ValueError` with no fallback to Python.
+  A dense or read-only dictionary goes through the Python admission and
+  preparation path (scheduled for removal in 0.3.0).
 - `buckets.py` chooses the sizes bucketed shapes trim a batch's variable
   axes to (`bucket_sizes`). The native `ObservationLayout.axis_extents`
   measures each item's occupied rows, object references, continuation joins
@@ -44,8 +50,11 @@ the full action width.
   the batch's trimmed object axes (read from `obs.buckets` on
   `BucketedObservation` or `ObservationSpans`, with no separate `bucketed`
   flag). A backend's graph then holds only gathers, scatters and arithmetic.
-  `Prepared` is generic over its array type: `prepare` returns NumPy arrays and
-  a backend moves them to its device (torch's `on_device`).
+  `Prepared` is generic over its array type: `prepare` returns NumPy arrays
+  (views into the four slabs for native v11 batches) and a backend moves them
+  to its device (torch's `on_device`). Integer arrays and IEEE basic float
+  operations match the dense Python path; `signed_log` rounds from float64 to
+  float32 as Python does (float tolerance `1e-6`).
 
   Backends translate their device and purpose (`inference=True` vs learning)
   into two explicit layout parameters on `prepare(obs, tables, *, attention="padded", facts="padded", ...)`:
@@ -70,8 +79,8 @@ the full action width.
     (live fact rows for MLX learner compaction), or `"bucketed_live_rows"`
     (live facts padded to a power of two of at least 64 for Torch MPS).
 
-  Unknown layouts raise `ValueError`. Both `ObservationSpans` and dense buffers
-  share `select_attention_columns`
+  Unknown layouts raise `ValueError`. Native spans and dense buffers produce
+  the same attention and fact layouts for every supported mode
   ([inference column compaction](../../docs/observation-and-model.md#inference-column-compaction)).
   Optional groups are `None` when unused: a fact
   table's `programs` holds its indexes together, and each `Packed` schedule

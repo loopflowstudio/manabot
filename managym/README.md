@@ -789,10 +789,11 @@ returns the batch from the step together with per-stream rewards, terminated
 flags and truncated flags. Each stream emits its observation and step events
 as it advances. A strict stepping error can leave streams advanced.
 
-Set `VectorEnv(..., threads=4)` to run four native workers. The default is one
-thread, and the maximum is the number of streams. All workers finish before
-the call returns. The same seed gives the same game and roster draw in each
-slot regardless of thread count.
+Set `VectorEnv(..., threads=4)` to run four native workers in an instance-owned
+pool (parked between calls and joined on drop; `threads=1` runs on the calling
+thread). The default is one thread, and the maximum is the number of streams.
+All workers finish before the call returns. The same seed gives the same game
+and roster draw in each slot regardless of thread count.
 
 For repeated collection, call `VectorEnv.set_observation_layout(state, layout,
 action_overflow)` with separate writable arrays for `rewards` (float64),
@@ -808,7 +809,8 @@ roots and observations available.
 current decisions. Pass one seat or `None` per stream. The result contains the
 selected slot identities and a batch in that order. Any batch's
 `gather(coordinates)` copies just the selected live spans from compatible
-batches, preserving the requested order and repeated rows.
+batches without holding Python's GIL, preserving the requested order and
+repeated rows.
 
 Each `ObservationBatch` owns its snapshot across later steps. Its `tables()` maps
 each value buffer to `(seat_axis, offsets, values)`, with immutable byte
