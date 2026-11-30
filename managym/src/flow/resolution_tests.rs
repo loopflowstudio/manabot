@@ -4883,6 +4883,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
     };
     let player = PlayerId(0);
     let (base, first, second) = fixture(player);
+    // Match the object coordinates in the Python execution evidence fixture.
+    let mut config = ObservationEncoderConfig::default();
+    config.layout.limits.permanents_per_player = 40;
+    config.layout.limits.relations = 64;
     let mut evidence = Vec::new();
     for case in [
         "selected",
@@ -4989,7 +4993,6 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
             });
             game.publish_action_space(game.suspended_decision_action_space().unwrap());
             let obs = Observation::for_player(&game, player);
-            let config = ObservationEncoderConfig::default();
             let input = InputRows::read(&obs, &config).unwrap();
             let relations: Vec<_> = input
                 .rows("relations")

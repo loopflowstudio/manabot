@@ -748,6 +748,11 @@ fn trigger_order_two_passes_precede_controller_and_defer_new_arrivals() {
 
 #[test]
 fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
+    use crate::agent::{
+        observation_encoder::{ObservationEncodeError, ObservationEncoderConfig},
+        observation_rows::InputRows,
+    };
+
     let (mut game, source, ..) = fixture();
     assert!(game.flush_triggers().is_none());
     game.state
@@ -762,19 +767,17 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
     game.set_unfolded_action_space(Some(space));
     let observation = crate::agent::observation::Observation::new(&game, std::iter::empty());
     assert_eq!(observation.action_space.actions.len(), 65);
-    assert!(
-        crate::agent::observation_rows::InputRows::read(&observation, &Default::default()).is_err()
-    );
-    let mut larger = crate::agent::observation_encoder::ObservationEncoderConfig::default();
-    larger.layout.limits.actions = 65;
+    let rows = InputRows::read(&observation, &Default::default()).unwrap();
+    assert_eq!(rows.count("actions"), 65);
+    let mut tight = ObservationEncoderConfig::default();
+    tight.layout.limits.relations = 64;
     assert!(matches!(
-        crate::agent::observation_rows::InputRows::read(&observation, &larger),
-        Err(
-            crate::agent::observation_encoder::ObservationEncodeError::Capacity {
-                field: "continuation relations",
-                ..
-            }
-        )
+        InputRows::read(&observation, &tight),
+        Err(ObservationEncodeError::Capacity {
+            field: "continuation relations",
+            capacity: 64,
+            ..
+        })
     ));
     assert!(
         crate::agent::observation::Observation::for_player(&game, PlayerId(1))
