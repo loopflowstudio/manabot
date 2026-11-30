@@ -20,6 +20,7 @@ the primitive up automatically.
   `docs/deck-building.md` text. Concept review at `a8c2c94be`
   (`scratch/concept-review.page.html`) ran `cargo test -p managym --lib format::`
   in debug: 9 passed. No other recorded test results for pass 1.
+- Pass 2 (`955c9471a`) moved Hare Apparent's exception into `StaticAbility::AnyNumberInDeck`, gated it by format legality, and removed the side fields and unused fixed-count option.
 
 ## Concept review findings and their disposition
 
@@ -39,43 +40,23 @@ the primitive up automatically.
 - **F3 — wrong citations.** The plan cited CR 113.6a and claimed CR 707.2 makes
   the exception non-copiable. Correct: CR 113.6n; a copy copies the ability, it
   simply never functions in a game. Doc comment says "functions only during deck
-  construction".
+  construction". [Magic Comprehensive Rules](https://magic.wizards.com/en/rules)
 
-## Pass 2 (next): move the exception into `StaticAbility`
+## Pass 2 verification
 
-1. `managym/state/src/card.rs`: add `StaticAbility::AnyNumberInDeck` (doc cites
-   CR 113.6n, "functions only during deck construction; can't make an illegal
-   card legal"). Delete `DeckCopyLimit`, `CardDefinition.deck_copy_limit`,
-   `ObjectDefinition.deck_copy_limit` and their `None` sites
-   (`card.rs`, `managym/src/cards/content_pack.rs`, `fin.rs`, `msh.rs`, `tla.rs`).
-2. `managym/src/flow/functioning_abilities.rs`: arm
-   `AnyNumberInDeck => FunctionZones::DeckConstruction` (new variant if absent),
-   never functioning in any game zone.
-3. `managym/cards/src/fdn.rs` `hare_apparent()`: `static_abilities:
-   vec![StaticAbility::AnyNumberInDeck]`.
-4. `managym/src/format/mod.rs`: `Axis.any_number: Vec<bool>` read from
-   `printed.static_abilities` like `basics`; `constructed.rs` limit = `Some(0)`
-   if illegal, `None` if basic or any-number, else `Some(max_copies)`. Drop the
-   `Max` unit test (`printed_copy_limit_applies_only_to_legal_cards` or its
-   successor) and the `docs/deck-building.md` "assumes every finite copy limit
-   equals `fmt.max_copies`" caveat.
-5. Every exhaustive match on `StaticAbility` (ability text, learning tokens,
-   layers/statics, observability guard): add the arm. LLM text should render the
-   printed sentence. Add the `observability.rs` StaticAbility witness row naming
-   Hare Apparent and its test.
-6. Expected moves: content digest / catalog tokens change. Rebuild the
-   extension, run `tests/model/test_pinned_pilot.py`; if it fails, `scripts/pinned_pilot.py
-   record --reason "Hare Apparent gains StaticAbility::AnyNumberInDeck"`.
-   Refresh Academy fixtures with
-   `uv run --extra dev python scripts/refresh_academy_fixtures.py` if digests moved.
-   `scripts/engine_budget.py` digest may move too — leave to CI and record if so.
-7. Verify (debug): `cargo test -p managym --lib format::`, cards test
-   `hare_apparent` and the observability guard,
-   `cargo fmt --manifest-path managym/Cargo.toml --all --check`, clippy;
-   `uv run --extra dev pytest tests/training/test_format_legality.py tests/belief/test_deck_belief.py tests/model/test_pinned_pilot.py tests/test_public_api_contract.py -q`;
-   `uv run python scripts/public_api.py check`.
-
-Python surface, `format.pyi`, Python tests and `deck_belief` stay as they are.
+- 14 focused debug Rust tests passed across formats, game zones, Hare Apparent
+  and static ability observability.
+- 83 format, belief, pinned-pilot and public API tests passed against the
+  rebuilt CPython 3.13 dev extension. The public API snapshot check passed.
+  The rendered decision text includes the printed copy-limit sentence.
+- The catalog digest moved. The Academy fixture refresh replayed the recorded
+  offer labels, and 12 checked-demo and choice-navigation cases passed.
+  The active Rust conformance evidence recorded 14 replay cases over 3,161
+  commands. Its counts, outcomes and Phase report matched the prior evidence.
+- Workspace `cargo fmt --all --check` reported 19 hunks already present at
+  the start of the pass. Focused Clippy passed with `reversed_empty_ranges`
+  allowed on the command line for the existing `1..=0` sentinel in
+  `managym/src/flow/play.rs:1803`.
 
 ## Edge cases the tests already pin (keep passing)
 
@@ -86,6 +67,7 @@ of 2 caps at 2.
 
 ## Deferred findings
 
+- Engine Budget remains for CI.
 - `card-perf`: many Hare Apparents yield n(n-1)/2 Rabbit tokens; existing
   stress states `duplicate-creatures`, `duplicate-tokens`, `triggers` cover the
   shape. No gameplay hot path changes.

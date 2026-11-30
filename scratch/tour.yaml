@@ -1,17 +1,23 @@
-at: 97730b5d366b5b03bb6fa11907fd77e9dacd2580
+at: 955c9471a7030104088c1c5aec8907f67225f74f
 first:
   - path: docs/deck-building.md
-    why: Explains printed exceptions and Limited pool counts
+    why: Explains Constructed exceptions and Limited pool counts
   - path: managym/state/src/card.rs
-    why: Defines the construction metadata and its serialization boundary
+    why: Defines the printed deck-construction static ability
   - path: managym/cards/src/fdn.rs
     why: Declares Hare Apparent's unlimited copy limit
-  - path: managym/src/cards/content_pack.rs
-    why: Keeps construction metadata out of copied objects
+  - path: managym/src/flow/functioning_abilities.rs
+    why: Keeps the construction ability inactive in game zones
   - path: managym/src/format/mod.rs
-    why: Reads printed exceptions over the eligible card axis
+    why: Derives exceptions from printed abilities across the catalog
   - path: managym/src/format/constructed.rs
-    why: Builds the copy limits shared by validation and offers
+    why: Applies exceptions only to legal cards
   - path: tests/training/test_format_legality.py
-    why: Exercises the native behavior through the Python API
-hide: []
+    why: Checks Constructed and Limited through the Python API
+  - path: managym/cards/tests/cards/observability.rs
+    why: Checks the card and its learning token
+hide:
+  - path: managym/academy/fixtures/
+    why: Replayed fixtures reflect the new catalog digest
+  - path: conformance/semantic-kernel-w17-v6/evidence-interchangeable-v1.json
+    why: Regenerated replay and catalog hashes
