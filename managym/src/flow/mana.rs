@@ -1600,12 +1600,17 @@ impl PaymentSearch {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct PaymentCache {
     entries: VecDeque<Arc<CachedPayment>>,
+    // Keep unit-test instrumentation within the same inline Game budget.
     #[cfg(test)]
-    coupled_searches: usize,
-    #[cfg(test)]
-    coupled_states: usize,
-    #[cfg(test)]
-    coupled_memo_hits: usize,
+    coupled: Box<CoupledSearchCounts>,
+}
+
+#[cfg(test)]
+#[derive(Clone, Debug, Default)]
+struct CoupledSearchCounts {
+    searches: usize,
+    states: usize,
+    memo_hits: usize,
 }
 
 #[cfg(feature = "benchmark")]

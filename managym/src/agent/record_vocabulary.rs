@@ -565,6 +565,7 @@ mod tests {
             from_prepared: true,
             x: 1,
             additional_cost: Some(0),
+            hybrid: None,
             free: true,
             resolving: true,
         });

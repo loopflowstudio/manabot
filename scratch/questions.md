@@ -24,3 +24,6 @@
   debits the mana value of the chosen spell face from the cast offer's budget.
 - Split second uses the effective stack keyword, including Samut's grant, in
   the same prohibition gate as Yuriko. The learner reads it as a keyword fact.
+- Sync keeps FRA entry payments in main's active-player choice ordering. The
+  unit-test build measured 5,264 inline bytes for `Game`, so payment search
+  counters move out of line in tests to retain the 5,248-byte ceiling.

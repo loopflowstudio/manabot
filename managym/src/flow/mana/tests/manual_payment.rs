@@ -451,7 +451,7 @@ fn fixed_mana_suffix_reads_life_through_damage_replacement() {
     let actions = &game.action_space().unwrap().actions;
     assert!(actions.contains(&activate(citadel)));
     assert!(!actions.contains(&activate(henge)));
-    assert!(game.payment_cache.borrow().coupled_searches > 0);
+    assert!(game.payment_cache.borrow().coupled.searches > 0);
 
     step_action(&mut game, activate(citadel)).unwrap();
     assert_eq!(game.state.players[0].life, 1);
@@ -555,9 +555,9 @@ fn coupled_payment_memoizes_citadel_orders() {
     }
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("5"), None));
     let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled_searches, 1);
-    assert!(cache.coupled_states > 0);
-    assert!(cache.coupled_memo_hits > 0);
+    assert_eq!(cache.coupled.searches, 1);
+    assert!(cache.coupled.states > 0);
+    assert!(cache.coupled.memo_hits > 0);
 }
 
 #[test]
@@ -584,8 +584,8 @@ fn coupled_payment_bounds_rejection_with_ten_forests() {
     }
     assert!(!game.can_pay_with_mana_abilities(player, &ManaCost::parse("15"), None));
     let cache = game.payment_cache.borrow();
-    assert_eq!(cache.coupled_searches, 1);
-    assert_eq!(cache.coupled_states, 207);
+    assert_eq!(cache.coupled.searches, 1);
+    assert_eq!(cache.coupled.states, 207);
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn ordinary_mana_boards_stay_on_the_pure_solver() {
             game.can_pay_with_mana_abilities(player, &ManaCost::parse(cost), None),
             "{first}"
         );
-        assert_eq!(game.payment_cache.borrow().coupled_searches, 0, "{first}");
+        assert_eq!(game.payment_cache.borrow().coupled.searches, 0, "{first}");
     }
 }
 
