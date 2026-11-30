@@ -139,3 +139,7 @@
 
 - Count a simulated game as complete for progress and ETA when its worker
   appends the game record. Workers can claim their next game before it finishes.
+
+- Headless ship review left MTG-553 in the Infrastructure backlog (review
+  question 1a). QA's local Torch thread override remains documented because the
+  timing difference came from one loaded host.

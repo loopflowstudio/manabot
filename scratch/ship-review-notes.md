@@ -39,3 +39,34 @@
 - Pass 8 (`1b` + `3a`): Strip two-cohort overlap (`collection_pipeline` and its cohort machinery/docs/public API addition); keep native Rust preparation, 4-slab transfer, cached `PolicyInference.check`, and deferred CUDA + MLX collection readback; keep `managym._managym._policy_input` private and `CollectorSnapshot` unchanged.
 - Pass 9 (`F1: Fix here`): Fold learner minibatch `rl.policy_logs` / `require` syncs per optimizer step across both Torch and MLX, preserving strict `NumericalError` diagnostics without mutating weights on failure, and measure the CUDA + MLX impact in `experiments/reports/collection_overlap.md`.
 - Pass 10 (`F3: Fix here`): Fix `manabot sim` to use `PolicyInference` (cached card-program GRU) and wire `--policy` in `managym academy opponents`.
+
+## Headless delivery decision (2026-11-30)
+
+Passes 8–12 implemented the earlier choices above. QA resumed local Torch
+training, exercised serial MLX exact quota, produced the expected numerical
+incident on both learners, and verified both CLI fixes. The bench measured
+4.48 ms for 256 rows and 1.07× wall time with two workers under host load.
+Full CUDA sync-debug verification, resume from a main-written save and the
+Academy browser UI were outside that run.
+
+Parallel simulation reproducibility is filed as MTG-553 in Infrastructure.
+QA's identical-input two-worker runs produced 2/4 and 1/5 win splits, and the
+CLI defaults to four workers. Game-scoped randomness belongs in its own Task.
+The documented Torch thread override addresses the one loaded-host measurement
+without a default change. The open priority choice is left in the backlog
+(1a in the updated page).
+
+Keep the prior overlap decision. The historical wide L4 comparison had no
+eligible pair in its initial run and one in its repeat. The whole-update gain
+was estimated to shrink toward 3% with wider models, so the serial path and
+the measured preparation and readback improvements are the release scope.
+
+Return to build for exact evaluation capture replay. PR head 1bf3eceb0
+failed on Linux in tests/eval/test_eval_precision_profile.py at the exact
+captured-logit assertion (3 of 192 logits, maximum difference 4.656613e-10).
+The prior published run at 5b8ef35fb had the same failure at 6.9849193e-10.
+The latest main Linux evaluation job and the focused branch macOS test
+passed. The repair should isolate the live Rust slab and deserialized array
+paths on Linux and preserve the exact check. Run the model, training and
+evaluation integrations on the new head. The separate timing assertion
+needed the expected Minibatch readback phase, which is fixed here.

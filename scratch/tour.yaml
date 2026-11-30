@@ -1,4 +1,4 @@
-at: 8aa9f9119474b4a20a872925b08ecd93ebf16a3c
+at: 7b9c88c86df396e0acd7dcc8ec3f2b19d3d89feb
 first:
   - path: experiments/reports/collection_overlap.md
     why: Records throughput measurements and the serial collection decision.
@@ -33,7 +33,7 @@ first:
   - path: manabot/training/updates/health.py
     why: Reads chunk flags together and diagnoses the first failure.
   - path: manabot/backends/torch/arrays.py
-    why: Groups transfers and reads mixed-device metrics at original precision.
+    why: Groups device transfers and preserves metric precision.
   - path: manabot/training/updates/objective.py
     why: Validates the distributions used in the damped objective.
   - path: manabot/training/updates/damped_policy.py
@@ -56,12 +56,12 @@ first:
     why: Checks chunk scheduling, exact draws and rejected keys.
   - path: tests/training/test_learner_readback.py
     why: Verifies readback counts, eager parity and optimizer rollback.
+  - path: tests/training/test_phase_timing.py
+    why: Verifies the readback timer and identical learning with profiling.
   - path: tests/sim/test_tracking.py
     why: Tests shared catalog lifetime through worker success and failure.
   - path: tests/academy/test_mtg388_seat_table.py
     why: Exercises explicit policies in the opponents listing.
   - path: scripts/bench_policy_input.py
     why: Measures preparation time across thread counts.
-hide:
-  - path: tests/public_api.json
-    why: Generated public API signatures.
+hide: []

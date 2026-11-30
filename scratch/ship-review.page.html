@@ -1,217 +1,126 @@
-<h1>Ship Review: MTG-526 &mdash; Native Policy Input Preparation, Deferred CUDA &amp; MLX Readback, and Opt-In Two-Cohort Collection</h1>
-
-<p><strong>PR:</strong> <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a> &middot; <strong>Branch:</strong> <code>jack/mtg-526-move-hot-host-observation-preparation-to-rust</code> (HEAD <code>3e60f75a9</code> against <code>origin/main</code>)</p>
+<h1>MTG-526 ship review</h1>
 
 <h2>1. What was built</h2>
+<p><strong>Two-cohort overlap was removed.</strong> It increased L4 collection throughput by 27.7% at <code>w160l8</code> and 20.4% on the sole eligible <code>w384l8</code> update in the prototype with persistent workers. The initial wide run had no matched update without refill work. With scoped Rust stepping and native preparation, only about 4.5–5.3 seconds of host work remained per L4 update. Ship review estimated that overlap's whole-update gain would shrink toward 3% as the model grows. Keep the serial collector with faster preparation and fewer device waits. Return to build to restore exact evaluation capture replay on Linux. <a href="https://github.com/loopflowstudio/manabot/blob/1bf3eceb094057f64b311ea0bea3cac8ffcf4fb5/experiments/reports/collection_overlap.md#2026-11-30-two-cohort-overlap-removed-before-shipping">Overlap measurements and closeout</a></p>
 
-<p>Three changes land together in PR #659:</p>
-<ol>
-  <li><strong>GIL-free Rust policy-input preparation &amp; 4-slab device transfer (all callers):</strong> Packed v11 checkpoint admission and CSR-to-<code>Prepared</code> host projection run in one Rust call (<code>managym._managym._policy_input</code>) with the GIL released, emitting four contiguous per-dtype slabs (<code>float32</code>, <code>int64</code>, <code>int32</code>, <code>bool</code>). Serial collection, learner prefetch, evaluation, Academy, and MLX all get the faster host preparation automatically with zero configuration change.</li>
-  <li><strong>Deferred collection readback (both Torch CUDA and MLX Metal):</strong> Collection forwards fold legal-support and finiteness checks into a device <code>health</code> flag and read actions, log-probs, values, WDL outcomes, and health back in one synchronization point (down from 8 waits &rarr; 1 on CUDA, and 5 scalar / 6 WDL flushes &rarr; 1 on single-chunk MLX), with RNG rollback and strict diagnostic rerun on any numerical failure.</li>
-  <li><strong>Opt-in interleaved two-cohort collection (<code>collection_pipeline=True</code>):</strong> On Torch CPU/CUDA two-seat exact-quota self-play with even stream counts, even and odd slots alternate so the main thread commits, steps, encodes, and prepares cohort B in Rust while one worker thread runs GPU inference on cohort A with zero policy lag.</li>
-</ol>
+<p>Existing training, evaluation and Academy runs use native observation preparation automatically. Torch CUDA and MLX wait for collection results together, and both learners read numerical checks and metrics before the optimizer step. <code>manabot sim</code> caches encoded card programs per model across workers. <code>managym academy opponents --policy</code> now lists explicit policy files without starting a server. <a href="https://github.com/loopflowstudio/manabot/pull/659">PR #659</a></p>
 
-<p><strong>How to try it:</strong> <code>uv run python scripts/bench_policy_input.py</code></p>
+<p><strong>How to try it</strong> <code>uv run python scripts/bench_policy_input.py</code></p>
 
-<h3>Measured output</h3>
+<pre><code>256 TLA rows, CPU, bucketed, w160l8
+Admission with bucket selection 0.38 ms
+workers=1, 4.48 ms per round
+workers=2, 4.80 ms per round
+workers=4, 8.06 ms per round</code></pre>
 
-<p><strong>M4 Max host preparation benchmark</strong> (256 TLA rows, bucketed, <code>w160l8</code>; before this branch: <code>15.4 / 41.3 / 114.3 ms</code> at 1 / 2 / 4 threads, 2.7&times; slowdown at 2 threads):</p>
-<pre><code>$ uv run python scripts/bench_policy_input.py
-256 TLA rows, CPU, bucketed, w160l8
-Admission with bucket selection 0.12 ms
-workers=1, 2.09 ms per round
-workers=2, 2.33 ms per round      (1.11&times;, gate 1.2&times;)
-workers=4, 3.13 ms per round</code></pre>
-
-<p><strong>End-to-end collection across CUDA (solo RunPod L4, 47,616 rows/update) and MLX (M4 Max, 8,192 rows/update):</strong></p>
+<p>Latest QA ran on a loaded M4 Max. Two workers finished one preparation each in 1.07 times the single-worker wall time. The earlier quiet-machine run took 2.15 ms at one worker. At kickoff, Python took 15.4 ms at one worker and 41.3 ms at two. <a href="qa.html">Passes 8–12 QA walkthrough</a></p>
 
 <table>
-  <thead>
-    <tr>
-      <th>Backend &amp; model</th>
-      <th>Baseline</th>
-      <th>+ Native prep</th>
-      <th>+ Deferred readback</th>
-      <th>+ 2-cohort overlap</th>
-      <th>Notes</th>
-    </tr>
-  </thead>
+  <thead><tr><th>Change measured</th><th>L4 CUDA</th><th>M4 Max MLX</th></tr></thead>
   <tbody>
-    <tr>
-      <td><strong>CUDA L4 &middot; <code>w160l8</code></strong></td>
-      <td>3,124 dec/s (15.2 s)</td>
-      <td>3,507 (+12.2%)</td>
-      <td>3,674 (+7.4% u2; syncs 8 &rarr; 1)</td>
-      <td><strong>4,074 dec/s</strong> (11.7 s)</td>
-      <td>+30.4% vs baseline; +27.7% vs pool-serial (3,189); +10.9% vs scoped 3,674.</td>
-    </tr>
-    <tr>
-      <td><strong>CUDA L4 &middot; <code>w384l8</code></strong></td>
-      <td>1,322 dec/s (36.0 s)</td>
-      <td>1,233 (&minus;6.8%, noisy)</td>
-      <td>1,314 (+6.6%; syncs 8 &rarr; 1)</td>
-      <td><strong>1,691 dec/s</strong> (28.2 s)</td>
-      <td>+27.9% vs baseline; +20.4% vs serial (1,405) on <strong>n=1</strong> clean update (40903 u4).</td>
-    </tr>
-    <tr>
-      <td><strong>MLX M4 Max &middot; <code>w160l8</code></strong></td>
-      <td>2,562 dec/s (prep 0.274 s)</td>
-      <td>2,627 (+2.5%, prep &minus;59%)</td>
-      <td><strong>2,869 vs 2,763 (+3.9%)</strong></td>
-      <td>Excluded (stays serial)</td>
-      <td>A/B pairs +5.2%, +2.4%; policy 2.152 &rarr; 2.041 s; syncs 5/6 &rarr; 1. Host share 10.6% (~12% overlap ceiling).</td>
-    </tr>
-    <tr>
-      <td><strong>MLX M4 Max &middot; <code>w384l8</code></strong></td>
-      <td>890 dec/s (prep 0.558 s)</td>
-      <td>930 (+4.4%, prep &minus;64%)</td>
-      <td><strong>1,246 vs 1,210 (+3.0%)</strong></td>
-      <td>Excluded (stays serial)</td>
-      <td>A/B pairs +6.2%, &minus;0.3%; policy 5.887 &rarr; 5.677 s (lower load on deferred). Host share 7.1% (~8% ceiling).</td>
-    </tr>
+    <tr><th>Native preparation time per update, w160l8 / w384l8</th><td>3.79 → 1.92 s / 4.53 → 2.19 s</td><td>0.274 → 0.113 s / 0.558 → 0.200 s</td></tr>
+    <tr><th>Collection throughput from deferred readback</th><td>+7.4% / +6.6% on one / two paired updates</td><td>+3.9% / +3.0% pooled. The wide reverse-order pair was flat.</td></tr>
+    <tr><th>Learner and whole-update throughput from deferred readback</th><td>+0.75% learner / −0.45% active update on pooled w160l8 comparisons</td><td>Inconclusive under varying host load</td></tr>
   </tbody>
 </table>
 
-<ul>
-  <li><strong>L4 30-update matched learning check (<code>w160l8</code>, 2 seeds, 384 held-out trophy games):</strong> Pipelined mean score <strong>32.16%</strong> vs serial <strong>32.55%</strong> (&minus;0.39 pp, inside the 0.52 pp serial seed spread). Zero policy lag verified by <code>collection_kl &asymp; 0</code> and exact likelihood recomputation.</li>
-  <li><strong>Persistent <code>VectorEnv</code> pool (MTG-523 follow-up):</strong> Measured separately and <strong>reverted</strong> back to <code>std::thread::scope</code> &mdash; it regressed L4 serial <code>w160l8</code> by &minus;7.9% (3,508 &rarr; 3,232 dec/s) and saved only 0.6% / 1.2% of serial collection time on MLX.</li>
-</ul>
+<p>Each row is a historical before-and-after comparison at its measured revisions. The two native preparation comparisons use different collection sizes on L4 and M4 Max. <a href="https://github.com/loopflowstudio/manabot/blob/1bf3eceb094057f64b311ea0bea3cac8ffcf4fb5/experiments/reports/collection_overlap.md">Benchmark workloads, pairings and caveats</a></p>
+
+<p>QA resumed a local Torch training run through update 3 and ran serial exact-quota MLX training through two updates at 64 and 128 learner transitions with zero idle stream steps. Both backends wrote incident evidence for <code>nonfinite_legal_logits</code> and rejected the failing optimizer step. The matched simulator probe went from 167.35 to 1.92 ms per decision across 24 CPU decisions with identical seeded choices. Academy's listing showed the explicitly loaded policy as ready.</p>
+<pre><code>$ uv run managym academy opponents --policy u3.json
+u3  policies/00000003-raw · u3  manabot  ready</code></pre>
+
+<h3>Engine Budget</h3>
+<!-- ENGINE BUDGET START -->
+<p>The latest completed paired measurement was <code>5b8ef35fb</code> against <code>b612847b7</code>. The current PR-head comparison at <code>1bf3eceb0</code> is still running. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46513950266">Earlier Engine Budget artifact</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46518841179/job/142201828308">Current Engine Budget</a></p>
+<table>
+  <thead><tr><th>Metric</th><th>Reference</th><th>Candidate</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><th>Headless steps per second</th><td>32,802.6</td><td>31,378.9</td><td>−4.3%</td></tr>
+    <tr><th>Search total</th><td>63.052 s</td><td>66.609 s</td><td>+5.6%</td></tr>
+    <tr><th>Worst search reply</th><td>1.683 s</td><td>1.777 s</td><td>+5.6%</td></tr>
+    <tr><th>Trajectory digests</th><td colspan="3">All three search seeds and the headless digest matched. Both ran 119,453 steps in 512 games.</td></tr>
+  </tbody>
+</table>
+<p>The raw samples showed 6,208, 7,424 and 6,976 simulations per seed in both arms, with the same score digests and zero capped simulations. Median reply time rose about 5–6% across all three seeds. With matching workloads, the timing movement is a change in cost per simulation and step. The budget builds native engine examples with the default features, which exclude the Python binding where slab allocation, GIL release and gathering run. The recorded reference predates other changes on main. Main at the PR base showed the same pattern in its own paired run (−3.7% steps, +4.4% search total, +4.5% worst reply, matching digests), which puts that movement outside this PR's Python path. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46516726578">Main Engine Budget artifact</a></p>
+<!-- ENGINE BUDGET END -->
 
 <h2>2. How it works</h2>
+<h3>Preparation and transfer</h3>
+<p>The Python global interpreter lock (GIL) is released while Rust checks and projects batches of v11 observations. Python then wraps each native buffer as NumPy views. Torch moves each occupied slab to the device in one copy and groups separately assembled arrays by dtype.</p>
+<lf-diff path="managym/src/python/policy_input_bindings.rs" lines="214-266">
+  <lf-note line="215">The checkpoint-bound admission and projection run with the GIL released.</lf-note>
+  <lf-note line="231">Four buffer owners keep the device-bound array views alive.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/policy/prepare.py" lines="742-792">
+  <lf-note line="782">Shape, dtype and offset turn slab storage into a NumPy array view.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/backends/torch/arrays.py" lines="171-220"></lf-diff>
 
-<h3>2.1 Bound native preparation and GIL-free slab projection</h3>
-<p><code>Spec</code> compiles one frozen <code>PackedInput(tables, native)</code> plan from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>. <code>prepare()</code> delegates admission and projection to one GIL-free Rust call and wraps the four returned slabs as zero-copy NumPy views.</p>
-
-<lf-diff path="manabot/policy/prepare.py" lines="713-795">
-  <lf-note line="715">Single bound <code>PackedInput</code> plan guarantees tables and native admission/projection cannot diverge.</lf-note>
-  <lf-note line="752">One native call performs admission checks and projects all packed rows into four contiguous slabs.</lf-note>
-  <lf-note line="782">Each <code>Prepared</code> leaf is a zero-copy NumPy view into its slab by byte offset.</lf-note>
+<h3>Collection and learning</h3>
+<p>The serial collector still samples once per active row group. Torch CUDA submits host copies together and waits on one event. MLX reads the last forward with the results and drains earlier forwards in a split group to bound device memory. A failed group retains its sampling RNG state and reruns strict diagnostics for the rejected chunk with fresh inference memory.</p>
+<lf-diff path="manabot/backends/torch/collection.py" lines="173-222">
+  <lf-note line="201">Restore the draw's RNG state and diagnose the rejected chunk.</lf-note>
+</lf-diff>
+<lf-diff path="manabot/backends/mlx/collection.py" lines="111-143">
+  <lf-note line="116">Finish the prior forward before submitting another on Metal.</lf-note>
+</lf-diff>
+<p>One learner minibatch can span several execution chunks. The backend collects the chunks' policy and loss flags and diagnostic scalars, then reads them together before Adam. On failure it diagnoses the first rejected chunk from its original outputs and rebuilds that observation for the incident.</p>
+<lf-diff path="manabot/training/updates/health.py" lines="289-353">
+  <lf-note line="322">Read flags and metrics together, then check flags in chunk order.</lf-note>
+  <lf-note line="351">The failing tensor takes precedence over attached context, including for teacher logits.</lf-note>
 </lf-diff>
 
-<lf-file path="managym/src/python/policy_input_bindings.rs" lines="214-266"></lf-file>
-
-<h3>2.2 Pure-slab Torch transfer and single-wait CUDA readback</h3>
-<p>Every byte in the four Rust slabs belongs to a device-bound <code>Prepared</code> leaf (<code>definitions</code> and MLX&rsquo;s <code>compact_attention</code> return out-of-band). <code>transfer()</code> copies each occupied slab once into pinned CUDA memory plus one grouped copy per occupied dtype of Python extras (<code>programs</code>, <code>memory</code>, <code>belief</code>). Collection folds numerical checks into a device boolean and reads results back in one <code>readback()</code> event wait.</p>
-
-<lf-diff path="manabot/backends/torch/arrays.py" lines="37-54">
-  <lf-note line="42">Queues all async pinned host copies first, then synchronizes once on one CUDA event.</lf-note>
+<h3>Simulation and Academy</h3>
+<lf-diff path="manabot/sim/sim.py" lines="289-301">
+  <lf-note line="293">Warm each distinct model's cache before workers use it.</lf-note>
 </lf-diff>
-
-<lf-diff path="manabot/backends/torch/arrays.py" lines="141-205">
-  <lf-note line="175">Slab-owned contiguous views narrow directly from the once-copied device slab; edited diagnostic arrays fall back cleanly to their own block copy.</lf-note>
-</lf-diff>
-
-<lf-diff path="manabot/backends/torch/collection.py" lines="232-309">
-  <lf-note line="256"><code>torch.where(health.all(), logs.exp(), 1.0)</code> keeps NaNs out of <code>torch.multinomial</code> without a device-to-host sync.</lf-note>
-  <lf-note line="271">Cold diagnostic path restores RNG state and re-runs with a fresh empty <code>collection_memory()</code> so failed GRU states cannot poison <code>NumericalError</code> evidence.</lf-note>
-</lf-diff>
-
-<h3>2.3 Deferred MLX collection readback (Pass 7)</h3>
-<p>MLX collection mirrors Torch&rsquo;s pattern: <code>policy_logs(..., check_numerics=False)</code> skips eager <code>require</code> flushes, WDL outcomes stay as <code>mx.array</code> until the final <code>mx.eval</code>, split chunks schedule asynchronously via <code>mx.async_eval</code> while bounding live activations, and the split key commits only after <code>valid_chunks.all()</code> succeeds.</p>
-
-<lf-diff path="manabot/backends/mlx/collection.py" lines="103-195">
-  <lf-note line="117">On split groups, runs the prior chunk asynchronously during host preparation and drains it before launching the next to bound Metal memory.</lf-note>
-  <lf-note line="134">Single <code>mx.eval</code> evaluates actions, log-probs, values, health flags, and optional WDL outcomes together (5/6 flushes &rarr; 1 on single-chunk groups).</lf-note>
-  <lf-note line="142">Commits the next split key only after health passes; rejected chunks clear memory and re-run strict diagnostics.</lf-note>
-</lf-diff>
-
-<h3>2.4 Interleaved even/odd two-cohort collection</h3>
-<p>Even and odd slots alternate so fixed contiguous <code>VectorEnv</code> worker ranges stay busy on every half-step. Pool quota subtracts the in-flight cohort&rsquo;s reserved slots so the batch still hits <code>num_envs &times; num_steps</code> exactly.</p>
-
-<lf-diff path="manabot/training/rollout/collection.py" lines="1997-2050">
-  <lf-note line="2005"><code>_pool_quota_active(..., reserved=running.active)</code> preserves exact quota and the pool-total failure-tail fix.</lf-note>
-  <lf-note line="2028">Primes the first host projection on the main thread while the worker thread infers the previous cohort.</lf-note>
-</lf-diff>
-
-<lf-diff path="manabot/training/rollout/collection.py" lines="2087-2136">
-  <lf-note line="2103"><code>ThreadPoolExecutor(max_workers=1)</code> context guarantees the worker joins before the frozen policy scope exits, including on exception.</lf-note>
+<lf-diff path="managym/academy/cli.py" lines="398-414">
+  <lf-note line="405">Build a command-local registry for explicit files or disabled discovery.</lf-note>
 </lf-diff>
 
 <h2>3. Key data structures and APIs</h2>
-
 <ul>
-  <li><strong>Public API (one additive, patch-clean change in <code>tests/public_api.json</code>):</strong>
-    <ul>
-      <li><code>open_collector(..., collection_pipeline: bool = False)</code> in <code>manabot.training.rollout.collection</code>.</li>
-      <li><code>SelfPlay.collection_pipeline: bool = False</code> in <code>manabot.training.loops.self_play</code> (omitted when serialized as <code>False</code>; excluded from <code>learner_digest</code> so continuation can toggle modes cleanly).</li>
-    </ul>
-  </li>
-  <li><strong>Early execution admission:</strong> <code>backend.runtime.admit_execution(device, *, live_tokens, collection_pipeline=False)</code> refuses MLX and Torch MPS before policy creation or state resume.</li>
-  <li><strong>Internal native &amp; backend boundaries:</strong>
-    <ul>
-      <li><code>managym._managym._policy_input</code> and <code>_PreparedBuffer</code> &mdash; registered via <code>setattr</code> so they stay private and out of <code>managym.__all__</code> / <code>__init__.pyi</code>.</li>
-      <li><code>PackedInput(tables, native)</code> in <code>manabot/policy/prepare.py</code> &mdash; checkpoint-bound handle cached lazily on <code>Spec</code> (dropped on pickle/copy so stale plans never survive <code>replace(spec, tables=...)</code>).</li>
-      <li><code>ObservationSpans.tables</code> &mdash; lazy <code>@cached_property</code> derived from <code>self.batch</code>; hot preparation never builds Python <code>RowSpans</code>.</li>
-      <li><code>ForwardRows</code> (NamedTuple) and <code>policy_logs(..., check_numerics=True)</code> in <code>manabot/backends/mlx/{collection,rl}.py</code> &mdash; allows MLX array-tree scheduling across chunked collection with strict rerun on failure.</li>
-    </ul>
-  </li>
-  <li><strong>Unchanged snapshot &amp; protocol surfaces:</strong>
-    <ul>
-      <li><code>CollectorSnapshot</code> gains <strong>no</strong> <code>cohorts</code> field (irreversible once shipped: snapshots resume seamlessly across serial &harr; pipelined).</li>
-      <li><code>CollectionSession._supports_pipeline</code> stays internal (not added to published protocol).</li>
-      <li><code>MemoryRows.lengths</code> is uniformly an <code>int64</code> ndarray on host / tensor on device across both single-batch preparation and <code>batching.concatenate()</code>.</li>
-    </ul>
-  </li>
+  <li><code>ObservationBatch</code> stores packed v11 rows and offsets. <code>ObservationBatch.gather</code> assembles selected rows without holding the GIL during the native copies.</li>
+  <li><code>Spec.packed_input</code> binds the layout and checkpoint's <code>Tables</code> and <code>Readings</code> together. <code>Prepared</code> remains the shared policy input and owns views into float32, int64, int32 and bool slabs. Catalog selection, compact attention metadata and Python decision memory travel separately.</li>
+  <li><code>PolicyInference</code> caches the checkpoint binding and card-program work for the lifetime of a frozen policy scope. Its version and training-mode checks guard cache reuse.</li>
+  <li><code>MinibatchReadback</code> uses <code>Arrays.all_flags</code> and <code>Arrays.read_scalars</code> to normalize the readback boundary across the two backends. Pass 12 aligned the backend guide and conformance test with those interfaces.</li>
+  <li><code>CollectorSnapshot</code> keeps its existing schema for native roots and sampling state.</li>
 </ul>
+<lf-file path="manabot/training/rollout/collection.py" lines="919-951"></lf-file>
 
 <h2>4. Trade-offs and invariants going forward</h2>
-
 <ul>
-  <li><strong>Scaling relevance of two-cohort overlap:</strong> Making Rust stepping (MTG-523) and native <code>prepare()</code> fast already cut total host work to ~4.5&ndash;5.3 s/update. On L4, learning is ~55&ndash;60% of update wall time, so two-cohort overlap adds ~7&ndash;10% whole-update speedup at <code>w160l8</code>/<code>w384l8</code> and shrinks toward ~3% as models grow larger on the same GPU (it only regains headroom on faster GPUs or compiled forwards). Keeping it opt-in preserves the L4 gain now; Question 1 below lets you drop cohorts before shipping if you prefer a simpler collector.</li>
-  <li><strong>Choices made headless on your behalf:</strong>
-    <ul>
-      <li>Kept <code>Prepared</code> ephemeral per call (retaining 47,616 rows takes 3.6&ndash;16 GiB and uses a different layout from learner minibatches).</li>
-      <li>Reverted <code>VectorEnv</code>&rsquo;s <code>rayon-core</code> persistent pool back to <code>std::thread::scope</code> after L4 (&minus;7.9% serial <code>w160l8</code>) and MLX (0.6%&ndash;1.2%) showed no serial win.</li>
-      <li>Kept <code>CollectorSnapshot</code> without a <code>cohorts</code> field, <code>CollectionSession._supports_pipeline</code> internal, and <code>managym._managym._policy_input</code> private.</li>
-      <li>Kept MLX serial (host share 10.6% / 7.1% leaves &lt;15% overlap ceiling) and kept <code>decision_memory</code> prefix assembly + Torch&rsquo;s ~10-element catalog length sort in Python.</li>
-    </ul>
-  </li>
-  <li><strong>Intentional behavior change:</strong> <code>collection_pipeline=True</code> samples in two row groups per round, so its action stream differs from serial for the same seed. <code>collection_pipeline=False</code> stays bit-identical on both Torch and MLX (CPU).</li>
-  <li><strong>Invariants that must hold:</strong>
-    <ul>
-      <li>Rust reads only the frozen plan compiled from the checkpoint&rsquo;s <code>Tables</code> and <code>Readings</code>, never the running engine&rsquo;s catalog.</li>
-      <li>Every byte in the four Rust slabs belongs to a non-<code>host_only</code> device-bound <code>Prepared</code> leaf; <code>definitions</code> and MLX <code>compact_attention</code> stay out-of-band.</li>
-      <li>No security-relevant surface (auth, credentials, telemetry, untrusted network input, deployment) changed; <code>lf security-review</code> is not needed.</li>
-    </ul>
-  </li>
+  <li>Keep one serial collection path. Keep scoped native workers. Persistent workers reduced serial L4 throughput by 7.9% at <code>w160l8</code> and saved 0.6% / 1.2% of MLX collection time. The earlier prototype throughput and learning comparisons remain in the report.</li>
+  <li>Keep <code>_policy_input</code> private and use the checkpoint's numeric readings and vocabularies. Allocate prepared arrays per call. Collection and learner preparation use different layouts, and storing a full collection update would retain several GiB.</li>
+  <li>Preserve legal support, sampling order, quota closure and strict failure evidence. A pre-Adam rejection preserves parameters, optimizer state and learning rate. Gradient and updated-parameter checks retain their separate optimizer boundaries.</li>
+  <li>QA exercised branch-local resume and the Academy policy provider directly. A save written by main and Academy's browser UI were outside that run. CUDA sync-debug regressions for the final learner path still require a CUDA runner.</li>
+  <li>The native admission boundary now validates packed v11 rows against checkpoint-derived tables. Academy's standalone listing now reads explicit policy JSON and resolves artifacts through the provider registry. Run <code>lf security-review</code> before delivery to review those input boundaries.</li>
 </ul>
 
-<h2>5. Findings (outside PR #659)</h2>
-
-<lf-component name="decision" id="f1" title="F1: Fold learner minibatch rl.policy_logs syncs per optimizer step (Torch + MLX)" recommendation="File Task">
-  <p>Learning is 55&ndash;60% of L4 update wall time (and even more on MLX, and grows with model size), yet the PPO / damped-policy update loop still runs three <code>rl.require</code> host syncs per minibatch on both Torch and MLX. Applying the deferred device-flag pattern across <code>manabot/backends/{torch,mlx}/rl.py</code> and <code>manabot/training/updates/</code> targets the dominant side of larger-model training.</p>
+<h2>5. Findings</h2>
+<lf-component name="decision" id="f1" title="F1. Seeded parallel simulations vary between runs" recommendation="File Task">
+  <p>Filed under Infrastructure as <a href="https://linear.app/loopflow/issue/MTG-553/make-seeded-parallel-manabot-simulations-reproducible">MTG-553 · Make seeded parallel manabot simulations reproducible</a>. The CLI defaults to four workers. Two fixed-input QA runs with two workers returned different win splits, while the single-worker repeats matched. Restoring reproducibility requires deal and sampling randomness to follow the game across workers.</p>
+</lf-component>
+<lf-component name="decision" id="f2" title="F2. Torch thread contention on a loaded simulation host" recommendation="Drop">
+  <p>One 453-decision game took 27.8 s with default Torch threads and 3.9 s with <code>OMP_NUM_THREADS=1</code> on the busy QA Mac. The card program cache ran once per model. The QA guide records the workaround. Leave the default thread policy alone on the evidence of one loaded-host comparison.</p>
+</lf-component>
+<lf-component name="decision" id="f3" title="F3. Re-measure two-cohort overlap with scoped workers" recommendation="Drop">
+  <p>Already decided in ship review. This PR removed the prototype and its option. The historic overlap measurements used persistent workers.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="F2: Re-verify pipelined L4 throughput with restored scoped VectorEnv workers" recommendation="File Task">
-  <p>The pipelined L4 throughput numbers (+27.7% <code>w160l8</code>, +20.4% <code>w384l8</code> on n=1 clean update) were recorded while the deleted <code>rayon-core</code> pool was in place. Pass 5 restored <code>std::thread::scope</code> without re-running a paired pipelined L4 check (~$2 under <code>--max-usd 2</code>). Only relevant if keeping <code>collection_pipeline</code>.</p>
+<lf-component name="decision" id="f4" title="F4. Linux evaluation capture replay differs at float32 rounding" recommendation="Fix here">
+  <p>The offline evaluation profiler's exact CPU capture/replay check failed on two PR revisions. The latest run found 3 mismatches in 192 logits with a maximum absolute difference of 4.66 × 10<sup>−10</sup>. The previous published run reached 6.98 × 10<sup>−10</sup>. The same test passed on main's Linux run and in a focused macOS rerun on the branch. Restore exact replay for this workflow before delivery. Compare the live slab-backed and deserialized prepared rows through the CPU tensor and forward boundaries to isolate the difference. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46518841179/job/142201828440">Latest Linux evaluation failure</a> · <a href="https://github.com/loopflowstudio/manabot/actions/runs/46513950266/job/142184705477">Previous Linux evaluation failure</a></p>
+</lf-component>
+<lf-component name="decision" id="f5" title="F5. Phase-timing fixture omits the new readback timer" recommendation="Fix here">
+  <p>Both learners report a <code>Minibatch readback</code> phase. The exact phase-name fixture inherited from main now expects it in <code>7b9c88c86</code>. The focused timing test verified the updated phase and identical learner state with profiling enabled or disabled. <a href="https://github.com/loopflowstudio/manabot/actions/runs/46518841179/job/142201828312">Linux training failure before the test update</a></p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="F3: Pre-existing CLI rough edges from QA (manabot sim uncached card GRU &amp; managym academy opponents --policy)" recommendation="File Task">
-  <p>Two unrelated pre-existing bugs surfaced during QA on <code>origin/main</code>: (1) <code>manabot sim</code> calls <code>ActorCritic.sample</code> outside <code>PolicyInference</code>, re-running the card-program GRU every decision (88 ms vs 2.9 ms cached); (2) <code>managym academy opponents</code> ignores <code>--policy</code> so registered specs never list. Grouped as one small CLI/eval Task if worth tracking.</p>
-</lf-component>
-
-<h2>6. Decisions needed</h2>
-
-<div data-choice="q1" data-label="1. Keep or strip two-cohort overlap (collection_pipeline)?">
-  <p><strong>1. Keep or strip two-cohort overlap (<code>collection_pipeline</code>)?</strong> Native Rust preparation and deferred CUDA + MLX readback ship either way.</p>
-  <button data-value="1a">1a. Keep collection_pipeline opt-in as built in PR #659 (proceed toward deliver)</button>
-  <button data-value="1b">1b. Strip two-cohort overlap back in build; ship only native prep, 4-slab transfer, and deferred CUDA + MLX readback</button>
+<h2>6. Questions</h2>
+<p>The headless review returns to build for F4 and leaves the prior scope decisions in place. The remaining priority choice belongs to the separate simulator Task.</p>
+<div data-choice="q1" data-label="1. When should MTG-553 run?">
+  <p><strong>1. When should MTG-553 run?</strong> Single-worker simulation reproduces seeded runs today. Parallel runs can vary between invocations.</p>
+  <button data-value="1a">1a. Leave MTG-553 in the Infrastructure backlog</button>
+  <button data-value="1b">1b. Prioritize MTG-553 for the next Infrastructure pass</button>
 </div>
-
-<div data-choice="q2" data-label="2. Disposition of Findings F1–F3">
-  <p><strong>2. What should happen to Findings F1&ndash;F3?</strong></p>
-  <button data-value="2a">2a. File Tasks for F1, F2, and F3</button>
-  <button data-value="2b">2b. File F1 only (learner syncs); drop F2 and F3</button>
-  <button data-value="2c">2c. File F1 and F3; drop F2</button>
-  <button data-value="2d">2d. Drop all three</button>
-</div>
-
-<div data-choice="q3" data-label="3. Irreversible contract choices made headless">
-  <p><strong>3. Confirm irreversible contract choices:</strong> no <code>cohorts</code> field on <code>CollectorSnapshot</code>, internal <code>CollectionSession._supports_pipeline</code>, private <code>managym._managym._policy_input</code>.</p>
-  <button data-value="3a">3a. Confirm all three as built</button>
-  <button data-value="3b">3b. Reopen one in build (specify below)</button>
-</div>
-
-<div data-question="q4" data-label="Notes or changes">
-  <textarea placeholder="Any specific direction for build, Tasks to file, or delivery&hellip;"></textarea>
-</div>
+<p>Headless disposition: 1a. No priority change was made.</p>
