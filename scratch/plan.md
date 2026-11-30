@@ -337,45 +337,53 @@ It now reads the damped learner's staged chunks at `MinibatchReadback.add`.
 All seven capture tests passed on macOS. Linux AVX2 passed the five CPU
 cases and skipped the two Metal cases.
 
-**13b. Exact CPU evaluation capture replay** implemented in `379cb3f41`.
-The hosted AVX-512 trace found the first difference in `aten.linear` on a
-three-row player-feature view at address offset 56 modulo 64. Host arrays
-were equal and model instances agreed with the same storage. Alignment at CPU
-transfer passed exact replay on Ubuntu but broke writable storage sharing.
-CPU feature and fact projections now align only their misaligned inputs.
-The original exact assertion, zero-copy transfer tests and a constructed
-unaligned projection test passed locally.
-[Ubuntu trace](https://github.com/loopflowstudio/manabot/actions/runs/46522614763/job/142215488325)
-
-Ubuntu CI on `379cb3f41` passed model (1,287 tests), training (598) and
-evaluation (381), including exact capture replay and the native slab sharing
-checks. The release package workflow passed on the same head.
+**13b. Exact CPU evaluation capture replay** in `379cb3f41`: Ubuntu
+AVX-512 `aten.linear` rounding depended on input alignment. Ubuntu CI on that
+head passed model (1,287), training (598) and evaluation (381) suites and the
+release package workflow.
 [Ubuntu integration run](https://github.com/loopflowstudio/manabot/actions/runs/46525591442)
 
-**Concept review of `40408b966`** (`scratch/concept-review.page.html`):
-Pass 12 and 13a verified. One in-scope finding (F1, recommended 1a, taken
-headless *(review)*): Rust packs floats unaligned in `Vec<f32>`
-(`managym/src/policy_input/slabs.rs`), so Pass 13b's `projection_input`
-clones 6–8 float views (~110 KiB at B=1) inside every CPU forward of
-`ProjectionLayer` and `FactEncoder`, while `transfer` reports zero copies.
-Passed over: 1b (keep per-forward clones in model layers) and 1c (aligned
-slabs but alignment still in the layers); alignment is a storage/transfer
-fact, not a layer property.
+**14. Aligned float slab** completed in `677c0261b` (concept review of
+`40408b966` F1, 1a taken headless). Native float leaves start on 64-byte
+blocks; CPU transfer shares them zero-copy and aligns external float arrays
+once; `projection_input` is gone from model layers. One native CPU row made
+zero `Tensor.clone` calls. All 118 focused macOS tests and the public API
+check passed. Exact replay on Linux AVX-512 goes to CI.
 
-**14. Aligned float slab** completed in `677c0261b`. After the extension
-rebuild, one native CPU row made zero `Tensor.clone` calls during transfer and
-forward and retained writable sharing. The regression failed against the old
-extension. External float views align at CPU transfer, and accelerator byte
-counts include slab padding. All 118 focused macOS tests and the public API
-check passed, including exact capture replay, layout parity, the pinned pilot,
-MLX parity and MPS slab transfer. Exact replay on Linux AVX-512 goes to CI.
+Two M4 Max runs of `scripts/bench_policy_input.py` under host load averages
+above 20 (16 cores) measured 5.60 and 6.19 ms per 256-row round at one worker
+and 1.42× / 1.39× at two, missing the gate that Pass 6 met (2.15 ms, 1.16×).
+No matched pre-Pass-14 baseline was taken under the same load, so whether
+Pass 14 cost anything is unknown. Load average at this realign was ~49.
 
-Two loaded M4 Max runs of `scripts/bench_policy_input.py` measured 5.60 and
-6.19 ms per 256-row round at one worker, and 7.95 and 8.61 ms at two (1.42×
-and 1.39×). Both missed the preparation target. Host load averages were
-above 20 against 16 cores. Alternating the CPU alignment helper and the old
-host conversion on the same rebuilt slab gave 6.33 and 6.38 ms medians at
-one worker. A matched native baseline is missing under this load.
+**Concept review of `efdfe1e57`** (`scratch/concept-review.page.html`):
+Pass 14 alignment verified. One in-scope finding, F1 (1a recommended, taken
+headless *(review)*): `FloatSlab::with_capacity(elements)`
+(`managym/src/policy_input/slabs.rs:19`) reserves `elements.div_ceil(16)`
+blocks, but each of the ~29–38 `Prepared::float` calls rounds up to a whole
+block, and `object_floats` (`projection.rs:232-267`) omits `belief_width`.
+Measured on HEAD: opening B=255 unbucketed reallocates and copies 79.56 MiB;
+every B=1 / B=3 batch and every 256-row belief batch reallocates; mid-game
+B=256 TLA stays under capacity only through fact slack. Passed over: 1b
+(accept the reallocations).
+
+**15. Next pass: exact slab reservation and a matched benchmark.**
+- Change `FloatSlab::with_capacity` to `(elements, arrays)` reserving
+  `ceil(elements/16) + arrays` blocks; count float arrays in `Projection`
+  (base leaves + agent-permanent links + history); add `belief_width` to the
+  per-row object float estimate. Optionally use
+  `max(rows * capacity("facts"), min_fact_bucket)` for `bucketed_live_rows`.
+- Rust unit test: no reallocation (capacity unchanged after prepare) for B=1,
+  an opening B=255 unbucketed batch and a belief batch. Rebuild the extension;
+  rerun `tests/model/test_prepare_rows.py`, layout parity, the pinned pilot and
+  MPS/MLX slab transfer checks.
+- Settle the benchmark gate: alternate the new extension with the
+  `40408b966` (pre-alignment) extension in the same session, same load, and
+  report both. Pass if the new build is within noise of the baseline; the
+  absolute ≤ 5 ms / ≤ 1.2× gate needs a quiet host (Pass 6 met it), so record
+  the load average beside each number.
+- Teaches: whether alignment cost anything in preparation, and closes the
+  last reallocation path.
 
 ## Done when
 
@@ -399,6 +407,8 @@ one worker. A matched native baseline is missing under this load.
   capture replay passes the exact arena-logit assertion on hosted Ubuntu.
 - Native float slab views are 64-byte aligned; CPU forwards make no
   alignment copies and no model layer handles alignment (Pass 14).
+- The float slab never reallocates during `prepare` for any batch size or
+  belief configuration (Pass 15).
 
 ## Deferred findings
 

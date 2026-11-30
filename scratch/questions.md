@@ -164,3 +164,10 @@ over. Reversible; no serialized or public API change.
 The float slab exports complete blocks, including initialized padding. Transfer
 counts track accelerator traffic. The CPU regression counts `Tensor.clone`
 calls during transfer and the forward.
+
+## Slab reservation (2026-11-30, headless realign)
+
+Concept review of `efdfe1e57` F1: took 1a (reserve `ceil(elements/16) +
+arrays` blocks and include `belief_width`). Passed over 1b (accept
+reallocations on small, opening and belief batches). Internal and
+reversible; exported slab length and transfer bytes are unchanged.
