@@ -9,7 +9,7 @@
 
 **Base:** `cef3a3206`. The plan (`d19c7d6bb`) was concept-reviewed
 (`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
-and supplied Emrakul's ward payment. Pass 2 is next.
+and supplied Emrakul's ward payment. Pass 3 is next.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
@@ -174,33 +174,7 @@ states are added in the pass that introduces the primitive.
 
 ### Pass 1 — Complete in `8a52922a8`. Eleven cards, the three-permanent ward payment, directed Rust checks, the pinned pilot and public API check passed. Both perf recipes reached their choices at size four.
 
-### Pass 2 — Announcement, mana and cast permissions (12 cards)
-
-Delivers decisions 3, 10, 14 and Slices 2, 6, 10 remainder. Teaches whether
-announcement-time hybrid keeps affordability search tractable. Reuse the
-pre-target cost announcement in `flow/play.rs`. The chosen
-`AdditionalCost::Pay` branch already feeds total-cost pricing, and the
-printed flashback route supplies its discard through `CostComponent`.
-
-- `Karn, Gilded Guardian` (`{2/C}` via `monocolored_hybrid`; all-colored,
-  all-generic, mixed; generic reducer applies to the `{2}` branch; Geist of
-  Saint Thalia as noncreature negative control; Karn ETB counts distinct colors
-  of other artifacts via `Property{Colors, Distinct}`; second Karn witness via
-  legend-rule exemption or another multicolor artifact).
-- Two-color hybrid reduction regression (Twinned Vision under `{U}` reducer).
-- `Gideon's Memorial`, `Pyre Rhymer // Molten Tide`, `Loot, the Nexus`
-  (signed distinct powers), `Chandra`'s restricted `{U}` reuses
-  `SpendPredicate::CastSpell`.
-- `Emrakul, the Exigent Doom` remainder (`EffectDuration::UntilSourceCastFromExile`;
-  grant persists if Emrakul leaves exile uncast; cast trigger untaps lands),
-  `Uldaros Theorix` (`distinct_card_types` targeting via bipartite match;
-  `ExileCopyAndCastBudget`; permanent copies enter as tokens).
-- `Omnipresence` (`CastFromHandWithoutManaCost{max_mv}`), `Null Summoner`
-  (`GrantPlay.any_mana`), `Thalia, the Survivor` (`SpellsCostMore`, before
-  reductions), `Proft, Sinister Mastermind`, `Samut, Tyrant of Naktamun`,
-  `Yuriko, Blade of the Mighty` (`Prohibit`; plus `AttackSize::AloneAtDefender`).
-- Perf: `karn-twobrid`, `loot-variable-mana`, `molten-mountains`,
-  `uldaros-graveyard`, `thalia-omnipresence`.
+### Pass 2 — Complete in `adfbef24f`. Twelve casting and mana cards plus Geist from Pass 5. The 86 FRA tests, 97 observability checks, Scryfall conformance, pinned pilot, model admission and public API passed. Five benchmark recipes reached their checkpoints at size four. Timing is deferred to card-perf.
 
 ### Pass 3 — Choices and resolution results (15 cards)
 
@@ -209,7 +183,8 @@ Delivers decisions 7, 8, 9 and Slices 5, 7, 8.
 - `Tam, the Possibility` (Proliferate, decision code appended; distinct
   planeswalker types via `Property{Subtypes(Planeswalker), Distinct}`; two
   independent proliferations; player counters).
-- Slice 7: `Chandra, Chill of Compliance` (+emblem), `Enlightened Confidant`,
+- Slice 7: `Chandra, Chill of Compliance` (+emblem and restricted blue mana via
+  `SpendPredicate::CastSpell(CardPredicate::noncreature())`), `Enlightened Confidant`,
   `Seasoned Cryomancer` (reflexive `WhenYouDo.x`), `Rise of the Deathbringer`
   (`CardsDrawnThisWay`), `Prophesied End`, `Budding Insurgent` (TargetMatches
   LKI), `Clash of Elements` (`PlayerSelector::TargetOwner`, `if_top`),
@@ -238,11 +213,11 @@ Delivers decisions 4, 5 (layers), 11 and Slices 4, 9 remainder, 11.
 - Perf: `hall-of-echoes`, `karn-batch-entry`; re-measure `diverse-statics`,
   `duplicate-creatures`.
 
-### Pass 5 — Composition cards, ledger and cross-batch matrix (27 cards)
+### Pass 5 — Composition cards, ledger and cross-batch matrix (26 cards)
 
 No new primitives. Slice 12: `Theoretical Necromancer`, `Ajani's Anguish`,
 `Stingcaster Mage`, `Sphinx's Approach`, `Tenured Tethermage`,
-`The Echoverse Fulcrum`, `Geist of Saint Thalia`, `Traxos, Academy Guardian`,
+`The Echoverse Fulcrum`, `Traxos, Academy Guardian`,
 `Marwyn, the Clearcutter`, `Winter, Team Player`, `Ghalta the Unstoppable`.
 Slice 13: `Tether Technician`, `Hungering Puppetbeast`,
 `Something Worth Saving`, `Primal Witchstalker`, `Eye of Jace`,
