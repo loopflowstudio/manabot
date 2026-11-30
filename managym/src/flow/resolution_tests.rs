@@ -1904,7 +1904,11 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
             assert_eq!(game.action_space().unwrap().actions.len(), 2);
             let view = Observation::for_player(&game, player);
             for (offer, object) in view.action_space.actions.iter().zip([doubler, adder]) {
-                assert_eq!(offer.focus, [game.state[object].id.0 as i32]);
+                let display = game.observed_identity(object).unwrap().reference.entity;
+                assert_eq!(offer.focus, [display.0 as i32]);
+            }
+            if emblem && player == active {
+                assert_replacement_observation(&game, player, &view);
             }
             checked_command(&mut game, Action::ChooseMode { player, mode });
         }
@@ -1912,6 +1916,79 @@ fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once
         assert_eq!(game.state.players[other.0].life, 17);
         assert!(game.state.suspended_decision.is_none());
     }
+}
+
+fn assert_replacement_observation(
+    game: &Game,
+    player: PlayerId,
+    view: &crate::agent::observation::Observation,
+) {
+    use crate::{
+        agent::{
+            observation_encoder::{FactKind, ObservationEncoderConfig},
+            observation_layout::{action, fact, relation},
+            observation_rows::InputRows,
+        },
+        cards::tokens::{name_value, TokenKind},
+    };
+
+    let context = game.decision_context(player).unwrap();
+    assert_eq!(context.stage, "order_replacement");
+    let (index, frame) = view.continuation.iter().enumerate().last().unwrap();
+    assert_eq!(frame.decision, 29);
+    let option = (TokenKind::Text as u16, name_value("replacement option"));
+    let mut options = frame
+        .effect_execution
+        .split(|token| *token == option)
+        .skip(1);
+    for (index, transform) in ["DamageTransform::Double", "DamageTransform::Add"]
+        .into_iter()
+        .enumerate()
+    {
+        let tokens = options.next().unwrap();
+        assert_eq!(tokens[0], (TokenKind::Integer as u16, index as i32));
+        assert!(tokens.contains(&(TokenKind::Variant as u16, name_value(transform))));
+    }
+    assert!(options.next().is_none());
+
+    let config = ObservationEncoderConfig::default();
+    let rows = InputRows::read(view, &config).unwrap();
+    let relations = rows.rows("relations");
+    let decision: Vec<_> = relations
+        .into_iter()
+        .filter(|row| row[relation::FRAME] == (index + 1) as f32)
+        .collect();
+    assert_eq!(decision[0][relation::DECISION], 29.0);
+    let [permanent, emblem, holder] = frame.effect_execution_references.as_slice() else {
+        panic!("expected both sources and the player who holds the execution facts");
+    };
+    assert_eq!(holder.player, Some(player.0));
+    for (i, reference) in [permanent, emblem].into_iter().enumerate() {
+        let offer = &view.action_space.actions[i];
+        assert_eq!(reference.object, offer.focus.first().copied());
+        assert_eq!(rows.row("actions", i)[action::MODE], (i + 1) as f32);
+        let source = rows.row("action_focus", i)[0];
+        assert!(source >= 2.0);
+        assert!(decision.iter().any(|row| row[relation::KIND] == 10.0
+            && row[relation::ORDINAL] == (i + 1) as f32
+            && row[relation::REFERENCE] == source + 1.0));
+    }
+    assert_ne!(rows.row("action_focus", 0), rows.row("action_focus", 1));
+
+    let execution: Vec<_> = rows
+        .rows("facts")
+        .into_iter()
+        .filter(|row| {
+            row[fact::KIND] == FactKind::ContinuationProgram as u8 as f32
+                && row[fact::ID_HIGH] == 0.0
+                && row[fact::ID_HIGH + 1] == (index + 1) as f32
+        })
+        .map(|row| {
+            let value = (row[fact::DETAIL_HIGH] as u32) << 16 | row[fact::DETAIL_HIGH + 1] as u32;
+            (row[fact::VALUE] as u16, value as i32)
+        })
+        .collect();
+    assert_eq!(execution, frame.effect_execution);
 }
 
 #[test]
