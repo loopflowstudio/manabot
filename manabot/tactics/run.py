@@ -236,14 +236,20 @@ def render_report(result: SuiteResult) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_results(out: Path, result: SuiteResult) -> str:
+def result_payload(result: SuiteResult) -> dict[str, object]:
+    return {
+        **asdict(result),
+        "positions": [{**asdict(row), "rate": row.rate} for row in result.positions],
+    }
+
+
+def write_report(out: Path, report: str, payload: object) -> str:
     out.mkdir(parents=True, exist_ok=True)
-    report = render_report(result)
     with exclusive_file_lock(out / ".tactics.lock"):
         (out / "report.md").write_text(report)
-        payload = asdict(result)
-        payload["positions"] = [
-            {**asdict(row), "rate": row.rate} for row in result.positions
-        ]
         atomic_json(out / "results.json", payload)
     return report
+
+
+def write_results(out: Path, result: SuiteResult) -> str:
+    return write_report(out, render_report(result), result_payload(result))

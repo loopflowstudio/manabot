@@ -1044,12 +1044,20 @@ uv run python -m manabot.tactics calibrate \
 ```
 
 `checkpoints.json` is a JSON list of
-`{"label", "group", "update", "checkpoint", "held_out_win_rate"}` entries
-(grouping checkpoints by model size so within-size rank agreement is computed).
-Positions are frozen in `manabot/tactics/admitted.json` before calibration;
-`calibrate` scores each checkpoint on CPU and writes `results.json` and
-`report.md` comparing suite solve rates with held-out tournament win rates and
-Spearman rank correlation.
+`{"label", "group", "update", "checkpoint", "held_out_win_rate"}` entries.
+Use win rates between 0 and 1 and resolve relative checkpoint paths from the
+JSON file's directory. Labels must be unique. Each model group needs unique
+updates, including update 0 and at least one later update.
+
+`calibrate` loads the admissions once and scores each checkpoint with the same
+CPU scorer as `score`. `--workers` defaults to four. It writes `results.json`
+with checkpoint digests and action-level scores and `report.md` with the
+comparison. Spearman rank correlation uses average ranks for ties and is
+computed within each group. A group passes at ρ ≥ 0.8 when update 0 scores
+strictly below every later update. A ρ < 0.6 or an update 0 that ties or beats a later score
+refutes the prediction. A constant series has an undefined correlation.
+A technical failure on even one position makes the checkpoint's group
+incomplete. The command writes the failure details and exits non-zero.
 
 ## Frozen-policy attacks
 

@@ -1,4 +1,4 @@
-"""Validate authored MTG positions and score the admitted tactics suite."""
+"""Validate authored MTG positions, score the suite, and calibrate its rankings."""
 
 import argparse
 import json
@@ -16,6 +16,7 @@ from manabot.tactics.admission import (
     record_admissions,
     require_position_path,
 )
+from manabot.tactics.calibration import calibrate, write_calibration
 from manabot.tactics.position import read_position
 from manabot.tactics.run import (
     SolverSpec,
@@ -128,6 +129,13 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     score_parser.add_argument("--out", type=Path, required=True)
     score_parser.add_argument("--workers", type=positive_int, default=4)
 
+    calibrate_parser = commands.add_parser(
+        "calibrate", help="Compare tactics scores with held-out win rates"
+    )
+    calibrate_parser.add_argument("--checkpoints", type=Path, required=True)
+    calibrate_parser.add_argument("--out", type=Path, required=True)
+    calibrate_parser.add_argument("--workers", type=positive_int, default=4)
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -138,11 +146,19 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
                 attempt=args.attempt,
                 max_attempts=args.max_attempts,
             )
-        solver = args.checkpoint if args.checkpoint is not None else args.solver
-        result = score_suite(load_suite(root), solver, workers=args.workers)
-        print(write_results(args.out, result), end="")
+        suite = load_suite(root)
+        if args.command == "calibrate":
+            calibration = calibrate(suite, args.checkpoints, workers=args.workers)
+            report = write_calibration(args.out, calibration)
+            incomplete = calibration.verdict == "incomplete"
+        else:
+            solver = args.checkpoint if args.checkpoint is not None else args.solver
+            result = score_suite(suite, solver, workers=args.workers)
+            report = write_results(args.out, result)
+            incomplete = bool(result.failures)
+        print(report, end="")
         print(f"Wrote {args.out / 'results.json'} and {args.out / 'report.md'}")
-        return int(bool(result.failures))
+        return int(incomplete)
     except (OSError, ValueError, RuntimeError) as error:
         print(str(error), file=sys.stderr)
         return 1

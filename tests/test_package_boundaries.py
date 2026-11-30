@@ -254,6 +254,7 @@ _TORCH_FREE_MODULES = (
     "manabot.eval.game",
     "manabot.tactics.__main__",
     "manabot.tactics.admission",
+    "manabot.tactics.calibration",
     "manabot.tactics.choices",
     "manabot.tactics.ladder",
     "manabot.tactics.observe",
