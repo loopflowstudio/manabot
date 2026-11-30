@@ -1,0 +1,41 @@
+at: e0af4402e36dae0a2458a10f9b15477fe32d9277
+first:
+  - path: scratch/plan.md
+    why: Cohorts, decisions, and verification for the 77 cards
+  - path: docs/engine.md
+    why: Resolution, combat, copying, and casting behavior
+  - path: managym/state/src/ability.rs
+    why: Shared instructions, selectors, values, and payments
+  - path: managym/state/src/card.rs
+    why: Cost, replacement, and characteristics definitions
+  - path: managym/src/flow/payment.rs
+    why: Announced costs, behold, and exact payment objects
+  - path: managym/src/flow/play.rs
+    why: Hybrid announcement, permission, and targeting authority
+  - path: managym/src/flow/resolution.rs
+    why: Resolution choices and the exact-source shuffle
+  - path: managym/src/flow/proposed_event.rs
+    why: Replacement order, entry choices, and simultaneous events
+  - path: managym/src/flow/layers.rs
+    why: Layered copy, type, and power calculations
+  - path: managym/cards/src/fra.rs
+    why: Card definitions using the shared rules
+  - path: managym/cards/src/fut.rs
+    why: Tarmogoyf’s first printing and all-zone characteristics
+  - path: managym/cards/tests/cards/fra.rs
+    why: Directed behavior and cross-batch interactions
+  - path: managym/cards/tests/cards/observability.rs
+    why: Rules vocabulary and policy input checks
+  - path: .lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl
+    why: Definition and test evidence by Oracle identity
+hide:
+  - path: managym/academy/fixtures/choice-navigation-opening-v1.json
+    why: Regenerated frames verified by navigation tests
+  - path: managym/academy/fixtures/convoke-demo-opening-v1.json
+    why: Regenerated digests from the same Commands
+  - path: managym/academy/fixtures/learn-demo-opening-v1.json
+    why: Regenerated digests from the same Commands
+  - path: managym/academy/fixtures/precision-demo-opening-v1.json
+    why: Regenerated digests from the same Commands
+  - path: managym/academy/fixtures/precision-mana-demo-opening-v1.json
+    why: Regenerated digests from the same Commands
