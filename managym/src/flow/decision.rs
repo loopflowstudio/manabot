@@ -3225,12 +3225,20 @@ impl Game {
             (Decision::ManifestDread { player, looked }, Action::SelectCard { object, .. })
                 if looked.contains(object) =>
             {
-                self.manifest(*object, *player);
+                let player = *player;
+                let manifest = self.event_batch(
+                    EventBinding::None,
+                    [self.manifest_proposal(*object, player)],
+                );
                 suspended.frame.batch = Some(self.graveyard_batch(
                     EventBinding::None,
                     looked.iter().copied().filter(|other| other != object),
                 ));
-                self.run_frame(suspended.frame);
+                self.run_frame(EffectFrame {
+                    batch: Some(manifest),
+                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
+                    ..EffectFrame::new(player, Vec::new())
+                });
                 Ok(())
             }
             (

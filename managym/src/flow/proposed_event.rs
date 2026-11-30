@@ -585,8 +585,8 @@ pub(crate) struct PendingEvent {
     pub(crate) second_card_first: Option<bool>,
 }
 
-/// A logical simultaneous event: its current proposals in replacement order,
-/// the cursor of the next proposal still to be checked, and how the owning
+/// A logical simultaneous event: its current proposals in their original order,
+/// the cursor of the proposal awaiting a choice, and how the owning
 /// instruction consumes the committed results. No proposal is committed while
 /// another member still needs a replacement choice. Nothing on the board
 /// changes between proposal and commit, so pre-event trigger sources and last
@@ -631,12 +631,18 @@ impl EventBatch {
         Self::zone_movers(self.events.iter())
     }
 
-    /// Moves whose replacements have been considered. The current move can
-    /// be paused on a replacement choice.
+    /// Moves through the current choice, plus any later moves that already
+    /// retain a replacement applied while looking for the active player's choice.
     pub(crate) fn evaluated_movers(
         &self,
     ) -> impl Iterator<Item = (ObjectId, ZoneType, ZoneType, &ZoneEntry)> {
-        Self::zone_movers(self.events.iter().take(self.cursor + 1))
+        Self::zone_movers(
+            self.events
+                .iter()
+                .enumerate()
+                .filter(|(index, pending)| *index <= self.cursor || !pending.applied.is_empty())
+                .map(|(_, pending)| pending),
+        )
     }
 
     fn zone_movers<'a>(
@@ -853,19 +859,14 @@ impl Game {
         })
     }
 
-    pub(crate) fn advance_event_batch(
+    fn prepare_event_members(
         &mut self,
         batch: &mut EventBatch,
         effect_controller: Option<PlayerId>,
-    ) -> BatchProgress {
-        // Earlier instructions and paid tap/life costs happened before this
-        // proposal. Match them while their sources still exist; committing a
-        // sacrifice must not erase the source's already-earned tap trigger.
-        self.process_game_events();
+    ) -> Option<Decision> {
+        let active = self.active_player();
         let mut questions = Vec::new();
-        // Answered replacements and entry values live on their members. Revisit
-        // those members after a choice: copying can supply another entry rule.
-        batch.cursor = 0;
+        let mut replacement: Option<(usize, Decision)> = None;
         while batch.cursor < batch.events.len() {
             let member = batch.cursor;
             let pending = &mut batch.events[member];
@@ -920,27 +921,14 @@ impl Game {
                 }
                 [] => {
                     if let Some(decision) = self.meld_order_choice(pending, effect_controller) {
-                        return BatchProgress::Decision(Box::new(decision));
+                        return Some(decision);
                     }
                     if let Some(choice) =
                         self.enter_attacking_choice(&batch.binding, &mut batch.events[batch.cursor])
                     {
-                        return choice;
+                        return Some(choice);
                     }
                     batch.cursor += 1;
-                    if batch.cursor == batch.events.len() && !batch.lifelink_proposed {
-                        let gains = self.lifelink_gains(&batch.events);
-                        batch.lifelink_proposed = !gains.is_empty();
-                        for gain in gains {
-                            let event = ProposedEvent::LifeChange {
-                                player: gain.controller,
-                                delta: gain.amount,
-                            };
-                            if let Some(pending) = self.pending_event(batch.events.len(), event) {
-                                batch.events.push(pending);
-                            }
-                        }
-                    }
                 }
                 [candidate] => self.apply_replacement(pending, candidate),
                 _ => {
@@ -960,22 +948,37 @@ impl Game {
                             decision,
                             look_at_opponent_hand: false,
                         });
-                        batch.cursor += 1;
-                    } else {
-                        return BatchProgress::Decision(Box::new(decision));
+                    } else if replacement.as_ref().is_none_or(|(_, current)| {
+                        current.player() != active && decision.player() == active
+                    }) {
+                        replacement = Some((member, decision));
                     }
+                    batch.cursor += 1;
                 }
             }
         }
-        if !questions.is_empty() {
-            let player = self.active_player();
-            if questions.iter().any(|q| q.decision.player() == player) {
-                questions.retain(|q| q.decision.player() == player);
+
+        // CR 616.1: when both players must choose, the active player goes first.
+        // Entry questions can require choosing an entrant; other replacements
+        // stay on their original member and never enter OrderEntryChoices.
+        let active_entry = questions.iter().any(|q| q.decision.player() == active);
+        if let Some((member, decision)) = replacement {
+            if decision.player() == active || !active_entry {
+                batch.cursor = member;
+                return Some(decision);
             }
-            // Local replacement ordering neither reveals hidden information nor
-            // changes another simultaneous entrant's options, so skip entrant
-            // selection when every remaining question is `OrderReplacement`.
-            let decision = if questions.len() == 1
+        }
+        if questions.is_empty() {
+            return None;
+        }
+        if active_entry {
+            questions.retain(|q| q.decision.player() == active);
+        }
+        // Local replacement ordering neither reveals hidden information nor
+        // changes another simultaneous entrant's options, so skip entrant
+        // selection when every remaining question is OrderReplacement.
+        Some(
+            if questions.len() == 1
                 || questions
                     .iter()
                     .all(|q| matches!(q.decision, Decision::OrderReplacement { .. }))
@@ -986,8 +989,43 @@ impl Game {
                     player: questions[0].decision.player(),
                     questions,
                 }
-            };
-            return BatchProgress::Decision(Box::new(decision));
+            },
+        )
+    }
+
+    pub(crate) fn advance_event_batch(
+        &mut self,
+        batch: &mut EventBatch,
+        effect_controller: Option<PlayerId>,
+    ) -> BatchProgress {
+        // Earlier instructions and paid tap/life costs happened before this
+        // proposal. Match them while their sources still exist; committing a
+        // sacrifice must not erase the source's already-earned tap trigger.
+        self.process_game_events();
+        // Answered replacements and entry values live on their members. Revisit
+        // those members after a choice: copying can supply another entry rule.
+        batch.cursor = 0;
+        loop {
+            if let Some(decision) = self.prepare_event_members(batch, effect_controller) {
+                return BatchProgress::Decision(Box::new(decision));
+            }
+            if batch.lifelink_proposed {
+                break;
+            }
+            let gains = self.lifelink_gains(&batch.events);
+            if gains.is_empty() {
+                break;
+            }
+            batch.lifelink_proposed = true;
+            for gain in gains {
+                let event = ProposedEvent::LifeChange {
+                    player: gain.controller,
+                    delta: gain.amount,
+                };
+                if let Some(pending) = self.pending_event(batch.events.len(), event) {
+                    batch.events.push(pending);
+                }
+            }
         }
         // Every member is ready. The board has not changed since the
         // proposals were made, so leave-the-battlefield abilities and last
@@ -1390,7 +1428,7 @@ impl Game {
         &self,
         binding: &EventBinding,
         pending: &mut PendingEvent,
-    ) -> Option<BatchProgress> {
+    ) -> Option<Decision> {
         let (
             EventBinding::Created { attacking: true },
             ProposedEvent::ZoneMove {
@@ -1414,13 +1452,11 @@ impl Game {
         }
         let defenders: Vec<_> = self.attack_targets(player).collect();
         if defenders.len() > 1 {
-            return Some(BatchProgress::Decision(Box::new(
-                Decision::EnterAttacking {
-                    player,
-                    object: *object_id,
-                    defenders,
-                },
-            )));
+            return Some(Decision::EnterAttacking {
+                player,
+                object: *object_id,
+                defenders,
+            });
         }
         entry.attack_target = defenders.first().copied();
         None
@@ -1527,14 +1563,18 @@ impl Game {
             }
             ProposedEvent::ZoneMove {
                 object_id: object,
+                to: ZoneType::Battlefield,
                 entry,
                 ..
+            } => self.entry_controller(*object, entry),
+            ProposedEvent::ZoneMove {
+                object_id: object, ..
             } => self
                 .state
                 .permanent_of(*object)
                 .and_then(|id| self.state.permanents[id].as_ref().map(|p| p.controller))
                 .or_else(|| self.spell_on_stack(*object).map(|s| s.controller))
-                .unwrap_or_else(|| self.entry_controller(*object, entry)),
+                .unwrap_or_else(|| self.state.entry_object(*object).owner),
         }
     }
 
@@ -1769,28 +1809,25 @@ impl Game {
     ) -> Vec<ReplacementCandidate> {
         let face = self.state.entry_object(object);
         let mut out = Vec::new();
-        self.for_each_functioning_replacement(
-            super::functioning_abilities::ReplacementSourceOrder::BySeat,
-            |source, _, index, effect| {
-                let ReplacementEffect::GraveyardInstead { what, .. } = effect else {
-                    return;
-                };
-                let applies = match what {
-                    GraveyardMover::This => !in_hand && source == object,
-                    GraveyardMover::Matching(predicate) => {
-                        face.is_card()
-                            && if in_hand {
-                                self.printing_matches_predicate(object, predicate)
-                            } else {
-                                self.object_matches_predicate(object, predicate)
-                            }
-                    }
-                };
-                if applies {
-                    out.push(ReplacementCandidate::printed(source, index, effect.clone()));
+        self.for_each_functioning_replacement(None, |source, _, index, effect| {
+            let ReplacementEffect::GraveyardInstead { what, .. } = effect else {
+                return;
+            };
+            let applies = match what {
+                GraveyardMover::This => !in_hand && source == object,
+                GraveyardMover::Matching(predicate) => {
+                    face.is_card()
+                        && if in_hand {
+                            self.printing_matches_predicate(object, predicate)
+                        } else {
+                            self.object_matches_predicate(object, predicate)
+                        }
                 }
-            },
-        );
+            };
+            if applies {
+                out.push(ReplacementCandidate::printed(source, index, effect.clone()));
+            }
+        });
         out
     }
 
@@ -1814,7 +1851,7 @@ impl Game {
                 };
                 let mut out = Vec::new();
                 self.for_each_functioning_replacement(
-                    super::functioning_abilities::ReplacementSourceOrder::BySeat,
+                    None,
                     |source, source_controller, definition_index, effect| {
                         if let ReplacementEffect::ExileIfWouldDie {
                             controlled_by,
@@ -1840,7 +1877,7 @@ impl Game {
             {
                 let mut out = Vec::new();
                 self.for_each_functioning_replacement(
-                    super::functioning_abilities::ReplacementSourceOrder::BySeat,
+                    None,
                     |source, controller, index, effect| {
                         if matches!(effect, ReplacementEffect::ModifyLifeGain { who, .. } if who.includes(controller, *player))
                         {
@@ -1859,7 +1896,7 @@ impl Game {
             } if *count > 0 => {
                 let mut out = Vec::new();
                 self.for_each_functioning_replacement(
-                    super::functioning_abilities::ReplacementSourceOrder::ControlledBy(*controller),
+                    Some(*controller),
                     |source, _, definition_index, effect| {
                         if matches!(effect, ReplacementEffect::MultiplyTokens { .. }) {
                             out.push(ReplacementCandidate::printed(
@@ -1884,10 +1921,8 @@ impl Game {
                 };
                 let source_controller = damage_source.and_then(|id| self.source_controller(id));
                 let mut out = Vec::new();
-                // Preserve permanent-slot order while sharing one immutable
-                // board read across the replacement scan (CR 702.26b, CR 114.4).
                 self.for_each_functioning_replacement(
-                    super::functioning_abilities::ReplacementSourceOrder::SlotOrder,
+                    None,
                     |source, controller, definition_index, effect| {
                         let applies = match effect {
                             ReplacementEffect::ModifyDamage {
@@ -2039,9 +2074,7 @@ impl Game {
                 }
                 // Keep own replacements before battlefield/command-zone grants.
                 self.for_each_functioning_replacement(
-                    super::functioning_abilities::ReplacementSourceOrder::ControlledBy(
-                        entering_controller,
-                    ),
+                    Some(entering_controller),
                     |source, _, index, effect| {
                         if let ReplacementEffect::EntersWithCounters {
                             on: EntryScope::OtherYouControl(predicate),
@@ -2122,7 +2155,7 @@ impl Game {
         };
         if let Some((object_id, controller)) = recipient {
             self.for_each_functioning_replacement(
-                super::functioning_abilities::ReplacementSourceOrder::ControlledBy(controller),
+                Some(controller),
                 |source, _, definition_index, effect| {
                     let ReplacementEffect::ModifyCounters {
                         kind,
@@ -2703,6 +2736,64 @@ mod tests {
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
+    }
+
+    #[test]
+    fn entry_and_other_replacement_choices_share_apnap_order() {
+        use super::{Actor, BatchProgress, Decision, ReplacementEffect};
+
+        let (mut game, permanent) = game_with_ogre();
+        let active = game.active_player();
+        let other = game.next_player(active);
+        let source = game.permanent_object(permanent).unwrap();
+        game.state[source].replacement_effects = vec![
+            ReplacementEffect::ModifyLifeGain {
+                who: Actor::AnyPlayer,
+                additional: 1,
+            };
+            2
+        ];
+
+        for entry_player in [active, other] {
+            let mut game = game.clone();
+            let life_player = game.next_player(entry_player);
+            let entrant = game.library_from_top(life_player).next().unwrap();
+            game.state[entrant].replacement_effects = vec![ReplacementEffect::EntersTapped; 2];
+            let entry = game.zone_move_proposal(
+                entrant,
+                ZoneType::Battlefield,
+                ZoneEntry {
+                    controller: Some(entry_player),
+                    ..Default::default()
+                },
+            );
+            let gain = ProposedEvent::LifeChange {
+                player: life_player,
+                delta: 1,
+            };
+            let events = if entry_player == active {
+                [gain, entry]
+            } else {
+                [entry, gain]
+            };
+            let mut batch = game.event_batch(EventBinding::None, events);
+            for (chooser, member) in [(active, 1), (other, 0)] {
+                let BatchProgress::Decision(decision) = game.advance_event_batch(&mut batch, None)
+                else {
+                    panic!("expected competing replacements");
+                };
+                let Decision::OrderReplacement { player, candidates } = *decision else {
+                    panic!("expected the member's replacement order");
+                };
+                assert_eq!(player, chooser);
+                assert_eq!(batch.cursor, member);
+                game.choose_replacement(&mut batch, &candidates[0]);
+            }
+            assert!(matches!(
+                game.advance_event_batch(&mut batch, None),
+                BatchProgress::Complete { .. }
+            ));
+        }
     }
 
     #[test]

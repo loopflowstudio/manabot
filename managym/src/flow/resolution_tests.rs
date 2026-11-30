@@ -1818,6 +1818,200 @@ fn checked_command(game: &mut Game, action: Action) {
 }
 
 #[test]
+fn simultaneous_damage_replacement_choices_follow_apnap_and_commit_lifelink_once() {
+    use crate::{
+        agent::observation::Observation,
+        flow::{
+            decision::{Decision, EffectFrame},
+            proposed_event::{EventBinding, ProposedDamageTarget, ProposedEvent},
+        },
+        state::{
+            ability::Actor,
+            card::{DamageRecipient, DamageSource, DamageTransform, ReplacementEffect},
+        },
+    };
+
+    for (emblem, skip_trivial) in [(false, true), (true, false)] {
+        let seat0 = PlayerId(0);
+        let seat1 = PlayerId(1);
+        let (mut game, _, _) = fixture(seat0);
+        let active = game.active_player();
+        let other = game.next_player(active);
+        let first_slot = game
+            .scenario_force_battlefield(seat1, "Mountain", true)
+            .unwrap();
+        let second_slot = game
+            .scenario_force_battlefield(seat0, "Mountain", true)
+            .unwrap();
+        assert!(first_slot.0 < second_slot.0);
+        let doubler = game.permanent_object(second_slot).unwrap();
+        let adder = if emblem {
+            game.create_emblem("emblem.chandra_torch_of_defiance", seat1)
+        } else {
+            game.permanent_object(first_slot).unwrap()
+        };
+        let source_id = game
+            .create_token("token.cat_1_1_w_lifelink", active)
+            .unwrap();
+        let source = game.permanent_object(source_id).unwrap();
+        for (object, transform) in [
+            (doubler, DamageTransform::Double),
+            (adder, DamageTransform::add(EffectValue::Fixed(1))),
+        ] {
+            game.state[object].replacement_effects = vec![ReplacementEffect::ModifyDamage {
+                source: DamageSource::any(Actor::AnyPlayer),
+                recipient: DamageRecipient::any(Actor::AnyPlayer),
+                combat: Some(false),
+                transform,
+            }];
+        }
+        let mut frame = EffectFrame::new(active, vec![]);
+        frame.batch = Some(game.event_batch(
+            EventBinding::None,
+            [other, active].map(|player| ProposedEvent::Damage {
+                source: Some(source),
+                target: ProposedDamageTarget::Player(player),
+                combat: false,
+                amount: 1,
+            }),
+        ));
+        game.skip_trivial = skip_trivial;
+        let mut single = game.clone();
+        single.state[adder].replacement_effects.clear();
+        single.run_frame(frame.clone());
+        assert!(single.state.suspended_decision.is_none());
+        assert_eq!(single.state.players[active.0].life, 22);
+        assert_eq!(single.state.players[other.0].life, 18);
+
+        game.run_frame(frame);
+        game.tick().unwrap();
+
+        for (player, mode) in [(active, 1), (other, 0)] {
+            assert_eq!(game.state.players[0].life, 20);
+            assert_eq!(game.state.players[1].life, 20);
+            let suspended = game.state.suspended_decision.as_ref().unwrap();
+            let Decision::OrderReplacement { candidates, .. } = &suspended.decision else {
+                panic!("expected one replacement choice per damage recipient");
+            };
+            assert_eq!(
+                candidates
+                    .iter()
+                    .map(|candidate| candidate.source())
+                    .collect::<Vec<_>>(),
+                [doubler, adder],
+            );
+            assert_eq!(game.action_space().unwrap().player, Some(player));
+            assert_eq!(game.action_space().unwrap().actions.len(), 2);
+            let view = Observation::for_player(&game, player);
+            for (offer, object) in view.action_space.actions.iter().zip([doubler, adder]) {
+                assert_eq!(offer.focus, [game.state[object].id.0 as i32]);
+            }
+            checked_command(&mut game, Action::ChooseMode { player, mode });
+        }
+        assert_eq!(game.state.players[active.0].life, 23);
+        assert_eq!(game.state.players[other.0].life, 17);
+        assert!(game.state.suspended_decision.is_none());
+    }
+}
+
+#[test]
+fn manifest_dread_resumes_entry_replacements_before_milling_the_other_card() {
+    use crate::{
+        flow::decision::{Decision, EffectFrame},
+        state::card::{GraveyardMover, Redirect, ReplacementEffect, StaticAbility},
+    };
+
+    let player = PlayerId(0);
+    let opponent = PlayerId(1);
+    for two_cards in [false, true] {
+        let (mut game, _, _) = fixture(player);
+        let entering = game
+            .library_from_top(player)
+            .find(|&object| game.state[object].name == "Gray Ogre")
+            .unwrap();
+        let milled = game
+            .library_from_top(player)
+            .find(|&object| game.state[object].name == "Lightning Bolt")
+            .unwrap();
+        let own = game
+            .scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+        let enemy = game
+            .scenario_force_battlefield(opponent, "Mountain", true)
+            .unwrap();
+        for object in game.library_top_objects(player, usize::MAX) {
+            if object != entering && !(two_cards && object == milled) {
+                game.move_object(object, ZoneType::Exile);
+            }
+        }
+        let own = game.permanent_object(own).unwrap();
+        let enemy = game.permanent_object(enemy).unwrap();
+        game.state[own].replacement_effects = vec![ReplacementEffect::EntersWithCounters {
+            on: EntryScope::OtherYouControl(Box::new(CardPredicate::creature())),
+            kind: CounterKind::PlusOnePlusOne,
+            count: 1.into(),
+            condition: None,
+        }];
+        game.state[enemy].statics = vec![StaticAbility::OpponentsEnterTapped(
+            CardPredicate::creature(),
+        )];
+        for source in [own, enemy] {
+            game.state[source]
+                .replacement_effects
+                .push(ReplacementEffect::GraveyardInstead {
+                    what: GraveyardMover::Matching(CardPredicate {
+                        card_type: Some(CardType::Instant),
+                        ..Default::default()
+                    }),
+                    to: Redirect::Exile,
+                });
+        }
+        game.run_frame(EffectFrame::new(
+            player,
+            vec![Effect::ManifestDread, Effect::gain_life(3)],
+        ));
+        game.tick().unwrap();
+        if two_cards {
+            checked_command(
+                &mut game,
+                Action::SelectCard {
+                    player,
+                    object: entering,
+                },
+            );
+        }
+        assert!(matches!(
+            &game.state.suspended_decision.as_ref().unwrap().decision,
+            Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+        ));
+        assert_eq!(game.state.zones.zone_of(entering), Some(ZoneType::Library));
+        assert_eq!(game.state.players[player.0].life, 20);
+        checked_command(&mut game, Action::ChooseMode { player, mode: 1 });
+        let manifest = game.state.now(entering);
+        assert!(game.state[manifest].is_face_down());
+        let id = game.state.permanent_of(manifest).unwrap();
+        let permanent = game.state.permanents[id].as_ref().unwrap();
+        assert!(permanent.tapped);
+        assert_eq!(permanent.counter_count(CounterKind::PlusOnePlusOne), 1);
+        if two_cards {
+            assert_eq!(game.state.players[player.0].life, 20);
+            assert_eq!(game.state.zones.zone_of(milled), Some(ZoneType::Library));
+            assert!(matches!(
+                &game.state.suspended_decision.as_ref().unwrap().decision,
+                Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+            ));
+            checked_command(&mut game, Action::ChooseMode { player, mode: 0 });
+            assert_eq!(
+                game.state.zones.zone_of(game.state.now(milled)),
+                Some(ZoneType::Exile)
+            );
+        }
+        assert_eq!(game.state.players[player.0].life, 23);
+        assert!(game.state.suspended_decision.is_none());
+    }
+}
+
+#[test]
 fn surveil_kept_order_retains_private_choices_forks_and_suffix() {
     use crate::agent::observation::Observation;
 
@@ -2527,17 +2721,21 @@ fn hypothesize_decklist_and_determinize_refuse_an_unseen_discard_replacement() {
         }
     }
     let land = fixture_card(&source, owner, "Mountain");
-    let creature = fixture_card(&source, owner, "Gray Ogre");
-    for object in [land, creature] {
-        source.state.place_object(object, owner, ZoneType::Hand);
-    }
+    let creature = source.library_from_top(viewer).next().unwrap();
+    source.state.place_object(land, owner, ZoneType::Hand);
+    source.state.place_object(creature, viewer, ZoneType::Hand);
     let mut frame = EffectFrame::new(owner, vec![]);
     frame.batch =
-        Some(source.discard_batch(EventBinding::None, DiscardCause::Cleanup, [land, creature]));
+        Some(source.discard_batch(EventBinding::None, DiscardCause::Cleanup, [creature, land]));
     source.run_frame(frame);
+    let suspended = source.state.suspended_decision.as_ref().unwrap();
     assert!(
-        matches!(&source.state.suspended_decision.as_ref().unwrap().decision, Decision::OrderReplacement { candidates, .. } if candidates.len() == 2)
+        matches!(&suspended.decision, Decision::OrderReplacement { player, candidates } if *player == viewer && candidates.len() == 2)
     );
+    let batch = suspended.frame.batch.as_ref().unwrap();
+    assert_eq!(batch.cursor, 0);
+    assert_eq!(batch.events[1].applied.len(), 1);
+    assert_eq!(source.state.zones.zone_of(land), Some(ZoneType::Hand));
     source.publish_action_space(source.suspended_decision_action_space().unwrap());
     let known = source.known_decklist(viewer).unwrap();
     assert!(known.known_main.is_empty());

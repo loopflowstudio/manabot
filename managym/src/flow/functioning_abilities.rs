@@ -61,17 +61,6 @@ pub(crate) enum FunctionZones {
     EnteringBattlefield,
 }
 
-/// Traversal order for functioning replacement-effect sources.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReplacementSourceOrder {
-    /// Battlefield permanents of seat 0 then seat 1, then command-zone emblems.
-    BySeat,
-    /// Battlefield permanents in permanent-slot order, then command-zone emblems.
-    SlotOrder,
-    /// Battlefield permanents controlled by `player`, then `player`'s command-zone emblems.
-    ControlledBy(PlayerId),
-}
-
 /// Single CR 113.6 / CR 114.4 / CR 702.26b admission predicate.
 fn ability_functions_in(
     kind: ObjectKind,
@@ -341,13 +330,6 @@ impl Game {
         self.object_ability_functions(object, trigger_condition_zones(condition))
     }
 
-    /// Every live battlefield permanent whose abilities currently function, in slot order.
-    pub(crate) fn functioning_permanents(&self) -> impl Iterator<Item = PermanentId> + '_ {
-        (0..self.state.permanents.len())
-            .map(PermanentId)
-            .filter(|&id| self.permanent_abilities_function(id))
-    }
-
     /// Functioning command-zone objects (CR 114.4), scoped to `controller` or across both seats.
     pub(super) fn functioning_command_objects(
         &self,
@@ -442,9 +424,10 @@ impl Game {
     /// Visit every functioning ambient replacement effect on the battlefield
     /// and command zone, respecting phasing (CR 702.26b), ability loss,
     /// command-zone emblem admission (CR 114.4), and zone-of-function (CR 113.6).
+    /// Visit battlefield sources by seat and zone position, then emblems.
     pub(crate) fn for_each_functioning_replacement(
         &self,
-        order: ReplacementSourceOrder,
+        controller: Option<PlayerId>,
         mut visit: impl FnMut(ObjectId, PlayerId, usize, &ReplacementEffect),
     ) {
         let mut visit_object = |source: ObjectId, controller: PlayerId| {
@@ -457,7 +440,16 @@ impl Game {
                 }
             }
         };
-        let mut visit_battlefield = |ids: &mut dyn Iterator<Item = PermanentId>| {
+        let mut ids = seats(controller)
+            .iter()
+            .copied()
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
+            .filter(|&id| {
+                let permanent = self.state.permanents[id].as_ref().expect("battlefield");
+                !self.state[permanent.object].replacement_effects.is_empty()
+            })
+            .peekable();
+        if ids.peek().is_some() {
             for (id, view) in self.layer_views(ids) {
                 if view.abilities_lost {
                     continue;
@@ -465,28 +457,8 @@ impl Game {
                 let permanent = self.state.permanents[id].as_ref().expect("battlefield");
                 visit_object(permanent.object, permanent.controller);
             }
-        };
-        let command_controller = match order {
-            ReplacementSourceOrder::BySeat => {
-                let mut ids = seats(None)
-                    .iter()
-                    .copied()
-                    .flat_map(|seat| self.iter_battlefield_permanents(seat));
-                visit_battlefield(&mut ids);
-                None
-            }
-            ReplacementSourceOrder::SlotOrder => {
-                let mut ids = self.functioning_permanents();
-                visit_battlefield(&mut ids);
-                None
-            }
-            ReplacementSourceOrder::ControlledBy(seat) => {
-                let mut ids = self.iter_battlefield_permanents(seat);
-                visit_battlefield(&mut ids);
-                Some(seat)
-            }
-        };
-        for (controller, object) in self.functioning_command_objects(command_controller) {
+        }
+        for (controller, object) in self.functioning_command_objects(controller) {
             visit_object(object, controller);
         }
     }

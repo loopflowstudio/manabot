@@ -801,9 +801,20 @@ impl Game {
         self.move_object_with_entry(object, to_zone, ZoneEntry::default())
     }
 
-    /// Put the selected card onto the battlefield face down under the chooser's control.
+    /// Put the selected card onto the battlefield face down in a fixture.
     pub fn manifest(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
-        self.move_object_with_entry(
+        if !self.state.zones.is_latest(object) {
+            return object;
+        }
+        self.complete_immediate_move(object, self.manifest_proposal(object, controller))
+    }
+
+    pub(super) fn manifest_proposal(
+        &self,
+        object: ObjectId,
+        controller: PlayerId,
+    ) -> ProposedEvent {
+        self.zone_move_proposal(
             object,
             ZoneType::Battlefield,
             ZoneEntry {
@@ -823,7 +834,10 @@ impl Game {
         if !self.state.zones.is_latest(object) {
             return object;
         }
-        let event = self.zone_move_proposal(object, to_zone, entry);
+        self.complete_immediate_move(object, self.zone_move_proposal(object, to_zone, entry))
+    }
+
+    fn complete_immediate_move(&mut self, object: ObjectId, event: ProposedEvent) -> ObjectId {
         let batch = self.event_batch(EventBinding::None, [event]);
         self.complete_immediate_batch(batch)
             .into_iter()
