@@ -553,6 +553,10 @@ def test_concatenate_joins_decision_memory_rows_and_rejects_folds(
 
     # Multi-row Prepared inputs also join cleanly with single-row inputs.
     two_rows = concatenate(rows[:2])
+    assert two_rows.memory is not None
+    np.testing.assert_array_equal(
+        two_rows.memory.lengths, np.array(lengths[:2], np.int64), strict=True
+    )
     [first_two, third] = forward([two_rows, rows[2]])
     assert first_two.shape == two_rows.legal.shape
     np.testing.assert_allclose(first_two[0:1], expected[0], atol=1e-5, rtol=1e-5)
