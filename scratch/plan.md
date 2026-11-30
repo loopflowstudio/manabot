@@ -192,34 +192,30 @@ The 247 focused FRA, LEA, Earthen Ally and observability checks passed, includin
 
 ### Pass 7 — Complete in `907c393db` (Academy identities `33884ea04`). Seven cards name draw recipients directly; 460 debug tests, pinned pilot, effect vocabulary, public API and 26 Academy checks passed. Migrated draws to non-you, non-target selectors score zero in the heuristic, as before (review: drop).
 
-### Pass 8 — Fix two branch regressions (next)
+### Pass 8 — Complete in `9d7953fc6` and `6105e4d9a`. Citadel's noncombat damage history now advances only the life revision, restoring Sokka's legal payment at 3 life. Academy already showed the Defender override. Only the five definition IDs differed from the historical observation, and rebinding them reproduced the original digest.
 
-Main CI passed at the base `cef3a3206`, so both failures below belong to
-this branch even though Pass 7 did not cause them. Bisect each against the
-Pass 1–6 commits only if the cause is not evident from the diff.
+The combined debug `cards` and `rules_tests` run passed 1,860 tests, failed
+seven, and skipped two. The 161 focused ODY, CHK and FRA tests all passed.
+On the rebuilt CPython 3.13 extension, all seven Academy decision-surface,
+Citadel recovery and pinned-pilot tests passed. The public API matched its
+snapshot.
 
-1. `managym/cards/tests/cards/ody.rs:147`
-   `tarnished_citadel_and_heartbeat_complete_manual_payment` fails in debug:
-   the cast offer for Sokka, Bold Boomeranger is missing (Pass 7 record).
-   Sokka costs `{U}{R}` (no hybrid), so suspect the Pass 1–2 payment changes: life-cost affordability, Heartbeat bonus mana or castability through the shared cost vocabulary
-  
-   (`flow/payment.rs`, `flow/play.rs`). Fix the cause; keep every row of the
-   test's table.
-2. `tests/academy/test_decision_surface.py:300`
-   `test_permanent_details_in_recovery_after_a_lesson_resolves` fails with
-   observation hash `e6b094d16807` on both the pre- and post-Pass-7
-   extensions. It reads Platypus-Bear's `attacks_despite_defender`; Pass 4
-   folded `AttacksDespiteDefender` into a scoped combat rule, so the
-   permanent-details projection (`managym/src/permanent_details.rs`) likely
-   no longer sees the granted rule. Restore the projection from the new
-   representation, not a second field.
+### Pass 9 — Update seven hybrid casting fixtures
 
-Checks: the ody and chk card modules in debug, the full FRA module, the
-Academy decision-surface and citadel-recovery tests on a rebuilt extension,
-pinned pilot. Refresh Academy fixtures only if definitions change. This pass
-teaches whether any other pre-existing test regressed: also run
-`managym/cards` and `managym/tests/rules` nextest once in debug and list any
-other failure here.
+The funded positions below now offer hybrid announcement before payment.
+Take the announced color choices explicitly, preserving the existing mana
+spend, targeting and resolution assertions. Use the same spell faces and
+colors the existing fixtures pay for. Silvan Rally and the front face of
+Thranduil both have two hybrid symbols. Keep the normal test helpers from
+silently consuming the new choice.
+
+- `managym/cards/tests/cards/hob.rs`, `silvan_rally_takes_up_to_two_milled_lands_and_thranduil_buffs_the_elf` reaches `resolve_top` before the Adventure's announcement.
+- `managym/cards/tests/cards/ktk.rs`, `prowess_resolves_above_the_noncreature_spell` reaches `spend_named` before announcing Abandon Attachments.
+- `managym/cards/tests/cards/tla.rs`, `ally_entry_context_buffs_the_entering_ally_and_haru_earthbends`, `earth_kingdom_soldier_offers_zero_one_or_two_distinct_own_creatures`, `hama_casts_an_opponents_artifact_under_your_control`, `hama_exiles_a_milled_spell_and_casts_it_by_waterbending` and `jet_entry_damage_and_death_choose_up_to_two_distinct_creatures` reach `spend_named` before announcement.
+
+Run those seven tests in debug, then the combined `cards` and `rules_tests`
+gate. A test-only change uses the existing Python extension and Academy
+fixtures. Full timing belongs to card-perf.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether

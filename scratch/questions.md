@@ -63,3 +63,6 @@
 - Re-review f1 (headless default): convert all seven `ForPlayer{[DrawCards{You}]}`
   wrappers to `DrawCards{who}` in this Task. Alternative: only Prophesied End,
   file the six older cards separately.
+- Pass 8 rebinds the Academy test position to the recorded catalog by name
+  before checking its historical digest. Replacing the digest would bind the
+  test to the current definition IDs again.

@@ -1,4 +1,4 @@
-at: 33884ea04b72ff59a35241381520f33ba6d80aa3
+at: 6105e4d9a7f9cc56c12fb97408e0058e85344aed
 first:
   - path: scratch/plan.md
     why: Cohorts, decisions, and verification for the 77 cards
@@ -14,6 +14,10 @@ first:
     why: Announced costs, behold, and exact payment objects
   - path: managym/src/flow/play.rs
     why: Hybrid announcement, permission, and targeting authority
+  - path: managym/src/flow/game.rs
+    why: Tracks damage history alongside other life inputs
+  - path: managym/src/flow/damage.rs
+    why: Records noncombat damage when it is dealt
   - path: managym/src/flow/resolution.rs
     why: Draw recipients, property reads, and resolution choices
   - path: managym/src/flow/proposed_event.rs
@@ -36,6 +40,10 @@ first:
     why: Directed interactions, including Prophesied End across seats
   - path: managym/cards/tests/cards/lea.rs
     why: Ancestral Recall draws for the chosen player
+  - path: managym/cards/tests/cards/ody.rs
+    why: Citadel payments still work at lethal life totals
+  - path: tests/academy/test_decision_surface.py
+    why: Defender override and historical bytes after reconnect
   - path: tests/academy/test_payment_preview.py
     why: Academy targets before paying for Ancestral Recall
   - path: managym/cards/tests/cards/observability.rs
