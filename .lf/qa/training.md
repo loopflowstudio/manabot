@@ -65,7 +65,16 @@ Read when the change touches training (`manabot/training`, recipes, models, back
   Exact MLX recovery: on `device: "cpu"`, Ctrl-C a `--until updates=6` run on a
   pty, `--resume`, and compare `out/policies/00000006-*.safetensors` tensor
   bytes with an uninterrupted run in another `ETUDE_HOME`: they are identical.
-  Etude keeps the save before the final update, so `out/state/` of a finished
+  `--until updates=1` then `--resume --until updates=3` is a quicker version of
+  the same check. On `mps` two uninterrupted runs already differ in most tensors
+  after one update, so only CPU can show exact recovery. To reach a collection
+  numerical incident through `etude train`, give a `.runs/` recipe a
+  `pretrained` field: a NaN checkpoint is refused at load, but setting
+  `value_head.5.weight` (or `policy_head.2.weight`) of an MLX-written
+  `00000000-raw.safetensors` to 3e38 fails with `nonfinite_collection_values`
+  (or `nonfinite_legal_logits` with `observation/*` tensors) under
+  `out/numerical-incident/`. Do not name a `.runs/` script `mlx.py`: it shadows
+  the package for scripts beside it. Etude keeps the save before the final update, so `out/state/` of a finished
   run may name an earlier update than its policies. Edit a seed in a copy's
   `continuation.json`; resume must refuse naming `continuation_sha256` and leave
   `out/` byte-identical. To block Torch for a CLI and its children, put a
