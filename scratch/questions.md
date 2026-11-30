@@ -53,3 +53,10 @@
   Yuriko's "attacks a player alone" ignores attackers at that player's
   planeswalkers (alternative: count them); `managym.Keywords.split_second`
   stays published like `changeling` (alternative: native-only).
+- Hexhaven Invigorator was the only remaining user of `Effect::May`. Its
+  search now uses the existing two-mode choice. Verdant Kraken creates its
+  token as a mandatory upkeep trigger.
+- Property sets span as many words as the subtype table needs. One word
+  covers colors and basic land types, but creature types exceed 32.
+- The Rust replacement field is `token`. Its serialized field remains
+  `token_name`, matching `CreateToken` and the catalog's token-definition join.

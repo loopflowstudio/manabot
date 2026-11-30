@@ -81,9 +81,7 @@ fn beorn_the_fierce() -> CardDefinition {
                                 count: 3,
                                 predicate: CardPredicate::subtype("Bear"),
                             },
-                            then: vec![Effect::DrawCards {
-                                count: EffectValue::Fixed(2),
-                            }],
+                            then: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                             otherwise: vec![],
                         },
                     ],
@@ -261,9 +259,7 @@ fn bilbo_baggins_burglar() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
             text_box: "When Bilbo Baggins enters, draw a card.".into(),
@@ -464,9 +460,7 @@ fn the_arkenstone() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::End, Actor::You),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             inset: Some(InsetSpell::Adventure(inset.into())),
             ..Default::default()
@@ -705,7 +699,7 @@ fn my_precious() -> CardDefinition {
         mana_cost: Some(ManaCost::parse("{1}{B}")),
         types: CardTypes::new([CardType::Instant]),
         subtypes: vec!["Adventure".into()],
-        spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+        spell_effects: vec![Effect::draw_cards(2.into())],
         text_box: adventure_text.into(),
         additional_costs: vec![managym_state::card::AdditionalCost::Sacrifice(Box::new(
             managym_state::card::SacrificeCost {

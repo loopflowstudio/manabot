@@ -153,9 +153,7 @@ fn seize_the_spoils() -> CardDefinition {
             types: CardTypes::new([CardType::Sorcery]),
             additional_costs: vec![AdditionalCost::Discard],
             spell_effects: vec![
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                },
+                Effect::draw_cards(EffectValue::Fixed(2)),
                 Effect::create_tokens("token.treasure", 1),
             ],
             text_box: text_box.into(),

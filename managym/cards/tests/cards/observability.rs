@@ -472,9 +472,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::GrantTriggered(Box::new(Ability::Triggered {
             condition: TriggerCondition::beginning_of(TurnStep::Upkeep, Actor::You),
             intervening_if: None,
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         }))),
         permanent(Modification::GrantStatic(Box::new(
             StaticAbility::NoMaximumHandSize,
@@ -869,8 +867,6 @@ fn effect_token(effect: &Effect) -> &'static str {
         Effect::DealDamage { .. } => "Effect::DealDamage",
         Effect::CounterSpell { .. } => "Effect::CounterSpell",
         Effect::DrawCards { .. } => "Effect::DrawCards",
-        Effect::DrawCardsFor { .. } => "Effect::DrawCardsFor",
-        Effect::May { .. } => "Effect::May",
         Effect::EachPlayerMay { .. } => "Effect::EachPlayerMay",
         Effect::ChooseValue { .. } => "Effect::ChooseValue",
         Effect::OpponentChoosesRevealed { .. } => "Effect::OpponentChoosesRevealed",
@@ -953,18 +949,14 @@ fn effect_token(effect: &Effect) -> &'static str {
 }
 
 /// Number of `Effect` variants named in [`effect_token`].
-const EFFECT_VARIANTS: usize = 113;
+const EFFECT_VARIANTS: usize = 111;
 
 /// One value of every `Effect` variant.
 fn effect_witnesses() -> Vec<Effect> {
     let creature = CardPredicate::creature;
     let target = || TargetSpec::Creature;
     let value = || EffectValue::CreaturesWithCounters;
-    let draw = || {
-        vec![Effect::DrawCards {
-            count: EffectValue::Fixed(1),
-        }]
-    };
+    let draw = || vec![Effect::draw_cards(EffectValue::Fixed(1))];
     vec![
         Effect::BecomeCopy {
             what: ObjectSelector::This,
@@ -1071,14 +1063,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Target(TargetSpec::Spell),
             exile: true,
         },
-        Effect::DrawCards { count: value() },
-        Effect::DrawCardsFor {
-            player: PlayerSelector::Accepting,
+        Effect::DrawCards {
+            who: PlayerSelector::Accepting,
             count: value(),
-        },
-        Effect::May {
-            effects: draw(),
-            otherwise: draw(),
         },
         Effect::EachPlayerMay { effects: draw() },
         Effect::ChooseValue {
@@ -1107,9 +1094,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::OnNthResolutionThisTurn {
             n: 2,
-            effect: Box::new(Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }),
+            effect: Box::new(Effect::draw_cards(EffectValue::Fixed(1))),
         },
         Effect::Scry { count: 1 },
         Effect::ManifestDread,
@@ -2480,9 +2465,7 @@ fn every_trigger_condition_and_ability_reaches_the_learning_tokens() {
         let ability = Ability::Triggered {
             intervening_if: None,
             condition: condition.clone(),
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
         };
         let definition = ObjectDefinition::face(PrintedCharacteristics {
             name: "Gray Ogre".into(),
@@ -2619,9 +2602,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
             .map(|condition| Ability::Triggered {
                 intervening_if: None,
                 condition,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             })
             .collect(),
         ..Default::default()
@@ -2650,9 +2631,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
                             another,
                         ),
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
                 ..Default::default()
             }));

@@ -12,7 +12,7 @@ use crate::{
         turn::RecordedCast,
     },
     state::{
-        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, ObjectProperty, PaymentCost},
+        ability::{AbilityOrigin, Aggregate, Condition, EffectValue, PaymentCost},
         card::{
             ActivatedAbilityDefinition, CardTypes, Keyword, Keywords, LayerCount, LayerValue,
             PrintedCharacteristics, Restriction, SpellProfile, StaticAbility, StaticRestriction,
@@ -1414,18 +1414,10 @@ impl Game {
             LayerValue::Count(count) => match count.as_ref() {
                 LayerCount::Distinct {
                     predicate,
-                    property: ObjectProperty::Subtypes(category),
-                } => Aggregate::Distinct.subtypes(
-                    *category,
-                    controlled(predicate).map(|(_, view)| view.subtypes.clone()),
-                ),
-                LayerCount::Distinct {
-                    predicate,
                     property,
                 } => Aggregate::Distinct.properties(
-                    *property,
                     controlled(predicate)
-                        .map(|(id, _)| self.live_property(id, *property, Aggregate::Distinct)),
+                        .map(|(id, view)| self.permanent_property(id, *property, || view)),
                 ),
                 LayerCount::YouControl(predicate) => controlled(predicate).count() as i32,
                 LayerCount::Graveyard { who, predicate } => (0..self.state.players.len())
@@ -1433,12 +1425,6 @@ impl Game {
                     .filter(|player| who.includes(controller, *player))
                     .map(|player| self.count_graveyard_matching(player, predicate) as i32)
                     .sum(),
-                LayerCount::ColorsAmong(predicate) => controlled(predicate)
-                    .fold(BTreeSet::new(), |mut colors, (_, view)| {
-                        colors.extend(view.colors.iter().copied());
-                        colors
-                    })
-                    .len() as i32,
                 LayerCount::CountersOn { kind, predicate } => controlled(predicate)
                     .filter_map(|(id, _)| self.state.permanents[id].as_ref())
                     .map(|p| p.counter_count(*kind))

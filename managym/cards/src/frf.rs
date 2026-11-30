@@ -79,9 +79,7 @@ fn humble_defector() -> CardDefinition {
                 tap_source: true,
                 own_turn_only: true,
                 effects: vec![
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(2),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(2)),
                     Effect::TargetClause {
                         requirement: TargetRequirement::one(TargetSpec::Opponent),
                         effects: vec![Effect::GainControl {

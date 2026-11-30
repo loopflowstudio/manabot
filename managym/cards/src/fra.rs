@@ -292,7 +292,7 @@ fn the_theorist() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::Opponent),
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             activated_abilities: vec![
                 loyalty(1, vec![Effect::create_tokens("token.illusion_1_1_u", 1)]),
@@ -306,7 +306,7 @@ fn the_theorist() -> CardDefinition {
                 loyalty(
                     -6,
                     vec![
-                        Effect::DrawCards { count: 3.into() },
+                        Effect::draw_cards(3.into()),
                         Effect::PutCounters {
                             on: ObjectSelector::each_you_control(CardPredicate::creature()),
                             kind: CounterKind::PlusOnePlusOne,
@@ -513,7 +513,7 @@ fn hallway_heckler() -> CardDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 tap_source: true,
                 discard_card: true,
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
             ..enters_prepared(vicious_verse())
@@ -1140,7 +1140,7 @@ fn campus_crier() -> CardDefinition {
 
 fn fatehold_charm() -> CardDefinition {
     let text_box = "Choose one —\n• Draw a card. Empower Jace 2.\n• Return target spell or creature to its owner's hand.\n• Creatures you control get +1/+2 until end of turn.";
-    let mut draw = vec![Effect::DrawCards { count: 1.into() }];
+    let mut draw = vec![Effect::draw_cards(1.into())];
     draw.extend(Effect::empower_jace(2));
     CardDefinition {
         key: "fra.fatehold_charm",
@@ -1402,7 +1402,7 @@ fn plan_for_all_outcomes() -> CardDefinition {
 fn proteges_awakening() -> CardDefinition {
     let text_box = "Empower Jace 6. (Put six loyalty counters on a Jace token you control. If you don't control one, first create a blue Jace planeswalker token with \"[−1]: Surveil 1\" and \"[−3]: Draw a card.\")\nDraw a card.";
     let mut effects = Effect::empower_jace(6);
-    effects.push(Effect::DrawCards { count: 1.into() });
+    effects.push(Effect::draw_cards(1.into()));
     CardDefinition {
         key: "fra.proteges_awakening",
         scryfall_id: "a08c7ec2-4c6a-4db2-85a7-41afe8731523",
@@ -1894,7 +1894,7 @@ fn way_of_the_mind_sculptor() -> CardDefinition {
                 min_counters_removed: 2,
             },
             intervening_if: None,
-            effects: vec![Effect::DrawCards { count: 1.into() }],
+            effects: vec![Effect::draw_cards(1.into())],
         }],
         statics: Vec::new(),
     })
@@ -2152,10 +2152,9 @@ fn ajani_unrelenting() -> CardDefinition {
                     -2,
                     vec![
                         Effect::move_to(ObjectSelector::Zone(ZoneType::Hand), ZoneType::Graveyard),
-                        Effect::DrawCards {
-                            count: ObjectSelector::each_you_control(CardPredicate::creature())
-                                .count(),
-                        },
+                        Effect::draw_cards(
+                            ObjectSelector::each_you_control(CardPredicate::creature()).count(),
+                        ),
                     ],
                 ),
                 loyalty(
@@ -2207,7 +2206,7 @@ fn garruk_curse_breaker() -> CardDefinition {
                     min_power: Some(4),
                     ..Default::default()
                 }),
-                vec![Effect::DrawCards { count: 1.into() }],
+                vec![Effect::draw_cards(1.into())],
             )],
             activated_abilities: vec![
                 loyalty(
@@ -2313,7 +2312,7 @@ fn garruk_veiled_butcher() -> CardDefinition {
                                 CompareOp::Lt,
                                 2,
                             ),
-                            then: vec![Effect::DrawCards { count: 1.into() }],
+                            then: vec![Effect::draw_cards(1.into())],
                             otherwise: Vec::new(),
                         },
                     ],
@@ -2806,7 +2805,7 @@ fn craftwork_crusher() -> CardDefinition {
                         }),
                     )],
                     vec![Effect::create_tokens("token.cadet", 1)],
-                    vec![Effect::DrawCards { count: 1.into() }],
+                    vec![Effect::draw_cards(1.into())],
                 ],
                 min: 2,
                 up_to: Some(2.into()),
@@ -3607,8 +3606,8 @@ fn twinned_vision() -> CardDefinition {
                     zone: Some(ZoneType::Hand),
                     owner: Some(Actor::You),
                 },
-                then: vec![Effect::DrawCards { count: 1.into() }],
-                otherwise: vec![Effect::DrawCards { count: 2.into() }],
+                then: vec![Effect::draw_cards(1.into())],
+                otherwise: vec![Effect::draw_cards(2.into())],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -3630,10 +3629,8 @@ fn karn_gilded_guardian() -> CardDefinition {
             power: Some(5),
             toughness: Some(5),
             keywords: Keywords::of(&[Keyword::Vigilance, Keyword::Trample]),
-            abilities: vec![Ability::enters(vec![Effect::DrawCards {
-                count: ObjectSelector::each_other_you_control(CardPredicate::card_type(CardType::Artifact))
-                    .property(ObjectProperty::Colors, Aggregate::Distinct),
-            }])],
+            abilities: vec![Ability::enters(vec![Effect::draw_cards(ObjectSelector::each_other_you_control(CardPredicate::card_type(CardType::Artifact))
+                    .property(ObjectProperty::Colors, Aggregate::Distinct))])],
             text_box: "Vigilance, trample\nWhen Karn enters, draw a card for each color among other artifacts you control.".into(),
             ..Default::default()
         },
@@ -4200,7 +4197,7 @@ fn seasoned_cryomancer() -> CardDefinition {
             toughness: Some(2),
             text_box: "When this creature enters, draw two cards, then discard two cards. When you discard one or more nonland cards this way, tap up to that many target creatures and put a stun counter on each of them.\n{3}{U}{U}, Exile this card from your graveyard: Draw two cards.".into(),
             abilities: vec![Ability::enters(vec![
-                Effect::DrawCards { count: 2.into() },
+                Effect::draw_cards(2.into()),
                 Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Hand),
                     predicate: CardPredicate::default(),
@@ -4240,7 +4237,7 @@ fn seasoned_cryomancer() -> CardDefinition {
                 zone: ActivationZone::Graveyard,
                 exile_source: true,
                 mana_cost: ManaCost::parse("{3}{U}{U}"),
-                effects: vec![Effect::DrawCards { count: 2.into() }],
+                effects: vec![Effect::draw_cards(2.into())],
                 ..Default::default()
             }],
             ..Default::default()
@@ -4261,7 +4258,7 @@ fn rise_of_the_deathbringer() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             text_box: "Choose one —\n• Draw cards equal to the greatest power among creatures you control. You lose life equal to the number of cards drawn this way.\n• All creatures get -3/-3 until end of turn.".into(),
             spell_effects: vec![Effect::Modal { modes: vec![
-                vec![Effect::DrawCards { count: greatest }, Effect::LoseLife {
+                vec![Effect::draw_cards(greatest), Effect::LoseLife {
                     player: PlayerSelector::You,
                     amount: EffectValue::CardsDrawnThisWay,
                 }],
@@ -4298,7 +4295,7 @@ fn prophesied_end() -> CardDefinition {
                     })),
                     then: vec![Effect::ForPlayer {
                         player: PlayerSelector::TargetController,
-                        effects: vec![Effect::DrawCards { count: 1.into() }],
+                        effects: vec![Effect::draw_cards(1.into())],
                     }],
                     otherwise: Vec::new(),
                 },
@@ -4337,7 +4334,7 @@ fn budding_insurgent() -> CardDefinition {
                             supertype: Some("legendary".into()),
                             ..CardPredicate::card_type(CardType::Enchantment)
                         }),
-                        then: vec![Effect::DrawCards { count: 1.into() }],
+                        then: vec![Effect::draw_cards(1.into())],
                         otherwise: Vec::new(),
                     },
                 ],
@@ -4389,13 +4386,12 @@ fn hexhaven_invigorator() -> CardDefinition {
                     to: DamageRecipientFilter::This,
                 },
                 intervening_if: None,
-                effects: vec![Effect::May {
-                    effects: vec![Effect::search_library(
+                effects: vec![Effect::Modal {
+                    modes: vec![vec![Effect::search_library(
                         CardPredicate::card_type(CardType::Land),
                         EffectValue::TriggerDamage,
                         vec![Effect::return_to_battlefield(ObjectSelector::Selected, true)],
-                    )],
-                    otherwise: Vec::new(),
+                    )], vec![]],
                 }],
             }],
             ..Default::default()
@@ -4527,8 +4523,8 @@ fn variable_chaser() -> CardDefinition {
                 Effect::DiscardHand {
                     who: PlayerSelector::Accepting,
                 },
-                Effect::DrawCardsFor {
-                    player: PlayerSelector::Accepting,
+                Effect::DrawCards {
+                    who: PlayerSelector::Accepting,
                     count: 7.into(),
                 },
             ],
@@ -4776,7 +4772,7 @@ fn draconic_visitor() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             replacement_effects: vec![ReplacementEffect::ReplaceTokenCreation {
                 predicate: CardPredicate::card_type(CardType::Artifact),
-                token_name: "token.dragon_5_5_r_flying".into(),
+                token: "token.dragon_5_5_r_flying".into(),
             }],
             text_box: "Flying\nIf one or more artifact tokens would be created under your control, that many 5/5 red Dragon creature tokens with flying are created instead.".into(),
             ..Default::default()
@@ -4818,8 +4814,8 @@ fn bloodline_recollector() -> CardDefinition {
         types: CardTypes::new([CardType::Instant]),
         text_box: "Target player draws three cards and loses 3 life.".into(),
         spell_effects: vec![
-            Effect::DrawCardsFor {
-                player: target.clone(),
+            Effect::DrawCards {
+                who: target.clone(),
                 count: 3.into(),
             },
             Effect::LoseLife {
@@ -5044,7 +5040,7 @@ fn sphinxs_approach() -> CardDefinition {
             text_box: text_box.into(),
             statics: vec![StaticAbility::AnyNumberInDeck],
             spell_effects: vec![
-                Effect::DrawCards { count: 2.into() },
+                Effect::draw_cards(2.into()),
                 Effect::SelectCards {
                     from: ObjectSelector::Zone(ZoneType::Graveyard),
                     predicate: CardPredicate {
@@ -5149,7 +5145,7 @@ fn the_echoverse_fulcrum() -> CardDefinition {
             supertypes: vec!["Legendary".into()],
             text_box: text_box.into(),
             abilities: vec![Ability::enters(vec![
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
                 Effect::discard(),
             ])],
             activated_abilities: vec![ActivatedAbilityDefinition {
@@ -5221,7 +5217,7 @@ fn marwyn_the_clearcutter() -> CardDefinition {
                     another: false,
                     or_mana: None,
                 }),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
                 ..Default::default()
             }],
             ..Default::default()
@@ -5831,7 +5827,7 @@ fn fblthp_impossibly_lost() -> CardDefinition {
                 },
                 intervening_if: None,
                 effects: vec![
-                    Effect::DrawCards { count: 2.into() },
+                    Effect::draw_cards(2.into()),
                     Effect::If {
                         condition: Condition::Compare {
                             left: Box::new(ObjectSelector::Zone(ZoneType::Library).count()),

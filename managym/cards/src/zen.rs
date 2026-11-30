@@ -276,9 +276,7 @@ fn into_the_roil() -> CardDefinition {
                 })),
                 Effect::If {
                     condition: Condition::Kicked,
-                    then: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    then: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     otherwise: vec![],
                 },
             ],

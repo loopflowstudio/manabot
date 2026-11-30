@@ -58,9 +58,7 @@ fn standstill() -> CardDefinition {
                     Effect::sacrifice_this(),
                     Effect::if_you_do(vec![Effect::ForPlayer {
                         player: PlayerSelector::TriggeringPlayersOpponents,
-                        effects: vec![Effect::DrawCards {
-                            count: EffectValue::Fixed(3),
-                        }],
+                        effects: vec![Effect::draw_cards(EffectValue::Fixed(3))],
                     }]),
                 ],
             }],

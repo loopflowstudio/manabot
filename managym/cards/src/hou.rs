@@ -87,7 +87,7 @@ fn crash_through() -> CardDefinition {
                     ObjectSelector::each_you_control(CardPredicate::creature()),
                     Modification::AddKeywords(Keywords::of(&[Keyword::Trample])),
                 ),
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ],
             text_box: text_box.into(),
             ..Default::default()

@@ -66,9 +66,7 @@ fn hedron_archive() -> CardDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 tap_source: true,
                 sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(2),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
                 ..Default::default()
             }],
             text_box: text_box.into(),
@@ -97,9 +95,7 @@ fn vampiric_rites() -> CardDefinition {
                 }),
                 effects: vec![
                     Effect::gain_life(1),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
                 ..Default::default()
             }],

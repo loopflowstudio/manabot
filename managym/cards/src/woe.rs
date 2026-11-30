@@ -195,7 +195,7 @@ fn quick_study() -> CardDefinition {
             name: "Quick Study".into(),
             mana_cost: Some(ManaCost::parse("{2}{U}")),
             types: CardTypes::new([CardType::Instant]),
-            spell_effects: vec![Effect::DrawCards { count: 2.into() }],
+            spell_effects: vec![Effect::draw_cards(2.into())],
             text_box: text_box.into(),
             ..Default::default()
         },

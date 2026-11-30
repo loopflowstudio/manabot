@@ -608,12 +608,12 @@ impl ReplacementCandidate {
                 format!("Enter with {count} {} counters", kind.name())
             }
             ReplacementEffect::UnspentManaBecomesRed => "Unspent mana becomes red".into(),
-            ReplacementEffect::ReplaceTokenCreation { token_name, .. } => {
+            ReplacementEffect::ReplaceTokenCreation { token, .. } => {
                 let pack = default_content_pack();
                 let name = pack
-                    .token_id(token_name)
+                    .token_id(token)
                     .and_then(|id| pack.definition(id))
-                    .map_or(token_name.as_str(), |row| row.registry_name());
+                    .map_or(token.as_str(), |row| row.registry_name());
                 format!("Create {name} tokens instead")
             }
             ReplacementEffect::MultiplyTokens { multiplier } => {
@@ -2464,9 +2464,9 @@ impl Game {
             },
             (
                 ProposedEvent::CreateTokens { definition, .. },
-                ReplacementEffect::ReplaceTokenCreation { token_name, .. },
+                ReplacementEffect::ReplaceTokenCreation { token, .. },
             ) => {
-                **definition = TokenSource::Registered(token_name.clone());
+                **definition = TokenSource::Registered(token.clone());
             }
             (
                 ProposedEvent::CreateTokens { count, .. },

@@ -4332,43 +4332,52 @@ fn yuriko_locks_both_players_and_rewards_the_only_attacker_at_a_player() {
         flow::{combat::AttackTarget, turn::StepKind},
         state::{card::Keyword, game_object::PlayerId, permanent::CounterKind},
     };
-    let mut s = five_color_unfunded_setup(&[
-        "Yuriko, Blade of the Mighty",
-        "Gray Ogre",
-        "Ajani, Caller of the Pride",
-        "Burst Lightning",
-    ]);
-    s.force_permanent_on_battlefield(0, "Yuriko, Blade of the Mighty");
-    let player_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let walker_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    clear_summoning_sickness(&mut s, player_attacker);
-    clear_summoning_sickness(&mut s, walker_attacker);
-    let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
-    set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
-    let walker = s.game().permanent_object(ajani).unwrap();
-    let shock = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
-    let reply = force_new_card_in_hand(&mut s, 1, "Burst Lightning");
-    assert!(has_action(&s, |action| matches!(
-        action,
-        Action::PassPriority { .. }
-    )));
-    s.advance_to_step(StepKind::DeclareAttackers);
-    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-        choose(&mut s, |action| {
-            matches!(action, Action::DeclareAttacker { permanent, attack, .. }
-            if (*permanent == player_attacker && *attack == Some(AttackTarget::Player(PlayerId(1))))
-                || (*permanent == walker_attacker && *attack == Some(AttackTarget::Permanent(walker)))
-                || (*permanent != player_attacker && *permanent != walker_attacker && attack.is_none()))
-        });
+    for attack_planeswalker in [true, false] {
+        let mut s = five_color_unfunded_setup(&[
+            "Yuriko, Blade of the Mighty",
+            "Gray Ogre",
+            "Ajani, Caller of the Pride",
+            "Burst Lightning",
+        ]);
+        s.force_permanent_on_battlefield(0, "Yuriko, Blade of the Mighty");
+        let player_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other_attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, player_attacker);
+        clear_summoning_sickness(&mut s, other_attacker);
+        let ajani = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+        set_counters(&mut s, ajani, CounterKind::Loyalty, 4);
+        let other_target = if attack_planeswalker {
+            AttackTarget::Permanent(s.game().permanent_object(ajani).unwrap())
+        } else {
+            AttackTarget::Player(PlayerId(1))
+        };
+        let shock = force_new_card_in_hand(&mut s, 0, "Burst Lightning");
+        let reply = force_new_card_in_hand(&mut s, 1, "Burst Lightning");
+        assert!(has_action(&s, |action| matches!(
+            action,
+            Action::PassPriority { .. }
+        )));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack, .. }
+                if (*permanent == player_attacker && *attack == Some(AttackTarget::Player(PlayerId(1))))
+                    || (*permanent == other_attacker && *attack == Some(other_target))
+                    || (*permanent != player_attacker && *permanent != other_attacker && attack.is_none()))
+            });
+        }
+        s.set_player_mana_pool(0, "R");
+        s.set_player_mana_pool(1, "R");
+        assert!(!castable(&mut s, shock));
+        s.pass_priority();
+        assert!(!castable(&mut s, reply));
+        settle(&mut s);
+        assert_eq!(
+            keywords(&s, player_attacker).has(Keyword::DoubleStrike),
+            attack_planeswalker
+        );
+        assert!(!keywords(&s, other_attacker).has(Keyword::DoubleStrike));
     }
-    s.set_player_mana_pool(0, "R");
-    s.set_player_mana_pool(1, "R");
-    assert!(!castable(&mut s, shock));
-    s.pass_priority();
-    assert!(!castable(&mut s, reply));
-    settle(&mut s);
-    assert!(keywords(&s, player_attacker).has(Keyword::DoubleStrike));
-    assert!(!keywords(&s, walker_attacker).has(Keyword::DoubleStrike));
 }
 
 #[test]

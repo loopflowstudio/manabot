@@ -42,7 +42,7 @@ fn storm_fleet_spy() -> CardDefinition {
                     subject: TriggerSubject::This,
                 },
                 intervening_if: Some(Condition::AttackedThisTurn),
-                effects: vec![Effect::DrawCards { count: 1.into() }],
+                effects: vec![Effect::draw_cards(1.into())],
             }],
             text_box: text_box.into(),
             ..Default::default()

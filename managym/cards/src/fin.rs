@@ -113,7 +113,7 @@ fn fang() -> CardDefinition {
             abilities: vec![Ability::Triggered {
                 condition: TriggerCondition::OnceEachTurn { condition: Box::new(TriggerCondition::CardsLeaveYourGraveyard) },
                 intervening_if: None,
-                effects: vec![Effect::DrawCards { count: EffectValue::Fixed(1) }, Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1)), Effect::LoseLife { player: PlayerSelector::You, amount: EffectValue::Fixed(1) }],
             }],
             text_box: "Whenever one or more cards leave your graveyard, you draw a card and you lose 1 life. This ability triggers only once each turn.\n(Melds with Vanille, Cheerful l'Cie.)".into(),
             ..Default::default()

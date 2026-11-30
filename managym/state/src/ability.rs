@@ -871,17 +871,6 @@ pub enum AttackSize {
     AtLeast(u8),
 }
 
-impl AttackSize {
-    pub fn matches(self, declared: usize) -> bool {
-        match self {
-            Self::Any => true,
-            Self::Alone => declared == 1,
-            Self::AloneAtDefender => true,
-            Self::AtLeast(n) => declared >= usize::from(n),
-        }
-    }
-}
-
 /// Which game objects an event-based trigger condition watches.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum TriggerSubject {
@@ -966,6 +955,10 @@ pub enum PlayerSelector {
 }
 
 impl PlayerSelector {
+    fn is_you(&self) -> bool {
+        *self == Self::You
+    }
+
     pub fn target_spec(&self) -> Option<&TargetSpec> {
         match self {
             Self::Target(spec) => Some(spec),
@@ -1005,16 +998,22 @@ pub enum Aggregate {
     Distinct,
 }
 
-impl Aggregate {
-    /// Color sets union when counted distinctly. Sum and max read their sizes.
-    pub fn color_value(self, colors: &crate::mana::Colors) -> i32 {
-        match self {
-            Self::Distinct => i32::from(crate::mana::Color::bits(colors)),
-            _ => colors.len() as i32,
-        }
+// Colors and basic land types fit in one word. Subtype sets use the
+// subtype table's index space, including categories with more than 32 names.
+const PROPERTY_SET_WORDS: usize = crate::subtype::SUBTYPES.len().div_ceil(u32::BITS as usize);
+
+/// The characteristic of one object, before counting across objects.
+pub enum PropertyValue {
+    Number(i32),
+    Set([u32; PROPERTY_SET_WORDS]),
+}
+
+impl PropertyValue {
+    pub fn colors(colors: &crate::mana::Colors) -> Self {
+        Self::from_bits(u32::from(crate::mana::Color::bits(colors)))
     }
 
-    pub fn basic_land_types(self, subtypes: &[String]) -> i32 {
+    pub fn basic_land_types(subtypes: &[String]) -> Self {
         let bits = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
             .iter()
             .enumerate()
@@ -1024,49 +1023,69 @@ impl Aggregate {
                     .any(|subtype| subtype.eq_ignore_ascii_case(name))
             })
             .fold(0u32, |bits, (index, _)| bits | (1 << index));
-        match self {
-            Self::Distinct => bits as i32,
-            _ => bits.count_ones() as i32,
-        }
-    }
-
-    pub fn properties(self, property: ObjectProperty, values: impl Iterator<Item = i32>) -> i32 {
-        if self == Self::Distinct
-            && matches!(
-                property,
-                ObjectProperty::Colors | ObjectProperty::BasicLandTypes
-            )
-        {
-            values.fold(0, |union, colors| union | colors).count_ones() as i32
-        } else {
-            self.evaluate(values)
-        }
+        Self::from_bits(bits)
     }
 
     pub fn subtypes(
-        self,
         category: crate::subtype::SubtypeCategory,
-        sets: impl Iterator<Item = Vec<String>>,
-    ) -> i32 {
-        let matching =
-            |subtype: &String| crate::subtype::subtype_category(subtype) == Some(category);
-        match self {
-            Self::Distinct => sets
-                .flatten()
-                .filter(matching)
-                .collect::<std::collections::BTreeSet<_>>()
-                .len() as i32,
-            _ => self.evaluate(
-                sets.map(|set| set.iter().filter(|subtype| matching(subtype)).count() as i32),
-            ),
+        subtypes: &[String],
+        all_creature_types: bool,
+    ) -> Self {
+        use crate::subtype::{subtype_index, SubtypeCategory, SUBTYPES};
+
+        let mut words = [0; PROPERTY_SET_WORDS];
+        let include = |index: usize| {
+            if SUBTYPES[index].1 == category {
+                let width = u32::BITS as usize;
+                words[index / width] |= 1 << (index % width);
+            }
+        };
+        if category == SubtypeCategory::Creature && all_creature_types {
+            (0..SUBTYPES.len()).for_each(include);
+        } else {
+            subtypes
+                .iter()
+                .filter_map(|name| subtype_index(name))
+                .for_each(include);
         }
+        Self::Set(words)
     }
 
-    pub fn evaluate(self, values: impl Iterator<Item = i32>) -> i32 {
+    fn from_bits(bits: u32) -> Self {
+        let mut words = [0; PROPERTY_SET_WORDS];
+        words[0] = bits;
+        Self::Set(words)
+    }
+
+    pub fn count(self) -> i32 {
         match self {
-            Self::Sum => values.sum(),
-            Self::Max => values.max().unwrap_or(0),
-            Self::Distinct => values.collect::<std::collections::BTreeSet<_>>().len() as i32,
+            Self::Number(number) => number,
+            Self::Set(words) => words.iter().map(|word| word.count_ones() as i32).sum(),
+        }
+    }
+}
+
+impl Aggregate {
+    pub fn properties(self, values: impl Iterator<Item = PropertyValue>) -> i32 {
+        match self {
+            Self::Sum => values.map(PropertyValue::count).sum(),
+            Self::Max => values.map(PropertyValue::count).max().unwrap_or(0),
+            Self::Distinct => {
+                let mut numbers = std::collections::BTreeSet::new();
+                let mut union = [0; PROPERTY_SET_WORDS];
+                for value in values {
+                    match value {
+                        PropertyValue::Number(number) => {
+                            numbers.insert(number);
+                        }
+                        PropertyValue::Set(words) => union
+                            .iter_mut()
+                            .zip(words)
+                            .for_each(|(result, word)| *result |= word),
+                    }
+                }
+                numbers.len() as i32 + PropertyValue::Set(union).count()
+            }
         }
     }
 }
@@ -1846,10 +1865,6 @@ pub enum Effect {
     EachPlayerMay {
         effects: Vec<Effect>,
     },
-    May {
-        effects: Vec<Effect>,
-        otherwise: Vec<Effect>,
-    },
     ChooseValue {
         kind: crate::card::EntryChoiceKind,
         effects: Vec<Effect>,
@@ -2095,12 +2110,9 @@ pub enum Effect {
         what: ObjectSelector,
     },
     /// The selected players draw in APNAP order (CR 121.2c).
-    DrawCardsFor {
-        player: PlayerSelector,
-        count: EffectValue,
-    },
-    /// Resolving player draws `count` cards, read at resolution. No target.
     DrawCards {
+        #[serde(skip_serializing_if = "PlayerSelector::is_you")]
+        who: PlayerSelector,
         count: EffectValue,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
@@ -2678,9 +2690,7 @@ fn is_fixed_one(value: &EffectValue) -> bool {
 
 impl Default for Effect {
     fn default() -> Self {
-        Self::DrawCards {
-            count: EffectValue::Fixed(0),
-        }
+        Self::draw_cards(0.into())
     }
 }
 
@@ -2696,6 +2706,13 @@ fn serialize_search_count<S: serde::Serializer>(
 }
 
 impl Effect {
+    pub fn draw_cards(count: EffectValue) -> Self {
+        Self::DrawCards {
+            who: PlayerSelector::You,
+            count,
+        }
+    }
+
     pub fn reads_source_power(&self) -> bool {
         self.reads(ContextRead::SourcePower)
     }
@@ -2773,8 +2790,7 @@ impl Effect {
             | Self::LoseLife { amount, .. }
             | Self::GainLife { amount }
             | Self::PutCounters { amount, .. }
-            | Self::DrawCards { count: amount }
-            | Self::DrawCardsFor { count: amount, .. }
+            | Self::DrawCards { count: amount, .. }
             | Self::MillCards { count: amount, .. }
             | Self::Earthbend { count: amount, .. }
             | Self::DrainLife { amount }
@@ -2825,10 +2841,6 @@ impl Effect {
             }
             Self::If {
                 then, otherwise, ..
-            }
-            | Self::May {
-                effects: then,
-                otherwise,
             }
             | Self::OptionalPayment {
                 if_paid: then,
@@ -2993,7 +3005,7 @@ impl Effect {
         }
         match self {
             Effect::DiscardHand { who: player }
-            | Effect::DrawCardsFor { player, .. }
+            | Effect::DrawCards { who: player, .. }
             | Effect::GivePlayerCounters { player, .. }
             | Effect::LoseLife { player, .. }
             | Effect::DealDamageToPlayer { player, .. } => player.target_spec(),
@@ -3015,11 +3027,7 @@ impl Effect {
             Effect::Repeat { effect, .. } | Effect::OnNthResolutionThisTurn { effect, .. } => {
                 effect.target_spec()
             }
-            Effect::May {
-                effects: then,
-                otherwise,
-            }
-            | Effect::OptionalPayment {
+            Effect::OptionalPayment {
                 if_paid: then,
                 if_declined: otherwise,
                 ..
@@ -3087,7 +3095,6 @@ impl Effect {
             | Effect::ShuffleGraveyardIntoLibrary
             | Effect::PlaceTargetInLibrary { .. }
             | Effect::SearchDistinctNames { .. }
-            | Effect::DrawCards { .. }
             | Effect::OpponentChoosesRevealed { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateToken { .. }
@@ -3320,12 +3327,7 @@ impl Effect {
     pub fn discard_draw(up_to: usize, per_card: usize) -> Self {
         Self::may_discard(
             up_to,
-            vec![
-                Effect::DrawCards {
-                    count: ObjectSelector::Moved.count(),
-                };
-                per_card
-            ],
+            vec![Effect::draw_cards(ObjectSelector::Moved.count()); per_card],
         )
     }
 

@@ -52,9 +52,7 @@ fn dictate_of_kruphix() -> CardDefinition {
                 intervening_if: None,
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
             }],
             text_box: text_box.into(),

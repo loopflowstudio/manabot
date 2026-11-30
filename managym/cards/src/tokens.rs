@@ -175,7 +175,7 @@ fn jace() -> TokenDefinition {
             color_override: Some(Colors::from_iter([Color::Blue])),
             activated_abilities: vec![
                 loyalty(-1, vec![Effect::Surveil { count: 1 }]),
-                loyalty(-3, vec![Effect::DrawCards { count: 1.into() }]),
+                loyalty(-3, vec![Effect::draw_cards(1.into())]),
             ],
             ..face("Jace", [CardType::Planeswalker], &["Jace"], text_box)
         },
@@ -308,9 +308,7 @@ fn clue() -> TokenDefinition {
             activated_abilities: vec![ActivatedAbilityDefinition {
                 mana_cost: ManaCost::parse("{2}"),
                 sacrifice_source: true,
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 ..Default::default()
             }],
             ..face(

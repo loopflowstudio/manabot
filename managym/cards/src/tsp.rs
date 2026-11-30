@@ -40,9 +40,7 @@ fn think_twice() -> CardDefinition {
                 mana: ManaCost::parse("{2}{U}"),
                 extra: Vec::new(),
             }],
-            spell_effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(1),
-            }],
+            spell_effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             text_box: rules_text.into(),
             ..Default::default()
         },

@@ -32,9 +32,7 @@ fn proft_s_eidetic_memory() -> CardDefinition {
                     condition: TriggerCondition::EntersTheBattlefield {
                         subject: TriggerSubject::This,
                     },
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
                 Ability::Triggered {
                     condition: TriggerCondition::beginning_of(TurnStep::Combat, Actor::You),

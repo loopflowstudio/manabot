@@ -19,7 +19,7 @@ pub fn emblem_catalog() -> &'static [EmblemDefinition] {
                 "Emblem — Chandra, Chill of Compliance",
                 "Whenever you cast a spell, draw a card.",
                 Actor::You,
-                Effect::DrawCards { count: 1.into() },
+                Effect::draw_cards(1.into()),
             ),
             anthem(
                 "emblem.ajani_resolute",

@@ -674,7 +674,8 @@ pub enum ReplacementEffect {
     },
     ReplaceTokenCreation {
         predicate: CardPredicate,
-        token_name: String,
+        #[serde(rename = "token_name")]
+        token: String,
     },
     /// "You may have this creature enter as a copy of [a creature in
     /// `scope` matching `predicate`]" (CR 707.5, 614.1c): its entering
@@ -1251,7 +1252,6 @@ pub enum LayerCount {
         who: crate::ability::Actor,
         predicate: CardPredicate,
     },
-    ColorsAmong(CardPredicate),
     CreatureTypes {
         max: i32,
     },

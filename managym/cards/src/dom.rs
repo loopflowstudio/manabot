@@ -107,7 +107,7 @@ fn tatyova_benthic_druid() -> CardDefinition {
                     card_type: Some(CardType::Land),
                     ..Default::default()
                 }),
-                vec![Effect::gain_life(1), Effect::DrawCards { count: 1.into() }],
+                vec![Effect::gain_life(1), Effect::draw_cards(1.into())],
             )],
             text_box:
                 "Landfall — Whenever a land you control enters, you gain 1 life and draw a card."

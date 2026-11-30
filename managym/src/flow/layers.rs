@@ -29,13 +29,7 @@ use crate::{
         zone::ZoneType,
     },
 };
-use std::{
-    borrow::Cow,
-    cell::Cell,
-    collections::{BTreeMap, BTreeSet},
-    ops::Range,
-    sync::Arc,
-};
+use std::{borrow::Cow, cell::Cell, collections::BTreeMap, ops::Range, sync::Arc};
 
 impl Game {
     /// The last layer-1 copy record on an exact appearance (CR 613.2a, 613.7).
@@ -539,10 +533,6 @@ impl ReadSet {
                     self.property(*property);
                 }
                 LayerCount::CreatureTypes { .. } => self.fields |= SUBTYPES,
-                LayerCount::ColorsAmong(p) => {
-                    self.fields |= COLORS;
-                    self.predicate(p);
-                }
                 LayerCount::Graveyard { predicate, .. } | LayerCount::YouControl(predicate) => {
                     self.predicate(predicate)
                 }
@@ -2160,22 +2150,11 @@ impl Eval<'_, '_, '_> {
             }
             LayerCount::Distinct {
                 predicate,
-                property: ObjectProperty::Subtypes(category),
-            } => Aggregate::Distinct.subtypes(
-                *category,
-                controlled(predicate).map(|id| self.view(id).subtypes.clone()),
-            ),
-            LayerCount::Distinct {
-                predicate,
                 property,
-            } => Aggregate::Distinct.properties(
-                *property,
-                controlled(predicate).map(|id| self.property(id, *property, Aggregate::Distinct)),
-            ),
-            LayerCount::ColorsAmong(p) => controlled(p)
-                .flat_map(|id| self.view(id).colors.iter().copied())
-                .collect::<BTreeSet<_>>()
-                .len() as i32,
+            } => Aggregate::Distinct.properties(controlled(predicate).map(|id| {
+                self.game
+                    .permanent_property(id, *property, || self.view(id))
+            })),
             LayerCount::Graveyard { who, predicate } => (0..self.game.state.players.len())
                 .map(PlayerId)
                 .filter(|player| who.includes(controller, *player))
@@ -2215,33 +2194,16 @@ impl Eval<'_, '_, '_> {
             .count() as i32
     }
 
-    fn property(&self, id: PermanentId, property: ObjectProperty, aggregate: Aggregate) -> i32 {
-        match property {
-            ObjectProperty::Power => self.view(id).power,
-            ObjectProperty::Toughness => self.view(id).toughness,
-            ObjectProperty::ManaValue => self.game.permanent_mana_value(id),
-            ObjectProperty::Colors => aggregate.color_value(&self.view(id).colors),
-            ObjectProperty::BasicLandTypes => aggregate.basic_land_types(&self.view(id).subtypes),
-            ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
-            ObjectProperty::Counters(kind) => self.game.state.permanents[id]
-                .as_ref()
-                .map_or(0, |permanent| permanent.counter_count(kind)),
-        }
-    }
-
-    fn for_each_selected_permanent(
-        &self,
-        selector: &ObjectSelector,
+    fn selected_permanents<'a>(
+        &'a self,
+        selector: &'a ObjectSelector,
         source: NodeSource,
-        mut visit: impl FnMut(PermanentId),
-    ) {
+    ) -> impl Iterator<Item = PermanentId> + 'a {
         let controller = self.controller_of(source);
+        let mut explicit = None;
+        let mut each = None;
         match selector {
-            ObjectSelector::This => {
-                if let Some(id) = source.permanent {
-                    visit(id);
-                }
-            }
+            ObjectSelector::This => explicit = source.permanent,
             ObjectSelector::Each {
                 of,
                 predicate,
@@ -2255,8 +2217,8 @@ impl Eval<'_, '_, '_> {
                 let max = max_mana_value
                     .as_ref()
                     .map(|n| self.comparison_value(n, source));
-                for &id in self.live {
-                    if !self.game.is_phased_out(id)
+                each = Some(self.live.iter().copied().filter(move |&id| {
+                    !self.game.is_phased_out(id)
                         && match of {
                             Scope::YouControl => self.controller(id) == controller,
                             Scope::OpponentsControl => self.controller(id) != controller,
@@ -2275,13 +2237,11 @@ impl Eval<'_, '_, '_> {
                         && self.matches(id, predicate, Some(source))
                         && exact.is_none_or(|n| self.game.permanent_mana_value(id) == n)
                         && max.is_none_or(|n| self.game.permanent_mana_value(id) <= n)
-                    {
-                        visit(id);
-                    }
-                }
+                }));
             }
             _ => {}
         }
+        explicit.into_iter().chain(each.into_iter().flatten())
     }
 
     /// Static comparisons see the characteristics at this point in the layer system.
@@ -2299,52 +2259,18 @@ impl Eval<'_, '_, '_> {
                 of,
                 property,
                 aggregate,
-            } => match aggregate {
-                _ if matches!(property, ObjectProperty::Subtypes(_)) => {
-                    let ObjectProperty::Subtypes(category) = property else {
-                        unreachable!()
-                    };
-                    let mut sets = Vec::new();
-                    self.for_each_selected_permanent(of, source, |id| {
-                        sets.push(self.view(id).subtypes.clone());
-                    });
-                    aggregate.subtypes(*category, sets.into_iter())
-                }
-                Aggregate::Sum => {
-                    let mut sum = 0;
-                    self.for_each_selected_permanent(of, source, |id| {
-                        sum += self.property(id, *property, *aggregate);
-                    });
-                    sum
-                }
-                Aggregate::Max => {
-                    let mut max: Option<i32> = None;
-                    self.for_each_selected_permanent(of, source, |id| {
-                        let value = self.property(id, *property, *aggregate);
-                        max = Some(max.map_or(value, |current| current.max(value)));
-                    });
-                    max.unwrap_or(0)
-                }
-                Aggregate::Distinct => {
-                    let mut values = Vec::new();
-                    self.for_each_selected_permanent(of, source, |id| {
-                        values.push(self.property(id, *property, *aggregate));
-                    });
-                    aggregate.properties(*property, values.into_iter())
-                }
-            },
-            EffectValue::Objects { of, predicate, .. } => {
-                let mut count = 0;
-                self.for_each_selected_permanent(of, source, |id| {
-                    if predicate
+            } => aggregate.properties(self.selected_permanents(of, source).map(|id| {
+                self.game
+                    .permanent_property(id, *property, || self.view(id))
+            })),
+            EffectValue::Objects { of, predicate, .. } => self
+                .selected_permanents(of, source)
+                .filter(|&id| {
+                    predicate
                         .as_ref()
                         .is_none_or(|p| self.matches(id, p, Some(source)))
-                    {
-                        count += 1;
-                    }
-                });
-                count
-            }
+                })
+                .count() as i32,
             EffectValue::GreatestPowerYouControl { predicate } => controlled()
                 .filter(|&id| self.view(id).is_creature() && self.matches(id, predicate, None))
                 .map(|id| self.view(id).power)

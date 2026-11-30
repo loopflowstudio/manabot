@@ -2112,9 +2112,7 @@ fn surveil_kept_order_retains_private_choices_forks_and_suffix() {
             player,
             vec![
                 Effect::Surveil { count: 4 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             vec![],
             vec![],

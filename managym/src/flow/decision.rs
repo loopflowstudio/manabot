@@ -4160,7 +4160,7 @@ impl Game {
                         [*object_id],
                     )),
                     completion: FrameCompletion::Frame(Box::new(suspended.frame)),
-                    ..EffectFrame::new(player, vec![Effect::DrawCards { count: 1.into() }])
+                    ..EffectFrame::new(player, vec![Effect::draw_cards(1.into())])
                 });
                 Ok(())
             }
@@ -5787,16 +5787,10 @@ mod payment_tests {
             vec![
                 Effect::OptionalPayment {
                     cost,
-                    if_paid: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(2),
-                    }],
-                    if_declined: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    if_paid: vec![Effect::draw_cards(EffectValue::Fixed(2))],
+                    if_declined: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 },
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(3),
-                },
+                Effect::draw_cards(EffectValue::Fixed(3)),
             ],
         ));
         game.publish_action_space(game.suspended_decision_action_space().unwrap());

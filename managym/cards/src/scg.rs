@@ -45,7 +45,7 @@ fn dragon_mage() -> CardDefinition {
                     },
                     Effect::ForPlayer {
                         player: PlayerSelector::EachPlayer,
-                        effects: vec![Effect::DrawCards { count: 7.into() }],
+                        effects: vec![Effect::draw_cards(7.into())],
                     },
                 ],
             }],

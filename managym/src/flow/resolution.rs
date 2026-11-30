@@ -24,9 +24,10 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Aggregate, Condition, DelayedEvent, DelayedExpiry,
+            effect_target_requirements, Ability, Condition, DelayedEvent, DelayedExpiry,
             DelayedFrequency, Effect, EffectValue, Except, LibraryEnd, LinkedChooser, LinkedExile,
-            ObjectProperty, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+            ObjectProperty, ObjectSelector, PlayerSelector, PropertyValue, Scope,
+            TargetRequirement, TargetSpec,
         },
         card::{
             CardDefId, CardType, CardTypes, Keyword, PrintedCharacteristics, SourceQuality,
@@ -224,91 +225,110 @@ impl Game {
     }
 
     pub(crate) fn permanent_power_or_lki(&self, object: ObjectId) -> Option<i32> {
-        self.object_property_or_lki(object, ObjectProperty::Power, Aggregate::Sum)
+        self.object_property_or_lki(object, ObjectProperty::Power)
+            .map(PropertyValue::count)
     }
 
     fn object_property_or_lki(
         &self,
         object: ObjectId,
         property: ObjectProperty,
-        aggregate: Aggregate,
-    ) -> Option<i32> {
+    ) -> Option<PropertyValue> {
         self.state
             .permanent_of(object)
-            .map(|id| self.live_property(id, property, aggregate))
+            .map(|id| self.permanent_property(id, property, || self.layer_view(id)))
             .or_else(|| {
                 self.object_lki(object)
-                    .map(|lki| self.departed_property(lki, property, aggregate))
+                    .map(|lki| Self::departed_property(lki, property))
             })
     }
 
     /// A target permanent's or spell's property as it is, or as it last
     /// existed (CR 608.2h). A spell's power and toughness are not read.
-    fn target_property(
-        &self,
-        target: Option<Target>,
-        property: ObjectProperty,
-        aggregate: Aggregate,
-    ) -> i32 {
+    fn target_property(&self, target: Target, property: ObjectProperty) -> Option<PropertyValue> {
         match target {
-            Some(Target::Permanent(id)) => self
-                .with_permanent_or_lki(
-                    id,
-                    |_| self.live_property(id, property, aggregate),
-                    |lki| self.departed_property(lki, property, aggregate),
-                )
-                .unwrap_or(0),
-            Some(Target::StackSpell(object)) => {
-                self.spell_info(object).map_or(0, |spell| match property {
-                    ObjectProperty::ManaValue => i32::from(spell.mana_value),
-                    ObjectProperty::Colors => aggregate.color_value(&spell.colors),
-                    ObjectProperty::Power
-                    | ObjectProperty::BasicLandTypes
-                    | ObjectProperty::Toughness
-                    | ObjectProperty::Subtypes(_)
-                    | ObjectProperty::Counters(_) => 0,
-                })
+            Target::Permanent(id) => self.with_permanent_or_lki(
+                id,
+                |_| self.permanent_property(id, property, || self.layer_view(id)),
+                |lki| Self::departed_property(lki, property),
+            ),
+            Target::StackSpell(object) => {
+                let spell = self.spell_info(object)?;
+                match property {
+                    ObjectProperty::ManaValue => {
+                        Some(PropertyValue::Number(i32::from(spell.mana_value)))
+                    }
+                    ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
+                    _ => None,
+                }
             }
-            _ => 0,
+            Target::GraveyardCard(object) => self.card_property(object, property),
+            _ => None,
         }
     }
 
-    pub(super) fn live_property(
+    pub(super) fn permanent_property<
+        V: std::ops::Deref<Target = super::statics::Characteristics>,
+    >(
         &self,
         id: PermanentId,
         property: ObjectProperty,
-        aggregate: Aggregate,
-    ) -> i32 {
+        view: impl FnOnce() -> V,
+    ) -> PropertyValue {
         match property {
-            ObjectProperty::Power => self.layer_view(id).power,
-            ObjectProperty::Toughness => self.layer_view(id).toughness,
-            ObjectProperty::ManaValue => self.permanent_mana_value(id),
-            ObjectProperty::Colors => aggregate.color_value(&self.layer_view(id).colors),
-            ObjectProperty::BasicLandTypes => {
-                aggregate.basic_land_types(&self.layer_view(id).subtypes)
+            ObjectProperty::Power => PropertyValue::Number(view().power),
+            ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
+            ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
+            ObjectProperty::Colors => PropertyValue::colors(&view().colors),
+            ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&view().subtypes),
+            ObjectProperty::Subtypes(category) => {
+                let view = view();
+                PropertyValue::subtypes(category, &view.subtypes, view.has_all_creature_types())
             }
-            ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
-            ObjectProperty::Counters(kind) => self.state.permanents[id]
-                .as_ref()
-                .map_or(0, |permanent| permanent.counter_count(kind)),
+            ObjectProperty::Counters(kind) => PropertyValue::Number(
+                self.state.permanents[id]
+                    .as_ref()
+                    .map_or(0, |permanent| permanent.counter_count(kind)),
+            ),
         }
     }
 
-    fn departed_property(
-        &self,
-        lki: &ObjectLki,
-        property: ObjectProperty,
-        aggregate: Aggregate,
-    ) -> i32 {
+    fn departed_property(lki: &ObjectLki, property: ObjectProperty) -> PropertyValue {
         match property {
-            ObjectProperty::Power => lki.power,
-            ObjectProperty::Toughness => lki.toughness,
-            ObjectProperty::ManaValue => i32::from(lki.battlefield.mana_value),
-            ObjectProperty::Colors => aggregate.color_value(&lki.battlefield.colors),
-            ObjectProperty::BasicLandTypes => aggregate.basic_land_types(&lki.battlefield.subtypes),
-            ObjectProperty::Subtypes(_) => unreachable!("subtype sets aggregate separately"),
-            ObjectProperty::Counters(kind) => lki.counters.get(kind),
+            ObjectProperty::Power => PropertyValue::Number(lki.power),
+            ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
+            ObjectProperty::ManaValue => {
+                PropertyValue::Number(i32::from(lki.battlefield.mana_value))
+            }
+            ObjectProperty::Colors => PropertyValue::colors(&lki.battlefield.colors),
+            ObjectProperty::BasicLandTypes => {
+                PropertyValue::basic_land_types(&lki.battlefield.subtypes)
+            }
+            ObjectProperty::Subtypes(category) => PropertyValue::subtypes(
+                category,
+                &lki.battlefield.subtypes,
+                lki.creature_types.is_all(),
+            ),
+            ObjectProperty::Counters(kind) => PropertyValue::Number(lki.counters.get(kind)),
         }
+    }
+
+    fn card_property(&self, object: ObjectId, property: ObjectProperty) -> Option<PropertyValue> {
+        self.state.card_of(object)?;
+        let card = &self.state[object];
+        Some(match property {
+            ObjectProperty::ManaValue => {
+                PropertyValue::Number(i32::from(self.object_mana_value(object)))
+            }
+            ObjectProperty::Colors => PropertyValue::colors(&card.colors()),
+            ObjectProperty::BasicLandTypes => PropertyValue::basic_land_types(&card.subtypes),
+            ObjectProperty::Subtypes(category) => {
+                PropertyValue::subtypes(category, &card.subtypes, card.has_all_creature_types())
+            }
+            ObjectProperty::Power => PropertyValue::Number(self.object_pt(object).0),
+            ObjectProperty::Toughness => PropertyValue::Number(self.object_pt(object).1),
+            ObjectProperty::Counters(_) => PropertyValue::Number(0),
+        })
     }
 
     /// Resolve a quantity against the frame's targets, payments and instruction results.
@@ -358,69 +378,40 @@ impl Game {
                 aggregate,
             } => {
                 let (property, aggregate) = (*property, *aggregate);
-                if let ObjectProperty::Subtypes(category) = property {
-                    return aggregate.subtypes(
-                        category,
-                        self.select(of, frame).into_iter().map(|object| {
-                            if let Some(id) = self.state.permanent_of(object) {
-                                self.layer_view(id).subtypes.clone()
-                            } else {
-                                self.state[object].subtypes.clone()
-                            }
-                        }),
-                    );
-                }
-                let live = |object| self.object_property_or_lki(object, property, aggregate);
-                let target = |target| self.target_property(target, property, aggregate);
-                let read = |id| self.live_property(id, property, aggregate);
+                let live_or_lki = |object| self.object_property_or_lki(object, property);
+                let read = |id| self.permanent_property(id, property, || self.layer_view(id));
+                let target = |target| self.target_property(target, property);
                 match of.as_ref() {
-                    ObjectSelector::This => aggregate
-                        .properties(property, frame.source_ref().and_then(live).into_iter()),
-                    ObjectSelector::Triggering => {
-                        aggregate.properties(property, std::iter::once(target(frame.context)))
+                    ObjectSelector::This => {
+                        aggregate.properties(frame.source_ref().and_then(live_or_lki).into_iter())
                     }
-                    ObjectSelector::Target(_) => aggregate.properties(
-                        property,
-                        primary()
-                            .map(|target_id| target(Some(target_id)))
-                            .into_iter(),
-                    ),
+                    ObjectSelector::Triggering => {
+                        aggregate.properties(frame.context.and_then(target).into_iter())
+                    }
+                    ObjectSelector::Target(_) => {
+                        aggregate.properties(primary().and_then(target).into_iter())
+                    }
                     ObjectSelector::Paid(how) => {
-                        aggregate.properties(property, frame.spent.paid_as(*how).filter_map(live))
+                        aggregate.properties(frame.spent.paid_as(*how).filter_map(live_or_lki))
                     }
                     ObjectSelector::Moved => aggregate.properties(
-                        property,
                         frame
                             .moved_from
                             .iter()
                             .filter_map(|id| {
                                 self.object_lki(*id)
-                                    .map(|lki| self.departed_property(lki, property, aggregate))
+                                    .map(|lki| Self::departed_property(lki, property))
                             })
                             .chain(self.selected_permanents(of, frame).into_iter().map(read)),
                     ),
-                    _ => aggregate.properties(
-                        property,
-                        self.select(of, frame).into_iter().filter_map(|object| {
-                            self.state.permanent_of(object).map(read).or_else(|| {
-                                self.state.card_of(object)?;
-                                Some(match property {
-                                    ObjectProperty::ManaValue => {
-                                        i32::from(self.object_mana_value(object))
-                                    }
-                                    ObjectProperty::Colors => {
-                                        aggregate.color_value(&self.state[object].colors())
-                                    }
-                                    ObjectProperty::BasicLandTypes => {
-                                        aggregate.basic_land_types(&self.state[object].subtypes)
-                                    }
-                                    ObjectProperty::Power => self.object_pt(object).0,
-                                    ObjectProperty::Toughness => self.object_pt(object).1,
-                                    ObjectProperty::Counters(_) | ObjectProperty::Subtypes(_) => 0,
-                                })
-                            })
-                        }),
-                    ),
+                    _ => aggregate.properties(self.select(of, frame).into_iter().filter_map(
+                        |object| {
+                            self.state
+                                .permanent_of(object)
+                                .map(read)
+                                .or_else(|| self.card_property(object, property))
+                        },
+                    )),
                 }
             }
             EffectValue::Objects {
@@ -507,18 +498,20 @@ impl Game {
             EffectValue::TargetShare => slot
                 .or_else(|| frame.active_targets().next())
                 .map_or(0, |slot| i32::from(slot.share)),
-            EffectValue::TargetPower => {
-                self.target_property(primary(), ObjectProperty::Power, Aggregate::Sum)
-            }
-            EffectValue::TriggeringPower => {
-                self.target_property(frame.context, ObjectProperty::Power, Aggregate::Sum)
-            }
-            EffectValue::TriggeringManaValue => {
-                self.target_property(frame.context, ObjectProperty::ManaValue, Aggregate::Sum)
-            }
-            EffectValue::TargetToughness => {
-                self.target_property(primary(), ObjectProperty::Toughness, Aggregate::Sum)
-            }
+            EffectValue::TargetPower => primary()
+                .and_then(|target| self.target_property(target, ObjectProperty::Power))
+                .map_or(0, PropertyValue::count),
+            EffectValue::TriggeringPower => frame
+                .context
+                .and_then(|target| self.target_property(target, ObjectProperty::Power))
+                .map_or(0, PropertyValue::count),
+            EffectValue::TriggeringManaValue => frame
+                .context
+                .and_then(|target| self.target_property(target, ObjectProperty::ManaValue))
+                .map_or(0, PropertyValue::count),
+            EffectValue::TargetToughness => primary()
+                .and_then(|target| self.target_property(target, ObjectProperty::Toughness))
+                .map_or(0, PropertyValue::count),
             EffectValue::TriggerDamage | EffectValue::TriggeringAmount => frame.triggering_amount,
             EffectValue::ExcessDamage => frame.excess_damage,
             EffectValue::LifeLostThisWay => frame.life_lost,
@@ -527,7 +520,8 @@ impl Game {
                 .spent
                 .paid_as(How::Tapped)
                 .filter_map(|object| {
-                    self.object_property_or_lki(object, ObjectProperty::Power, Aggregate::Sum)
+                    self.object_property_or_lki(object, ObjectProperty::Power)
+                        .map(PropertyValue::count)
                 })
                 .map(|power| power.max(0))
                 .sum(),
@@ -2825,16 +2819,12 @@ impl Game {
                 frame.prepend_effects(branch.iter().cloned());
                 None
             }
-            Effect::DrawCards { count } | Effect::DrawCardsFor { count, .. } => {
+            Effect::DrawCards { who, count } => {
                 // Drawing from an empty library sets `drew_when_empty`; the player
                 // loses via state-based actions (CR 704.5c), same as the draw step.
                 let count = self.effect_value(count, frame).max(0) as usize;
-                let players = match effect {
-                    Effect::DrawCardsFor { player, .. } => self.selected_players(player, frame),
-                    _ => vec![frame.controller],
-                };
                 frame.cards_drawn = 0;
-                for player in players {
+                for player in self.selected_players(who, frame) {
                     let before = self.state.turn.history[player.0].cards_drawn;
                     self.draw_cards(player, count);
                     frame.cards_drawn +=
@@ -2984,10 +2974,6 @@ impl Game {
                 player: self.active_player(),
                 accepting: Vec::new(),
                 effects: effects.clone(),
-            }),
-            Effect::May { effects, otherwise } => Some(Decision::Modal {
-                player: frame.controller,
-                modes: vec![effects.clone(), otherwise.clone()],
             }),
             Effect::ChooseValue { kind, effects } => {
                 frame.choose_value_scope(effects.clone());

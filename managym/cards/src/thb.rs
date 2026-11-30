@@ -88,7 +88,7 @@ fn soul_guide_lantern() -> CardDefinition {
                     tap_source: true,
                     sacrifice_source: true,
                     mana_cost: ManaCost::parse("{1}"),
-                    effects: vec![Effect::DrawCards { count: 1.into() }],
+                    effects: vec![Effect::draw_cards(1.into())],
                     ..Default::default()
                 },
             ],

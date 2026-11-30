@@ -26,7 +26,7 @@ pub enum SubtypeCategory {
 use SubtypeCategory::{Artifact, Creature, Enchantment, Land, Planeswalker, Spell};
 
 /// Sorted by name for binary search; `subtype_table_is_sorted` checks it.
-const SUBTYPES: &[(&str, SubtypeCategory)] = &[
+pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Adventure", Spell),
     ("Advisor", Creature),
     ("Aenar", Creature),
@@ -480,10 +480,13 @@ pub fn creature_type_names() -> &'static [&'static str] {
 
 /// The list `subtype` is on, or `None` for a name outside the table.
 pub fn subtype_category(subtype: &str) -> Option<SubtypeCategory> {
+    subtype_index(subtype).map(|index| SUBTYPES[index].1)
+}
+
+pub(crate) fn subtype_index(subtype: &str) -> Option<usize> {
     SUBTYPES
         .binary_search_by(|(name, _)| (*name).cmp(subtype))
         .ok()
-        .map(|index| SUBTYPES[index].1)
 }
 
 /// Whether `subtype` is on the list of a card type the object has

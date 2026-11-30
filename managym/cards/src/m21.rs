@@ -78,9 +78,7 @@ fn mazemind_tome() -> CardDefinition {
                     mana_cost: ManaCost::parse("{2}"),
                     tap_source: true,
                     add_counters: page,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                     ..Default::default()
                 },
             ],
@@ -218,7 +216,7 @@ fn garruks_uprising() -> CardDefinition {
         min_power: Some(4),
         ..CardPredicate::creature()
     };
-    let draw = Effect::DrawCards { count: 1.into() };
+    let draw = Effect::draw_cards(1.into());
     let text_box = "When this enchantment enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever a creature you control with power 4 or greater enters, draw a card.";
     CardDefinition {
         key: "m21.garruks_uprising",

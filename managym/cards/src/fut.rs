@@ -33,9 +33,7 @@ fn scout_s_warning() -> CardDefinition {
             types: CardTypes::new([CardType::Instant]),
             spell_effects: vec![
                 Effect::until_end_of_turn(ObjectSelector::You, Modification::NextCreatureCastFlash),
-                Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                },
+                Effect::draw_cards(EffectValue::Fixed(1)),
             ],
             text_box: text_box.into(),
             ..Default::default()
@@ -58,9 +56,7 @@ fn rites_of_flourishing() -> CardDefinition {
                 condition: TriggerCondition::beginning_of(TurnStep::Draw, Actor::AnyPlayer),
                 effects: vec![Effect::ForPlayer {
                     player: PlayerSelector::TriggeringPlayer,
-                    effects: vec![Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    }],
+                    effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
                 }],
             }],
             statics: vec![StaticAbility::AdditionalLandPlayEachPlayer],

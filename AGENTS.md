@@ -726,7 +726,9 @@ tokens and every shared observation path; non-evergreen kinds use fact rows.
 
 Learning tokens derive from the same definitions (`cards/tokens.rs`,
 `managym.catalog_tokens`), so a new variant reaches the policy without a
-vocabulary edit. Every mechanic must be observable in both the observation
+vocabulary edit. A registered token key uses the Rust field `token` and
+serializes as `token_name`, which the catalog encoder joins to the token's
+definition row. Every mechanic must be observable in both the observation
 tensor and the tokens: extend the exhaustive guards in
 `managym/cards/tests/cards/observability.rs` (keywords, permanent and player status, `Effect`,
 `TriggerCondition`, `Ability`, `StaticAbility`, `AdditionalCost`) and give the

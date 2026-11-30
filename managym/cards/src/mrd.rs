@@ -122,7 +122,7 @@ fn solemn_simulacrum() -> CardDefinition {
                     },
                     intervening_if: None,
                     effects: vec![Effect::Modal {
-                        modes: vec![vec![Effect::DrawCards { count: 1.into() }], vec![]],
+                        modes: vec![vec![Effect::draw_cards(1.into())], vec![]],
                     }],
                 },
             ],

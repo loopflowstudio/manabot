@@ -118,9 +118,7 @@ fn mild_mannered_librarian() -> CardDefinition {
                         Modification::SetCreatureTypes(vec!["Werewolf".into()]),
                     ),
                     Effect::put_counters(ObjectSelector::This, CounterKind::PlusOnePlusOne, 2),
-                    Effect::DrawCards {
-                        count: EffectValue::Fixed(1),
-                    },
+                    Effect::draw_cards(EffectValue::Fixed(1)),
                 ],
                 ..Default::default()
             }],

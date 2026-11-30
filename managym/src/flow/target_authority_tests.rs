@@ -907,9 +907,7 @@ fn trigger_order_descriptions_use_exact_ability_and_delayed_payload() {
             condition: TriggerCondition::Dies {
                 subject: TriggerSubject::This,
             },
-            effects: vec![Effect::DrawCards {
-                count: EffectValue::Fixed(2),
-            }],
+            effects: vec![Effect::draw_cards(EffectValue::Fixed(2))],
         },
         Ability::Triggered {
             intervening_if: None,

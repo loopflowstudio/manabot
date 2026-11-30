@@ -64,9 +64,7 @@ fn elemental_bond() -> CardDefinition {
                         ..CardPredicate::creature()
                     }),
                 },
-                effects: vec![Effect::DrawCards {
-                    count: EffectValue::Fixed(1),
-                }],
+                effects: vec![Effect::draw_cards(EffectValue::Fixed(1))],
             }],
             text_box: text_box.into(),
             ..Default::default()
@@ -125,7 +123,7 @@ fn demonic_pact() -> CardDefinition {
                     modes: vec![
                         vec![Effect::deal_damage(4, ObjectSelector::Target(TargetSpec::AnyTarget)), Effect::gain_life(4)],
                         vec![Effect::Discard { what: ObjectSelector::Target(TargetSpec::Opponent), count: 2 }],
-                        vec![Effect::DrawCards { count: EffectValue::Fixed(2) }],
+                        vec![Effect::draw_cards(EffectValue::Fixed(2))],
                         vec![Effect::LoseGame],
                     ],
                 }],

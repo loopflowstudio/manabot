@@ -470,8 +470,17 @@ impl Effects {
                     self.mark(what, Polarity::Beneficial);
                     self.attach = true;
                 }
-                Effect::DrawCards { count } => {
-                    self.cards += weight * repeat as f32 * estimate(count)
+                Effect::DrawCards { who, count } => {
+                    let targeted = matches!(
+                        who,
+                        PlayerSelector::Target(_) | PlayerSelector::TargetClause(_)
+                    );
+                    if targeted {
+                        self.polarity.include(Polarity::Beneficial);
+                    }
+                    if targeted || *who == PlayerSelector::You {
+                        self.cards += weight * repeat as f32 * estimate(count);
+                    }
                 }
                 Effect::PutTopCardsInHand { count } => self.cards += weight * *count as f32,
                 Effect::ExileUntilNonlandCastFree { .. } => self.cards += 1.35 * weight,

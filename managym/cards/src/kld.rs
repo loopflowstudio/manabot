@@ -203,7 +203,7 @@ fn cloudblazer() -> CardDefinition {
             keywords: Keywords::of(&[Keyword::Flying]),
             abilities: vec![Ability::when_enters(
                 TriggerSubject::This,
-                vec![Effect::gain_life(2), Effect::DrawCards { count: 2.into() }],
+                vec![Effect::gain_life(2), Effect::draw_cards(2.into())],
             )],
             text_box: text_box.into(),
             ..Default::default()

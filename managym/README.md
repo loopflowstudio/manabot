@@ -1475,7 +1475,8 @@ Owned outside-game copies appear as candidates for Learn and Extrapolate the
 Impossible. Extrapolate keeps the selection private until two differently
 named copies are chosen, then shows both to the opponent for their choice.
 Arc of Fortune collects both players' answers in active-player order before
-any discards or draws.
+any discards or draws. Ancestral Recall and Ancestral Craving each offer both
+players as targets. The chosen player draws three cards when the spell resolves.
 
 ### Combat declaration and damage rules
 
@@ -1491,6 +1492,9 @@ occurrences. A creature that enters attacking can deal combat damage. Its
 first declaration in a later combat still counts as its first attack for
 Aurelia. Leaving and returning starts a new attack history for that creature.
 Extra combats preserve raid and each creature’s history until the turn ends.
+Yuriko, Blade of the Mighty gives double strike to a creature that is the sole
+attacker at a player. An attacker at that player's planeswalker has a separate
+destination.
 
 At the combat damage step, the attacking player assigns damage among the
 remaining blockers. Each choice names the attacker, the current blocker and
