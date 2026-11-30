@@ -57,3 +57,16 @@ Answered:
 Open:
 
 - The probe decks had no sideboards, so `Learn` frequency is unmeasured.
+
+Pass 3 choices
+
+- Used the first 64 training deals for matched measurements. Kept the
+  tuned rules because they fix replayed choices and had a positive paired
+  point estimate. The interval still includes a small regression.
+- Limited the quoted Clue and scry rates to surfaced decisions in 128
+  retained games. Live replay verified the focus-dependent target sample
+  and the Pass 1 Glider Kids declaration.
+- Kept the checkpoint's original observation limits for phase swaps and
+  reran on eight deals after the 16-deal top-down capacity error.
+- Timed thread CPU separately from selector wall time on the self-play
+  repeat. The wall-time maximum remains the acceptance measure.

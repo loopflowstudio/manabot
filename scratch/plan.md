@@ -142,19 +142,15 @@ responsibility under `managym/src/agent/heuristic/`:
   Waterbend/TapForCost, PayOrNot, OrderTriggers, LegendRule, opening
   keep/bottom — all through `value.rs`. `fallback()` stays only as a guard.
 
-Per-seat state is only the step-local declaration plan:
-`declaration_step: Option<(turn, StepKind, Space)>`, `attack_plan`,
-`block_plan`, cleared whenever the step leaves the declaration (so extra
-combats work). No `kicked` or `blocks` maps and no `recent_events` reads;
-kicker comes from `ContinuationFrame.kicked` / `StackObjectData.kicked`.
+Per-seat state stays within the active combat decision. Declarations retain
+unconsumed slots and the creatures' initial equivalence classes. Damage
+assignment remembers which blockers already received an assignment. A new
+decision clears the relevant plan.
 
-**Plans are symmetry-safe.** The engine suppresses an interchangeable
-creature once an earlier identical copy is declined (`flow/tick.rs:526`,
-`flow/block_requirements.rs:105`). Plans therefore assign by equivalence
-class: the prompted creature takes any planned slot of its class before a
-sibling is declined, and every planned choice is intersected with the
-offered actions. A directed test: three identical 1/1 tokens planned as a
-double-block on a 4/4 menace attacker must produce two blocks.
+**Plans are symmetry-safe.** A legal choice for the planned creature's ID
+takes precedence. When the engine prompts a different copy, it can take a
+slot from its initial equivalence class before the engine suppresses a
+declined copy's matching siblings. Intersect every choice with the live offers.
 
 Viewer safety is structural: these modules import `Observation` types and the
 content pack, never `Game`. Opponent hidden cards are read only as counts and
@@ -208,41 +204,7 @@ Choices made here, open to review:
 
 1. **Boundary, combat and the driver.** Built and scored in `0b115455f`, with comparison progress in `58a5e9bc9`.
 2. **Knowledge and priority.** Built typed effect profiles, mana planning, combat-aware plays, and target and mode ranking in `6de28d98a`.
-3. **Finish prompts and repair decision bugs before tuning.** Fix the six
-   findings from the pass 2 audit in this order:
-   1. **Hostile targets.** In `knowledge.rs` and `priority.rs`, compile
-      `OwnerPutsIntoLibrary` and Aura `StaticAbility::Restriction` (attack,
-      block, untap and activation) as hostile effects. Audit polarity across
-      TLA removal, Auras, bounce, exile, and tuck.
-   2. **Clues and scry.** Value cracking a Clue with spare mana and on the
-      opponent's end step in `priority.rs`. Implement curve-aware Scry and
-      Surveil in `choices.rs`.
-   3. **Damage assignment and X.** Wire `DivideDamage` and `AnnounceX` to
-      `choices.rs`. Assign lethal damage to valuable blockers and send excess
-      through with trample. Pick affordable X from the effect and legal
-      offers, including the amount needed for lethal.
-   4. **Interchangeable attackers and blockers.** Prefer exact planned IDs
-      in `combat.rs` and snapshot equivalence at plan creation. Replaying the
-      pass 1 trace for seed 1492919, leg 0, decisions 85–86 with the pass 2
-      selector declares Glider Kids id 137 then declines id 120. The first
-      declaration can consume its sibling's slot and the tapped comparison
-      invalidates the remaining slot. Cover reverse-ID order including the
-      tap after the first declaration.
-   5. **Wide combat and the return swing.** Seed a legal defense across
-      lanes before spending the search budget on improvements. Add mixed
-      evasion and attack-trigger subsets. Exclude creatures that will stay
-      tapped from the projected return swing.
-   6. **Costs and timing.** Count each flexible mana source once when
-      fitting two spells, decline kicker when base damage already kills,
-      and price Airbend against the two-mana recast and another ETB. Locate
-      the latency outlier in startup or steady-state selection.
-
-   Cover changed behavior with directed tests in `heuristic/tests.rs`.
-   Then use `scratch/study_losses.py blunders` and `ablate` on the new
-   training run to rank the remaining fixes. Use `puzzles` for quick
-   iterations where they agree with live replay. Finish the planned
-   `choices.rs` prompts and rescore on training deals. End when the training
-   score is above 50% or the losses stop pointing at fixable rules.
+3. **Finish prompts and repair decision bugs before tuning.** Fixed the six audit findings in `28eabd659` and tuned priority from replay in `aaf9c251b`.
 4. **Score and land.** 32 held-out deals, then the 160-deal acceptance run;
    speed measurement; record v4-vs-v3 and delete `v3.rs`, its card profiles and
    its test; review the versioning tests, docs and report. The version,
@@ -309,6 +271,47 @@ its measured score, and the report says the target was missed and why.
   A separate 16-deal bottom-up phase swap had a 15.6% baseline with
   incremental gains of 6.2 points for main priority, 4.7 for combat
   priority, 3.1 for other prompts, and 1.6 for targets.
+
+### Pass 3 evidence
+
+- On the same 64 training deals (256 games), Pass 2 won 44 (17.2%), the
+  audit fixes won 74 (28.9%), and the priority tuning won 76 (29.7%,
+  deal-bootstrap 95% interval 25.0–34.8%). Each sample had zero invalid
+  games. The final paired gain over Pass 2 was 12.5 points (6.6–18.8).
+  Tuning added 0.8 points (−3.9 to +5.1). Rows, replays and summaries are in
+  `.runs/mtg529/train-64-pass3/` and `.runs/mtg529/train-64-pass3-tuned/`.
+- Across 128 tuned games, Lost Days, Path to Redemption and Watery Grasp
+  chose zero friendly targets in 50 choices. The selector cracked 87 Clues
+  in 1,453 priority prompts offering one and bottomed 50 of 91 scries.
+  Live replay of Pass 1 seed 1492919 leg 0 confirmed both Glider Kids were
+  declared at decisions 85–86. The audit-fix selector matched 13 of the 16
+  target puzzles on both live and detached observations.
+- Pass 3's initial 64-game blunder audit attributed 86.7% of positive
+  one-step critic loss to priority. The tuned selector matched 81/400
+  Pass 3 blunders and retained 97/100 anchors in the detached puzzles.
+  The full eight-deal phase swap completed in both directions. The
+  16-deal run completed every bottom-up arm before a top-down arm
+  exceeded the checkpoint's continuation-relation capacity (67/64).
+  Main priority rose 9.4 points on the eight-deal bottom-up sample and
+  fell 3.1 on the 16-deal sample. Treat those arm differences as exploratory.
+  See `.runs/mtg529/pass3-ablate-8.json`, `pass3-ablate-16.log` and
+  `pass3-blunders-64.json` in the same directory.
+- The tuned 64-game blunder audit still puts 80.1% of positive one-step
+  critic loss in priority, with main priority accounting for 45.8%.
+  Combat-priority substitutions had a negative net critic delta.
+  See `blunders-64.json` in the tuned run directory.
+- Two 128-game self-play runs took 3.52 and 1.34 seconds. The repeat
+  measured 7.11 µs mean and 54.5 µs p99 warm selector wall time. On the
+  first priority decision it took 882 µs cold and 7.8 µs repeated. The
+  repeat's warm wall maximum was 1.67 ms (294 µs thread CPU), with a
+  warm thread CPU maximum of 571 µs at a 47-permanent attack declaration.
+  The first run had a 19.09 ms wall sample at Scry without a CPU sample.
+  The wall-time 1 ms maximum remains open. See `self-play.json` and
+  `self-play-repeat.json` in the tuned run directory.
+- Thirty focused Rust tests, 19 Python integration tests and the public
+  API check passed on the tuned selector. The cp313 wheel included
+  `choices.rs`. Pass 4 scores held-out deals and records the final
+  v3 comparison and speed. Training results remain below the >50% goal.
 
 ## Affected consumers
 
