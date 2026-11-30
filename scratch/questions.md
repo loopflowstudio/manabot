@@ -31,3 +31,8 @@ Assumptions taken with nobody present; each is reversible.
   forced pass skipping crossed the injection point. A bounded draw search on
   the first eligible deal selects one or eight proved deals. Flat MC budgets
   eight sampled decks with 32 rollouts each per decision.
+- Pass 3 used the four-per-family floor instead of requiring equal family
+  sizes. The suite has six blocking, seven combat math, six holding-instants,
+  six lethal, four resource-timing and seven sequencing positions. Both
+  rejected pass-2 fixtures remain regression cases, and harder authored
+  positions now test the same skills.

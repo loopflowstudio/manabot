@@ -1,15 +1,17 @@
-at: f9a303e6379ab3816b5a9f2343fcc2cfd5269b56
+at: aedbd67da276e398f99fbbcea89913f0d77412e7
 first:
   - path: docs/evaluation.md
-    why: Authoring and scoring workflow
+    why: Run, read, and author the suite
   - path: manabot/tactics/position.py
-    why: Authored choices, positions, and goals
-  - path: manabot/tactics/positions/lethal/burn_the_blocker.json
-    why: First admitted position and its controls
-  - path: manabot/tactics/validation.py
-    why: Deal selection and pure review rule
+    why: Authored setup, choices, and goals
+  - path: manabot/tactics/positions/
+    why: Positions, reference lines, and tempting mistakes
+  - path: manabot/tactics/play.py
+    why: Rebuild native roots and check goals
   - path: manabot/tactics/proof.py
-    why: Verify controls and search unintended lines
+    why: Prove traps and rule out unintended lines
+  - path: manabot/tactics/validation.py
+    why: Select deals and review validation evidence
   - path: manabot/tactics/ladder.py
     why: Measure difficulty with three baselines
   - path: manabot/tactics/admission.py
@@ -18,8 +20,10 @@ first:
     why: Validate and score command entry points
   - path: manabot/tactics/run.py
     why: CPU workers and deterministic reports
+  - path: manabot/sim/native_game.py
+    why: Evaluation uses the canonical capture journal
   - path: tests/tactics/
     why: Proof, admission, and scoring regressions
   - path: manabot/tactics/admitted.json
-    why: Generated evidence for the admitted position
+    why: Generated controls and difficulty counts
 hide: []
