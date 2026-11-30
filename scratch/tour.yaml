@@ -1,57 +1,49 @@
-at: 9d4ec38de61d878d67469c58c79044d550a07f68
+at: 763c57202495c278beb2a7504d0f5795e97a4368
 first:
   - path: experiments/reports/collection_overlap.md
-    why: Measures CUDA and MLX throughput and held-out learning.
+    why: Reports CUDA throughput, MLX measurements and held-out learning.
   - path: docs/training.md
-    why: Describes two-cohort self-play and continuation.
+    why: Explains cohort sampling, quotas and continuation.
   - path: docs/training-loop.md
-    why: Shows how to open a pipelined collector.
-  - path: managym/README.md
-    why: Describes scoped vector workers and GIL-free observation gathering.
+    why: Shows the collector settings for overlap.
   - path: manabot/policy/README.md
-    why: Explains the packed policy input contract.
-  - path: manabot/training/loops/self_play.py
-    why: Admits execution before policy creation and resume.
-  - path: manabot/training/rollout/collection.py
-    why: Alternates native slot masks and reserves in-flight quota.
-  - path: manabot/backends/torch/collection.py
-    why: Shares chunked inference, deferred readback and error diagnostics.
-  - path: manabot/backends/torch/policy.py
-    why: Caches input plans and guards frozen policy identity.
+    why: Describes the checkpoint-bound input and device transfers.
+  - path: manabot/policy/admission.py
+    why: Binds each checkpoint and checks optional host inputs.
   - path: manabot/policy/prepare.py
-    why: Binds checkpoint tables to Rust and assembles Prepared views.
+    why: Assembles typed policy inputs from native slab views.
   - path: manabot/policy/spans.py
-    why: Reads bucket extents and defers Python row views.
-  - path: manabot/policy/batching.py
-    why: Keeps decision-memory lengths as arrays when joining batches.
-  - path: managym/src/policy_input/
-    why: Admits live rows and writes projection slabs.
+    why: Measures row extents and defers inspection views.
   - path: managym/src/python/policy_input_bindings.rs
-    why: Owns the slabs and releases the GIL.
+    why: Releases the GIL and owns slab storage.
+  - path: managym/src/policy_input/
+    why: Checks vocabularies and projects packed observation rows.
+  - path: manabot/policy/readings.py
+    why: Defines checkpoint reading widths and diagnostic projections.
   - path: manabot/backends/torch/arrays.py
-    why: Copies device slabs and groups Python arrays by dtype.
-  - path: tests/eval/test_evaluation_policy_inputs.py
-    why: Counts transferred bytes and allocations across layouts.
-  - path: tests/eval/test_etude_agents.py
-    why: Exercises checkpoint inputs through batched transformer-memory inference.
+    why: Transfers slabs and groups additional arrays by dtype.
+  - path: manabot/backends/torch/policy.py
+    why: Pairs prepared chunks with frozen policy memory.
+  - path: manabot/backends/mlx/policy.py
+    why: Uses the bound plan for MLX preparation.
+  - path: manabot/training/rollout/collection.py
+    why: Reserves quota and commits each cohort's sampled decisions.
+  - path: manabot/backends/torch/collection.py
+    why: Samples once per cohort and diagnoses failed chunks.
   - path: tests/model/test_prepare_rows.py
-    why: Checks packed layouts, numeric projections and transfers.
-  - path: tests/model/test_effect_vocabulary.py
-    why: Checks Rust admission of effect programs and tokens.
-  - path: tests/training/test_collection_readback.py
-    why: Checks CUDA readback, GRU diagnostics and RNG.
+    why: Verifies joins, readings, layouts and device copies.
+  - path: tests/model/test_admission.py
+    why: Counts checkpoint admissions per trained row.
+  - path: tests/eval/test_evaluation_policy_inputs.py
+    why: Counts transfer bytes and allocations across layouts.
   - path: tests/training/test_batch_closure.py
-    why: Verifies quota, policy likelihood and snapshot toggling.
-  - path: tests/env/test_vector_snapshot_slots.py
-    why: Checks packed slot order and snapshot restoration.
+    why: Checks quota, policy lag, failures and snapshot restoration.
+  - path: tests/training/test_collection_readback.py
+    why: Checks readback, numerical diagnostics and RNG recovery.
   - path: scripts/bench_policy_input.py
-    why: Measures preparation and overlap on mid-game TLA rows.
+    why: Measures preparation time across thread counts.
   - path: experiments/collection_overlap.py
-    why: Declares matched runs and held-out checkpoint scoring.
-  - path: scratch/bench_collection_mlx.py
-    why: Runs the local exact-quota MLX recipe.
-  - path: scratch/probe_mlx_eval_gil.py
-    why: Checks whether Python runs beside a Metal forward.
+    why: Defines matched workloads and held-out scoring.
 hide:
   - path: tests/public_api.json
     why: Generated public API signatures.
