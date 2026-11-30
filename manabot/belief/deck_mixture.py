@@ -10,9 +10,7 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 import math
-import os
 from pathlib import Path
-import tempfile
 
 import numpy as np
 
@@ -28,6 +26,7 @@ from manabot.belief.deck_belief import (
     sample_decks,
 )
 from manabot.belief.sampling_types import sampling_digest
+from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import encode_safetensors, read_safetensors
 
 FORMAT = "manabot.archetype-mixture/v1"
@@ -134,14 +133,8 @@ def mixture_bytes(mixture: ArchetypeMixture) -> bytes:
 
 def save_archetype_mixture(mixture: ArchetypeMixture, path: Path) -> None:
     """Publish the complete safetensors artifact in one file replacement."""
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        temporary = Path(output.name)
-        try:
-            output.write(mixture_bytes(mixture))
-            output.close()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    with atomic_output(path) as output:
+        output.write(mixture_bytes(mixture))
 
 
 def load_archetype_mixture(path: Path) -> ArchetypeMixture:
@@ -254,7 +247,7 @@ class MixtureDeckBelief:
         """Log π(z | known main) using counts on the format's card axis."""
         if evidence.format_identity != self.axis.format_identity:
             raise ValueError("deck evidence belongs to another format")
-        known = np.array([evidence.known_main.get(name, 0) for name in self.axis.names])
+        known = self.axis.counts(evidence.known_main)
         return normalise_log_weights(
             self.log_weights + self.log_card_probabilities @ known
         )

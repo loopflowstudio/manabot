@@ -1,6 +1,5 @@
 """Held-out density, sample calibration and world feasibility for TLA decks."""
 
-from bisect import bisect_right
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
@@ -61,9 +60,12 @@ NAMED_CARDS = (
 @dataclass(frozen=True, slots=True)
 class HeldOutDeck:
     pool_id: str
-    known: int
     evidence: DeckEvidence
     residual: Mapping[str, int]
+
+    @property
+    def known(self) -> int:
+        return sum(self.evidence.known_main.values())
 
 
 def uniform_rows(
@@ -78,13 +80,11 @@ def uniform_rows(
             evidence = DeckEvidence(
                 axis.format_identity, len(cards), 0, row.known_main, {}
             )
-            rows.append(HeldOutDeck(pool_id, known, evidence, row.residual))
+            rows.append(HeldOutDeck(pool_id, evidence, row.residual))
     return rows
 
 
 def deck_losses(belief: ScorableDeckBelief, rows: Sequence[HeldOutDeck]) -> np.ndarray:
-    if not rows:
-        return np.empty(0)
     pairs = ((row.evidence, row.residual) for row in rows)
     return -np.concatenate(
         [belief.log_probabilities(batch) for batch in batched(pairs, 128)]
@@ -103,7 +103,10 @@ def density_tables(
     log_orders = np.array(
         [log_residual_orders(tuple(row.residual.values())) for row in rows]
     )
-    cells = np.array([row.known for row in rows])
+    # Uniform prefixes already sit on the lower edges of the closed-game bins.
+    cells = (
+        np.searchsorted(REVEAL_COUNTS, [row.known for row in rows], side="right") - 1
+    )
     losses = {}
     for arm, beliefs in arms.items():
         print(
@@ -113,9 +116,9 @@ def density_tables(
     return (
         {
             k: density_cell(
-                losses, cells == k, sizes, log_orders, pool_indexes, len(pools)
+                losses, cells == index, sizes, log_orders, pool_indexes, len(pools)
             )
-            for k in REVEAL_COUNTS
+            for index, k in enumerate(REVEAL_COUNTS)
         },
         density_cell(
             losses,
@@ -144,6 +147,10 @@ def density_cell(
     # full surface's pool population, retaining zeros for pools missing a bin.
     draws = np.random.default_rng(0).integers(pool_count, size=(2000, pool_count))
     denominators = pool_cards[draws].sum(axis=1)
+    supported = denominators > 0
+    draws = draws[supported]
+    denominators = denominators[supported]
+    baseline = losses[BASELINE][:, include].mean(axis=0)
     results = {}
     for name, loss in losses.items():
         ordered = loss[:, include]
@@ -151,15 +158,10 @@ def density_cell(
         multiset = (ordered - log_orders[include]).sum(axis=1)
         finite = np.isfinite(total).all()
         delta = None
-        if count and finite and np.isfinite(losses[BASELINE][:, include]).all():
-            differences = ordered.mean(axis=0) - losses[BASELINE][:, include].mean(
-                axis=0
-            )
+        if count and finite and np.isfinite(baseline).all():
+            differences = ordered.mean(axis=0) - baseline
             pool_delta = np.bincount(indexes, weights=differences, minlength=pool_count)
-            supported = denominators > 0
-            draws_delta = (
-                pool_delta[draws[supported]].sum(axis=1) / denominators[supported]
-            )
+            draws_delta = pool_delta[draws].sum(axis=1) / denominators
             delta = {
                 "nats_per_draw": float(differences.sum() / count),
                 "ci95": np.quantile(draws_delta, (0.025, 0.975)).tolist(),
@@ -272,7 +274,7 @@ def calibration_scores(
             for name, count in cards.items():
                 if name in indexes:
                     dest[indexes[name]] = count
-        known = np.array([row.evidence.known_main.get(name, 0) for name in axis.names])
+        known = axis.counts(row.evidence.known_main)
         presence = counts > known
         weights = pooling_weights([s.weight for s in batch.samples])
         probabilities = weights @ presence[1:]
@@ -329,7 +331,3 @@ def feasibility_at_root(
             infeasible=infeasible,
             exhausted=exhausted,
         )
-
-
-def known_bucket(known: int) -> int:
-    return REVEAL_COUNTS[bisect_right(REVEAL_COUNTS, known) - 1]

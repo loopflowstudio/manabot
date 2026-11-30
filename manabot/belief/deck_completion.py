@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Protocol, Self
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import model_validator
 
 from manabot.belief.deck_belief import (
     DeckAxis,
@@ -16,7 +16,9 @@ from manabot.belief.deck_belief import (
     DeckEvidence,
     DeckFormat,
     SideboardFill,
+    completion_capacities,
     deck_axis,
+    deck_sampling_rng,
     draw_sightings,
     finish_deck_batch,
     known_format_counts,
@@ -25,6 +27,7 @@ from manabot.belief.deck_belief import (
     project_residual,
 )
 from manabot.belief.sampling_types import sampling_digest
+from manabot.infra.identity import StrictModel
 from manabot.policy.checkpoint import read_safetensor_metadata
 import managym
 
@@ -63,9 +66,7 @@ class DeckCompletion(Protocol):
     def next_card(self, known: np.ndarray, capacities: np.ndarray) -> np.ndarray: ...
 
 
-class DeckCompleterMetadata(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-
+class DeckCompleterMetadata(StrictModel):
     keys: tuple[str, ...]
     basics: tuple[bool, ...]
     sort_keys: tuple[tuple[int, int], ...]
@@ -155,13 +156,6 @@ def completion_order(
     )
 
 
-def completion_capacities(
-    axis: DeckAxis, taken: np.ndarray, remaining: np.ndarray, cap: int
-) -> np.ndarray:
-    available, _ = axis.format.available(taken, cap)
-    return np.minimum(available[:, axis.columns], remaining[:, None])
-
-
 class LearnedDeckBelief:
     """Complete the unknown main deck after reserving the sighted copies."""
 
@@ -193,20 +187,6 @@ class LearnedDeckBelief:
             ]
         )
 
-    def inputs(
-        self, evidence: DeckEvidence, count: int
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, int]:
-        if evidence.format_identity != self.axis.format_identity:
-            raise ValueError("deck evidence belongs to another format")
-        initial = known_format_counts(self.axis, evidence)
-        slots = np.full(count, evidence.remaining_main)
-        cap = max(self.format.min_cards, int(initial.sum()) + evidence.remaining_main)
-        taken = np.zeros((count, self.axis.width), dtype=np.int32)
-        taken[:, self.axis.columns] = initial
-        main = np.array([evidence.known_main.get(name, 0) for name in self.axis.names])
-        known = np.broadcast_to(main, (count, len(main))).copy()
-        return known, taken, slots, cap
-
     def sample(
         self,
         evidence: DeckEvidence,
@@ -215,37 +195,33 @@ class LearnedDeckBelief:
         seed: int,
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
-        if count < 1:
-            raise ValueError("deck sample count must be positive")
-        known, taken, slots, cap = self.inputs(evidence, count)
+        known = self.axis.counts(evidence.known_main)
         identity = self.identity
-        rng = np.random.default_rng(
-            int(sampling_digest([identity, evidence.digest, seed, count]), 16)
-        )
-        initial = taken[:, self.axis.columns].copy()
-        logs = np.zeros(count)
+        rng = deck_sampling_rng(identity, evidence, seed, count)
 
-        def predictive(rows: np.ndarray, capacities: np.ndarray) -> np.ndarray:
-            seen = taken[rows][:, self.axis.columns] - initial[rows]
-            return self.completion.next_card(known[rows] + seen, capacities)
+        def predictive(
+            rows: np.ndarray, picks: np.ndarray, capacities: np.ndarray
+        ) -> np.ndarray:
+            return self.completion.next_card(known + picks, capacities)
 
-        draw_sightings(
-            self.axis, evidence, taken, slots, logs, cap, rng, predictive, check
-        )
-        sightings = taken[:, self.axis.columns] - initial
-        capacities = completion_capacities(self.axis, taken, slots, cap)
+        sightings = draw_sightings(self.axis, evidence, count, rng, predictive, check)
         if check is not None:
             check()
         draws, multiset = self.completion.sample(
-            known + sightings, slots, capacities, seed=int(rng.integers(2**63))
+            known + sightings.counts,
+            sightings.remaining,
+            sightings.capacities,
+            seed=int(rng.integers(2**63)),
         )
-        logs += multiset - np.array([log_residual_orders(row) for row in draws])
+        logs = sightings.log_probability + (
+            multiset - np.array([log_residual_orders(row) for row in draws])
+        )
         return finish_deck_batch(
             self.axis,
             evidence,
             identity,
             seed,
-            draws + sightings,
+            draws + sightings.counts,
             logs,
             self.sideboard,
             rng,
@@ -264,7 +240,7 @@ class LearnedDeckBelief:
         indices: list[int] = []
         known_rows: list[np.ndarray] = []
         draws: list[np.ndarray] = []
-        budgets: list[np.ndarray] = []
+        taken: list[np.ndarray] = []
         for index, (evidence, residual) in enumerate(rows):
             counts = project_residual(self.axis, evidence, residual)
             if evidence.remaining_main == 0:
@@ -274,16 +250,22 @@ class LearnedDeckBelief:
                 raise ValueError("deck likelihood requires draws without sightings")
             if counts is None:
                 continue
-            known, taken, slots, cap = self.inputs(evidence, 1)
-            capacities = completion_capacities(self.axis, taken, slots, cap)[0]
-            if (counts > capacities).any():
-                continue
             indices.append(index)
-            known_rows.append(known[0])
+            known_rows.append(self.axis.counts(evidence.known_main))
             draws.append(counts)
-            budgets.append(capacities)
+            taken.append(known_format_counts(self.axis, evidence))
         if indices:
-            scores[indices] = self.completion.log_probability(
-                np.stack(known_rows), np.stack(draws), np.stack(budgets)
-            ) - np.array([log_residual_orders(counts) for counts in draws])
+            residuals = np.stack(draws)
+            capacities = completion_capacities(
+                self.axis, np.stack(taken), residuals.sum(axis=1)
+            )
+            supported = (residuals <= capacities).all(axis=1)
+            if supported.any():
+                valid = residuals[supported]
+                scores[np.asarray(indices)[supported]] = (
+                    self.completion.log_probability(
+                        np.stack(known_rows)[supported], valid, capacities[supported]
+                    )
+                    - np.array([log_residual_orders(counts) for counts in valid])
+                )
         return scores

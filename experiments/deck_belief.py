@@ -9,7 +9,6 @@ from contextlib import contextmanager
 from decimal import Decimal
 import json
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import perf_counter
 from typing import TYPE_CHECKING, Literal
 
@@ -32,7 +31,6 @@ from experiments.deck_belief_scores import (
     calibration_scores,
     density_tables,
     feasibility_at_root,
-    known_bucket,
     uniform_rows,
 )
 from experiments.tla_trophies import POOLS, ROOT, corpus_input, corpus_path, deck
@@ -68,6 +66,7 @@ from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.data import file_entry, load_manifest
 from manabot.infra.artifacts import StoredArtifact, materialize_artifact, verify_file
+from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel, file_sha256
 from manabot.pools import Pool, PoolCorpus
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
@@ -87,7 +86,6 @@ DATA = ROOT / "experiments/data/deck_belief"
 SNAPSHOTS = DATA / "snapshots.jsonl.gz"
 COLLECTION_SEED = 0
 CHECKPOINT_NAME = "deck-completer.safetensors"
-CALIBRATION_SEED_INDEX = 0
 ROOT_WORLDS = 3
 ROOT_ROLLOUTS = 4
 ROOT_SEARCH_SEED = 7
@@ -318,7 +316,7 @@ def train(config: TrainConfig) -> None:
             seed=run.seed,
             fit_metrics=metrics,
         )
-        artifact = run.out / "deck-completer.safetensors"
+        artifact = run.out / CHECKPOINT_NAME
         save_deck_completer(model, artifact, metadata)
         run.checkpoint(artifact, steps=config.steps, role="deck-completer")
 
@@ -405,7 +403,7 @@ def collect(corpus: PoolCorpus, out: Path, *, corpus_digest: str) -> None:
         }
     write_deck_snapshots(out, rows)
     sidecar = out.with_name("collection.json")
-    sidecar.write_text(json.dumps(timing, indent=2) + "\n", encoding="utf-8")
+    write_report_json(sidecar, timing)
     print(f"Wrote {out} and {sidecar}", flush=True)
 
 
@@ -492,12 +490,13 @@ def learned_arms(
                 or metadata.data_path != ("uniform" if frozen else arm)
             ):
                 raise ValueError(f"{arm}@{seed} checkpoint belongs to another fit")
-            arms[arm].append(LearnedDeckBelief(load_deck_completer(path, fmt), fmt))
+            model = load_deck_completer(path, fmt)
+            arms[arm].append(LearnedDeckBelief(model, fmt))
             fits[arm].append(
                 {
                     "run": f"deck-belief/{arm}@{seed}",
                     "seed": seed,
-                    "sha256": file_sha256(path),
+                    "sha256": model.identity,
                     **metadata.fit_metrics,
                 }
             )
@@ -537,7 +536,6 @@ def held_out_games(
     policy: DeckSnapshotBatchPolicy | None = None,
 ) -> tuple[list[HeldOutDeck], dict[str, object], dict[str, object]]:
     feasibility: dict[str, Counter[str]] = {name: Counter() for name in beliefs}
-    feasibility_seconds = 0.0
     heuristic = None
     batch_size = 16
     if policy is None:
@@ -546,10 +544,7 @@ def held_out_games(
         batch_size = 1
 
     def inspect(root: DeckSnapshotRoot) -> None:
-        nonlocal feasibility_seconds
-        start = perf_counter()
         feasibility_at_root(root, beliefs, feasibility)
-        feasibility_seconds += perf_counter() - start
 
     def check(index: int) -> None:
         if heuristic is not None:
@@ -585,16 +580,12 @@ def held_out_games(
             row.known_sideboard,
         )
         residual = dict(Counter(main) - Counter(row.known_main))
-        rows.append(
-            HeldOutDeck(
-                row.target_pool_id, sum(row.known_main.values()), evidence, residual
-            )
-        )
+        rows.append(HeldOutDeck(row.target_pool_id, evidence, residual))
     return (
         rows,
         {
             "seconds": collected.seconds,
-            "feasibility_seconds": feasibility_seconds,
+            "feasibility_seconds": collected.inspection_seconds,
             "games": collected.games,
             "errors": collected.errors,
             "capped": collected.capped,
@@ -610,18 +601,9 @@ def score_surface(
     arms: Mapping[str, Sequence[ScorableDeckBelief]],
     rows: list[HeldOutDeck],
     axis: DeckAxis,
-    *,
-    real_games: bool,
 ) -> dict[str, object]:
-    from dataclasses import replace
-
     statistics = DeckStatistics.from_format(axis)
-    buckets, pooled = density_tables(
-        arms,
-        [replace(row, known=known_bucket(row.known)) for row in rows]
-        if real_games
-        else rows,
-    )
+    buckets, pooled = density_tables(arms, rows)
     calibration = {}
     for k in SAMPLE_COUNTS:
         by_pool: dict[str, HeldOutDeck] = {}
@@ -633,7 +615,7 @@ def score_surface(
             print(f"  Calibration {name} K={k}: {len(by_pool):,} roots", flush=True)
             if by_pool:
                 seed_zero[name] = calibration_scores(
-                    beliefs[CALIBRATION_SEED_INDEX],
+                    beliefs[0],
                     list(by_pool.values()),
                     axis,
                     statistics,
@@ -665,15 +647,11 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
     mixture = fit_archetype_mixture(counts, keys)
     arms = {BASELINE: [MixtureDeckBelief(mixture, fmt)], **arms}
     baseline = {"fit_seconds": perf_counter() - started, "train_pools": len(counts)}
-    beliefs = {name: models[CALIBRATION_SEED_INDEX] for name, models in arms.items()}
+    beliefs = {name: models[0] for name, models in arms.items()}
     pools = [pool for pool in corpus.pools if pool.split == "held_out"]
     decks = {pool.id: deck(pool) for pool in pools}
     print(f"Scoring uniform prefixes on {len(pools):,} held-out pools", flush=True)
-    surfaces = {
-        "uniform": score_surface(
-            arms, uniform_rows(decks, axis), axis, real_games=False
-        )
-    }
+    surfaces = {"uniform": score_surface(arms, uniform_rows(decks, axis), axis)}
     for name in ("heuristic", "w64"):
         print(f"Collecting {name} held-out closed games", flush=True)
         if name == "w64":
@@ -690,7 +668,7 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
                 f"{name} games did not cover every held-out pool: {timing}"
             )
         surfaces[name] = {
-            **score_surface(arms, rows, axis, real_games=True),
+            **score_surface(arms, rows, axis),
             "collection": timing,
             "feasibility": feasibility,
         }
@@ -704,19 +682,13 @@ def score(corpus: PoolCorpus, corpus_digest: str, out: Path) -> None:
         "fits": fits,
         "surfaces": surfaces,
     }
-    out.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(
-        mode="w", dir=out.parent, encoding="utf-8", delete=False
-    ) as stream:
-        staging = Path(stream.name)
-        try:
-            json.dump(result, stream, indent=2, allow_nan=False)
-            stream.write("\n")
-            stream.close()
-            staging.replace(out)
-        finally:
-            staging.unlink(missing_ok=True)
+    write_report_json(out, result)
     print(f"Wrote {out}", flush=True)
+
+
+def write_report_json(path: Path, result: object) -> None:
+    with atomic_output(path) as output:
+        output.write((json.dumps(result, indent=2, allow_nan=False) + "\n").encode())
 
 
 def authored_root(

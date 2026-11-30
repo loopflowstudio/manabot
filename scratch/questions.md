@@ -120,3 +120,11 @@ for unmodified loads (1a — **hard to undo once Slice 3 calls it**; alternative
 - The sequential native heuristic keeps independent state for each seat and
   resets through the collection callback before each game. The first four fit
   games reproduced all 104 published snapshot rows.
+
+## Compress pass
+
+- I kept the published fits and held-out report. The shared copy budget corrects
+  training rows with known sideboard cards. A scan of the published snapshots
+  found zero such rows among all 97,872 fit and validation states.
+- Across both copy-limit settings, 768 seeded floor, mixture and learned decks
+  and their log densities matched `8539dacb7` exactly, including sightings.

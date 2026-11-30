@@ -10,8 +10,7 @@ import numpy as np
 import torch
 
 from manabot.backends.torch.deck_completion import DeckCompleter
-from manabot.belief.deck_belief import DeckAxis
-from manabot.belief.deck_completion import completion_capacities
+from manabot.belief.deck_belief import DeckAxis, completion_capacities
 from manabot.belief.deck_data import DeckSnapshot
 
 
@@ -123,13 +122,9 @@ def completion_batch(
     known_sideboard: np.ndarray | None = None,
 ) -> DeckCompletionBatch:
     """Apply the shared format copy budget to the proven main and sideboard."""
-    taken = np.zeros((len(known), axis.width), dtype=np.int32)
-    taken[:, axis.columns] = (
-        known if known_sideboard is None else known + known_sideboard
-    )
+    taken = known if known_sideboard is None else known + known_sideboard
     residual = decks - known
-    cap = max(axis.format.min_cards, int(decks.sum(1).max()))
-    capacities = completion_capacities(axis, taken, residual.sum(1), cap)
+    capacities = completion_capacities(axis, taken, residual.sum(1))
     return DeckCompletionBatch(known, residual, capacities)
 
 

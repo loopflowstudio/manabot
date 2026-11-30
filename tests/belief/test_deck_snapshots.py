@@ -151,6 +151,7 @@ def test_batched_snapshots_keep_pair_order_and_inspect_only_in_band(
     assert result.errors == result.capped == 0
     assert result.seconds == 0.0
     assert roots
+    assert result.inspection_seconds == 50.0 * len(roots)
     assert any(not row.known_main for row in result.snapshots)
     for row, saved in roots:
         assert sum(row.known_main.values()) >= 4

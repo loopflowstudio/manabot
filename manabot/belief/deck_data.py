@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 import gzip
 from itertools import batched, pairwise
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 from time import perf_counter
 from types import MappingProxyType
 from typing import Annotated, Literal
@@ -16,6 +15,7 @@ import numpy as np
 from pydantic import Field
 
 from manabot.belief.deck_belief import hidden_opponent_exile
+from manabot.infra.files import atomic_output
 from manabot.infra.identity import StrictModel
 from manabot.pools import Count, PoolCorpus, PoolSplit, salted_pool_ids
 import managym
@@ -51,6 +51,7 @@ class DeckSnapshotCollection:
     games: int
     errors: int
     capped: int
+    inspection_seconds: float
 
 
 type DeckSnapshotBatchPolicy = Callable[[Sequence[managym.Observation]], Sequence[int]]
@@ -131,10 +132,9 @@ def collect_deck_snapshots(
                     admitted.append(game)
                 except managym.AgentError:
                     errors += 1
-            if not admitted:
-                active = []
-                break
             active = []
+            if not admitted:
+                break
             try:
                 actions = policy([game.obs for game in admitted])
             except managym.AgentError:
@@ -168,6 +168,7 @@ def collect_deck_snapshots(
         len(pairs),
         errors,
         capped,
+        inspection_seconds,
     )
 
 
@@ -206,21 +207,14 @@ def record_deck_snapshot(game: DeckSnapshotGame, root_bands: tuple[int, ...]) ->
 
 def write_deck_snapshots(path: Path, snapshots: Sequence[DeckSnapshot]) -> None:
     """Write deterministic gzip bytes and atomically replace a complete file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with NamedTemporaryFile(
-        dir=path.parent, suffix=".partial", delete=False
-    ) as partial:
-        staging = Path(partial.name)
-        try:
-            with gzip.GzipFile(
-                filename="", fileobj=partial, mode="wb", compresslevel=1, mtime=0
-            ) as stream:
-                for row in snapshots:
-                    stream.write(row.model_dump_json().encode() + b"\n")
-            partial.flush()
-            staging.replace(path)
-        finally:
-            staging.unlink(missing_ok=True)
+    with (
+        atomic_output(path) as output,
+        gzip.GzipFile(
+            filename="", fileobj=output, mode="wb", compresslevel=1, mtime=0
+        ) as stream,
+    ):
+        for row in snapshots:
+            stream.write(row.model_dump_json().encode() + b"\n")
 
 
 def read_deck_snapshots(path: Path) -> Iterator[DeckSnapshot]:

@@ -7,11 +7,9 @@ the same conditional heads and capacity bounds.
 """
 
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from hashlib import sha256
-import os
 from pathlib import Path
-import tempfile
 
 import numpy as np
 import torch
@@ -28,12 +26,14 @@ from manabot.belief.deck_completion import (
     completion_sort_keys,
     parse_deck_completer_metadata,
 )
+from manabot.infra.files import atomic_output
 from manabot.model.writer_catalog import writer_catalog
 from manabot.policy.binding import bind_program_tokens, packed
 from manabot.policy.catalog import CatalogTables, catalog_tables
 from manabot.policy.checkpoint import (
     decode_safetensors,
     encode_safetensors,
+    safetensor_parts,
 )
 from manabot.policy.prepare import catalog_programs
 import managym
@@ -72,6 +72,19 @@ def chosen(logs: Tensor, index: Tensor) -> Tensor:
 
 def draw(logs: Tensor, generator: torch.Generator) -> Tensor:
     return torch.multinomial(logs.exp(), 1, generator=generator).squeeze(-1)
+
+
+@dataclass(frozen=True, slots=True)
+class KnownCards:
+    pooled: Tensor
+    size: Tensor
+    basics: Tensor
+
+    def over_steps(self) -> "KnownCards":
+        """Broadcast each deck's evidence across its teacher-forced draw steps."""
+        return KnownCards(
+            self.pooled[:, None], self.size[:, None], self.basics[:, None]
+        )
 
 
 class DeckCompleter(nn.Module):
@@ -195,48 +208,47 @@ class DeckCompleter(nn.Module):
     def tensor_counts(self, counts: np.ndarray) -> Tensor:
         return arrays.from_numpy(counts[:, self.order], arrays.device_of(self)).long()
 
-    def known_context(
-        self, known: Tensor, embedding: Tensor
-    ) -> tuple[Tensor, Tensor, Tensor]:
+    def known_context(self, known: Tensor, embedding: Tensor) -> KnownCards:
         # Weight equal copies identically. A row with no known cards pools to zero.
         logits = self.known_attention(embedding).squeeze(-1) + known.float().log()
-        has_known = known.sum(-1, keepdim=True) > 0
+        size = known.sum(-1)
+        has_known = size[:, None] > 0
         weights = torch.where(has_known, logits, 0).softmax(dim=-1) * has_known
-        return weights @ embedding, known.sum(-1), known[:, self.nonbasics :].sum(-1)
+        return KnownCards(weights @ embedding, size, known[:, self.nonbasics :].sum(-1))
 
     def query(
         self,
-        known: tuple[Tensor, Tensor, Tensor],
+        known: KnownCards,
         picks: Tensor,
         total: Tensor,
         left: Tensor,
         basics_left: Tensor,
         stage: int,
     ) -> Tensor:
-        pooled, size, basics = known
         scales = (
             torch.stack(
                 (
                     total,
-                    size.expand_as(left),
+                    known.size.expand_as(left),
                     left,
-                    basics.expand_as(left),
+                    known.basics.expand_as(left),
                     basics_left,
                     torch.full_like(left, stage * 20),
                 ),
                 dim=-1,
-            ).to(pooled.dtype)
+            ).to(known.pooled.dtype)
             / 40
         )
-        return self.context(torch.cat((pooled.expand_as(picks), picks, scales), dim=-1))
+        return self.context(
+            torch.cat((known.pooled.expand_as(picks), picks, scales), dim=-1)
+        )
 
     def totals(
         self,
-        context: tuple[Tensor, Tensor, Tensor],
+        context: KnownCards,
         remaining: Tensor,
         capacities: Tensor,
     ) -> tuple[Tensor, Tensor]:
-        pooled, known, _ = context
         lower = (remaining - capacities[:, : self.nonbasics].sum(-1)).clamp_min(0)
         upper = torch.minimum(
             remaining, capacities[:, self.nonbasics :].sum(-1)
@@ -245,8 +257,8 @@ class DeckCompleter(nn.Module):
         logits = self.basic_total(
             self.query(
                 context,
-                torch.zeros_like(pooled),
-                known + remaining,
+                torch.zeros_like(context.pooled),
+                context.size + remaining,
                 remaining,
                 torch.zeros_like(remaining),
                 0,
@@ -257,7 +269,7 @@ class DeckCompleter(nn.Module):
 
     def nonbasic_log_probs(
         self,
-        context: tuple[Tensor, Tensor, Tensor],
+        context: KnownCards,
         embedding: Tensor,
         picks: Tensor,
         total: Tensor,
@@ -281,7 +293,7 @@ class DeckCompleter(nn.Module):
 
     def basic_log_probs(
         self,
-        context: tuple[Tensor, Tensor, Tensor],
+        context: KnownCards,
         card: Tensor,
         picks: Tensor,
         total: Tensor,
@@ -310,7 +322,7 @@ class DeckCompleter(nn.Module):
         embedding = self.embeddings()
         context = self.known_context(known, embedding)
         remaining = residual.sum(-1)
-        total = context[1] + remaining
+        total = context.size + remaining
         n = self.nonbasics
         basics = residual[:, n:].sum(-1)
         steps = remaining - basics
@@ -323,6 +335,7 @@ class DeckCompleter(nn.Module):
         )
         log_mass = chosen(logs, select_basic)
 
+        per_step = context.over_steps()
         if n and (step_count := int(steps.max())):
             time = torch.arange(step_count, device=embedding.device).expand(
                 len(known), -1
@@ -337,9 +350,8 @@ class DeckCompleter(nn.Module):
             boundaries = torch.where(prior != targets, time, 0).cummax(dim=1).values
             copies = F.pad((time - boundaries + 1)[:, :-1], (1, 0))
             cap = capacities[:, :n]
-            pooled, size, known_basics = context
             conditional = self.nonbasic_log_probs(
-                (pooled[:, None], size[:, None], known_basics[:, None]),
+                per_step,
                 embedding,
                 previous_picks / (time.unsqueeze(-1) + 1).sqrt(),
                 total[:, None].expand_as(time),
@@ -366,9 +378,8 @@ class DeckCompleter(nn.Module):
                 + picked_basics.cumsum(dim=1)
                 - picked_basics
             )
-            pooled, size, known_basics = context
             conditional = self.basic_log_probs(
-                (pooled[:, None], size[:, None], known_basics[:, None]),
+                per_step,
                 cards,
                 picks / (spent.unsqueeze(-1) + 1).sqrt(),
                 total[:, None].expand_as(left),
@@ -389,15 +400,16 @@ class DeckCompleter(nn.Module):
 
     def next_log_probs(
         self,
-        context: tuple[Tensor, Tensor, Tensor],
+        context: KnownCards,
         embedding: Tensor,
         capacities: Tensor,
     ) -> Tensor:
-        pooled, size, _ = context
         # The capacity maximum can be below the remaining size for a capped
         # format, so it stays a property of the mask, not a deck-size input.
-        zero = torch.zeros_like(size)
-        query = self.query(context, torch.zeros_like(pooled), size, zero, zero, 3)
+        zero = torch.zeros_like(context.size)
+        query = self.query(
+            context, torch.zeros_like(context.pooled), context.size, zero, zero, 3
+        )
         return categorical(self.next_query(query) @ embedding.mT, capacities > 0)
 
     @torch.inference_mode()
@@ -436,7 +448,7 @@ class DeckCompleter(nn.Module):
         cap = self.tensor_counts(capacities)
         embedding = self.embeddings()
         context = self.known_context(self.tensor_counts(known), embedding)
-        total = context[1] + remaining_cards
+        total = context.size + remaining_cards
         logs, legal = self.totals(context, remaining_cards, cap)
         if not legal.any(-1).all():
             raise ValueError("deck completer cannot complete the main deck")
@@ -444,7 +456,7 @@ class DeckCompleter(nn.Module):
         mass = chosen(logs, basics)
         steps = remaining_cards - basics
         picks = torch.zeros_like(cap)
-        running = torch.zeros_like(context[0])
+        running = torch.zeros_like(context.pooled)
         last = torch.zeros_like(steps)
         copies = torch.zeros_like(steps)
         suffix = suffix_sum(cap[:, : self.nonbasics])
@@ -566,7 +578,7 @@ def save_deck_completer(
     )
     if metadata != expected:
         raise ValueError("deck completer metadata does not match the bound model")
-    data = encode_safetensors(
+    parts = safetensor_parts(
         {
             **completer_parameters(completer),
             **token_joins(completer.catalog),
@@ -577,15 +589,8 @@ def save_deck_completer(
             "completion": expected.model_dump_json(),
         },
     )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        temporary = Path(output.name)
-        try:
-            output.write(data)
-            output.close()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    with atomic_output(path) as output:
+        output.writelines(parts)
 
 
 @torch.inference_mode(False)

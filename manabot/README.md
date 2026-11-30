@@ -639,7 +639,7 @@ from manabot.belief.deck_completion import (
 )
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
-path = Path("tla-completer.safetensors")
+path = Path("experiments/data/deck_belief/checkpoints/mix@0/deck-completer.safetensors")
 meta = read_deck_completer_metadata(path)  # Torch-free header read
 
 backend = resolve("torch")
@@ -662,25 +662,13 @@ the bound model with `deck_completer_metadata` and pass it to
 `save_deck_completer(completer, path, metadata)`. `DeckCompleter` defaults its
 residual basic-land limit to the format's minimum deck size.
 
-Train and compare learned completer arms against `EM (64)` on the TLA trophy
-corpus with [experiments/deck_belief.py](../experiments/deck_belief.py):
+On 873 held-out TLA pools, EM (64) had the lowest loss in all 21 comparisons.
+At 12 uniformly revealed cards, the best learned arm scored 3.841 nats per
+unknown card and EM scored 3.733. [Held-out report](../experiments/reports/deck_belief.md)
 
-```bash
-uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
-uv run python -m experiments.deck_belief collect
-uv run etude train experiments/deck_belief.py
-uv run python -m experiments.deck_belief score
-uv run python -m experiments.deck_belief demo --seed 7
-```
-
-`demo --seed 7` compares Uniform, EM (64), and seed 0 of each learned arm
-on one closed TLA decision. It prints the known opponent cards, three
-sampled decks per belief, and per-action flat Monte Carlo scores. The same
-decision with open decklists supplies the ceiling at the same rollout budget.
-See
-[experiments/README.md](../experiments/README.md#closed-decklist-belief-experiment)
-for the declared training arms, held-out scoring surfaces, and data-fetch
-prerequisites.
+To fetch a fitted checkpoint, train the four arms, or compare proposals with
+the open-decklist ceiling at one decision, follow the
+[experiment commands](../experiments/README.md#closed-decklist-belief-experiment).
 
 ### Evidence, protocols, and limits
 
@@ -743,7 +731,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
 | Evidence belongs to another format | `ValueError` from `sample` or `log_probability` |
 | Checkpoint trained on another format | Bound by definition key; unseen format cards encode from catalog programs and insert by sort key |
-| Evidence with class sightings passed to `log_probability` | `ValueError` |
+| Nonempty residual with class sightings passed to `log_probability` | `ValueError` |
 | Format cannot fill the remaining main deck | `ValueError` |
 | Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
 | All main-deck cards already known (`K = N`) | Every sample matches `known_main`; `log_probability` is `0.0` |

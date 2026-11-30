@@ -234,6 +234,7 @@ def test_snapshot_examples_spend_sideboard_copies_and_mix_half_the_batch() -> No
     assert rows.known[:, axis.names.index(first)].tolist() == [1] * 4
     assert rows.residual[:, axis.names.index(second)].tolist() == [1] * 4
     assert rows.capacities[:, axis.names.index(side)].tolist() == [0] * 4
+    assert rows.capacities[:, axis.names.index(second)].tolist() == [1] * 4
     mixed = mixed_deck_examples(uniform_deck_examples(decks, axis), trajectory)(rng, 8)
     assert mixed.capacities[:, axis.names.index(side)].tolist() == [1] * 4 + [0] * 4
 
