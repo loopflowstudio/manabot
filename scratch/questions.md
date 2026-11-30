@@ -35,3 +35,5 @@
 - Review 10 F1 (reversible, doc-only), taken headless as 1a: one experiment
   file per preset; `LARGE` follow-ups and rc verification in separate files
   (passed over 1b: multi-preset `control_report`).
+- Compress used the runnable trial template as the single worked example.
+  The guide links to it and keeps the commands, budgets and promotion rules.
