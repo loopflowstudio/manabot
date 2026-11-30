@@ -52,8 +52,8 @@ Kickoff choices made with nobody present; each is reversible.
   within 15 s. The committed bar is kept as the Task states it.
 - Trajectory training uses the native heuristic on both seats; the frozen w64
   policy (`tla_trophies_floor/tau-x2@40902` update 800) is the cross-policy
-  surface and the frozen-encoder source. Not yet checked that it opens after
-  #612; if it does not, the shift surface falls back to the native random policy.
+  surface and the frozen-encoder source. Checked first in Pass 1; if it does
+  not open, the shift surface falls back to the native random policy.
 - Arms run as local Etude training jobs on CPU (USD 0), three seeds each.
 - The frozen encoder is compared on the uniform path only.
 - The 20 named removal spells and bombs are a hand-picked committed list.
@@ -61,3 +61,10 @@ Kickoff choices made with nobody present; each is reversible.
 - Sampling metrics use 128 samples at K ∈ {0, 12}.
 - The sort order uses mana-cost colours, not full colour identity, because
   `manabot` cannot import Academy's `colors`.
+- Concept review (b04573e43) options taken: host capacities (1a), bind by
+  definition key (2a), Torch-free `belief/deck_completion.py` (3a), soft
+  next-card targets at weight 0.1 (4a), read `known_decklist` every decision
+  and pair the 873rd pool with pool 0 (5a).
+- **Hard to undo once Slice 3 reads `deck-completer/v1`:** binding by
+  definition key across formats (2a). Alternative: refuse any other
+  `format_identity` (2b).

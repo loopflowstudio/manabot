@@ -35,8 +35,8 @@ prediction is refuted.
 - `uv run python -m experiments.deck_belief demo --seed 7` prints a closed
   root's known cards, three decks per belief, per-action scores per belief and
   the open-decklist scores as the ceiling.
-- `manabot/belief/protocol.py` and `deck_fit.py` still import with Torch
-  blocked. `PUBLIC_MODULES` is untouched.
+- `manabot/belief/deck_completion.py`, `protocol.py` and `deck_fit.py` import
+  with Torch blocked. `PUBLIC_MODULES` is untouched.
 
 ## Demo
 
@@ -73,7 +73,8 @@ throwaway. This checkout has no `.venv` and no extension: build first (root
    closed games on train pools: 646 ms per game on the debug engine, 248
    decisions per game, zero errors or step caps. `known_decklist(viewer)`
    costs 1.2 ms, so reading it at every decision is half the game's time; a
-   viewer's evidence changes only 11 times per game. K over distinct evidence
+   viewer's evidence changes only 11 times per game (debug timing; the
+   skip it suggested is dropped, R6). K over distinct evidence
    states: median 9, quartiles 4 and 14; 25% are K < 4 and 1.3% are K ≥ 28.
    Mean K by turn: 1.4 at turn 3, 3.4 at 5, 6.9 at 8, 11.3 at 12. So real-game
    K = 28 is thin (about 130 states over 436 held-out games) and is reported
@@ -93,14 +94,15 @@ throwaway. This checkout has no `.venv` and no extension: build first (root
    `r2://manabot/jobs/tla_trophies_floor/tau-x2@40902/out/policies/00000800-raw.safetensors`,
    SHA-256 `3456250f…2e26f`, 5.7 MB. It is both the frozen-encoder arm's
    source and the second behavior policy. **Not verified:** that it opens on
-   this branch after #612. That is the first check of pass 3.
+   this branch after #612. That is the first check of Pass 1 (R8).
 5. **Sort keys cannot come from Academy.** `managym.academy.card_faces.colors`
    is what the experiment file uses, and `manabot` never imports Academy.
    `card_definitions_json()` gives `mana_cost.cost` (seven counts) and
    `mana_cost.mana_value`; the order is built from those.
 6. **Likelihood refuses sightings.** `residual_counts`
    (`manabot/belief/deck_belief.py:409`) raises when evidence carries class
-   sightings or the format has a copy cap. Real-game rows with a hidden
+   sightings or the format has a copy cap; the learned belief lifts only the
+   cap refusal (R1). Real-game rows with a hidden
    foretold card (Sozin's Comet, about 0.1% of decks) are counted and left out
    of density; they stay in the feasibility readout.
 7. **`sample_decks` is mixture-shaped.** Its sighting loop
@@ -112,138 +114,152 @@ throwaway. This checkout has no `.venv` and no extension: build first (root
    `manabot/recipes/belief_sampler.py` is the precedent for a small tracked
    fit: `with track(clocks=[...], config=config) as run: … run.checkpoint(path, steps=n)`.
 
+## Concept review (b04573e43, pre-implementation) — what it changed
+
+Verdict: the sorted-residual decomposition and the MTG-524 evidence/world
+contract are sound, and Pass 1 is the right first slice. Five corrections,
+all taken at the recommended option (headless; each marked for review in
+`## Choices made for review`):
+
+- **R1 one copy budget (1a).** The plan split format legality across a
+  sampling callback, a training mask and an unmasked scorer. The host now
+  reads `fmt.available(taken, cap)` once (taken = known main + known
+  sideboard + sightings) and passes integer `capacities [B, C]` to training,
+  sampling and scoring. Verified: `DeckFormat.available` returns counts;
+  `available_cards` (`deck_belief.py:378`) is what reduces them to a bool.
+  Off-format known cards are excused by passing `remaining`, not main size.
+- **R2 checkpoint binding (2a, hard to undo once Slice 3 reads v1).** The plan
+  both refused another `format_identity` and promised unseen-card encoding;
+  `format_identity` hashes the ordered keys, so both cannot hold. Bind by
+  definition key like `ArchetypeMixture.reindex`; the training format identity
+  is provenance. `validate_parameters` (`belief/checkpoint.py:28`) is
+  hand-sampler-only and `bind_catalog` needs a `PolicyCheckpoint`: neither is
+  reused. Token rows bind through one small helper extracted from
+  `manabot/policy/binding.py` (renames via `catalog_token_renames`, and
+  `definition_ref` remapped through stored definition keys, `binding.py:130`).
+- **R3 one home (3a).** New Torch-free `manabot/belief/deck_completion.py`
+  holds `DeckCompletion`, `LearnedDeckBelief`, the sort order and the
+  safetensors container I/O, mirroring `deck_mixture.py`. `protocol.py` and
+  `deck_fit.py` are untouched by the new concept.
+- **R4 density with sightings.** With m sighted cards drawn first,
+  `log p = log p_sightings + log P(r') − log(R'!/∏ r'_c!)` with R' = R − m,
+  not the full-R conversion.
+- **R5 throughput and supervision.** Cache `E [C, H]` outside training;
+  batch scoring; picks-so-far is a causal running state `[B, T, H]`, not an
+  attention pool over every card per step; `max_basics` is a stored parameter.
+  Next-card head: soft targets `r_c / R`, weight 0.1 (4a).
+- **R6 snapshots (5a).** A row is a `DeckSnapshot`, not a trajectory; fields
+  `target_pool_id` / `viewer_pool_id`; keeps `known_sideboard` (Learn
+  Lessons). `known_decklist` is read at every decision on the release engine
+  (no visible-card skip: transient reveals leave no trace); dedupe after.
+  873 held-out pools: the 873rd plays pool 0, only its seat scored.
+- **R7 sort key** includes `mana_cost.hybrid` (pure-hybrid cards are not
+  colourless).
+- **R8** the w64 open check moves to Pass 1; Pass 2's `uniform-frozen` arm
+  depends on it.
+
 ## Design
 
-### Protocol and wrapper (Torch-free)
+### Belief and container — `manabot/belief/deck_completion.py` (Torch-free)
 
-`manabot/belief/protocol.py` gains `DeckCompletion`: a fitted completer as
-arrays on a format's card axis.
+`DeckCompletion` protocol: a fitted completer on a format's card axis.
 
-- `identity: str` and `keys: tuple[str, ...]` (definition keys in its order).
-- `sample(known, sizes, available, *, seed) -> (picks [B, C], log_multiset [B])`.
-  `available` is the host's mask callback over `fmt.available`; the format is
-  the authority at sampling time.
-- `log_probability(known, residual, sizes) -> [B]`: exact log multiset mass.
-- `next_card(known, sizes) -> [B, C]`: probabilities of the next revealed card.
+- `identity: str`, `keys: tuple[str, ...]`, `basics: np.ndarray` (one owner of
+  the basic/non-basic split).
+- `sample(known, remaining, capacities, *, seed) -> (picks [B, C], log_multiset [B])`.
+- `log_probability(known, residual, capacities) -> [B]`: exact log multiset mass.
+- `next_card(known, capacities) -> [B, C]`.
 
-`LearnedDeckBelief(completion, fmt, sideboard=pad_sideboard)` in
-`manabot/belief/deck_fit.py` owns evidence encoding, virtual sightings, the
-sideboard, `validate_deck` and the density space: it returns
-`log P(multiset) − log(R!/∏ r_c!)` from both `sample` and `log_probability`,
-the contract `ScorableDeckBelief` already states. Identity is the completion's
-identity, the format identity and the sideboard fill.
+`LearnedDeckBelief(completion, fmt, sideboard=pad_sideboard)` owns evidence
+encoding, capacities, virtual sightings, the sideboard, `validate_deck` and
+the density space (R4). `log_probability` scores capped formats; it still
+raises on evidence with class sightings. It refuses evidence of another
+format at call time. Identity: completion identity, format identity,
+sideboard fill. The module also holds the sort order and the `deck-completer/v1`
+safetensors reader/writer and metadata inspection.
 
 The sighting loop in `deck_belief.py` becomes one shared function taking a
 predictive callback; `sample_decks` and `LearnedDeckBelief` both call it, and
-the mixture's proposals stay bit-identical (240 seeded proposals, the check
-MTG-524's compress pass used).
+the mixture's 240 seeded proposals stay bit-identical.
 
 ### Model — `manabot/backends/torch/deck_completion.py`
 
-`DeckCompleter(nn.Module)`, `H = 64`.
+`DeckCompleter(nn.Module)`, `H = 64`; no per-card parameter (scores are
+`query · E_c`, `E` from `SemanticCardEncoder` over the catalog rows).
 
-- **Cards.** `E [C, H]` from `SemanticCardEncoder` over the format's catalog
-  rows. No per-card parameter anywhere: card scores are `query · E_c`.
-- **Order.** Non-basics sort by (cost colours as a WUBRG bitmask with
-  `color_override` applied, mana value, definition key). Lands and other
-  colourless cards share mask 0. The checkpoint stores the keys in this order,
-  so the order is data, not a rule re-derived at load.
-- **Context.** Two attention pools over `(E_c, count)`, one for known cards
-  and one for picks so far, plus scalars: main size, K, slots left, known
-  basics, basics still to place, stage.
-- **Stage 1.** `b ~ Cat(0..R)`: one head over 0..60 masked to `≤ R`.
-- **Stage 2.** `R − b` steps over non-basics at or after the previous pick
-  with a copy left, repeats allowed. With a copy cap, a card is offered only
-  if the copies available from it onward cover the slots left, so a sorted
-  sequence never dead-ends. One sequence per multiset.
-- **Stage 3.** `b` split over the format's basics in key order by a chain of
-  `Cat(0..left)`; the last is forced.
-- **Next card.** A head on the known-only context, trained on one uniformly
-  drawn residual card per example.
+- **Order.** Non-basics by (WUBRG mask from cost + hybrid + `color_override`,
+  mana value, key). Stored in the checkpoint; an unseen format card is encoded
+  from its program and inserted by its sort key.
+- **Context.** Attention pool over known `(E_c, count)`; causal running state
+  over picks; scalars (main size, K, slots left, known basics, basics left,
+  stage).
+- **Stage 1.** `b ∈ [max(0, R − nonbasic_cap), min(R, basic_cap, max_basics)]`.
+- **Stage 2.** `R − b` non-basics at or after the last pick, offered only when
+  `suffix_sum(cap_rem)[i] ≥ slots_left`. One sequence per multiset.
+- **Stage 3.** basics in key order, each in `[max(0, left − later_cap), min(left, cap_rem)]`.
+- **Next card.** Known-only context, soft targets, weight 0.1.
 
-Teacher forcing computes every step of a deck in one forward. Training builds
-the stage-2 mask on-device from `fmt.cards`, `fmt.unlimited` and
-`fmt.max_copies`; a test checks it against `fmt.available` on random decks
-for `Limited` and `Constructed`.
-
-**Checkpoint.** safetensors, format `deck-completer/v1`: decoder arrays, GRU
-arrays, token-embedding rows bound by `(kind, value)` token pair (a token the
-checkpoint lacks reads the zero row), and metadata: ordered keys, format
-identity, corpus digest, hidden size, encoder arm, data path, seed, fit
-metrics. It reuses the shared policy reader's token binding and
-`manabot.belief.checkpoint.validate_parameters`; it adds no second binder.
-`deck_completion` joins the Torch backend's `_FILES`.
+Checkpoint: decoder, encoder GRU and bound token table (the frozen arm stores
+the w64 encoder weights, so unseen cards still encode), metadata (ordered keys,
+basics, training format identity, corpus digest, H, `max_basics`, encoder
+arm, data path, seed, fit metrics). `deck_completion` and
+`deck_completion_fit` join the Torch backend's `_FILES`.
 
 ### Fit — `manabot/backends/torch/deck_completion_fit.py`
 
 `fit_deck_completer(examples, validation, *, encoder, steps, batch_size,
-learning_rate, weight_decay, dropout, seed, check) -> DeckCompleterFit`. It is
-a function with a visible loop. Loss: mean exact stage NLL per residual card
-plus next-card cross-entropy. AdamW; the kept weights are the best validation
-step. `encoder` is `"scratch"` or a frozen definition table read from the w64
-policy.
-
-An example source is a callable `(rng, count) -> (known, residual)` batch:
-
-- **Uniform.** K uniform on 0..N, K cards without replacement, fresh each step.
-- **Trajectory.** A stored evidence state drawn uniformly, with its true deck.
-- **Mix.** Half of each batch from each.
-
-All arms take the same number of steps, so the time comparison isolates
-collection. Each arm validates on its own path's validation rows and on
-uniform reveals; selection uses its own path.
+learning_rate, weight_decay, dropout, seed, check) -> DeckCompleterFit`, a
+visible loop. Loss: exact stage NLL per residual card + 0.1 × next-card soft
+cross-entropy. AdamW; keep the best validation step. `encoder`: `"scratch"`
+or the frozen w64 encoder. Example sources `(rng, count) -> batch`: uniform
+(K uniform on 0..N, fresh each step), snapshot (stored state, true deck),
+mix (half each). Same step count for every arm. Each arm validates on its own
+path and on uniform reveals; selection uses its own path.
 
 ### Data — `manabot/belief/deck_data.py`
 
-- `validation_ids(pool_ids, fraction=0.1)`: the salted ranking
-  `manabot.pools.held_out_ids` uses, with its own salt, over train pools only.
-- `DeckTrajectory(pool_id, opponent_pool_id, seed, seat, turn, known_main,
-  hidden_exile)`: one distinct evidence state. The true deck is looked up by
-  pool id, so the file holds no decklists.
-- `collect_deck_trajectories(pairs, players, *, seed, check)`: plays each
-  closed pair once, reads `known_decklist` only when the viewer's evidence can
-  have changed, and returns states with wall-clock seconds. Pools are paired
-  inside one split by a seeded shuffle.
+- `validation_ids(pool_ids, fraction=0.1)`: `held_out_ids`' salted ranking,
+  own salt, train pools only.
+- `DeckSnapshot(target_pool_id, viewer_pool_id, seed, viewer_seat, turn,
+  known_main, known_sideboard, hidden_exile)`; the true deck is looked up by
+  pool id.
+- `collect_deck_snapshots(pairs, players, *, seed, check)`: plays each pair
+  once, reads `known_decklist` at every decision, keeps distinct states,
+  returns wall-clock seconds. Pairs are drawn inside one split.
 
 ### Experiment — `experiments/deck_belief.py`
 
 | Command | Does |
 | --- | --- |
-| `baselines` | unchanged output, now through the shared scoring function |
-| `collect` | heuristic games on fit and validation pools → `experiments/data/deck_belief/trajectories.jsonl.gz` and a timing sidecar |
+| `baselines` | unchanged output, through the shared scoring function |
+| `collect` | heuristic games on fit and validation pools → `experiments/data/deck_belief/snapshots.jsonl.gz` + timing sidecar |
 | `score` | every arm on the three held-out surfaces → `scores.json` |
-| `demo --seed N` | the closed root readout with the open ceiling |
+| `demo --seed N` | closed root readout with the open ceiling |
 
-`training_jobs()` declares the arms for `etude train`: `uniform`,
-`trajectory`, `mix` (scratch encoder) and `uniform-frozen` (w64 encoder),
-seeds 0–2 each, CPU, `max_usd` 1 each under the USD 10 cap. `train(config)`
-resolves the Torch backend, fits under `track`, logs validation curves and
-fit seconds, and checkpoints the artifact. The report cites the commit and
-the Etude run IDs. Selected checkpoints, the trajectory file and `scores.json`
-are published with `manabot.data publish` and left untracked.
+`training_jobs()`: `uniform`, `trajectory`, `mix` (scratch) and
+`uniform-frozen` (w64 encoder), seeds 0–2, CPU, `max_usd` 1 each under the
+USD 10 cap; the snapshot file and `TEACHER` are declared Etude inputs as in
+`experiments/tla_trophies.py`. `train(config)` resolves the Torch backend,
+fits under `track`, logs validation curves and fit seconds, checkpoints.
+Checkpoints, snapshots and `scores.json` are published with
+`manabot.data publish`, left untracked.
 
-**Behavior policies.** Trajectory training and surface (b) use the native
-heuristic (`managym.Heuristic(max_actions=64)`, the trophy `HEURISTIC`) on
-both seats. Surface (c) is the frozen w64 policy of finding 4 on both seats,
-over the same 436 held-out pairs and seeds.
+**Behavior policies.** Native heuristic (`managym.Heuristic(max_actions=64)`)
+both seats for training and surface (b); frozen w64 (finding 4) both seats
+for surface (c), same pairs and seeds.
 
-**Held-out surfaces.**
+**Held-out surfaces.** (a) prefixes of `baselines`' seed-0 shuffle (mixture
+reproduces 3.733 at K = 12). (b), (c) closed games over the 873 held-out pools
+(R6), replayed in `score`; every distinct state scored by every arm, bucketed
+[K, next K) with counts. Feasibility: 16 decks per arm at up to four states
+per game through `hypothesized_worlds`, counting infeasible and exhausted.
 
-- (a) Uniform reveals: prefixes of the seed-0 shuffle `baselines` already
-  uses, so the mixture row reproduces 3.733 at K = 12.
-- (b), (c) Closed games: 436 held-out pairs, replayed inside `score` because
-  feasibility needs the live engine. Every distinct evidence state is scored
-  by every arm; rows are reported in buckets [K, next K) with counts.
-  Feasibility: 16 decks per arm at up to four states per game through
-  `hypothesized_worlds`, counting infeasible and exhausted.
-
-**Metrics.** Nats per draw and total multiset NLL per arm, surface and K, with
-a paired bootstrap over pools for learned minus mixture. From 128 samples per
-root at K ∈ {0, 12} for seed 0 of each arm: inclusion ECE and Brier overall
-and on 20 named cards; rank histograms and 80% interval coverage for basics
-total, colour pair, mean mana value and creature count. The committed
-coverage claim is basics total at K = 12. Collection seconds, fit seconds and
-USD per arm, side by side.
+**Metrics.** Nats per draw and total multiset NLL per arm, surface and K,
+paired bootstrap over pools for learned − mixture. 128 samples per root at
+K ∈ {0, 12}, seed 0 of each arm: inclusion ECE and Brier overall and on 20
+named cards; rank histograms and 80% coverage for basics total, colour pair,
+mean mana value, creature count. Committed coverage claim: basics at K = 12.
+Collection seconds, fit seconds and USD per arm side by side.
 
 **Finding paragraph**, committed in `experiments/reports/deck_belief.md`
 before `score` first runs on held-out pools:
@@ -260,50 +276,47 @@ before `score` first runs on held-out pools:
 
 | State | Result |
 | --- | --- |
-| Checkpoint for another format identity | `ValueError` at `LearnedDeckBelief` construction |
-| Format card absent from the checkpoint's keys | encoded from its program; appended in order by its sort key |
-| Evidence with sightings or a copy cap, in `log_probability` | `ValueError` (unchanged from 2A) |
+| Checkpoint trained on another format | bound by definition key; training identity kept as provenance |
+| Evidence for another format | `ValueError` at call time |
+| Format card absent from the checkpoint | encoded from its program, inserted by sort key |
+| Evidence with class sightings, in `log_probability` | `ValueError` |
 | Format cannot fill the main deck | `ValueError`, as the mixture raises |
 | K = N | every sample is the known main; log probability 0.0 |
-| No published checkpoint or trajectory file | CLI error naming the `manabot.data fetch` command |
-| w64 policy fails to open | surface (c) falls back to the native `random` policy; the report says so |
-| Game error or step cap in collection | the game is dropped and counted in the sidecar |
+| No published checkpoint or snapshot file | CLI error naming the `manabot.data fetch` command |
+| w64 policy fails to open (checked in Pass 1) | surface (c) and the frozen arm fall back: native `random` policy, scratch only; report says so |
+| Game error or step cap in collection | dropped, counted in the sidecar |
 
 ## Choices made for review
 
-- **Heuristic trains, w64 tests the shift.** The heuristic is native,
-  Torch-free and 0.65 s per game. Passed over: collecting 7,000 games of w64
-  inference to train on, with the heuristic as the held-out policy.
-- **Etude training jobs, run locally.** A finding freezes on a commit and an
-  Etude run ID, and Etude records wall-clock per run. Passed over: a bare
-  `fit` command.
-- **Encoder arm chosen on the uniform path only** (`uniform` against
-  `uniform-frozen`); trajectory and mix use the scratch encoder. Passed over:
-  the full 3 × 2 grid.
-- **The 20 named removal spells and bombs are a hand-picked list** committed
-  in the experiment file from the train split's most-played non-basics, before
-  scoring. Card definitions carry no rarity or removal tag.
-- **Real-game K is bucketed**, not matched exactly.
-- **Sampling metrics use 128 samples at K ∈ {0, 12}**, not the design's 256 at
-  {0, 8, 16}: K = 12 is where the committed coverage claim sits.
-- **`baselines` stays** as the Torch-free command.
+- **Heuristic trains, w64 tests the shift.** Passed over: 7,000 w64 games to
+  train on.
+- **Etude training jobs, run locally.** Passed over: a bare `fit` command.
+- **Encoder arm on the uniform path only.** Passed over: the 3 × 2 grid.
+- **20 named cards hand-picked** from the train split before scoring.
+- **Real-game K bucketed**; **128 samples at K ∈ {0, 12}**; **`baselines` stays**.
+- **Review options 1a–5a** (R1–R6). Passed over: the step callback with
+  capped refusal (1b), strict `format_identity` pinning (2b — the only one
+  hard to undo once Slice 3 reads v1), the split across `protocol.py` /
+  `deck_fit.py` (3b), weight-1.0 one-hot next-card loss (4b), the
+  visible-card skip and 872/873 pools (5b).
 
 ## Tests
 
-- `tests/belief/test_deck_completion.py` (Torch-free, a fake `DeckCompletion`):
-  multiset-to-ordered conversion, sightings, sideboard, wrong-format refusal,
-  determinism, K = N, mixture proposals unchanged by the shared sighting loop.
-- `tests/belief/test_deck_completer_torch.py`: probabilities sum to 1 by
-  enumeration; sample log probability equals scored; training mask equals
-  `fmt.available` for `Limited` and `Constructed`; no four-of exceeded and no
-  dead end under a cap; checkpoint round trip with a reordered axis and an
-  unseen card; a planted-archetype fit beats the unigram in seconds.
-- `tests/belief/test_deck_trajectories.py`: both seats in one split, known ⊆
-  true deck, same seed gives the same states.
-- `tests/belief/test_deck_belief_demo.py`: `score` and `demo` on the tiny
-  corpus with a tiny fitted checkpoint.
-- `tests/test_package_boundaries.py`: the new library modules never import
-  `manabot.backends`; `protocol.py` and `deck_fit.py` stay Torch-blocked.
+- `tests/belief/test_deck_completion.py` (Torch-free, fake `DeckCompletion`):
+  capacities from main + sideboard + sightings, off-format `remaining`,
+  sighting density (R4), sideboard, wrong-format evidence refusal, key
+  rebinding with a reordered axis, determinism, K = N, mixture proposals
+  unchanged.
+- `tests/belief/test_deck_completer_torch.py`: enumeration sums to 1 on a
+  four-card format, also under a cap and with `include_basics=False`; sample
+  log probability equals scored; no dead end under a cap; checkpoint round
+  trip with a reordered axis, an inserted card (`definition_ref` remap) and an
+  unseen card; planted-archetype fit beats the unigram in seconds.
+- `tests/belief/test_deck_snapshots.py`: both seats in one split, known ⊆
+  true deck, sideboard kept, same seed same states.
+- `tests/belief/test_deck_belief_demo.py`: `score` and `demo` on the tiny corpus.
+- `tests/test_package_boundaries.py`: `deck_completion.py`, `protocol.py` and
+  `deck_fit.py` import Torch-blocked; no library module imports `manabot.backends`.
 
 Checks before publishing: those files, `tests/sim/test_closed_deck_search.py`,
 `tests/test_public_api_contract.py`, `uv run python scripts/public_api.py check`,
@@ -313,34 +326,44 @@ Checks before publishing: those files, `tests/sim/test_closed_deck_search.py`,
 
 Closed mode in `LocalUpdateTeacher`, receipts and admission (Slice 3); any
 playing-strength claim; a learned sideboard; a Constructed model claim;
-behavioural evidence (turn, draws, missed land drops); a learned hand belief
-over hypothesized decks; `Env.hidden_slot_classes`; any Rust change.
+behavioural evidence; a learned hand belief over hypothesized decks;
+`Env.hidden_slot_classes`; any Rust change.
 
 ## What goes
 
-Nothing is deleted outright. `sample_decks`' inline sighting loop and the
-scoring loop inside `baselines` each move into the one function both callers
-share. `scratch/qa.html`, `qa.page.html` and `tour.yaml` are MTG-524's and are
-not carried forward.
+`sample_decks`' inline sighting loop and `baselines`' scoring loop each move
+into one shared function. The token-binding core moves out of
+`manabot/policy/binding.py` into the shared helper both call.
+`scratch/qa.html`, `qa.page.html` and `tour.yaml` are MTG-524's (already gone).
 
 ## Docs
 
 `manabot/README.md` (`## Closed-decklist beliefs and search`: the learned
 belief and its checkpoint), `manabot/backends/README.md` (the new backend
-file), `experiments/README.md` (the commands).
+files), `experiments/README.md` (the commands). No current docs mismatch.
+
+## Deferred findings
+
+- **Shared printed-colour helper in `managym`** (outside Academy) imported by
+  `managym.academy.card_faces` and `manabot.belief.deck_completion`, about 30
+  lines plus a boundary test. Keeps hybrid/indicator rules from drifting.
+  This Task reads `color_override`, `cost` and `hybrid` locally instead.
 
 ## Passes
 
 1. **The model, on uniform reveals — the pass that can prove the plan wrong.**
-   Protocol, wrapper, shared sighting loop, `DeckCompleter`, fit, checkpoint
-   and their tests; then one scratch-encoder fit on the fit split. It shows
-   validation nats per draw at K = 0 and K = 12 against the mixture on the
-   same validation decks. Above 3.60 at K = 12, the levers in order: weight
-   decay and dropout, the frozen encoder, the mixture posterior as a context
-   feature. The Task's bar does not move either way.
-2. **Trajectories.** `validation_ids`, collection, the trajectory and mix
-   sources, `training_jobs()`, `collect`; run collection and all arms.
-3. **Report.** Open the w64 policy first. Commit the finding paragraph, then
-   `score` on the three surfaces, publish the data, write the report.
-4. **Demo and docs.** `demo --seed 7` with the open ceiling, the README
-   sections, the smoke tests.
+   Build the extension. Open `TEACHER` on this branch (R8) and record the
+   result. `deck_completion.py` (protocol, belief, sort, container, token
+   helper), shared sighting loop, `DeckCompleter`, fit and their tests; then
+   one scratch fit on the fit split, reporting validation nats per draw at
+   K = 0 and K = 12 against the mixture on the same decks. Above 3.60 at
+   K = 12, levers in order: weight decay/dropout, frozen encoder, mixture
+   posterior as a context feature. The bar does not move. Teaches whether the
+   target is reachable and whether the frozen arm is available.
+2. **Snapshots.** `validation_ids`, `DeckSnapshot`, collection on the release
+   engine (time `known_decklist` there), snapshot and mix sources,
+   `training_jobs()`, `collect`; run collection and all arms.
+3. **Report.** Commit the finding paragraph, then `score` on the three
+   surfaces, publish the data, write the report.
+4. **Demo and docs.** `demo --seed 7` with the open ceiling, README sections,
+   smoke tests.
