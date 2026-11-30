@@ -22,7 +22,7 @@ review, not part of the passes below.
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
-  --output-dir .runs/eval-throughput/mtg527/managed-m4-w160 \
+  --output-dir .runs/eval-throughput/mtg527/demo-m4-w160 \
   --runner managed --precision bf16 --deals 128 \
   --checkpoint .runs/eval-throughput/policy/00002000-raw.safetensors
 ```
@@ -46,6 +46,13 @@ per-worker `BatchReport` aggregates in the same schema as `--runner vector`.
 - **Smoke shape matches the standalone recipe.** Metal default is 2 workers;
   one checkpoint and one function make one bucket; each worker gets one
   `play_batch` of 64 deals (`etude/eval/schedule.py`, `_WAVE = 64`).
+- **Shared seeds did not guarantee identical bf16 traces.** In the pass 4
+  smoke, all 512 legs matched on match keys, decks, game seeds and player
+  seeds. Of those, 486 matched actions and digests and 509 matched scores
+  and winners. Each of the 26 action differences began on the checkpoint
+  seat with identical pre-decision state and RNG seed. The forward batch
+  sequences differed. The comparison leaves the cause of the divergence
+  and isolated pool overhead unresolved.
 - **Functions cross a process boundary by name.** Workers import the assigned
   function; every `play` / `play_batch`, test fixtures included, must be an
   importable top-level sync `def`. Direct `active.play(...)` in pytest spawns
@@ -93,11 +100,12 @@ slicing; `BoundForward` depends on the deleted `rows=` keyword).
 - `resident_policies()` is the one piece of process state: a module-level
   `tuple[EvalTarget, PolicyCache] | None` keyed by the resolved target, so a
   test that switches `MANABOT_EVAL_DEVICE` gets a fresh cache.
-- `scalar_players(match)` never touches `resident_policies()` /
+- `scalar_players(match)` and `scalar_checkpoint_reader(match)` never touch `resident_policies()` /
   `select_device()` for a code-only match (keeps code-only workers Torch-free,
   `tests/fixtures/evaluation_callbacks.py:118`); for checkpoint seats it reads
   every checkpoint first, then loads each with `active=` the match's keys so
-  seat 1's load cannot evict seat 0.
+  seat 1's load cannot evict seat 0. Scalar registrations read the same
+  verified inputs that seating loaded.
 - `pairing.play_pairing` takes `Sequence[GamePlayer]`; its
   `isinstance(agent, ScalarSampler)` duck-typing goes.
 - `batch_play.py` keeps `BatchReport` and gains
@@ -112,7 +120,7 @@ import cycle (`benchmark`/`card_evaluation` → `workers` → `pairing` →
 **Synchronous vector runner owns capacity.** `vector.play_pairings(batch:
 Sequence[(Match, PairingSpec)], policies: PolicyCache, …)` is a generator that
 groups pending deals by `frozenset[PolicyKey]`, respects `policies.capacity`,
-sizes the vector from `len(batch)`, runs host admission before
+sizes each newly opened vector from the remaining legs, runs host admission before
 `policies.forward(ref, precision, active=active_keys)`, releases a match's
 reservation once its last leg finishes gameplay, and yields `(match, Result)`.
 Forwards are called in turn; replay futures are `concurrent.futures` waited
@@ -120,8 +128,9 @@ with `FIRST_COMPLETED`. Still Torch-free (`PolicyCache` imports no framework).
 Must keep passing `test_five_policies_fit_through_four_resident_slots` and
 `test_load_failure_releases_capacity_for_the_waiting_deal` (a failed load is
 never held, so the waiting deal is admitted on the next pass). A backend
-forward error drops only matches on that `(checkpoint, precision)`, emits their
-`ForwardError`, and backfills.
+forward error drops only matches on that `(checkpoint, precision)` and
+backfills. Etude receives `RetryRequested` unchanged when the forward asks
+for a retry, and `ForwardError` for other exceptions.
 *Passed over:* a plain `Sequence` without capacity holding (breaks bounded
 residency), or keeping `MatchSource` / `BatchMatches` / `on_admitted` /
 `grants_paused` / `BoundForward(policy=None)` as an inverted callback.
@@ -131,7 +140,9 @@ residency), or keeping `MatchSource` / `BatchMatches` / `on_admitted` /
 and Metal are usable, else `mps`; `cuda`, `cpu` as named; unknown value →
 `ValueError` naming the variable), then first available. `eval_throughput
 --runner managed` exports `MANABOT_EVAL_DEVICE` only when `--device` is passed
-explicitly, and `summary.json` records the device the workers actually used.
+explicitly and belongs to Etude's detected lane. Omitting the flag removes
+any ambient override for the managed run. `summary.json` records the actual
+worker device.
 *Passed over:* rejecting `--device` on the managed runner.
 
 **Managed telemetry.** `eval_throughput --runner managed` runs an importable
@@ -192,37 +203,10 @@ crashes are Etude's to retry.
    (different arenas, so different games: 45,434 vs 44,505 decisions).
 2. **Scalar migration** in `37205fcf9`.
 3. **Docs and guards** in `18c893de8` and `37205fcf9`.
-4. **Built-code review fixes (next).** From the concept review of
-   `a89d8af85` (`scratch/concept-review.html`); headless picks 1a (all four
-   now) and 2a (reject cross-lane `--device`), marked for ship review.
-   - *F1 one arena, one device authority* (`experiments/eval_throughput.py`):
-     `play_sweep` uses its own `sweep_pairing_spec` with `arena=ARENA`
-     (`"eval-throughput"`), not `tla_trophies.pairing_spec`, so scalar, vector
-     and managed play the same games. `run_managed` removes an ambient
-     `MANABOT_EVAL_DEVICE` when `--device` is omitted; an explicit `--device`
-     outside Etude's lane (`etude.eval.resources` accelerator: `mlx`/`mps` on
-     metal, `cuda` on cuda, `cpu` on cpu) is a CLI error. *Passed over (2b):*
-     translating `--device cpu` to `CUDA_VISIBLE_DEVICES=""` on CUDA —
-     platform-specific and Apple Silicon still has no CPU lane.
-   - *F2 one `Emit`*: delete `manabot/eval/batch_play.py:23`'s alias; use
-     `etude.eval.result.Emit`; make `play_deals` / `play_batch` generic in
-     `Match[C]` so `docs/evaluation.md:433-444`'s signature type-checks; drop
-     the second `require_distinct_matches` in `play_deals`.
-   - *F3 vector leftovers* (`manabot/eval/vector.py`): `forward_logits`
-     re-raises `etude.errors.RetryRequested` before wrapping into
-     `ForwardError` (scalar parity); `open_vector` sizes from remaining work
-     (held + pending), not `len(batch)`. Add a test for each.
-   - *F4 cached scalar reads*: scalar callers (`benchmark.py`,
-     `experiments/{opponent_memory,mana_taps,elemental_play,tla_frontier}.py`)
-     pass `read=resident_policies().read` when a checkpoint seat exists (one
-     helper in `agents.py`), so a deal no longer re-hashes the checkpoint. No
-     module-global cache in `read_checkpoint_inputs`
-     (`test_two_checkpoints_match_scalar_and_stay_verified_across_batches`).
-   - Rerun the M4 Max smoke with both arms same-hour on the shared arena and
-     check leg-for-leg parity (actions/digests); replace the report's
-     different-games caveat with the result.
-   Teaches: whether Etude's pool overhead remains once both arms play
-   identical games.
+4. **Built-code review fixes** in `20f700c08`. The shared-arena M4 Max arms
+   replayed 512 games each at 18,799 managed and 20,608 vector games/hour.
+   All seeds matched and actions matched on 486 legs. See
+   `experiments/reports/eval_throughput.md`.
 
 ## Validation and delivery
 
@@ -233,10 +217,12 @@ crashes are Etude's to retry.
 - The M4 Max smoke selected MLX via Etude's Metal worker environment. Focused
   tests exercise the MPS fallback and device override. The measured rate fell
   short of the 31,000 target with host load varying across the two arms.
-- Offline `etude check` passes for changed experiment declarations and the
-  downstream trophies, snapshots and utilization declarations. Throughput,
-  precision profiling and Elemental play are helper modules without Etude
-  declarations. Focused eval tests exercise their entry points.
+- Offline `uv run --no-sync python -m etude check` passed for `tla_frontier`,
+  `opponent_memory`, `mana_taps`, `tla_trophies` and `etude_execution`. The
+  first two require `--revision`. Earlier offline checks cover the downstream
+  trophies, snapshots and utilization declarations. Throughput, precision
+  profiling and Elemental play have focused tests for their helper entry
+  points.
 - Public API, Torch-free imports and targeted arena tests are checked locally.
   Full suites belong to CI.
 - Ship review has the smoke result, PR #161 routing observations and the

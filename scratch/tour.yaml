@@ -1,19 +1,21 @@
-at: 37205fcf9fefd157211572914bca4cb275d4bd2f
+at: 20f700c0884f3e971cac837948860f6f596b19a7
 first:
   - path: docs/evaluation.md
     why: The evaluation workflow and worker ownership
   - path: experiments/reports/eval_throughput.md
-    why: M4 Max smoke, reference, and routing observations
+    why: Same-seed M4 Max results and leg comparison
   - path: pyproject.toml
     why: Temporary Etude source for review
   - path: manabot/eval/agents.py
-    why: Verified checkpoint residency and scalar seating
+    why: Verified checkpoint residency shared by scalar seating and registration
   - path: manabot/eval/vector.py
-    why: Deal admission, synchronous forwards, replay, and backfill
+    why: Deal admission, vector sizing, and retry handling
   - path: manabot/eval/batch_play.py
-    why: Worker assignments resolve and emit paired deals
+    why: Resolve and emit typed matches across worker assignments
   - path: experiments/eval_throughput.py
-    why: Device overrides and per-worker throughput receipts
+    why: Shared probe arena, device routing, and worker receipts
+  - path: tests/eval/test_eval_throughput.py
+    why: Matched pairings, device admission, and worker receipts
   - path: tests/eval/test_batch_play.py
     why: Residency, forward failures, and paired replay parity
 hide:

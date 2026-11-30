@@ -39,3 +39,7 @@
 - **Built-code review 2026-11-29, headless picks:** land F1–F4 on this branch
   (1a); `--runner managed` rejects cross-lane `--device` everywhere (2a)
   rather than mapping `--device cpu` to `CUDA_VISIBLE_DEVICES=""` on CUDA.
+- **Shared probe identities.** Scalar and standalone vector now put the
+  resolved precision in the scheduled match config, matching managed. The
+  paired arena derives common game seeds across precisions. Exact action
+  parity across the two bf16 worker pools remains an open measurement.
