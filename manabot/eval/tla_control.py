@@ -38,6 +38,7 @@ from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool
 from manabot.recipes.tla_trophy_cohort import (
+    MEDIUM,
     RECIPE_VERSION,
     ControlCheckpoint,
     ControlRun,
@@ -215,6 +216,16 @@ def control_evaluations(
 
     selected = cohort(version)
     controls = selected.controls(preset)
+    if preset.name == "large":
+        runs = [
+            run
+            for run in runs
+            if (last := run.checkpoints.last) is not None
+            and (
+                (updates := last.at.get("updates", 0)) >= preset.updates
+                or (not run.ended and updates > MEDIUM.updates)
+            )
+        ]
     checkpoints = tuple(checkpoint for run in runs for checkpoint in run.checkpoints)
     if not checkpoints:
         return []
@@ -239,7 +250,7 @@ def control_evaluations(
         seatings: tuple[Seating[Deal], ...],
         held: Sequence[CheckpointRecord],
     ) -> EvalJob:
-        extended = len(seatings) > DEALS
+        extended = len(seatings) > DEALS or len(seatings) * len(held) > 4 * DEALS
         return EvalJob(
             play_batch=play_batch,
             checkpoints=held,
@@ -299,7 +310,16 @@ def control_evaluations(
         )
         for index in range(ENDPOINT_DEALS)
     )
-    jobs = [job(heuristic_tag, heuristic_seatings[:DEALS], checkpoints)]
+    heuristic_checkpoints = [
+        c
+        for c in checkpoints
+        if "updates" in c.at and c.at["updates"] % preset.checkpoint_every == 0
+    ]
+    jobs = []
+    if heuristic_checkpoints:
+        jobs.append(
+            job(heuristic_tag, heuristic_seatings[:DEALS], heuristic_checkpoints)
+        )
     endpoints = tuple(c for c in checkpoints if c.at.get("updates") == preset.updates)
     if endpoints:
         jobs.append(
@@ -381,26 +401,31 @@ def control_report(
 
     selected = cohort(version)
     controls = selected.controls(preset)
-    control_jobs: dict[str, set[str]] = defaultdict(set)
+    by_experiment: dict[str, list[ControlRun]] = defaultdict(list)
     for run in controls:
-        control_jobs[run.experiment].add(run.run.split("@", 1)[0])
+        by_experiment[run.experiment].append(run)
 
-    included = (
-        tuple(
-            item
-            for item in selected.heuristic_tournaments
-            if item.experiment in control_jobs
+    include = tuple(
+        Include(
+            experiment=experiment,
+            jobs=tuple(sorted({run.run.split("@", 1)[0] for run in runs})),
+            tournaments=(
+                tuple(
+                    sorted({name for run in runs for name in run.heuristic_tournaments})
+                )
+                if selected.heuristic_version == HEURISTIC_VERSION
+                else ()
+            ),
         )
-        if selected.heuristic_version == HEURISTIC_VERSION
-        else ()
+        for experiment, runs in by_experiment.items()
     )
-    tournaments = {item.experiment: item.tournaments for item in included}
     heuristic = (
         Matches(tag=family_tag(version, preset, name, "heuristic")),
         *(
             Matches(tournament=tournament)
-            for item in included
-            for tournament in item.tournaments
+            for tournament in dict.fromkeys(
+                name for item in include for name in item.tournaments
+            )
         ),
     )
     return Report(
@@ -425,14 +450,7 @@ def control_report(
                 matches=Matches(tag=family_tag(version, preset, name, "anchors")),
             ),
         ),
-        include=tuple(
-            Include(
-                experiment=experiment,
-                jobs=tuple(sorted(jobs)),
-                tournaments=tournaments.get(experiment, ()),
-            )
-            for experiment, jobs in control_jobs.items()
-        ),
+        include=include,
         perf=PERF,
         ml=ML,
     )

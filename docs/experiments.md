@@ -388,8 +388,8 @@ version=version)` schedules four tournament families (names prefixed
 `{version}-{preset}-{name}-`), loading every control and anchor checkpoint from
 its pinned `r2://` URI and SHA-256 digest in `tla_trophy_cohort.py`:
 
-1. **Heuristic.** 32 held-out deals per checkpoint and 160 deals at the preset
-   endpoint against the versioned v4 heuristic (`cef3a3206`).
+1. **Heuristic.** 32 held-out deals at each checkpoint on the preset's grid and
+   160 deals at its endpoint against the versioned v4 heuristic (`cef3a3206`).
 2. **Equal active time (the objective).** A candidate checkpoint pairs with
    the nearest pin by `training_seconds` in each control run. The comparison
    is eligible only if every pair is within 15% of the longer time. While the
@@ -430,17 +430,18 @@ comparison holds them. The evaluator declares equal-time first so Etude records
 shared matches there. If every equal-update match was shared, its separate
 tournament is absent from the archive.
 
-Each evaluation job gets its own cap with a startup allowance. A 32-deal job
-gets 0.5 h and USD 0.65. Jobs of 128 or 160 deals get 1.0 h and USD 1.30.
+Each evaluation job gets its own cap with a startup allowance. Jobs that
+offer more than 32 deals per checkpoint or more than 128 deals across all
+their checkpoints get 1.0 h and USD 1.30. Other jobs get 0.5 h and USD 0.65.
 Etude adds the caps of grouped jobs for a full pass. Two-seed `MEDIUM` fixtures
 with full checkpoint grids
 declare 21 jobs both at control speed and at 1.5× control speed. Evaluation
-caps are USD 16.90 and USD 17.55 respectively, or USD 22.90 and USD 23.55 with
+caps are USD 17.55 and USD 18.20 respectively, or USD 23.55 and USD 24.20 with
 the two training caps. Seeds sharing a pin share its job. Different paces can
 use more pins, and delivered matches reduce the work on subsequent passes.
 With three `MEDIUM` seeds sharing the control-speed pins, the full pass
-totals USD 25.90. The one-seed `LARGE` fixture at control speed declares 24
-evaluation jobs and totals USD 27.55 with training.
+totals USD 26.55. The one-seed `LARGE` fixture at control speed declares 24
+evaluation jobs and totals USD 28.20 with training.
 
 `control_report(name, preset, version=version)` draws those curves and overlays
 the control runs' training panels (combat saturation, RSS, pace, loss) with
@@ -449,12 +450,22 @@ cohort was scored against the current heuristic version: the `tla-v1` controls
 were scored against `native-v3`, so a `tla-v1` trial's heuristic panel shows
 the candidate alone.
 
-To extend a `MEDIUM` trial through `u2000`, resume the existing experiment and
-job with `--resume --until updates=2000` and keep its training configuration
-and checkpoint grid. Pass `LARGE` to `control_evaluations` and `control_report`
-for the extended comparison. Preset-scoped tags keep those tournaments distinct
-from the `MEDIUM` tournaments, and each `control_report` draws one preset's
-cohort. Release-candidate verification trains fresh.
+To extend a `MEDIUM` trial through `u2000`, keep `preset=MEDIUM` and the original
+config in `training_job()` and add `budget=LARGE`. This raises the cumulative
+hours, dollars, and attempts while keeping the run identity and its 50-update
+checkpoint grid. Resume one seed of the same experiment and job. For the
+template's `epochs-2` job and seed 40902, run
+
+```sh
+uv run etude launch experiments/tla_trial_template.py --job epochs-2 --seed 40902 \
+  --resume --until updates=2000 --rent l4
+```
+
+Pass `LARGE` to `control_evaluations` and `control_report` for the extended
+comparison. The evaluator admits seeds that reach `u2000` or are still
+training past `u400`, and uses the 100-update grid for heuristic games.
+Preset-scoped tags give each preset's tournaments distinct names, and
+each report draws its selected cohort. Release-candidate verification trains fresh.
 
 ### Objective and guards
 
@@ -500,6 +511,8 @@ cohort. Release-candidate verification trains fresh.
     uv run --extra artifacts python -m manabot.recipes.tla_trophy_cohort \
     r2://manabot/jobs EXPERIMENT RUN
   ```
+
+  Record the heuristic tournaments that scored each run on its `ControlRun`.
 
 - **A promotion PR** is scoped to `manabot/recipes/tla_trophy.py` (new settings),
   `manabot/recipes/tla_trophy_cohort.py` (bumped `RECIPE_VERSION`, new cohort,

@@ -58,6 +58,30 @@ def test_standing_settings_match_both_incumbents(
     )
 
 
+def test_continuation_budget_keeps_the_medium_training_identity() -> None:
+    config = tla_trophy.preset_config(MEDIUM)
+    smoke = tla_trophy.smoke_config()
+    original = tla_trophy.training_job(
+        "example", preset=MEDIUM, train=tla_trophy.train, config=config, smoke=smoke
+    )
+    extended = tla_trophy.training_job(
+        "example",
+        preset=MEDIUM,
+        train=tla_trophy.train,
+        config=config,
+        smoke=smoke,
+        budget=LARGE,
+    )
+    assert extended.seeds == MEDIUM.seeds
+    assert extended.plain() == original.plain().model_copy(
+        update={
+            "max_hours": LARGE.max_hours,
+            "max_usd": LARGE.max_usd,
+            "max_attempts": LARGE.max_attempts,
+        }
+    )
+
+
 @pytest.mark.parametrize("override", [{"updates": 401}, {"checkpoint_every": 100}])
 def test_job_rejects_configs_off_the_preset(override: dict[str, int]) -> None:
     with pytest.raises(

@@ -12,7 +12,6 @@ from typing import Literal
 from etude.checkpoints import CheckpointRef
 from etude.eval.records import CheckpointPlayer
 from etude.records import ArtifactRef
-from etude.report import Include
 
 RECIPE_VERSION = "tla-v1"
 
@@ -56,6 +55,7 @@ class ControlRun:
     machine: str
     slots: int
     checkpoints: tuple[ControlCheckpoint, ...]
+    heuristic_tournaments: tuple[str, ...] = ()
 
     @property
     def uri(self) -> str:
@@ -93,7 +93,6 @@ class Cohort:
     anchors: tuple[CheckpointPlayer, ...]
     saturation_ceiling: CombatSaturationCeiling
     heuristic_version: str
-    heuristic_tournaments: tuple[Include, ...]
 
     @property
     def teacher(self) -> CheckpointPlayer:
@@ -111,6 +110,11 @@ class Cohort:
                 )
 
 
+MEDIUM_HEURISTIC_TOURNAMENTS = (
+    "tla-util-held-out-32-control",
+    "tla-util-held-out-extra-128-control-u400",
+)
+
 MEDIUM_40901 = ControlRun(
     experiment="tla_learning_utilization",
     run="control@40901",
@@ -118,6 +122,7 @@ MEDIUM_40901 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
+    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -177,6 +182,7 @@ MEDIUM_40902 = ControlRun(
     commit="c7209b4711a0",
     machine="Colab L4",
     slots=2,
+    heuristic_tournaments=MEDIUM_HEURISTIC_TOURNAMENTS,
     checkpoints=(
         ControlCheckpoint(
             50,
@@ -237,6 +243,7 @@ LARGE_40902 = ControlRun(
     commit="82c5d1d1b7cf",
     machine="Colab L4",
     slots=2,
+    heuristic_tournaments=("tla-trophies-colab-held-out-32-w160l8",),
     checkpoints=(
         ControlCheckpoint(
             100,
@@ -371,19 +378,6 @@ COHORTS = {
         # Worst medium control seed's u351–400 mean, per combat probe.
         saturation_ceiling=CombatSaturationCeiling(attack=0.151, block=0.111),
         heuristic_version="native-v3",
-        heuristic_tournaments=(
-            Include(
-                experiment="tla_learning_utilization",
-                tournaments=(
-                    "tla-util-held-out-32-control",
-                    "tla-util-held-out-extra-128-control-u400",
-                ),
-            ),
-            Include(
-                experiment="tla_trophies_colab_500k_v2",
-                tournaments=("tla-trophies-colab-held-out-32-w160l8",),
-            ),
-        ),
     ),
 }
 

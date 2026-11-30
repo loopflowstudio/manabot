@@ -141,7 +141,9 @@ def training_job[C: Config](
     smoke: C,
     revision: str | None = None,
     seeds: tuple[int, ...] | None = None,
+    budget: Preset | None = None,
 ) -> TrainingJob[C]:
+    """Declare a preset job with optional cumulative caps for a resumed run."""
     if (config.updates, config.checkpoint_every) != (
         preset.updates,
         preset.checkpoint_every,
@@ -150,6 +152,7 @@ def training_job[C: Config](
             f"{preset.name} requires updates={preset.updates}, "
             f"checkpoint_every={preset.checkpoint_every}"
         )
+    caps = budget or preset
     return TrainingJob(
         name=name,
         train=train,
@@ -165,9 +168,9 @@ def training_job[C: Config](
         setup=machine_setup(" --extra artifacts"),
         inputs=(corpus_input(),),
         extras=("artifacts",),
-        max_hours=preset.max_hours,
-        max_usd=preset.max_usd,
-        max_attempts=preset.max_attempts,
+        max_hours=caps.max_hours,
+        max_usd=caps.max_usd,
+        max_attempts=caps.max_attempts,
     )
 
 

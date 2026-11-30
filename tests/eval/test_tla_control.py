@@ -166,7 +166,7 @@ def test_equal_time_pairs_are_stable_across_running_prefixes(preset: Preset) -> 
                 ]
 
 
-@pytest.mark.parametrize(("speed", "eval_caps"), [(1.0, "16.90"), (1.5, "17.55")])
+@pytest.mark.parametrize(("speed", "eval_caps"), [(1.0, "17.55"), (1.5, "18.20")])
 def test_medium_trial_budget_and_fanout(speed: float, eval_caps: str) -> None:
     first, second = cohort().medium
     runs = (candidate(first, speed=speed), candidate(second, speed=speed))
@@ -275,6 +275,54 @@ def test_continued_trial_tournament_names_and_tags_are_disjoint() -> None:
             )
 
 
+def test_large_only_evaluates_the_extended_seed_on_its_heuristic_grid() -> None:
+    source = cohort().large[0]
+    continued = replace(
+        source,
+        checkpoints=tuple(
+            checkpoint
+            for pin in source.checkpoints
+            for checkpoint in (
+                replace(
+                    pin,
+                    updates=pin.updates - 50,
+                    training_seconds=pin.training_seconds - 3500,
+                ),
+                pin,
+            )
+        ),
+    )
+    unextended = candidate(continued, end=MEDIUM.updates, seed=40901)
+    assert tla_control.control_evaluations([unextended], name=NAME, preset=LARGE) == []
+
+    prefix = f"tla-v1-large-{NAME}"
+    running = candidate(continued, end=450, state="running")
+    jobs = tla_control.control_evaluations(
+        [unextended, running], name=NAME, preset=LARGE
+    )
+    assert [c.at["updates"] for c in jobs[0].checkpoints] == [100, 200, 300, 400]
+    assert not any(job.name.endswith("-endpoint") for job in jobs)
+    assert (
+        tla_control.control_evaluations(
+            [unextended, replace(running, state="failed")], name=NAME, preset=LARGE
+        )
+        == []
+    )
+
+    extended = candidate(continued, end=LARGE.updates)
+    jobs = tla_control.control_evaluations(
+        [unextended, extended], name=NAME, preset=LARGE
+    )
+    assert {c.run for job in jobs for c in job.checkpoints} == {extended.name}
+    by_name = {job.name: job for job in jobs}
+    assert [
+        c.at["updates"] for c in by_name[f"{prefix}-heuristic"].checkpoints
+    ] == list(range(100, 2001, 100))
+    assert tuple(by_name[f"{prefix}-heuristic-endpoint"].checkpoints) == (
+        extended.checkpoints[-1],
+    )
+
+
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     first, second = cohort().medium
     third_seed = candidate(first, speed=1.8, seed=40903)
@@ -285,7 +333,9 @@ def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
     assert len(by_name) == len(jobs)
     for job in jobs:
         assert isinstance(job.tournament, Benchmark)
-        extended = len(job.tournament.seatings) > 32
+        extended = (
+            len(job.tournament.seatings) > 32 or job.name == f"{PREFIX}-heuristic"
+        )
         assert job.require_hours() == (1 if extended else 0.5)
         assert job.max_usd == Decimal("1.30" if extended else "0.65")
     families = {
@@ -497,17 +547,60 @@ def test_report_selects_family_tags_and_only_compatible_heuristic_overlays(
         tuple(Matches(seating=f"{PREFIX}-equal-time-deal-{i}") for i in range(1, 161)),
         Matches(tag=f"{PREFIX}-anchors"),
     ]
-    compatible = replace(cohort(), heuristic_version=HEURISTIC_VERSION)
+    incumbent = cohort()
+    compatible = replace(incumbent, heuristic_version=HEURISTIC_VERSION)
     monkeypatch.setattr(tla_control, "cohort", lambda version: compatible)
     report = tla_control.control_report(NAME, MEDIUM)
     assert report.include == (
         Include(
             experiment="tla_learning_utilization",
             jobs=("control",),
-            tournaments=compatible.heuristic_tournaments[0].tournaments,
+            tournaments=incumbent.medium[0].heuristic_tournaments,
         ),
     )
     assert Matches(tournament="tla-util-held-out-32-control") in report.evals[0].matches
+
+
+def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    incumbent = cohort()
+    experiment = "tla-v2-rc"
+    medium = tuple(
+        replace(
+            run,
+            experiment=experiment,
+            run=f"medium@{run.seed}",
+            heuristic_tournaments=("medium-shared", f"medium-{run.seed}"),
+        )
+        for run in incumbent.medium
+    )
+    large = (
+        replace(
+            incumbent.large[0],
+            experiment=experiment,
+            run="large@40902",
+            heuristic_tournaments=("large-shared",),
+        ),
+    )
+    promoted = replace(
+        incumbent, heuristic_version=HEURISTIC_VERSION, medium=medium, large=large
+    )
+    monkeypatch.setattr(tla_control, "cohort", lambda version: promoted)
+
+    for preset, tournaments in (
+        (MEDIUM, ("medium-40901", "medium-40902", "medium-shared")),
+        (LARGE, ("large-shared",)),
+    ):
+        report = tla_control.control_report(NAME, preset)
+        assert report.include == (
+            Include(
+                experiment=experiment, jobs=(preset.name,), tournaments=tournaments
+            ),
+        )
+        assert report.evals[0].matches[1:] == tuple(
+            Matches(tournament=tournament) for tournament in tournaments
+        )
 
 
 @pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
