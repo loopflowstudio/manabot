@@ -11,7 +11,7 @@ from manabot.backends.torch.policy import ActorCritic, PolicyInference
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig
-from manabot.policy.admission import admit_native
+from manabot.policy.admission import admit
 import managym
 
 
@@ -71,7 +71,7 @@ def main() -> None:
 
     print(f"{args.rows} TLA rows, CPU, bucketed, w160l8")
     admission_ms = milliseconds(
-        lambda: admit_native(batch, spec, bucketed=True), args.rounds, 1
+        lambda: admit(batch, spec, bucketed=True), args.rounds, 1
     )
     print(f"Admission with bucket selection {admission_ms:.2f} ms")
     with PolicyInference(agent) as scope:

@@ -27,3 +27,7 @@
 
 - Counted the first real 256-row policy call at each size. Torch warns when
   enabling sync debug mode, so the operation count excludes that notice.
+
+- Main landed #612 before this sync. Kept its packed-only policy interface and
+  explicit belief rows. Belief validity and ownership extend the Rust object
+  layout so flat joins and compact attention use the same stride.

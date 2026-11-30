@@ -44,10 +44,16 @@ def test_rejected_chunk_keeps_diagnostics_and_rng(
 ) -> None:
     space = ObservationSpace()
     agent = ActorCritic(space, ModelConfig(hidden_dim=8, attention_on=False)).to(device)
-    rows = space.allocate(3)
-    rows["actions_valid"][:, :2] = rows["agent_player_valid"][:, :1] = 1
+    env = managym.Env(seed=111)
+    env.reset(Match().to_rust())
+    batch = managym.encode_observation_batch([env], space.layout)
+    tail = batch
     if failure == "empty_legal_support":
-        rows["actions_valid"][-1] = 0
+        restore, (layout, count, tables) = batch.__reduce__()
+        for key in ("actions", "action_focus", "name_candidates"):
+            tables[key] = False, bytes(8), b""
+        tail = restore(layout, count, tables)
+    rows = ObservationSelection(space, ((batch, 0), (batch, 0), (tail, 0)))
     widths: list[int] = []
     forward = agent.forward_distribution
 

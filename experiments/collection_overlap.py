@@ -42,8 +42,8 @@ from manabot.training.panels import ML, PERF
 
 if TYPE_CHECKING:
     from manabot.backends.torch.collection import CollectionScope
-    from manabot.env.observation import ObservationBuffers
     from manabot.infra.profiler import Profiler
+    from manabot.policy.spans import ObservationSelection
     from manabot.training.loops.self_play import SelfPlay
     from manabot.training.rollout.numerics import SampledRows
 
@@ -167,7 +167,7 @@ def _probe_collection_sync(enabled: bool) -> Iterator[None]:
 
     def first_sample(
         scope: CollectionScope,
-        observation: ObservationBuffers,
+        observation: ObservationSelection,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,

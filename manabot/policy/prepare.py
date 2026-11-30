@@ -3,7 +3,7 @@
 A policy forward needs integer bookkeeping beside its float arithmetic:
 definition-row lookups, record-vocabulary `searchsorted`, legal-action
 coordinates, packed GRU schedules and shared-effect CSR routes. That
-bookkeeping runs once per batch in Rust or NumPy (`prepare`), producing a `Prepared`
+bookkeeping runs once per batch in Rust (`prepare`), producing a `Prepared`
 batch of float features and integer indexes, so a backend's graph
 (`manabot.backends.torch.policy`, `manabot.backends.mlx.policy`) holds only
 gathers, scatters and arithmetic.
@@ -11,10 +11,10 @@ gathers, scatters and arithmetic.
 `Tables` holds the checkpoint's lookup buffers (catalog programs, record
 vocabulary, naming joins, ownership template) and the observation layout; it is
 read from the checkpoint container (`manabot.policy.checkpoint`), never from
-the running engine. Preparation does not import either backend.
+the running engine. Preparation has no framework dependency.
 
-Dense inputs must already be admitted (`manabot.policy.admission`). Native
-input can admit and project in one call.
+The native call binds packed rows to the checkpoint and can admit and project
+them together.
 """
 
 from collections.abc import Buffer, Callable, Mapping, Sequence
@@ -26,55 +26,26 @@ from typing import Literal, Protocol, TypedDict, get_args
 
 import numpy as np
 
+from manabot.belief.encoding import BeliefRows
 from manabot.env.observation import (
-    ACTION_CONTINUATION_INDEX,
     ACTION_TYPE_DIM,
     FACT_ABILITY_RESOLUTION,
     FACT_COMBAT_RESTRICTION,
     FACT_CONTINUATION_PROGRAM,
     FACT_COPY_EXCEPTION,
-    FACT_DETAIL_INDEX,
-    FACT_DURATION_INDEX,
     FACT_EFFECT,
-    FACT_ID_INDEX,
-    FACT_KIND_INDEX,
     FACT_KINDS,
-    FACT_OBJECT_INDEX,
-    FACT_ORDER_INDEX,
-    FACT_SOURCE_INDEX,
     FACT_TRANSFORMS,
     FACT_TRIGGERING_AMOUNT,
     FACT_USED_ABILITY,
-    FACT_VALID_INDEX,
-    FACT_VALUE_INDEX,
     NAME_ID_KINDS,
-    PERMANENT_DEFINITION_INDEX,
-    RELATION_VALID_INDEX,
-    STACK_DEFINITION_INDEX,
-    STACK_IS_MINE_INDEX,
-    STACK_SOURCE_INDEX,
-    ObservationBuffers,
-    column,
-    columns,
 )
 from manabot.env.shared_effects import (
-    DETAIL_KIND,
-    DETAIL_VALUE,
-    EFFECT_LINKS,
-    EFFECT_MODIFICATION,
-    EFFECT_SOURCE_DEFINITION,
-    EFFECT_SPANS,
-    EFFECT_VALID,
-    MEMBER_OBJECT,
     NUMBER_TOKEN_KINDS,
     PROGRAM_TOKEN_KIND,
-    effect_span_rows,
 )
 from manabot.policy.buckets import (
     MIN_BUCKET,
-    BucketedObservation,
-    bucket,
-    has_history_events,
     object_map,
 )
 from manabot.policy.decision_memory import MemoryRows, prepare_memory
@@ -83,15 +54,18 @@ from manabot.policy.readings import (
     FACT_COUNT_KINDS,
     PROGRAM_KINDS,
     RANK_SCALE,
-    ColumnReading,
     Reading,
     Readings,
-    duration_flags,
-    read_numeric,
     reading_plan,
     signed_log,
 )
-from manabot.policy.spans import ObservationSpans
+from manabot.policy.spans import (
+    ObservationSelection,
+    ObservationSpans,
+    PolicyObservation,
+    RowSpans,
+    batch_layout,
+)
 import managym
 
 __all__ = [
@@ -120,42 +94,17 @@ ORDINAL_ID_KINDS = (
     FACT_COMBAT_RESTRICTION,
 )
 NAMED_DETAIL_KINDS = (FACT_EFFECT, FACT_COPY_EXCEPTION)
-_RELATION_OBJECT_COLUMNS = columns("relations", "source", "reference")
-_RELATION_DEFINITIONS = columns(
-    "relations", "source_definition", "reference_definition"
-)
-_RELATION_FRAME, _RELATION_FRAME_KIND = columns("relations", "frame", "frame_kind")
-_RELATION_FRAME_IDS = slice(_RELATION_FRAME, _RELATION_FRAME_KIND)
-
-_NAME, _NAME_DEFINITION, _GROUP_FIRST, _GROUP_LAST = columns(
-    "name_candidates", "name", "definition", "group_first", "group_last"
-)
-_HAND_DEFINITION, _HAND_COUNT = columns("known_hand", "definition", "count")
-_LIBRARY_DEFINITION, _LIBRARY_POSITION = columns(
-    "known_library", "definition", "position"
-)
-_DECK_DEFINITION, _DECK_MAIN = columns("decklists", "definition", "main")
-
-_FACT_VALUE_2 = column("facts", "value_2")
-
-_EVENT_KIND, _EVENT_AMOUNT = columns("events", "kind", "amount")
-_EVENT_DEFINITIONS = columns("events", "source_definition", "target_definition")
-_EVENT_OWNERS = columns("events", "source_owner", "target_owner")
-_EVENT_ZONES = columns("events", "source_zone", "target_zone")
-_EVENT_CONTEXT = columns("events", "source_context", "target_context")
-_EVENT_STATUS = columns("events", "source_status", "target_status")
-
-# Viewer-relative seat prefixes of the per-seat buffers.
 SEATS = ("agent", "opponent")
 
 _PERMANENT_KEYS = ("agent_permanents", "opponent_permanents")
-# The two seats' object rows in gather order. V11 appends the stack.
+# All visible object rows in gather order: seats' players, cards, permanents, then stack.
 OBJECT_KEYS = (
     "agent_player",
     "opponent_player",
     "agent_cards",
     "opponent_cards",
     *_PERMANENT_KEYS,
+    "stack",
 )
 OBJECT_VALIDITY_KEYS = tuple(f"{key}_valid" for key in OBJECT_KEYS)
 
@@ -522,18 +471,6 @@ class EffectRoutes[A]:
 
 
 @dataclass(frozen=True)
-class BeliefRows[A]:
-    """Explicit belief inputs; no hidden state persists between forwards."""
-
-    cards: A
-    owners: A
-    zones: A
-    probabilities: A
-    validity: A
-    globals: A
-
-
-@dataclass(frozen=True)
 class EventRows[A]:
     """Public history joins and integer ages; log1p stays in the backend."""
 
@@ -567,56 +504,6 @@ class PackedAttention[A]:
     restore: A  # [B,N] into the concatenated outputs plus a final zero vector
 
 
-def attention_group_count(rows: int) -> int:
-    """Two groups below 192 rows, three below 256, four from 256.
-
-    Each group costs one attention call per layer and saves the padding between
-    its longest row and the rest. At 64 rows two more calls cost about what the
-    9-10% fewer dense slots save; at 256 rows four groups cut dense slots by
-    15-17% and the rows x width^2 self-attention term by 25-29%.
-    """
-    return min(4, max(2, rows // 64))
-
-
-def pack_attention(
-    valid: np.ndarray, used_columns: int
-) -> PackedAttention[np.ndarray] | None:
-    """Split rows sorted by live length into equal groups, each padded to its
-    longest row, only when the groups together beat column compaction.
-
-    `np.array_split` puts the extra rows of an uneven split in the shorter
-    groups, and the stable sort keeps tied rows in batch order.
-    """
-    counts = valid.sum(axis=1)
-    if len(counts) < 2 or counts.min() == 0:
-        return None
-    order = np.argsort(counts, kind="stable")
-    parts = np.array_split(order, attention_group_count(len(counts)))
-    widths = [int(counts[rows[-1]]) for rows in parts]
-    total = sum(len(rows) * width for rows, width in zip(parts, widths, strict=True))
-    if total >= len(valid) * used_columns:
-        return None
-
-    restore = np.full(valid.shape, total, dtype=np.int32)
-    groups = []
-    offset = 0
-    for rows, width in zip(parts, widths, strict=True):
-        present = valid[rows]
-        row, slot = np.nonzero(present)
-        rank = np.cumsum(present, axis=1)[row, slot] - 1
-        gather = np.full((len(rows), width), -1, dtype=np.int32)
-        gather[row, rank] = rows[row] * valid.shape[1] + slot
-        restore[rows[row], slot] = offset + row * width + rank
-        groups.append(gather)
-        offset += gather.size
-    return PackedAttention(tuple(groups), restore)
-
-
-# Object attention layout. `padded` attends the whole object table;
-# `used_columns` only the columns valid in some row; `bucketed_columns` pads
-# those with empty columns to a `bucket` size, bounding distinct device shapes;
-# `packed_groups` packs rows sorted by live length when that beats used columns;
-# `live_tokens` emits jagged `live_index` / `live_offsets`.
 type AttentionLayout = Literal[
     "padded", "used_columns", "bucketed_columns", "packed_groups", "live_tokens"
 ]
@@ -626,31 +513,6 @@ ATTENTION_LAYOUTS: tuple[AttentionLayout, ...] = get_args(AttentionLayout.__valu
 # pads that row with unlinked facts to bound distinct device shapes.
 type FactLayout = Literal["padded", "used_columns", "live_rows", "bucketed_live_rows"]
 FACT_LAYOUTS: tuple[FactLayout, ...] = get_args(FactLayout.__value__)
-
-
-def select_attention_columns(
-    used: np.ndarray, width: int, *, bucketed: bool
-) -> np.ndarray | None:
-    """Ascending object columns to attend, or None to attend all `width`.
-
-    `used` lists every column valid in some row, ascending. Bucketed selection
-    adds the lowest unused columns until the count reaches `bucket(len(used))`;
-    those are invalid in every row, so attention masks them as keys and zeroes
-    them as outputs, and the forward is unchanged up to summation order.
-    """
-    if len(used) == 0 or len(used) >= width:
-        return None
-    if not bucketed:
-        return used
-    target = bucket(len(used), width)
-    if target >= width:
-        return None
-    if target == len(used):
-        return used
-    keep = np.zeros(width, dtype=bool)
-    keep[used] = True
-    keep[np.flatnonzero(~keep)[: target - len(used)]] = True
-    return np.flatnonzero(keep)
 
 
 @dataclass(frozen=True)
@@ -672,6 +534,10 @@ class Prepared[A]:
     deck_rows: A  # [B,2,R]
     deck_counts: A  # [B,2,R,4] already / 60
     permanent_rows: A  # [B,2,P]
+    stack: A  # [B,S,numeric]
+    stack_rows: A  # [B,S]
+    stack_targets: A  # [B*S] flat object index
+    stack_mask: A  # [B,S] float
     link_targets: tuple[A, ...]  # per link column [B*2P] flat object index
     link_masks: tuple[A, ...]  # [B,2P] float
     facts: FactRoutes[A]
@@ -717,11 +583,6 @@ class Prepared[A]:
     # A serving scope may bound this batch's lifetime without changing its rows.
     guard: Callable[[object], None] | None = None
     bucket_needs: np.ndarray | None = field(default=None, metadata={"host_only": True})
-    # Input v11 appends one shared stack segment before optional belief rows.
-    stack: A | None = None
-    stack_rows: A | None = None
-    stack_targets: A | None = None
-    stack_mask: A | None = None
     packed_attention: PackedAttention[A] | None = None
 
     @property
@@ -735,34 +596,12 @@ class Prepared[A]:
         return type(owner) if isinstance(owner, _PreparedBuffer) else None
 
 
-def object_slots(values: Array, remap: Array | None, *, base: int = 1) -> Array:
-    """Zero-based gather slots. An absent join gathers player zero under its mask."""
-    slots = (values.astype(np.int64, copy=False) - base).clip(min=0)
-    return slots if remap is None else remap[slots]
-
-
 def object_ownership(cards: int, permanents: int) -> np.ndarray:
     """Ownership of the two players and their card and permanent slots."""
     return np.repeat([True, False] * 3, [1, 1, cards, cards, permanents, permanents])
 
 
-def padded_rows(values: Array, selected: Array) -> Array:
-    """Restore gathered rows to their original coordinates, zero elsewhere.
-
-    Packed native spans list each row's slots in order, so they scatter with
-    the same row-major mask as rows gathered from a dense buffer."""
-    out = np.zeros((*selected.shape, *values.shape[1:]), dtype=values.dtype)
-    out[selected] = values
-    return out
-
-
-def read_object_numeric(values: Array, readings: Sequence[ColumnReading]) -> Array:
-    """Skip zero rows, which every object reading maps to zero. An external
-    observation can carry numeric data even in a masked object slot."""
-    present = values.any(axis=-1)
-    if present.all():
-        return read_numeric(values, readings)
-    return padded_rows(read_numeric(values[present], readings), present)
+MIN_LIVE_FACT_ROWS = 64
 
 
 type PackedBuffers = tuple[
@@ -790,6 +629,7 @@ class PackedOptions(TypedDict):
     value_token: bool
     memory: bool
     select_programs: bool
+    belief: tuple[int, list[list[tuple[bool, bool]]]] | None
 
 
 def bind_packed_input(
@@ -859,35 +699,64 @@ def _slab_schedule(
     return Packed(**views, sizes=schedule.sizes, lengths=schedule.lengths)
 
 
-def _prepare_packed(
+def prepare(
     obs: ObservationSpans,
     tables: Tables,
     *,
-    plan: PackedInput,
-    admit: bool,
-    attention: AttentionLayout,
-    facts: FactLayout,
-    value_token: bool,
-    memory_summaries: int,
-    memory_fold: bool,
-    memory_roots: Mapping[str, int] | None,
-    binding: str,
-    select_programs: bool,
-    include_programs: bool,
+    attention: AttentionLayout = "padded",
+    facts: FactLayout = "padded",
+    value_token: bool = False,
+    memory_summaries: int = 0,
+    memory_fold: bool = False,
+    memory_roots: Mapping[str, int] | None = None,
+    binding: str = "",
+    select_programs: bool = False,
+    packed_input: PackedInput,
+    belief: BeliefRows[Array] | None = None,
+    admit_packed: bool = True,
+    include_programs: bool = True,
 ) -> Prepared[Array]:
+    """Admit packed game rows and build the arrays a backend forward reads.
+
+    `attention` and `facts` choose the object-attention and fact layouts
+    (`AttentionLayout`, `FactLayout`); a backend picks them from its device
+    and purpose. Unknown layouts raise `ValueError`.
+    Bucketed observations retain their original action capacity.
+    Counts and signed integers stay raw where backend arithmetic determines
+    rounding. The input belongs to `binding`, not to a particular model instance.
+    """
+    if attention not in ATTENTION_LAYOUTS:
+        raise ValueError(f"unknown attention layout {attention!r}")
+    if facts not in FACT_LAYOUTS:
+        raise ValueError(f"unknown fact layout {facts!r}")
     remap = None if obs.buckets is None else object_map(obs.buckets)
-    slabs, descriptions, fact_lengths, effect_lengths, legal_support = plan.prepare(
-        obs.batch,
-        {
-            "capacities": obs.capacities if obs.buckets is not None else {},
-            "remap": None if remap is None else remap.tolist(),
-            "attention": attention,
-            "facts": facts,
-            "value_token": value_token,
-            "memory": bool(memory_summaries),
-            "select_programs": select_programs,
-        },
-        admit,
+    slabs, descriptions, fact_lengths, effect_lengths, legal_support = (
+        packed_input.prepare(
+            obs.batch,
+            {
+                "capacities": obs.capacities if obs.buckets is not None else {},
+                "remap": None if remap is None else remap.tolist(),
+                "attention": attention,
+                "facts": facts,
+                "value_token": value_token,
+                "memory": bool(memory_summaries),
+                "select_programs": select_programs,
+                "belief": None
+                if belief is None
+                else (
+                    belief.validity.shape[1],
+                    [
+                        list(zip(valid, own, strict=True))
+                        for valid, own in zip(
+                            (belief.validity != 0).tolist(),
+                            (belief.owners == 0).tolist(),
+                            strict=True,
+                        )
+                    ],
+                ),
+            },
+            admit_packed,
+        )
     )
     arrays: dict[str, Array] = {}
     nested: dict[str, dict[str, Array]] = {}
@@ -907,13 +776,7 @@ def _prepare_packed(
     compact = nested.get("compact_attention")
     packed = nested.get("packed_attention")
     memory = (
-        prepare_memory(
-            obs.memory if obs.memory is not None else {},
-            tables,
-            fold=memory_fold,
-            roots=memory_roots,
-            native=obs,
-        )
+        prepare_memory(obs, tables, fold=memory_fold, roots=memory_roots)
         if memory_summaries
         else None
     )
@@ -962,631 +825,72 @@ def _prepare_packed(
         if packed is not None
         else None,
         memory=memory,
+        belief=belief,
         programs=tables.programs(definitions)
         if include_programs and tables.definition_rows is not None
         else None,
     )
 
 
-def prepare(
-    obs: ObservationBuffers | BucketedObservation | ObservationSpans,
-    tables: Tables,
-    *,
-    attention: AttentionLayout = "padded",
-    facts: FactLayout = "padded",
-    value_token: bool = False,
-    memory_summaries: int = 0,
-    memory_fold: bool = False,
-    memory_roots: Mapping[str, int] | None = None,
-    binding: str = "",
-    select_programs: bool = False,
-    packed_input: PackedInput | None = None,
-    admit_packed: bool = True,
-    include_programs: bool = True,
-) -> Prepared[Array]:
-    """Build every index a backend forward reads from one admitted batch.
-
-    `attention` and `facts` choose the object-attention and fact layouts
-    (`AttentionLayout`, `FactLayout`); a backend picks them from its device
-    and purpose. Unknown layouts raise `ValueError`.
-    Bucketed observations retain their original action capacity.
-    Counts and signed integers stay raw where backend arithmetic determines
-    rounding. The input belongs to `binding`, not to a particular model instance.
-    """
-    if attention not in ATTENTION_LAYOUTS:
-        raise ValueError(f"unknown attention layout {attention!r}")
-    if facts not in FACT_LAYOUTS:
-        raise ValueError(f"unknown fact layout {facts!r}")
-    action_capacity = None
-    bucket_needs = object_remap = None
-    if isinstance(obs, ObservationSpans):
-        if packed_input is None:
-            raise ValueError("packed preparation requires the checkpoint input plan")
-        return _prepare_packed(
-            obs,
-            tables,
-            plan=packed_input,
-            admit=admit_packed,
-            attention=attention,
-            facts=facts,
-            value_token=value_token,
-            memory_summaries=memory_summaries,
-            memory_fold=memory_fold,
-            memory_roots=memory_roots,
-            binding=binding,
-            select_programs=select_programs,
-            include_programs=include_programs,
-        )
-    # Dense buffers and views are removed in 0.3.0.
-    if isinstance(obs, BucketedObservation):
-        bucket_needs = obs.needs
-        object_remap = object_map(obs.buckets)
-        action_capacity = obs.buckets.capacities["actions"]
-        obs = obs.rows
-    memory = (
-        prepare_memory(obs, tables, fold=memory_fold, roots=memory_roots)
-        if memory_summaries
-        else None
-    )
-    obs = {key: np.asarray(value) for key, value in obs.items()}
-    history = has_history_events(obs)
-    for key, width in tables.layout.widths.items():
-        if key in obs and obs[key].shape[-1] > width:
-            obs[key] = obs[key][..., :width]
-    dense_facts = obs["facts"]
-    if facts == "used_columns":
-        dense_facts = dense_facts[:, (dense_facts[..., FACT_VALID_INDEX] == 1).any(0)]
-    fact_valid = dense_facts[..., FACT_VALID_INDEX] == 1
-    fact_rows = dense_facts[fact_valid]
-    stack = obs.get("stack")
-    validity_rows = [obs[key] for key in OBJECT_VALIDITY_KEYS]
-    if stack is not None:
-        validity_rows.append(obs["stack_valid"])
-    belief = _belief(obs)
-    if belief is not None:
-        validity_rows.extend(
-            (belief.validity, np.ones((len(belief.validity), 1), np.float32))
-        )
-    validity = np.concatenate(validity_rows, 1)
-    columns = None
-    packed_attention = None
-    if attention in ("used_columns", "bucketed_columns", "packed_groups"):
-        valid = validity != 0
-        used = np.flatnonzero(valid.any(0))
-        # Row groups carry no per-row value token or memory summaries.
-        if attention == "packed_groups" and not value_token and not memory_summaries:
-            packed_attention = pack_attention(valid, len(used))
-        if packed_attention is None:
-            columns = select_attention_columns(
-                used, validity.shape[1], bucketed=attention == "bucketed_columns"
-            )
-    layout = tables.layout
-    batch = obs["actions_valid"].shape[0]
-    objects = validity.shape[1]
-    f32 = np.float32
-    permanents = np.stack([obs[key] for key in _PERMANENT_KEYS], axis=1)
-
-    def object_features(key: str) -> Array:
-        return read_object_numeric(obs[key], layout.readings[key])
-
-    numeric = read_object_numeric(permanents, layout.readings["agent_permanents"])
-    knowledge = obs["known_hand"]
-    decklists = obs["decklists"]
-    # Deprecated v9/v10 carry no positional rows. Current input must supply
-    # the admitted buffer; missing rows never become an empty-knowledge claim.
-    library = (
-        obs["known_library"]
-        if stack is not None
-        else np.zeros((batch, 2, 0, 2), dtype=f32)
-    )
-    link_targets: list[Array] = []
-    link_masks: list[Array] = []
-    base = np.arange(batch)[:, None] * objects
-    for link_column in layout.link_columns:
-        links = np.concatenate(
-            [obs[key][..., link_column] for key in _PERMANENT_KEYS], 1
-        )
-        link_targets.append((base + object_slots(links, object_remap)).reshape(-1))
-        link_masks.append((links > 0).astype(f32))
-
-    relations = obs["relations"]
-    valid = relations[..., RELATION_VALID_INDEX] == 1
-    relation_valid = relations[..., RELATION_VALID_INDEX]
-    live = relations[valid]
-    pending = np.isin(live[:, _RELATION_FRAME_KIND], (7, 8, 10))
-    live[pending, _RELATION_FRAME_IDS] = 0
-    relation_features = padded_rows(
-        read_numeric(live, layout.readings["relations"]), valid
-    )
-    relation_count = relations.shape[1]
-    relation_objects: list[Array] = []
-    relation_masks: list[Array] = []
-    for link_column in _RELATION_OBJECT_COLUMNS:
-        indexes = np.where(valid, relations[..., link_column], 0)
-        relation_objects.append(
-            (base + object_slots(indexes, object_remap)).reshape(-1)
-        )
-        relation_masks.append((indexes > 0).astype(f32))
-    frame_ids = np.where(valid, relations[..., _RELATION_FRAME], 1).astype(np.int64)
-    frame_base = np.arange(batch)[:, None] * relation_count
-    frame_indexes = (frame_base + (frame_ids - 1).clip(min=0)).reshape(-1)
-
-    legal = obs["actions_valid"] > 0
-    if action_capacity is not None and action_capacity != legal.shape[1]:
-        legal = np.pad(legal, ((0, 0), (0, action_capacity - legal.shape[1])))
-    legal_batches, legal_slots = np.nonzero(legal)
-    positions = np.zeros(legal.shape, dtype=np.int64)
-    positions[legal_batches, legal_slots] = np.arange(len(legal_batches))
-    action_rows = obs["actions"][legal_batches, legal_slots]
-    names = obs["name_candidates"][legal_batches, legal_slots]
-    focus = obs["action_focus"][legal_batches, legal_slots]
-    action_features = read_numeric(action_rows, layout.readings["actions"])
-    frames = action_rows[:, ACTION_CONTINUATION_INDEX].astype(np.int64, copy=False)
-    # Convert the selected columns directly into contiguous lookup arrays.
-    name_rows = names[:, _NAME].astype(np.int64)
-    focus = focus.astype(np.int64)
-    if names.shape[-1] > max(_GROUP_FIRST, _GROUP_LAST):
-        first = names[:, _GROUP_FIRST].astype(np.int64)
-        last = names[:, _GROUP_LAST].astype(np.int64)
-    else:
-        first = last = np.zeros(len(names), np.int64)
-
-    players = [
-        read_numeric(obs[f"{seat}_player"], layout.readings[f"{seat}_player"])
-        for seat in SEATS
-    ]
-    cards = [object_features(f"{seat}_cards") for seat in SEATS]
-    if "player_turn_state" in obs:
-        turn_state = read_numeric(
-            obs["player_turn_state"], layout.readings["player_turn_state"]
-        )
-        players = [
-            np.concatenate((row, turn_state[:, seat : seat + 1]), -1)
-            for seat, row in enumerate(players)
-        ]
-        cards = [
-            np.concatenate((row, obs["card_turn_state"][:, seat, :, None]), -1)
-            for seat, row in enumerate(cards)
-        ]
-    c, p = cards[0].shape[1], permanents.shape[2]
-    seat_ownership = object_ownership(c, p)
-    ownership = [np.broadcast_to(seat_ownership, (batch, len(seat_ownership)))]
-    if stack is not None:
-        ownership.append(stack[..., STACK_IS_MINE_INDEX] > 0)
-    if belief is not None:
-        ownership.extend((belief.owners == 0, np.zeros((batch, 1), bool)))
-    live_index = live_offsets = compact_attention = None
-    if attention == "live_tokens":
-        present = validity != 0
-        if value_token:
-            present = np.concatenate((present, np.ones((batch, 1), bool)), 1)
-        live_index = np.flatnonzero(present)
-        lengths = present.sum(1)
-        live_offsets = np.concatenate(([0], lengths.cumsum()))
-        live_keys = np.arange(lengths.max(initial=0)) < lengths[:, None]
-        batches, slots = np.nonzero(live_keys)
-        mask = np.where(live_keys, f32(0), f32(-np.inf))
-        compact_attention = CompactAttention(
-            np.ascontiguousarray(batches),
-            np.ascontiguousarray(slots),
-            mask[:, None, None, :],
-        )
-    return Prepared(
-        batch=batch,
-        legal_support=bool(legal.any(-1).all()),
-        agent_player=players[0],
-        opponent_player=players[1],
-        agent_cards=cards[0],
-        opponent_cards=cards[1],
-        permanents=numeric,
-        validity=validity.astype(f32),
-        card_rows=tables.rows(obs["semantic_cards"]),
-        known_rows=tables.rows(knowledge[..., _HAND_DEFINITION]),
-        known_counts=knowledge[..., _HAND_COUNT].astype(f32),
-        library_rows=tables.rows(library[..., _LIBRARY_DEFINITION]),
-        library_weights=np.divide(
-            np.float32(1),
-            library[..., _LIBRARY_POSITION],
-            out=np.zeros(library.shape[:-1], dtype=f32),
-            where=library[..., _LIBRARY_POSITION] > 0,
-        ).astype(f32),
-        deck_rows=tables.rows(decklists[..., _DECK_DEFINITION]),
-        deck_counts=(decklists[..., _DECK_MAIN:] / f32(60)).astype(f32),
-        permanent_rows=tables.rows(permanents[..., PERMANENT_DEFINITION_INDEX]),
-        stack=object_features("stack") if stack is not None else None,
-        stack_rows=tables.rows(stack[..., STACK_DEFINITION_INDEX])
-        if stack is not None
-        else None,
-        stack_targets=(
-            base + object_slots(stack[..., STACK_SOURCE_INDEX], object_remap)
-        ).reshape(-1)
-        if stack is not None
-        else None,
-        stack_mask=(stack[..., STACK_SOURCE_INDEX] > 0).astype(f32)
-        if stack is not None
-        else None,
-        link_targets=tuple(link_targets),
-        link_masks=tuple(link_masks),
-        facts=_facts(
-            fact_rows,
-            fact_valid,
-            tables,
-            objects,
-            object_remap,
-            layout=facts,
-        ),
-        effects=_effects(obs, tables, objects, object_remap),
-        relation_features=relation_features,
-        relation_valid=relation_valid.astype(f32),
-        relation_rows=np.ascontiguousarray(
-            tables.rows(relations[..., _RELATION_DEFINITIONS])
-        ),
-        relation_objects=tuple(relation_objects),
-        relation_object_masks=tuple(relation_masks),
-        frame_indexes=frame_indexes,
-        legal=legal,
-        legal_batches=legal_batches.astype(np.int64),
-        legal_slots=legal_slots.astype(np.int64),
-        logit_positions=positions,
-        action_features=action_features.astype(f32),
-        action_frames=legal_batches * relation_count + (frames - 1).clip(min=0),
-        action_frame_mask=(frames != 0).astype(f32),
-        name_rows=name_rows,
-        name_mask=(name_rows > 0).astype(f32),
-        group_first=(first - 1).clip(min=0),
-        group_last=last,
-        group_mask=(first > 0).astype(f32),
-        group_counts=(last - first + 1).clip(min=1).astype(f32),
-        candidate_rows=tables.rows(names[:, _NAME_DEFINITION]),
-        focus=legal_batches[:, None] * objects
-        + object_slots(focus, object_remap, base=0),
-        focus_mask=(focus != -1).astype(f32),
-        attention_columns=columns,
-        packed_attention=packed_attention,
-        binding=binding,
-        bucket_needs=bucket_needs,
-        is_agent=np.concatenate(ownership, axis=1),
-        # Full-catalog preparation skips the scan for referenced definitions.
-        programs=tables.programs(
-            _referenced_definitions(obs, tables, names, history=history, memory=memory)
-            if select_programs
-            else None
-        )
-        if include_programs and tables.definition_rows is not None
-        else None,
-        belief=belief,
-        events=_events(obs, tables, objects, object_remap) if history else None,
-        memory=memory,
-        live_index=live_index,
-        live_offsets=live_offsets,
-        compact_attention=compact_attention,
-    )
-
-
-def _referenced_definitions(
-    obs: ObservationBuffers,
-    tables: Tables,
-    candidates: Array,
-    *,
-    history: bool,
-    memory: MemoryRows[Array] | None,
+def reference_distribution(
+    obs: PolicyObservation | ObservationSpans, kind: str
 ) -> Array:
-    """Catalog subset read by learning, in sorted row order (zero is padding)."""
-    references = [
-        obs["semantic_cards"],
-        *(obs[key][..., PERMANENT_DEFINITION_INDEX] for key in _PERMANENT_KEYS),
-        obs["known_hand"][..., _HAND_DEFINITION],
-        obs["decklists"][..., _DECK_DEFINITION],
-        obs["relations"][..., _RELATION_DEFINITIONS],
-        candidates[:, _NAME_DEFINITION],
-    ]
-    if "known_library" in obs:
-        references.append(obs["known_library"][..., _LIBRARY_DEFINITION])
-    if history:
-        references.extend(
-            obs["events"][..., col][obs["events_valid"] == 1]
-            for col in _EVENT_DEFINITIONS
-        )
-    if "stack" in obs:
-        references.append(obs["stack"][..., STACK_DEFINITION_INDEX])
-    if tables.catalog_records:
-        for key, source, valid in (
-            ("facts", FACT_SOURCE_INDEX, FACT_VALID_INDEX),
-            ("effects", EFFECT_SOURCE_DEFINITION, EFFECT_VALID),
-        ):
-            references.append(obs[key][..., source][obs[key][..., valid] == 1])
-    referenced = np.unique(
-        tables.rows(np.concatenate([ids.reshape(-1) for ids in references]))
-    )
-    if memory is not None:
-        referenced = np.union1d(referenced, memory.reference_definitions)
-    return referenced[referenced > 0]
-
-
-# The smallest fact route `bucketed_live_rows` emits.
-MIN_LIVE_FACT_ROWS = 64
-
-
-def _facts(
-    live: Array,
-    valid: Array,
-    tables: Tables,
-    objects: int,
-    object_remap: Array | None = None,
-    *,
-    layout: FactLayout = "padded",
-) -> FactRoutes[Array]:
-    """Route live fact rows; `valid` places them in their padded slots.
-
-    Only live facts are indexed on the host. By default padding is restored to
-    `[B,F]`, so Torch keeps its matrix shapes and gradient reduction order.
-    `live_rows` emits the `R` live rows in row-major order as `[1,R]`,
-    with targets from each row's own observation. `bucketed_live_rows` pads
-    `R` with zero (unlinked) rows to a power of two, at least
-    `MIN_LIVE_FACT_ROWS`.
-    """
-    # A checkpoint with fewer fact kinds reads none of the kinds added after it.
-    known = live[..., FACT_KIND_INDEX] <= tables.fact_kinds
-    if not known.all():
-        valid = valid.copy()
-        valid[valid] = known
-        live = live[known]
-    compact = layout in ("live_rows", "bucketed_live_rows")
-    owners = np.nonzero(valid)[0][None] if compact else np.arange(len(valid))[:, None]
-    if layout == "bucketed_live_rows":
-        size = max(MIN_LIVE_FACT_ROWS, 1 << max(len(live) - 1, 0).bit_length())
-        live = np.concatenate(
-            [live, np.zeros((size - len(live), *live.shape[1:]), live.dtype)]
-        )
-        owners = np.pad(owners, ((0, 0), (0, size - owners.shape[1])))
-    routed = (1, len(live)) if compact else valid.shape
-
-    def padded(values: Array) -> Array:
-        return values[None] if compact else padded_rows(values, valid)
-
-    kinds = live[..., FACT_KIND_INDEX].astype(np.int64)
-    ident, detail = (
-        record_word(live, FACT_ID_INDEX),
-        record_word(live, FACT_DETAIL_INDEX),
-    )
-    ordinal = np.isin(kinds, ORDINAL_ID_KINDS)
-    # Numeric columns in parameter order: the two payloads, the duration flags,
-    # the timestamp, then the ordinal id (`fact_id`), / 128 like a rank.
-    readings = tables.layout.readings["facts"]
-    payload = slice(FACT_VALUE_INDEX, FACT_VALUE_INDEX + 2)
-    timestamp = slice(FACT_ORDER_INDEX, FACT_ORDER_INDEX + 1)
-    values = live[..., payload]
-    payloads = read_numeric(values, readings[payload], kinds)
-    order = read_numeric(live[..., timestamp], readings[timestamp])
-    columns = np.concatenate(
-        [
-            payloads,
-            duration_flags(
-                live[..., FACT_DURATION_INDEX], readings[FACT_DURATION_INDEX]
-            ),
-            order,
-            (np.where(ordinal, ident, 0).astype(np.float32) / np.float32(RANK_SCALE))[
-                :, None
-            ],
-        ],
-        -1,
-    )
-    named = (kinds > 0) & ~ordinal
-    program = np.isin(kinds, PROGRAM_KINDS)
-    restriction = kinds == FACT_COMBAT_RESTRICTION
-    named_detail = (np.isin(kinds, NAMED_DETAIL_KINDS) & (detail != 0)) | restriction
-    id_space = np.where(
-        np.isin(kinds, NAME_ID_KINDS), RecordNamespace.NAME, RecordNamespace.TOKEN
-    )
-    detail_space = np.where(
-        restriction, RecordNamespace.RESTRICTION, RecordNamespace.TOKEN
-    )
-
-    token_kind = live[..., FACT_VALUE_INDEX].astype(np.int64)
-    token_rows = np.zeros(kinds.shape, np.int64)
-    if tables.catalog_records:
-        id_rows = np.zeros(kinds.shape, np.int64)
-        detail_rows = np.zeros_like(id_rows)
-        id_rows[named] = tables.names(id_space[named], ident[named])
-        detail_rows[named_detail] = tables.names(
-            detail_space[named_detail], detail[named_detail]
-        )
-        token_rows[program] = tables.tokens(token_kind[program], detail[program])
-        sources = tables.rows(live[..., FACT_SOURCE_INDEX])
-        id_mask = padded(named.astype(np.float32))
-        detail_mask = padded(named_detail.astype(np.float32))
-    else:
-        # Torch linear chooses a different accumulation path for strided inputs.
-        columns = np.ascontiguousarray(columns[..., :-1])
-        id_rows = ident % tables.record_buckets
-        detail_rows = detail % tables.record_buckets
-        sources = live[..., FACT_SOURCE_INDEX].astype(np.int64) % tables.record_buckets
-        # Hashed records embed every row, padding included.
-        id_mask = np.ones(routed, np.float32)
-        detail_mask = np.ones(routed, np.float32)
-    links = padded(live[..., FACT_OBJECT_INDEX].astype(np.int64))
-    all_programs = padded(program)
-    return FactRoutes(
-        kinds=padded(kinds),
-        columns=padded(columns),
-        id_rows=padded(id_rows),
-        id_mask=id_mask,
-        detail_rows=padded(detail_rows),
-        detail_mask=detail_mask,
-        token_rows=padded(token_rows),
-        token_mask=all_programs.astype(np.float32),
-        source_rows=padded(sources),
-        targets=(owners * objects + object_slots(links, object_remap)).reshape(-1),
-        linked=(links > 0).astype(np.float32),
-        programs=_fact_programs(
-            live[program],
-            detail[program],
-            all_programs,
-            np.flatnonzero(program) if compact else np.flatnonzero(valid)[program],
-            tables.order_lengths,
-        ),
-        compact=compact,
-    )
-
-
-def _fact_programs(
-    program_facts: Array,
-    word: Array,
-    program: Array,
-    rows: Array,
-    order_lengths: Callable[[Array], Array] | None = None,
-) -> FactPrograms[Array] | None:
-    """Preserve admitted program boundaries and raw integers for the backend GRU."""
-    flat = program.reshape(-1)
-    if not len(rows):
-        return None
-    starts = np.nonzero(program_facts[:, _FACT_VALUE_2] == 0)[0]
-    lengths = np.diff(np.append(starts, len(rows)))
-    signed = np.where(word >= 2**31, word - 2**32, word).astype(np.float32)
-    kind = program_facts[:, FACT_VALUE_INDEX]
-    numbers = np.where((kind == 4) | (kind == 5), signed, 0)
-    positions = np.zeros(flat.size, dtype=np.int64)
-    positions[rows] = np.arange(len(rows))
-    return FactPrograms(
-        rows=rows,
-        numbers=numbers,
-        positions=positions,
-        mask=flat,
-        schedule=pack(lengths, order_lengths),
-    )
-
-
-def _effects(
-    obs: ObservationBuffers,
-    tables: Tables,
-    objects: int,
-    object_remap: Array | None = None,
-) -> EffectRoutes[Array] | None:
-    headers = obs["effects"]
-    live_batches, live_slots = np.nonzero(headers[..., EFFECT_VALID] == 1)
-    selected = headers[live_batches, live_slots]
-    if not len(selected):
-        return None
-    live = selected.astype(np.int64)
-    modification = record_word(live, EFFECT_MODIFICATION[0])
-    source = live[:, EFFECT_SOURCE_DEFINITION]
-    links = live[:, EFFECT_LINKS]
-    detail_offsets, counts, member_offsets, member_counts = live[:, EFFECT_SPANS].T
-    detail_records, detail_rows = effect_span_rows(detail_offsets, counts)
-    detail_values = obs["effect_details"][live_batches[detail_records], detail_rows]
-    kinds = detail_values[:, DETAIL_KIND].astype(np.int64)
-    records, member_rows = effect_span_rows(member_offsets, member_counts)
-    member_batches = live_batches[records]
-    targets = obs["effect_members"][member_batches, member_rows, MEMBER_OBJECT].astype(
-        np.int64
-    )
-
-    # Each sequence reads its three header tokens followed by its detail tokens.
-    token_indexes: list[int] = []
-    detail_start = 3 * len(live)
-    for i, count in enumerate(counts.tolist()):
-        token_indexes.extend(range(3 * i, 3 * i + 3))
-        token_indexes.extend(range(detail_start, detail_start + count))
-        detail_start += count
-    effect_readings = tables.layout.readings["effects"]
-    numeric = read_numeric(selected, effect_readings)
-    base = live_batches * objects
-    unsigned = record_word(detail_values, DETAIL_VALUE[0])
-    token_kinds = PROGRAM_TOKEN_KIND[kinds]
-    program = token_kinds != 0
-    detail_embedding_rows = np.zeros(len(kinds), dtype=np.int64)
-    if (~program).any():
-        detail_embedding_rows[~program] = tables.names(
-            RecordNamespace.TOKEN, unsigned[~program]
-        )
-    if program.any():
-        detail_embedding_rows[program] = tables.tokens(
-            token_kinds[program], unsigned[program]
-        )
-    signed = np.where(unsigned >= 2**31, unsigned - 2**32, unsigned)
-    return EffectRoutes(
-        numeric=numeric,
-        controller=base + object_slots(links[:, 0], object_remap),
-        controller_mask=(links[:, 0] > 0).astype(np.float32),
-        source_object=base + object_slots(links[:, 1], object_remap),
-        source_object_mask=(links[:, 1] > 0).astype(np.float32),
-        modification_rows=tables.names(RecordNamespace.TOKEN, modification),
-        source_rows=tables.rows(source)
-        if tables.catalog_records
-        else source % tables.record_buckets,
-        detail_rows=detail_embedding_rows,
-        detail_kinds=kinds,
-        detail_numbers=signed.astype(np.float32),
-        detail_is_number=np.isin(token_kinds, NUMBER_TOKEN_KINDS).astype(np.float32),
-        token_indexes=np.asarray(token_indexes, dtype=np.int64),
-        schedule=pack(3 + counts),
-        routes=member_batches * objects + object_slots(targets, object_remap),
-        member_records=records,
-    )
-
-
-def _belief(obs: ObservationBuffers) -> BeliefRows[Array] | None:
-    if "belief_card_def_ids" not in obs:
-        return None
-    return BeliefRows(
-        cards=obs["belief_card_def_ids"].astype(np.int64),
-        owners=obs["belief_owner_role_ids"].astype(np.int64),
-        zones=obs["belief_hidden_zone_ids"].astype(np.int64),
-        probabilities=obs["belief_count_probabilities"].astype(np.float32),
-        validity=obs["belief_validity"].astype(np.float32),
-        globals=obs["belief_globals"].astype(np.float32),
-    )
-
-
-def _events(
-    obs: ObservationBuffers,
-    tables: Tables,
-    objects: int,
-    object_remap: Array | None = None,
-) -> EventRows[Array]:
-    valid = obs["events_valid"]
-    rows = np.where((valid != 0)[..., None], obs["events"], 0)
-    counts = valid.sum(1, keepdims=True)
-    focus = rows[..., _EVENT_CONTEXT].astype(np.int64)
-    return EventRows(
-        kinds=rows[..., _EVENT_KIND].astype(np.int64),
-        amounts=rows[..., _EVENT_AMOUNT, None].astype(np.float32) / np.float32(20),
-        ages=(counts - valid.cumsum(1)).clip(min=0).astype(np.float32),
-        validity=valid.astype(bool),
-        counts=counts.astype(np.float32),
-        definitions=tables.rows(rows[..., _EVENT_DEFINITIONS]),
-        owners=rows[..., _EVENT_OWNERS].astype(np.int64),
-        zones=rows[..., _EVENT_ZONES].astype(np.int64),
-        focus=np.arange(len(rows))[:, None, None] * objects
-        + object_slots(focus, object_remap, base=0),
-        focus_mask=(focus >= 0) & (valid != 0)[..., None],
-        status=rows[..., _EVENT_STATUS].astype(np.int64),
-    )
-
-
-def reference_distribution(obs: ObservationBuffers, kind: str) -> Array:
-    """The full-support magnet [B,A] float32 a reverse KL pulls toward.
-
-    `"uniform"` spreads mass evenly over the legal offers; `"action_type_uniform"`
-    spreads it evenly over the legal action types, then over offers within a
-    type. Reads `actions_valid` [B,A] and `actions` [B,A,F]; every row needs a
-    legal offer.
-    """
+    """Full-support KL reference [B,A], with zero mass off the legal offers."""
     if kind not in {"uniform", "action_type_uniform"}:
         raise ValueError(f"unknown reference: {kind}")
-    valid = np.asarray(obs["actions_valid"]) > 0
-    if not valid.any(-1).all():
-        raise ValueError("reference requires at least one legal offer per row")
-    if kind == "uniform":
-        return (valid / valid.sum(-1, keepdims=True)).astype(np.float32)
-    action_types = np.asarray(obs["actions"])[..., :ACTION_TYPE_DIM]
-    types = action_types.argmax(-1)
-    # Legal offers of each type per row, [B,types]: exact small integers.
-    width = action_types.shape[-1]
-    slots = types + width * np.arange(valid.shape[0])[:, None]
-    counts = np.bincount(
-        slots.ravel(), weights=valid.ravel(), minlength=valid.shape[0] * width
+    if kind == "uniform" and isinstance(
+        obs, (ObservationSelection, managym.ObservationBatch)
+    ):
+        if isinstance(obs, ObservationSelection):
+            counts = obs.action_counts
+            capacity = obs.space.config.max_actions
+        else:
+            counts = np.asarray(obs.action_counts, dtype=np.intp)
+            capacity = obs.layout.shapes["actions"][0]
+        if (counts == 0).any():
+            raise ValueError("reference requires at least one legal offer per row")
+        return ((np.arange(capacity) < counts[:, None]) / counts[:, None]).astype(
+            np.float32
+        )
+    if isinstance(obs, ObservationSelection):
+        obs = obs.spans
+    if isinstance(obs, managym.ObservationBatch):
+        shape = obs.layout.shapes["actions"]
+        actions = RowSpans.from_table(
+            obs.tables()["actions"],
+            batch_layout(obs.layout).records["actions"],
+            shape,
+            obs.batch_size,
+        )
+        capacity = shape[0]
+    elif isinstance(obs, ObservationSpans):
+        actions = obs.tables["actions"]
+        capacity = (
+            obs.buckets.capacities["actions"]
+            if obs.buckets
+            else obs.capacities["actions"]
+        )
+    else:
+        raise TypeError("reference requires an observation batch or selection")
+
+    rows, slots = actions.coordinates
+    features = (
+        actions.integers[:, :ACTION_TYPE_DIM] if kind == "action_type_uniform" else None
     )
-    counts = counts.reshape(valid.shape[0], width).astype(np.float32)
-    weights = valid / np.take_along_axis(counts, types, -1).clip(min=1)
-    return (weights / weights.sum(-1, keepdims=True)).astype(np.float32)
+    return offer_probabilities((actions.groups[0], capacity), rows, slots, features)
+
+
+def offer_probabilities(
+    shape: tuple[int, int], rows: Array, slots: Array, types: Array | None
+) -> Array:
+    weights = np.zeros(shape, np.float32)
+    if types is None:
+        weights[rows, slots] = 1
+    else:
+        # Each type gets one unit of mass, shared by the offers of that type.
+        groups = rows * types.shape[1] + types.argmax(-1)
+        weights[rows, slots] = 1 / np.bincount(groups)[groups]
+    total = weights.sum(axis=1, keepdims=True)
+    if (total == 0).any():
+        raise ValueError("reference requires at least one legal offer per row")
+    return weights / total

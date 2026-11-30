@@ -156,6 +156,8 @@ pub(crate) struct Options {
     pub value_token: bool,
     pub memory: bool,
     pub select_programs: bool,
+    /// Width and (validity, acting-seat ownership) for external belief rows.
+    pub belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
 }
 
 pub(super) const OBJECTS: [&str; 7] = [
@@ -209,13 +211,21 @@ impl Projection {
         {
             return Err("invalid packed policy input object remap".into());
         }
+        let belief_width = if let Some((width, belief)) = &options.belief {
+            if belief.len() != rows || belief.iter().any(|row| row.len() != *width) {
+                return Err("belief rows differ from the policy input batch".into());
+            }
+            width + 1 // The global belief row is always valid.
+        } else {
+            0
+        };
         let mut batch = Batch {
             plan: self,
             admission,
             tables,
             options,
             rows,
-            objects: OBJECTS.iter().map(|&key| capacity(key)).sum(),
+            objects: OBJECTS.iter().map(|&key| capacity(key)).sum::<usize>() + belief_width,
             original_objects,
             definitions: BTreeSet::new(),
         };

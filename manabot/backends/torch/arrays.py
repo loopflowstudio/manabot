@@ -149,13 +149,13 @@ def transfer(
         return _replace_arrays(batch, host_tensor), 0, 0
 
     # Native leaves already share a backing buffer by dtype. Python-owned
-    # catalog and decision memory arrays still need grouping.
+    # catalog, memory and belief arrays still need grouping.
     slab_type = getattr(batch, "slab_type", None)
     if slab_type is None:
         extras = batch
     else:
         prepared = cast("Prepared[np.ndarray]", batch)
-        extras = (prepared.programs, prepared.memory)
+        extras = (prepared.programs, prepared.memory, prepared.belief)
     moved, transferred, copies = _transfer_fields(extras, device)
     slabs: dict[int, tuple[int, Tensor]] = {}
 

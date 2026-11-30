@@ -57,6 +57,10 @@ impl Batch<'_> {
                     used[start..][..end].fill(true);
                     start += self.capacity(key);
                 }
+                // Unlike the native spans, belief validity can have holes.
+                for slot in start..n {
+                    used[slot] = (0..b).any(|row| out.floats[valid + row * n + slot] != 0.0);
+                }
                 let count = used.iter().filter(|&&v| v).count();
                 if self.options.attention == "packed_groups"
                     && !self.options.value_token

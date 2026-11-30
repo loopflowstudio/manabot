@@ -30,11 +30,10 @@ from manabot.backends.torch.rl import (
     require,
 )
 from manabot.backends.torch.rollout import check_packed, packing_mask
-from manabot.env.memory_store import select_rows
-from manabot.env.observation import ObservationBuffers
 from manabot.infra.profiler import Profiler
 from manabot.policy.prepare import Prepared
 from manabot.policy.protocol import BackendPolicy
+from manabot.policy.spans import ObservationSelection, PolicyObservation
 from manabot.training.learning import Precision
 from manabot.training.rollout.numerics import SampledRows, prepared_chunks
 from manabot.training.rollout.selection_data import SelectionDraw
@@ -90,7 +89,10 @@ class CollectionScope:
         self.session, self.agent, self.inference = session, agent, inference
 
     def opponent_actions(
-        self, observation: ObservationBuffers, *, execution_rows: int | None = None
+        self,
+        observation: ObservationSelection,
+        *,
+        execution_rows: int | None = None,
     ) -> np.ndarray:
         return self.sample(
             observation, Profiler(), execution_rows=execution_rows
@@ -122,7 +124,7 @@ class CollectionScope:
 
     def sample(
         self,
-        observation: ObservationBuffers,
+        observation: ObservationSelection,
         profiler: Profiler,
         *,
         execution_rows: int | None = None,
@@ -193,7 +195,7 @@ class CollectionScope:
                 rows = (
                     observation
                     if len(logs_parts) == 1
-                    else select_rows(observation, slice(start, stop))
+                    else observation.select(slice(start, stop))
                 )
                 obs = self.inference.prepare(rows)
                 logits, value, _ = self._forward(obs)
@@ -230,11 +232,11 @@ class SelectionPredictor:
         self.generator = torch.Generator().manual_seed(seed)
 
     @torch.inference_mode()
-    def predict(self, encoded: dict[str, np.ndarray]) -> SelectionDraw:
+    def predict(self, encoded: PolicyObservation) -> SelectionDraw:
         agent, generator = self.agent, self.generator
         tensors = on_device(
             agent.prepare(
-                {key: value[None] for key, value in encoded.items()},
+                encoded,
                 inference=True,
             ),
             device_of(agent),

@@ -136,6 +136,16 @@ impl Batch<'_> {
             }
             start += cap;
         }
+        if let Some((width, belief)) = &self.options.belief {
+            for (row, entries) in belief.iter().enumerate() {
+                let start = row * self.objects + start;
+                for (slot, &(present, own)) in entries.iter().enumerate() {
+                    out.floats[valid + start + slot] = f32::from(present);
+                    out.masks[ownership + start + slot] = u8::from(own);
+                }
+                out.floats[valid + start + width] = 1.0;
+            }
+        }
         Ok(valid)
     }
 

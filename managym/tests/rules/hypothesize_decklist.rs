@@ -2,7 +2,8 @@ use super::*;
 use crate::{
     agent::{
         action::{Action, ActionSpaceKind},
-        observation_encoder::DECKLIST_DIM,
+        observation_encoder::ObservationEncoderConfig,
+        observation_rows::InputRows,
     },
     cards::setups::authored_setup,
     decision::{Command, SemanticError},
@@ -23,7 +24,7 @@ fn setup(disclosure: DecklistDisclosure) -> GameSetup {
 }
 
 fn midgame(disclosure: DecklistDisclosure) -> Env {
-    let mut env = Env::new(7, true, false, false)
+    let mut env = Env::new(7, true, false)
         .with_decision_memory_include_own(true)
         .with_player_policies([
             PlayerPolicy::Agent,
@@ -194,9 +195,8 @@ fn hypothesize_decklist_replaces_hidden_truth_at_every_root() {
         let observation = branch.observation_for_player(0).unwrap();
         assert_eq!(observation.opponent.main_counts, None);
         let config = ObservationEncoderConfig::default();
-        let encoded = encode(&observation, &config).unwrap();
-        let width = config.max_cards_per_player * DECKLIST_DIM;
-        assert!(encoded.decklists[width..].iter().all(|value| *value == 0.0));
+        let encoded = InputRows::read(&observation, &config).unwrap();
+        assert!(encoded.seat("decklists", 1).is_empty());
 
         if root == "viewer" {
             assert!(!game.decision_memory[1].is_empty());
@@ -292,7 +292,7 @@ fn hypothesize_decklist_rejects_a_deck_without_a_printing_for_foretell() {
         PlayerConfig::new("opponent", deck.clone()),
     ]);
     setup.decklists = DecklistDisclosure::Closed.into();
-    let mut source = Env::new(7, true, false, false);
+    let mut source = Env::new(7, true, false);
     source.reset(setup).unwrap();
     let game = source.game.as_mut().unwrap();
     let opponent = PlayerId(1);
@@ -428,7 +428,7 @@ fn hypothesize_decklist_distinguishes_an_unlucky_seed_from_an_impossible_deal() 
         Err(crate::flow::search::DeterminizeError::Exhausted(_))
     ));
     assert_eq!(source.state.deterministic_hash(), before);
-    let mut env = Env::new(64, false, false, false);
+    let mut env = Env::new(64, false, false);
     env.game = Some(source);
     assert!(matches!(
         env.flat_mc_scores_checked(1, 1, 5, 10),

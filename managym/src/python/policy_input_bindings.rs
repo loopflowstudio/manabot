@@ -3,7 +3,6 @@
 
 use super::layout_bindings::ObservationLayout;
 use super::observation_batch::ObservationBatch;
-use crate::agent::observation_encoder::InputLayout;
 use crate::policy_input::{Admission, Options, Projection, ProjectionConfig, RecordVocabulary};
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 use std::collections::BTreeMap;
@@ -80,11 +79,6 @@ fn _policy_input(
     });
     let (admission, projection) = {
         let schema = layout.borrow(py);
-        if schema.config.layout != InputLayout::OneToken {
-            return Err(PyValueError::new_err(
-                "native observation layout differs from policy",
-            ));
-        }
         let admission = Admission::new(
             &schema.arrays,
             definition_rows,
@@ -134,6 +128,7 @@ struct LayoutOptions {
     value_token: bool,
     memory: bool,
     select_programs: bool,
+    belief: Option<(usize, Vec<Vec<(bool, bool)>>)>,
 }
 
 // Prepared arrays may be writable NumPy views. The owner only exposes its
@@ -211,6 +206,7 @@ impl PolicyInput {
             value_token: options.value_token,
             memory: options.memory,
             select_programs: options.select_programs,
+            belief: options.belief,
         };
         let out = py
             .allow_threads(|| {

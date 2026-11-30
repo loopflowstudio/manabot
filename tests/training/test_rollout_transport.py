@@ -14,30 +14,22 @@ import numpy as np
 import pytest
 import torch
 
-from manabot.backends.torch import rollout as torch_rollout
 from manabot.backends.torch.arrays import array_fields
 from manabot.backends.torch.collection import CollectionSession
 from manabot.backends.torch.policy import ActorCritic
 from manabot.backends.torch.rl import NumericalError
+import manabot.backends.torch.rollout as torch_rollout
 from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.match import Match, Reward
 from manabot.env.memory_store import (
     MemoryStore,
     Prefix,
     PrefixIdentity,
-    PrefixObservation,
-    archive_memory,
+    RetainedMemory,
     record_tail,
-    restore_memory,
     restore_prefix,
-    select_rows,
 )
-from manabot.env.observation import (
-    ACTION_TYPE_DIM,
-    ObservationBuffers,
-    ObservationSpace,
-    column,
-)
+from manabot.env.observation import ACTION_TYPE_DIM, ObservationSpace, column
 from manabot.infra.config import (
     MatchConfig,
     ModelConfig,
@@ -47,9 +39,8 @@ from manabot.infra.config import (
 from manabot.policy.returns import transition_gae
 from manabot.policy.spans import ObservationSelection
 from manabot.sim.child import ChildProcess
-from manabot.training.rollout.actions import ACTION_FIELDS, PackedActions
+from manabot.training.rollout.actions import PackedActions
 from manabot.training.rollout.collection import (
-    RecordedObservations,
     RolloutBatch,
     TrajectorySpan,
     close_collector,
@@ -59,6 +50,7 @@ from manabot.training.rollout.collection import (
 )
 from manabot.training.updates.targets import grouped_roots
 import managym
+from tests.fixtures.memory_rows import memory_rows
 from tests.model.test_decision_memory import memory_input
 
 
@@ -129,7 +121,7 @@ def receive_worker_game(connection: Connection, memory: bool) -> None:
 
 
 def assert_same_inputs(
-    agent: ActorCritic, first: ObservationBuffers, second: ObservationBuffers
+    agent: ActorCritic, first: ObservationSelection, second: ObservationSelection
 ) -> None:
     a = array_fields(agent.prepare(first), np.ndarray)
     b = array_fields(agent.prepare(second), np.ndarray)
@@ -139,10 +131,11 @@ def assert_same_inputs(
 
 
 def chunk_count(batch: RolloutBatch) -> int:
+    memory = batch.observation_selection.memory
     return len(
         {
             id(node.chunk)
-            for p in batch.recorded.memory
+            for p in (memory.prefixes if memory is not None else ())
             if p.tail
             for node in p.tail.chunks()
         }
@@ -170,30 +163,28 @@ def test_worker_queue_preserves_learner_rows(memory: bool) -> None:
                 np.testing.assert_array_equal(
                     getattr(other, f.name), value, err_msg=f.name
                 )
-        np.testing.assert_array_equal(other.recorded.index, original.recorded.index)
+        np.testing.assert_array_equal(
+            other.observation_selection.action_counts,
+            original.observation_selection.action_counts,
+        )
+        assert [row for _, row in other.observation_selection.coordinates] == [
+            row for _, row in original.observation_selection.coordinates
+        ]
         assert other.dones[-1, 0] and other.next_done.all()
         assert chunk_count(other) == chunk_count(original)
         if memory:
             assert chunk_count(other) > 0
-            assert all(
-                p is q
-                for p, q in zip(
-                    other.recorded.memory,
-                    other.recorded.rows.memory.prefixes,
-                    strict=True,
-                )
-            )
         for start in range(0, original.actions.size, 8):
             indexes = np.arange(start, min(start + 8, original.actions.size))
-            a, b = original.policy_rows(indexes), other.policy_rows(indexes)
+            a, b = original.observations(indexes), other.observations(indexes)
             np.testing.assert_array_equal(a.log_probabilities, b.log_probabilities)
             assert_same_inputs(agent, a.observation, b.observation)
         assert_same_inputs(agent, original.next_obs, other.next_obs)
 
     joined = RolloutBatch.concatenate([original, received])
     boundary = original.actions.size
-    crossing = joined.policy_rows(np.array([boundary - 1, boundary]))
-    expected = original.policy_rows(np.array([boundary - 1, 0]))
+    crossing = joined.observations(np.array([boundary - 1, boundary]))
+    expected = original.observations(np.array([boundary - 1, 0]))
     np.testing.assert_array_equal(
         crossing.log_probabilities, expected.log_probabilities
     )
@@ -252,7 +243,7 @@ def test_packed_transport_shares_bytes_and_drops_selection_caches(
     )
     warm = pickle.dumps(selected)
     assert cold == warm
-    assert len(warm) < sum(a.nbytes for a in selected.export().values())
+    assert len(warm) < sum(selected.project(key).nbytes for key in selected.fields)
     assert pickle.loads(warm).batch.tables() == selected.batch.tables()
 
 
@@ -289,47 +280,42 @@ def test_restore_checks_packed_table_boundaries(
     ):
         with pytest.raises(ValueError):
             restore(layout, size, bad)
-    with pytest.raises(ValueError, match="v11"):
-        restore(managym.ObservationLayout(policy_input_version=10), size, tables)
 
 
-def test_deep_prefixes_restore_certificates_and_preserve_edits() -> None:
-    _, dense = memory_input()
+def test_deep_prefixes_restore_certificates() -> None:
     capacity = (96, 8, 8, 8)
     store = MemoryStore(capacity)
     identity = PrefixIdentity("game", 0, "root")
     # One new admitted record per node, so recursive tail pickling would overflow.
-    record = dense["decision_records"][0, :1].copy()
-    empty_companions = tuple(dense[key][0, :0] for key in MEMORY_FIELDS[1:])
+    rows = memory_rows(*memory_input())
+    record = rows["decision_records"][:1].copy()
+    empty_companions = tuple(rows[key][:0] for key in MEMORY_FIELDS[1:])
     tail = None
     for i in range(capacity[0]):
         record[0, [1, 7, 9]] = i
         tail = store._append(tail, store._intern((record, *empty_companions)))
     assert tail is not None
     prefix = Prefix(identity, tail, native_epoch=9)
-    selection = PrefixObservation(
-        {}, [Prefix(identity, None), prefix, prefix], capacity
-    )
-    export = selection.materialize()
-    export["decision_records"][1, 0, 3] = 21
-    cold = pickle.dumps(selection)
+    retained = RetainedMemory((Prefix(identity, None), prefix, prefix), capacity)
+    cold = pickle.dumps(retained)
     assert record_tail(prefix) is not None
-    assert pickle.dumps(selection) == cold
+    assert pickle.dumps(retained) == cold
     limit = sys.getrecursionlimit()
     try:
         sys.setrecursionlimit(120)
-        decoded, edited = pickle.loads(pickle.dumps((selection, export)))
+        decoded = pickle.loads(pickle.dumps(retained))
     finally:
         sys.setrecursionlimit(limit)
     a, b, c = decoded.prefixes
-    assert a.tail is None and b is c is edited.prefixes[1]
+    assert a.tail is None and b is c
     assert b.tail.key == tail.key and b.native_epoch is None
-    assert edited["decision_records"][1, 0, 3] == 21
-    assert decoded.materialize()["decision_records"][1, 0, 3] == 1
     assert b.serving.tail is None and b.tail.features.record_tail is None
-    selection.memory_capacities = (1, *capacity[1:])
+    # A tampered archive still meets the constructor's capacity check on load.
+    oversized = object.__new__(RetainedMemory)
+    object.__setattr__(oversized, "prefixes", retained.prefixes)
+    object.__setattr__(oversized, "capacities", (1, *capacity[1:]))
     with pytest.raises(ValueError, match="capacity"):
-        pickle.loads(pickle.dumps(selection))
+        pickle.loads(pickle.dumps(oversized))
     chain = tuple(tail.chunks())
     for invalid in (chain[1:], chain[:2] + chain[3:]):
         with pytest.raises(ValueError, match="disconnected"):
@@ -366,8 +352,8 @@ def assert_worker_rows(
                 )
         for start in range(0, count, 16):
             indexes = np.arange(start, min(start + 16, count))
-            original = worker.policy_rows(indexes)
-            joined = merged.policy_rows(indexes + offset)
+            original = worker.observations(indexes)
+            joined = merged.observations(indexes + offset)
             np.testing.assert_array_equal(
                 joined.log_probabilities, original.log_probabilities
             )
@@ -382,26 +368,23 @@ def test_concatenate_complete_games(
     agent, first, second = workers
     # A paired batch retains only this learner's decisions, in trajectory order.
     selection = first.observation_selection
-    assert selection is not None and len(selection.coordinates) == first.actions.size
-    record = first.recorded
-    assert record.rows is selection
-    np.testing.assert_array_equal(record.index, np.arange(first.actions.size))
-    assert record.memory is selection.memory.prefixes
-    assert first.action_data.native is selection
-    first = replace(first, recorded=replace(first.recorded, needs=None))
+    assert len(selection.coordinates) == first.actions.size
+    first = replace(first, observation_needs=None)
     assert RolloutBatch.concatenate([first]) is first
     merged = RolloutBatch.concatenate([first, second])
-    assert isinstance(merged.recorded.rows, ObservationSelection)
+    assert isinstance(merged.observation_selection, ObservationSelection)
     assert (
-        merged.recorded.rows.coordinates
-        == first.recorded.rows.coordinates + second.recorded.rows.coordinates
+        merged.observation_selection.coordinates
+        == first.observation_selection.coordinates
+        + second.observation_selection.coordinates
     )
     assert merged.next_obs is second.next_obs and merged.next_done is second.next_done
     assert merged.trajectories is None
-    row_count = len(first.recorded.rows.coordinates)
-    np.testing.assert_array_equal(merged.recorded.needs[:row_count], -1)
+    row_count = len(first.observation_selection.coordinates)
+    assert merged.observation_needs is not None and second.observation_needs is not None
+    np.testing.assert_array_equal(merged.observation_needs[:row_count], -1)
     np.testing.assert_array_equal(
-        merged.recorded.needs[row_count:], second.recorded.needs
+        merged.observation_needs[row_count:], second.observation_needs
     )
     assert_worker_rows(agent, merged, (first, second))
 
@@ -431,38 +414,31 @@ def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     assert not legacy.next_done.any()
     with pytest.raises(ValueError, match=r"as_trajectories\(\)"):
         _ = legacy.trajectory_spans
-    with pytest.warns(DeprecationWarning, match="Rectangular.*0.3.0"):
-        assert list(legacy.trajectory_rows()) == [range(0, 4, 2), range(1, 4, 2)]
-    with pytest.warns(DeprecationWarning, match="Rectangular.*0.3.0"):
-        assert legacy.observations().log_probabilities.shape[:2] == (2, 2)
 
-    for value in (legacy, legacy.recorded, legacy.action_data):
+    for value in (legacy, legacy.action_data):
         assert repr(value)
         assert replace(value) is not value
         assert value == value
 
     indexes = np.arange(legacy.actions.size)
     time_major = legacy.observation_selection
-    assert time_major is not None
-    assert legacy.action_data.native is time_major
-    policy = legacy.policy_rows(indexes)
+    policy = legacy.observations(indexes)
     assert isinstance(policy.observation, ObservationSelection)
     assert time_major.coordinates == policy.observation.coordinates
     np.testing.assert_array_equal(
-        time_major["agent_player"][:, 0, column("agent_player", "seat")], [0, 1, 0, 1]
+        time_major.project("agent_player")[:, 0, column("agent_player", "seat")],
+        [0, 1, 0, 1],
     )
     actions = legacy.actions.ravel()
     assert (actions < time_major.action_counts).all()
     np.testing.assert_array_equal(
         policy.log_probabilities[indexes, actions], legacy.logprobs.ravel()
     )
-    with pytest.warns(DeprecationWarning, match=r"RecordedObservations.*0\.3\.0"):
-        RecordedObservations(time_major, indexes)
 
-    action_data = replace(legacy.action_data, native=None)
-    replace(legacy, action_data=action_data).check_behavior(torch_rollout)
+    legacy.check_behavior(torch_rollout)
     action_data = replace(
-        action_data, log_probabilities=action_data.log_probabilities.copy()
+        legacy.action_data,
+        log_probabilities=legacy.action_data.log_probabilities.copy(),
     )
     action_data.log_probabilities[0] = -np.inf
     with pytest.raises(NumericalError, match="nonfinite_behavior_logs"):
@@ -471,22 +447,19 @@ def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
     flat = legacy.as_trajectories()
     assert flat.trajectories == (TrajectorySpan(0, 2, 0, 0), TrajectorySpan(2, 4, 1, 1))
     selection = flat.observation_selection
-    assert selection is not None
     np.testing.assert_array_equal(
-        selection["agent_player"][:, 0, column("agent_player", "seat")], [0, 0, 1, 1]
+        selection.project("agent_player")[:, 0, column("agent_player", "seat")],
+        [0, 0, 1, 1],
     )
     order = np.array([0, 2, 1, 3])
-    expected = legacy.policy_rows(order)
+    expected = legacy.observations(order)
     np.testing.assert_array_equal(flat.actions[:, 0], legacy.actions.ravel()[order])
-    with pytest.warns(DeprecationWarning, match="selected_action_types"):
-        expected_types = legacy.action_data.selected_types(
-            legacy.actions, ACTION_TYPE_DIM
-        )
+    expected_types = legacy.selected_action_types(ACTION_TYPE_DIM)
     np.testing.assert_array_equal(
         flat.selected_action_types(ACTION_TYPE_DIM)[:, 0], expected_types.ravel()[order]
     )
     np.testing.assert_array_equal(
-        flat.policy_rows(np.arange(4)).log_probabilities, expected.log_probabilities
+        flat.observations(np.arange(4)).log_probabilities, expected.log_probabilities
     )
     assert_same_inputs(agent, selection, expected.observation)
     tail = np.array([0.4, -0.2], np.float32)
@@ -512,83 +485,7 @@ def test_rectangular_batch_view_preserves_seats_and_bootstrap_credit() -> None:
         TrajectorySpan(0, 2, 0),
         TrajectorySpan(2, 4, 1, 0),
     )
-    assert_same_inputs(
-        agent, mixed.next_obs, select_rows(legacy.next_obs, np.array([1]))
-    )
-
-
-def test_archive_and_dense_worker_merge(
-    workers: tuple[ActorCritic, RolloutBatch, RolloutBatch],
-) -> None:
-    agent, first, second = workers
-    # jace 9d212cb strips just the recorded prefixes before IPC. Its merger
-    # then projects every mapping key and derives offsets from the first field.
-    restored = []
-    for worker in (first, second):
-        record = worker.recorded
-        assert record.memory_capacities is not None
-        archive = archive_memory(record.memory, record.memory_capacities)
-        stripped = replace(
-            worker, recorded=replace(record, memory=(), memory_capacities=None)
-        )
-        batch, archive = pickle.loads(pickle.dumps((stripped, archive)))
-        restored.append(
-            replace(
-                batch,
-                recorded=replace(
-                    batch.recorded,
-                    memory=restore_memory(archive),
-                    memory_capacities=archive.capacities,
-                ),
-            )
-        )
-
-    rows = {
-        key: np.concatenate([b.recorded.rows[key] for b in restored])
-        for key in restored[0].recorded.rows
-    }
-    indexes = []
-    base = 0
-    for b in restored:
-        indexes.append(b.recorded.index + base)
-        base += next(iter(b.recorded.rows.values())).shape[0]
-    recorded = RecordedObservations(
-        rows,
-        np.concatenate(indexes),
-        np.concatenate([b.recorded.needs for b in restored]),
-        tuple(p for b in restored for p in b.recorded.memory),
-        restored[0].recorded.memory_capacities,
-    )
-    native = RolloutBatch.concatenate(restored)
-    legacy = replace(
-        native,
-        recorded=recorded,
-        action_data=PackedActions.concatenate([b.action_data for b in restored]),
-    )
-    assert_worker_rows(agent, legacy, (native,))
-
-    dense_parts = []
-    for batch in restored:
-        support = batch.action_data.unpack(np.arange(batch.actions.size))
-        packed = PackedActions.pack(
-            support.observation, support.log_probabilities, validator=torch_rollout
-        )
-        obs_fields = {
-            key: batch.recorded.rows[key]
-            for key in batch.recorded.rows
-            if key not in ACTION_FIELDS
-        }
-        dense_parts.append(
-            replace(
-                batch,
-                recorded=replace(batch.recorded, rows=obs_fields),
-                action_data=packed,
-                next_obs=batch.next_obs.export(),
-            )
-        )
-    dense = RolloutBatch.concatenate(dense_parts)
-    assert isinstance(dense.recorded.rows, dict)
-    assert_worker_rows(agent, dense, (native,))
+    assert_same_inputs(agent, mixed.next_obs, legacy.next_obs.select(np.array([1])))
 
 
 def snapshot_part(batch: RolloutBatch, snapshot: int, cut: bool) -> RolloutBatch:
@@ -597,7 +494,7 @@ def snapshot_part(batch: RolloutBatch, snapshot: int, cut: bool) -> RolloutBatch
     indexes = np.arange(3)
     shape = (3, 1)
     return RolloutBatch(
-        recorded=replace(batch.recorded, index=batch.recorded.index[indexes]),
+        observation_selection=batch.observation_selection.select(indexes),
         actions=batch.actions[indexes],
         logprobs=batch.logprobs[indexes],
         rewards=batch.rewards[indexes],
@@ -606,7 +503,9 @@ def snapshot_part(batch: RolloutBatch, snapshot: int, cut: bool) -> RolloutBatch
         action_data=PackedActions.concatenate(
             [batch.action_data.row(i) for i in indexes]
         ),
-        next_obs=batch.recorded.gather(indexes[1:2]) if cut else {},
+        next_obs=batch.observation_selection.select(indexes[1:2])
+        if cut
+        else ObservationSelection(batch.observation_selection.space, ()),
         next_done=np.zeros(int(cut), bool),
         trajectories=(
             TrajectorySpan(0, 1, 0),
@@ -621,9 +520,8 @@ def snapshot_part(batch: RolloutBatch, snapshot: int, cut: bool) -> RolloutBatch
     )
 
 
-@pytest.mark.parametrize("dense", [False, True])
 def test_concatenate_snapshot_trajectories(
-    workers: tuple[ActorCritic, RolloutBatch, RolloutBatch], dense: bool
+    workers: tuple[ActorCritic, RolloutBatch, RolloutBatch],
 ) -> None:
     agent, first, second = workers
     a, ended, b = (
@@ -631,18 +529,14 @@ def test_concatenate_snapshot_trajectories(
         snapshot_part(second, 22, False),
         snapshot_part(second, 23, True),
     )
-    if dense:
-        a, b = (replace(part, next_obs=part.next_obs.export()) for part in (a, b))
     parts = (a, ended, b)
     merged = RolloutBatch.concatenate(parts)
     assert_worker_rows(agent, merged, parts)
     np.testing.assert_array_equal(merged.next_done, [False, False])
-    assert isinstance(
-        merged.next_obs, PrefixObservation if dense else ObservationSelection
-    )
+    assert isinstance(merged.next_obs, ObservationSelection)
     for i, worker in enumerate((a, b)):
         assert_same_inputs(
-            agent, select_rows(merged.next_obs, np.array([i])), worker.next_obs
+            agent, merged.next_obs.select(np.array([i])), worker.next_obs
         )
     assert merged.bootstrap_indexes().ravel().tolist() == [
         -1,
@@ -663,7 +557,7 @@ def test_concatenate_snapshot_trajectories(
     assert merged.branch_group_id.ravel().tolist() == [4, 4, -1, 9, 9, -1, 14, 14, -1]
     assert b.branch_group_id.ravel().tolist() == [4, 4, -1]
     terminal = RolloutBatch.concatenate([ended, ended])
-    assert not len(terminal.next_done) and terminal.next_obs == {}
+    assert not len(terminal.next_done) and not terminal.next_obs.coordinates
 
 
 def test_incompatible_worker_batches(
@@ -672,17 +566,13 @@ def test_incompatible_worker_batches(
     _, a, b = workers
     for concatenate in (
         PackedActions.concatenate,
-        RecordedObservations.concatenate,
+        ObservationSelection.concatenate,
         RolloutBatch.concatenate,
     ):
         with pytest.raises(ValueError, match="empty"):
             concatenate([])
-    wide = replace(
-        a, actions=np.tile(a.actions, (1, 2)), dones=np.tile(a.dones, (1, 2))
-    )
-    for parts in ([wide], [a, wide]):
-        with pytest.raises(ValueError, match="packed"):
-            RolloutBatch.concatenate(parts)
+    with pytest.raises(ValueError, match="observation_selection"):
+        replace(a, actions=np.tile(a.actions, (1, 2)), dones=np.tile(a.dones, (1, 2)))
     for invalid in (
         replace(a, dones=np.zeros_like(a.dones)),
         replace(a, next_done=np.array([False])),
@@ -691,51 +581,18 @@ def test_incompatible_worker_batches(
             RolloutBatch.concatenate([invalid])
     with pytest.raises(ValueError, match="sample_weight"):
         RolloutBatch.concatenate([a, replace(b, sample_weight=np.ones_like(b.values))])
-    record = a.recorded
-    with pytest.raises(ValueError, match="native and dense"):
-        RecordedObservations.concatenate(
-            [record, replace(record, rows=dict(record.rows))]
-        )
-    with pytest.raises(ValueError, match="recorded memory"):
-        RecordedObservations.concatenate(
-            [replace(record, memory=(), memory_capacities=None)]
-        )
-    config = record.rows.space.config.model_copy(
+    selection = a.observation_selection
+    with pytest.raises(ValueError, match="memory capacities"):
+        ObservationSelection.concatenate([selection, replace(selection, memory=None)])
+    config = selection.space.config.model_copy(
         update={"decision_memory_include_own": True}
     )
     space = ObservationSpace(config)
     with pytest.raises(ValueError, match="configs"):
-        RecordedObservations.concatenate(
-            [record, replace(record, rows=replace(record.rows, space=space))]
-        )
-    with pytest.raises(ValueError, match="configs"):
+        ObservationSelection.concatenate([selection, replace(selection, space=space)])
+    with pytest.raises(ValueError, match="incompatible"):
         PackedActions.concatenate(
-            [
-                a.action_data,
-                replace(
-                    a.action_data, native=replace(a.action_data.native, space=space)
-                ),
-            ]
+            [a.action_data, replace(a.action_data, capacity=a.action_data.capacity + 1)]
         )
-    cut = snapshot_part(b, 24, True)
-    with pytest.raises(ValueError, match="native and dense"):
-        RolloutBatch.concatenate([cut, replace(cut, next_obs=cut.next_obs.export())])
-
-
-def test_recorded_rows_validate_each_store_before_rebasing() -> None:
-    record = RecordedObservations({"a": np.arange(3)}, np.array([2, 0, 2]))
-    for index in (np.array([3]), np.array([-1]), np.array([[2]]), np.array([1.5])):
-        with pytest.raises(ValueError, match="index"):
-            RecordedObservations.concatenate([replace(record, index=index)])
-    for rows in ({}, {"a": np.arange(4), "b": np.arange(2)}, {"a": np.array(1)}):
-        with pytest.raises(ValueError, match="dense observation"):
-            RecordedObservations.concatenate([replace(record, rows=rows)])
-    for rows in (
-        {"b": np.arange(3)},
-        {"a": np.ones((3, 2), dtype=int)},
-        {"a": np.arange(3, dtype=float)},
-    ):
-        with pytest.raises(ValueError, match="dense observation"):
-            RecordedObservations.concatenate([record, replace(record, rows=rows)])
-    with pytest.raises(ValueError, match="needs"):
-        RecordedObservations.concatenate([replace(record, needs=np.zeros((2, 1)))])
+    with pytest.raises(ValueError, match="observation_needs"):
+        replace(a, observation_needs=np.zeros((2, 1)))
