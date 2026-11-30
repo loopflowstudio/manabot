@@ -77,3 +77,9 @@
   shared two-sided proof even when a source reconstruction needs hidden
   basic-land fillers or additional deals. Authored suite validation keeps
   empty villain hands, uniform libraries, and one proved deal.
+- Pass 7 keeps the first legal realization of each timed choice sequence.
+  A terminal pass stays in the key because there is no next decision to
+  establish that it remained in the same step.
+  The response allowance uses the remaining cut count and leaves an
+  estimate of seven first-deal proofs for confirmation when draws are
+  possible. Confirmation deals can take different numbers of nodes.

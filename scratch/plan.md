@@ -28,26 +28,7 @@ controls. Training, Rust rules, and suite admission are outside this change.
 5. Source-ranked completions, response and difficulty gates, and draw budgets — `07d6c783d`, `37fd87d5e`.
 6. Bounded ranked search, CLI-owned Limited format, and separate draw probe — `1655e6231`.
 
-7. **Next — distinct completions and reserved proof slices** (concept review
-   at `33091326a`, picks 1a/2a/3a, see `scratch/questions.md`):
-   - f2: key collected completions by tactical choices in
-     `verification.py:177-182` / `turn_search.py`: drop `Pay(...)` and
-     same-step `Pass()`, keep step/phase timing so main-phase vs combat casts
-     stay distinct. Keep manual payment in search when auto `Pay()` fails;
-     never re-prove a line whose tactical key was already proved. Repro:
-     `tla_addf8b510e1ac5f0_t6` re-proved one refuted line 3× to 50,000 nodes;
-     `tla_0fd353e6197f1788_t6` collected 12 pass-only variants.
-   - f1: wrap `response_check()` (`verification.py:284`) in
-     `budget.reserve(...)`, keeping a `confirm_deals()` floor when
-     `probe.draws_possible is not False`, so an `incomplete` defense check
-     cannot yield `draw_controls_unconfirmed` or starve later cuts.
-   - f3: `prove_deals()` (`validation.py:94-114`) stops after deal 0 on
-     `adversary_incomplete`, like `win_failed` (saves 7 × 200,000 nodes).
-   - Add a test per fix that fails when the fix is reverted; rerun the cached
-     6 MB TLA ingest and offline `ingest verify --set TLA` on the outputs;
-     update the report's funnel and timings if they move.
-   Teaches: whether distinct-line search lets general ordering replace
-   `variable_creature_targets` (record, don't act — f4 OOM still blocks it).
+7. Distinct timed completions, reserved defense checks, and first-deal timeout stop — `f9ab393b9`.
 
 At ship review, confirm the position file contract (1a: format-neutral
 `Position`, `ingest verify --set`; alternative 1b: a validated format field
@@ -89,6 +70,16 @@ Source rows retain the Limited set. Offline verification takes `--set`.
 
 ## Evidence
 
+- Pass 7's three regressions failed with their old implementations restored.
+  Eleven focused checks passed. The cached rerun kept the same funnel of
+  921 games, 109 turns, 34 reconstructions, 12 consistent replays, and eight
+  verified positions. The synced two-seat proof code and the budget and
+  deduplication changes ran together in 698.35 seconds wall and 151.11 seconds
+  user CPU. All eight passed offline verification with forced responses on
+  deal 0. The funnel, replay audit, and verifier logs are in
+  `.runs/mtg539-distinct.qegaQH/`.
+  The general Crashing Wave ordering ran out of nodes before its first win
+  in pass 6. Deduplication after a win leaves that search problem in place.
 - Pass 6 kept the same eight positions in 97.28 seconds wall and 88.29
   seconds user CPU, down from 368.72 and 197.13 seconds in pass 5 on the
   shared host. All eight passed offline and held against all searched

@@ -48,7 +48,7 @@ excluding Forge token keys and precast scripts.
 | Sample | Games | Candidate records | Reconstructed | Replay consistent | Verified | Forced on ingestion deal |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | TLA, 6,000,000-byte prefix | 921 | 109 | 34 | 12 | 8 | 8 |
-| Previous search, same prefix | 921 | 109 | 34 | 12 | 8 | 8 |
+| Passes 5 and 6, same prefix | 921 | 109 | 34 | 12 | 8 | 8 |
 | Earlier TLA, same prefix | 921 | 109 | 35 | 12 | 11 | 10 |
 | Earlier TLA, mixed run prefix | 95 | 5 | 1 | 1 | 1 | 1 |
 | Earlier written coverage, mixed run | 17 | 7 | 0 | 0 | 0 | 0 |
@@ -69,10 +69,13 @@ payment before manual taps. On the Crashing Wave turn, this general order
 exhausted 50,000 search nodes before reaching a lethal line. For variable
 creature target counts, the ingester tries the recorded land play first
 and starts X near the number of untapped defenders absent from the
-recorded blocks. The search collects up to 12 distinct completions and
-spends at most 512 more nodes after the first win. Proof tries them in
-recorded blocker agreement order, with final life breaking ties. Damage
-remains source evidence alongside the line.
+recorded blocks. The search collects up to 12 completions and spends at
+most 512 more nodes after the first win. Payments and same-step priority
+passes share one slot per timed choice sequence. The first legal realization
+of each sequence goes to proof, which tries recorded blocker agreement first
+and uses final life to break ties. The Crashing Wave ordering still matters
+because deduplication starts after the search reaches a win. Damage remains
+source evidence alongside the line.
 
 The mixed command read 1,121 complete TLA archive rows from its 650,000-byte
 prefix and six cached coverage documents. It emitted 12 rows, including one
@@ -88,7 +91,10 @@ eligible hero decisions in ascending order before blockers. It records where
 the test starts, the traps from that point, and the full reconstructed
 winning line. Controls, the draw probe, additional deals, and the response
 check share 50,000 proof nodes per turn. A reachable draw or a probe timeout
-requires seven more deals. The random screen uses the proved deals.
+requires seven more deals. The response check leaves nodes for later cuts
+and estimates a confirmation allowance from the first proof's cost. Offline
+validation stops on a first-deal control proof timeout. The random screen
+uses the proved deals.
 
 The all-response check follows the reference until a different opponent
 reply, then searches for a legal winning continuation. Different
@@ -100,8 +106,10 @@ response search stays visible as `incomplete`.
 All eight reference replays reproduced the recorded blocker multiset. Six
 also reproduced the final life exactly. The second Lightning Strike example
 and the Crashing Wave example both ended at −1 life in the engine. The
-archive records −2 for both. The eight position files match the previous run
-after removing the source format field.
+archive records −2 for both. The same eight source turns passed as in pass
+6. The synced win-only schema records choices for both players, so the Ally,
+Aang, and Jeong Jeong's Deserters lines now include explicit blocks. The
+tested choices and cuts stayed the same.
 
 - Crashing Wave now announces X=2 and taps Cruel Administrator and Azula,
   On the Hunt before the tested Uncle Iroh attack. The earlier X=0
@@ -112,8 +120,9 @@ after removing the source format field.
   blocking `opponent_ability` gap. Six turns carried that gap, five
   alongside an earlier reconstruction blocker.
 - Both 10/32 random-solve lines stayed in the funnel as `too_easy`.
-  `tla_addf8b510e1ac5f0_t6` remained replay-consistent and was refuted after
-  630 terminal branches. One more replay reached the proof limit.
+  `tla_addf8b510e1ac5f0_t6` remained replay-consistent. Pass 6 recorded a
+  refutation after 630 terminal branches. The latest run records
+  `adversary_incomplete` for that turn and one other replay.
 - The separated draw budget kept the Ally attack on
   `tla_fe825bf413d3f152_t9` at cut 7. The previous run reached only
   Earth Kingdom Jailer at cut 8.
@@ -121,8 +130,9 @@ after removing the source format field.
 ### Suite validation
 
 All eight emitted files passed `ingest verify` with exit status 0 and a
-`forced` response check. The cut is the zero-based hero move in the full
-reconstructed line. Offline random counts use the validated deal seeds.
+`forced` response check. The cut indexes the tested hero choice from zero
+in the full reconstructed line for both seats. Offline random counts use
+the validated deal seeds.
 
 | Position | Tested choice and cut | All responses | Suite random solves | Proof deals | Suite verdict |
 | --- | --- | --- | ---: | ---: | --- |
@@ -179,14 +189,17 @@ the same deck.
 
 ## Scaling the same TLA workload
 
-The cached 6 MB run took 97.28 seconds of wall time and 88.29 seconds of
-user CPU time on the shared host, about 12 wall seconds or 11 user CPU
-seconds per verified position. Offline verification added 69.65 wall
-seconds and 65.73 user CPU seconds. The previous eight-position run took
-368.72 wall seconds and 197.13 user CPU seconds. The second Lightning
-Strike turn previously exhausted its 50,000-node completion budget after
-verifying the first line. Bounded collection now checks a small set of
-completions before proof. The two 11-position runs before the defense and
+The latest cached 6 MB run took 698.35 seconds of wall time and 151.11
+seconds of user CPU time on the shared host, about 87 wall seconds or 19
+user CPU seconds per verified position. The eight offline commands totaled
+528.21 seconds of per-file wall time and 108.71 seconds of user CPU time.
+Pass 6 took 97.28 wall seconds and
+88.29 user CPU seconds for ingestion, then 69.65 wall seconds and 65.73
+user CPU seconds for offline verification. The latest run combines the
+ingestion changes with the synced two-seat proof code and ran while other
+jobs were active. These timings do not isolate the cost of deduplication or
+the proof changes. Pass 5 took 368.72 wall seconds and 197.13 user CPU
+seconds for ingestion. The two 11-position runs before the defense and
 difficulty gates took 257.32 and 485.28 wall seconds and 174.55 and 187.62
 user CPU seconds. The earlier cached mixed runs took 13.77 and 12.34 wall
 seconds.
@@ -213,9 +226,9 @@ measurements.
 
 | Mythic TLA games | Compressed prefix | Cached wall time | User CPU time | Candidate turns | Verified |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 | 0.65 MB | 11 s | 10 s | ~12 | ~1 |
-| 1,000 | 6.5 MB | 1.8 min | 1.6 min | ~118 | ~9 |
-| 5,000 | 32.6 MB | 8.8 min | 8.0 min | ~592 | ~43 |
+| 100 | 0.65 MB | 1.3 min | 16 s | ~12 | ~1 |
+| 1,000 | 6.5 MB | 13 min | 2.7 min | ~118 | ~9 |
+| 5,000 | 32.6 MB | 63 min | 14 min | ~592 | ~43 |
 
 For 100 games, run one bounded replay prefix and inspect the full funnel,
 including the recorded evidence for rejected turns. For 1,000, extend the
@@ -238,10 +251,12 @@ checked action order and completeness with the structured baseline.
 
 The defense and difficulty gates were introduced in `07d6c783d` and
 `37fd87d5e`. Bounded collection and the shared proof budget are in
-`1655e6231`. Both eight-position runs used Python 3.13.15 on arm64 macOS.
-The latest managym extension SHA-256 was
+`1655e6231`. Pass 7 follows the MTG-535 sync at `7ead52ad4` and adds
+completion deduplication and budget reservations in `f9ab393b9`. The three
+eight-position runs used Python 3.13.15 on arm64 macOS.
+Passes 6 and 7 used managym extension SHA-256
 `ebe112d45c64e82bed93b3109e7dd8fb454d794485274c3b1a727d539d819faf`.
-The previous run used
+Pass 5 used
 `8e9e8a1e815bcec26f4461503593a51d0f1719b993570d893756cb3a7b7776a3`.
 Use the November 30 cache with the retrieval-date sidecars, the
 `cards.csv` and `abilities.csv` lookup tables, and the coverage HTML and
@@ -249,18 +264,18 @@ replies. The cached 6 MB archive SHA-256 is
 `d16da3d025ac0676afba4b49b61a62fbd96dd0046ab967c395b235ad75c458fc`.
 The source survey script and metrics are in `.runs/mtg539-survey.RkdqgI/`.
 The latest funnel, replay audit, and per-file verification logs are in
-`.runs/mtg539-ranked.GtvZ7G/`. The previous eight-position run is in
-`.runs/mtg539-faithful.AEZRGY/`.
+`.runs/mtg539-distinct.qegaQH/`. Pass 6 is in `.runs/mtg539-ranked.GtvZ7G/`
+and pass 5 is in `.runs/mtg539-faithful.AEZRGY/`.
 
 | Latest TLA output | SHA-256 |
 | --- | --- |
-| Checksum list | `f2a14e682555ab8d504cfd475733f47823cd75d6a2d0b517af6e49da8e761f92` |
-| `candidates.jsonl` | `a96cf3f467ffc324b0cf94c2281bd61e1d72adf75ce9b63cf253d5cc2859f11e` |
-| `gaps.json` | `8c6aed766fa477c06999444666f868b4c51c3939d0d29d39fb55a713303eb637` |
+| Checksum list | `a25d0dc7cd0750da97353fab547cd877fdd669800e060aac7e3c24b54d157024` |
+| `candidates.jsonl` | `e6f2843f19dcf779785c0c5f061982a40b8444e247f22ce8f83ea025a76207b0` |
+| `gaps.json` | `87272f778e7a217dd84848f3817d01c5eaac4ffc00117fa58a5c83d091af6995` |
 
 ```sh
 mkdir -p .runs
-run_dir=$(mktemp -d .runs/mtg539-ranked.XXXXXX)
+run_dir=$(mktemp -d .runs/mtg539-distinct.XXXXXX)
 uv run python -m manabot.tactics.ingest run \
   --source 17lands --set TLA --rank mythic --max-bytes 6000000 \
   --out "$run_dir/tla"

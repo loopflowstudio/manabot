@@ -1294,10 +1294,10 @@ a catalog key such as `"token.ally"` or `"token.clue"`.
   available recorded land play first and starts X near the number of untapped
   defenders absent from the recorded blocks. Search collects up to 12 distinct
   winning choice sequences, with at most 512 additional nodes after the first
-  win. Choices retain their seat and step. Mana payments and priority passes
-  that stay within a step share the same completion slot. Proof tries the
-  retained lines that match recorded blockers first,
-  using final life to break ties, and stops at the first verified line.
+  win. The completion key skips mana payments and passes followed by another
+  decision in the same step. The remaining choices keep their seat and step.
+  Proof tries the retained lines that match recorded blockers first, using
+  final life to break ties, and stops at the first verified line.
   For each completion, ingestion tries the full turn, then uses a `prelude`
   to test later hero decisions in order before blockers. Controls, draw probes,
   additional deals, and response checks share 50,000 proof nodes per turn.
