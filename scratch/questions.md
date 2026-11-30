@@ -1,0 +1,22 @@
+# Questions and assumptions (MTG-526 kickoff)
+
+- Assumed "unchanged learning trajectories" means the same distribution and a
+  learning curve inside seed spread, not the same sampled actions: two cohorts
+  are two row groups with one sampling call each, so a pipelined run cannot
+  reproduce a serial run's action stream. Serial collection stays bit-identical.
+- Assumed the native entry stays private as `managym._managym._policy_input`
+  (concept review 4a). Publishing it needs a name and a `public_api.py record`.
+- Irreversible once shipped, decided by omission: `CollectorSnapshot` gets no
+  `cohorts` field (concept review). Taken headless; plan decision 11.
+- Assumed L4 spending for this Task is capped at USD 10 under `--max-usd`.
+- The brief's "23 synchronizing host calls" describes code that has since moved
+  into `Prepared`. The current count is unmeasured; pass 2 measures it first.
+- Local `main` in `/Users/jack/src/manabot` is behind `origin/main`
+  (`726a68e87` vs `5a8da0cba`), so `lf sync main` did not bring in PR #651; this
+  branch merged `origin/main` directly.
+- Idea not in the plan: have the native call take coordinates across several
+  batches, folding `ObservationBatch.gather` into preparation for learner
+  minibatches.
+- Split the native pass after checkpoint admission and batch gathering so the
+  immutable Rust boundary could be verified through existing policy callers.
+  The preparation gate applies after projection and transfer use that boundary.
