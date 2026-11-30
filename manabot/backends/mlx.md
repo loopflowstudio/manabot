@@ -65,7 +65,9 @@ MLX supports every `ModelConfig` the Torch `ActorCritic` builds: catalog and
 hashed record vocabularies (`world="world"` and `world=None`), scalar and
 `categorical_wdl` critics, every `value_aggregation` mode (`masked_mean`,
 `historical_mean`, `value_token`, `attention_readout`), table attention on or
-off (`attention_on`), stream normalization, focus and policy FiLM,
+off (`attention_on`), QK-RMSNorm and exclusive self-attention
+(`attention_qk_norm`, `attention_exclusive`), stream normalization, focus and
+policy FiLM,
 `recent_events`, belief rows (`BeliefPolicy.admit_belief`), and whole-game
 `decision_memory` (`gru` and `transformer`, 1 or 4 summaries, including
 `pretrained_memory_branch` warm starts). Policy input v11 uses the same

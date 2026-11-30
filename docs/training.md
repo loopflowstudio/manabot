@@ -1101,6 +1101,8 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `actor_rows`, `critic_rows` | Unique selected rows before epoch reuse. Actor-only filtering can leave zero actor rows. |
 | `forced_rows`, `zero_advantage_rows`, `empty_actor_batch` | Forced decisions have zero policy gradient but critic/shared updates can still move parameters. |
 | `gradient_norm_before`, `gradient_norm_after` | Global L2 norm around clipping on the sampled step. |
+| `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
+| `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
 | `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. MLX supplies explicit zeros for unused trainable leaves. Torch rejects all-missing gradients and detached objectives. |
 | `parameter_delta_l2`, `parameter_relative_delta` | Actual parameter movement on the sampled step. Adam momentum can move parameters with zero gradient. |
 | `optimizer_steps`, `skipped_steps` | Completed optimizer calls and skipped minibatches per update. |
@@ -1108,12 +1110,45 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `clip_fraction` | Ratios outside the clip interval in the last minibatch. |
 | entropy, collection/reference KL, loss | Last optimized minibatch; padding excluded. |
 
-Batch summaries run every update. Gradient counts and parameter movement
-sample the **first optimized minibatch at iteration 1 and every 25th
-iteration**; finiteness checks run on every optimizer step. Missing samples
-are absent, not interpolated. Forced choices and filtering can explain zeros;
-missing gradients or zero parameter movement need investigation. None of
+Batch summaries run every update. Gradient counts, per-module norms and
+parameter movement sample the **first optimized minibatch at iteration 1 and
+every 25th iteration**; finiteness checks run on every optimizer step. Missing
+samples are absent, not interpolated. Forced choices and filtering can explain
+zeros; missing gradients or zero parameter movement need investigation. None of
 these measure playing strength.
+
+Per-module keys group parameters by top-level policy module (`policy_head`,
+`value_head`, `action_layer`, `semantic_cards`, `facts`, `shared_effects`,
+`continuation`, and so on), except object-attention layers are broken out
+individually as `attention_0` (the first layer) and `attention_1` …
+`attention_<n-1>` (`extra_attention`). A collapse in one head or one layer of a
+deep stack therefore appears directly even when the global norm barely moves:
+
+```python
+from etude.train.read import read
+from manabot.reports.update_metrics import updates_from_run
+
+updates = updates_from_run(read(runs_dir, experiment, run_id))
+row = updates[25]
+for key in (
+    "numerical/module_parameter_norm/policy_head",
+    "numerical/module_parameter_norm/attention_0",
+    "numerical/module_gradient_norm/attention_0",
+):
+    print(key, f"{row[key]:.4f}")
+```
+
+```text
+numerical/module_parameter_norm/policy_head 3.8412
+numerical/module_parameter_norm/attention_0 11.2045
+numerical/module_gradient_norm/attention_0 0.0814
+```
+
+The `ML` report panels (`manabot.training.panels`) plot these on a log scale,
+split between heads/encoders and attention layers `attention_0`…`attention_7`
+(parameter and gradient norms separately). Optional modules not listed on those
+panels (such as `decision_memory`, `value_readout`, and belief encoders) are
+still logged under `numerical/module_*` and can be read directly from the run.
 
 Overhead probe (optimizer only, 188,418 parameters, 100 steps):
 
@@ -1201,7 +1236,12 @@ update and update health in its error, and writes a private
 `numerical-incident/<failure>/` directory under `run.out`: `incident.json` (identities, shapes,
 extrema, counts), `tensors.pt` (up to 16 offending rows and 32 MiB, plus the
 triggering minibatch for optimizer failures) and `state.pt` (learner, Adam,
-EMA, gradients and RNGs, up to 512 MiB). These may contain invalid state; they
+EMA, gradients and RNGs, up to 512 MiB). Both Torch and MLX record pre-step
+per-module parameter and gradient norms after the gradient finiteness check and
+before the optimizer step, so a `nonfinite_parameters_after_step` incident
+carries the same pre-step module norms on either backend, while nonfinite
+gradients raise before the sample is recorded so no NaN reaches
+`incident.json`. These may contain invalid state; they
 never become admitted policies or recovery snapshots and cannot replay the
 whole iteration. The last valid checkpoint is unchanged. Collection and
 learning timers settle in `finally`. MLX writes `tensors.safetensors` and

@@ -302,7 +302,7 @@ Filtered rows are removed within the window, and an empty window is skipped.
 Per retained row, with $r$ the ratio of current to behavior probability for the
 chosen action:
 
-$$L_\pi = -\min\big(rA,\ \mathrm{clip}(r, 0.8, 1.2)\,A\big) + 0.1\,\mathrm{KL}(\pi \,\|\, \pi_{\text{behavior}}) + \tau_i\,\mathrm{KL}(\pi \,\|\, \pi_{\text{magnet}}) + \varepsilon\,\mathrm{KL}(\pi_{\text{magnet}} \,\|\, \pi)$$
+$$L_\pi = -\min\big(rA,\ \mathrm{clip}(r, 0.8, 1.2)\,A\big) + 0.1\,\mathrm{KL}(\pi \,\|\, \pi_{\text{behavior}}) + \tau_i\,\mathrm{KL}(\pi \,\|\, \pi_{\text{magnet}}) + \varepsilon\,\mathrm{KL}(\pi_{\text{magnet}} \,\|\, \pi) + c\,\big(\mathrm{logsumexp}(z_{\text{legal}})\big)^2$$
 
 The total loss is the mean of $L_\pi$ over retained rows plus the value loss:
 cross-entropy for a categorical head, squared error for a scalar one. Each term
@@ -320,6 +320,11 @@ has a separate job:
   In a two-offer balance with a fixed advantage gap δ, a rare offer has
   probability about ε·q/δ when the forward KL dominates the reverse KL.
   Set ε with `reference_forward_kl`. Its default is 0.
+- **Policy-logit z-loss** adds $c\,\big(\mathrm{logsumexp}(z_{\text{legal}})\big)^2$
+  per retained actor row (over legal policy logits $z_{\text{legal}}$) to keep
+  the shift-invariant scale of legal policy logits near zero without changing
+  action probabilities for a given logit gap. Set $c$ with `logit_z_loss`. Its
+  default is 0.
   [Influences](#influences) says where each term comes from.
 
 The **behavior policy** is the frozen weights that played the batch, and the
@@ -388,6 +393,34 @@ At ε = 0.002 a two-offer choice with a constant advantage of 0.06 at τ = 0.006
 settles at a gap of about 3.6, where the rarer offer is still sampled about 2.6%
 of the time; without the floor it settles near 9.5 (0.01%). These are balance
 points for one decision with a fixed advantage, not predictions for a run.
+
+### Bounding the policy logit scale (z-loss)
+
+Softmax is shift-invariant: adding any constant to every legal logit in a row
+leaves probabilities, ratios and KL divergences unchanged, so the raw logit
+level can drift without moving the policy. An optional z-loss (Chowdhery et
+al., PaLM, 2022) pins that additive gauge near zero by adding
+$c\,(\operatorname{logsumexp}(\text{logits}_{\text{legal}}))^2$ per retained
+actor row, computed over legal offers only (`legal_log_partition`):
+
+```python
+from manabot.training.learning import DampedPolicyLearning
+
+learning = DampedPolicyLearning(gradient="damped_policy", logit_z_loss=1e-4)
+learning.model_dump()["logit_z_loss"]  # 0.0001 (omitted when 0)
+```
+
+This term applies to **policy logits only**: `categorical_wdl` value logits are
+excluded, and the PPO `Learning` rule is unchanged. It is an explicit
+departure from the Ataraxos objective, defaulting to `0` (omitted from
+serialized learning records when `0`, so existing recipes and captures keep
+their bytes). A negative coefficient is refused by both `DampedPolicyLearning`
+and `damped_policy_loss`.
+
+Each update records `logit_z_loss_coefficient` ($c$) and `logit_z_loss`, the
+unweighted mean squared legal log-partition over actor rows in the last
+optimized minibatch, logged whether or not the penalty is active. The `ML`
+report panels plot `logit_z_loss`.
 
 ### Kickstarting with a decaying teacher loss
 
@@ -564,7 +597,9 @@ regimes are rejected and need their pinned source; frozen evidence keeps the
 old tag. Per retained observation the policy loss is the negative clipped-ratio
 advantage surrogate plus `collection_kl * KL(current || behavior)` and
 `tau * KL(current || magnet)`, summed over all legal offers, plus
-`reference_forward_kl * KL(magnet || current)` when that weight is nonzero. Advantages use
+`reference_forward_kl * KL(magnet || current)` when that weight is nonzero,
+plus `logit_z_loss * logsumexp(logits_legal)²` on policy logits when that
+weight is nonzero (`categorical_wdl` value logits are excluded). Advantages use
 signed expected outcomes with their own lambda. Outcome targets are three-way
 lambda mixtures stored in **loss, draw, win** order with one-hot terminals; the
 critic gets cross-entropy, equally weighted with the policy loss. The scalar
@@ -592,6 +627,7 @@ outputs are selected explicitly at arena registration.
 | S3.4 eq. (6), clipped surrogate | `damped_policy_loss`; both clipping branches tested | Same loss |
 | Both reverse KLs, S3.4 | Exact legal-support sums against saved behavior and magnet | Finite legal log support required; rounded zeros counted, no smoothing |
 | Forward-KL floor (not in the source) | `reference_forward_kl * KL(magnet ‖ current)` over legal offers of retained rows | Departure, default 0: the reverse KL's pull vanishes at a locked choice |
+| Policy-logit z-loss (PaLM; not in the source) | `logit_z_loss * logsumexp(logits_legal)²` on retained actor rows (policy logits only; `categorical_wdl` value logits excluded) | Departure, default 0: pins the shift-invariant gauge of legal policy logits |
 | Kickstarting (Schmitt et al., 2018) | `Kickstart` on `DampedPolicyLearning` + `SelfPlay.teacher`: decaying `KL(π_teacher ‖ π_student)` (plus optional value distillation) on trained rows | Opt-in, default off (`None`); exact zero past fade horizon stops teacher inference |
 | Magnet, S3.4 | `reference_distribution`, action-type uniform by default; uniform-offer control | MTG action types replace piece-then-move groups |
 | Scalar advantage, S3.4 | Transition-end GAE, gamma=1, lambda=.5; detached collection values | Learner decisions replace same-player positions |
@@ -634,7 +670,7 @@ each piece they are made of as a public function.
 | Play and batch boundaries | `open_collector` and `collect` in [`training/rollout/collection.py`](../manabot/training/rollout/collection.py) |
 | Advantages and value targets | [`compute_batch_targets`](../manabot/training/updates/targets.py) |
 | Damped objective | `damped_policy_loss`, `minibatch_objective` in [`training/updates/objective.py`](../manabot/training/updates/objective.py) |
-| Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
+| Loss terms | `clipped_surrogate`, `reverse_kl`, `forward_kl`, `legal_log_partition`, `squared_value_loss`, `categorical_value_loss` in [`backends/torch/rl.py`](../manabot/backends/torch/rl.py) |
 | Gradient step, EMA | `gradient_step`, `update_ema` in [`backends/torch/learner.py`](../manabot/backends/torch/learner.py) |
 | Update rule | `update_damped_iteration` in [`training/updates/damped_policy.py`](../manabot/training/updates/damped_policy.py); the PPO control `update_iteration` in [`training/updates/ppo.py`](../manabot/training/updates/ppo.py) |
 | Filter and per-source diagnostics | [`select_sources`](../manabot/training/updates/selection.py) |

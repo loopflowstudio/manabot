@@ -206,6 +206,18 @@ screen and report; the behavior log-ratio metric (MTG-509).
   `tests/model/test_pinned_pilot.py`, default-config initialization draws,
   torch/MLX `numerical` key equality, frozen experiment files.
 
+## Docs
+
+User-facing docs written before implementation (2026-11-30):
+
+- `docs/training.md` (`#numerical-health`: per-module parameter/gradient norm keys, naming, example readout, `ML` panel split, pre-step incident parity)
+- `docs/observation-and-model.md` (`#attention-stabilization`: `attention_qk_norm`, `attention_qk_norm_scale`, `attention_exclusive` semantics, constraints, checkpoint identity)
+- `docs/learning.md` (`#bounding-the-policy-logit-scale-z-loss`, `#4-update`, `#fidelity-to-the-sources`: `logit_z_loss` on policy logits only, departure from source, metrics)
+- `docs/training-loop.md` (`damped_policy_loss`, `legal_log_partition`, `OptimizerHealth`)
+- `docs/experiment-metrics.md` (`logit_z_loss` and `logit_z_loss_coefficient` in last-minibatch sampling)
+- `manabot/README.md` (summary of `attention_qk_norm` and `attention_exclusive`)
+- `manabot/backends/mlx.md` (MLX coverage of `attention_qk_norm` and `attention_exclusive`)
+
 ## Passes
 
 1. **Per-module norms, both backends** (next). `health.py`, both learners,

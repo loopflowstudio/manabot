@@ -56,7 +56,10 @@ observation dictionary and does no validation or lookups of its own
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
    objects only; it replaced the pooled token stream
-   ([token-stream report](../experiments/reports/token_stream.md)).
+   ([token-stream report](../experiments/reports/token_stream.md)). Optional
+   parameter-free [attention stabilization](#attention-stabilization) switches
+   (`attention_qk_norm`, `attention_exclusive`) bound query–key dot products or
+   remove self-value projection inside each object-attention layer.
 3. **Score actions.** Each action gathers the post-attention embeddings of its
    focus objects, and a small head gives it one logit. With `focus_film`, the
    focus objects first scale the action's own features; with `policy_film`, a
@@ -214,6 +217,47 @@ trained model, since it adds parameters and moves the norms. The `baseline`
 and Elemental self-play recipes set it; frozen recipes and experiment files
 are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
 supports both `stream_norm` and `focus_film` with matching weights and outputs.
+
+### Attention stabilization
+
+Two default-off, parameter-free switches on `ModelConfig` modify
+`GameObjectAttention` (`attention` and every `extra_attention` layer):
+
+```python
+from manabot.infra.config import ModelConfig
+
+default = ModelConfig(attention_on=True)
+"attention_qk_norm" in default.model_dump()  # False
+
+stabilized = ModelConfig(
+    attention_on=True,
+    attention_qk_norm=True,       # default attention_qk_norm_scale=1.3
+    attention_exclusive=True,
+)
+stabilized.attention_qk_norm_scale           # 1.3 (omitted from model_dump unless changed)
+stabilized.model_dump()["attention_qk_norm"] # True
+```
+
+| Field | Default | What changes inside each `GameObjectAttention` layer |
+| --- | --- | --- |
+| `attention_qk_norm`, `attention_qk_norm_scale` | `False`, `1.3` | Applies parameter-free RMSNorm over each head's feature dimension to queries and keys before attention, scaling queries by `scale` while keeping `1 / sqrt(d)`: `q = rms_norm(q) * scale`, `k = rms_norm(k)` with `rms_norm(x) = x * rsqrt(mean(x², -1) + 1e-6)`. Attention logits are bounded by `scale · sqrt(d) · cos(q, k)`. `attention_qk_norm_scale` must be finite and positive; setting a non-default scale with `attention_qk_norm=False` raises `ValueError`. |
+| `attention_exclusive` | `False` | Exclusive self-attention (XSA; [Zhai, 2026](https://arxiv.org/abs/2603.09078)): per head, before `out_proj`, projects out each token's own value direction `z = y - (y · v̂) v̂` where `v̂ = normalize(v)` (a zero value vector removes nothing). A token attending solely to itself therefore adds zero through attention (leaving only `out_proj.bias` and the residual connection). No learned per-head gate is added. |
+
+Both switches require `attention_on=True` (enabling either with
+`attention_on=False` raises `ValueError`). They apply to `GameObjectAttention`
+only — on both padded and live-token paths, in Torch and
+[MLX](../manabot/backends/mlx.md#what-the-backend-covers), with reductions run
+in float32 and cast back so `bf16` autocast and MLX bfloat16 agree.
+`AttentionReadout` and `DecisionMemory` attention are unaffected.
+
+With both switches off, all three fields are omitted from serialized configs
+and the layer keeps the `nn.MultiheadAttention` path, so parameters,
+initialization draws, checkpoints and numerics are unchanged. Enabling a switch
+adds no parameters and preserves tensor names and shapes, but records the
+setting in `agent_hypers` and changes `architecture_identity`: checkpoints are
+not compatible across a toggled switch, and older readers refuse the unknown
+field. Neither switch has been screened for playing strength on GPU; they are
+opt-in controls, not defaults.
 
 ### Bucketed padding
 
