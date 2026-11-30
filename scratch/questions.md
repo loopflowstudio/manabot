@@ -27,3 +27,9 @@
 - Sync keeps FRA entry payments in main's active-player choice ordering. The
   unit-test build measured 5,264 inline bytes for `Game`, so payment search
   counters move out of line in tests to retain the 5,248-byte ceiling.
+- Pass 3 shares immutable zone-selection provenance between the pending
+  decision and its child frames. This kept the existing Game layout budget
+  in the engine unit-test build and preserved the serialized binding.
+- Return to the Light Realms answers independent Aura attachments in a
+  stable order within each player. All entrants wait for the batch to
+  commit, so they cannot be chosen as one another’s attachments.

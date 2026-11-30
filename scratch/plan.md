@@ -9,7 +9,7 @@
 
 **Base:** `cef3a3206`. The plan (`d19c7d6bb`) was concept-reviewed
 (`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
-and supplied Emrakul's ward payment. Pass 3 is next.
+and supplied Emrakul's ward payment. Pass 4 is next.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
@@ -176,25 +176,7 @@ states are added in the pass that introduces the primitive.
 
 ### Pass 2 — Complete in `adfbef24f`. Twelve casting and mana cards plus Geist from Pass 5. The 86 FRA tests, 97 observability checks, Scryfall conformance, pinned pilot, model admission and public API passed. Five benchmark recipes reached their checkpoints at size four. Timing is deferred to card-perf.
 
-### Pass 3 — Choices and resolution results (15 cards)
-
-Delivers decisions 7, 8, 9 and Slices 5, 7, 8.
-
-- `Tam, the Possibility` (Proliferate, decision code appended; distinct
-  planeswalker types via `Property{Subtypes(Planeswalker), Distinct}`; two
-  independent proliferations; player counters).
-- Slice 7: `Chandra, Chill of Compliance` (+emblem and restricted blue mana via
-  `SpendPredicate::CastSpell(CardPredicate::noncreature())`), `Enlightened Confidant`,
-  `Seasoned Cryomancer` (reflexive `WhenYouDo.x`), `Rise of the Deathbringer`
-  (`CardsDrawnThisWay`), `Prophesied End`, `Budding Insurgent` (TargetMatches
-  LKI), `Clash of Elements` (`PlayerSelector::TargetOwner`, `if_top`),
-  `Hexhaven Invigorator` (`DamageRecipientFilter::This`).
-- Slice 8: `Extrapolate the Impossible` (outside-game domain; Learn
-  regression), `Kindred Judgment`, `Curse-Marred Demon` (random discard
-  determinism across clone/replay), `Return to the Light Realms` (Aura
-  attachment), `Variable Chaser // Arc of Fortune` (`EachPlayerMay`; NAP
-  decides before AP draws), `Hapatra, the Desert Fang`.
-- Perf: `tam-proliferate`, `extrapolate-sideboard`, `return-auras`.
+### Pass 3 — Complete in `075db15c7`. Fifteen FRA cards, Proliferate, resumable result choices, outside-game selection, APNAP choices and Aura entry. All 102 FRA tests, 97 observability checks, 8 Scryfall checks and the directed Learn, batch and continuation checks passed. The pinned pilot, model admission, effect vocabulary and public API passed with the rebuilt extension. The three benchmark recipes reached their size-four checkpoints. Timing and Academy fixture refresh remain later work.
 
 ### Pass 4 — Characteristics, copy, combat, replacements, prepare tail (12 cards)
 
