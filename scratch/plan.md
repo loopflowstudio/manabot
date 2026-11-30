@@ -41,34 +41,6 @@ Existing FRA tokens already present: `token.cadet`, `token.heartwood`, `token.be
 
 All additions are strictly additive: zero renamed/removed symbols, zero changes to frozen input versions, zero changes to existing serialized card digests or pinned pilot contracts (`tests/model/test_pinned_pilot.py`).
 
-### P2. Turn History, Prior-Turn History & Lifetime Combat-Damage History (Slice 2)
-- **CR ownership:**
-  - CR 400.7 / CR 608.2h: Turn-scoped player history resets at turn end; "last turn" reads the immediately preceding turn's history (empty on turn 1). Permanent lifetime history ("hasn't dealt combat damage yet") belongs to the exact battlefield incarnation and resets only on zone change.
-  - CR 701.22 / CR 701.25: Scry (count > 0) and completed surveil (even on an empty library) record turn history independently of whether any cards moved.
-  - CR 120.2: Noncombat damage to a player counts only committed positive damage with `!combat` (prevented damage to 0 does not count).
-- **Types & engine changes:**
-  - `PlayerTurnHistory` (all `#[serde(default, skip_serializing_if = ...)]`):
-    - `cards_from_library_to_graveyard: u32` (incremented in `zones.rs` when `object.is_card() && old_zone == Some(ZoneType::Library) && to_zone == ZoneType::Graveyard`, under `object.owner` — counts actual library-to-graveyard moves regardless of cause and excludes moves redirected to exile by replacements)
-    - `scried: bool` and `surveilled: bool` (set in `zones.rs::emit()` on `GameEvent::Scried` / `GameEvent::Surveilled`)
-    - `noncombat_damage_taken: u32` (incremented in `damage.rs` when `!combat && amount > 0` on `ProposedDamageTarget::Player(player)`)
-  - `TurnState::previous_history: [PlayerTurnHistory; 2]` (`#[serde(skip_serializing_if = "is_default_history")]`): set to `std::mem::take(&mut self.history)` on turn rollover in `TurnState::advance_step_position()`. Gives direct prior-turn access to every `PlayerTurnHistory` fact without one-off flags.
-  - `Permanent::dealt_combat_damage: bool` (`#[serde(skip_serializing_if = "std::ops::Not::not")]`): set to `true` in `damage.rs` when `combat && amount > 0` for the source permanent (`source.and_then(|obj| self.lookup_current_permanent(obj).ok())`); **never** cleared in `clear_turn_history()`, resets naturally on new `Permanent::new` (CR 400.7).
-  - `HistoryTurn` enum (`ThisTurn`, `LastTurn`).
-  - `EffectValue::CardsFromLibraryToGraveyardThisTurn(PlayerSelector)` and `EffectValue::CreaturesDiedThisTurn` (sum across both seats; existing `Condition::CreatureDiedThisTurn` stays untouched for pinned pilots).
-  - `Condition::PerformedThisTurn { who: Actor, any_of: Vec<KeywordAction> }` (mirrors `TriggerCondition::Performs`; supports `Scry`, `Surveil`, `Discard`, bending, etc. via `PlayerTurnHistory`).
-  - `Condition::DealtNoncombatDamage { who: Actor, turn: HistoryTurn }` (reads `history` or `previous_history`'s `noncombat_damage_taken > 0`).
-  - `Condition::SourceDealtCombatDamage` (reads `source_permanent().is_some_and(|p| p.dealt_combat_damage)` in `statics.rs` / `layers.rs`; composes with `Condition::not(...)` for Ruric Thar, Magecrusher).
-- **Wire / observation / Python / JSON surfaces:**
-  - Append v11 `turn_state` columns:
-    - `17: CARDS_FROM_LIBRARY_TO_GRAVEYARD => ("cards_from_library_to_graveyard", ValueLayout::COUNT)`
-    - `18: SCRIED => ("scried", ValueLayout::FLAG)`
-    - `19: SURVEILLED => ("surveilled", ValueLayout::FLAG)`
-    - `20: NONCOMBAT_DAMAGE_TAKEN => ("noncombat_damage_taken", ValueLayout::COUNT)`
-    - `21: NONCOMBAT_DAMAGE_TAKEN_LAST_TURN => ("noncombat_damage_taken_last_turn", ValueLayout::COUNT)`
-  - Append v11 `permanent` column:
-    - `62: DEALT_COMBAT_DAMAGE => ("dealt_combat_damage", ValueLayout::FLAG)`
-  - Mirror `dealt_combat_damage` on `PermanentView` / `observation_json.rs` / `experience.rs` / `python/bindings.rs` (omitted when false where applicable), and expose `previous_history` / new `PlayerTurnHistory` fields through `observation_encoder.rs`, `state/hash.rs`, `interchangeable.rs`, `ability_description.rs`, and `observability.rs`.
-
 ### P3. Cast Target Matching, `TriggerCondition::AnyOf`, Blocker Triggers, `Except::Triggering`, and `DealDamageToPlayer::by` (Slice 3)
 - **CR ownership:**
   - CR 601.2c / CR 603.2: Cast triggers checking spell targets inspect all announced `targets` of the `SpellCast` event; a disjunctive trigger ("an Equipment spell or a spell that targets a creature you control") fires at most once per qualifying event.
@@ -99,27 +71,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 1 — Built in `835ca2337`. Simultaneous effect and cleanup discards, Tinybones, Titanbones, and Jiang Yanggu passed directed native checks. Attack-player-alone uses CR 506.6, and self-discard requires a visible or revealed source under CR 603.2f. The discard count occupies `player_turn_state` column 16 and is included in canonical state hashes. Slice 2 appends its history columns from 17. Branch-wide Academy fixture refresh and pinned-policy checks remain in Slice 8.
 
-### Slice 2 — Turn history, prior-turn history & lifetime combat-damage history (8 cards)
-- **Primitives:** P2 (`PlayerTurnHistory::{cards_from_library_to_graveyard, scried, surveilled, noncombat_damage_taken}`, `TurnState::previous_history`, `Permanent::dealt_combat_damage`, `HistoryTurn`, `EffectValue::{CardsFromLibraryToGraveyardThisTurn, CreaturesDiedThisTurn}`, `Condition::{PerformedThisTurn, DealtNoncombatDamage, SourceDealtCombatDamage}`, append-only v11 `turn_state` & `permanent` columns).
-- **Cards (`managym/cards/src/fra.rs`, `03_event_history`):**
-  1. `Cruel Calculations` (`fra.cruel_calculations`, `f76c4d8e-3e1f-4264-99af-1b8adb9a06be`) — `TargetClause(Player)` + `DrawCards { count: CardsFromLibraryToGraveyardThisTurn(TargetClause(0)) }`.
-  2. `Surveillance Phantasm` (`fra.surveillance_phantasm`, `9df8a06d-c7de-49af-8c01-06dca3dfef4b`) — Defender, flying, vigilance; `AttacksDespiteDefender(PerformedThisTurn { You, [Scry, Surveil] })`; `{3}{U}: Surveil 1`.
-  3. `Desperate Futurescribe` (`fra.desperate_futurescribe`, `cfaa3ebd-5c21-4e99-a0dd-8426d19b53a5`) — Flying; beginning of own combat `TargetClause { another: true, one(CreatureYouControl) }` + `If(PerformedThisTurn { You, [Scry, Surveil] }, +1/+1 counter, +1/+1 until EOT)`.
-  4. `Proctor of Potential` (`fra.proctor_of_potential`, `cf0eec8c-0475-4050-8144-481a9bb13a0f`) — Own creature ETB surveil 1; graveyard `{W}{U}` return with finality counter, `condition: PerformedThisTurn { You, [Scry, Surveil] }`.
-  5. `Darklight Phoenix` (`fra.darklight_phoenix`, `ec454979-3839-4be3-a34a-9d25482948ba`) — Flying, haste; `InGraveyard(BeginningOf(Combat, You))` with `intervening_if: Compare(CreaturesDiedThisTurn, Ge, 2)` returns `This` to battlefield.
-  6. `Command the Stage` (`fra.command_the_stage`, `f3307da2-6dad-4ef2-9614-a7d34f38088e`) — Create `token.cadet`, then put +1/+1 counter on each `YouControl` Wizard token `Except::CreatedThisWay`; `InGraveyard(BeginningOf(Upkeep, AnyPlayer))` with `intervening_if: DealtNoncombatDamage { Opponent, LastTurn }` returns `This` to hand.
-  7. `Grim Repriser` (`fra.grim_repriser`, `8295c48c-b4dd-4bc1-a206-04cf12b79bbd`) — Prowess; graveyard `{B}{R}` return with finality counter, `condition: DealtNoncombatDamage { Opponent, ThisTurn }`.
-  8. `Ruric Thar, Magecrusher` (`fra.ruric_thar_magecrusher`, `eed83302-dc2c-45f4-a4bd-af9da51edef5`) — `CantBeCountered`, reach, vigilance, trample; `StaticKeywordGrant(This, Some(Not(SourceDealtCombatDamage)), Hexproof)`.
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::cruel_calculations fra::surveillance_phantasm fra::desperate_futurescribe fra::proctor_of_potential fra::darklight_phoenix fra::command_the_stage fra::grim_repriser fra::ruric_thar_magecrusher`
-  - Plus `uv run --extra dev pytest tests/env/test_named_observation_layout.py tests/model/test_pinned_pilot.py -q` (after rebuilding extension if Python bindings change).
-- **Constructed interactions:**
-  - `Proctor of Potential` surveils a card to graveyard → enables `Surveillance Phantasm` to attack, upgrades `Desperate Futurescribe` to a permanent counter, unlocks a second `Proctor of Potential` in graveyard (even when surveil kept the card on top or library was empty!), AND increments `Cruel Calculations` ONLY for cards actually put into the graveyard from library (and not for a card redirected to exile by a replacement effect).
-  - Noncombat burn on opponent's turn enables `Grim Repriser` immediately that turn AND triggers `Command the Stage` at the beginning of the next turn's upkeep (and does NOT trigger on turn 1 or after combat-only damage or fully prevented noncombat damage). `Command the Stage` excludes its newly created `Cadet` while buffing pre-existing `Cadet` tokens.
-  - `Ruric Thar, Magecrusher` keeps hexproof across multiple turns after dealing **noncombat** damage or having combat damage prevented; loses hexproof permanently after dealing 1+ combat damage (to a creature, player, or planeswalker); flickering it creates a fresh incarnation with hexproof restored (CR 400.7).
-  - `Darklight Phoenix` requires 2 creatures dying across either side; leaving the graveyard before resolution does not return a later incarnation.
-- **Surfaces changed:** `managym/state/src/{ability,permanent}.rs`, `managym/src/flow/{damage,identity,interchangeable,layers,resolution,statics,turn,zones}.rs`, `managym/src/state/hash.rs`, `managym/src/experience.rs`, `managym/src/python/bindings.rs`, `managym/src/agent/{ability_description,observation,observation_encoder,observation_json,observation_layout}.rs`, `managym/cards/tests/cards/observability.rs`, `managym/cards/src/fra.rs`, `managym/cards/tests/cards/fra.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 2 — Built in `a6c40ee25`. Eight FRA cards read committed current-turn, prior-turn and permanent-lifetime history. All 95 targeted Rust checks passed across the FRA, observation, damage-paying mana and generated schema runs. Prior-turn history is shared by forks and permanent damage flags share one byte. v11 player-turn columns 17–22 and permanent column 62 are occupied. Python runtime, pinned-policy and Academy fixture checks remain in Slice 8.
 
 ### Slice 3 — Cast target filter, `TriggerCondition::AnyOf`, blocker triggers, `max_toughness`, `Except::Triggering` & `DealDamageToPlayer::by` (5 cards)
 - **Primitives:** P3 (`SpellTargetFilter::TargetsMatching`, `TriggerCondition::AnyOf`, `CardPredicate::max_toughness`, `GameEvent::BlockersCommitted`, `TriggerCondition::Blocks`, `Except::Triggering`, `Effect::DealDamageToPlayer::by`).
@@ -224,6 +176,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 - **Ledger backfill & branch-wide checks (deferred until this final slice):**
   - Backfill `implementation` entries in `fra.jsonl` for the 6 `lea.rs` cards (`Unsummon`, `Plains`, `Island`, `Swamp`, `Mountain`, `Forest`) so `01_existing_composition` is 93/93 and `03_event_history` is 40/40.
   - Run `scripts/refresh_academy_fixtures.py` (if Academy/protocol snapshots changed), `uv run python scripts/public_api.py check`, `uv run --extra dev pytest tests/model/test_pinned_pilot.py tests/model/test_record_coverage.py tests/env/test_named_observation_layout.py -q`, and full Rust `cargo test -p managym-cards --test cards fra::`.
+  - Run the Python text and row witness in `tests/semantic/test_text_observation.py` with `-k turn_and_lifetime_history` after the native rebuild.
 - **Focused test filter:**
   - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards dom::yargle_ fra::vigorbloom_charm fra::afterthought_sentry fra::archive_arbiter fra::murmuring_volume fra::rescue_girl fra::arni_ fra::hapatra_ fra::ruric_thar_biomagus fra::yargle_goliath fra::kiora_of_fire fra::pia_determined fra::samut_ fra::jiang_yanggu_never_alone fra::marwyn_ fra::yoshimaru_scrappy fra::saheeli_jewel fra::vraska_ fra::traxos_`
 - **Constructed interactions:**
