@@ -1,4 +1,4 @@
-at: e628044e7e6afe6c2c6d703bb39df6357c780f60
+at: 0355db2179d51412a838c69d0d155846dfb4d075
 first:
   - path: experiments/reports/hand_belief.md
     why: Held-out likelihoods and fixed-world demo results
@@ -7,7 +7,7 @@ first:
   - path: manabot/belief/hand_prediction.py
     why: Proposed deck axes, sampling protocol, and multiset likelihood
   - path: manabot/belief/hand_checkpoint.py
-    why: Portable encoder, hand weights, and checkpoint identity
+    why: Portable object encoder, hand weights, and checkpoint identity
   - path: manabot/sim/search/deck_worlds.py
     why: Preserve native deals or roll out sampled hands
   - path: managym/src/agent/env.rs
@@ -17,15 +17,15 @@ first:
   - path: manabot/belief/hand_training.py
     why: Replay archives, prefix batches, and portable optimizer state
   - path: manabot/backends/torch/policy.py
-    why: Object encoding shared with the playing policy
+    why: Shared object encoder and policy-only modules
   - path: manabot/backends/mlx/policy.py
-    why: MLX object encoding and cached catalog programs
+    why: MLX object encoding and scoped catalog caching
   - path: manabot/backends/torch/hand_prediction.py
     why: Conditional logits on each proposed deck's card axis
   - path: manabot/backends/mlx/hand_prediction.py
     why: MLX scoring and portable checkpoint admission
   - path: manabot/backends/torch/hand_prediction_fit.py
-    why: Per-card loss and independent Torch optimizer
+    why: Cache invalidation, per-card loss, and independent optimizer
   - path: manabot/backends/mlx/hand_prediction_fit.py
     why: Matching MLX objective and portable Adam state
   - path: manabot/training/loops/self_play.py
@@ -35,7 +35,9 @@ first:
   - path: experiments/hand_belief.py
     why: Exact likelihood, shuffled control, and fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
-    why: Cross-backend likelihood, weighted fitting, and portable continuation
+    why: Checkpoint parity, fine-tuning, and closed-game validation
+  - path: tests/model/test_mlx_backend.py
+    why: Inference scopes restore the MLX policy's training mode
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer safety, capture modes, and native-deal fallbacks
 hide:

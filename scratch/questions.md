@@ -99,3 +99,7 @@ allocating moments lazily for optional encoder branches used by a batch.
   `ObjectEncoder` by skipping every policy/value module (1a), fix all three
   program-cache issues together (2a), reject open decklists for both
   `hand_belief` and `deck_belief` in `SelfPlay.valid_settings` (3a).
+
+- **Enter evaluation mode for scoped MLX policy inference.** Collection
+  uses the catalog cache on the live policy between updates. The inference
+  scope restores the policy's previous training mode when it closes.

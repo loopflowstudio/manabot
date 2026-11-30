@@ -98,20 +98,21 @@ interns it.
 
 `OpponentHandPredictor` = an encoder plus a card-scoring head.
 
-- **Encoder.** Its own instance of the policy network class, built from the
+- **Encoder.** An `ObjectEncoder` built from the
   run's `ObservationSpace` and `hand_encoder_config(run_model, hidden_dim=64,
   attention_layers=2, num_attention_heads=4)`: keeps observation fields
   (readings, vocabulary, decision memory), sets
   `value_aggregation="masked_mean"`, `focus_film=False`,
   `attention_feedforward_dim=None`, and passes `validate_training_model`.
   The memory configuration requires the policy FiLM setting. The hand
-  encoder omits the layer and keeps name embeddings only when memory or
-  definition names read them.
+  encoder omits the policy and value modules and keeps name embeddings when
+  memory or definition names read them.
   Both backends gain one public method,
   `encode_objects(prepared) -> (rows [B, N, D], validity [B, N], definitions
   [K, D])`. The policy and predictor share the object path, and the predictor
   scores cards from the same normalized, optionally named definition rows.
-  Training prepares the programs each root reads. Serving caches the catalog.
+  Training prepares the programs each root reads and clears any serving cache
+  before updating weights. Serving caches the catalog.
   The pinned pilot and backend parity passed. The hand optimizer and checkpoint
   contain the object encoder and hand head.
 - **Head.** Sequential and order-agnostic. For partial hand `S`,
@@ -188,10 +189,11 @@ the setting for the viewing player's own choices.
 One safetensors file, format `opponent-hand-predictor/v1`, with its own
 writer and reader beside the policy container: encoder tensors under their
 unprefixed policy names (so `canonical_name`, `bind_catalog`,
-`mlx_parameters` and the canonical Adam conversion apply), an explicit
-excluded-head set checked strictly on load, head tensors under `hand.`; the
-header records the encoder `ModelConfig`, readings, column names, definition
-keys, admitted through `model_interface`. Header read is framework-free.
+`mlx_parameters` and the canonical Adam conversion apply) and head tensors
+under `hand.`. Each backend checks the tensor set against the encoder and
+hand head. The header records the encoder `ModelConfig`, readings, column
+names and definition keys, admitted through `model_interface`. Header read
+is framework-free.
 `load_hand_predictor(path, device=...)` per backend.
 Continuation adds `hand_belief*.{safetensors,json,npz}` when
 `SelfPlay.hand_belief` is set; optimizer state crosses backends through the
@@ -199,7 +201,8 @@ canonical conversion.
 
 ### Self-play
 
-`SelfPlay.hand_belief: HandBeliefTraining | None` (requires recorded games).
+`SelfPlay.hand_belief: HandBeliefTraining | None` requires recording and a
+match or deck source that can supply closed games, as does `SelfPlay.deck_belief`.
 The step mirrors `deck_hypothesis_fit.step_from_games`: private NumPy RNG,
 forked framework RNG, own optimizer, metrics under `hand_belief/` and
 `time/hand_belief`.
@@ -286,8 +289,8 @@ credentials, network or telemetry; no `lf security-review`.
 
 ## Concept review 3 (`3f10408a2`, `scratch/concept-review.html`)
 
-Review 2's findings are resolved by passes 5-6. New findings, each verified
-against code by the reviewer, queued for pass 7 (choices taken headless):
+Review 2's findings were resolved by passes 5-6. Pass 7 addressed the following
+findings (choices taken headless):
 
 1. **`ObjectEncoder` is half-stripped (1a).** It skips only `policy_film` and
    unused `name_candidates` but still builds `action_embedding`,
@@ -337,7 +340,7 @@ against code by the reviewer, queued for pass 7 (choices taken headless):
 4. **MLX.** `f33d401b4`. Weights and AdamW round-trip; Etude resume Torch → MLX → Torch; Metal max log-prob error 4.77e-7.
 5. **Format-free predictor and encoder boundary.** `d3294cc4d`. Off-format hands, cached serving, checkpoint identity, and Torch↔MLX continuation verified. On the 64-game smoke, held-out NLL was 2.1027 nats/card (2.2327 physical, 2.1048 shuffled), with 362/362 sampled hands materialized.
 6. **Search edges, early validation and per-card loss.** `f93f655f2`, `399f3ff21`. The [final pilot and demo](../experiments/reports/hand_belief.md) materialized 1,478/1,478 held-out hands and 3/3 demo hands. Acceptance and API checks passed (53 tests).
-7. **Encoder and cache cleanup (next).** Concept review 3 items 1-3 in one pass. Checks: pinned pilot, `tests/belief/test_hand_prediction.py`, `tests/sim/test_closed_deck_search.py`, Torch↔MLX checkpoint parity, a new `load_hand_predictor → train_steps → encode_for_sampling` test per backend, a self-play validation test for open decklists, `scripts/public_api.py check`. No pilot rerun: saved tensors and scoring are unchanged.
+7. **Encoder and cache cleanup.** `0355db217`. Both backends round-tripped all 103 Pass 6 checkpoint tensors exactly. The seed-7 demo materialized 3/3 predicted hands and reproduced the recorded scores. All 101 focused tests and the public API check passed.
 
 ## Deferred findings
 
