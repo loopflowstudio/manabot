@@ -28,3 +28,7 @@
   learner lines once, slices every family at `<= preset.updates`, and counts
   games over Etude's `(job, role)` scope (passed over 1b: drop in-place
   MEDIUM → LARGE continuation; preferred if review 10 finds another leak).
+- Review 10 (reversible), taken headless as 1a: drop in-place continuation
+  (`budget=`, `large_line()`, `seeds=`, horizon slicing); a LARGE follow-up
+  trains fresh in its own file or job (passed over 1b: patch the pre-`u450`
+  gap via live `--until` or new running-endpoint semantics).

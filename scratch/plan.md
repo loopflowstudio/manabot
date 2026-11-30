@@ -71,18 +71,37 @@ uv run python scripts/public_api.py check
   `u100..u400`. Both Etude checks and the public API check passed. Acceptance
   had 123 passes and one MLX skip. No GPU jobs launched.
 
-## Review 10: continuation before the first new checkpoint
+## Pass 10 (next): one job, one preset — drop in-place continuation
 
-An offline Etude 0.5.1 recording at 1.5× finished at `u400` with both MEDIUM
-equal-time endpoint jobs. Opening a real resumed writer with the absolute
-`updates=2000` target changed `state_of(read_all(...))` from finished to running
-while its last checkpoint was still `u400`. Both endpoint jobs disappeared.
-The pass 9 horizon rule restores them from `u450`, so the in-place continuation
-still has a gap before that save. Review the preselected 1b fallback. Remove
-`budget=` from `manabot/recipes/tla_trophy.py`, the continuation-specific
-selection in `manabot/eval/tla_control.py` and the in-place instructions in
-`docs/experiments.md`. Run LARGE fresh for about USD 1 more and retain the
-Etude job and role deal allocation.
+Concept review 10 (`scratch/concept-review.html`, fifth consecutive
+continuation leak): with a real Etude 0.5.1 resumed writer opened before
+`u450`, `state_of(read_all(...))` flips the `u400`-finished MEDIUM run back to
+`running`, so `len(within) < len(saved)` and `all(run.ended)` are both false
+and both `u250` equal-time endpoint jobs vanish (LARGE schedules 0 jobs) until
+`u450` saves, or for good if the attempt is cancelled. Patches passed over:
+treating `max(updates) >= preset.updates` as ended (breaks
+`test_terminal_time_pairs_extend_the_running_tournaments`) and reading live
+`--until` targets (couples checkpoint selection to controller state). Taking
+the preselected 1b fallback (review 9's rule: "chosen if continuation breaks
+a fourth time"):
+
+- `manabot/recipes/tla_trophy.py`: remove `budget=` from `training_job()`;
+  caps come from `preset`. Keep `seeds=`.
+- `manabot/eval/tla_control.py`: remove `large_line()`, the `seeds=` filter,
+  the `within` horizon slicing and now-unused imports; `ended =
+  all(run.ended for run in runs)`. Keep `by_line` grouping (`etude continue`
+  within a preset) and the `(line.job, line.role)` scope check / `games`.
+- `docs/experiments.md:452-473`: replace with "run `LARGE` fresh in its own
+  experiment file (`PRESET = LARGE`) or job name, ~USD 1 more, like RC
+  verification". Check `manabot/recipes/tla_trophy.md` and
+  `experiments/README.md` for continuation mentions.
+- Tests: drop continuation fixtures (`test_tla_trophy_recipe.py:75`,
+  `test_tla_control.py` `seeds=` at ~378/454, `large_line` test at ~409);
+  cover fresh LARGE (running, failed overlap endpoint, finished),
+  `etude continue` within one preset, `ValueError` on mixed `(job, role)`.
+
+Teaches: whether the evaluator is stable with no continuation state. Then run
+the acceptance check; if green with no new finding, advance to ship-review.
 
 ## Choices for ship-review
 
@@ -97,14 +116,9 @@ Etude job and role deal allocation.
   approval every trial); candidate-anchored pairing (passed over: per-control
   mutual-nearest, which splits endpoints at 0.95× and 1.50×). Confirm before
   MTG-509's first evaluation.
-- Reviews 7–8: support MEDIUM → LARGE continuation with a `budget` preset,
-  and pass `ExperimentState` to `control_evaluations` (review 8 1a; passed
-  over 1b: keep `runs` and move `games` up, which leaves a caller pre-filter
-  trap; and 1c: drop continuation and the LARGE filter and run LARGE fresh
-  for ~USD 1 more, the smaller system if continuation keeps breaking).
-- Review 9: 1a, lineages sliced at the preset horizon with `(job, role)`
-  games (passed over 1b: drop continuation, keep only the games fix — the
-  smaller system, chosen if continuation breaks a fourth time).
+- Reviews 7–10: in-place MEDIUM → LARGE continuation was tried for four
+  passes and dropped in pass 10 (fresh LARGE, ~USD 1 more). Kept from those
+  passes: `ExperimentState` input, learner-line grouping, `(job, role)` games.
 - Confirm review 6's four defaults in `scratch/questions.md` before
   MTG-509's first evaluation.
 - Pooled interval: docs note now, Etude fix later (passed over: a manabot
