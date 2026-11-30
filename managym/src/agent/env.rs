@@ -26,7 +26,7 @@ use crate::{
         state_edit::GameStateEdit,
     },
     infra::profiler::{empty_info_dict, insert_info, InfoDict, InfoValue, Profiler},
-    known_decklist::{HypothesisError, KnownDecklist},
+    known_decklist::{HiddenSlotClass, HypothesisError, KnownDecklist},
     possible_worlds::{MaterializeMode, PossibleWorldSpace, PossibleWorldSpaceProjection},
     search_state::{witness, SearchStateWitness},
     state::{
@@ -1180,6 +1180,15 @@ impl Env {
             .as_ref()
             .ok_or_else(|| AgentError("env.known_decklist called before reset".into()))?;
         game.known_decklist(PlayerId(viewer))
+    }
+
+    /// Viewer-safe class requirements over hidden opponent slots beyond `known_decklist(viewer)`.
+    pub fn hidden_slot_classes(&self, viewer: usize) -> Result<Vec<HiddenSlotClass>, AgentError> {
+        let game = self
+            .game
+            .as_ref()
+            .ok_or_else(|| AgentError("env.hidden_slot_classes called before reset".into()))?;
+        game.hidden_slot_classes(PlayerId(viewer))
     }
 
     /// Deal a search branch from the viewer's deck hypothesis.

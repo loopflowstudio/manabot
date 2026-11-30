@@ -2,7 +2,6 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-import json
 import time
 
 import numpy as np
@@ -10,10 +9,10 @@ import numpy as np
 from manabot.belief.deck_belief import (
     DeckBatch,
     DeckBelief,
-    DeckFormat,
     DeckSample,
-    deck_axis,
+    Format,
     deck_evidence,
+    format_identity,
     pooling_weights,
     validate_deck,
 )
@@ -48,7 +47,7 @@ class EmptyDeckSupport(ValueError):
 
 
 @dataclass(frozen=True, slots=True)
-class ClosedScores:
+class ClosedFlatMCScores:
     scores: tuple[float, ...]
     ess: float
     batch: DeckBatch
@@ -62,7 +61,7 @@ class ClosedScores:
 def hypothesized_worlds(
     engine: managym.Env,
     batch: DeckBatch,
-    fmt: DeckFormat,
+    fmt: Format,
     *,
     seed: int,
     attempts: int = 4,
@@ -75,7 +74,7 @@ def hypothesized_worlds(
         raise ValueError("opening deck worlds requires viewer-bound evidence")
     if not batch.samples or attempts < 1:
         raise ValueError("deck worlds require a nonempty batch and positive attempts")
-    known = managym.KnownDecklist.from_dict(json.loads(binding.known_json))
+    known = binding.known
     if (
         known.complete
         or known.viewer != binding.viewer
@@ -85,7 +84,7 @@ def hypothesized_worlds(
         or known.known_sideboard != evidence.known_sideboard
     ):
         raise ValueError("deck evidence does not match its bound closed decklist")
-    if evidence.format_identity != deck_axis(fmt).format_identity:
+    if evidence.format_identity != format_identity(fmt):
         raise ValueError("deck evidence belongs to another format")
     for sample in batch.samples:
         validate_deck(sample, evidence, fmt)
@@ -127,7 +126,7 @@ def closed_flat_mc_scores(
     seed: int,
     max_steps: int = 2000,
     check: Callable[[], None] | None = None,
-) -> ClosedScores:
+) -> ClosedFlatMCScores:
     """Pool one native flat-MC estimate per deck that admits a deal."""
     if engine.is_game_over() or engine.current_agent_index() != history.viewer:
         raise ValueError("closed flat MC requires the viewer's active decision")
@@ -179,7 +178,7 @@ def closed_flat_mc_scores(
         raise EmptyDeckSupport(proposals.infeasible, exhausted)
     normalized = pooling_weights(weights)
     scores = np.clip(normalized @ np.asarray(rows), 0.0, 1.0)
-    return ClosedScores(
+    return ClosedFlatMCScores(
         tuple(float(score) for score in scores),
         float(1.0 / (normalized @ normalized)),
         batch,

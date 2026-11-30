@@ -10,13 +10,14 @@ import numpy as np
 import pytest
 
 from manabot.belief.deck_belief import (
-    ClassSighting,
     DeckEvidence,
-    FormatDeckBelief,
-    deck_axis,
+    HiddenSlot,
+    UniformDeckBelief,
+    deck_counts,
+    format_identity,
 )
 from manabot.belief.deck_data import DeckReveal, reveal, reveal_at
-from manabot.belief.deck_fit import score_deck_arm
+from manabot.belief.deck_eval import score_deck_arm
 from manabot.belief.deck_mixture import (
     ArchetypeMixture,
     MixtureDeckBelief,
@@ -84,16 +85,21 @@ def _three_card_mixture(*, uncapped: bool = False) -> MixtureDeckBelief:
         max_copies=1,
         unlimited=names if uncapped else (),
     )
-    axis = deck_axis(fmt)
+    basis, keys = deck_counts([{name: 1} for name in names], fmt)
+    column_to_name = {
+        int(np.flatnonzero(row)[0]): name
+        for row, name in zip(basis, names, strict=True)
+    }
+    ordered_names = [column_to_name[i] for i in range(len(keys))]
     card_probabilities = {
         COMET: (0.7, 0.1),
         ASCENSION: (0.2, 0.1),
         TEACHINGS: (0.1, 0.8),
     }
     mixture = ArchetypeMixture(
-        axis.keys,
+        keys,
         np.array([0.35, 0.65]),
-        np.array([card_probabilities[name] for name in axis.names]).T,
+        np.array([card_probabilities[name] for name in ordered_names]).T,
         np.array([0.01, 0.01]),
         0.05,
         80,
@@ -106,7 +112,11 @@ def _three_card_mixture(*, uncapped: bool = False) -> MixtureDeckBelief:
 def test_posterior_marginalizes_all_explanations_of_main_evidence() -> None:
     belief = _three_card_mixture()
     evidence = DeckEvidence(
-        belief.axis.format_identity, 3, 1, {TEACHINGS: 2, "Forest": 1}, {ASCENSION: 1}
+        format_identity(belief.format),
+        3,
+        1,
+        {TEACHINGS: 2, "Forest": 1},
+        {ASCENSION: 1},
     )
     # Both proven copies inform the posterior even though the format caps at one.
     expected = np.array([0.35 * 0.1**2, 0.65 * 0.8**2])
@@ -118,21 +128,36 @@ def test_posterior_marginalizes_all_explanations_of_main_evidence() -> None:
     assert all(sample.log_probability == 0 for sample in settled.samples)
 
 
-def test_mixture_likelihood_marginalizes_residual_given_reveals() -> None:
+def test_mixture_multiset_likelihood_marginalizes_residual_and_sums_to_one() -> None:
     belief = _three_card_mixture(uncapped=True)
-    evidence = DeckEvidence(belief.axis.format_identity, 3, 0, {TEACHINGS: 1}, {})
+    evidence = DeckEvidence(format_identity(belief.format), 3, 0, {TEACHINGS: 1}, {})
     posterior = np.array([0.35 * 0.1, 0.65 * 0.8])
     posterior /= posterior.sum()
-    expected = posterior @ np.array([0.7 * 0.2, 0.1 * 0.1])
+    expected = 2 * (posterior @ np.array([0.7 * 0.2, 0.1 * 0.1]))
     assert belief.log_probability(evidence, {COMET: 1, ASCENSION: 1}) == pytest.approx(
         math.log(expected)
     )
+    names = [COMET, ASCENSION, TEACHINGS]
+    all_multisets = [
+        {names[i]: 2} if i == j else {names[i]: 1, names[j]: 1}
+        for i in range(len(names))
+        for j in range(i, len(names))
+    ]
+    assert sum(
+        math.exp(belief.log_probability(evidence, residual))
+        for residual in all_multisets
+    ) == pytest.approx(1.0)
+    for sample in belief.sample(evidence, count=8, seed=3).samples:
+        residual = Counter(sample.deck.main) - Counter(evidence.known_main)
+        assert sample.log_probability == pytest.approx(
+            belief.log_probability(evidence, residual)
+        )
 
 
 def test_beliefs_validate_the_same_residual_counts() -> None:
     mixture = _three_card_mixture(uncapped=True)
-    for belief in (FormatDeckBelief(mixture.format), mixture):
-        evidence = DeckEvidence(belief.axis.format_identity, 40, 0, {}, {})
+    for belief in (UniformDeckBelief(mixture.format), mixture):
+        evidence = DeckEvidence(format_identity(belief.format), 40, 0, {}, {})
         with pytest.raises(ValueError, match="remaining main-deck slots"):
             belief.log_probability(evidence, {COMET: 1})
 
@@ -149,11 +174,9 @@ def test_beliefs_validate_the_same_residual_counts() -> None:
             belief.log_probability(
                 replace(evidence, format_identity="other"), {COMET: 1}
             )
-        with pytest.raises(ValueError, match="without sightings"):
+        with pytest.raises(ValueError, match="without hidden slots"):
             belief.log_probability(
-                replace(
-                    evidence, class_sightings=(ClassSighting("foretold", (COMET,), 1),)
-                ),
+                replace(evidence, hidden_slots=(HiddenSlot("foretold", (COMET,), 1),)),
                 {COMET: 1},
             )
         assert belief.log_probability(evidence, {"OffFormat": 1}) == -math.inf
@@ -164,24 +187,24 @@ def test_beliefs_validate_the_same_residual_counts() -> None:
 
 def test_beliefs_score_a_fully_known_constructed_main_with_zero_draws() -> None:
     mixture = _three_card_mixture()
-    for belief in (FormatDeckBelief(mixture.format), mixture):
+    for belief in (UniformDeckBelief(mixture.format), mixture):
         evidence = DeckEvidence(
-            belief.axis.format_identity, 2, 0, {COMET: 1, ASCENSION: 1}, {}
+            format_identity(belief.format), 2, 0, {COMET: 1, ASCENSION: 1}, {}
         )
         (sample,) = belief.sample(evidence, count=1, seed=1).samples
         assert belief.log_probability(evidence, {}) == sample.log_probability == 0.0
         assert belief.log_probability(evidence, {"OffFormat": 0}) == 0.0
 
 
-def test_sighting_updates_archetypes_and_density_marginalizes_masked_draws() -> None:
+def test_hidden_slot_updates_archetypes_and_density_marginalizes_masked_draws() -> None:
     belief = _three_card_mixture()
     evidence = DeckEvidence(
-        belief.axis.format_identity,
+        format_identity(belief.format),
         2,
         0,
         {},
         {},
-        (ClassSighting("foretold", (COMET,), 1),),
+        (HiddenSlot("foretold", (COMET,), 1),),
     )
     batch = belief.sample(evidence, count=320, seed=7)
     assert batch == belief.sample(evidence, count=320, seed=7)
@@ -207,7 +230,7 @@ def test_uniform_reveal_and_held_out_metric_units(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     fmt = managym.format.Limited(cards=["Forest", "Island"])
-    belief = FormatDeckBelief(fmt)
+    belief = UniformDeckBelief(fmt)
     original = {"Forest": 20, "Island": 20}
     cards = reveal(original, np.random.default_rng(6))
     assert cards == reveal(
@@ -222,7 +245,7 @@ def test_uniform_reveal_and_held_out_metric_units(
         reveal_at(cards, 41)
 
     metrics = score_deck_arm(belief, [row], samples=32, seed=12)
-    width = len(belief.axis.names)
+    width = int(fmt.cards.sum())
     assert metrics.nats_per_draw == pytest.approx(math.log(width))
     log_orders = math.log(2) if len(row.residual) == 2 else 0
     assert metrics.multiset_nll == pytest.approx(2 * math.log(width) - log_orders)
@@ -234,7 +257,7 @@ def test_uniform_reveal_and_held_out_metric_units(
     assert 0 <= metrics.inclusion_ece <= 1
 
     with monkeypatch.context() as patch:
-        patch.delattr(FormatDeckBelief, "sample")
+        patch.delattr(UniformDeckBelief, "sample")
         likelihood = score_deck_arm(belief, [row])
     assert likelihood.nats_per_draw == metrics.nats_per_draw
     assert likelihood.multiset_nll == metrics.multiset_nll
@@ -246,14 +269,13 @@ def test_uniform_reveal_and_held_out_metric_units(
 def test_calibration_pools_large_weights_and_counts_only_present_cards(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    belief = FormatDeckBelief(managym.format.Limited(cards=["Forest"]))
-    evidence = DeckEvidence(belief.axis.format_identity, 1, 0, {}, {})
+    fmt = managym.format.Limited(cards=["Forest"])
+    belief = UniformDeckBelief(fmt)
+    evidence = DeckEvidence(format_identity(fmt), 1, 0, {}, {})
     batch = belief.sample(evidence, count=2, seed=0)
     sample = replace(batch.samples[0], weight=1e308)
     weighted = replace(batch, samples=(sample, sample))
     monkeypatch.setattr(belief, "sample", lambda *args, **kwargs: weighted)
-    row = DeckReveal(
-        {}, {name: sample.deck.main.get(name, 0) for name in belief.axis.names}
-    )
+    row = DeckReveal({}, dict(sample.deck.main))
     metrics = score_deck_arm(belief, [row], samples=2)
     assert metrics.inclusion_brier == metrics.inclusion_ece == 0

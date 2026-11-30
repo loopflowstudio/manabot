@@ -529,7 +529,7 @@ Score a closed TLA root with the format-uniform baseline:
 import managym
 from managym.decision import Observation
 
-from manabot.belief.deck_belief import FormatDeckBelief
+from manabot.belief.deck_belief import UniformDeckBelief
 from manabot.belief.state import ViewerHistory
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 
@@ -546,14 +546,14 @@ history = ViewerHistory.from_observation(
     Observation.from_json(game.semantic_observation_json(viewer))
 )
 fmt = managym.format.Limited.of_boosters(["tla"])
-belief = FormatDeckBelief(fmt)
+belief = UniformDeckBelief(fmt)
 
 result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
 assert len(result.scores) == game.action_count()
 assert all(0.0 <= score <= 1.0 for score in result.scores)
 ```
 
-`ClosedScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
+`ClosedFlatMCScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
 action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
 effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
 rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
@@ -621,36 +621,34 @@ batch = belief.sample(evidence, count=8, seed=7)
 worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 ```
 
-- **Format scope (`DeckFormat`).** Use a scoped Limited or Constructed format.
+- **Format scope (`Format`).** Use a scoped Limited or Constructed format.
   Both beliefs keep the observed main and sideboard sizes, even for custom
   rosters. They retain every known copy, including off-format cards and copies
   over the limit. Every known in-format main-deck copy informs the mixture
   posterior. Additional picks obey the shared limit across both sections.
-- **Hidden-slot sightings.** `deck_evidence` records the difference between
-  `opponent.zone_counts[exile]` and visible opponent exile cards as
-  `ClassSighting(kind="foretold", ...)`, drawing one legal bearer per slot on
-  top of `known_main` and updating the mixture posterior between draws. The
-  native engine only needs an additional bearer when the viewer's currently
-  located copies leave too few free bearers. `known_main` also remembers
-  sightings that have since become hidden, so a previously seen copy of
-  Sozin's Comet that was later foretold can make the belief require a second
-  copy. Non-foretold face-down opponent exile cards also contribute to this
-  count (none exist in TLA).
+- **Hidden-slot requirements.** `deck_evidence` reads
+  `Env.hidden_slot_classes(viewer)` directly from the engine, filters each
+  class's candidates to the scoped format, and records each requirement as a
+  `HiddenSlot(kind="foretold", candidates=..., count=...)`. The engine credits
+  unlocated copies already remembered in `known_main` and ignores non-foretold
+  face-down exile cards, so beliefs only draw the additional bearers the
+  hypothesis actually needs and update the mixture posterior between draws.
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
-  (`kind`, `identity`, `format`, `sample(evidence, *, count, seed, check=None)`).
-  `DeckSample.log_probability` is the log probability of the ordered draws
-  that completed the deck. `hypothesized_worlds` checks the bound
-  decklist and validates every sample before opening branches. Pass a
-  `SideboardFill` to `FormatDeckBelief` or `MixtureDeckBelief` to override the
-  default `pad_sideboard`, which fills missing sideboard slots with the
-  format's first unlimited basic by name.
-- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_fit` calls a
-  `ScorableDeckBelief`'s `log_probability(evidence, residual)` with
-  `evidence.binding = None`. For a residual of `R` cards with counts `r_c`,
-  the belief returns its log probability mass minus `log(R! / ∏ r_c!)`.
-  Both baselines score uncapped main-deck draws without class sightings.
-  A fully known main deck has log probability `0.0`. Pass a positive `samples`
-  count to estimate inclusion calibration as well.
+  (`kind`, `identity`, `format`, `log_probability(evidence, residual)`,
+  `sample(evidence, *, count, seed, check=None)`). `DeckSample.log_probability`
+  is the multiset `log P(deck | evidence)` for uncapped draws without hidden
+  slots, and the sequential proposal draw density under copy caps or hidden
+  slots. `hypothesized_worlds` checks the bound `KnownDecklist` and validates
+  every sample before opening branches. Missing sideboard slots are padded with
+  the format's first unlimited basic by name.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
+  `DeckBelief`'s `log_probability(evidence, residual)` with
+  `evidence.binding = None`, which returns the multiset log probability
+  `log P(residual | evidence)`. `score_deck_arm` converts multiset NLL to
+  ordered-draw nats per unknown card by adding `log(R! / ∏ r_c!)`. Both
+  baselines score uncapped main-deck draws without hidden slots, and a fully
+  known main deck has log probability `0.0`. Pass a positive `samples` count to
+  estimate inclusion calibration as well.
 
 | Condition | Result |
 | --- | --- |
@@ -662,7 +660,7 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
 | `game` is over or `current_agent_index() != binding.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
 | `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
 | Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
-| Short known sideboard with no unlimited basic under `pad_sideboard` | `ValueError` naming the fill |
+| Short known sideboard with no unlimited basic | `ValueError` requiring an unlimited basic |
 
 ## World identity
 
@@ -1150,7 +1148,7 @@ with those packages blocked.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
   scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
-  `deck_mixture.py`, `deck_data.py` and `deck_fit.py` own closed-decklist deck
+  `deck_mixture.py`, `deck_data.py` and `deck_eval.py` own closed-decklist deck
   beliefs, EM archetype mixtures and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.

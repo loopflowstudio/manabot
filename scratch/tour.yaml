@@ -1,19 +1,21 @@
-at: 15106e91cecf3e92daec8bcf9e6dd5d3436d6d43
+at: 25c5af85f738c652cac2f497e17397231b052b92
 first:
+  - path: managym/src/known_decklist.rs
+    why: Exact viewer-safe hidden-slot class requirements beyond known_decklist.
   - path: manabot/README.md
     why: Closed search examples, evidence contract, and limits.
   - path: docs/engine.md
-    why: Native hypothesis admission and hidden Foretell slots.
+    why: Native hypothesis admission and Env.hidden_slot_classes.
   - path: manabot/belief/deck_belief.py
-    why: Viewer evidence, native copy masks, and ordered draws.
+    why: Viewer evidence, Format protocol, HiddenSlot, UniformDeckBelief, and multiset probabilities.
   - path: manabot/belief/deck_mixture.py
-    why: Fitted archetypes, artifact keys, and posterior probabilities.
+    why: Fitted archetypes, artifact keys, posterior probabilities, and multiset log_probability.
   - path: manabot/sim/search/deck_worlds.py
-    why: Branch admission, seeded retries, and weighted action scores.
+    why: Direct KnownDecklist binding, seeded retries, and ClosedFlatMCScores.
   - path: manabot/belief/deck_data.py
     why: Frozen draft splits and reveals of physical copies.
-  - path: manabot/belief/deck_fit.py
-    why: Held-out likelihood and weighted card-inclusion forecasts.
+  - path: manabot/belief/deck_eval.py
+    why: Held-out multiset likelihood, nats per draw, and weighted card-inclusion forecasts.
   - path: manabot/belief/calibration.py
     why: Calibration bins and Brier scores shared with hand evaluation.
   - path: experiments/deck_belief.py
@@ -21,9 +23,9 @@ first:
   - path: tests/sim/test_closed_deck_search.py
     why: Viewer isolation, batch admission, and hidden Foretell support.
   - path: tests/belief/test_deck_belief.py
-    why: Copy limits, public roster sizes, and proposal density.
+    why: Copy limits, public roster sizes, and multiset probability checks.
   - path: tests/belief/test_deck_mixture.py
-    why: Posterior, artifact rebinding, and weighted calibration.
+    why: Posterior, artifact rebinding, multiset normalization, and weighted calibration.
   - path: tests/belief/test_deck_belief_demo.py
     why: Baseline command output on a tiny corpus.
 hide: []

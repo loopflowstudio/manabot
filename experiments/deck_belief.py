@@ -8,9 +8,9 @@ import json
 import numpy as np
 
 from experiments.tla_trophies import POOLS, corpus_path
-from manabot.belief.deck_belief import DeckBelief, FormatDeckBelief, deck_counts
+from manabot.belief.deck_belief import DeckBelief, UniformDeckBelief, deck_counts
 from manabot.belief.deck_data import corpus_decks, reveal, reveal_at
-from manabot.belief.deck_fit import ScorableDeckBelief, score_deck_arm
+from manabot.belief.deck_eval import score_deck_arm
 from manabot.belief.deck_mixture import MixtureDeckBelief, fit_archetype_mixture
 from manabot.belief.state import ViewerHistory
 from manabot.pools import PoolCorpus
@@ -27,7 +27,7 @@ def baselines(corpus: PoolCorpus) -> None:
     fmt = managym.format.Limited.of_boosters(["tla"])
     train = corpus_decks(corpus, "train")
     counts, keys = deck_counts([example.main for example in train], fmt)
-    arms: dict[str, ScorableDeckBelief] = {"Uniform": FormatDeckBelief(fmt)}
+    arms: dict[str, DeckBelief] = {"Uniform": UniformDeckBelief(fmt)}
     for components in (1, 64):
         mixture = fit_archetype_mixture(counts, keys, components=components)
         arms[f"EM ({components})"] = MixtureDeckBelief(mixture, fmt)

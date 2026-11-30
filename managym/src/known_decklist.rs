@@ -75,6 +75,17 @@ pub struct KnownDecklist {
     pub complete: bool,
 }
 
+/// One viewer-safe class requirement over hidden opponent slots that is not
+/// already satisfied by unlocated copies in `known_decklist(viewer)`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "python", pyo3::pyclass(frozen, eq, module = "managym"))]
+#[serde(deny_unknown_fields)]
+pub struct HiddenSlotClass {
+    pub kind: String,
+    pub candidates: Vec<String>,
+    pub count: usize,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SamplingExhausted;
 
@@ -255,11 +266,7 @@ impl VisibleDeck {
         let content = default_content_pack();
         let foretell = free
             .iter()
-            .filter(|(id, _)| {
-                content
-                    .definition(**id)
-                    .is_some_and(|row| row.foretell().is_some())
-            })
+            .filter(|(&id, _)| is_foretell_bearer(id))
             .map(|(_, count)| count)
             .sum::<usize>();
         let foretold = self
@@ -332,6 +339,33 @@ fn copies(counts: Counts) -> impl Iterator<Item = CardDefId> {
         .flat_map(|(id, count)| std::iter::repeat_n(id, count))
 }
 
+fn is_foretell_bearer(id: CardDefId) -> bool {
+    default_content_pack()
+        .definition(id)
+        .is_some_and(|row| row.foretell().is_some())
+}
+
+fn foretell_bearer_names() -> Vec<String> {
+    default_content_pack()
+        .definitions()
+        .filter(|row| row.kind == ObjectKind::Card && row.foretell().is_some())
+        .map(|row| row.name.clone())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn known_counts(game: &Game, viewer: PlayerId, evidence: &DeckEvidence) -> (Counts, Counts) {
+    let empty = SeenLedger::default();
+    let seen = game.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
+    let mut main = seen.main.clone();
+    for (id, count) in evidence.main_counts(&seen.sideboard) {
+        let current = main.entry(id).or_default();
+        *current = (*current).max(count);
+    }
+    (main, seen.sideboard.clone())
+}
+
 impl KnownDecklist {
     fn from_evidence(
         game: &Game,
@@ -344,13 +378,7 @@ impl KnownDecklist {
             .semantic_viewer_state_hash(viewer)
             .map_err(|error| AgentError(error.to_string()))?;
         let source_observation = game.observation_identity(viewer, viewer_hash);
-        let empty = SeenLedger::default();
-        let seen = game.seen.as_ref().map_or(&empty, |seen| &seen[viewer.0]);
-        let mut main = seen.main.clone();
-        for (id, count) in evidence.main_counts(&seen.sideboard) {
-            let current = main.entry(id).or_default();
-            *current = (*current).max(count);
-        }
+        let (main, sideboard) = known_counts(game, viewer, evidence);
         Ok(Self {
             viewer,
             opponent,
@@ -358,7 +386,7 @@ impl KnownDecklist {
             main_size: player.deck.len(),
             sideboard_size: player.sideboard.len(),
             known_main: named_counts(main),
-            known_sideboard: named_counts(seen.sideboard.clone()),
+            known_sideboard: named_counts(sideboard),
             complete: game.state.disclosure.is_open(),
         })
     }
@@ -459,6 +487,56 @@ impl Game {
         }
         let evidence = DeckEvidence::read(self, PlayerId(1 - viewer.0), &[]);
         KnownDecklist::from_evidence(self, viewer, &evidence)
+    }
+
+    /// Viewer-safe class requirements over hidden opponent slots that are not
+    /// already covered by unlocated copies in `known_decklist(viewer)`.
+    pub fn hidden_slot_classes(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<Vec<HiddenSlotClass>, AgentError> {
+        if viewer.0 > 1 {
+            return Err(AgentError(format!(
+                "hidden_slot_classes: viewer {} out of range",
+                viewer.0
+            )));
+        }
+        let opponent = PlayerId(1 - viewer.0);
+        let evidence = DeckEvidence::read(self, opponent, &[]);
+        let visible = VisibleDeck::new(self, opponent, evidence);
+        let foretold = visible
+            .hidden
+            .iter()
+            .filter(|&&object| self.is_foretold(object))
+            .count();
+        if foretold == 0 {
+            return Ok(Vec::new());
+        }
+        let (mut known_pool, known_sideboard) = known_counts(self, viewer, &visible.evidence);
+        for (id, count) in known_sideboard {
+            *known_pool.entry(id).or_default() += count;
+        }
+        let free_known_foretell: usize = known_pool
+            .iter()
+            .filter(|(&id, _)| is_foretell_bearer(id))
+            .map(|(&id, &total)| {
+                let occupied = visible
+                    .evidence
+                    .copies
+                    .get(&id)
+                    .map_or(0, |copies| copies.exact + copies.unlocated);
+                total.saturating_sub(occupied)
+            })
+            .sum();
+        let required = foretold.saturating_sub(free_known_foretell);
+        if required == 0 {
+            return Ok(Vec::new());
+        }
+        Ok(vec![HiddenSlotClass {
+            kind: "foretold".into(),
+            candidates: foretell_bearer_names(),
+            count: required,
+        }])
     }
 
     pub fn hypothesize_decklist(

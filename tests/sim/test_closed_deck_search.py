@@ -11,7 +11,7 @@ from manabot.belief.deck_belief import (
     DeckBatch,
     DeckBelief,
     DeckEvidence,
-    FormatDeckBelief,
+    UniformDeckBelief,
     deck_counts,
     deck_evidence,
 )
@@ -93,7 +93,7 @@ def _root_after_reveal(main: dict[str, int]) -> managym.Env:
 def deck_belief(request: pytest.FixtureRequest) -> DeckBelief:
     fmt = managym.format.Limited.of_boosters(["tla"])
     if request.param == "uniform":
-        return FormatDeckBelief(fmt)
+        return UniformDeckBelief(fmt)
     mains = [
         managym.authored_deck_setup("ur-lessons-vs-gw-allies", key).deck.main
         for key in ("ur_lessons", "gw_allies")
@@ -159,7 +159,7 @@ def test_different_true_decks_produce_same_evidence_and_search_after_a_reveal(
 
 def test_deck_world_keeps_closed_observation_and_enables_hand_constraints() -> None:
     engine = _root_after_reveal({"Mountain": 40})
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     evidence = deck_evidence(engine, _history(engine, 0), belief.format)
     batch = belief.sample(evidence, count=1, seed=1)
     [world] = hypothesized_worlds(engine, batch, belief.format, seed=1).worlds
@@ -184,7 +184,7 @@ def test_deck_worlds_retry_only_exhausted_deals(
     engine = _tla_root()
     viewer = engine.current_agent_index()
     assert viewer is not None
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     evidence = deck_evidence(engine, _history(engine, viewer), belief.format)
     batch = belief.sample(evidence, count=3, seed=12)
     original = managym.Env.hypothesize_decklist
@@ -213,7 +213,7 @@ def test_deck_worlds_reject_tampered_batch_before_dealing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     engine = _root_after_reveal({"Mountain": 40})
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     evidence = deck_evidence(engine, _history(engine, 0), belief.format)
     batch = belief.sample(evidence, count=2, seed=1)
     first, last = batch.samples
@@ -243,7 +243,7 @@ def test_flat_mc_pools_weights_from_worlds_that_finish(
     viewer = engine.current_agent_index()
     assert viewer is not None
 
-    class WeightedBelief(FormatDeckBelief):
+    class WeightedBelief(UniformDeckBelief):
         def sample(
             self,
             evidence: DeckEvidence,
@@ -292,7 +292,7 @@ def test_flat_mc_pools_weights_from_worlds_that_finish(
 
 def test_open_stale_and_nonacting_evidence_refused() -> None:
     engine = _tla_root()
-    belief = FormatDeckBelief(managym.format.Limited.of_boosters(["tla"]))
+    belief = UniformDeckBelief(managym.format.Limited.of_boosters(["tla"]))
     viewer = engine.current_agent_index()
     assert viewer is not None
     history = _history(engine, viewer)
@@ -339,23 +339,29 @@ def test_hidden_foretell_binds_deck_support(deck_belief: DeckBelief) -> None:
     else:
         pytest.fail("opponent never foretold a card")
 
+    [slot_class] = engine.hidden_slot_classes(0)
+    assert slot_class.kind == "foretold"
+    assert slot_class.count == 1
+    assert "Sozin's Comet" in slot_class.candidates
+    assert managym.HiddenSlotClass.from_dict(slot_class.to_dict()) == slot_class
+
     evidence = deck_evidence(engine, _history(engine, 0), deck_belief.format)
-    [sighting] = evidence.class_sightings
-    assert (sighting.kind, sighting.cards, sighting.count) == (
+    [slot] = evidence.hidden_slots
+    assert (slot.kind, slot.candidates, slot.count) == (
         "foretold",
         ("Sozin's Comet",),
         1,
     )
     assert "Sozin's Comet" not in evidence.known_main
 
-    # This seed makes the sighting-free proposals miss Comet in both priors.
-    sample_seed = 2
+    # This seed makes the hidden-slot-free proposals miss Comet in both priors.
+    sample_seed = 1
     batch = deck_belief.sample(evidence, count=4, seed=sample_seed)
     result = hypothesized_worlds(engine, batch, deck_belief.format, seed=0)
     assert len(result.worlds) == 4
     assert result.infeasible == result.exhausted == 0
 
-    without = replace(evidence, class_sightings=())
+    without = replace(evidence, hidden_slots=())
     unconditioned = deck_belief.sample(without, count=4, seed=sample_seed)
     assert all(
         "Sozin's Comet" not in sample.deck.main for sample in unconditioned.samples

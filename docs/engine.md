@@ -478,11 +478,13 @@ build format-legal deck proposals from viewer evidence and pool flat Monte Carlo
 scores across hypothesized branches. The ledger is available through
 `known_decklist` and stays outside policy observations.
 
-To fill hidden foretold slots, the engine counts eligible copies left after
-reserving the viewer's currently located cards. The Python deck beliefs draw
-one extra bearer per slot on top of `known_main`, which also remembers past
-sightings. When a previously seen card becomes hidden and is later foretold,
-this can exclude a deck with only one copy of that bearer.
+`Env.hidden_slot_classes(viewer)` returns any viewer-safe class requirements
+over hidden opponent slots that are not already satisfied by unlocated copies
+remembered in `known_decklist(viewer)`. Each `HiddenSlotClass` names its
+`kind` (such as `"foretold"`), sorted catalog `candidates`, and the additional
+`count` required in the opponent's residual main deck. Non-foretold face-down
+exile cards are ignored, and a previously seen bearer that is later hidden and
+foretold is credited against `known_main`.
 
 ## Batched games
 

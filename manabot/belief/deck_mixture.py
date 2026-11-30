@@ -2,7 +2,7 @@
 
 EM sees main-deck counts only. For independent draws given an archetype, the
 revealed main-deck copies give its exact posterior. The proposal then applies
-the format's copy mask and conditions further on any hidden-slot sightings.
+the format's copy mask and conditions further on any hidden-slot requirements.
 """
 
 from collections.abc import Callable, Mapping
@@ -19,11 +19,12 @@ import numpy as np
 from manabot.belief.deck_belief import (
     DeckBatch,
     DeckEvidence,
-    DeckFormat,
-    SideboardFill,
-    deck_axis,
+    Format,
+    format_identity,
+    format_keys,
+    format_names,
+    log_multinomial_orders,
     normalise_log_weights,
-    pad_sideboard,
     residual_counts,
     sample_decks,
 )
@@ -234,41 +235,36 @@ class MixtureDeckBelief:
 
     kind = "mixture"
 
-    def __init__(
-        self,
-        mixture: ArchetypeMixture,
-        fmt: DeckFormat,
-        sideboard: SideboardFill = pad_sideboard,
-    ) -> None:
+    def __init__(self, mixture: ArchetypeMixture, fmt: Format) -> None:
         self.format = fmt
-        self.axis = deck_axis(fmt)
-        self.sideboard = sideboard
-        self.probabilities = mixture.reindex(self.axis.keys)
+        self._format_identity = format_identity(fmt)
+        self._names = format_names(fmt)
+        self.probabilities = mixture.reindex(format_keys(fmt))
         self.log_weights = np.log(mixture.weights)
         self.log_probabilities = np.log(self.probabilities)
         self.identity = sampling_digest(
-            [FORMAT, mixture.identity, self.axis.format_identity, sideboard.identity]
+            [FORMAT, mixture.identity, self._format_identity]
         )
 
     def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
-        """Log π(z | known main) using counts on the format's card axis."""
-        if evidence.format_identity != self.axis.format_identity:
+        """Log π(z | known main) using counts on the format's card catalog."""
+        if evidence.format_identity != self._format_identity:
             raise ValueError("deck evidence belongs to another format")
-        known = np.array([evidence.known_main.get(name, 0) for name in self.axis.names])
+        known = np.array([evidence.known_main.get(name, 0) for name in self._names])
         return normalise_log_weights(self.log_weights + self.log_probabilities @ known)
 
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
-        """Marginalize the ordered main-deck residual over the archetypes."""
-        counts = residual_counts(self.axis, evidence, residual)
+        """Score multiset log P(residual | evidence) marginalized over archetypes."""
+        counts = residual_counts(self.format, evidence, residual)
         if counts is None:
             return -math.inf
         if not counts.any():
             return 0.0
         posterior = self.log_posterior(evidence)
         log_joint = posterior + self.log_probabilities @ counts
-        return float(np.logaddexp.reduce(log_joint))
+        return log_multinomial_orders(counts) + float(np.logaddexp.reduce(log_joint))
 
     def sample(
         self,
@@ -279,13 +275,12 @@ class MixtureDeckBelief:
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
         return sample_decks(
-            self.axis,
+            self.format,
             evidence,
             identity=self.identity,
             count=count,
             seed=seed,
             probabilities=self.probabilities,
             log_posterior=self.log_posterior(evidence),
-            sideboard=self.sideboard,
             check=check,
         )
