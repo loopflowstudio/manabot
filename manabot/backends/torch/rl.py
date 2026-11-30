@@ -15,7 +15,7 @@ for the operations they support; the gradient step and EMA live in
 
 from collections.abc import Mapping
 import math
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 import torch
@@ -23,6 +23,9 @@ from torch import Tensor
 
 from manabot.backends.torch.arrays import from_numpy, to_numpy
 import manabot.policy.returns as returns
+
+if TYPE_CHECKING:
+    from manabot.training.updates.health import NumericalHealth
 
 # -- Numerical refusals --------------------------------------------------------
 # Named numerical refusals, and the host boundary for float64 arithmetic.
@@ -38,7 +41,7 @@ class NumericalError(ValueError):
     def __init__(self, invariant: str, tensors: Mapping[str, Tensor]) -> None:
         super().__init__(invariant)
         self.invariant = invariant
-        self.health: dict[str, int | float] = {}
+        self.health: "NumericalHealth" = {}
         self.tensors = {key: value.detach() for key, value in tensors.items()}
 
 
@@ -90,13 +93,8 @@ def legal_mask(mask: Tensor) -> Tensor:
     return mask.bool()
 
 
-def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
-    """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
-
-    log_softmax subtracts the maximum before reduction, avoiding cancellation
-    from subtracting a large absolute logsumexp. Unrepresentable log differences
-    fail explicitly even when the original logits were finite.
-    """
+def masked_policy_logits(logits: Tensor, valid: Tensor) -> Tensor:
+    """Admit the legal support and set every other logit to negative infinity."""
     if logits.shape != valid.shape or logits.ndim < 2:
         raise NumericalError("policy_shape", {"logits": logits, "valid": valid})
     require(valid.any(-1), "empty_legal_support", logits=logits, valid=valid)
@@ -106,7 +104,17 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         logits=logits,
         valid=valid,
     )
-    logs = logits.masked_fill(~valid, -torch.inf).log_softmax(-1)
+    return logits.masked_fill(~valid, -torch.inf)
+
+
+def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
+    """Normalize [*,A] logits; padding is -inf and legal logs must be finite.
+
+    log_softmax subtracts the maximum before reduction, avoiding cancellation
+    from subtracting a large absolute logsumexp. Unrepresentable log differences
+    fail explicitly even when the original logits were finite.
+    """
+    logs = masked_policy_logits(logits, valid).log_softmax(-1)
     require(
         torch.isfinite(logs) | ~valid,
         "nonfinite_legal_logs",
@@ -115,6 +123,23 @@ def policy_logs(logits: Tensor, valid: Tensor) -> Tensor:
         valid=valid,
     )
     return logs
+
+
+def policy_logs_and_partition(logits: Tensor, valid: Tensor) -> tuple[Tensor, Tensor]:
+    """Return normalized legal logs [*,A] and the legal log-partition [*]."""
+    masked = masked_policy_logits(logits, valid)
+    # Keep log_softmax's stable normalization for large absolute logit shifts.
+    logs = masked.log_softmax(-1)
+    partition = masked.logsumexp(-1)
+    require(
+        (torch.isfinite(logs) | ~valid) & torch.isfinite(partition)[..., None],
+        "nonfinite_legal_logs",
+        logs=logs,
+        logits=logits,
+        valid=valid,
+        partition=partition,
+    )
+    return logs, partition
 
 
 def action_logs(logs: Tensor, actions: Tensor) -> Tensor:

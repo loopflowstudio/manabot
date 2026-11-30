@@ -23,6 +23,8 @@ _FILES = frozenset(
         "arrays",
         "belief",
         "belief_fit",
+        "deck_hypothesis",
+        "deck_hypothesis_fit",
         "checkpoint",
         "collection",
         "learner",

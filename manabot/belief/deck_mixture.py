@@ -5,14 +5,12 @@ revealed main-deck copies give its exact posterior. The proposal then applies
 the format's copy mask and conditions further on any hidden-slot requirements.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 import math
-import os
 from pathlib import Path
-import tempfile
 
 import numpy as np
 
@@ -20,15 +18,14 @@ from manabot.belief.deck_belief import (
     DeckBatch,
     DeckEvidence,
     Format,
-    format_identity,
-    format_keys,
-    format_names,
+    format_cards,
     log_multinomial_orders,
     normalise_log_weights,
     residual_counts,
     sample_decks,
 )
 from manabot.belief.sampling_types import sampling_digest
+from manabot.infra.files import atomic_output
 from manabot.policy.checkpoint import encode_safetensors, read_safetensors
 
 FORMAT = "manabot.archetype-mixture/v1"
@@ -135,14 +132,8 @@ def mixture_bytes(mixture: ArchetypeMixture) -> bytes:
 
 def save_archetype_mixture(mixture: ArchetypeMixture, path: Path) -> None:
     """Publish the complete safetensors artifact in one file replacement."""
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-        temporary = Path(output.name)
-        try:
-            output.write(mixture_bytes(mixture))
-            output.close()
-            os.replace(temporary, path)
-        finally:
-            temporary.unlink(missing_ok=True)
+    with atomic_output(path) as output:
+        output.write(mixture_bytes(mixture))
 
 
 def load_archetype_mixture(path: Path) -> ArchetypeMixture:
@@ -237,41 +228,40 @@ class MixtureDeckBelief:
 
     def __init__(self, mixture: ArchetypeMixture, fmt: Format) -> None:
         self.format = fmt
-        self._format_identity = format_identity(fmt)
-        self._names = format_names(fmt)
-        self._uncapped = bool(fmt.unlimited[fmt.cards].all())
-        self.probabilities = mixture.reindex(format_keys(fmt))
+        self._cards = format_cards(fmt)
+        self.probabilities = mixture.reindex(self._cards.keys)
         self.log_weights = np.log(mixture.weights)
-        self.log_probabilities = np.log(self.probabilities)
+        self.log_card_probabilities = np.log(self.probabilities)
         self.identity = sampling_digest(
-            [FORMAT, mixture.identity, self._format_identity]
+            [FORMAT, mixture.identity, self._cards.format_identity]
         )
 
     def log_posterior(self, evidence: DeckEvidence) -> np.ndarray:
         """Log π(z | known main) using counts on the format's card catalog."""
-        if evidence.format_identity != self._format_identity:
+        if evidence.format_identity != self._cards.format_identity:
             raise ValueError("deck evidence belongs to another format")
-        known = np.array([evidence.known_main.get(name, 0) for name in self._names])
-        return normalise_log_weights(self.log_weights + self.log_probabilities @ known)
+        known = self._cards.counts(evidence.known_main)
+        return normalise_log_weights(
+            self.log_weights + self.log_card_probabilities @ known
+        )
 
     def log_probability(
         self, evidence: DeckEvidence, residual: Mapping[str, int]
     ) -> float:
         """Score multiset log P(residual | evidence) marginalized over archetypes."""
-        counts = residual_counts(
-            self._format_identity,
-            self._names,
-            uncapped=self._uncapped,
-            evidence=evidence,
-            residual=residual,
-        )
+        counts = residual_counts(self._cards, evidence, residual)
         if counts is None:
             return -math.inf
         if not counts.any():
             return 0.0
         posterior = self.log_posterior(evidence)
-        log_joint = posterior + self.log_probabilities @ counts
+        log_joint = posterior + self.log_card_probabilities @ counts
         return log_multinomial_orders(counts) + float(np.logaddexp.reduce(log_joint))
+
+    def log_probabilities(
+        self, rows: Sequence[tuple[DeckEvidence, Mapping[str, int]]]
+    ) -> np.ndarray:
+        return np.fromiter((self.log_probability(*row) for row in rows), dtype=float)
 
     def sample(
         self,
@@ -282,7 +272,7 @@ class MixtureDeckBelief:
         check: Callable[[], None] | None = None,
     ) -> DeckBatch:
         return sample_decks(
-            self.format,
+            self._cards,
             evidence,
             identity=self.identity,
             count=count,
