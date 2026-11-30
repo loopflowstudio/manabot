@@ -127,3 +127,9 @@ Concept review at a71a3feeb (taken as recommended)
 - 1a: land MTG-529 as-is; file F5 (native replay counts and Rust timing) and
   F6 (event clone removal) as Tasks after merge. Passed over 1c (another
   strength pass): the plan's fallback lands the measured 33.9%.
+
+Compression pass
+
+- Preserve the scored decision rules and tie-breaking. Refactoring the native
+  sources changes the arena digest and sampling seeds. The report's pinned
+  revision remains the reference for the measured scores.

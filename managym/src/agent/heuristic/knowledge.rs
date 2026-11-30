@@ -15,19 +15,30 @@ use crate::{
             Keywords, LayerValue, PrintedCharacteristics, Restriction, StaticAbility, StaticScope,
         },
         effect::{EffectDuration, Modification},
-        mana::{Color, Mana, ManaCost},
+        mana::{Color, Mana},
         permanent::CounterKind,
         predicate::CardPredicate,
         zone::ZoneType,
     },
 };
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Polarity {
     Beneficial,
     Harmful,
     Mixed,
+    #[default]
     Unknown,
+}
+
+impl Polarity {
+    fn include(&mut self, other: Self) {
+        *self = match (*self, other) {
+            (Self::Unknown, p) | (p, Self::Unknown) => p,
+            (a, b) if a == b => a,
+            _ => Self::Mixed,
+        };
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -50,7 +61,7 @@ pub(super) struct Sweep {
     pub(super) max_mana_value: Option<&'static EffectValue>,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq, Eq)]
 pub(super) struct Damage {
     pub(super) fixed: i32,
     pub(super) lessons: i32,
@@ -93,11 +104,7 @@ impl Damage {
     }
 
     pub(super) fn present(&self) -> bool {
-        self.fixed != 0
-            || self.lessons != 0
-            || self.x != 0
-            || self.creatures != 0
-            || self.lands != 0
+        *self != Self::default()
     }
 }
 
@@ -121,7 +128,7 @@ impl Boost {
 
 #[derive(Default)]
 pub(super) struct Effects {
-    signs: u8,
+    pub(super) polarity: Polarity,
     targeting: Vec<TargetRequirement>,
     pub(super) clauses: Vec<Effects>,
     pub(super) damage: Damage,
@@ -184,7 +191,7 @@ impl Effects {
 
     pub(super) fn has_harm(&self) -> bool {
         self.parts()
-            .any(|effects| effects.polarity() == Polarity::Harmful)
+            .any(|effects| effects.polarity == Polarity::Harmful)
     }
 
     fn set_targeting(&mut self, requirements: &[TargetRequirement]) {
@@ -201,18 +208,9 @@ impl Effects {
         self.targeting.get(clause).map(|target| &target.spec)
     }
 
-    pub(super) fn polarity(&self) -> Polarity {
-        match self.signs {
-            1 => Polarity::Beneficial,
-            2 => Polarity::Harmful,
-            3 => Polarity::Mixed,
-            _ => Polarity::Unknown,
-        }
-    }
-
-    fn mark(&mut self, target: &'static ObjectSelector, sign: u8) {
+    fn mark(&mut self, target: &'static ObjectSelector, polarity: Polarity) {
         if target.target_spec().is_some() || matches!(target, ObjectSelector::ClauseTarget(_)) {
-            self.signs |= sign;
+            self.polarity.include(polarity);
         }
         if let ObjectSelector::Each {
             of,
@@ -230,13 +228,20 @@ impl Effects {
     }
 
     fn remove(&mut self, target: &'static ObjectSelector, removal: Removal) {
-        self.mark(target, 2);
+        self.mark(target, Polarity::Harmful);
         self.removes_attached |= *target == ObjectSelector::Attached;
         self.removal = Some(removal);
     }
 
     fn boost(&mut self, target: &'static ObjectSelector, power: i32, toughness: i32) {
-        self.mark(target, if power < 0 || toughness < 0 { 2 } else { 1 });
+        self.mark(
+            target,
+            if power < 0 || toughness < 0 {
+                Polarity::Harmful
+            } else {
+                Polarity::Beneficial
+            },
+        );
         self.self_pump |= matches!(target, ObjectSelector::This | ObjectSelector::ExactSource);
         self.pump.add(power, toughness);
     }
@@ -282,10 +287,12 @@ impl Effects {
                     );
                 }
                 Effect::Modal { modes } | Effect::TriggerModes { modes, .. } => {
-                    self.modes
-                        .extend(modes.iter().map(|mode| Self::compile(mode, kicked)));
-                    for part in self.modes.iter().flat_map(Self::parts) {
-                        self.mana |= part.mana;
+                    for mode in modes {
+                        let mode = Self::compile(mode, kicked);
+                        for part in mode.parts() {
+                            self.mana |= part.mana;
+                        }
+                        self.modes.push(mode);
                     }
                 }
                 Effect::SelectCards {
@@ -301,7 +308,7 @@ impl Effects {
                     self.visit(if_declined, kicked, 0.25 * weight, repeat);
                 }
                 Effect::DealDamage { amount, what, by } => {
-                    self.mark(what, 2);
+                    self.mark(what, Polarity::Harmful);
                     self.bite |= by.is_some() && matches!(amount, EffectValue::Property { .. });
                     if !self.bite {
                         self.damage.add(amount, repeat);
@@ -326,26 +333,26 @@ impl Effects {
                     player: PlayerSelector::Target(_) | PlayerSelector::TargetClause(_),
                     amount,
                 } => {
-                    self.signs |= 2;
+                    self.polarity.include(Polarity::Harmful);
                     self.damage.add(amount, repeat);
                 }
                 Effect::Fight { second, .. } => {
-                    self.mark(second, 2);
+                    self.mark(second, Polarity::Harmful);
                     self.fight = true;
                 }
                 Effect::CounterSpell { what, .. } | Effect::CounterAbility { what } => {
-                    self.mark(what, 2);
+                    self.mark(what, Polarity::Harmful);
                     self.counter = true;
                 }
                 Effect::CounterUnlessPays { cost } => {
-                    self.signs |= 2;
+                    self.polarity.include(Polarity::Harmful);
                     self.counter = true;
                     self.counter_tax = cost.mana().map_or(0, |cost| i32::from(cost.mana_value));
                 }
                 Effect::Destroy { what } => self.remove(what, Removal::Destroy),
                 Effect::Airbend { what } => self.remove(what, Removal::Airbend),
-                Effect::OwnerPutsIntoLibrary { .. } => {
-                    self.signs |= 2;
+                Effect::OwnerPutsIntoLibrary { .. } | Effect::ExileLinked { .. } => {
+                    self.polarity.include(Polarity::Harmful);
                     self.removal = Some(Removal::Exile);
                 }
                 Effect::Tap { what } => self.remove(what, Removal::Tap),
@@ -372,7 +379,7 @@ impl Effects {
                             )
                         ) =>
                 {
-                    self.mark(what, 1);
+                    self.mark(what, Polarity::Beneficial);
                     self.recurs_to_battlefield |= *to == ZoneType::Battlefield;
                 }
                 Effect::Move {
@@ -384,22 +391,18 @@ impl Effects {
                 {
                     self.remove(what, Removal::Bounce);
                 }
-                Effect::ExileLinked { .. } => {
-                    self.signs |= 2;
-                    self.removal = Some(Removal::Exile);
-                }
                 Effect::GainControl { what, duration, .. } => {
                     self.remove(what, Removal::Control);
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
                 Effect::TargetCreaturesDealPowerDamageToLastTarget => {
-                    self.signs |= 2;
+                    self.polarity.include(Polarity::Harmful);
                     self.bite_sources = 1;
                 }
-                Effect::Prepare { what } => self.mark(what, 1),
-                Effect::Unprepare { what } => self.mark(what, 2),
+                Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
+                Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Untap { what } => {
-                    self.mark(what, 1);
+                    self.mark(what, Polarity::Beneficial);
                     self.untap = true;
                 }
                 Effect::PutCounters {
@@ -437,7 +440,7 @@ impl Effects {
                             self.boost(affected, p * repeat, t * repeat);
                         }
                         Modification::AddKeywords(keywords) => {
-                            self.mark(affected, 1);
+                            self.mark(affected, Polarity::Beneficial);
                             self.self_pump |= matches!(
                                 affected,
                                 ObjectSelector::This | ObjectSelector::ExactSource
@@ -452,7 +455,7 @@ impl Effects {
                         }
                         Modification::CantBlock => self.remove(affected, Removal::CantBlock),
                         Modification::DoesntUntap => self.remove(affected, Removal::Freeze),
-                        Modification::CantBeBlocked => self.mark(affected, 1),
+                        Modification::CantBeBlocked => self.mark(affected, Polarity::Beneficial),
                         Modification::BecomeCreature => {
                             self.animates_source |= matches!(
                                 affected,
@@ -464,7 +467,7 @@ impl Effects {
                     self.lasting |= *duration != EffectDuration::EndOfTurn;
                 }
                 Effect::AttachSourceTo { what } => {
-                    self.mark(what, 1);
+                    self.mark(what, Polarity::Beneficial);
                     self.attach = true;
                 }
                 Effect::DrawCards { count } => {
@@ -537,7 +540,7 @@ pub(super) struct Profile {
     pub(super) spell: Effects,
     pub(super) kicked: Option<Effects>,
     pub(super) mana_colors: u8,
-    pub(super) abilities: Vec<Activation>,
+    abilities: Vec<Activation>,
     triggers: Vec<Effects>,
     pub(super) attachment: Boost,
     pub(super) board_bonus: f32,
@@ -708,12 +711,12 @@ impl Profile {
                     || profile.attachment.toughness < 0
                     || attached_removal.is_some())
             {
-                spell.signs = 2;
+                spell.polarity = Polarity::Harmful;
                 spell.removal = attached_removal;
                 spell.pump = profile.attachment;
                 spell.lasting = true;
             } else if aura && profile.attachment.present() {
-                spell.signs |= 1;
+                spell.polarity.include(Polarity::Beneficial);
             }
         }
         profile
@@ -725,10 +728,6 @@ impl Profile {
         } else {
             &self.spell
         }
-    }
-
-    pub(super) fn cost(&self) -> Option<&ManaCost> {
-        self.printed.mana_cost.as_ref()
     }
 
     pub(super) fn ability(&self, index: Option<usize>) -> Option<&Activation> {

@@ -4,20 +4,18 @@ use crate::{
         action::ActionSpaceKind as Space,
         continuation::{kind, obligation, opening, ContinuationFrame},
         effect_execution::project_decision,
+        env::Env,
+        observation::CharacteristicsData,
     },
     cards::content_pack::default_content_pack,
     flow::decision::Decision,
     state::{
         ability::{Effect, ObjectSelector},
         game_object::PlayerId,
+        player::PlayerConfig,
         predicate::CardPredicate,
     },
 };
-use crate::{
-    agent::{env::Env, observation::KeywordData},
-    state::player::PlayerConfig,
-};
-use serde_json::json;
 use std::collections::BTreeMap;
 
 fn initial_observation() -> Observation {
@@ -76,14 +74,19 @@ fn card(id: i32, name: &str, mv: u8) -> CardData {
     c.zone = ZoneType::Hand;
     c
 }
-pub(super) fn creature(id: i32, owner: i32, power: i32, toughness: i32) -> PermanentData {
-    serde_json::from_value(
-        json!({"id":id,"registry_key":-1,"controller_id":owner,"tapped":false,
-        "damage":0,"is_summoning_sick":false,"plus1_counters":0,"cant_be_blocked_this_turn":false,
-        "power":power,"toughness":toughness,"is_animated":true,"has_exile_link":false,
-        "exile_if_dies_this_turn":false,"temp_subtypes":[],"keywords":KeywordData::default()}),
-    )
-    .unwrap()
+pub(super) fn creature(id: i32, controller_id: i32, power: i32, toughness: i32) -> PermanentData {
+    PermanentData {
+        id,
+        controller_id,
+        registry_key: -1,
+        is_animated: true,
+        characteristics: CharacteristicsData {
+            power,
+            toughness,
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 fn choose(obs: &Observation) -> usize {
     Heuristic::default().select_action(obs, None).unwrap()
@@ -105,17 +108,8 @@ fn heuristic_tla_removal_targets_the_opponent_even_with_a_better_friendly_creatu
         "Firebending Lesson",
         "Airbending Lesson",
     ] {
-        let mut obs = board(Space::ChooseTarget);
-        let spell = card(30, name, 2);
-        obs.continuation.push(ContinuationFrame {
-            kind: kind::ANNOUNCEMENT,
-            source: crate::agent::continuation::VisibleReference {
-                definition: Some(spell.registry_key as u32),
-                ..Default::default()
-            },
-            kicked: name == "Jet's Brainwashing",
-            ..Default::default()
-        });
+        let mut obs = spell_prompt(Space::ChooseTarget, name);
+        obs.continuation[0].kicked = name == "Jet's Brainwashing";
         obs.agent_permanents.push(creature(101, 10, 6, 6));
         let mut victim = creature(102, 20, 3, 2);
         victim.tapped = true;
@@ -315,16 +309,7 @@ fn heuristic_kicks_only_when_the_extra_damage_changes_the_kill() {
 
 #[test]
 fn heuristic_airbends_the_opponent_with_less_value_on_reentry() {
-    let mut obs = board(Space::ChooseTarget);
-    obs.continuation.push(ContinuationFrame {
-        kind: kind::ANNOUNCEMENT,
-        controller: obs.agent.player_index as usize,
-        source: crate::agent::continuation::VisibleReference {
-            definition: Some(definition("Airbending Lesson") as u32),
-            ..Default::default()
-        },
-        ..Default::default()
-    });
+    let mut obs = spell_prompt(Space::ChooseTarget, "Airbending Lesson");
     let mut etb = creature(101, 20, 3, 3);
     etb.registry_key = definition("Messenger Hawk");
     etb.characteristics.mana_cost.mana_value = 5;
@@ -784,8 +769,8 @@ fn heuristic_modal_uses_the_mode_that_can_kill_the_current_attacker() {
     assert_eq!(choose(&obs), 1);
 }
 
-fn clause_prompt(name: &str) -> Observation {
-    let mut obs = board(Space::ChooseTarget);
+fn spell_prompt(space: Space, name: &str) -> Observation {
+    let mut obs = board(space);
     obs.continuation.push(ContinuationFrame {
         kind: kind::ANNOUNCEMENT,
         source: crate::agent::continuation::VisibleReference {
@@ -799,10 +784,9 @@ fn clause_prompt(name: &str) -> Observation {
 
 #[test]
 fn heuristic_target_clauses_value_both_azula_modes_together() {
-    let mut obs = clause_prompt("Azula Always Lies");
+    let mut obs = spell_prompt(Space::Modal, "Azula Always Lies");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
     obs.opponent_permanents.push(creature(102, 20, 1, 1));
-    obs.action_space.action_space_type = Space::Modal;
     obs.action_space.actions = modes(2, &[], false);
     assert_eq!(choose(&obs), 2);
 
@@ -819,7 +803,7 @@ fn heuristic_target_clauses_value_both_azula_modes_together() {
 
 #[test]
 fn heuristic_target_clauses_riot_buffs_the_agents_creatures() {
-    let mut obs = clause_prompt("How to Start a Riot");
+    let mut obs = spell_prompt(Space::ChooseTarget, "How to Start a Riot");
     obs.agent_permanents.push(creature(101, 10, 3, 3));
     obs.opponent_permanents.push(creature(102, 20, 3, 3));
     obs.continuation[0].active_clause = Some(1);
@@ -831,7 +815,7 @@ fn heuristic_target_clauses_riot_buffs_the_agents_creatures() {
 
 #[test]
 fn heuristic_target_clauses_haiku_untaps_a_friendly_land() {
-    let mut obs = clause_prompt("Sokka's Haiku");
+    let mut obs = spell_prompt(Space::ChooseTarget, "Sokka's Haiku");
     for (id, owner, tapped) in [(101, 10, false), (102, 10, true), (103, 20, true)] {
         let mut land = PermanentData {
             id,

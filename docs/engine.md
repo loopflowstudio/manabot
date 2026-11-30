@@ -568,10 +568,9 @@ policy name; replaying a passive-policy receipt requires its original source.
 
 ### Built-in heuristic
 
-The scalar `HeuristicPlayer` adapter and arena `heuristic` anchor use the same
-native selector as the built-in `"heuristic"` player policy. Direct native
-callers instantiate `managym.Heuristic()`, call `select_action(observation)`
-for each decision, and call `reset()` between independent games:
+The built-in `"heuristic"` player policy, scalar `HeuristicPlayer` adapter and
+arena `heuristic` anchor share the native selector. Keep one selector per seat
+and reset it between games.
 
 ```python
 import managym
@@ -588,86 +587,52 @@ obs, reward, terminated, truncated, _ = game.step(action)
 selector.reset()  # clear step-local declaration plans before the next game
 ```
 
-Keep one selector per seat. `select_action(observation)` returns an original
-legal action index and rejects an empty action space. The optional
-`max_actions` constructor argument restricts selection to that legal prefix;
-it must be positive and is used only by explicitly bounded policies. Passing
-`"heuristic:<N>"` in `player_policies` applies the same legal-prefix cap on a
-native seat. Both scalar and vector evaluation runners keep one selector per
-game so step-local declaration plans match training's native opponent.
+`select_action` returns an index into the live observation's legal offers and
+rejects an empty action space. A positive `max_actions=N` restricts the
+selector to the first N offers, as does `"heuristic:<N>"` for a built-in seat.
+Use `--opponent heuristic` to evaluate a compatible checkpoint.
+[Local evaluation](evaluation.md#quick-local-evaluation)
 
-To evaluate an existing compatible checkpoint, use the
-[local evaluation command](evaluation.md#quick-local-evaluation) with
-`--opponent heuristic`.
+**What the chooser sees.** The selector reads the live viewer observation,
+including offer focus, continuation, battlefield, stack and turn state.
+Closed decklists and control effects follow the chooser's native visibility.
+Opponent hand counts and open mana inform combat risk. Public card definitions
+supply profiles for the front, Adventure, Omen and back-face casts. Face-down
+permanents have no profile, and losing abilities suppresses printed-ability
+value.
 
-The heuristic reads only information available to its chooser: visible cards,
-live battlefield, stack and turn state, legal offers, continuation context, and
-public card definitions compiled once from the content pack by `CardDefId`
-(with inset profiles for Adventure, Omen, and back-face casts). It never
-accesses `Game`, runs rollouts, or searches hidden states. It respects closed
-decklists and native information sharing under control effects. The chooser may
-differ from whose turn it is or whose resources pay for an action; control
-effects do not give it private sideboard access. Opponent hidden cards are read
-only as counts and open mana; hidden hands and library order are never
-strategic inputs. Face-down permanents have no card profile, and permanents
-with lost abilities suppress printed-ability value.
+**How `native-v4` chooses.**
 
-Per-seat state holds the current combat's declaration plan and the recipients
-already processed in a combat damage assignment. A declaration uses the
-planned creature's ID first and can use an equivalent creature's slot when
-the engine prompts a different copy. Each choice comes from the current legal
-offers, including damage amounts under a legal-prefix cap. A new combat
-rebuilds a plan even when the selector sees no other decision between combats.
+- Opening hands are kept or mulliganed by land count, early plays and mulligans
+  taken. London bottoming gives up the lowest-ranked cards. Continuation state
+  and action flags distinguish these and other prompts that share an action space.
+- At priority, the selector estimates whether visible mana can pay for up to two
+  casts, counting each flexible source once. It develops a board early, delays
+  plays that can wait until after combat, and spends spare mana on abilities
+  such as cracking a Clue. Removal can clear a blocker before attackers are
+  declared. Counters and protective tricks respond to threats on the stack.
+- Attack and block plans compare bounded sets of assignments, including
+  planeswalker attacks and multi-blocks. Each lane gets a legal defense when
+  one is available before the search tries upgrades. Combat evaluation accounts
+  for evasion, protection, first and double strike, lifelink, deathtouch,
+  indestructible, trample and marked damage. It weighs trades and lethal damage
+  against the return swing, including vigilance, stun and untap restrictions.
+  Combat tricks use the same projected exchanges.
+- A declaration takes the planned creature's ID first, then an equivalent copy
+  if offered. A new combat starts a fresh plan. During damage assignment the
+  selector remembers earlier recipients and weighs blocker kills against
+  trample damage to the defender.
+- Target and mode choices use each clause's target types and effects. Modes
+  combine their clause scores. Mixed or unknown effects favor opposing
+  permanents within the legal target pool. Scry, Surveil and library ordering
+  value the next draw and upcoming land drops. Payments tap the cheapest
+  eligible object. Untap and Prepare favor useful friendly permanents.
+- Card and permanent values use effective power and toughness, keywords,
+  printed roles and attachments. These estimates also guide X, damage division,
+  Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
+  choices. Remaining prompts use a deterministic fallback.
 
-Selection rules (`native-v4`):
-
-- **Prompts and valuation.** Classify each decision from continuation state and
-  action flags before falling back to `ActionSpaceKind`, separating
-  opposite-polarity prompts that share an action space (such as London mulligan
-  bottoming versus card selection, or keeping versus sacrificing/exiling). Rank
-  permanents, cards, targets, and board positions with one valuation combining
-  effective P/T, power-scaled keywords, evasion, card roles, attachments,
-  counters, cards in hand, and life as a race clock. Score each explicit target
-  clause against its own legal target types and effects, and sum the clause
-  scores when comparing a spell's modes.
-- **Opening hands.** Decide keep versus London mulligan from hand quality and
-  mulligan count, and bottom the lowest-value cards.
-- **Combat and combat instants.** Score fights through one combat-outcome
-  evaluator covering first/double strike, deathtouch, trample, lifelink,
-  indestructible, menace, flying/reach, protection, and marked damage. Block
-  search evaluates single and multi-block assignments with lethal prevention as
-  a hard constraint; attack search evaluates attacker subsets (including
-  planeswalker targets) against a projected defense, accounting for the
-  return swing, the race clock, and opposing open mana with cards in hand.
-  The return swing keeps vigilant survivors available to block and excludes
-  tapped enemies with stun counters or known untap restrictions. Block search
-  checks a cheap legal defense in each lane before spending its bounded
-  additional search budget. During
-  declare-blockers priority, combat tricks, self-pumps, and instant removal use
-  the same outcome evaluator. At damage assignment, the selector weighs lethal
-  damage to each blocker against trample damage to the defender.
-- **Priority and timing.** Rank one- and two-spell plans by board impact using
-  visible mana sources and printed costs. Each flexible source contributes once
-  to the estimate. The engine supplies the legal offers. Develop early, hold
-  instant removal for valuable targets, and clear
-  blockers before combat when doing so opens an attack. Sequence development
-  after combat when it can wait, equip for useful attacks, and spend spare
-  mana on repeatable abilities. Crack Clues with spare mana, including on the
-  opponent's end step. Use counterspells on opposing stack objects and
-  protective tricks when they can save a target.
-- **Non-combat prompts.** Handle targets, modal choices, X values, damage
-  division, Scry/Surveil/OrderLibrary with next-draw and land-drop valuation,
-  LookAndSelect (keep versus
-  sacrifice/exile), Learn, Discard, Waterbend/tap-for-cost, optional payments
-  (`PayOrNot`), trigger ordering, and the legend rule through the shared
-  valuation. Payment choices tap the cheapest eligible object. Untap and
-  Prepare choices favor useful friendly permanents. Target ranking respects
-  controller restrictions and favors opposing permanents when the effect has
-  mixed or unknown polarity. A deterministic fallback covers other prompts.
-
-Choices are deterministic for the same visible state and step-local combat
-history. Combat projections are approximate and evaluate bounded sets of
-attack and blocking assignments.
+Choices are deterministic for the same visible state and combat decision history.
 
 On held-out TLA trophy decks, `native-v4` scored 33.9% against sampled
 `w160l8`. The earlier revision won 82.0% against `native-v3`. See the

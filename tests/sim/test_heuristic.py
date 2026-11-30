@@ -88,7 +88,10 @@ def test_heuristic_registration_versions_native_sources() -> None:
     assert native.compute_class_id == "heuristic-cpu-v4"
     assert native.source_sha256 != scripted.source_sha256
     sources = heuristic_source_paths()
-    assert any(path.suffix == ".rs" for path in sources)
+    rules = Path(managym.__file__).resolve().parent / "src/agent/heuristic"
+    assert {p for p in sources if p.parent == rules} == {
+        p for p in rules.glob("*.rs") if p.name != "tests.rs"
+    }
     assert all(path.exists() for path in sources)
     assert {"continuation.rs", "effect_execution.rs"}.isdisjoint(
         path.name for path in sources

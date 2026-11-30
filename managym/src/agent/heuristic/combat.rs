@@ -3,6 +3,7 @@
 
 use super::{
     knowledge::{profile, Boost},
+    prompt::Declaration,
     value, Board,
 };
 use crate::{
@@ -506,6 +507,7 @@ fn best_blocks<'a>(
     );
     while !free.is_empty() {
         let current = exchange(&fights, defense);
+        let current_score = current.score(defense);
         let mut best_gain = 0.001;
         let mut best = None;
         let lanes = fights
@@ -561,7 +563,7 @@ fn best_blocks<'a>(
                 } else {
                     0.0
                 };
-                let gain = current.score(defense) - after.score(defense) - risk;
+                let gain = current_score - after.score(defense) - risk;
                 if gain > best_gain {
                     best_gain = gain;
                     best = Some((i, candidate.clone()));
@@ -574,6 +576,9 @@ fn best_blocks<'a>(
             // Each successful round removes at least one of BOARD_WIDTH free blockers.
             let seed = [0, 1];
             consider(&seed[..min]);
+            if upgrades_per_lane == 0 {
+                continue;
+            }
             let mut upgrades = upgrades_per_lane;
             let mut improve = |group: &[usize]| {
                 if upgrades > 0 {
@@ -611,33 +616,51 @@ fn best_blocks<'a>(
     fights
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub(super) struct Plan {
+    turn: u32,
+    step: StepKind,
+    declaration: Declaration,
     slots: Vec<(i32, Lane)>,
     equivalents: Vec<(i32, i32)>,
-    pub(super) has_declared: bool,
+    has_declared: bool,
 }
 
 impl Plan {
-    fn new(board: &Board<'_>, slots: Vec<(i32, Lane)>) -> Self {
-        let mut equivalents = Vec::new();
-        for p in board.creatures(true) {
-            if let Some(&(id, _)) = slots.iter().find(|&&(id, _)| {
-                board
-                    .permanent(id)
-                    .is_some_and(|other| interchangeable(p, other))
-            }) {
-                equivalents.push((p.id, id));
-            }
-        }
+    fn new(board: &Board<'_>, declaration: Declaration, slots: Vec<(i32, Lane)>) -> Self {
+        let planned: Vec<_> = slots
+            .iter()
+            .filter_map(|&(id, _)| board.permanent(id))
+            .collect();
+        let equivalents = board
+            .creatures(true)
+            .filter_map(|p| {
+                let representative = planned.iter().find(|other| interchangeable(p, other))?;
+                Some((p.id, representative.id))
+            })
+            .collect();
         Self {
+            turn: board.raw.turn.turn_number,
+            step: board.raw.turn.step,
+            declaration,
             slots,
             equivalents,
             has_declared: false,
         }
     }
 
-    pub(super) fn consume(&mut self, board: &Board<'_>) -> Option<usize> {
+    fn applies(&self, board: &Board<'_>, declaration: Declaration) -> bool {
+        self.turn == board.raw.turn.turn_number && self.step == board.raw.turn.step
+            && self.declaration == declaration
+            // In an extra combat the same step can recur without an intervening
+            // prompt to this seat. Earlier declarations have then cleared.
+            && (!self.has_declared || board.permanents(true).iter().any(|p| match declaration {
+                Declaration::Attackers => p.attacking,
+                Declaration::Blockers => p.blocking.is_some(),
+            }))
+    }
+
+    fn consume(&mut self, board: &Board<'_>) -> Option<usize> {
         let id = board
             .actions
             .iter()
@@ -648,13 +671,14 @@ impl Plan {
                 .find(|&&(member, _)| id == member)
                 .map(|&(_, representative)| representative)
         };
+        let current_class = class(id);
         let assigned = self
             .slots
             .iter()
             .enumerate()
             .filter_map(|(slot, &(planned, lane))| {
                 let exact = planned == id;
-                if !exact && !class(id).is_some_and(|current| Some(current) == class(planned)) {
+                if !exact && !(current_class.is_some() && current_class == class(planned)) {
                     return None;
                 }
                 let offer = board.actions.iter().position(|a| {
@@ -756,7 +780,23 @@ mod tests {
     }
 }
 
-pub(super) fn blocks(board: &Board<'_>) -> Plan {
+pub(super) fn declare(
+    board: &Board<'_>,
+    declaration: Declaration,
+    plan: &mut Option<Plan>,
+) -> Option<usize> {
+    if plan.as_ref().is_none_or(|p| !p.applies(board, declaration)) {
+        *plan = Some(match declaration {
+            Declaration::Attackers => attacks(board),
+            Declaration::Blockers => blocks(board),
+        });
+    }
+    plan.as_mut()?
+        .consume(board)
+        .or_else(|| board.declared(false))
+}
+
+fn blocks(board: &Board<'_>) -> Plan {
     let attackers: Vec<_> = board
         .creatures(false)
         .filter(|p| p.attacking)
@@ -791,6 +831,7 @@ pub(super) fn blocks(board: &Board<'_>) -> Plan {
     );
     Plan::new(
         board,
+        Declaration::Blockers,
         fights
             .into_iter()
             .flat_map(|fight| {
@@ -805,7 +846,7 @@ pub(super) fn blocks(board: &Board<'_>) -> Plan {
     )
 }
 
-pub(super) fn attacks(board: &Board<'_>) -> Plan {
+fn attacks(board: &Board<'_>) -> Plan {
     let own: Vec<_> = board.creatures(true).map(Fighter::new).collect();
     let theirs: Vec<_> = board.creatures(false).map(Fighter::new).collect();
     let enemy_blockers: Vec<_> = theirs
@@ -909,7 +950,8 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
                         lane: target,
                     }),
             );
-            let mut blocks_budget = allowance.min(budget);
+            let allowed = allowance.min(budget);
+            let mut blocks_budget = allowed;
             let defenses = best_blocks(
                 &line,
                 &enemy_blockers,
@@ -917,7 +959,7 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
                 &mut blocks_budget,
                 |_, _| true,
             );
-            budget -= (allowance.min(budget) - blocks_budget).max(1).min(budget);
+            budget = budget.saturating_sub((allowed - blocks_budget).max(1));
             let exchange_now = exchange(&defenses, &defense);
             let mut score = exchange_now.score(&defense);
             if exchange_now.player_damage - exchange_now.defender_life < defense.life {
@@ -959,7 +1001,8 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
                         ..fighter
                     })
                     .collect();
-                let mut counter_budget = budget.min(48);
+                let allowed = budget.min(48);
+                let mut counter_budget = allowed;
                 let blocks = best_blocks(
                     &replies,
                     &guards,
@@ -967,13 +1010,13 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
                     &mut counter_budget,
                     |_, _| true,
                 );
-                budget -= budget.min(48) - counter_budget;
+                budget -= allowed - counter_budget;
                 let reply = exchange(&blocks, &reply_defense);
                 let incoming = reply.player_damage - reply.defender_life;
                 let life = reply_defense.life + exchange_now.attacker_life;
                 score -= value::life_loss(life, incoming) * 0.75;
             }
-            if mask != 0 && board.opponent_tricks() {
+            if mask != 0 && reply_defense.tricks {
                 score -= defenses
                     .iter()
                     .filter(|f| !f.blockers.is_empty() && !f.outcome.attacker_died)
@@ -991,7 +1034,7 @@ pub(super) fn attacks(board: &Board<'_>) -> Plan {
             }
         }
     }
-    Plan::new(board, best.1)
+    Plan::new(board, Declaration::Attackers, best.1)
 }
 
 #[derive(Clone, Copy)]
@@ -1058,8 +1101,7 @@ pub(super) fn live_gain(board: &Board<'_>, target: &PermanentData, change: Chang
         after.include(fight.attack, fight.outcome, &defense);
     }
     let delta = after.score(&defense) - before.score(&defense);
-    // The spell pays for the removed creature. Cancel the apparent benefit
-    // of preserving it if it would already die in the original exchange.
+    // Exchanges are scored for the attacker. Rank the play for its chooser.
     if own {
         delta
     } else {

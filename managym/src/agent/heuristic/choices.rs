@@ -28,7 +28,7 @@ pub(super) fn opening_keep(b: &Board<'_>, mulligans: usize) -> Option<usize> {
 pub(super) fn opening_bottom(b: &Board<'_>, remaining: usize) -> Option<usize> {
     let lands = b.hand().filter(|c| c.card_types.is_land).count();
     let cards = b.hand().count();
-    let desired = ((cards.saturating_sub(remaining) + 1) / 2).clamp(2, 4);
+    let desired = cards.saturating_sub(remaining).div_ceil(2).clamp(2, 4);
     b.card_choice(|c| {
         if c.card_types.is_land {
             if lands > desired {
@@ -66,7 +66,7 @@ pub(super) fn learn(b: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn discard(b: &Board<'_>) -> Option<usize> {
-    let spare_land = b.lands(false) >= 5;
+    let spare_land = b.lands() >= 5;
     let decline = b.first(Action::DeclineChoice);
     b.card_choice(|c| {
         if c.card_types.is_land {
@@ -92,7 +92,7 @@ pub(super) fn discard(b: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn select_card(b: &Board<'_>) -> Option<usize> {
-    let short = b.lands(false) + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
+    let short = b.lands() + (b.hand().filter(|c| c.card_types.is_land).count() as i32) < 4;
     b.card_choice(|c| {
         if c.card_types.is_land {
             if short {
@@ -108,7 +108,7 @@ pub(super) fn select_card(b: &Board<'_>) -> Option<usize> {
 
 fn next_draw(board: &Board<'_>, c: ObjectData<'_>, kept_lands: i32) -> f32 {
     let hand = board.hand();
-    let lands = board.lands(false);
+    let lands = board.lands();
     let land_drops =
         lands + hand.clone().filter(|c| c.card_types.is_land).count() as i32 + kept_lands;
     if c.card_types.is_land {
@@ -195,21 +195,14 @@ pub(super) fn choose_object(board: &Board<'_>, frame: &ContinuationFrame) -> Opt
         ChosenObjectAction::Prepare => false,
         ChosenObjectAction::Other => return select_for_loss(board),
     };
-    board
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            let p = board.permanent_object(*a.focus.first()?)?;
-            let gain = if !untap || p.tapped {
-                value::permanent(p)
-            } else {
-                0.0
-            };
-            Some((gain * if board.own(p) { 1.0 } else { -1.0 }, i))
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, i)| i)
+    board.permanent_choice(|p| {
+        let gain = if !untap || p.tapped {
+            value::permanent(p)
+        } else {
+            0.0
+        };
+        gain * if board.own(p) { 1.0 } else { -1.0 }
+    })
 }
 
 pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
@@ -240,24 +233,14 @@ pub(super) fn select_for_loss(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn keep_legend(board: &Board<'_>) -> Option<usize> {
-    board
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            let p = board.permanent_object(*a.focus.first()?)?;
-            Some((
-                value::permanent(p)
-                    + if p.is_summoning_sick || p.tapped {
-                        0.0
-                    } else {
-                        0.6
-                    },
-                i,
-            ))
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, i)| i)
+    board.permanent_choice(|p| {
+        value::permanent(p)
+            + if p.is_summoning_sick || p.tapped {
+                0.0
+            } else {
+                0.6
+            }
+    })
 }
 
 pub(super) fn tap_for_cost(board: &Board<'_>) -> Option<usize> {
@@ -302,17 +285,10 @@ pub(super) fn tap_for_cost(board: &Board<'_>) -> Option<usize> {
 }
 
 pub(super) fn place_stun_counter(board: &Board<'_>) -> Option<usize> {
-    board
-        .actions
-        .iter()
-        .enumerate()
-        .filter_map(|(i, a)| {
-            let p = board.permanent_object(*a.focus.first()?)?;
-            let stun = p.counters.get("stun").copied().unwrap_or(0);
-            Some((value::permanent(p) / (1 + stun) as f32, i))
-        })
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, i)| i)
+    board.permanent_choice(|p| {
+        let stun = p.counters.get("stun").copied().unwrap_or(0);
+        value::permanent(p) / (1 + stun) as f32
+    })
 }
 
 pub(super) fn divide_damage(board: &Board<'_>) -> Option<usize> {

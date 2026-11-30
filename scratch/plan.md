@@ -132,11 +132,10 @@ responsibility under `managym/src/agent/heuristic/`:
   discounts close fights. Fixed node budget, deterministic; over budget it
   narrows to the highest-value creatures. Live combat state is read from
   `PermanentData.{attacking, blocked, blocking}`.
-- `priority.rs` — mana packing across one or two spells by impact, early
-  development, instant removal held for a worthy target, removal before
-  combat when it clears a blocker, creatures/Equipment after combat unless
-  they matter before it, equip, repeatable sinks with spare mana, responses
-  only with a counter or a fight-saving trick.
+- `mana.rs` checks whether visible sources can pay for one or two spells.
+- `impact.rs` scores spell and ability effects on the visible board.
+- `priority.rs` ranks casts and activations by impact, timing, and the best
+  affordable follow-up. It uses the same effect valuations at later prompts.
 - `choices.rs` — targets, modes, X, damage division, Scry/Surveil/
   OrderLibrary, LookAndSelect keep vs sacrifice/exile, Learn, Discard,
   Waterbend/TapForCost, PayOrNot, OrderTriggers, LegendRule, opening
@@ -159,10 +158,9 @@ open mana.
 **Identity lives in one module.** `manabot/sim/heuristic.py` owns
 `HEURISTIC_VERSION = "native-v4"` and `HEURISTIC_COMPUTE_CLASS =
 "heuristic-cpu-v4"`; `manabot/eval/admission.py:123` reads the latter.
-`heuristic_source_paths()` lists every non-test `heuristic/*.rs` by glob (or
-a test enforces the list), so the split cannot drop a file from the source
-digest or wheel smoke. Once games are recorded under these names they are
-frozen evidence.
+`heuristic_source_paths()` names every non-test heuristic module. The checkout
+test checks the list against `heuristic/*.rs`. Registration reads every listed
+file, including in the installed wheel. Recorded games retain their source identity.
 
 **Measurement driver.** `experiments/native_heuristic_v4.py` (with its report
 `experiments/reports/native_heuristic_v4.md`) plays the checkpoint against
@@ -339,6 +337,6 @@ Tasks after landing.
   `managym` recording and `manabot/eval/vector.py`. File as a Task after this
   lands, with F6 above.
 - **Temporary selectors stay out of `heuristic/*.rs`.** `heuristic_source_paths()`
-  globs that directory, so removing pass 4's `v3.rs` shifted the source digest
-  and arena sampling seeds between `83cf2c76e` and `dc5c8bc45`. Future
-  comparison baselines belong under tests.
+  originally globbed that directory. Removing pass 4's `v3.rs` shifted the
+  source digest and sampling seeds between `83cf2c76e` and `dc5c8bc45`.
+  Future comparison baselines belong under tests.

@@ -30,10 +30,19 @@ def require_heuristic_version(version: object) -> None:
 def heuristic_source_paths() -> list[Path]:
     """Native rules and adapter bytes identifying newly registered opponents."""
     root = Path(managym.__file__).resolve().parent
+    # List required files so registration also fails on an incomplete wheel.
     rules = root / "src/agent/heuristic"
     return [
         Path(__file__).resolve(),
-        *(path for path in sorted(rules.glob("*.rs")) if path.name != "tests.rs"),
+        rules / "choices.rs",
+        rules / "combat.rs",
+        rules / "impact.rs",
+        rules / "knowledge.rs",
+        rules / "mana.rs",
+        rules / "mod.rs",
+        rules / "priority.rs",
+        rules / "prompt.rs",
+        rules / "value.rs",
         root / "src/agent/player_policy.rs",
         root / "src/python/heuristic_bindings.rs",
     ]

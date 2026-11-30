@@ -4,7 +4,9 @@
 
 mod choices;
 mod combat;
+mod impact;
 mod knowledge;
+mod mana;
 mod priority;
 mod prompt;
 mod value;
@@ -17,7 +19,7 @@ use crate::{
     flow::turn::StepKind,
     state::zone::ZoneType,
 };
-use prompt::{Declaration, Prompt};
+use prompt::Prompt;
 
 struct Board<'a> {
     raw: &'a Observation,
@@ -67,10 +69,32 @@ impl<'a> Board<'a> {
         self.raw.turn.active_player_id == self.raw.agent.id
     }
 
-    fn lands(&self, untapped: bool) -> i32 {
+    fn main_phase(&self) -> bool {
+        self.own_turn()
+            && matches!(
+                self.raw.turn.step,
+                StepKind::Main | StepKind::PostcombatMain
+            )
+    }
+
+    fn precombat_main(&self) -> bool {
+        self.own_turn() && self.raw.turn.step == StepKind::Main
+    }
+
+    fn in_combat(&self) -> bool {
+        matches!(
+            self.raw.turn.step,
+            StepKind::BeginningOfCombat
+                | StepKind::DeclareAttackers
+                | StepKind::DeclareBlockers
+                | StepKind::FirstStrikeCombatDamage
+        )
+    }
+
+    fn lands(&self) -> i32 {
         self.permanents(true)
             .iter()
-            .filter(|p| (!untapped || !p.tapped) && p.card_types.is_land)
+            .filter(|p| p.card_types.is_land)
             .count() as i32
     }
 
@@ -98,11 +122,32 @@ impl<'a> Board<'a> {
         self.actions.iter().position(|a| a.declared == Some(yes))
     }
 
+    /// Priority, mode and target choices keep the first offer at equal score.
+    fn preferred_offer(
+        &self,
+        score: impl Fn(&ActionOption) -> Option<f32>,
+    ) -> Option<(usize, f32)> {
+        self.actions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| Some((i, score(a)?)))
+            .min_by(|(_, a), (_, b)| b.total_cmp(a))
+    }
+
     fn card_choice(&self, rank: impl Fn(ObjectData<'a>) -> f32) -> Option<usize> {
         self.actions
             .iter()
             .enumerate()
             .filter_map(|(i, a)| Some((rank(self.object(*a.focus.first()?)?), i)))
+            .max_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, i)| i)
+    }
+
+    fn permanent_choice(&self, rank: impl Fn(&PermanentData) -> f32) -> Option<usize> {
+        self.actions
+            .iter()
+            .enumerate()
+            .filter_map(|(i, a)| Some((rank(self.permanent_object(*a.focus.first()?)?), i)))
             .max_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, i)| i)
     }
@@ -112,7 +157,7 @@ impl<'a> Board<'a> {
 /// on reset. A declaration can span several visible decisions.
 #[derive(Clone, Debug, Default)]
 pub struct Heuristic {
-    declaration: Option<((u32, StepKind, Declaration), combat::Plan)>,
+    declaration: Option<combat::Plan>,
     damage_assignment: Option<combat::DamageAssignment>,
 }
 
@@ -161,30 +206,10 @@ impl Heuristic {
             Prompt::Stun => choices::place_stun_counter(&board),
             Prompt::TapForCost => choices::tap_for_cost(&board),
             Prompt::Declare(declaration) => {
-                let key = (obs.turn.turn_number, obs.turn.step, declaration);
-                if self.declaration.as_ref().is_none_or(|(old, plan)| {
-                    *old != key
-                        || plan.has_declared
-                            && !board.permanents(true).iter().any(|p| match declaration {
-                                Declaration::Attackers => p.attacking,
-                                Declaration::Blockers => p.blocking.is_some(),
-                            })
-                }) {
-                    let plan = match declaration {
-                        Declaration::Attackers => combat::attacks(&board),
-                        Declaration::Blockers => combat::blocks(&board),
-                    };
-                    self.declaration = Some((key, plan));
-                }
-                self.declaration
-                    .as_mut()
-                    .and_then(|(_, plan)| plan.consume(&board))
-                    .or_else(|| board.declared(false))
+                combat::declare(&board, declaration, &mut self.declaration)
             }
             Prompt::Name => board.actions.iter().position(prompt::is_name),
-            Prompt::Priority => {
-                priority::select(&board).or_else(|| board.first(Action::PriorityPassPriority))
-            }
+            Prompt::Priority => priority::select(&board),
             Prompt::Target => priority::target(&board),
             Prompt::Mode => priority::mode(&board),
             Prompt::PayOrNot => priority::pay(&board),
