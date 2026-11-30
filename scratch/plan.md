@@ -374,8 +374,7 @@ Open design choices exposed while writing the docs:
 
 1. **Uniform model and fit.** Built in `ff0f7c2e3`. The w64 checkpoint opens, and each short fit trails EM on validation.
 2. **Snapshots and training.** Built in `7d95be3d1`; 97,872 snapshots and all 12 fitted checkpoints verified.
-3. **Report.** Commit the finding paragraph, then `score` on the three
-   surfaces, publish the data, write the report.
+3. **Report.** Built in `6c9198b72`. All 873 pools scored on all three surfaces, and EM (64) won all 21 surface and K cells.
 4. **Demo and docs.** `demo --seed 7` with the open ceiling, README sections,
    smoke tests.
 
@@ -430,4 +429,6 @@ scratch runs scored 3.870–3.902 nats per draw and the frozen runs scored
 4.809–4.821. Scratch fits took 531–560 s with concurrent local jobs, and the
 frozen fits took 26.5–26.9 s. Seed 0 of every arm loaded and completed all 24
 closed-root rollouts with no infeasible, exhausted or capped worlds.
-The held-out prediction and scoring remain Pass 3.
+The [held-out report](../experiments/reports/deck_belief.md) compares these
+fits. Pass 4 should load seed 0 of each published arm beside the format floor
+and EM (64), then score the same authored root with the open-decklist ceiling.

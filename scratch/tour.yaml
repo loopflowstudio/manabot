@@ -1,13 +1,15 @@
-at: 3e89637c74a457b606d4c19e7107d712a7814977
+at: 6c9198b727a6a39e7fe0a6de201e037e46a66cc6
 first:
+  - path: experiments/reports/deck_belief.md
+    why: Precommitted prediction, held-out findings and evidence
   - path: experiments/README.md
-    why: Collection and the four local training arms
-  - path: scratch/plan.md
-    why: Outcome, validation results and remaining experiment passes
-  - path: manabot/belief/deck_data.py
-    why: Distinct native deck evidence from closed games
+    why: Commands for collection, fitting and held-out scoring
   - path: experiments/deck_belief.py
-    why: Frozen splits, Etude inputs and checkpoint records
+    why: Frozen splits, checkpoint admission and evaluation surfaces
+  - path: experiments/deck_belief_scores.py
+    why: Paired density, calibration and native feasibility measures
+  - path: manabot/belief/deck_data.py
+    why: Distinct viewer evidence and batched closed games
   - path: manabot/belief/deck_completion.py
     why: Viewer evidence, format capacities and checkpoint contract
   - path: manabot/belief/deck_belief.py
@@ -16,10 +18,14 @@ first:
     why: Exact sorted decoding and binding by definition key
   - path: manabot/backends/torch/deck_completion_fit.py
     why: Uniform and trajectory supervision with shared copy capacities
+  - path: tests/belief/test_deck_belief_demo.py
+    why: Scoring command and held-out artifact contract
   - path: tests/belief/test_deck_snapshots.py
-    why: Real-game evidence, determinism and odd-pool coverage
+    why: Batched evidence, native roots and odd-pool coverage
   - path: tests/belief/test_deck_completer_torch.py
     why: Enumerated probability, seeded sampling and checkpoint rebinding
   - path: tests/sim/test_closed_deck_search.py
     why: Learned deck proposals run inside native closed search
+  - path: experiments/data.manifest.json
+    why: Published checkpoint, snapshot and score digests
 hide: []
