@@ -190,21 +190,36 @@ states are added in the pass that introduces the primitive.
 
 The 247 focused FRA, LEA, Earthen Ally and observability checks passed, including the corrected variant-count guard. The rebuilt extension passed the pinned pilot, effect vocabulary, public API and 27 Academy checks. The catalog comparison found five changed definitions and identical numeric definition IDs across 1,288 entries. The catalog and match identities changed, so `809533655` refreshes the Academy hashes. All four demos and five navigation positions replayed with their recorded offers. See `scratch/questions.md` for the corrected Hexhaven attribution and property-set width.
 
-### Pass 7 — Complete in `907c393db`. Seven card definitions name draw recipients directly. Prophesied End's test checks both hands when an opponent casts it.
+### Pass 7 — Complete in `907c393db` (Academy identities `33884ea04`). Seven cards name draw recipients directly; 460 debug tests, pinned pilot, effect vocabulary, public API and 26 Academy checks passed. Migrated draws to non-you, non-target selectors score zero in the heuristic, as before (review: drop).
 
-460 debug tests passed across the seven touched sets and observability. The
-Tarnished Citadel and Heartbeat manual payment test fails before and after this
-pass because the cast offer is missing. The rebuilt extension passed the pinned
-pilot, effect vocabulary and public API checks. Seven card definitions changed
-and all 1,288 definition IDs stayed stable. `33884ea04` refreshes the Academy
-identities. Four demos and five navigation positions replayed with the same
-Commands, offers and revisions. The Academy checks passed 26 tests. The
-permanent-details recovery test also fails with the retained pre-pass
-extension, with the same observation hash (`e6b094d16807`).
+### Pass 8 — Fix two branch regressions (next)
 
-The old wrappers let the heuristic count other players' draws as cards for
-the caster. The migrated instructions follow the existing heuristic rule
-for their explicit selectors, which contribute zero.
+Main CI passed at the base `cef3a3206`, so both failures below belong to
+this branch even though Pass 7 did not cause them. Bisect each against the
+Pass 1–6 commits only if the cause is not evident from the diff.
+
+1. `managym/cards/tests/cards/ody.rs:147`
+   `tarnished_citadel_and_heartbeat_complete_manual_payment` fails in debug:
+   the cast offer for Sokka, Bold Boomeranger is missing (Pass 7 record).
+   Suspects: Pass 2 hybrid announcement moving out of the solver (F3 — Sokka
+   has hybrid pips) or the Pass 1 cost vocabulary in castability
+   (`flow/payment.rs`, `flow/play.rs`). Fix the cause; keep every row of the
+   test's table.
+2. `tests/academy/test_decision_surface.py:300`
+   `test_permanent_details_in_recovery_after_a_lesson_resolves` fails with
+   observation hash `e6b094d16807` on both the pre- and post-Pass-7
+   extensions. It reads Platypus-Bear's `attacks_despite_defender`; Pass 4
+   folded `AttacksDespiteDefender` into a scoped combat rule, so the
+   permanent-details projection (`managym/src/permanent_details.rs`) likely
+   no longer sees the granted rule. Restore the projection from the new
+   representation, not a second field.
+
+Checks: the ody and chk card modules in debug, the full FRA module, the
+Academy decision-surface and citadel-recovery tests on a rebuilt extension,
+pinned pilot. Refresh Academy fixtures only if definitions change. This pass
+teaches whether any other pre-existing test regressed: also run
+`managym/cards` and `managym/tests/rules` nextest once in debug and list any
+other failure here.
 
 Open questions carried to ship-review (no code change unless answered):
 Yuriko's "alone" vs. planeswalker attackers (CR 506.5); whether
