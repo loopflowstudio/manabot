@@ -11,6 +11,7 @@ slice's focused `cargo test` filter. Rebuild the Python extension only when a
 named Python check reads changed native state, and only once. After a failure,
 rerun what failed, not the whole list.
 
-For an unreleased integration, build and test against the companion checkout
-in the Task's environment. Update dependency pins and the lockfile at release.
-If work still needs that release, record the artifact and first command in the plan.
+For an unreleased integration, run the consumer smoke against the companion
+checkout. When reviewers need to reproduce it from the PR, use a temporary
+Git source in `tool.uv.sources` and commit the resolved revision in `uv.lock`.
+Switch to the published package and re-lock before merging.

@@ -11,7 +11,7 @@ are admitted one at a time: a crash, timeout or failed replay is an ineligible
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from itertools import combinations
 import os
@@ -34,7 +34,7 @@ from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 from pydantic import Field, model_validator
 
-from manabot.eval.agents import AGENTS, play_scalar, registration
+from manabot.eval.agents import registration, scalar_players
 from manabot.eval.card_metrics import (
     CARD_ROLLUPS,
     METRIC_VERSION,
@@ -58,7 +58,6 @@ from manabot.infra.identity import StrictModel, canonical_sha256
 from manabot.infra.provenance import runtime_fingerprints
 from manabot.infra.source import source_commit, source_dirty
 from manabot.policy.checkpoint import read_container
-from manabot.sim.agent import GamePlayer
 from manabot.sim.card_evidence import (
     CAPTURE_VERSION,
     EvidenceRef,
@@ -222,11 +221,8 @@ def _entrants(spec: CardEvaluationSpec) -> tuple[Player, ...]:
     return tuple(entrants)
 
 
-async def play_card_match(match: Match, agents: Sequence[object]) -> Result:
-    return await play_scalar(play_cards, match, agents)
-
-
-def play_cards(match: Match, agents: Sequence[GamePlayer]) -> Result:
+def play_card_match(match: Match) -> Result:
+    agents = scalar_players(match)
     players = card_match_players(match)
     conditions = CardConditions.model_validate(match.config)
     paths: dict[str, str] = {}
@@ -398,4 +394,4 @@ def evaluate_cards(spec: CardEvaluationSpec, directory: Path) -> EvalResult:
             resume=True,
         ) as active,
     ):
-        return active.play(play_card_match, agents=AGENTS)
+        return active.play(play_card_match)

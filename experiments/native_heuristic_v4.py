@@ -22,7 +22,7 @@ from experiments.eval_throughput import checkpoint_ref
 from manabot.env.match import Match as GameMatch
 from manabot.eval.admission import register_anchor
 from manabot.eval.agent_loader import select_device
-from manabot.eval.agents import checkpoint_reader, registration
+from manabot.eval.agents import policy_cache, registration
 from manabot.eval.behaviour import PlayCounts
 from manabot.eval.evaluation import attempt_play_counts
 from manabot.eval.pairing import PairingSpec
@@ -187,7 +187,8 @@ def main() -> None:
     arena = f"{EXPERIMENT}-{args.split}"
     ref = checkpoint_ref(args.checkpoint, EXPERIMENT)
     checkpoint = checkpoint_player(ref)
-    read = checkpoint_reader(1)
+    device = select_device(args.device)
+    read = policy_cache(device, capacity=1).read
     sources = heuristic_source_paths()
     matches: list[Match] = []
     specs: dict[str, PairingSpec] = {}
@@ -218,7 +219,6 @@ def main() -> None:
         matches.append(match)
         specs[match.key] = spec
 
-    device = select_device(args.device)
     failures: dict[str, str] = {}
 
     def emit(match: Match, result: Result | Exception) -> None:

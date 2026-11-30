@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable, Sequence
 import json
 from pathlib import Path
@@ -227,10 +226,10 @@ def _rebind_fixture(raw: dict[str, Any]) -> GameEvidence:
 def _fixture_play(
     runtime: dict[str, JsonValue],
     change: dict[int, dict[str, Any]] | None = None,
-) -> Callable[[Match, Sequence[object]], Result]:
+) -> Callable[[Match], Result]:
     """A `play` that keeps synthetic games for every leg as blobs, edited per leg."""
 
-    def play(match: Match, agents: Sequence[object]) -> Result:
+    def play(match: Match) -> Result:
         root = Path(evaluation.os.environ["MANABOT_CARD_OUTPUT"])
         games = []
         for leg in range(8):
@@ -258,8 +257,8 @@ def test_audit_preserves_card_position_before_game_seat_column(
         runtime_fingerprints(match_config=spec.authored_matchup.match())
     )
 
-    def play(match: Match, agents: Sequence[object]) -> Result:
-        result = fixture(match, agents)
+    def play(match: Match) -> Result:
+        result = fixture(match)
         for row in result.tables["card_plays"]:
             if native_column == "absent":
                 row.pop("game_seat")
@@ -286,7 +285,7 @@ def _db(
     """An experiment holding reducer rows, stored by Etude with the card rollups."""
     by_key = {key: normalize(rows) for key, _, rows in matches}
 
-    def play(match: Match, agents: Sequence[object]) -> Result:
+    def play(match: Match) -> Result:
         normal = by_key[str(match.config["fixture"])]
         return Result(
             tables={
@@ -426,7 +425,7 @@ def test_execution_rejects_invalid_participant_schedule(
         ).model_dump(mode="json"),
     )
     with pytest.raises(ValueError, match=error):
-        asyncio.run(evaluation.play_card_match(match, [object() for _ in entrants]))
+        evaluation.play_card_match(match)
 
 
 def test_native_evaluation_resumes_delivers_and_audits(tmp_path: Path) -> None:
@@ -532,12 +531,12 @@ def test_failed_games_are_exclusions_and_failed_matches_are_counted(
     )
     calls = 0
 
-    def play(match: Match, agents: Sequence[object]) -> Result:
+    def play(match: Match) -> Result:
         nonlocal calls
         calls += 1
         if calls == 2:
             raise RuntimeError("interrupted fixture")
-        return fixture(match, agents)
+        return fixture(match)
 
     monkeypatch.setattr(evaluation, "play_card_match", play)
     with pytest.raises(Exception, match="match_failed"):
@@ -837,7 +836,7 @@ def test_invalid_outcomes_never_receive_win_rate_credit(outcome: str) -> None:
 def test_outcome_only_experiment_has_no_card_data(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def outcome_only(match: Match, agents: Sequence[object]) -> Tables:
+    def outcome_only(match: Match) -> Tables:
         return {"plays": [{"seat": 0, "score": 1.0}]}
 
     with evaluating(
@@ -1059,7 +1058,7 @@ def test_any_evaluation_can_deliver_card_data_beside_its_own_tables(
     first, second = spec.players
     root = tmp_path / "scratch"
 
-    def play(match: Match, agents: Sequence[object]) -> Result:
+    def play(match: Match) -> Result:
         out = root / "games" / match.key
         out.mkdir(parents=True)
         rows, trace, _ = play_cell(
