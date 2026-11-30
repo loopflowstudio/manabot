@@ -29,6 +29,25 @@ Pass 1 choices:
   head-to-head result, replaced all four legs of one stalled deal with the
   next training deal, and retained the counts from the original sample.
 
+Pass 2 choices:
+
+- Estimate mana from visible untapped sources and the pool. Reserve fixed
+  colored pips before hybrid pips. Flexible sources can appear in several
+  capacities, and conditional or restricted mana can differ from the estimate.
+  Native offers decide whether to make a play.
+- Treat conditional effects and token bodies as partial expected value. Use
+  typed target predicates where the observation can evaluate them. Score the
+  actual target offers once the chooser reaches that prompt.
+- Across the 16 pass 1 losses, the new selector changes 169 of 1,093 retained
+  priority choices on the original positions. The passes change five early
+  noncreature casts to creatures and add 17 activations where pass 1 passed.
+  The losses cover the first five training deals.
+- The offline `puzzles` command creates a fresh selector from viewer JSON
+  and separate continuation frames. That JSON omits action-space focus, and
+  a fresh selector lacks the running declaration plan. Check focus-dependent
+  and mid-declaration cases against live replay before using puzzle scores
+  to tune those rules.
+
 Answered:
 
 - Mulligans are surfaced: the opening hand is `ContinuationFrame.kind == 15`
