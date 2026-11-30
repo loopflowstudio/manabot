@@ -59,7 +59,7 @@ const STATES: &[(&str, &str)] = &[
     ("venom-team", "Venom Connoisseur with N Gray Ogres and two entering Allies; resolve the second ability and grant the whole team deathtouch"),
     ("blast-discard", "Incinerating Blast damages an Ogre; N individually selectable cards remain in hand beside decline"),
     ("myojin-discard", "Myojin of Night's Reach makes an opponent simultaneously discard N Wilt-Leaf Lieges and N Gray Ogres"),
-    ("lathril-elves", "Lathril and N other untapped Elves; the planner checks a complete payment per next tap. Defaults 10,11,12"),
+    ("lathril-elves", "Lathril and N other untapped Elves with distinct +1/+1 counter counts; the planner checks a complete payment per next tap. Defaults 10,11,12"),
     ("entry-cascade", "Arahbo, Impact Tremors, Doubling Season, Gratuitous Violence and Goblin Oriflamme beside N creatures cycling Helpful Hunter, Ajani's Pridemate, Hinterland Sanctifier, Felidar Savior and Fog Bank; a Cat token's entry orders Tremors and N/5 Sanctifiers, whose life gains trigger every Pridemate (rules-quadratic); Fog Bank's prevention competes with Violence's doubling in combat"),
     ("storm-copies", "Thousand-Year Storm after N earlier Pillar Launch casts, with 2N creatures available for each copy"),
     ("entry-choices", "N Secluded Courtyards with distinct chosen creature types beside up to 8 differently chosen Heraldic Banners and Adaptive Automatons; payment restrictions and layer evaluation"),
@@ -71,7 +71,7 @@ const STATES: &[(&str, &str)] = &[
     ("mixed", "Gray Ogre + cycle of statics and mana sources on both sides; avoids ordinary-activation tap scans. Residual many-small-plan rollout cost needs cross-step payment caching keyed by resources, pools, life and saved obligations; not a per-plan explosion"),
     ("choices", "Azula Always Lies modes and targets; Joo Dee chosen sacrifice among many creatures"),
     ("names", "The Rise of Sozin chapter II; catalog-wide bounded naming groups beside a large graveyard"),
-    ("convoke-duplicates", "Guardian of Vitu-Ghazi + Appeal to Eirdu; N other Guardians and N Forests. Identical sources still yield one direct-tap offer per creature"),
+    ("convoke-duplicates", "Guardian of Vitu-Ghazi + Appeal to Eirdu; one convoke offer covers N identical Guardians beside N Forests"),
     ("convoke-diverse", "Guardian of Vitu-Ghazi + Appeal to Eirdu; N creatures cycling eight color mixes (two are mana sources) and N lands cycling four kinds. The payment step grows with N squared and a search reply with N cubed: a step asks a number of payment plans that grows with N, each over the whole board, and search tries one tap per source. One payment model answers every tap offer of a decision"),
     ("delve-graveyard", "Teval, Sire of Seven Deaths, three lands and N graveyard cards cycling eight names; one exile offer per card, no payment search"),
     ("improvise-artifacts", "Ironheart, one Island and N artifacts cycling Treasure, Prism, Waterskin, Scarecrow Guide and Battle Fan; the payment step and search grow as in convoke-diverse, beside one plan per mana ability"),
@@ -927,10 +927,14 @@ fn build(recipe: &Recipe) -> Env {
                 game.state.place_object(card, player, ZoneType::Library);
             }
         }
-        for token in &seat.tokens {
+        for (index, token) in seat.tokens.iter().enumerate() {
             let game = env.fixture_game_mut();
             let id = game.create_token(token, PlayerId(i)).unwrap();
-            game.state.permanents[id].as_mut().unwrap().summoning_sick = false;
+            let permanent = game.state.permanents[id].as_mut().unwrap();
+            permanent.summoning_sick = false;
+            if recipe.state == "lathril-elves" {
+                permanent.change_counters(CounterKind::PlusOnePlusOne, index as i32);
+            }
         }
         for _ in 0..seat.manifests {
             let game = env.fixture_game_mut();
@@ -2292,11 +2296,37 @@ mod tests {
                     .find(|(label, _)| label == "cast-choice")
                     .expect("duplicate convoke reaches a payment choice");
                 let mut env = payment.fork().unwrap();
-                let taps = actions(&mut env)
-                    .into_iter()
-                    .filter(|action| matches!(action, Action::WaterbendTap { .. }))
-                    .count();
-                assert_eq!(taps, recipe.size);
+                let game = env.fixture_game_mut();
+                let mut taps = game
+                    .action_space()
+                    .unwrap()
+                    .actions
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, action)| match action {
+                        Action::WaterbendTap { permanent, .. } => Some((index, *permanent)),
+                        _ => None,
+                    });
+                let (offer, permanent) = taps.next().expect("a convoke tap");
+                assert!(taps.next().is_none());
+                let guardians: std::collections::BTreeSet<_> = game
+                    .state
+                    .permanents
+                    .iter()
+                    .flatten()
+                    .filter(|p| game.state[p.object].name == "Guardian of Vitu-Ghazi")
+                    .map(|p| p.object)
+                    .collect();
+                assert_eq!(guardians.len(), recipe.size);
+                let represented = std::iter::once(game.permanent_object(permanent).unwrap())
+                    .chain(
+                        game.action_aliases()
+                            .iter()
+                            .filter(|(index, _)| *index == offer)
+                            .map(|(_, object)| *object),
+                    )
+                    .collect();
+                assert_eq!(guardians, represented);
             }
             if name == "duplicate-creatures" {
                 assert!(points.iter().any(|(label, _)| label == "attack"));
