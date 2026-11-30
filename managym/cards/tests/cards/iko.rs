@@ -5,7 +5,10 @@ use crate::support::{
         animate, clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_card,
         plant_in_graveyard, until_end_of_turn, Scenario,
     },
-    inspect::{card_of, library, library_card, offered_cards, permanent_named, tapped, zone_of},
+    inspect::{
+        card_of, keywords, library, library_card, offered_cards, permanent_named, permanent_of,
+        tapped, zone_of,
+    },
     play::{
         activate, activate_first, cast, choose, choose_mode, command, offers_ability, pass_until,
         play_and_settle, resolve_top, select_card, settle, spend_colorless, target_opponent,
@@ -249,6 +252,28 @@ fn fiend_artisan_searches_privately_and_shuffles_on_either_choice() {
             1
         );
     }
+}
+
+#[test]
+fn fiend_artisan_puts_goblin_bushwhacker_onto_the_battlefield_unkicked() {
+    let mut s = five_color_unfunded_setup(&["Fiend Artisan", "Goblin Bushwhacker", "Gray Ogre"]);
+    let artisan = s.force_permanent_on_battlefield(0, "Fiend Artisan");
+    clear_summoning_sickness(&mut s, artisan);
+    let fodder = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let sacrifice = card_of(&s, fodder);
+    let goblin = library_card(&s, 0, "Goblin Bushwhacker");
+    s.set_player_mana_pool(0, "1G");
+    activate(&mut s, artisan, 0);
+    choose_mode(&mut s, 1);
+    select_card(&mut s, sacrifice);
+    resolve_top(&mut s);
+    select_card(&mut s, goblin);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert!(s.game().state.stack_objects.is_empty());
+    let bushwhacker = permanent_of(&s, goblin).unwrap();
+    assert_eq!(s.game().characteristics(bushwhacker).pt(), (1, 1));
+    assert!(!keywords(&s, bushwhacker).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(artisan).pt(), (2, 2));
 }
 
 #[test]

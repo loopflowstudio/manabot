@@ -239,6 +239,8 @@ mod rna;
 mod roe;
 #[path = "cards/rtr.rs"]
 mod rtr;
+#[path = "cards/s99.rs"]
+mod s99;
 #[path = "cards/scg.rs"]
 mod scg;
 #[path = "cards/scryfall.rs"]
