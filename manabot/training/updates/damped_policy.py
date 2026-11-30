@@ -143,7 +143,7 @@ def update_damped_iteration(
             )
         else:
             targets.check(batch, learning)
-        advantage_abs_mean = float(targets.advantages.abs().mean())
+        advantage_abs_mean = float(abs(targets.advantages).mean())
     # Which rows the actor trains on, [T,E] on the host.
     actor_rows = to_host(targets.selected)
     rate, tau = learning.rates(iteration, learner_transitions=learner_transitions)
@@ -224,9 +224,9 @@ def update_damped_iteration(
     # rollouts are packed into one column; use the same native stream count
     # rather than accidentally taking one optimizer step per recorded decision.
     width = learner.minibatch_rows
-    actions = actions.flatten(0, 1)
-    advantages = targets.advantages.flatten(0, 1)
-    value_targets = targets.value_targets.flatten(0, 1)
+    actions = actions.reshape(-1)
+    advantages = targets.advantages.reshape(-1)
+    value_targets = targets.value_targets.reshape(-1, *targets.value_targets.shape[2:])
     actor_rows = actor_rows.reshape(-1)
     actor_critic = learning.filter_scope == "actor_critic"
     trained = actor_rows if actor_critic else targets.positive_weight.ravel()

@@ -136,7 +136,7 @@ TOLERANCES: dict[Precision, Tolerances] = {
 
 
 # Backend name -> the framework it needs.
-BACKENDS = {"torch": "torch", "mlx": "mlx"}
+BACKENDS = {"torch": "torch", "mlx": "mlx", "jax": "jax"}
 
 
 def installed_backends() -> list[str]:
@@ -481,7 +481,12 @@ def check(
     """Compare this execution target with the padded CPU float32 reference."""
     port = resolve(backend_name)
     if device is None:
-        device = "cpu" if backend_name == "torch" else "mps"
+        if backend_name == "torch":
+            device = "cpu"
+        elif backend_name == "mlx":
+            device = "mps"
+        else:
+            device = "cuda" if port.gpu_available() else "cpu"
     if backend_name == "torch" and device not in {"cpu", "mps", "cuda"}:
         raise ValueError(f"unsupported Torch parity device: {device!r}")
     if (

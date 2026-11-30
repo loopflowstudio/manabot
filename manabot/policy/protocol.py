@@ -25,7 +25,7 @@ from manabot.policy.spans import PolicyObservation
 if TYPE_CHECKING:
     from manabot.infra.config import ModelConfig
 
-BackendName = Literal["torch", "mlx"]
+BackendName = Literal["torch", "mlx", "jax"]
 Precision = Literal["float32", "bfloat16"]
 
 

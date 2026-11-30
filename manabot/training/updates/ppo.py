@@ -94,7 +94,7 @@ def update_iteration(
             "optimizer_exposures": 0,
             "actor_exposures": 0,
             "critic_exposures": 0,
-            "advantage_abs_mean": float(advantages.abs().mean()),
+            "advantage_abs_mean": float(abs(advantages).mean()),
             "bootstrapped_tail_fraction": batch.bootstrapped_tail_fraction(),
             "learning_rate": learning.learning_rate.at(progress),
             "tau": learning.tau.at(progress),
@@ -107,7 +107,7 @@ def update_iteration(
             "collection_kl_coefficient": learning.collection_kl,
             "retained_fraction": len(retained) / len(advantages),
             "return_mean": float(returns.mean()),
-            "value_residual_abs_mean": float(targets.residuals.abs().mean()),
+            "value_residual_abs_mean": float(abs(targets.residuals).mean()),
         }
         types = batch.selected_action_types(ACTION_TYPE_DIM)
         chosen_types = types.reshape(-1)

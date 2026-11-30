@@ -47,6 +47,11 @@ evaluation = [
 mlx = [
     "mlx>=0.29 ; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
+# JAX backend: CUDA 13 on Linux x86_64, CPU elsewhere.
+jax = [
+    "jax[cuda13]>=0.12.1 ; sys_platform == 'linux' and platform_machine == 'x86_64'",
+    "jax>=0.12.1 ; sys_platform != 'linux' or platform_machine != 'x86_64'",
+]
 play = [
     "maturin>=1.9.3,<2.0",
 ]

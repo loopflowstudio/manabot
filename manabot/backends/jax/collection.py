@@ -1,0 +1,186 @@
+"""JAX collection numerics: frozen forwards and a private split-key RNG."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import cast
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+
+from manabot.backends.jax.arrays import (
+    from_numpy,
+    jax_device,
+    to_numpy,
+    training_precision,
+)
+from manabot.backends.jax.policy import JAXActorCritic, PolicyInference
+from manabot.backends.jax.rl import (
+    NumericalError,
+    expected_outcome,
+    outcome_probabilities,
+    policy_logs,
+    require,
+)
+from manabot.backends.jax.rollout import check_packed, observation_arrays, packing_mask
+from manabot.infra.profiler import Profiler
+from manabot.policy.prepare import Prepared
+from manabot.policy.protocol import BackendPolicy
+from manabot.policy.spans import ObservationSelection, PolicyObservation
+from manabot.training.learning import Precision
+from manabot.training.rollout.numerics import SampledRows, prepared_chunks
+from manabot.training.rollout.selection_data import SelectionDraw
+
+
+@jax.jit
+def _sample_actions_jit(
+    logs: jax.Array, key: jax.Array
+) -> tuple[jax.Array, jax.Array]:
+    actions = jax.random.categorical(key, logs, axis=-1).astype(jnp.int32)
+    selected = jnp.take_along_axis(logs, actions[:, None], axis=-1)[:, 0]
+    return actions, selected
+
+
+class CollectionSession:
+    packing_mask = staticmethod(packing_mask)
+    check_packed = staticmethod(check_packed)
+
+    def __init__(
+        self, *, device: str, seed: int, precision: Precision = "float32"
+    ) -> None:
+        self.device_name = device
+        self.device = jax_device(device)
+        self.precision = precision
+        self._key = jax.device_put(jax.random.key(seed + 1), self.device)
+
+    def next_key(self) -> jax.Array:
+        self._key, draw = jax.random.split(self._key)
+        return draw
+
+    def snapshot_rng(self) -> np.ndarray:
+        return np.asarray(jax.random.key_data(self._key), dtype=np.uint32).copy()
+
+    def restore_rng(self, state: object) -> None:
+        key = np.asarray(state)
+        if key.shape != (2,) or key.dtype != np.uint32:
+            raise ValueError("expected a JAX uint32 sampling key")
+        self._key = jax.device_put(jax.random.wrap_key_data(key), self.device)
+
+    @contextmanager
+    def scope(self, agent: BackendPolicy) -> Iterator["CollectionScope"]:
+        jax_agent = cast(JAXActorCritic, agent)
+        expected = training_precision(self.precision, device=self.device)
+        if jax_agent.precision != expected or jax_agent.device != self.device:
+            raise ValueError(
+                f"JAX collection requires {self.device_name}/{expected}, "
+                f"policy uses {jax_agent.device_type}/{jax_agent.precision}"
+            )
+        with PolicyInference(jax_agent) as inference:
+            inference.cache_programs()
+            yield CollectionScope(self, inference)
+
+
+@dataclass
+class CollectionScope:
+    session: CollectionSession
+    inference: PolicyInference
+
+    def opponent_actions(
+        self,
+        observation: ObservationSelection,
+        *,
+        execution_rows: int | None = None,
+    ) -> np.ndarray:
+        return self.sample(
+            observation, Profiler(), execution_rows=execution_rows
+        ).actions
+
+    def _policy_logs(
+        self, logits: jax.Array, obs: Prepared[np.ndarray]
+    ) -> jax.Array:
+        try:
+            return policy_logs(logits, from_numpy(obs.legal, self.session.device))
+        except NumericalError as error:
+            error.tensors.update(
+                {
+                    f"observation/{name}": from_numpy(value, self.session.device)
+                    for name, value in observation_arrays(obs).items()
+                }
+            )
+            raise
+
+    def sample(
+        self,
+        observation: ObservationSelection,
+        profiler: Profiler,
+        *,
+        execution_rows: int | None = None,
+    ) -> SampledRows:
+        logs_parts: list[jax.Array] = []
+        value_parts: list[jax.Array] = []
+        outcome_parts: list[np.ndarray] = []
+        needs_parts: list[np.ndarray] = []
+        agent = self.inference.agent
+        for obs in prepared_chunks(
+            observation, execution_rows, self.inference.prepare, profiler
+        ):
+            with profiler.track("Policy inference and action selection"):
+                logits, value = agent.forward_distribution(obs)
+                logs_parts.append(self._policy_logs(logits, obs))
+                value = value.astype(jnp.float32)
+                if agent.config.value_kind == "categorical_wdl":
+                    outcomes = outcome_probabilities(value)
+                    value = expected_outcome(outcomes)
+                    outcome_parts.append(to_numpy(outcomes))
+                require(
+                    jnp.isfinite(value),
+                    "nonfinite_collection_values",
+                    values=value,
+                    valid=from_numpy(obs.legal, self.session.device),
+                )
+                value_parts.append(value.reshape(-1))
+                if obs.bucket_needs is not None:
+                    needs_parts.append(obs.bucket_needs)
+            del obs, logits, value
+        # Draw once for the original group, independent of execution chunk size.
+        logs = (
+            logs_parts[0]
+            if len(logs_parts) == 1
+            else jnp.concatenate(logs_parts, axis=0)
+        )
+        values = (
+            value_parts[0]
+            if len(value_parts) == 1
+            else jnp.concatenate(value_parts, axis=0)
+        )
+        actions, selected = _sample_actions_jit(logs, self.session.next_key())
+        return SampledRows(
+            to_numpy(actions).astype(np.int64),
+            to_numpy(selected),
+            to_numpy(values),
+            to_numpy(logs),
+            np.concatenate(outcome_parts) if outcome_parts else None,
+            np.concatenate(needs_parts) if needs_parts else None,
+        )
+
+
+class SelectionPredictor:
+    """Frozen JAX policy predictions with a private split-key sampling stream."""
+
+    def __init__(self, agent: JAXActorCritic, seed: int) -> None:
+        self.agent = agent
+        self._key = jax.device_put(jax.random.key(seed), agent.device)
+
+    def predict(self, encoded: PolicyObservation) -> SelectionDraw:
+        prepared = self.agent.prepare(encoded, inference=True)
+        logits, value = self.agent(prepared)
+        scores = logits[0].astype(jnp.float32)
+        probabilities = jax.nn.softmax(scores, axis=-1)
+        self._key, draw = jax.random.split(self._key)
+        action = jax.random.categorical(draw, scores)
+        return SelectionDraw(
+            int(action), float(value.item()), to_numpy(probabilities)
+        )

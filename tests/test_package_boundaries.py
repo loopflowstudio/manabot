@@ -368,10 +368,12 @@ def test_only_the_mlx_backend_imports_mlx() -> None:
     # every other module import neither it nor its backend, eagerly or lazily.
     # Outside `manabot/backends/`, only the torch backend is imported.
     mlx = _BACKENDS / "mlx"
+    jax = _BACKENDS / "jax"
     violations = [
         f"{path.relative_to(REPO_ROOT)}:{line}: {module}"
         for path, line, module in _manabot_imports()
         if (module.split(".")[0] == "mlx" and mlx not in path.parents)
+        or (module.split(".")[0] in {"jax", "jaxlib"} and jax not in path.parents)
         or (
             module.startswith("manabot.backends.")
             and module.split(".")[2] != "torch"
@@ -525,20 +527,22 @@ def test_backend_resolver_selects_configured_backends_and_names_missing_extras(
 
     assert resolve("torch").name == "torch"
     assert resolve("torch", precision="float32").name == "torch"
-    with pytest.raises(ValueError, match="only for the MLX backend"):
+    with pytest.raises(ValueError, match="only for the MLX and JAX backends"):
         resolve("torch", precision="bfloat16")
-    with pytest.raises(ValueError, match="available backends: torch, mlx"):
+    with pytest.raises(ValueError, match="available backends: torch, mlx, jax"):
         resolve("unknown")
     original = importlib.import_module
 
     def without_framework(name: str, package: str | None = None) -> ModuleType:
-        if name == "mlx.core":
+        if name in {"mlx.core", "jax"}:
             raise ImportError("fixture: unavailable framework")
         return original(name, package)
 
     monkeypatch.setattr(importlib, "import_module", without_framework)
     with pytest.raises(ImportError, match="'mlx' extra"):
         resolve("mlx")
+    with pytest.raises(ImportError, match="'jax' extra"):
+        resolve("jax")
 
 
 # CLI and child-process entry points choose the backend before passing its

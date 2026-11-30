@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--backend",
-        choices=("torch", "mlx"),
+        choices=("torch", "mlx", "jax"),
         default="torch",
         help="CPU float32 backend for checkpoint admission and play (default %(default)s)",
     )

@@ -54,6 +54,8 @@ class SelfPlayRecipe(RunSettings):
     def backend_runs_on_device(self) -> Self:
         if self.backend == "mlx" and self.device == "cuda":
             raise ValueError("backend 'mlx' runs on device 'mps' or 'cpu', not 'cuda'")
+        if self.backend == "jax" and self.device == "mps":
+            raise ValueError("backend 'jax' runs on device 'cuda' or 'cpu', not 'mps'")
         return self
 
 

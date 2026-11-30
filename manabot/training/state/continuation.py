@@ -238,7 +238,14 @@ def restore_continuation(
     if not sampling_path.is_file():
         raise ValueError(f"missing {SAMPLING_FILE}")
     domain = header.get("sampling_domain", "")
-    if domain not in {"mlx", "torch:cpu", "torch:mps", "torch:cuda"}:
+    if domain not in {
+        "mlx",
+        "torch:cpu",
+        "torch:mps",
+        "torch:cuda",
+        "jax:cpu",
+        "jax:cuda",
+    }:
         raise ValueError(f"{LEARNER_FILE}: invalid sampling_domain {domain!r}")
     expected_header = continuation_header(
         settings,

@@ -99,7 +99,7 @@ def damped_policy_loss(
     rl.check_logs(behavior_logs, valid)
     rl.check_probabilities(reference, valid, positive=True)
     rl.require(
-        advantages.abs() < float("inf"),
+        abs(advantages) < float("inf"),
         "nonfinite_advantages",
         advantages=advantages,
         valid=valid,
