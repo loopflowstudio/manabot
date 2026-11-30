@@ -26,7 +26,7 @@ from etude.jobs import (
     evaluation_group,
 )
 from etude.page import build
-from etude.records import ArtifactRef
+from etude.records import ArtifactRef, Continuation
 from etude.report import Include, Matches
 from etude.train.read import read_all
 import pytest
@@ -102,6 +102,7 @@ def record_candidate(
     updates: tuple[int, ...],
     *,
     resume: bool = False,
+    continues: Continuation | None = None,
 ) -> None:
     with recording(
         experiment=EXPERIMENT,
@@ -110,6 +111,7 @@ def record_candidate(
         seed=run.seed,
         config=tla_trophy.preset_config(preset, tla_trial_template.Config),
         clocks=("updates", "training_seconds"),
+        continues=continues,
         directory=directory,
         strict=True,
         resume=resume,
@@ -380,17 +382,82 @@ def test_continuation_schedules_full_deals_for_the_extended_seed() -> None:
 
 
 def test_fresh_large_run_evaluates_from_its_first_checkpoint(tmp_path: Path) -> None:
+    for control in cohort().medium:
+        record_candidate(tmp_path, candidate(control), MEDIUM, (100, 200, 400))
     source = cohort().large[0]
     initial = replace(source.checkpoints[0], updates=0, training_seconds=0)
     run = candidate(
-        replace(source, checkpoints=(initial, *source.checkpoints)), end=200
+        replace(source, checkpoints=(initial, *source.checkpoints)),
+        end=200,
+        seed=40903,
     )
     record_candidate(tmp_path, run, LARGE, (0, 100, 200))
     state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
+    assert len(state.lines) == 3
+    assert {line.launch for line in state.lines} == {NAME}
+    assert len({line.job for line in state.lines}) == 2
     jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
     assert jobs[0].name == f"tla-v1-large-{NAME}-heuristic"
     assert [c.at["updates"] for c in jobs[0].checkpoints] == [0, 100, 200]
-    assert len(schedule(jobs[0], state).schedule()) == 3 * 32
+    assert Counter(c.checkpoint for c in schedule(jobs[0], state).schedule()) == {
+        c.key: 32 for c in jobs[0].checkpoints
+    }
+    with pytest.raises(ValueError, match="one job and role"):
+        tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
+
+
+def test_large_line_includes_checkpoints_from_before_etude_continue(
+    tmp_path: Path,
+) -> None:
+    source = cohort().large[0]
+    parent = candidate(source, end=MEDIUM.updates)
+    record_candidate(tmp_path, parent, MEDIUM, (100, 200, 300, 400))
+    (stored,) = read_all(tmp_path, EXPERIMENT)
+    assert stored.file is not None
+    child = replace(candidate(source, end=600), name=f"{NAME}-continued@{parent.seed}")
+    record_candidate(
+        tmp_path,
+        child,
+        MEDIUM,
+        (500, 600),
+        continues=Continuation(
+            parent=stored.file.source_key, clock="updates", value=400
+        ),
+    )
+    state = state_of(read_all(tmp_path, EXPERIMENT), EXPERIMENT, retained=())
+    (line,) = state.lines
+    assert line.name == parent.name
+    jobs = tla_control.control_evaluations(state, name=NAME, preset=LARGE)
+    heuristic = jobs[0]
+    assert heuristic.name == f"tla-v1-large-{NAME}-heuristic"
+    assert {c.at["updates"]: c.run for c in heuristic.checkpoints} == {
+        100: parent.name,
+        200: parent.name,
+        300: parent.name,
+        400: parent.name,
+        500: child.name,
+        600: child.name,
+    }
+    assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
+        c.key: 32 for c in heuristic.checkpoints
+    }
+
+
+def test_seating_counts_only_lines_with_the_selected_checkpoint_role() -> None:
+    first, second = (candidate(control) for control in cohort().medium)
+    ema = second.checkpoints[-1].model_copy(update={"role": "ema"})
+    state = trial_state(
+        first, replace(second, checkpoints=Checkpoints((*second.checkpoints, ema)))
+    )
+    assert first.seed is not None
+    (heuristic, *_) = tla_control.control_evaluations(
+        state, name=NAME, preset=MEDIUM, seeds=(first.seed,)
+    )
+    assert Counter(c.checkpoint for c in schedule(heuristic, state).schedule()) == {
+        c.key: 32 for c in heuristic.checkpoints
+    }
+    with pytest.raises(ValueError, match="one job and role"):
+        tla_control.control_evaluations(state, name=NAME, preset=MEDIUM)
 
 
 def test_trial_seats_all_seeds_and_lowers_verified_control_inputs() -> None:
@@ -675,15 +742,113 @@ def test_report_selects_heuristic_tournaments_by_preset_in_one_experiment(
         )
 
 
-@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
-def test_page_pools_paired_controls_and_places_only_candidates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preset: Preset
-) -> None:
+@pytest.fixture
+def trial_records(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("ETUDE_HOME", str(tmp_path / "home"))
     directory = tmp_path / "runs"
     monkeypatch.setenv("ETUDE_TRACK_DIR", str(directory))
     monkeypatch.setattr(tla_control, "DEALS", 2)
     monkeypatch.setattr(tla_control, "ENDPOINT_DEALS", 4)
+    return directory
+
+
+def store_results(
+    directory: Path, state: ExperimentState, jobs: list[EvalJob]
+) -> Counter[tuple[str, int, str]]:
+    coverage: Counter[tuple[str, int, str]] = Counter()
+    for job in jobs:
+        assert isinstance(job.tournament, Benchmark)
+        checkpoints = {c.key: c for c in job.checkpoints}
+        matches = [called.match for called in schedule(job, state).schedule()]
+        assert len(matches) == len(job.checkpoints) * len(job.tournament.seatings)
+        with evaluating(
+            job.tournament,
+            experiment=EXPERIMENT,
+            checkpoints=tuple(c.ref for c in job.checkpoints),
+            lines=state.lines,
+            matches=matches,
+            directory=directory,
+        ) as active:
+            for match in active.matches:
+                learner, opponent = match.players
+                assert isinstance(learner, CheckpointPlayer)
+                checkpoint = checkpoints[learner.checkpoint.key]
+                coverage[checkpoint.run, checkpoint.ordinal, job.name] += 1
+                value = 0.6 if "@40902-" in opponent.name else 0.8
+                active.store(
+                    match,
+                    {
+                        "plays": [
+                            {"seat": 0, "score": value},
+                            {"seat": 1, "score": 1 - value},
+                        ]
+                    },
+                )
+    return coverage
+
+
+def test_medium_report_keeps_played_comparisons_through_large_resume(
+    trial_records: Path,
+) -> None:
+    first, second = cohort().medium
+    record_candidate(trial_records, candidate(first), MEDIUM, (100, 200, 300, 400))
+    last = second.checkpoints[-1]
+    extension = tuple(
+        replace(
+            last,
+            updates=update,
+            training_seconds=last.training_seconds + 95 * (update - 400),
+        )
+        for update in (450, 500, 550, 600, LARGE.updates)
+    )
+    run = candidate(
+        replace(second, checkpoints=(*second.checkpoints, *extension)),
+        speed=1.5,
+        end=LARGE.updates,
+    )
+    record_candidate(trial_records, run, MEDIUM, (100, 200, 300, 400))
+    before = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    jobs = tla_trial_template.eval_jobs(before)
+    coverage = store_results(trial_records, before, jobs)
+
+    record_candidate(trial_records, run, MEDIUM, (450,), resume=True)
+    resumed = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    running = replace(
+        resumed,
+        runs=tuple(
+            replace(member, state="running") if member.name == run.name else member
+            for member in resumed.runs
+        ),
+    )
+    assert tla_trial_template.eval_jobs(running) == jobs
+
+    record_candidate(
+        trial_records, run, MEDIUM, (500, 550, 600, LARGE.updates), resume=True
+    )
+    finished = state_of(read_all(trial_records, EXPERIMENT), EXPERIMENT, retained=())
+    assert tla_trial_template.eval_jobs(finished) == jobs
+    page = build(
+        trial_records,
+        Experiment(
+            name=EXPERIMENT,
+            eval=tla_trial_template.eval_jobs,
+            file=Path(tla_trial_template.__file__),
+            report=tla_trial_template.report,
+        ),
+    )
+    assert not page.notes
+    assert {
+        (entry.run, entry.ordinal, entry.tournament): entry.played
+        for entry in page.coverage
+    } == coverage
+    assert all(not entry.unplayed and not entry.failed for entry in page.coverage)
+
+
+@pytest.mark.parametrize("preset", [MEDIUM, LARGE], ids=lambda preset: preset.name)
+def test_page_pools_paired_controls_and_places_only_candidates(
+    trial_records: Path, monkeypatch: pytest.MonkeyPatch, preset: Preset
+) -> None:
+    directory = trial_records
     monkeypatch.setattr(tla_trial_template, "PRESET", preset)
 
     controls = cohort().controls(preset)
@@ -714,34 +879,7 @@ def test_page_pools_paired_controls_and_places_only_candidates(
             for job in family_jobs(jobs, "equal-time")
         )
     checkpoints = {c.key: c for run in runs for c in run.checkpoints}
-    expected_coverage: Counter[tuple[str, int, str]] = Counter()
-    for job in jobs:
-        assert isinstance(job.tournament, Benchmark)
-        matches = [called.match for called in schedule(job, state).schedule()]
-        assert len(matches) == len(job.checkpoints) * len(job.tournament.seatings)
-        with evaluating(
-            job.tournament,
-            experiment=EXPERIMENT,
-            checkpoints=tuple(c.ref for c in job.checkpoints),
-            lines=state.lines,
-            matches=matches,
-            directory=directory,
-        ) as active:
-            for match in active.matches:
-                learner, opponent = match.players
-                assert isinstance(learner, CheckpointPlayer)
-                checkpoint = checkpoints[learner.checkpoint.key]
-                expected_coverage[checkpoint.run, checkpoint.ordinal, job.name] += 1
-                value = 0.6 if "@40902-" in opponent.name else 0.8
-                active.store(
-                    match,
-                    {
-                        "plays": [
-                            {"seat": 0, "score": value},
-                            {"seat": 1, "score": 1 - value},
-                        ]
-                    },
-                )
+    expected_coverage = store_results(directory, state, jobs)
 
     page = build(
         directory,

@@ -462,10 +462,13 @@ uv run etude launch experiments/tla_trial_template.py --job epochs-2 --seed 4090
 
 Pass `LARGE` to `control_evaluations` and `control_report` for the extended
 comparison. It includes fresh `LARGE` runs from their first checkpoint and
-resumed `MEDIUM` runs once they save a checkpoint past `u400`, including runs
-that fail before `u2000`. Pass `seeds=(40902,)` to compare only that seed from
-its first checkpoint. The `LARGE` heuristic uses the 100-update grid through
-`u2000`. The `MEDIUM` heuristic grid ends at `u400` even after a run extends.
+resumed `MEDIUM` learner lines once they save a checkpoint past `u400`, including
+lines that fail before `u2000`. Checkpoints from earlier runs in the same line
+are eligible on the `LARGE` grid. Pass `seeds=(40902,)` to compare only that seed
+from its first checkpoint. The selected checkpoints must share one Etude job
+and policy role. The `LARGE` heuristic uses the 100-update grid through `u2000`.
+Every `MEDIUM` comparison ends at or before `u400`. A checkpoint past `u400`
+closes the `MEDIUM` equal-time comparison even while the extension runs.
 Preset-scoped tags give each preset's tournaments distinct names, and each
 report draws its selected cohort. Release-candidate verification trains fresh.
 

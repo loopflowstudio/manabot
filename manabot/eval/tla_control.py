@@ -207,14 +207,19 @@ def deal_names(tag: str, count: int) -> tuple[str, ...]:
     return tuple(f"{tag}-deal-{index + 1}" for index in range(count))
 
 
-def large_run(run: TrainingRunSummary) -> bool:
-    last = run.checkpoints.last
-    if last is not None and last.at.get("updates", 0) > MEDIUM.updates:
+def large_line(
+    runs: Sequence[TrainingRunSummary], checkpoints: Sequence[CheckpointRecord]
+) -> bool:
+    if any(c.at.get("updates", 0) > MEDIUM.updates for c in checkpoints):
         return True
-    record = run.stored.file if run.stored is not None else None
-    config = json.loads(record.config_json) if record and record.config_json else None
-    updates = config.get("updates") if isinstance(config, dict) else None
-    return isinstance(updates, int) and updates >= LARGE.updates
+    for run in runs:
+        record = run.stored.file if run.stored is not None else None
+        if record and record.config_json:
+            config = json.loads(record.config_json)
+            updates = config.get("updates") if isinstance(config, dict) else None
+            if isinstance(updates, int) and updates >= LARGE.updates:
+                return True
+    return False
 
 
 def control_evaluations(
@@ -230,17 +235,43 @@ def control_evaluations(
 
     selected = cohort(version)
     controls = selected.controls(preset)
-    # Etude divides each slot's games across the job's lines, including lines
-    # with no checkpoint in this tournament.
-    games = sum(line.launch == name for line in state.lines)
-    runs = [run for run in state.runs if run.launch == name]
-    if seeds is not None:
-        runs = [run for run in runs if run.seed in seeds]
-    elif preset.name == "large":
-        runs = [run for run in runs if large_run(run)]
-    checkpoints = tuple(checkpoint for run in runs for checkpoint in run.checkpoints)
+    stride = 2 * preset.checkpoint_every
+    by_line: dict[str, list[TrainingRunSummary]] = defaultdict(list)
+    for run in state.runs:
+        by_line[run.line].append(run)
+    checkpoints: list[CheckpointRecord] = []
+    timed: list[TimeComparison] = []
+    for line, runs in by_line.items():
+        first = next((run for run in runs if run.name == line), runs[0])
+        if first.launch != name or (seeds is not None and first.seed not in seeds):
+            continue
+        saved = [checkpoint for run in runs for checkpoint in run.checkpoints]
+        if seeds is None and preset.name == "large" and not large_line(runs, saved):
+            continue
+        within = [c for c in saved if c.at.get("updates", 0) <= preset.updates]
+        ended = len(within) < len(saved) or all(run.ended for run in runs)
+        checkpoints.extend(within)
+        timed.extend(
+            pair
+            for pair in time_comparisons(within, controls, ended=ended)
+            if pair.endpoint or pair.candidate.at["updates"] % stride == 0
+        )
     if not checkpoints:
         return []
+
+    # Etude divides each slot's games across every line in the held checkpoint's
+    # job and role, including lines with no checkpoint in this tournament.
+    lines = state.lines
+    held_keys = {checkpoint.key for checkpoint in checkpoints}
+    scopes = {
+        (line.job, line.role)
+        for line in lines
+        if any(ref.key in held_keys for ref in line.checkpoints)
+    }
+    if len(scopes) != 1:
+        raise ValueError(f"{name}: select candidate checkpoints from one job and role")
+    (scope,) = scopes
+    games = sum((line.job, line.role) == scope for line in lines)
 
     pools = corpus_input()
     environment = Environment(
@@ -324,7 +355,7 @@ def control_evaluations(
         c
         for c in checkpoints
         if (updates := c.at.get("updates")) is not None
-        and 0 <= updates <= preset.updates
+        and updates >= 0
         and updates % preset.checkpoint_every == 0
     ]
     jobs = []
@@ -343,19 +374,6 @@ def control_evaluations(
         )
 
     time_tag = family_tag(version, preset, name, "equal-time")
-    stride = 2 * preset.checkpoint_every
-    by_line: dict[str, list[TrainingRunSummary]] = defaultdict(list)
-    for run in runs:
-        by_line[run.line].append(run)
-    timed: list[TimeComparison] = []
-    for lineage in by_line.values():
-        saved = [checkpoint for run in lineage for checkpoint in run.checkpoints]
-        ended = all(run.ended for run in lineage)
-        timed.extend(
-            pair
-            for pair in time_comparisons(saved, controls, ended=ended)
-            if pair.endpoint or pair.candidate.at["updates"] % stride == 0
-        )
     for index, control in enumerate(controls):
         # A pin's endpoint deals apply only to the checkpoints ending there.
         base: dict[int, list[CheckpointRecord]] = defaultdict(list)
