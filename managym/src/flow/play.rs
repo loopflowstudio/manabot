@@ -1800,8 +1800,9 @@ impl Game {
         } else if (ability.mana_cost.mana_value > 0
             || ability.waterbend
             || ability.life_cost > 0
-            || ability.sacrifice.is_some())
-            && !self.activation_x_payable(player, permanent, ability_index, ability, 0)
+            || ability.sacrifice.is_some()
+            || ability.chosen_tap().is_some())
+            && !self.activation_payable(player, permanent, ability_index, ability, 0)
         {
             return 1..=0;
         }
@@ -1822,7 +1823,7 @@ impl Game {
         bounds
             .take_while(move |&x| {
                 !has_mana_x
-                    || self.activation_x_payable(player, permanent, ability_index, ability, x as u8)
+                    || self.activation_payable(player, permanent, ability_index, ability, x as u8)
             })
             .filter(move |&x| {
                 !has_targets
@@ -1878,7 +1879,7 @@ impl Game {
                 .activation_x_bounds(player, *permanent, *ability_index, ability)
                 .contains(&x)
             && (ability.mana_cost.x == 0
-                || self.activation_x_payable(player, *permanent, *ability_index, ability, x as u8))
+                || self.activation_payable(player, *permanent, *ability_index, ability, x as u8))
             && (ability.target_requirements().is_empty()
                 || self.activation_targets_available(player, source, *ability_index, ability, x));
         if !legal {

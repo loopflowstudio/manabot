@@ -1175,6 +1175,8 @@ the color modal, because `{G}` leaves a choice between Plains and Forest while
 
 Cast, activation and resolution payments use the same feasibility check.
 Each offered payment step leaves a way to finish.
+An activation that requires a sacrifice accounts for waterbend when offering
+the ability and each sacrifice or mana alternative.
 Fiend Artisan offers an X only if the player can pay the mana and still
 sacrifice another creature. A creature reserved for the sacrifice can tap
 for mana first, while a mana ability that sacrifices it consumes that option.
