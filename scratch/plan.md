@@ -309,10 +309,12 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    with the relation limit held at 256 before updating the cost table.
 
 2. **Permanents at 256 and the standing configs** — complete in `a8fe16f54`. The 97-permanent, 66-relation fixture encodes, archives and scores, and both smaller limits raise typed errors. Fresh settings use 256. Opponent-memory and Elemental keep 40. Focused checks report 46 passed and one CUDA skip.
-3. **Final audit.** Pass 1 converted the internal layout callers and Rust
-   construction sites and added the 0.4.0 deprecation. Check the final docs
-   against the raised defaults and run the directed observation-shape checks.
-   Leave the complete debug Rust suite and Engine Budget to CI.
+3. **Final audit** — complete in `5791760fe`. The engine and model docs match
+   the live layout and the encoding examples ran successfully. Arena admission
+   and replay preserve explicit relation and shared-effect capacities. The
+   directed layout, arena admission, frontier registration, and monitoring
+   checks covered 29 distinct passing tests. The public API snapshot check
+   passed. The complete debug Rust suite and Engine Budget remain for CI.
 
 ## Deferred findings
 

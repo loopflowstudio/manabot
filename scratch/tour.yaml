@@ -1,4 +1,4 @@
-at: a8fe16f547b10bc473d584d6cf6005a45da13561
+at: 5791760fe9b589075e8d142beb3185d54b59e059
 first:
   - path: docs/engine.md
     why: The native API, capacities and compatibility promises
@@ -24,6 +24,8 @@ first:
     why: Scores 97 permanents and 66 relations end to end
   - path: tests/env/test_observation_batch_archive.py
     why: Checks decoding of the original format-1 layout
+  - path: tests/eval/test_evaluation_match.py
+    why: Carries explicit limits through arena admission and replay
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of additions to the API
