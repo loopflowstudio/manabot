@@ -100,10 +100,15 @@ counter rose by one board rebuild per mill pair.
 Branch base `ac2b7d6bb` and candidate `521302157` used the same locked
 release benchmark sources and default features on the M4 Max.
 
-| Benchmark | Base instructions retired | Candidate instructions retired | Change |
-|---|---:|---:|---:|
-| `bench_steps` | 37,156,537,858 | 37,354,946,259 | +0.53% |
-| `bench_search` | 632,969,180,486 | 643,658,666,993 | +1.69% |
+| Benchmark | Base instructions retired | Candidate instructions retired | Change | Base / candidate wall seconds |
+|---|---:|---:|---:|---:|
+| `bench_steps` | 37,156,537,858 | 37,354,946,259 | +0.53% | 17.20 / 46.53 |
+| `bench_search` | 632,969,180,486 | 643,658,666,993 | +1.69% | 162.04 / 401.63 |
+
+Wall seconds are whole-process `/usr/bin/time -l` readings on a contended host.
+Use retired instructions for the comparison. Commit `56a4e5cb0` added the
+constructed recipes and notes to the measured candidate and has identical
+engine and curated benchmark sources.
 
 Both `bench_steps` runs played 512 games in 119,453 steps with no caps and
 digest `9897414478134187774`. Both `bench_search` runs agreed on action counts
@@ -116,15 +121,67 @@ digests below, covering 40 decisions per seed.
 | 2 | `12945150739141146268` | `9cb664ca026aa6b3aeaedb9501da07ad3869149193dccdb11d45e1e72039a9d2` |
 | 3 | `200128212830785895` | `6711509b8cffc602a4ef32b333b83b659132e89c8d44b75025062289becefc7c` |
 
-### Scope for `engine-measure`
+### CPU profiles and remaining performance slices
 
-Profile the coupled Bloom Tender actions and cast on the five-color board,
-where doubling from 8 to 16 sources raised the selected instruction count
-3.18× while witness calls rose 1.70×. Profile Grim Tutor's payment with
-multiple Paradise Druids at priority and after tapping one. The 8-to-16 step
-raised selected instructions 5.22×, and the Waterskin control kept board
-rebuilds at zero. Shared scaling costs reproduced on existing cards belong
-with `engine-performance` Tasks.
+On `56a4e5cb0`, release `bench_states` with the `benchmark` feature reproduced
+the two payment workloads and their Waterskin control. The stacks below are
+1 ms macOS `sample` observations under `bench_states::run`, excluding process
+startup and fixture construction. Counts are inclusive and overlap.
+
+**Slice 7 — Paradise Druid activation affordability.** On the size 4/8/16
+Grim Tutor casts, 35 of 36 samples reached `PaymentModel::activation_payable`
+and the coupled search. A separate size 16/24 profile found the same path in
+56 of 57 samples, including forks that rebuilt payment sources and evaluated
+the layer board after taps. At 4/8/16 the priority cast rebuilt 24/80/288
+boards and the after-tap cast rebuilt 15/63/255. Both series were zero for
+Waterskins. The zero witness-call counter in the Druid rows counts entries
+into the arithmetic solver only.
+
+- Hypothesis and deletion. Losing hexproof changes legal targets, but on
+  this board it cannot change which sources can pay Grim Tutor's fixed cost.
+  Use that distinction in the boolean feasibility check for each offered mana
+  activation to eliminate speculative native tap, mode and board-rebuild
+  sequences. Use the existing payment model only where its supply remains
+  exact across those taps. Keep the coupled check for unresolved dependencies,
+  including a payment predicate reading a changed keyword, a tap-sensitive
+  discount, a change to haste or a mana trigger. Keep actual layer invalidation,
+  action emission and selection of the first executable witness intact.
+- Focused check. Run `paradise-druid-taps --sizes 4,8,16 --layers step:cast`
+  (digest `db90bfa48c86f1b451c7e804c67f87c6d9dfccaae3ab4e8d3a56eb9734534572`).
+  At both checkpoints require fewer rebuilds and lower instructions against
+  the 511.82M size-16 setup-subtracted baseline for the two casts combined.
+  Check all 18 priority actions and 17 after-tap actions at size 16 in order.
+  Use the debug Paradise Druid targeting test, a keyword-dependent payment
+  counterexample and the existing coupled payment oracles to check the boundary.
+
+**Slice 8 — Bloom Tender's colors on one board.** All three in-harness samples
+at 4/8/16 reached activation affordability. In a separate 16/24/32/40
+five-color profile, 26 of 27 samples were in the cast. Nineteen of the 27
+were building pure payment models inside the coupled solver, including eight
+in `current_mana_output`. Finalizing each Tender scans the same controller's
+permanents for the same five colors. The 8-to-16 instruction increase was
+3.18× against 1.70× as many cast witness calls.
+
+- Hypothesis and deletion. Reuse the union of effective colors once per
+  controller on the same immutable layer board for the unrestricted
+  `AddManaPerColor` predicate. This removes a full battlefield traversal per
+  additional Tender. Preserve the filtered scan for other predicates and the
+  independent debug recomputation. Read the current board after a sacrifice,
+  control change, phasing or color change. A payment fork must observe its
+  own board. Keep the coupled solver and its source order.
+- Focused check. Run `bloom-tender-coupled --sizes 4,8,16 --layers actions,step:cast`
+  (digest `ddd20043d4d21c2858b54c6d8a32caf644cd3be0bc7d833b46770706d005637f`).
+  Compare the 4.84/11.15/35.40M instruction series and its growth, checking
+  the same action identities and first witnesses. Exercise the debug Eventide
+  tests for layered colors, mana triggers and sacrificing the only blue source.
+
+For each slice, use the same setup subtraction as the table above, rerun the
+debug layer/payment checks and benchmark example self-tests, and preserve the
+constructed and curated digests, observation capacities and native skipping.
+Recheck the uninstrumented release pair for a global cost. Keep a slice only
+if it reduces the measured work with those contracts intact. General costs
+of cloning game states and rebuilding payment sources in coupled search are
+follow-ups for `engine-performance`.
 
 ---
 

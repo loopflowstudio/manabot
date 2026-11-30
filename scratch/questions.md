@@ -3,3 +3,5 @@
 The extra-turn test uses Temporal Manipulation and the opposing Avatar Kuruk's activation. Both use the same extra-turn rule, and different recipients make the order observable.
 
 The stress recipes use 4, 8 and 16 as their default sizes. The Tutelage fixture grows the contiguous run of blue cards under one enchantment so its repeat cost can be read separately from trigger ordering. The mana fixtures use a Treasure for sacrifice mana.
+
+The performance plan uses 4, 8 and 16 for before/after comparisons. The additional sampled sizes identify call stacks only. A size-64 Bloom Tender probe exposed one priority action and emitted no cast row, so it supplies no evidence about cast growth.
