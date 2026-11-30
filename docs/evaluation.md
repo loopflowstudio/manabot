@@ -1060,11 +1060,13 @@ A position file records puzzle facts only (no band or attempt number):
   by `kind`: `cast`, `play_land`, `activate`, `pass`, `target` (`side` `"hero"`
   or `"villain"`, with `card` or `"player": true`), `attack`, `block`,
   `decline`, `mode`, `pay`, `scry`, `select`, or `discard`, with an optional
-  `index` disambiguator for duplicate permanents. Matching zero or multiple
-  legal actions is a validation error naming the choice and offered actions.
+  zero-based `index` among matching offers for duplicate permanents.
+  Matching zero or multiple legal actions without a valid disambiguator is
+  a validation error naming the choice and offered actions.
 - **`Goal`.** One of `win_by` (`turn`), `alive_at` (`turn`), `absent` (`card`,
   `side`), `life_at_least` (`life`), or `and` (`goals`). A hero game win before
-  `horizon_turns` always satisfies the goal.
+  `horizon_turns` always satisfies the goal. Board predicates read the last
+  cleanup position on that turn, before any forced actions in the next turn.
 - **Admission checks.** `validate` runs four stages before `review`:
   1. **Win control:** replaying `win` then `win_then` (`"pass"` or
      `"heuristic"`) must satisfy `goal` on every deal seed.

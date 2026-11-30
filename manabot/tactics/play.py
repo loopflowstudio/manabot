@@ -1,0 +1,259 @@
+"""Build a closed-decklist position and play it through its goal boundary."""
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+
+from manabot.env.match import Match
+from manabot.infra.config import MatchConfig
+from manabot.tactics.choices import (
+    HERO,
+    VILLAIN,
+    PlayedAction,
+    PositionError,
+    action_evidence,
+    resolve_choice,
+    subjects,
+)
+from manabot.tactics.position import (
+    Absent,
+    And,
+    Continuation,
+    Goal,
+    LifeAtLeast,
+    Line,
+    Position,
+    TurnGoal,
+    checks_board,
+)
+from manabot.verify.text_observation import keep_opening_hands
+import managym
+
+Solver = Callable[[managym.Env, managym.Observation], int]
+
+
+@dataclass(frozen=True)
+class Play:
+    env: managym.Env
+    obs: managym.Observation
+    line: tuple[PlayedAction, ...] = ()
+    villain_choices: int = 0
+    villain_history: tuple[managym.Observation, ...] = ()
+    horizon_board: managym.Observation | None = None
+
+
+def matchup(position: Position) -> managym.GameSetup:
+    return Match(
+        MatchConfig(
+            hero="hero",
+            villain="villain",
+            hero_deck=position.decks.hero,
+            villain_deck=position.decks.villain,
+            world=managym.WORLD_SETUP,
+            decklists="closed",
+        )
+    ).to_rust()
+
+
+def build_position(position: Position, seed: int, setup: managym.GameSetup) -> Play:
+    """Rebuild the root, preserving ordinary native decisions after injection."""
+    env = managym.Env(seed=seed)
+    obs = keep_opening_hands(env, env.reset(setup)[0])
+    if (
+        obs.turn.turn_number != 1
+        or obs.turn.phase != managym.PhaseEnum.PRECOMBAT_MAIN
+        or obs.agent.player_index != HERO
+        or obs.action_space.action_space_type != managym.ActionSpaceEnum.PRIORITY
+    ):
+        raise PositionError(f"{position.key}: expected hero turn-one main priority")
+
+    for seat, authored in (
+        (HERO, position.setup.hero),
+        (VILLAIN, position.setup.villain),
+    ):
+        env.scenario_clear_hand(seat)
+        for name in authored.hand:
+            env.scenario_force_card_in_hand(seat, name)
+        for perm in authored.battlefield:
+            env.scenario_force_battlefield(seat, perm.name, True)
+        env.scenario_set_life(seat, authored.life)
+
+    obs = env.scenario_refresh()
+    edit = managym.GameStateEdit
+    edits: list[managym.GameStateEdit] = []
+    for authored, permanents in (
+        (position.setup.hero, obs.agent_permanents),
+        (position.setup.villain, obs.opponent_permanents),
+    ):
+        for spec, perm in zip(authored.battlefield, permanents, strict=True):
+            if spec.name != perm.characteristics.name:
+                raise PositionError(
+                    f"{position.key}: injected battlefield order or name changed"
+                )
+            if spec.tapped:
+                edits.append(edit.set_tapped(perm.id, True))
+            if spec.damage:
+                edits.append(edit.set_damage(perm.id, spec.damage))
+            for kind, count in sorted(spec.counters.items()):
+                edits.append(edit.set_counters(perm.id, kind, count))
+    if edits:
+        obs = env.edit_game_state(edits)
+
+    # Refreshing an injected root publishes priority without running the tick.
+    if len(obs.action_space.actions) == 1:
+        obs = env.step(0)[0]
+    for choice in position.prelude:
+        obs = env.step(resolve_choice(obs, choice))[0]
+    if (
+        obs.game_over
+        or obs.agent.player_index != HERO
+        or obs.turn.turn_number > position.horizon_turns
+    ):
+        raise PositionError(
+            f"{position.key}: the prelude must stop at a live hero decision"
+        )
+    return Play(env, obs)
+
+
+def finished(play: Play, position: Position) -> bool:
+    return play.obs.game_over or play.obs.turn.turn_number > position.horizon_turns
+
+
+def meets_goal(goal: Goal, hero: managym.Observation, *, terminal: bool) -> bool:
+    if isinstance(goal, TurnGoal):
+        if goal.kind == "win_by":
+            return hero.game_over and hero.won and hero.turn.turn_number <= goal.turn
+        return hero.turn.turn_number > goal.turn or (
+            hero.turn.turn_number == goal.turn and not terminal
+        )
+    if isinstance(goal, And):
+        return all(meets_goal(part, hero, terminal=terminal) for part in goal.goals)
+    if terminal:
+        return False
+    if isinstance(goal, Absent):
+        permanents = (
+            hero.agent_permanents if goal.side == "hero" else hero.opponent_permanents
+        )
+        return all(perm.characteristics.name != goal.card for perm in permanents)
+    assert isinstance(goal, LifeAtLeast)
+    return hero.agent.life >= goal.life
+
+
+def solved(play: Play, position: Position) -> bool:
+    """Judge the turn boundary, overruling the goal on a timely game win."""
+    if not finished(play, position):
+        raise ValueError("cannot judge a live position before its horizon")
+    terminal = (
+        play.obs.game_over and play.obs.turn.turn_number <= position.horizon_turns
+    )
+    if terminal and play.env.winner_index() == HERO:
+        return True
+    hero = play.horizon_board
+    if hero is None:
+        hero = (
+            play.obs
+            if play.obs.agent.player_index == HERO
+            else play.env.observation_for_player(HERO)
+        )
+    return meets_goal(position.goal, hero, terminal=terminal)
+
+
+def passive_action(obs: managym.Observation) -> int:
+    for index, action in enumerate(obs.action_space.actions):
+        if (
+            action.action_type
+            in (
+                managym.ActionEnum.PRIORITY_PASS_PRIORITY,
+                managym.ActionEnum.DECLINE_CHOICE,
+            )
+            or action.declared is False
+        ):
+            return index
+    raise PositionError(
+        f"pass continuation cannot answer {obs.action_space.action_space_type}"
+    )
+
+
+def horizon_board(cuts: list[managym.Env], horizon: int) -> managym.Observation:
+    for cut in reversed(cuts):
+        hero = cut.observation_for_player(HERO)
+        if (
+            hero.turn.turn_number == horizon
+            and hero.turn.step == managym.StepEnum.ENDING_CLEANUP
+        ):
+            return hero
+    raise PositionError(f"no native cleanup position for turn {horizon}")
+
+
+def commit(play: Play, index: int, position: Position) -> Play:
+    """Step the owned environment in place and retain the selected offer."""
+    actions = play.obs.action_space.actions
+    if index < 0 or index >= len(actions):
+        raise PositionError(f"solver chose {index} from {len(actions)} offered actions")
+    evidence = action_evidence(play.obs, index, actions[index], subjects(play.obs))
+    capture = checks_board(position.goal)
+    if capture:
+        # Forced passes may cross the deadline and resolve the next upkeep
+        # within one step. The last cleanup cut belongs to the measured turn.
+        play.env.enable_presentation()
+    obs = play.env.step(index)[0]
+    board = None
+    if capture:
+        cuts = play.env.take_presentation_positions()
+        if obs.turn.turn_number > position.horizon_turns:
+            board = horizon_board(cuts, position.horizon_turns)
+    return replace(play, obs=obs, line=(*play.line, evidence), horizon_board=board)
+
+
+def settle_villain(play: Play, position: Position) -> Play:
+    """Continue to the next hero decision or the goal boundary.
+
+    A fork keeps the inputs to the stateful heuristic so its combat plans
+    can be reconstructed independently of the choices made on siblings.
+    """
+    heuristic = None
+    script = position.villain.script
+    while not finished(play, position) and play.obs.agent.player_index == VILLAIN:
+        if play.villain_choices < len(script):
+            index = resolve_choice(play.obs, script[play.villain_choices])
+        elif position.villain.then == "pass":
+            index = passive_action(play.obs)
+        else:
+            if heuristic is None:
+                heuristic = managym.Heuristic()
+                for prior in play.villain_history:
+                    heuristic.select_action(prior)
+            index = heuristic.select_action(play.obs)
+            play = replace(play, villain_history=(*play.villain_history, play.obs))
+        play = replace(
+            commit(play, index, position), villain_choices=play.villain_choices + 1
+        )
+    return play
+
+
+def play_line(play: Play, position: Position, line: Line) -> Play:
+    for choice in line:
+        if finished(play, position):
+            raise PositionError(
+                f"position ended before {choice.model_dump_json(exclude_none=True)}"
+            )
+        play = settle_villain(
+            commit(play, resolve_choice(play.obs, choice), position), position
+        )
+    return play
+
+
+def continuation(kind: Continuation) -> Solver:
+    if kind == "pass":
+        return lambda _env, obs: passive_action(obs)
+    heuristic = managym.Heuristic()
+    return lambda _env, obs: heuristic.select_action(obs)
+
+
+def finish(play: Play, position: Position, solver: Solver) -> Play:
+    while not finished(play, position):
+        if len(play.line) >= 2_000:
+            raise PositionError(f"{position.key}: exceeded 2,000 decisions")
+        play = settle_villain(
+            commit(play, solver(play.env, play.obs), position), position
+        )
+    return play
