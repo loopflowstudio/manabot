@@ -328,3 +328,31 @@ scoring. The retained trophy benchmark default omitted the heuristic version,
 which current evaluator admission requires. Etude reported about $0.03 for
 that attempt. The retry binds `native-v3` under its own tournament name and
 uses the same checkpoints and held-out deals.
+
+The four `mtg526-collection-learning/w160l8-{serial,pipelined}@{40903,40904}`
+runs froze training at `306c39449`. Every run completed 30 updates and
+retained 1,428,480 learner transitions. The versioned evaluation
+`mtg526-collection-learning/evals-a887493c3816` ran at `c5e453ae8` and
+delivered all 384 matches with no failures or invalid games. Each checkpoint
+played the same 32 deals with four deck and seat assignments per deal. The
+update columns give score points out of 128 games.
+
+| Mode | Seed | u10 | u20 | u30 | Mean score |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial | 40903 | 20 | 43 | 61 | 32.29% |
+| Serial | 40904 | 20 | 46 | 60 | 32.81% |
+| Pipelined | 40903 | 18 | 48 | 60 | 32.81% |
+| Pipelined | 40904 | 20 | 46 | 55 | 31.51% |
+
+**Keep `collection_pipeline` opt-in.** The pipelined mean was 32.16%
+against 32.55% serial, a 0.39 percentage-point deficit within the 0.52-point
+spread between the serial seeds. The matched differences were +0.52 and
+−1.30 points. At u30 alone, pipelined scored 2.34 points lower across the
+two seeds. The three-checkpoint comparison supports the keep decision over
+this window. Longer runs and additional seeds would be needed to estimate a
+later strength difference. The `w384l8` throughput gain still rests on one
+eligible matched update.
+
+After cleanup, Etude reported $0.09–$0.10 per training run and $0.08 for
+the completed evaluation. The launcher confirmed delivery and released
+every L4 rental.
