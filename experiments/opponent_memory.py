@@ -33,11 +33,12 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict
 
 from experiments.elemental_grid import DECKS, PACK
-from manabot.eval.agents import AGENTS, play_scalar
+from manabot.eval.agents import scalar_players
 from manabot.eval.pairing import play_pairing
 from manabot.experiment.setup import machine_setup
 from manabot.infra.config import ModelConfig, ObservationConfig
 from manabot.infra.run_settings import RunSettings
+from manabot.sim.agent import GamePlayer
 from manabot.sim.heuristic import heuristic_source_paths
 from manabot.sim.matchup import AuthoredMatchup
 from manabot.training.decks import UniformDecks
@@ -413,6 +414,8 @@ def evaluation_matchups(state: ExperimentState) -> tuple[Seating, ...]:
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Play stored branch exports; a capped pass retains matches for the next pass."""
+    from experiments.opponent_memory import play
+
     seatings = evaluation_matchups(state)
     if not seatings:
         return []
@@ -434,7 +437,6 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                 seatings=seatings,
             ),
             play=play,
-            agents=AGENTS,
             extras=("evaluation",),
             max_hours=3.0,
             max_usd=Decimal("4.00"),
@@ -443,11 +445,11 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     ]
 
 
-async def play(match: Match, agents: Sequence[object]) -> Result:
-    return await play_scalar(play_match, match, agents)
+def play(match: Match) -> Result:
+    return play_match(match, scalar_players(match))
 
 
-def play_match(match: Match, agents: Sequence[object]) -> Result:
+def play_match(match: Match, agents: Sequence[GamePlayer]) -> Result:
     """Validate pilot conditions and delegate the paired deal to the shared arena."""
     conditions = Conditions.model_validate(match.config)
     pairing = Pairing(

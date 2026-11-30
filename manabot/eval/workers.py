@@ -7,7 +7,6 @@ own shard, with its own vector, replay threads and resident checkpoint cache.
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial
 from multiprocessing.connection import Connection, wait
 import os
 from pathlib import Path
@@ -18,27 +17,22 @@ from time import monotonic
 from etude.eval.records import CheckpointPlayer, Match
 from etude.eval.result import Result
 
-from manabot.eval.agent_loader import (
-    EvalTarget,
-    clear_backend_cache,
-    cuda_total_memory_bytes,
-    load_with_precision,
-)
+from manabot.eval.agent_loader import EvalTarget, cuda_total_memory_bytes
+from manabot.eval.agents import policy_cache
 from manabot.eval.batch_play import (
+    Batch,
     BatchReport,
     Emit,
-    PolicyCache,
+    SpecFor,
     play_batch,
-    require_distinct_matches,
+    resolve_pairings,
 )
 from manabot.eval.pairing import PairingSpec
 from manabot.eval.vector import REPLAY_WORKERS, VECTOR_SLOTS
 from manabot.sim.child import ChildProcess
 from manabot.sim.registration import EvalPrecision
 
-type SpecFor = Callable[[Match], PairingSpec]
 type PlayBatches = Callable[[Sequence[Match], Emit, SpecFor], list[BatchReport]]
-type Batch = list[tuple[Match, PairingSpec]]
 
 
 def recommended_workers(
@@ -148,14 +142,6 @@ def shard_batch(batch: Batch, count: int) -> list[Batch]:
 class MatchOutcome:
     key: str
     outcome: Result | Exception
-
-
-def policy_cache(device: EvalTarget, capacity: int) -> PolicyCache:
-    return PolicyCache(
-        partial(load_with_precision, device=device),
-        capacity=capacity,
-        on_evict=partial(clear_backend_cache, device),
-    )
 
 
 def serve(
@@ -277,15 +263,7 @@ def eval_workers(
     def play(
         matches: Sequence[Match], emit: Emit, spec_for: SpecFor
     ) -> list[BatchReport]:
-        require_distinct_matches(matches)
-        batch: Batch = []
-        for match in matches:
-            try:
-                spec = spec_for(match)
-            except Exception as exc:
-                emit(match, exc)
-            else:
-                batch.append((match, spec))
+        batch = resolve_pairings(matches, emit, spec_for)
         if not batch:
             return []
         if policies is not None:

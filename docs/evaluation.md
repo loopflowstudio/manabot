@@ -582,6 +582,9 @@ divides its elapsed time among the active slots. A game's budget and recorded
 execution time use its share. The Etude run deadline covers admission, replay
 and result delivery too.
 
+The [M4 Max synchronous worker smoke](../experiments/reports/eval_throughput.md#etude-synchronous-worker-smoke-mtg-527-november-29-2026)
+records the managed and standalone measurements and their host load.
+
 On the M4 Max release panel, both two-worker MLX bf16 runs at each width
 finished 512 replay-verified games faster than the one-worker reference.
 The seeded `w384l8` traces matched across all MLX arms. The trained

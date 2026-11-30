@@ -42,6 +42,45 @@ including load averages and per-process peak RSS, and record the revision
 beside the comparison. Start each arm with a fresh output directory and reuse
 the seeded checkpoint bytes across its comparisons.
 
+## Etude synchronous worker smoke (MTG-527, November 29, 2026)
+
+On the M4 Max, the managed runner replay-verified all 512 games at 11,035
+games/hour, below the 31,000 target. Both workers picked MLX bf16 from
+`ETUDE_EVAL_DEVICE=metal` without `--device` or `MANABOT_EVAL_DEVICE`.
+Etude PR #161 at `ae1444ff2883f87dfea17edf13ff2a52a623353e` printed
+`etude: eval: 2 workers on metal for 93dfd7cfff0fe8fa (default), 1 bucket, 128 matches`.
+Each worker received one 64-deal assignment and used 64 game slots and two
+replay threads. The release engine was built from `f3172f095`. Both arms used
+MLX 0.32.4 and the trained raw update-2000 `w160l8` checkpoint
+(`26ff27b76cffd9a1076d5224b81886560262ee48a575c9cde5b9026520951f37`).
+
+| Arm | Wall (s) | Games/hour end to end / play | Forwards / decision rows | Mean / row-weighted batch | Worker forward seconds, summed | Slowest policy load (s) | Peak RSS per worker (GB) | One-minute load start → end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Etude managed | 167.03 | 11,035 / 11,421 | 1,007 / 45,434 | 45.12 / 59.21 | 186.22 | 0.94 | 0.87, 1.02 | 35.39 → 24.60 |
+| Standalone vector, two workers | 193.56 | 9,523 / 9,650 | 973 / 44,505 | 45.74 / 60.24 | 210.23 | 0.55 | 0.83, 0.80 | 13.92 → 51.34 |
+
+The same-hour standalone run used the same checkpoint, precision, hardware
+and 128 held-out pool pairs. Both arms replayed all 512 games. The managed
+`tla-trophies` and standalone `eval-throughput` arena identities seed their
+games separately. Host load also varied sharply during the comparison. The
+standalone rate fell below the target as well, so these runs establish
+successful routing and replay under load and leave the performance difference
+on a quiet host unresolved.
+
+The managed workers spent 162.33 and 161.49 seconds in their assignments,
+including 0.94 and 0.44 seconds verifying and loading the policy. Batch p50,
+p90 and maximum were 64 in both arms. Of the managed forwards, 596 used all
+64 slots and 171 used eight or fewer. Both workers replayed through their
+short final batches. At more than 128 deals in a shared two-worker bucket,
+Etude's 64-deal wave cap would add a drain before each worker can take more
+deals. This run exercised one wave per worker. CUDA's pool sizing considers
+CPU and host memory. The standalone pool also accounts for GPU free memory,
+a routing difference for PR #161. CUDA was outside this measurement.
+
+The two summaries, per-wave reports and replay receipts are under
+`.runs/eval-throughput/mtg527/`. The sealed Etude run is under
+`managed-m4-w160/etude/eval-throughput/93dfd7cfff0fe8fa/`.
+
 ## Manabot-owned evaluation workers (MTG-523)
 
 ### M4 Max release panel
@@ -712,7 +751,8 @@ On the L4 host, run the scalar CPU baseline and both CUDA precision arms with
 each checkpoint, keeping the same checkpoint file and 32 deals. Use
 `--precision float32` and a fresh output directory for the other CUDA arm.
 
-For a managed L4 reference using the seeded `w384l8` checkpoint, run:
+The historical Etude SDK 0.5.0 managed L4 runner used the seeded `w384l8`
+checkpoint and this command. The current runner has no `--max-batch` option.
 
 ```bash
 uv run --no-sync python -m experiments.eval_throughput \
@@ -725,10 +765,10 @@ Reuse the reference's `w384l8.safetensors` with `--checkpoint` and a new
 candidate after the host has warmed up.
 
 The CLI writes `summary.json` alongside the per-deal diagnostics in `arena/`.
-Its managed runner calls `EvalRun.play_many` with
-`experiments.tla_trophies.play_many` at default slots and replay concurrency.
-Etude SDK 0.5.0 uses a Unix socket for shared accelerator inference and retains
-its batch and game worker receipts at the summary's `etude_artifacts` path.
+The current managed runner uses `EvalRun.play_batch`, keeps worker reports
+under `workers/`, and identifies the sealed Etude run as `etude_run` in the
+summary. Historical 0.5.0 runs used a Unix socket for shared inference and
+retained batch and game worker receipts at `etude_artifacts`.
 The historical Gate 1 harness, receipts,
 and per-leg comparison are under `.runs/eval-throughput/gate1-92a578b417/`.
 The zero-copy rerun uses the same harness with the original environment digest

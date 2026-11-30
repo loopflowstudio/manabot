@@ -5,8 +5,10 @@ the branch's resolved Elemental settings supplied as JSON. No historical
 regime or evidence is changed. The branch arm is a normal Etude recipe.
 """
 
+from __future__ import annotations
+
 import argparse
-from collections.abc import Callable
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -14,11 +16,19 @@ import time
 from typing import TYPE_CHECKING, Literal
 
 from etude.checkpoints import CheckpointRef
+from etude.eval.records import Match
+from etude.eval.result import Tables
 from etude.jobs import TrainingJob
 from etude.report import Report
 from pydantic import BaseModel
 
 if TYPE_CHECKING:
+    import numpy as np
+
+    from manabot.eval.agent_loader import EvalTarget, Logits
+    from manabot.eval.agents import PolicyCache
+    from manabot.policy.prepare import Prepared
+    from manabot.sim.registration import EvalPrecision
     from manabot.training.loops.self_play import SelfPlay
 
 
@@ -70,7 +80,11 @@ def train(config: Config) -> None:
 
 
 def training_jobs() -> list[TrainingJob]:
-    return [TrainingJob(name="comparison", train=train, config=Config(), seeds=(197,))]
+    return [
+        TrainingJob(
+            name="comparison", train=train, config=Config(), seeds=(197,), max_hours=1
+        )
+    ]
 
 
 def main_arm(path: Path, out: Path) -> None:
@@ -124,25 +138,35 @@ def main_arm(path: Path, out: Path) -> None:
         raise RuntimeError(f"main arm {result.status}: {result.error}")
 
 
-def measured_load(
-    checkpoint: CheckpointRef,
-) -> Callable[[list[object]], list[object]]:
-    """Retain actual CUDA forward batch sizes in Etude's inference process."""
-    import torch
+@cache
+def measured_policies(device: EvalTarget, destination: Path) -> PolicyCache:
+    """Retain the forward sizes produced by each evaluation worker."""
+    from manabot.eval.agent_loader import load_with_precision
+    from manabot.eval.agents import PolicyCache
 
-    from manabot.eval.agent_loader import load
+    def load(ref: CheckpointRef, precision: EvalPrecision) -> Logits:
+        forward = load_with_precision(ref, precision, device=device)
 
-    forward = load(checkpoint)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    destination = Path(os.environ["EXECUTION_BATCHES"])
+        def measured(batch: Prepared[np.ndarray]) -> np.ndarray:
+            result = forward(batch)
+            with destination.open("a") as output:
+                output.write(
+                    json.dumps({"batch": batch.batch, "device": device}) + "\n"
+                )
+            return result
 
-    def measured(rows: list[object]) -> list[object]:
-        result = forward(rows)
-        with destination.open("a") as output:
-            output.write(json.dumps({"batch": len(rows), "device": device}) + "\n")
-        return result
+        return measured
 
-    return measured
+    return PolicyCache(load)
+
+
+def play(match: Match) -> Tables:
+    from manabot.eval.agent_loader import select_device
+    from manabot.eval.agents import scalar_players
+    from manabot.eval.benchmark import play_match
+
+    policies = measured_policies(select_device(), Path(os.environ["EXECUTION_BATCHES"]))
+    return play_match(match, scalar_players(match, policies=policies))
 
 
 def evaluate(path: Path, out: Path) -> None:
@@ -156,12 +180,11 @@ def evaluate(path: Path, out: Path) -> None:
         Seating,
     )
     from etude.eval.tournament import evaluating
-    from etude.jobs import Agents
     from etude.records import ArtifactRef
 
     from manabot.backends import resolve
-    from manabot.eval.agents import build, etude_registration
-    from manabot.eval.benchmark import Conditions, play
+    from manabot.eval.agents import etude_registration
+    from manabot.eval.benchmark import Conditions
     from manabot.eval.local import checkpoint_request
     from manabot.infra.identity import canonical_sha256, file_sha256
     from manabot.infra.provenance import runtime_fingerprints
@@ -237,7 +260,7 @@ def evaluate(path: Path, out: Path) -> None:
     with evaluating(
         tournament, experiment=out.name, checkpoint=ref, directory=out / "track"
     ) as active:
-        result = active.play(play, agents=Agents(load=measured_load, build=build))
+        result = active.play(play)
     (out / "result.json").write_text(
         json.dumps(
             {
@@ -264,7 +287,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    # Etude serializes loader functions by importable module, never __main__.
+    # Etude workers import the callback from this module.
     from experiments.etude_execution import main
 
     main()

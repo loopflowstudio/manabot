@@ -4,15 +4,13 @@ Every checkpoint plays the same held-out deals with seats and decks crossed.
 The published pool snapshot supplies both populations on the worker.
 """
 
-from collections.abc import AsyncIterator, Sequence
-from contextlib import aclosing
+from collections.abc import Sequence
 from decimal import Decimal
 from functools import cache
 import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from etude.eval.game import MatchStream
 from etude.eval.records import (
     Benchmark,
     CheckpointSlot,
@@ -21,7 +19,6 @@ from etude.eval.records import (
     Match,
     Seating,
 )
-from etude.eval.result import Result
 from etude.jobs import EvalJob, ExperimentState, TrainingJob, TrainingRunSummary
 from etude.report import Curve, Matches, Report, Score
 from etude.spec import Input, Variable
@@ -31,9 +28,8 @@ from pydantic import Field
 from experiments.mana_taps import OBSERVATION
 from experiments.tla_frontier import HEURISTIC, learning, model
 from manabot.data import load_manifest
-from manabot.eval.agents import agents_for
+from manabot.eval.batch_play import Emit, play_deals
 from manabot.eval.pairing import PairingSpec
-from manabot.eval.vector import play_pairings
 from manabot.experiment.setup import machine_setup
 from manabot.infra.identity import StrictModel
 from manabot.pools import Pool, PoolCorpus, PoolSplit
@@ -239,12 +235,8 @@ def pairing_spec(match: Match) -> PairingSpec:
     )
 
 
-async def play_many(
-    matches: MatchStream[Deal],
-) -> AsyncIterator[tuple[Match, Result | Exception]]:
-    async with aclosing(play_pairings(matches, pairing_spec)) as stream:
-        async for outcome in stream:
-            yield outcome
+def play_batch(matches: Sequence[Match], emit: Emit) -> None:
+    play_deals(matches, emit, pairing_spec)
 
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
@@ -298,10 +290,11 @@ def held_out_jobs(
     # Stored float32 declarations omit precision from the environment.
     if precision != "float32":
         environment_config["precision"] = precision
+    from experiments.tla_trophies import play_batch
+
     return [
         EvalJob(
-            play_many=play_many,
-            agents=agents_for(precision),
+            play_batch=play_batch,
             checkpoints=checkpoints,
             tournament=Benchmark(
                 name=name,

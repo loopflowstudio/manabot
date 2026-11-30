@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from etude.eval.records import (
     Benchmark,
@@ -27,7 +28,7 @@ from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 from pydantic import BaseModel
 
-from manabot.eval.agents import AGENTS, etude_registration, play_scalar
+from manabot.eval.agents import etude_registration, scalar_players
 from manabot.eval.behaviour import checkpoint_counts
 from manabot.eval.evaluation import (
     EvaluationRequest,
@@ -37,7 +38,6 @@ from manabot.eval.evaluation import (
     evaluation_play_counts,
 )
 from manabot.eval.models import EvaluationKey
-from manabot.eval.monitor import MonitorResult
 from manabot.eval.results import EvaluationRow
 from manabot.infra.artifacts import verify_file
 from manabot.infra.files import atomic_json
@@ -45,6 +45,9 @@ from manabot.infra.identity import canonical_sha256, file_sha256
 from manabot.sim.agent import GamePlayer
 from manabot.sim.matchup import AuthoredMatchup, DeckMatchup, selected_decks
 from manabot.sim.registration import ETUDE_COMPUTE_CLASS, PlayerRegistration
+
+if TYPE_CHECKING:
+    from manabot.eval.monitor import MonitorResult
 
 BENCHMARK = "two-seat-ladder-heuristic-deck-seats-agents-v1"
 
@@ -129,8 +132,8 @@ def benchmark(manifest: MonitorResult) -> Benchmark:
     )
 
 
-async def play(match: Match, agents: Sequence[object]) -> Tables:
-    return await play_scalar(play_match, match, agents)
+def play(match: Match) -> Tables:
+    return play_match(match, scalar_players(match))
 
 
 def play_match(match: Match, agents: Sequence[GamePlayer]) -> Tables:
@@ -272,6 +275,8 @@ def evaluation_tables(
 
 def evaluate(manifest: MonitorResult, directory: Path) -> None:
     """Hold one digest-bound benchmark; the parent owns the process deadline."""
+    from manabot.eval.benchmark import play
+
     path = Path(manifest.artifact["path"]).resolve()
     verify_file(path, manifest.artifact["sha256"], manifest.artifact["bytes"])
     directory.mkdir(parents=True, exist_ok=True)
@@ -294,13 +299,15 @@ def evaluate(manifest: MonitorResult, directory: Path) -> None:
         directory=directory.parent.parent / "track",
         resume=True,
     ) as active:
-        result = active.play(play, agents=AGENTS)
+        result = active.play(play)
 
     atomic_json(directory / "result.json", result.model_dump(mode="json"))
 
 
 if __name__ == "__main__":
     import argparse
+
+    from manabot.eval.monitor import MonitorResult
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)

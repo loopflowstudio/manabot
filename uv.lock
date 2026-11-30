@@ -258,17 +258,13 @@ wheels = [
 [[package]]
 name = "etude-sdk"
 version = "0.5.0"
-source = { registry = "https://pypi.org/simple" }
+source = { git = "https://github.com/loopflowstudio/etude.git?branch=jack-heart%2Fe8ab7d-simplify-eval-api#ae1444ff2883f87dfea17edf13ff2a52a623353e" }
 dependencies = [
     { name = "numpy" },
     { name = "pydantic" },
     { name = "typer" },
     { name = "typing-extensions" },
     { name = "websockets" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/35/8c5f0890aea6eff42bd970e716b669105480273fa0ca0a7955c760cc376a/etude_sdk-0.5.0.tar.gz", hash = "sha256:2a84d858f21716bc1f324df59f745b57f7d66baa4745927298e3c2964ba01ce8", size = 1288309, upload-time = "2026-11-28T19:17:42.818Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/c6/386ffaee6d7da1fc01e0ebfc406de694156d7af9c6c56c57ed0cc334713f/etude_sdk-0.5.0-py3-none-any.whl", hash = "sha256:1b5daae5becde79b172aa39e697861cde9964180fb14474938200fd99a49de6c", size = 751349, upload-time = "2026-11-28T19:17:41.248Z" },
 ]
 
 [package.optional-dependencies]
@@ -585,9 +581,9 @@ requires-dist = [
     { name = "blake3", marker = "extra == 'dev'", specifier = ">=1" },
     { name = "boto3", marker = "extra == 'artifacts'", specifier = ">=1.35.0" },
     { name = "cloudpickle", specifier = ">=3.1.2" },
-    { name = "etude-sdk", specifier = ">=0.5.0" },
-    { name = "etude-sdk", extras = ["eval"], marker = "extra == 'evaluation'" },
-    { name = "etude-sdk", extras = ["s3"], marker = "extra == 'reports'" },
+    { name = "etude-sdk", git = "https://github.com/loopflowstudio/etude.git?branch=jack-heart%2Fe8ab7d-simplify-eval-api" },
+    { name = "etude-sdk", extras = ["eval"], marker = "extra == 'evaluation'", git = "https://github.com/loopflowstudio/etude.git?branch=jack-heart%2Fe8ab7d-simplify-eval-api" },
+    { name = "etude-sdk", extras = ["s3"], marker = "extra == 'reports'", git = "https://github.com/loopflowstudio/etude.git?branch=jack-heart%2Fe8ab7d-simplify-eval-api" },
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.116.0" },
     { name = "gymnasium", specifier = ">=1.0.0" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.28.0" },
@@ -614,7 +610,7 @@ provides-extras = ["openrouter", "llm", "reports", "artifacts", "academy", "eval
 
 [package.metadata.requires-dev]
 play-runtime = [
-    { name = "etude-sdk", specifier = "==0.5.0" },
+    { name = "etude-sdk", git = "https://github.com/loopflowstudio/etude.git?branch=jack-heart%2Fe8ab7d-simplify-eval-api" },
     { name = "fastapi", specifier = ">=0.116.0" },
     { name = "gymnasium", specifier = ">=1.0.0" },
     { name = "maturin", specifier = ">=1.9.3,<2.0" },

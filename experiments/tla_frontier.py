@@ -83,7 +83,7 @@ from etude.train.tracking import track
 from pydantic import BaseModel, ConfigDict, Field
 
 from experiments import tla_frontier
-from manabot.eval.agents import AGENTS, play_scalar, registration
+from manabot.eval.agents import registration, scalar_players
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
 from manabot.experiment.setup import machine_setup
@@ -976,7 +976,6 @@ def evaluation_jobs(
         return []
     return [
         EvalJob(
-            agents=AGENTS,
             # Etude discovers this file with runpy; callbacks need an importable
             # module identity even when eval_jobs itself came from <run_path>.
             play=tla_frontier.play,
@@ -1053,8 +1052,8 @@ def _registration(
     ), path
 
 
-async def play(match: Match[Pair], agents: Sequence[object]) -> Tables:
-    return await play_scalar(play_match, match, agents)
+def play(match: Match[Pair]) -> Tables:
+    return play_match(match, scalar_players(match))
 
 
 def play_match(match: Match[Pair], agents: Sequence[GamePlayer]) -> Tables:

@@ -1,9 +1,9 @@
-"""Asynchronous vectorized match runner over one native `RecordedVectorEnv`.
+"""Vectorized match runner over one native `RecordedVectorEnv`.
 
 `play_pairings` steps up to `slots` paired-deal legs concurrently on the v11
 CSR `ObservationBatch` -> `Prepared` path. In each round, every active slot
 needing the same checkpoint and precision is gathered into one `Prepared` input
-for one awaited forward. The native engine settles built-in opponents between
+for one synchronous forward. The native engine settles built-in opponents between
 checkpoint choices, while registered code seats choose from detached native
 observations. Finished or natively-failed legs free their slot for backfill via
 seeded `SlotLoad.fresh(..., seed=)`. Replay workers verify and retain each
@@ -14,21 +14,17 @@ This module is Torch-free (`tests/test_package_boundaries.py`).
 
 from __future__ import annotations
 
-import asyncio
 from collections import defaultdict, deque
-from collections.abc import AsyncGenerator, Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Callable, Generator, Sequence
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
-from itertools import islice
-import math
 from pathlib import Path
 import time
 from time import monotonic
 import traceback
-from typing import Any, Literal, NamedTuple, Protocol
+from typing import Any, Literal, NamedTuple
 from uuid import uuid4
 
-from etude.eval.agents import ForwardError
 from etude.eval.records import CheckpointPlayer, Match
 from etude.eval.result import Result
 import numpy as np
@@ -38,13 +34,16 @@ from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace, step_buffers
 from manabot.eval.agents import (
     CheckpointInputs,
-    CheckpointReader,
     CodeSeat,
+    ForwardError,
     NativeHeuristic,
+    PolicyCache,
+    PolicyKey,
     Sampler,
-    Seat,
-    checkpoint_reader,
-    game_players,
+    build,
+    checked_logits,
+    checkpoint_digest,
+    checkpoint_player_spec,
     prepare_batch,
 )
 from manabot.eval.behaviour import Play
@@ -83,31 +82,6 @@ import managym
 from managym.recording import GameEnd, RecordedVectorEnv
 
 
-class MatchSource(Protocol):
-    """Match feed with Etude's `MatchStream` grant semantics."""
-
-    @property
-    def target_matches(self) -> int | None:
-        """Suggested number of matches to hold at once, if supplied."""
-        ...
-
-    async def take(self, limit: int, /) -> Sequence[tuple[Match, Sequence[object]]]: ...
-
-
-class LocalMatches:
-    """In-memory `MatchSource` over a fixed sequence of `(match, agents)` pairs."""
-
-    target_matches: int | None = None
-
-    def __init__(self, items: Sequence[tuple[Match, Sequence[object]]]) -> None:
-        self._matches = iter(items)
-
-    async def take(self, limit: int) -> list[tuple[Match, Sequence[object]]]:
-        if limit < 1:
-            raise ValueError("take limit must be positive")
-        return list(islice(self._matches, limit))
-
-
 @dataclass(frozen=True)
 class CodeDecisionEnv:
     """The code player's observation and, on demand, a detached search root."""
@@ -133,30 +107,18 @@ class PendingLeg:
     choosers: dict[str, Sampler | GameChoice]
 
 
-type ForwardKey = tuple[str, EvalPrecision]
-
-
 @dataclass(eq=False)
 class ActiveMatch:
     match: Match
     keep_game_logs: bool
-    admitted: AdmittedPairing[Seat]
+    admitted: AdmittedPairing
+    keys: frozenset[PolicyKey]
     plan: CellPlan
     space: ObservationSpace
     inputs: dict[str, CheckpointInputs]
     precision: EvalPrecision
     started: float
     finished_games: int = 0
-
-    def forward_error(
-        self, errors: dict[ForwardKey, ForwardError]
-    ) -> ForwardError | None:
-        for player in self.match.players:
-            if isinstance(player, CheckpointPlayer):
-                error = errors.get((player.checkpoint.key, self.precision))
-                if error is not None:
-                    return error
-        return None
 
 
 @dataclass
@@ -193,27 +155,31 @@ def vector_layout_key(space: ObservationSpace) -> VectorLayout:
 
 def admit_active_match(
     match: Match,
-    agents: Sequence[object],
     spec: PairingSpec,
+    keys: frozenset[PolicyKey],
     *,
     output_dir: Path | None,
-    read: CheckpointReader,
+    policies: PolicyCache,
+    active: set[PolicyKey],
 ) -> tuple[ActiveMatch, deque[PendingLeg]]:
     """Admit players, resolve per-seat decision settings and construct leg work."""
     admitted = admit_pairing(
         match,
-        game_players(match.players, agents),
         spec,
         output_dir=output_dir,
-        read=read,
+        read=policies.read,
     )
-    inputs = {
-        name: read(player.checkpoint)
-        for name, player in zip(PARTICIPANTS, match.players, strict=True)
+    players = dict(zip(PARTICIPANTS, match.players, strict=True))
+    checkpoints = {
+        name: player
+        for name, player in players.items()
         if isinstance(player, CheckpointPlayer)
     }
+    inputs = {
+        name: policies.read(player.checkpoint) for name, player in checkpoints.items()
+    }
     player_spaces = {
-        name: inputs[name].space if name in inputs else None for name in admitted.agents
+        name: inputs[name].space if name in inputs else None for name in players
     }
     # Pairing admission requires a checkpoint in the candidate seat.
     space = inputs["candidate"].space
@@ -237,15 +203,23 @@ def admit_active_match(
         match=match,
         keep_game_logs=spec.keep_game_logs,
         admitted=admitted,
+        keys=keys,
         plan=plan,
         space=space,
         inputs=inputs,
         precision=spec.precision,
         started=time.perf_counter(),
     )
+    code_seats = {
+        name: build(player) for name, player in players.items() if name not in inputs
+    }
     native_policies = {
         name: seat.player_policy if isinstance(seat, NativeHeuristic) else "agent"
-        for name, seat in admitted.agents.items()
+        for name, seat in code_seats.items()
+    }
+    allow_repeated = {
+        name: bool(checkpoint_player_spec(player).get("allow_deck_repetition", False))
+        for name, player in checkpoints.items()
     }
     legs: deque[PendingLeg] = deque()
     for item in plan.work:
@@ -258,13 +232,11 @@ def admit_active_match(
         choosers: dict[str, Sampler | GameChoice] = {}
         for registration in registrations:
             name = registration.player_id
-            seat = admitted.agents[name]
-            if isinstance(seat, Sampler):
+            if name in inputs:
                 inputs[name].admit(
-                    match_config, allow_deck_repetition=seat.allow_deck_repetition
+                    match_config, allow_deck_repetition=allow_repeated[name]
                 )
-                choosers[name] = seat
-            elif isinstance(seat, CodeSeat):
+            elif isinstance(seat := code_seats[name], CodeSeat):
                 choosers[name] = seat.open_game(game["player_seeds"][name])
         resolved_match = resolve_game_match(
             game, match_config, registrations, player_spaces
@@ -278,10 +250,19 @@ def admit_active_match(
                 active_match=active_match,
                 game=game,
                 setup=EnvMatch(resolved_match).to_rust(),
-                player_policies=(native_policies[first], native_policies[second]),
+                player_policies=(
+                    native_policies.get(first, "agent"),
+                    native_policies.get(second, "agent"),
+                ),
                 choosers=choosers,
             )
         )
+    for name, player in checkpoints.items():
+        forward = policies.forward(player.checkpoint, spec.precision, active=active)
+        sampler = build(player, forward)
+        assert isinstance(sampler, Sampler)
+        for leg in legs:
+            leg.choosers[name] = sampler
     return active_match, legs
 
 
@@ -385,7 +366,7 @@ def open_vector(
 class PlayedRound:
     players: dict[int, str]
     seconds_per_slot: float
-    errors: dict[ForwardKey, ForwardError]
+    errors: dict[PolicyKey, Exception]
     code_errors: dict[int, BaseException]
 
 
@@ -394,18 +375,34 @@ type ObservePrepared = Callable[
 ]
 
 
-async def step_round(
+@dataclass
+class ForwardTiming:
+    seconds: float = 0.0
+    rows: list[int] = field(default_factory=list)
+
+
+def forward_logits(sampler: Sampler, batch: Prepared[np.ndarray]) -> np.ndarray:
+    try:
+        return checked_logits(sampler.forward(batch), batch)
+    except Exception as error:
+        message = str(error)
+    # A backend traceback can hold weights after eviction.
+    raise ForwardError(sampler.checkpoint_key, message)
+
+
+def step_round(
     vector: RecordedVectorEnv,
     states: list[SlotState | None],
     space: ObservationSpace,
-    observe_prepared: ObservePrepared | None = None,
+    observe_prepared: ObservePrepared | None,
+    timing: ForwardTiming | None,
 ) -> PlayedRound:
     """Choose once per live slot, omitting matches whose checkpoint failed."""
     started = monotonic()
     active = [state is not None for state in states]
     actors = vector.current_agent_indices()
     turns: dict[int, DecisionIdentity] = {}
-    groups: dict[ForwardKey, list[tuple[SlotState, Sampler]]] = defaultdict(list)
+    groups: dict[PolicyKey, list[tuple[SlotState, Sampler]]] = defaultdict(list)
     code: dict[int, GameChoice] = {}
     for state in states:
         if state is None:
@@ -420,14 +417,14 @@ async def step_round(
         turns[slot] = turn
         chooser = state.leg.choosers[turn.player_id]
         if isinstance(chooser, Sampler):
-            groups[chooser.checkpoint_key, state.leg.active_match.precision].append(
-                (state, chooser)
-            )
+            match = state.leg.active_match
+            key = (match.inputs[turn.player_id].sha256, match.precision)
+            groups[key].append((state, chooser))
         else:
             code[slot] = chooser
 
     chosen: dict[int, tuple[int, float]] = {}
-    errors: dict[ForwardKey, ForwardError] = {}
+    errors: dict[PolicyKey, Exception] = {}
     if groups:
         rows = vector.observation_rows()
         blank: dict[managym.ObservationBatch, managym.ObservationBatch] = {}
@@ -451,36 +448,29 @@ async def step_round(
                 observe_prepared(prepared, selection, spec)
             return prepared
 
-        async def sample_group(
-            key: ForwardKey,
-            members: list[tuple[SlotState, Sampler]],
-            prepared: Prepared[np.ndarray],
-        ) -> None:
+        for key, members in groups.items():
             _, sampler = members[0]
             try:
-                logits, elapsed = await sampler.logits(prepared)
-            except ForwardError as error:
+                prepared = prepare_group(members)
+                began = monotonic()
+                logits = forward_logits(sampler, prepared)
+                elapsed = monotonic() - began
+            except Exception as error:
                 errors[key] = error
-                return
+                continue
+            if timing is not None:
+                timing.seconds += elapsed
+                timing.rows.append(prepared.batch)
             for row, (state, seat) in enumerate(members):
                 action = seat.sample(
                     logits[row], prepared.legal[row], turns[state.slot].policy_seed
                 )
                 chosen[state.slot] = (action, elapsed / len(members))
-
-        # Prepare all checkpoints before dispatch so their forwards can run together.
-        batches = [(key, group, prepare_group(group)) for key, group in groups.items()]
-        outputs = await asyncio.gather(
-            *(sample_group(key, group, batch) for key, group, batch in batches),
-            return_exceptions=True,
-        )
-        for output in outputs:
-            if isinstance(output, BaseException):
-                raise output
+            del prepared, logits
 
     if errors:
         for state in states:
-            if state is not None and state.leg.active_match.forward_error(errors):
+            if state is not None and state.leg.active_match.keys.intersection(errors):
                 active[state.slot] = False
     code_errors: dict[int, BaseException] = {}
     code_active = [on and slot in code for slot, on in enumerate(active)]
@@ -540,112 +530,109 @@ VECTOR_SLOTS = 64
 REPLAY_WORKERS = 2
 
 
-async def play_pairings(
-    matches: MatchSource,
-    spec_for: Callable[[Match], PairingSpec],
+def play_pairings(
+    batch: Sequence[tuple[Match, PairingSpec]],
     *,
+    policies: PolicyCache,
     slots: int = VECTOR_SLOTS,
     output_dir: Path | None = None,
     observe_prepared: ObservePrepared | None = None,
     replay_workers: int = REPLAY_WORKERS,
-    read: CheckpointReader | None = None,
-    on_admitted: Callable[[Match], None] | None = None,
-) -> AsyncGenerator[tuple[Match, Result | Exception], None]:
-    """Step paired-deal legs across one `RecordedVectorEnv` and yield settled matches.
+    timing: ForwardTiming | None = None,
+) -> Generator[tuple[Match, Result | Exception], None, None]:
+    """Step paired deals together and yield each replay-checked result or error.
 
-    Every active slot needing the same checkpoint and precision is collated into
-    one `Prepared` batch for one awaited forward. Finished or natively-failed
-    slots backfill while fewer games await replay than the vector has slots.
-    A managed worker sizes its vector to its initial match share and any legs
-    it already admitted, up to the requested slot ceiling.
-    Admission, checkpoint forward and finalization errors yield `(match, exc)`
-    for the affected matches while other slots continue.
-
-    `observe_prepared` runs synchronously before forward dispatch. Its
-    `ObservationSelection` is valid only during the callback. Supply `read` to
-    share verified checkpoint inputs across arenas.
-    `on_admitted` binds local forwards after host checks, before seating the legs.
+    Only deals whose policies fit alongside live gameplay are admitted. Each
+    deal releases its reservation as soon as its last leg finishes gameplay.
+    The optional observer sees native rows before each forward; its selection
+    is valid only during the callback.
     """
     if slots < 1:
         raise ValueError("slots must be at least 1")
 
-    read_inputs = read if read is not None else checkpoint_reader(2 * slots)
+    policies.reserve_inputs(slots)
+    pending: dict[frozenset[PolicyKey], deque[tuple[Match, PairingSpec]]] = {}
+    ready_errors: deque[tuple[Match, Exception]] = deque()
+    for match, spec in batch:
+        try:
+            keys = frozenset(
+                (checkpoint_digest(player.checkpoint), spec.precision)
+                for player in match.players
+                if isinstance(player, CheckpointPlayer)
+            )
+            if len(keys) > policies.capacity:
+                raise ValueError(
+                    f"match needs {len(keys)} policies but cache capacity is "
+                    f"{policies.capacity}"
+                )
+        except ValueError as error:
+            ready_errors.append((match, error))
+        else:
+            pending.setdefault(keys, deque()).append((match, spec))
+
     # A held deal owns its unseated legs until its last slot finishes or fails.
     held: dict[ActiveMatch, deque[PendingLeg]] = {}
-    ready_errors: deque[tuple[Match, Exception]] = deque()
     replay_pool = ThreadPoolExecutor(
         max_workers=replay_workers, thread_name_prefix="eval-replay"
     )
-    loop = asyncio.get_running_loop()
-    replays: dict[asyncio.Future[Result], tuple[Match, int]] = {}
+    replays: dict[Future[Result], tuple[Match, int]] = {}
     current_space: ObservationSpace | None = None
-    grants_paused = False
-    legs_per_match_hint = 4
-    # Each live slot gets its share of a decision round. A new slot starts at
-    # the current total, so replay, result delivery and admission cost nothing.
+    # Replay, result delivery and admission do not count against a live game.
     gameplay_seconds = 0.0
-
     vector: RecordedVectorEnv | None = None
     state_buffers: dict[str, np.ndarray] | None = None
     slot_states: list[SlotState | None] = []
 
-    async def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg]:
-        """Fill a new vector from the oldest layout, or backfill an existing one."""
-        nonlocal grants_paused, legs_per_match_hint
+    def take_legs(limit: int, space: ObservationSpace | None) -> list[PendingLeg]:
+        """Fill a new vector from the oldest held layout or backfill its slots."""
         layout = vector_layout_key(space) if space is not None else None
-        capacity = len(slot_states) or slots
         selected: list[PendingLeg] = []
-        deferred = 0
 
-        def select(match: ActiveMatch, queue: deque[PendingLeg]) -> None:
-            nonlocal layout, deferred
+        def select(match: ActiveMatch, queue: deque[PendingLeg]) -> bool:
+            nonlocal layout
             if not queue:
-                return
+                return True
             key = vector_layout_key(match.space)
             if layout is None:
                 layout = key
             if key != layout:
-                deferred += 1
-                return
+                return False
             while queue and len(selected) < limit:
                 selected.append(queue.popleft())
+            return True
 
-        for active_match, queue in held.items():
-            select(active_match, queue)
-        while (
-            len(selected) < limit
-            and deferred < capacity
-            and not grants_paused
-            and not ready_errors
-        ):
-            missing = limit - len(selected)
-            request_count = min(
-                capacity - deferred, math.ceil(missing / legs_per_match_hint)
-            )
-            batch = await matches.take(request_count)
-            if not batch:
-                # Etude can withhold grants until this worker yields a held match.
-                grants_paused = True
-                break
-            for match, agents in batch:
+        deferred = sum(not select(match, queue) for match, queue in held.items())
+        # Bound the host state of deals waiting on a different native layout.
+        capacity = len(slot_states) or slots
+        if len(selected) == limit or deferred >= capacity:
+            return selected
+        active = {key for match in held for key in match.keys}
+        resident = policies.resident_keys()
+        for keys in sorted(pending, key=lambda keys: not keys.issubset(resident)):
+            if len(active | keys) > policies.capacity:
+                continue
+            queue = pending[keys]
+            while queue and len(selected) < limit and deferred < capacity:
+                match, spec = queue.popleft()
                 try:
-                    spec = spec_for(match)
-                    active_match, legs = admit_active_match(
+                    admitted, legs = admit_active_match(
                         match,
-                        agents,
                         spec,
+                        keys,
                         output_dir=output_dir,
-                        read=read_inputs,
+                        policies=policies,
+                        active=active | keys,
                     )
-                    if on_admitted is not None:
-                        on_admitted(match)
-                except Exception as exc:
-                    ready_errors.append((match, exc))
+                except Exception as error:
+                    ready_errors.append((match, error))
                     continue
-                legs_per_match_hint = len(legs)
-                held[active_match] = legs
-                select(active_match, legs)
-            if space is not None or len(batch) < request_count:
+                held[admitted] = legs
+                active.update(keys)
+                if not select(admitted, legs):
+                    deferred += 1
+            if not queue:
+                del pending[keys]
+            if len(selected) == limit or deferred >= capacity:
                 break
         return selected
 
@@ -666,7 +653,7 @@ async def play_pairings(
         games = len(active_match.plan.work)
         if active_match.finished_games == games:
             del held[active_match]
-            future = loop.run_in_executor(replay_pool, finalize_match, active_match)
+            future = replay_pool.submit(finalize_match, active_match)
             replays[future] = (active_match.match, games)
 
     def complete_failed_leg(slot_state: SlotState, info: dict[str, Any]) -> None:
@@ -739,12 +726,12 @@ async def play_pairings(
         # A replay future holds all the games of its deal until its outcome is yielded.
         return sum(games for _, games in replays.values()) >= len(slot_states)
 
-    async def backfill_free_slots() -> None:
+    def backfill_free_slots() -> None:
         assert vector is not None and current_space is not None
         while not replay_at_capacity() and (
             free := [i for i, state in enumerate(slot_states) if state is None]
         ):
-            seated = seat_legs(free, await take_legs(len(free), current_space))
+            seated = seat_legs(free, take_legs(len(free), current_space))
             if not seated:
                 break
             vector.load_slots_into_buffers(
@@ -766,7 +753,6 @@ async def play_pairings(
         while True:
             while ready_errors:
                 yield ready_errors.popleft()
-                grants_paused = False
             for future in [future for future in replays if future.done()]:
                 match, _ = replays.pop(future)
                 try:
@@ -775,23 +761,20 @@ async def play_pairings(
                     yield match, exc
                 else:
                     yield match, result
-                grants_paused = False
 
             if vector is None:
-                legs = await take_legs(slots, None)
+                legs = take_legs(slots, None)
                 if not legs:
                     if ready_errors:
                         continue
                     if not replays:
                         break
-                    await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
+                    wait(replays, return_when=FIRST_COMPLETED)
                     continue
 
                 current_space = legs[0].active_match.space
-                capacity = slots
-                if (target := matches.target_matches) is not None:
-                    share = target * len(legs[0].active_match.plan.work)
-                    capacity = min(slots, max(len(legs), share))
+                share = len(batch) * len(legs[0].active_match.plan.work)
+                capacity = min(slots, max(len(legs), share))
                 vector, state_buffers = open_vector(capacity, current_space)
                 slot_states = [None] * capacity
                 seated = seat_legs(range(capacity), legs)
@@ -812,8 +795,7 @@ async def play_pairings(
                 continue
 
             assert state_buffers is not None and current_space is not None
-            # Deliver failures before asking Etude for replacements.
-            await backfill_free_slots()
+            backfill_free_slots()
             if ready_errors:
                 continue
 
@@ -849,7 +831,7 @@ async def play_pairings(
 
             if not any(slot_states):
                 if replay_at_capacity():
-                    await asyncio.wait(replays, return_when=asyncio.FIRST_COMPLETED)
+                    wait(replays, return_when=FIRST_COMPLETED)
                     continue
                 vector.close()
                 vector = None
@@ -858,15 +840,17 @@ async def play_pairings(
                 current_space = None
                 continue
 
-            round_result = await step_round(
-                vector, slot_states, current_space, observe_prepared
+            round_result = step_round(
+                vector, slot_states, current_space, observe_prepared, timing
             )
             gameplay_seconds += round_result.seconds_per_slot
             if round_result.errors:
                 for match in list(held):
-                    if (error := match.forward_error(round_result.errors)) is not None:
-                        del held[match]
-                        ready_errors.append((match.match, error))
+                    for key, error in round_result.errors.items():
+                        if key in match.keys:
+                            del held[match]
+                            ready_errors.append((match.match, error))
+                            break
                 for slot, state in enumerate(slot_states):
                     if state is not None and state.leg.active_match not in held:
                         slot_states[slot] = None
@@ -944,9 +928,4 @@ async def play_pairings(
             if vector is not None:
                 vector.close()
         finally:
-            try:
-                # Collect errors even if the consumer closes before reading them.
-                if replays:
-                    await asyncio.gather(*replays, return_exceptions=True)
-            finally:
-                replay_pool.shutdown()
+            replay_pool.shutdown()

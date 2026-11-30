@@ -34,7 +34,7 @@ from etude.eval.tournament import evaluating
 from etude.records import ArtifactRef
 from pydantic import Field, model_validator
 
-from manabot.eval.agents import AGENTS, play_scalar, registration
+from manabot.eval.agents import registration, scalar_players
 from manabot.eval.card_metrics import (
     CARD_ROLLUPS,
     METRIC_VERSION,
@@ -222,8 +222,8 @@ def _entrants(spec: CardEvaluationSpec) -> tuple[Player, ...]:
     return tuple(entrants)
 
 
-async def play_card_match(match: Match, agents: Sequence[object]) -> Result:
-    return await play_scalar(play_cards, match, agents)
+def play_card_match(match: Match) -> Result:
+    return play_cards(match, scalar_players(match))
 
 
 def play_cards(match: Match, agents: Sequence[GamePlayer]) -> Result:
@@ -398,4 +398,4 @@ def evaluate_cards(spec: CardEvaluationSpec, directory: Path) -> EvalResult:
             resume=True,
         ) as active,
     ):
-        return active.play(play_card_match, agents=AGENTS)
+        return active.play(play_card_match)

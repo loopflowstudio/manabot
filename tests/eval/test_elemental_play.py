@@ -1,8 +1,7 @@
 """One Elemental evaluation match: failed groups stay in the denominator, rows mirror seats."""
 
-import asyncio
 from pathlib import Path
-from typing import Literal, cast
+from typing import Literal
 
 from etude.checkpoints import CheckpointRef
 from etude.errors import RetryRequested
@@ -22,7 +21,8 @@ from manabot.backends.torch.checkpoint import save_checkpoint
 from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
-from manabot.eval.agents import build
+from manabot.eval import agents
+from manabot.eval.agents import PolicyCache
 from manabot.infra.config import ModelConfig
 from manabot.infra.identity import file_sha256
 from manabot.policy.prepare import Prepared
@@ -124,27 +124,22 @@ def test_match_retry_preserves_failure_journal(
         monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path / "launched"))
     else:
         monkeypatch.delenv("ETUDE_OUTPUT_DIR", raising=False)
-    opponent = build(match.players[1], {})
+    failing = True
 
-    async def failed_forward(
-        inputs: list[object], *, rows: int | None = None
-    ) -> list[object]:
-        assert rows == len(inputs) == 1
-        raise error_type("controlled failure")
+    def forward(batch: Prepared[np.ndarray]) -> np.ndarray:
+        assert batch.batch == 1
+        if failing:
+            raise error_type("controlled failure")
+        return np.zeros(batch.legal.shape, dtype=np.float32)
 
-    async def forward(inputs: list[object], *, rows: int | None = None) -> list[object]:
-        assert rows == len(inputs) == 1
-        return [
-            np.zeros(cast(Prepared, item).legal.shape, dtype=np.float32)
-            for item in inputs
-        ]
-
+    policies = PolicyCache(lambda ref, precision: forward)
+    monkeypatch.setattr(agents, "resident_policies", lambda: policies)
     native = error_type in (managym.AgentError, PanicException)
     with pytest.raises(
         ValueError if native else error_type,
         match="no valid replayed games" if native else "controlled failure",
     ):
-        asyncio.run(elemental_play.play(match, [failed_forward, opponent]))
+        elemental_play.play(match)
     root = elemental_play.evidence_directory() / match.key
     retained = {p: p.read_bytes() for p in root.rglob("failures/*.jsonl")}
     assert len(retained) == 1
@@ -152,7 +147,8 @@ def test_match_retry_preserves_failure_journal(
         assert error_type.__name__ in next(iter(retained.values())).decode()
         assert list(root.rglob("rows.json"))
 
-    result = asyncio.run(elemental_play.play(match, [forward, opponent]))
+    failing = False
+    result = elemental_play.play(match)
     [behaviour] = result.tables["behaviour"]
     assert (behaviour["seat"], behaviour["game_seat"], behaviour["deal"]) == (0, 1, 7)
     assert behaviour["unit"] == match.config.kind and behaviour["games"] == 1

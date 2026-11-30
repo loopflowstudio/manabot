@@ -2,8 +2,8 @@
 
 The candidate is a checkpoint. The opponent can be a checkpoint, the native
 heuristic, or a registered code player. The caller owns the experimental
-schedule; Etude owns the model forwards and supplies the built agents. This
-module admits players, retains the arena trace and returns each game's card
+schedule and supplies seated players. This module admits them, retains the
+arena trace and returns each game's card
 evidence as a blob of the Etude match.
 """
 
@@ -15,18 +15,14 @@ import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
-from typing import Literal, cast
+from typing import Literal
 
-from etude.eval.agents import ModelForward
 from etude.eval.records import CheckpointPlayer, Code, Match
 from etude.eval.result import Result
 
 from manabot.eval.admission import register_anchor
 from manabot.eval.agents import (
     CheckpointReader,
-    ScalarSampler,
-    checkpoint_reader,
-    local_scalar_sampler,
     registration,
     require_heuristic_version,
 )
@@ -68,23 +64,21 @@ class PairingSpec:
 
 
 @dataclass(frozen=True)
-class AdmittedPairing[Seat]:
-    """Validated pairing request, built game players and output destination."""
+class AdmittedPairing:
+    """Validated pairing request and its retained output destination."""
 
     request: EvaluationRequest
-    agents: dict[str, Seat]
     retained: Path
 
 
-def admit_pairing[Seat](
+def admit_pairing(
     match: Match,
-    agents: Sequence[Seat],
     spec: PairingSpec,
     *,
     output_dir: Path | None = None,
     read: CheckpointReader | None = None,
-) -> AdmittedPairing[Seat]:
-    """Validate match players and build registrations, request and game players."""
+) -> AdmittedPairing:
+    """Validate the pairing and register each participant."""
     legs = 4 if spec.matchup_mode == "cross" else 8
     # An indexed Etude match is one deal. A legacy multi-game match declares legs.
     expected_games = legs if match.index is None else 1
@@ -165,10 +159,8 @@ def admit_pairing[Seat](
         bootstrap_seed=spec.bootstrap_seed,
         purpose=spec.arena,
     )
-    seated = dict(zip(PARTICIPANTS, agents, strict=True))
     return AdmittedPairing(
         request=request,
-        agents=seated,
         retained=retained,
     )
 
@@ -204,7 +196,7 @@ def pairing_result(
 
 def play_pairing(
     match: Match,
-    agents: Sequence[object],
+    players: Sequence[GamePlayer],
     *,
     matchup: AuthoredMatchup | DeckMatchup,
     deal: int,
@@ -212,22 +204,15 @@ def play_pairing(
     game_seconds: float,
     arena: str,
     precision: EvalPrecision = "float32",
+    read: CheckpointReader | None = None,
 ) -> Result:
     """Return the paired deal's outcome, behaviour and replay-derived card data.
 
     Missing legs or card evidence raise after the arena diagnostics are retained.
     An invalid leg with evidence keeps its null score.
     """
-    read = checkpoint_reader(len(match.players))
-    seated = [
-        local_scalar_sampler(player, cast(ModelForward, agent), read)
-        if isinstance(player, CheckpointPlayer) and not isinstance(agent, ScalarSampler)
-        else cast(GamePlayer, agent)
-        for player, agent in zip(match.players, agents, strict=True)
-    ]
     admitted = admit_pairing(
         match,
-        seated,
         PairingSpec(
             matchup=matchup,
             deal=deal,
@@ -243,7 +228,7 @@ def play_pairing(
             admitted.request,
             out_dir=out,
             card_evidence_dir=cards,
-            agents=admitted.agents,
+            agents=dict(zip(PARTICIPANTS, players, strict=True)),
         )
         return pairing_result(result, out=out, cards=cards)
 

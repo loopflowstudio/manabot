@@ -44,7 +44,7 @@ from experiments.tla_corpus import Corpus
 from experiments.tla_frontier import HEURISTIC, learning, model
 from manabot.data import load_manifest
 from manabot.eval.admission import register_anchor
-from manabot.eval.agents import AGENTS, play_scalar, registration
+from manabot.eval.agents import registration, scalar_players
 from manabot.eval.evaluation import EvaluationRequest, evaluate
 from manabot.eval.models import EvaluationKey
 from manabot.experiment.setup import machine_setup
@@ -304,7 +304,6 @@ def paired_evaluation(
             )
     return EvalJob(
         play=mana_taps.play,
-        agents=AGENTS,
         checkpoints=exports,
         tournament=Benchmark(
             name="mana-taps-raw" if raw else "mana-taps-paired",
@@ -366,8 +365,8 @@ def spot_check(record: GameRecord, leg: int, replay_sha256: str) -> list[Row]:
     ]
 
 
-async def play(match: Match[Deals], agents: Sequence[object]) -> Result:
-    return await play_scalar(play_match, match, agents)
+def play(match: Match[Deals]) -> Result:
+    return play_match(match, scalar_players(match))
 
 
 def play_match(match: Match[Deals], agents: Sequence[GamePlayer]) -> Result:

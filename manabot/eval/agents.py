@@ -1,28 +1,32 @@
-"""Game-side Etude players: admitted host preparation and seeded action choice.
+"""Admit local checkpoints and bind game players to worker-resident policies.
 
-Etude owns model forwards. Game workers verify checkpoint bytes and keep only
-host preparation metadata, then sample legal actions with each seat's seed.
+The policy cache owns verified host inputs and resident forwards. Each seat
+keeps its own sampling options and uses the seed supplied by the arena.
 """
 
-import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections import OrderedDict
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, replace
-from functools import lru_cache
+from functools import partial
 import json
 from pathlib import Path
-import time
-from typing import Any, Literal, cast
+from time import perf_counter
+from typing import Any, Literal
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.agents import Forward, ForwardError, ModelForward
 from etude.eval.records import CheckpointPlayer, Code, Match as EtudeMatch, Player
-from etude.jobs import Agents
 import numpy as np
 
 from manabot.env.env import Env
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, encode_policy_batch
-from manabot.eval.agent_loader import load, load_bf16, load_tf32
+from manabot.eval.agent_loader import (
+    EvalTarget,
+    Logits,
+    clear_backend_cache,
+    load_with_precision,
+    select_device,
+)
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.infra.provenance import runtime_fingerprints
@@ -66,6 +70,7 @@ class CheckpointInputs:
             allow_deck_repetition=allow_deck_repetition,
         )
 
+
 def read_checkpoint_inputs(
     path: Path, sha256: str | None, size_bytes: int | None
 ) -> CheckpointInputs:
@@ -100,14 +105,158 @@ def read_checkpoint_inputs(
 type CheckpointReader = Callable[[CheckpointRef], CheckpointInputs]
 
 
-def checkpoint_reader(capacity: int) -> CheckpointReader:
-    """Reuse verified metadata within one arena, while bounding resident tables."""
-    read = lru_cache(maxsize=capacity)(read_checkpoint_inputs)
+type LoadPolicy = Callable[[CheckpointRef, EvalPrecision], Logits]
+type PolicyKey = tuple[str, EvalPrecision]
 
-    def inputs(ref: CheckpointRef) -> CheckpointInputs:
-        return read(ref.path, ref.artifact.sha256, ref.artifact.size_bytes)
 
-    return inputs
+class ForwardError(RuntimeError):
+    def __init__(self, checkpoint: str, message: str) -> None:
+        self.checkpoint = checkpoint
+        super().__init__(checkpoint, message)
+
+    def __str__(self) -> str:
+        return str(self.args[1])
+
+
+def checkpoint_digest(ref: CheckpointRef) -> str:
+    digest = ref.artifact.sha256
+    if digest is None or ref.artifact.size_bytes is None:
+        raise ValueError("checkpoint requires a recorded digest and size")
+    return digest
+
+
+@dataclass(frozen=True)
+class VerifiedCheckpoint:
+    inputs: CheckpointInputs
+    file_identity: tuple[int, int, int, int]
+
+
+@dataclass
+class ResidentPolicy:
+    """A seat's binding to weights whose lifetime belongs to the cache."""
+
+    forward: Logits | None
+
+    def __call__(self, inputs: Prepared[np.ndarray]) -> np.ndarray:
+        assert self.forward is not None, "an active policy was evicted"
+        return self.forward(inputs)
+
+
+class PolicyCache:
+    """Bound verified host inputs and resident forwards in a single worker.
+
+    Forward residency is keyed by content digest and precision. Each local
+    path must pass size and digest verification before it can supply weights.
+    """
+
+    def __init__(
+        self,
+        load: LoadPolicy,
+        capacity: int = 4,
+        on_evict: Callable[[], None] | None = None,
+    ) -> None:
+        if capacity < 1:
+            raise ValueError("policy cache capacity must be at least 1")
+        self._load = load
+        self._capacity = capacity
+        self._on_evict = on_evict
+        self._inputs: OrderedDict[Path, VerifiedCheckpoint] = OrderedDict()
+        self._forwards: OrderedDict[PolicyKey, ResidentPolicy] = OrderedDict()
+        self._input_capacity = capacity
+        self.loads = 0
+        self.load_seconds = 0.0
+
+    @property
+    def capacity(self) -> int:
+        return self._capacity
+
+    def reserve_inputs(self, slots: int) -> None:
+        # A later, smaller vector can still reuse checkpoints from a larger batch.
+        self._input_capacity = max(self.capacity, len(self._inputs), 2 * slots)
+
+    def resident_keys(self) -> set[PolicyKey]:
+        return set(self._forwards)
+
+    def read(self, ref: CheckpointRef) -> CheckpointInputs:
+        """Reuse verified inputs while the local file and receipt still agree."""
+        digest = checkpoint_digest(ref)
+        size = ref.artifact.size_bytes
+        path = ref.path
+        stat = path.stat()
+        if stat.st_size != size:
+            raise ValueError("checkpoint differs from its recorded bytes")
+        identity = (stat.st_dev, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns)
+        cached = self._inputs.get(path)
+        if (
+            cached is not None
+            and cached.file_identity == identity
+            and cached.inputs.sha256 == digest
+            and cached.inputs.size_bytes == size
+        ):
+            self._inputs.move_to_end(path)
+            return cached.inputs
+
+        started = perf_counter()
+        try:
+            inputs = read_checkpoint_inputs(path, digest, size)
+            self._inputs[path] = VerifiedCheckpoint(inputs, identity)
+            self._inputs.move_to_end(path)
+            if len(self._inputs) > self._input_capacity:
+                self._inputs.popitem(last=False)
+            return inputs
+        finally:
+            self.load_seconds += perf_counter() - started
+
+    def forward(
+        self,
+        ref: CheckpointRef,
+        precision: EvalPrecision,
+        *,
+        active: Collection[PolicyKey] = (),
+    ) -> ResidentPolicy:
+        """Get a verified forward, evicting the oldest idle policy if full."""
+        key = (self.read(ref).sha256, precision)
+        cached = self._forwards.get(key)
+        if cached is not None:
+            self._forwards.move_to_end(key)
+            return cached
+
+        started = perf_counter()
+        try:
+            if len(self._forwards) == self.capacity:
+                idle = next((key for key in self._forwards if key not in active), None)
+                if idle is None:
+                    raise ValueError("all resident policies are active")
+                # Settled seats and their tracebacks can outlive the cache entry.
+                self._forwards.pop(idle).forward = None
+                if self._on_evict is not None:
+                    self._on_evict()
+            resident = ResidentPolicy(self._load(ref, precision))
+            self._forwards[key] = resident
+            self.loads += 1
+            return resident
+        finally:
+            self.load_seconds += perf_counter() - started
+
+
+def policy_cache(device: EvalTarget, capacity: int = 4) -> PolicyCache:
+    return PolicyCache(
+        partial(load_with_precision, device=device),
+        capacity=capacity,
+        on_evict=partial(clear_backend_cache, device),
+    )
+
+
+_resident: tuple[EvalTarget, PolicyCache] | None = None
+
+
+def resident_policies() -> PolicyCache:
+    """Reuse the worker's resident policies across Etude assignments."""
+    global _resident
+    device = select_device()
+    if _resident is None or _resident[0] != device:
+        _resident = device, policy_cache(device)
+    return _resident[1]
 
 
 def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
@@ -131,21 +280,11 @@ def prepare_batch(batch: PolicyObservation, spec: Spec) -> Prepared[np.ndarray]:
 @dataclass(frozen=True)
 class Sampler:
     checkpoint_key: str
-    forward: Forward
+    forward: Logits
     deterministic: bool = False
     allow_deck_repetition: bool = False
     # Memory ablation: the policy sees the live board with an empty decision log.
     blank_decision_memory: bool = False
-
-    async def logits(self, batch: Prepared[np.ndarray]) -> tuple[np.ndarray, float]:
-        started = time.perf_counter()
-        outputs = await self.forward([batch], rows=batch.batch)
-        elapsed = time.perf_counter() - started
-        try:
-            logits = checked_logits(outputs, batch)
-        except (TypeError, ValueError) as exc:
-            raise ForwardError(self.checkpoint_key, str(exc)) from exc
-        return logits, elapsed
 
     def sample(self, logits: np.ndarray, legal: np.ndarray, seed: int) -> int:
         slots = np.flatnonzero(legal)
@@ -155,12 +294,8 @@ class Sampler:
         return int(np.random.default_rng(seed).choice(slots, p=weights / weights.sum()))
 
 
-def checked_logits(outputs: list[object], batch: Prepared[np.ndarray]) -> np.ndarray:
-    if len(outputs) != 1:
-        raise ValueError(
-            f"forward returned {len(outputs)} outputs for 1 prepared input"
-        )
-    logits = np.asarray(outputs[0], dtype=np.float32)
+def checked_logits(logits: np.ndarray, batch: Prepared[np.ndarray]) -> np.ndarray:
+    logits = np.asarray(logits, dtype=np.float32)
     if logits.shape != batch.legal.shape or not np.isfinite(logits[batch.legal]).all():
         raise ValueError("forward returned malformed legal logits")
     return logits
@@ -172,7 +307,6 @@ class ScalarSampler:
 
     sampler: Sampler
     inputs: CheckpointInputs
-    logits: Callable[[Prepared[np.ndarray]], np.ndarray]
 
     @property
     def space(self) -> ObservationSpace:
@@ -190,7 +324,8 @@ class ScalarSampler:
             blank_decision_memory=self.sampler.blank_decision_memory,
         )
         batch = prepare_batch(encoded, self.inputs.spec)
-        return self.sampler.sample(self.logits(batch)[0], batch.legal[0], seed)
+        logits = checked_logits(self.sampler.forward(batch), batch)
+        return self.sampler.sample(logits[0], batch.legal[0], seed)
 
     def open_game(self, seed: int) -> GameChoice:
         return self.choose
@@ -260,19 +395,21 @@ def require_heuristic_version(player: Code) -> None:
         )
 
 
-def build(player: object, leaves: Mapping[str, Forward]) -> Seat:
+def checkpoint_player_spec(player: CheckpointPlayer) -> Mapping[str, object]:
+    registration = player.config.get("registration")
+    spec = registration.get("player_spec") if isinstance(registration, dict) else None
+    return spec if isinstance(spec, dict) else {}
+
+
+def build(player: Player, forward: Logits | None = None) -> Seat:
     if isinstance(player, CheckpointPlayer):
-        registration = player.config.get("registration", {})
-        player_spec = (
-            registration.get("player_spec", {})
-            if isinstance(registration, dict)
-            else {}
-        )
+        assert forward is not None
+        spec = checkpoint_player_spec(player)
         return Sampler(
             checkpoint_key=player.checkpoint.key,
-            forward=leaves[player.checkpoint.key],
-            deterministic=bool(player_spec.get("deterministic", False)),
-            allow_deck_repetition=bool(player_spec.get("allow_deck_repetition", False)),
+            forward=forward,
+            deterministic=bool(spec.get("deterministic", False)),
+            allow_deck_repetition=bool(spec.get("allow_deck_repetition", False)),
             blank_decision_memory=blank_decision_memory(player),
         )
     if isinstance(player, Code):
@@ -288,96 +425,37 @@ def build(player: object, leaves: Mapping[str, Forward]) -> Seat:
     raise TypeError(f"unsupported Manabot player {type(player).__name__}")
 
 
-AGENTS = Agents(load=load, build=build)
-AGENTS_TF32 = Agents(load=load_tf32, build=build)
-AGENTS_BF16 = Agents(load=load_bf16, build=build)
-
-_AGENTS_BY_PRECISION: dict[EvalPrecision, Agents] = {
-    "float32": AGENTS,
-    "tf32": AGENTS_TF32,
-    "bf16": AGENTS_BF16,
-}
-
-
-def agents_for(
-    precision: EvalPrecision = "float32", *, max_batch: int | None = None
-) -> Agents:
-    """Select a loader and optionally set Etude's request merge limit."""
-    if precision not in _AGENTS_BY_PRECISION:
-        allowed = ", ".join(_AGENTS_BY_PRECISION)
-        raise ValueError(
-            f"unsupported eval precision {precision!r}; choose from {allowed}"
-        )
-    agents = _AGENTS_BY_PRECISION[precision]
-    if max_batch is None:
-        return agents
-    return Agents.model_validate(
-        agents.model_dump(exclude_unset=True) | {"max_batch": max_batch}
-    )
-
-
-def game_players(players: Sequence[Player], agents: Sequence[object]) -> list[Seat]:
-    """Bind bare Etude checkpoint forwards, preserving configured seats."""
-    return [
-        build(player, {player.checkpoint.key: cast(Forward, agent)})
-        if isinstance(player, CheckpointPlayer) and not isinstance(agent, Sampler)
-        else cast(Seat, agent)
-        for player, agent in zip(players, agents, strict=True)
+def scalar_players(
+    match: EtudeMatch,
+    *,
+    precision: EvalPrecision = "float32",
+    policies: PolicyCache | None = None,
+) -> list[GamePlayer]:
+    """Verify each checkpoint before loading and keep all seated policies active."""
+    refs = [
+        player.checkpoint
+        for player in match.players
+        if isinstance(player, CheckpointPlayer)
     ]
-
-
-def local_scalar_sampler(
-    player: CheckpointPlayer, forward: ModelForward, read: CheckpointReader
-) -> ScalarSampler:
-    sampler = build(player, {player.checkpoint.key: local_forward(forward)})
-    assert isinstance(sampler, Sampler)
-    return ScalarSampler(
-        sampler,
-        read(player.checkpoint),
-        lambda batch: checked_logits(forward([batch]), batch),
-    )
-
-
-async def play_scalar[MatchT: EtudeMatch, Outcome](
-    play: Callable[[MatchT, Sequence[GamePlayer]], Outcome],
-    match: MatchT,
-    agents: Sequence[object],
-) -> Outcome:
-    """Run the scalar arena in a thread, sending forwards through Etude's event loop."""
-    loop = asyncio.get_running_loop()
-    read = checkpoint_reader(len(match.players))
-
-    def play_in_thread() -> Outcome:
-        seated: list[GamePlayer] = []
-        for player, agent in zip(
-            match.players, game_players(match.players, agents), strict=True
-        ):
-            if isinstance(agent, Sampler):
-                assert isinstance(player, CheckpointPlayer)
-
-                def logits(
-                    batch: Prepared[np.ndarray], sampler: Sampler = agent
-                ) -> np.ndarray:
-                    future = asyncio.run_coroutine_threadsafe(
-                        sampler.logits(batch), loop
-                    )
-                    return future.result()[0]
-
-                seated.append(ScalarSampler(agent, read(player.checkpoint), logits))
-            else:
-                seated.append(agent)
-        return play(match, seated)
-
-    return await asyncio.to_thread(play_in_thread)
-
-
-def local_forward(forward: ModelForward) -> Forward:
-    """Present a synchronous local model to the vector runner's forward interface."""
-
-    async def call(inputs: list[object], *, rows: int | None = None) -> list[object]:
-        return forward(inputs)
-
-    return call
+    inputs: dict[str, CheckpointInputs] = {}
+    if refs:
+        if policies is None:
+            policies = resident_policies()
+        inputs = {ref.key: policies.read(ref) for ref in refs}
+    active = {(value.sha256, precision) for value in inputs.values()}
+    seated: list[GamePlayer] = []
+    for player in match.players:
+        if isinstance(player, CheckpointPlayer):
+            assert policies is not None
+            ref = player.checkpoint
+            sampler = build(player, policies.forward(ref, precision, active=active))
+            assert isinstance(sampler, Sampler)
+            seated.append(ScalarSampler(sampler, inputs[ref.key]))
+        else:
+            seat = build(player)
+            assert not isinstance(seat, Sampler)
+            seated.append(seat)
+    return seated
 
 
 def registration(

@@ -25,7 +25,7 @@ from etude.records import ArtifactRef
 import numpy as np
 from pydantic import BaseModel
 
-from manabot.eval.agents import AGENTS, etude_registration, play_scalar
+from manabot.eval.agents import etude_registration, scalar_players
 from manabot.eval.benchmark import Conditions, play_deal
 from manabot.eval.evaluation import (
     evaluation_status,
@@ -114,8 +114,8 @@ def registrations(duel: Duel) -> tuple[PlayerRegistration, PlayerRegistration]:
     return etude_registration(players[0]), etude_registration(players[1])
 
 
-async def play(match: Match, agents: Sequence[object]) -> Tables:
-    return await play_scalar(play_match, match, agents)
+def play(match: Match) -> Tables:
+    return play_match(match, scalar_players(match))
 
 
 def play_match(match: Match, agents: Sequence[GamePlayer]) -> Tables:
@@ -277,7 +277,7 @@ def evaluate(path: Path) -> None:
         directory=directory.parent.parent / "track",
         resume=True,
     ) as active:
-        result = active.play(play, agents=AGENTS)
+        result = active.play(play)
 
     atomic_json(
         directory / "result.json",

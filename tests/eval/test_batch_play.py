@@ -8,7 +8,6 @@ from unittest.mock import Mock
 from weakref import ReferenceType, ref
 
 from etude.checkpoints import CheckpointRef
-from etude.eval.agents import ForwardError, ModelForward
 from etude.eval.records import Code, Match, checkpoint_player
 from etude.eval.result import Result
 import numpy as np
@@ -16,10 +15,10 @@ import pytest
 
 from manabot.env.observation import ObservationSpace
 from manabot.eval import agents
-from manabot.eval.agent_loader import load, load_with_precision
-from manabot.eval.batch_play import PolicyCache, play_batch
+from manabot.eval.agent_loader import Logits, load_with_precision
+from manabot.eval.agents import ForwardError, PolicyCache, scalar_players
+from manabot.eval.batch_play import play_batch
 from manabot.eval.pairing import PairingSpec, play_pairing
-from manabot.eval.vector import LocalMatches
 from manabot.infra.config import ObservationConfig
 from manabot.policy.prepare import Prepared
 from manabot.sim.heuristic import HEURISTIC_VERSION, heuristic_source_paths
@@ -29,7 +28,6 @@ from tests.eval.test_vector_eval import (
     _allies_lessons_matchup,
     _fixture_checkpoint,
     cpu_eval as cpu_eval,
-    play_local,
 )
 
 pytestmark = pytest.mark.usefixtures("cpu_eval")
@@ -47,10 +45,8 @@ def spec() -> PairingSpec:
     return PairingSpec(_allies_lessons_matchup(), 123, "cross", 60, "fixture-batch")
 
 
-def uniform(inputs: list[object]) -> list[object]:
-    [batch] = inputs
-    assert isinstance(batch, Prepared)
-    return [np.zeros(batch.legal.shape, dtype=np.float32)]
+def uniform(batch: Prepared[np.ndarray]) -> np.ndarray:
+    return np.zeros(batch.legal.shape, dtype=np.float32)
 
 
 def assert_replay(out: Path, match: Match, outcome: Result | Exception) -> Result:
@@ -73,44 +69,22 @@ def assert_same_games(expected_dir: Path, actual_dir: Path, match: Match) -> Non
             assert actual_record[field] == expected_record[field]
 
 
-def test_batch_matches_vector_against_heuristic(tmp_path: Path) -> None:
+def test_batch_emits_replay_checked_games_and_reports_forward_rows(
+    tmp_path: Path,
+) -> None:
     checkpoint = _fixture_checkpoint(
         tmp_path, 19, ObservationSpace(ObservationConfig())
     )
-    opponent = heuristic()
-    match = Match(players=(checkpoint_player(checkpoint), opponent), games=4)
-    pairing = spec()
-    [(baseline_match, baseline)] = play_local(
-        LocalMatches(
-            [
-                (
-                    match,
-                    (
-                        agents.local_forward(load(checkpoint)),
-                        agents.build(opponent, {}),
-                    ),
-                )
-            ]
-        ),
-        lambda _: pairing,
-        slots=4,
-        output_dir=tmp_path / "vector",
-    )
-    assert isinstance(baseline, Result), baseline
-    assert baseline_match == match
-    outcomes: dict[str, Result | Exception] = {}
-    out = tmp_path / "batch"
+    match = Match(players=(checkpoint_player(checkpoint), heuristic()), games=4)
+    outcomes: list[Result | Exception] = []
     report = play_batch(
-        [(match, pairing)],
-        lambda match, result: outcomes.update({match.key: result}),
-        policies=PolicyCache(
-            lambda ref, precision: load_with_precision(ref, precision, device="cpu")
-        ),
-        output_dir=out,
+        [(match, spec())],
+        lambda _, result: outcomes.append(result),
+        policies=PolicyCache(lambda ref, precision: uniform),
+        output_dir=tmp_path,
     )
-    result = assert_replay(out, match, outcomes[match.key])
-    assert result.tables["plays"] == baseline.tables["plays"]
-    assert result.tables["cards"] == baseline.tables["cards"]
+    [outcome] = outcomes
+    assert_replay(tmp_path, match, outcome)
     assert report.matches == 1
     assert max(report.forward_rows) == 4
     assert 0 < report.forward_seconds <= report.play_seconds < report.seconds
@@ -131,7 +105,7 @@ def test_two_checkpoints_match_scalar_and_stay_verified_across_batches(
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(serial))
     scalar = play_pairing(
         match,
-        [load(first), load(second)],
+        scalar_players(match),
         matchup=pairing.matchup,
         deal=pairing.deal,
         matchup_mode=pairing.matchup_mode,
@@ -179,14 +153,12 @@ def test_mixed_precision_routes_and_isolates_forward_errors(
     reduced = Match(players=players, games=4, config={"precision": "bf16"})
     calls: list[tuple[EvalPrecision, int]] = []
 
-    def load_stub(_ref: CheckpointRef, precision: EvalPrecision) -> ModelForward:
-        def forward(inputs: list[object]) -> list[object]:
-            [batch] = inputs
-            assert isinstance(batch, Prepared)
+    def load_stub(_ref: CheckpointRef, precision: EvalPrecision) -> Logits:
+        def forward(batch: Prepared[np.ndarray]) -> np.ndarray:
             calls.append((precision, batch.batch))
             if fail_bf16 and precision == "bf16":
                 raise RuntimeError("bf16 inference failed")
-            return uniform(inputs)
+            return uniform(batch)
 
         return forward
 
@@ -215,12 +187,12 @@ def test_fifth_policy_releases_the_least_recently_used_idle_forward(
 ) -> None:
     space = ObservationSpace(ObservationConfig())
     checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
-    loaded: dict[str, ReferenceType[ModelForward]] = {}
+    loaded: dict[str, ReferenceType[Logits]] = {}
     evicted: list[str] = []
 
-    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
-        def forward(inputs: list[object]) -> list[object]:
-            return uniform(inputs)
+    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> Logits:
+        def forward(batch: Prepared[np.ndarray]) -> np.ndarray:
+            return uniform(batch)
 
         loaded[checkpoint.key] = ref(forward)
         return forward
@@ -229,6 +201,7 @@ def test_fifth_policy_releases_the_least_recently_used_idle_forward(
         evicted.extend(key for key, reference in loaded.items() if reference() is None)
 
     cache = PolicyCache(load_stub, on_evict=on_evict)
+    cache.reserve_inputs(slots=4)
     inputs = cache.read(checkpoints[1])
     for checkpoint in checkpoints[:4]:
         cache.forward(checkpoint, "float32")
@@ -249,14 +222,14 @@ def test_five_policies_fit_through_four_resident_slots(
     space = ObservationSpace(ObservationConfig())
     checkpoints = [_fixture_checkpoint(tmp_path, i, space) for i in range(5)]
     loads: Counter[str] = Counter()
-    loaded: list[ReferenceType[ModelForward]] = []
+    loaded: list[ReferenceType[Logits]] = []
     peak = 0
 
-    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> Logits:
         nonlocal peak
 
-        def forward(inputs: list[object]) -> list[object]:
-            return uniform(inputs)
+        def forward(batch: Prepared[np.ndarray]) -> np.ndarray:
+            return uniform(batch)
 
         loads[checkpoint.key] += 1
         loaded.append(ref(forward))
@@ -299,7 +272,7 @@ def test_load_failure_releases_capacity_for_the_waiting_deal(tmp_path: Path) -> 
     waiting = Match(players=(checkpoint_player(second), opponent), games=4)
     failure = RuntimeError("device load failed")
 
-    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+    def load_stub(checkpoint: CheckpointRef, _precision: EvalPrecision) -> Logits:
         if checkpoint.key == first.key:
             raise failure
         return uniform
@@ -330,7 +303,7 @@ def test_host_admission_and_residency_errors_do_not_load_weights(
         players=(checkpoint_player(first), checkpoint_player(second)), games=4
     )
 
-    def no_load(_ref: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+    def no_load(_ref: CheckpointRef, _precision: EvalPrecision) -> Logits:
         pytest.fail("loader was called before host admission")
 
     for capacity, message in (
@@ -384,7 +357,7 @@ def test_unverified_checkpoint_never_loads(
     opponent = heuristic()
     match = Match(players=(candidate, opponent), games=4)
 
-    def no_load(_ref: CheckpointRef, _precision: EvalPrecision) -> ModelForward:
+    def no_load(_ref: CheckpointRef, _precision: EvalPrecision) -> Logits:
         pytest.fail("loader was called for an unverified checkpoint")
 
     cache = PolicyCache(no_load)

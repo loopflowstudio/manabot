@@ -28,8 +28,7 @@ from manabot.backends.torch.policy import ActorCritic
 from manabot.env.match import Match as EnvMatch
 from manabot.env.observation import ObservationSpace
 from manabot.eval import pairing
-from manabot.eval.agent_loader import load
-from manabot.eval.agents import ScalarSampler, blank_decision_memory, build
+from manabot.eval.agents import ScalarSampler, blank_decision_memory, scalar_players
 from manabot.eval.card_query import CardSelection, audit, card_data, card_db
 from manabot.eval.evaluation import EvaluationRequest
 from manabot.eval.match import derive_seed
@@ -153,7 +152,7 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
         )
     assert candidate.key != opponent.key
     match = Match(players=(candidate, opponent), games=4)
-    agents = [load(player.checkpoint) for player in (candidate, opponent)]
+    agents = scalar_players(match)
     evaluate = Mock(wraps=pairing.evaluate)
     monkeypatch.setattr(pairing, "evaluate", evaluate)
     monkeypatch.setenv("ETUDE_OUTPUT_DIR", str(tmp_path))
@@ -171,7 +170,6 @@ def test_pairing_plays_native_disclosure_and_blanked_checkpoint(
     assert request.authored_matchup is not None
     reduced = pairing.admit_pairing(
         match,
-        agents,
         pairing.PairingSpec(
             matchup=matchup,
             deal=1,
@@ -253,7 +251,7 @@ def test_pairing_plays_a_checkpoint_against_the_heuristic(
         [match] = active.matches
         result = pairing.play_pairing(
             match,
-            [load(ref), build(heuristic, {})],
+            scalar_players(match),
             matchup=matchup,
             deal=123,
             matchup_mode="cross",
