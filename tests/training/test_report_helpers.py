@@ -14,7 +14,7 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
 from manabot.recipes.builders import gray_ogre_self_play
 from manabot.training.loops.self_play import CLOCKS, self_play
-from manabot.training.panels import self_play_report
+from manabot.training.panels import ML, MODULE_NORMS, self_play_report
 from manabot.training.report import (
     against_earlier_self,
     against_fixed,
@@ -154,6 +154,12 @@ def test_ml_report_plots_every_standing_module_on_log_scale(
             f"numerical/module_{measure}_norm/{name}" for name in modules
         } <= log_keys
     assert "logit_z_loss" in log_keys
+    assert "numerical/module_parameter_relative_delta_max" in log_keys
+    titles = [panel.title for panel in ML]
+    assert titles[titles.index("Relative parameter change") + 1] == (
+        "Max module relative parameter change"
+    )
+    assert ML[-len(MODULE_NORMS) :] == MODULE_NORMS
 
 
 def test_local_report_draws_sparse_combat_probe_readings(
@@ -196,6 +202,7 @@ def test_local_report_draws_sparse_combat_probe_readings(
         "Head and readout parameter norms",
         "Object and record encoder gradient norms",
         "Attention layer parameter norms",
+        "Max module relative parameter change",
         "Policy logit z-loss",
     ):
         assert label in html

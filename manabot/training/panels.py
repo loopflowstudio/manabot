@@ -83,6 +83,17 @@ MODULE_GROUPS = (
     ("Attention layer", tuple(f"attention_{i}" for i in range(8))),
 )
 
+MODULE_NORMS: tuple[MetricPanel, ...] = tuple(
+    Series(
+        title=f"{group} {measure} norms",
+        keys=tuple(f"numerical/module_{measure}_norm/{name}" for name in names),
+        unit="L2",
+        scale="log",
+    )
+    for group, names in MODULE_GROUPS
+    for measure in ("parameter", "gradient")
+)
+
 ML: tuple[MetricPanel, ...] = (
     Series(title="Learning rate", keys=("learning_rate",)),
     Series(title="Policy damping", keys=("tau",)),
@@ -123,19 +134,14 @@ ML: tuple[MetricPanel, ...] = (
         keys=("numerical/gradient_norm_before", "numerical/gradient_norm_after"),
         unit="L2",
     ),
-    *(
-        Series(
-            title=f"{group} {measure} norms",
-            keys=tuple(f"numerical/module_{measure}_norm/{name}" for name in names),
-            unit="L2",
-            scale="log",
-        )
-        for group, names in MODULE_GROUPS
-        for measure in ("parameter", "gradient")
-    ),
     Series(
         title="Relative parameter change",
         keys=("numerical/parameter_relative_delta",),
+        scale="log",
+    ),
+    Series(
+        title="Max module relative parameter change",
+        keys=("numerical/module_parameter_relative_delta_max",),
         scale="log",
     ),
     # Rows the update kept of those collected (Ataraxos-style filtering).
@@ -167,6 +173,7 @@ ML: tuple[MetricPanel, ...] = (
         )
         for kind in ("attack", "block")
     ),
+    *MODULE_NORMS,
 )
 
 

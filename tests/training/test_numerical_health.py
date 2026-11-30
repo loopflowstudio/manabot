@@ -396,6 +396,39 @@ def test_module_norms_show_a_single_attention_layer_collapse() -> None:
     )
 
 
+def test_max_module_relative_delta_flags_a_single_module_jump() -> None:
+    extra_attention = [torch.nn.Linear(1, 1, bias=False) for _ in range(7)]
+    model = torch.nn.ModuleDict(
+        {
+            "attention": torch.nn.Linear(1, 1, bias=False),
+            "extra_attention": torch.nn.ModuleList(extra_attention),
+            "policy_head": torch.nn.Linear(1, 64, bias=False),
+        }
+    ).to(DEVICE)
+    with torch.no_grad():
+        for p in model.parameters():
+            p.fill_(1.0)
+    # Move only attention_4 by 6/7 in a single step while every other module stays put.
+    optimizer = torch.optim.SGD(model.parameters(), lr=6.0 / 7.0)
+    health = _health()
+    loss = extra_attention[3].weight.sum()
+    gradient_step(
+        loss,
+        model,
+        optimizer,
+        10.0,
+        recorder=OptimizerHealth(health, 1, backend=torch_backend),
+    )
+    assert health["module_parameter_relative_delta_max"] == pytest.approx(6.0 / 7.0)
+    assert health["parameter_relative_delta"] == pytest.approx(
+        (6.0 / 7.0) / math.sqrt(72)
+    )
+    assert (
+        health["module_parameter_relative_delta_max"]
+        > 8 * health["parameter_relative_delta"]
+    )
+
+
 @pytest.mark.parametrize("aggregation", ["value_token", "masked_mean"])
 def test_critic_readout_norm_excludes_the_shared_value_token(
     aggregation: Literal["value_token", "masked_mean"],
@@ -584,6 +617,7 @@ def test_post_step_refusal_keeps_the_clipped_gradient_sample() -> None:
     assert health["module_gradient_norm"] == {"weight": 1.0}
     assert health["module_parameter_norm"] == {"weight": 2.0}
     assert "parameter_delta_l2" not in health
+    assert "module_parameter_relative_delta_max" not in health
     health["module_gradient_norm"]["weight"] = 0.0
     health["module_parameter_norm"]["weight"] = 0.0
     assert caught.value.health["module_gradient_norm"] == {"weight": 1.0}
@@ -708,6 +742,13 @@ def test_module_norms_persist_in_sampled_update_metrics(
         else:
             assert norms["policy_head"] > 0 and norms["attention_1"] > 0
     assert modules["gradient"] == modules["parameter"]
+    assert (
+        rows[1]["numerical/module_parameter_relative_delta_max"]
+        >= rows[1]["numerical/parameter_relative_delta"]
+        > 0
+    )
+    assert "numerical/module_parameter_relative_delta_max" not in rows[2]
+    assert "numerical/module_parameter_relative_delta_max" in plotted
 
 
 def test_mlx_health_preserves_draws_and_weights(tmp_path: Path) -> None:
@@ -791,6 +832,7 @@ def test_mlx_optimizer_refusal_preserves_last_exports(
     assert health["rejected_steps"] == 1 and health["optimizer_steps"] == 0
     assert health["sampled_steps"] == adam_steps
     assert "parameter_delta_l2" not in health
+    assert "module_parameter_relative_delta_max" not in health
     if adam_steps:
         assert 0 < health["gradient_norm_after"] <= health["gradient_norm_before"]
         assert (

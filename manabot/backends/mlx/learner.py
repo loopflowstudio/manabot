@@ -256,7 +256,13 @@ class Learner:
                 if sample is not None and movement is not None:
                     recorder.record_sample(
                         parameter_movement(
-                            l2_norm(np.asarray(movement)),
+                            dict(
+                                zip(
+                                    (name for name, _ in parameters),
+                                    np.asarray(movement).tolist(),
+                                    strict=True,
+                                )
+                            ),
                             sample["module_parameter_norm"],
                         )
                     )

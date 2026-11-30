@@ -44,6 +44,7 @@ class StepSample(TypedDict, total=False):
     frozen_parameter_tensors: int
     parameter_delta_l2: float
     parameter_relative_delta: float
+    module_parameter_relative_delta_max: float
 
 
 class StepRecorder(Protocol):
@@ -132,13 +133,25 @@ def pre_step_norms(
 
 
 def parameter_movement(
-    delta: float, module_parameter_norm: Mapping[str, float]
+    delta_squares: Mapping[str, float],
+    module_parameter_norm: Mapping[str, float],
 ) -> StepSample:
-    """A step's L2 displacement, relative to the pre-step weights when they are nonzero."""
+    """Global and worst-module L2 displacement, relative to pre-step weights when nonzero."""
+    module_squares: dict[str, float] = {}
+    for name, square in delta_squares.items():
+        module = health_module_of(name)
+        module_squares[module] = module_squares.get(module, 0.0) + square
+    delta = math.sqrt(math.fsum(delta_squares.values()))
     scale = math.hypot(*module_parameter_norm.values())
+    relative_deltas = [
+        math.sqrt(square) / norm if norm > 0 else math.sqrt(square)
+        for module, square in module_squares.items()
+        for norm in (module_parameter_norm.get(module, 0.0),)
+    ]
     return {
         "parameter_delta_l2": delta,
         "parameter_relative_delta": delta / scale if scale > 0 else delta,
+        "module_parameter_relative_delta_max": max(relative_deltas, default=0.0),
     }
 
 

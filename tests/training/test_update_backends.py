@@ -165,6 +165,7 @@ def test_damped_update_agrees_with_the_torch_backend(
         "gradient_norm_critic_readout",
         "parameter_delta_l2",
         "parameter_relative_delta",
+        "module_parameter_relative_delta_max",
     ):
         assert actual["numerical"][field] == pytest.approx(
             expected["numerical"][field], rel=LOSS_TOLERANCE

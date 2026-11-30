@@ -109,9 +109,11 @@ def gradient_step(
                     {f"parameter/{name}": p for name, p in named.items()},
                 )
             if sample is not None:
-                delta = parameter_delta(parameters, before)
                 recorder.record_sample(
-                    parameter_movement(delta, sample["module_parameter_norm"])
+                    parameter_movement(
+                        parameter_delta_squares(named, before),
+                        sample["module_parameter_norm"],
+                    )
                 )
             recorder.record_step()
     return norm
@@ -329,17 +331,16 @@ def step_health(
     }
 
 
-def parameter_delta(parameters: Iterable[nn.Parameter], before: list[Tensor]) -> float:
-    """Parameter displacement of a sampled step, with established float64 arithmetic."""
-    return float(
-        torch.stack(
-            [
-                (float64_operand(p.detach()).double() - float64_operand(b).double())
-                .square()
-                .sum()
-                for p, b in zip(parameters, before, strict=True)
-            ]
-        )
-        .sum()
-        .sqrt()
+def parameter_delta_squares(
+    parameters: dict[str, nn.Parameter], before: list[Tensor]
+) -> dict[str, float]:
+    """Per-tensor squared L2 displacement of a sampled step in float64 arithmetic."""
+    squares = torch.stack(
+        [
+            (float64_operand(p.detach()).double() - float64_operand(b).double())
+            .square()
+            .sum()
+            for p, b in zip(parameters.values(), before, strict=True)
+        ]
     )
+    return dict(zip(parameters, squares.tolist(), strict=True))

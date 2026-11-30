@@ -1104,7 +1104,7 @@ float64. The PPO-style learner uses the same contract (no `1e-12` KL clamp).
 | `module_parameter_norm/<module>` | Pre-step L2 parameter norm for each policy module on the sampled step. Squares sum to the pre-step total parameter norm squared. |
 | `module_gradient_norm/<module>` | Pre-clip L2 gradient norm for each policy module on the sampled step. Squares sum to `gradient_norm_before²`. Seeded from all parameters so a module whose tensors have no gradient reports `0.0`. |
 | `gradient_missing_tensors`, `gradient_zero_tensors`, `gradient_nonzero_tensors`, `frozen_parameter_tensors` | Trainable tensors with a missing, all-zero or nonzero gradient, and frozen tensors. MLX supplies explicit zeros for unused trainable leaves. Torch rejects all-missing gradients and detached objectives. |
-| `parameter_delta_l2`, `parameter_relative_delta` | Actual parameter movement on the sampled step. Adam momentum can move parameters with zero gradient. |
+| `parameter_delta_l2`, `parameter_relative_delta`, `module_parameter_relative_delta_max` | Actual global and worst-module parameter movement on the sampled step. Adam momentum can move parameters with zero gradient; `module_parameter_relative_delta_max` flags a single-module collapse or jump even when the global norm barely moves. |
 | `optimizer_steps`, `skipped_steps` | Completed optimizer calls and skipped minibatches per update. |
 | `rejected_steps`, `rejected_updates` | Terminal failures, separate from completed diagnostics. |
 | `clip_fraction` | Ratios outside the clip interval in the last minibatch. |
@@ -1142,15 +1142,18 @@ numerical/module_parameter_norm/attention_0 11.2045
 numerical/module_gradient_norm/attention_0 0.0814
 ```
 
-The `ML` report shows separate parameter and gradient charts on a log scale
-for heads and readouts, object and record encoders, and attention layers
-`attention_0` through `attention_7`. Together they cover every module in the
-default model and the eight-layer model with stream normalization, policy and
-focus FiLM, and attention value readout. Decision memory, recent events,
-belief encoders, the learned value token, and any deeper attention layers are
-available directly in the run's `numerical/module_*` metrics. A series whose
-samples are all zero appears empty on Etude's log scale. Read the stored
-metrics to distinguish a recorded zero from a missing sample.
+The `ML` report plots `module_parameter_relative_delta_max` right beside
+`parameter_relative_delta` as a single early-warning chart, and places the
+detailed per-module parameter and gradient charts (`MODULE_NORMS`) at the end of
+the section on a log scale—split across heads and readouts, object and record
+encoders, and attention layers `attention_0` through `attention_7`. Together
+they cover every module in the default model and the eight-layer model with
+stream normalization, policy and focus FiLM, and attention value readout.
+Decision memory, recent events, belief encoders, the learned value token, and
+any deeper attention layers are available directly in the run's
+`numerical/module_*` metrics. A series whose samples are all zero appears empty
+on Etude's log scale. Read the stored metrics to distinguish a recorded zero
+from a missing sample.
 
 Optimizer-only overhead probe (188,418 parameters, 100 steps):
 
