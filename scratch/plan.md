@@ -9,7 +9,7 @@
 
 **Base:** `cef3a3206`. The plan (`d19c7d6bb`) was concept-reviewed
 (`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
-and supplied Emrakul's ward payment. Pass 5 is next.
+and supplied Emrakul's ward payment. All five implementation passes are complete.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
@@ -180,28 +180,7 @@ states are added in the pass that introduces the primitive.
 
 ### Pass 4 — Complete in `6958bdeb2`. Twelve FRA cards closed. All 111 FRA tests, 97 observability checks, eight Scryfall checks, the Platypus-Bear and distinct-search regressions, token retirements, and native protocol schema checks passed. The rebuilt extension passed 50 Python checks including the pinned pilot, model admission and protocol conformance. The public API snapshot gained the optional noncombat damage history field. The Hall and Karn benchmark recipes reached their size-four resolution checkpoints. Full timing and Academy fixture refresh remain later work.
 
-### Pass 5 — Composition cards, ledger and cross-batch matrix (26 cards)
-
-No new primitives. Slice 12: `Theoretical Necromancer`, `Ajani's Anguish`,
-`Stingcaster Mage`, `Sphinx's Approach`, `Tenured Tethermage`,
-`The Echoverse Fulcrum`, `Traxos, Academy Guardian`,
-`Marwyn, the Clearcutter`, `Winter, Team Player`, `Ghalta the Unstoppable`.
-Slice 13: `Tether Technician`, `Hungering Puppetbeast`,
-`Something Worth Saving`, `Primal Witchstalker`, `Eye of Jace`,
-`Room of Refuge`, `Yuriko, Hope from the Shadows`, `Pia, Aether Ascetic`,
-`Yoshimaru, Beloved Companion`, `Tomik, Izzet Sparkmage`,
-`Fblthp, Impossibly Lost` (wins before empty-draw SBA), `Hunter's Axe`,
-`Puppet Crafting`, `Tarmogoyf`, `Verdant Kraken` (`token.forest_tentacle`),
-`Medic's Kitesail`. (`Guiding Hydra` moved to pass 1.) Pass-5 cards that need
-no new primitive may be pulled into earlier passes when convenient.
-
-Then update `fra.jsonl`, and run the cross-batch matrix: signed-power combat
-(Loot −2/4 + Tetsuko + Ghalta + Loot, the Nexus); replacement chains (Visitor /
-Yoshimaru / Tomik with Doubling Season); priority locks vs nested/free casts
-(Samut, Yuriko vs Uldaros, Omnipresence, Stingcaster; mana abilities and
-triggers allowed); ETB suppression vs replacements (Karn, Argent Defender +
-Return to the Light Realms); privacy/replay/fork (behold, Extrapolate,
-Curse-Marred Demon, Arc of Fortune, Tam); full `card-perf` sweep.
+### Pass 5 — Complete in `29109950d`. Twenty-six cards close all 77 ledger rows in scope. All 138 FRA, one Tarmogoyf, 97 observability and eight printing checks passed. Sphinx's Approach pays in one exile batch after selecting four copies. Fblthp's exact-source shuffle still shuffles the owner’s library after that appearance leaves. The matrix includes signed-power combat, both orders for additive and multiplicative replacements, split-second cascade and Yuriko priority locks, entry suppression, and native privacy and fork checks. The rebuilt extension passed 66 model, API and protocol tests and the public API check. The FRA registry exposes every completed key. The Academy refresh replayed four demos and five decision positions, and all 22 navigation and Learn tests passed. Full timing belongs to card-perf.
 
 ## Deferred findings
 
