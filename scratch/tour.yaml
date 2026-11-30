@@ -1,0 +1,25 @@
+at: f9a303e6379ab3816b5a9f2343fcc2cfd5269b56
+first:
+  - path: docs/evaluation.md
+    why: Authoring and scoring workflow
+  - path: manabot/tactics/position.py
+    why: Authored choices, positions, and goals
+  - path: manabot/tactics/positions/lethal/burn_the_blocker.json
+    why: First admitted position and its controls
+  - path: manabot/tactics/validation.py
+    why: Deal selection and pure review rule
+  - path: manabot/tactics/proof.py
+    why: Verify controls and search unintended lines
+  - path: manabot/tactics/ladder.py
+    why: Measure difficulty with three baselines
+  - path: manabot/tactics/admission.py
+    why: Bind validation evidence to current positions
+  - path: manabot/tactics/__main__.py
+    why: Validate and score command entry points
+  - path: manabot/tactics/run.py
+    why: CPU workers and deterministic reports
+  - path: tests/tactics/
+    why: Proof, admission, and scoring regressions
+  - path: manabot/tactics/admitted.json
+    why: Generated evidence for the admitted position
+hide: []

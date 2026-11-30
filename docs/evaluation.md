@@ -20,7 +20,7 @@ Training-time monitoring that calls this machinery is in
 - [Continuing an evaluation](#continuing-an-evaluation)
 - [Performance evidence and calibration](#performance-evidence-and-calibration)
 - [Card data](#card-data)
-- [Checkpoint scenarios](#checkpoint-scenarios)
+- [Tactics suite](#tactics-suite)
 - [Tactics ingestion](#tactics-ingestion)
 - [Frozen-policy attacks](#frozen-policy-attacks)
 - [Open direction](#open-direction)
@@ -142,10 +142,11 @@ stays visible and why search players sit in their own compute class, is the
 A win rate can rise while a specific skill is missing, so two bounded probes
 sit beside it:
 
-- **[Checkpoint scenarios](#checkpoint-scenarios)** score retained tactical
-  positions S1–S5, such as holding a counterspell for the bomb or waiting a
-  turn to wipe more creatures. They are local behaviors against a scripted
-  continuation, not strength, and must not be pooled with it.
+- **[Tactics suite](#tactics-suite)** scores admitted tactical positions across
+  six skill families (combat math, lethal, holding instants, sequencing,
+  blocking, resource timing). It provides fast training feedback and competency
+  diagnosis, not a substitute for paired tournaments on release decisions, and
+  must not be pooled with full-game ratings.
 - **[Frozen-policy attacks](#frozen-policy-attacks)** train an attacker against
   a frozen checkpoint under a declared budget and prediction. A failed attack
   never certifies equilibrium; the result is a lower bound on exploitability
@@ -902,32 +903,160 @@ clean. The `Card evaluation scale proof` workflow runs
 `manabot.eval.cards verify --games 1024` on CPU as an engineering proof.
 Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/manabot/blob/a74f31828/docs/card-evaluation.md).
 
-## Checkpoint scenarios
+## Tactics suite
 
-Score retained tactical positions S1–S5 with the ordinary checkpoint player,
-without training:
+The tactics suite (`manabot.tactics`) gives a two-minute CPU competency readout
+across six tactical families — `combat_math`, `lethal`, `holding_instants`,
+`sequencing`, `blocking`, and `resource_timing` — built from *Avatar: The Last
+Airbender* cards. Scores measure local tactical play against a scripted opening
+and native-heuristic continuation, not full-game strength; they give fast
+training feedback and competency diagnosis, never replace paired tournaments on
+release or promotion decisions, and must not be pooled with full-game ratings.
+
+### Score a checkpoint
 
 ```sh
-uv run python -m manabot.verify.checkpoint_scenarios --checkpoints checkpoints.json --out .runs/tactics-001
-uv run python -m manabot.verify.checkpoint_scenarios --out .runs/tactics-001 --report-only
+uv run python -m manabot.tactics score \
+  --checkpoint path/to/policy.safetensors \
+  --out .runs/tactics
 ```
 
-`checkpoints.json` maps scenario names (`s1_counter_the_bomb`,
-`s2_hold_the_wipe`, `s3_bolt_the_threat`, `s4_race_vs_block`,
-`s5_hold_up_quench`) to checkpoint paths; omitted scenarios are unsupported.
-Each checkpoint must bind that scenario's exact deck pair from
-`manabot.verify.scenarios.SCENARIOS`, so an Allies/Lessons checkpoint cannot
-score them; a mismatch is a failed admission, not a tactical loss. Belief
-checkpoints are unsupported because injected roots lack prior history. The
-runner uses CPU, one thread, deterministic actions, `--seed 2` and
-`--max-steps 1000` by default, and updates no weights.
+```text
+Tactics suite (36 positions, identity 7a9c1e... — fast feedback only, not a tournament substitute)
+Solver: checkpoint:path/to/policy.safetensors (greedy, closed decklists, 4 CPU workers)
 
-Each premise is revalidated first (failure: unsupported). A score requires the
-reference behavior and its resolved effect; technical failures record no
-score. These are local behaviors against a scripted continuation, not
-strength, and must not be pooled. `results.json` and `traces.jsonl.gz` retain premises, attempts, digests
-and Commands; `--report-only` regenerates the report by replay without
-weights. Tests: `tests/verify/test_checkpoint_scenarios.py`.
+Family            Solved   Rate
+blocking             5/6   83.3%
+combat_math          4/6   66.7%
+holding_instants     3/6   50.0%
+lethal               6/6  100.0%
+resource_timing      4/6   66.7%
+sequencing           5/6   83.3%
+---------------------------------
+Overall            27/36   75.0%  (search_solvable 86.4%, beyond_flat_mc 57.1%)
+
+Position                              Family            Band             Rate
+lethal/burn_the_flyer                 lethal            search_solvable  100.0%
+holding_instants/wait_for_the_bomb    holding_instants  beyond_flat_mc     0.0%
+...
+Wrote .runs/tactics/results.json and .runs/tactics/report.md
+```
+
+Pass `--solver random`, `--solver heuristic`, or `--solver checkpoint:<path>`
+in place of `--checkpoint` to score a built-in baseline with the same command.
+`--workers` defaults to `4` (CPU `ChildProcess` workers, each loading the
+checkpoint once and choosing greedily by argmax over legal actions).
+
+- **Setup and seeds.** Every position runs under
+  `MatchConfig(world=managym.WORLD_SETUP, decklists="closed")`, with checkpoint
+  deck admission checked once per position. Validation takes the first eligible
+  deals in seed order, skipping deals where the opening hand gives hero no
+  priority offer in the first main phase. It admits 1 deal when the search
+  exhausts the position without seeing a draw by `horizon_turns` and 8 deals
+  when a draw can occur or the search cannot rule one out. Scoring reuses the
+  recorded deals. Repeated runs write byte-identical `results.json` and
+  `report.md`. Each deal includes the chosen action line.
+- **Failures and exclusions.** Admission or capacity failures mark that
+  position `failed` rather than a tactical miss, exclude it from family and
+  band means, list it in the report header, and exit non-zero. Belief and
+  decision-memory checkpoints are reported as unsupported because injected
+  positions clear prior history. Any position missing from
+  `manabot/tactics/admitted.json` or carrying a stale digest is refused.
+
+### Author and validate positions
+
+Every checked-in position lives at
+`manabot/tactics/positions/<family>/<name>.json` and must pass `validate`
+before `score` will run it.
+
+```sh
+uv run python -m manabot.tactics validate manabot/tactics/positions/lethal/burn_the_blocker.json
+```
+
+For one path, the command emits a JSON object with the position, verdict,
+reasons, validation evidence, and derived band. For multiple paths it emits an
+array. For example, a verdict for a candidate that passes its proofs but is
+solved too often by random play contains these fields:
+
+```json
+{
+  "decision": "modify",
+  "reasons": [
+    {"code": "too_easy", "rate": {"solved": 11, "trials": 32}}
+  ]
+}
+```
+
+Run `validate` with one or more position paths, or with no paths to check the
+entire suite. Pass `--attempt N` and `--max-attempts M` (default `1` and `3`)
+from an iterative authoring loop. Add `--admit` to record accepted positions
+at their suite paths. The command writes their digests, proved deals, solver
+counts, and derived bands to `manabot/tactics/admitted.json`. The command exits
+non-zero if any position receives `modify` or `abandon`.
+
+The [burn the blocker position](../manabot/tactics/positions/lethal/burn_the_blocker.json)
+shows the full schema. The authored JSON records the setup, tested choices,
+reference and trap lines, and goal.
+
+- **Rebuilding from spec.** Each run resets with the deal seed, keeps opening
+  hands, injects hands, battlefield and life at seat 0's turn-1 main priority
+  through `scenario_*`, applies `tapped`, `damage` and `counters` in a second
+  `edit_game_state` batch, and replays `prelude` up to the tested hero
+  decision. `decks` must be full world-legal TLA decklists. Phase, turn, stack,
+  mana pool and library order cannot be injected directly; positions reach
+  later steps through `prelude`.
+- **`Choice` union.** Each entry in `prelude`, `villain.script`, `win`,
+  `allow_prefixes` and `traps` resolves to exactly one native decision, tagged
+  by `kind`: `cast`, `play_land`, `activate`, `pass`, `target` (`side` `"hero"`
+  or `"villain"`, with `card` or `"player": true`), `attack`, `block`,
+  `decline`, `mode`, `pay`, `scry`, `select`, or `discard`, with an optional
+  zero-based `index` among matching offers for duplicate permanents.
+  Matching zero or multiple legal actions without a valid disambiguator is
+  a validation error naming the choice and offered actions.
+- **`Goal`.** One of `win_by` (`turn`), `alive_at` (`turn`), `absent` (`card`,
+  `side`), `life_at_least` (`life`), or `and` (`goals`). A hero game win before
+  `horizon_turns` always satisfies the goal. Board predicates read the last
+  cleanup position on that turn, before any forced actions in the next turn.
+- **Admission checks.** `validate` runs four stages before `review`:
+  1. **Win control:** replaying `win` then `win_then` (`"pass"` or
+     `"heuristic"`) must satisfy `goal` on every deal seed.
+  2. **Trap proof:** after each trap in `traps`, an exhaustive search over all
+     hero continuations to `horizon_turns` against the fixed villain must find
+     zero lines that reach `goal`.
+  3. **Cook check:** from the root, every hero line diverging from `win` within
+     the first `tactic_steps` decisions (outside `allow_prefixes`) is searched
+     to `horizon_turns`; any passing line is an `unintended_line` (budget
+     200,000 nodes per deal seed; exceeding it reports `adversary_incomplete`).
+  4. **Ladder:** `random` over 32 solver seeds must solve ≤ 0.20 (`too_easy`
+     otherwise). Native-v4 `heuristic` and closed-decklist flat MC (256
+     rollouts under `UniformDeckBelief`) are recorded without gating; flat-MC
+     solve rate ≥ 0.80 derives band `search_solvable`, and below derives
+     `beyond_flat_mc`.
+- **Verdicts and identity.** `review` returns `accept`, `modify` (`trap_wins`,
+  `too_easy`, `unintended_line`, `seed_dependent`, `adversary_incomplete`), or
+  `abandon` (build error, illegal or ambiguous choice, failed win control,
+  technical ladder failure, or any failure at `attempt >= max_attempts`).
+  Trap and cook reasons include the deal seed and native action line. The
+  suite's identity hashes every canonical position file with
+  `managym.world_identity()["card_digest"]` and
+  `HEURISTIC_VERSION`; changing the native heuristic version requires
+  revalidating the suite.
+
+### Calibrate against held-out tournaments
+
+```sh
+uv run python -m manabot.tactics calibrate \
+  --checkpoints checkpoints.json \
+  --out .runs/tactics-cal
+```
+
+`checkpoints.json` is a JSON list of
+`{"label", "group", "update", "checkpoint", "held_out_win_rate"}` entries
+(grouping checkpoints by model size so within-size rank agreement is computed).
+Positions are frozen in `manabot/tactics/admitted.json` before calibration;
+`calibrate` scores each checkpoint on CPU and writes `results.json` and
+`report.md` comparing suite solve rates with held-out tournament win rates and
+Spearman rank correlation.
 
 ## Tactics ingestion
 
@@ -1257,8 +1386,8 @@ requires the table must check this status and can reject the evaluation without
 relabeling verified games. It never retries or rewrites the played game.
 A worker death or deadline still leaves unfinished verification unavailable;
 a hung callback shares that supervised deadline. Tables are mode 0600 and are not attached to Academy viewer records.
-Ordinary canonical game records support these hooks; legacy traces and
-constructed scenario roots retain their existing verification reader.
+Ordinary canonical game records support these hooks; legacy Command traces
+retain their existing verification reader.
 
 Per-game callbacks run in the bounded replay child, so expensive Python analysis
 counts toward its replay deadline. Final `finish` aggregation runs once in the
@@ -1271,8 +1400,7 @@ A failed game's `failures/*.jsonl` file is a settled capture snapshot. A pending
 call is retained as unknown and is never attempted while viewing it. Diagnose
 it with `uv run --no-project python -m managym.replay <file>` on the recorded
 runtime (or explicitly allow a changed runtime for diagnostic replay). Old
-Command traces and event journals remain readable; constructed scenario roots
-continue to use Command traces.
+Command traces and event journals remain readable.
 
 An audit-view dictionary has the retained Command-trace shape and carries its
 canonical `record`; it is a derived view for reports, not another stored

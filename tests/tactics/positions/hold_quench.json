@@ -1,0 +1,28 @@
+{
+  "name": "hold_quench",
+  "family": "holding_instants",
+  "note": "Keep two mana for It'll Quench Ya! against a creature the opponent taps out to cast.",
+  "decks": {
+    "hero": {"Island": 36, "It'll Quench Ya!": 2, "First-Time Flyer": 2},
+    "villain": {"Island": 38, "Otter-Penguin": 2}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["It'll Quench Ya!", "First-Time Flyer"],
+      "battlefield": [{"name": "Island"}, {"name": "Island"}]
+    },
+    "villain": {
+      "hand": ["Otter-Penguin"],
+      "battlefield": [{"name": "Island"}, {"name": "Island"}]
+    }
+  },
+  "prelude": [{"kind": "pass"}],
+  "villain": {
+    "script": [{"kind": "cast", "card": "Otter-Penguin"}],
+    "then": "pass"
+  },
+  "win": [{"kind": "pass"}, {"kind": "cast", "card": "It'll Quench Ya!"}],
+  "traps": [[{"kind": "cast", "card": "First-Time Flyer"}]],
+  "goal": {"kind": "absent", "card": "Otter-Penguin", "side": "villain"},
+  "horizon_turns": 2
+}

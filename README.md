@@ -126,7 +126,7 @@ or loss only: shaped rewards bought nothing over it
 Two players meet on the same seeded deal four times, swapping decks and seats,
 and only finished, replay-verified games count. Uncertainty resamples whole
 deals. A rule-based `heuristic` bot and frozen checkpoints anchor the scale,
-ratings are fit across the whole population, and tactical scenarios and
+ratings are fit across the whole population, and a verified tactics suite and
 bounded attacks probe what a win rate hides ([evaluation](docs/evaluation.md)).
 
 Most runs are exploratory. A result cited as a finding commits its question,
