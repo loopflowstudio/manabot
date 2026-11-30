@@ -325,8 +325,18 @@ is deferred to CI. Formatting passed for touched Rust files.
 failure recovery and replay, snapshot toggling, worker shutdown and recomputed
 policy likelihoods with and without GRU decision memory.
 
-**3c. Cohort throughput and keep decision.** Run the paired pipelined
-comparison against serial collection with the pool at both sizes.
+**3c. First paired cohort comparison** used `b40d69e85`, seed 40902.
+`w160l8` cleared the gate at +27.7% over u2–u4. At `w384l8` every
+comparison ordinal had a refill in at least one arm, leaving no eligible pair.
+Pipelined native stepping took 105 s in u4 and 280 s in u5 without a refill.
+All four CUDA combat probes completed.
+[L4 results](../experiments/reports/collection_overlap.md#2026-11-29-interleaved-two-cohort-collection-mtg-526)
+
+**3d. Confirm `w384l8` throughput and apply the keep rule.** Repeat the
+five-update serial and pipelined runs on solo L4s at seeds 40903 and 40904.
+Use matching error-free u2–u4 updates within seed and pool decisions and
+collection seconds across the eligible pairs. Keep the existing USD 10 cap
+and report native stepping by update so recurring stalls are visible.
 If both clear +15%, run a 30-update `w160l8` learning comparison, pipelined
 against serial, two seeds each, read against seed spread. Apply the keep
 rule and write the dated report section either way.
@@ -374,7 +384,8 @@ Open question from writing the docs:
 
 ## Next
 
-Use `--compare-cohorts` in `experiments/collection_overlap.py` to run both
-modes at the same revision. The u5 probe checks the edited-array transfer
-fix on CUDA. Read matching error-free u2–u4 updates from `mtg526-collection`
-and apply the keep rule before any learning comparison.
+Extend `--compare-cohorts` in `experiments/collection_overlap.py` to select
+`w384l8` and the two new seeds. Use `--revision b40d69e85` for the same
+training source. Read matching error-free u2–u4 updates from
+`mtg526-collection` and apply the keep rule before any learning
+comparison. Scope the Etude run listing to each qualified run prefix.
