@@ -1,0 +1,3 @@
+# TLA tactics suite calibration
+
+Does the frozen tactics suite rank checkpoints the way the held-out TLA trophy tournament does? Across eight retained raw checkpoints per model size (`w64` and `w160l8`, seed 40902, at updates 0, 100, 200, 400, 700, 1000, 1500, and 2000), the prediction is Spearman ρ ≥ 0.8 within each size between overall tactics solve rate and the recorded win rate against the heuristic. A ρ < 0.6 for either size or update 0 failing to rank last in either size refutes the prediction. The cost cap is USD 0 for laptop CPU and R2 reads, with no rented compute. The admitted suite was frozen at `a92ea0bd8529f78e05a37eaea013e884474a33b6c6bab6497074f7c91a859637` before calibration.
