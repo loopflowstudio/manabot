@@ -7,7 +7,7 @@ mod records;
 use super::{
     admission::{Admission, RecordVocabulary},
     readings::{Readings, Scales},
-    slabs::Prepared,
+    slabs::{FloatSlab, Prepared},
     Field, Table,
 };
 use crate::agent::observation_layout::ArrayLayout;
@@ -261,7 +261,7 @@ impl Projection {
         };
         let mut out = Prepared {
             legal_support: true,
-            floats: Vec::with_capacity(
+            floats: FloatSlab::with_capacity(
                 rows * (object_floats + other_floats + history_floats) + live_floats,
             ),
             ..Prepared::default()

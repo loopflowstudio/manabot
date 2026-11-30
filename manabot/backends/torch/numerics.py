@@ -4,17 +4,6 @@ import torch
 from torch import Tensor, nn
 
 
-def projection_input(features: Tensor) -> Tensor:
-    """Give CPU linear kernels Torch's 64-byte alignment for external views.
-
-    The AVX-512 linear kernel can round differently for the same rows at
-    different addresses, including live slabs and deserialized capture arrays.
-    """
-    if features.device.type == "cpu" and features.data_ptr() % 64:
-        return features.clone()
-    return features
-
-
 def embedding_rows(embedding: nn.Embedding, rows: Tensor) -> Tensor:
     """Embed rows; an empty lookup returns an empty slice of the weights.
 

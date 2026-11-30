@@ -40,9 +40,10 @@ restore the full action width.
   Python-owned catalog programs, decision-memory features and belief rows
   use one additional grouped copy per occupied dtype. Definition selection
   and MLX's compact-attention metadata stay outside the transfer slabs.
-  Torch CPU shares writable NumPy storage. Its feature projections copy
-  misaligned inputs to Torch's 64-byte allocation boundary so an arena batch
-  and its deserialized copy produce the same logits.
+  Each native float view starts at a 64-byte boundary, with padding included
+  in the float slab's transfer size. Torch CPU shares the writable slab views
+  and copies misaligned external float arrays into aligned storage during
+  transfer so an arena batch and its deserialized copy produce the same logits.
   Belief rows extend object validity, ownership, and attention alongside the
   game rows.
 

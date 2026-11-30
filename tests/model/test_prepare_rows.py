@@ -638,7 +638,37 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
         )
 
 
-def test_cpu_projection_aligns_prepared_views() -> None:
+def test_native_cpu_forward_shares_aligned_inputs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    space, batch = _observations(False)
+    policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2)).eval()
+    prepared = policy.prepare(batch.gather([(batch, 0)]), inference=True)
+    clone = torch.Tensor.clone
+    clones: list[torch.Tensor] = []
+
+    def track_clone(
+        tensor: torch.Tensor,
+        *,
+        memory_format: torch.memory_format = torch.preserve_format,
+    ) -> torch.Tensor:
+        clones.append(tensor)
+        return clone(tensor, memory_format=memory_format)
+
+    with monkeypatch.context() as patch, torch.no_grad():
+        patch.setattr(torch.Tensor, "clone", track_clone)
+        moved, size, copies = transfer(prepared, "cpu")
+        logits, values = policy(moved)
+
+    assert (size, copies) == (0, 0)
+    assert not clones
+    assert torch.isfinite(logits).all() and torch.isfinite(values).all()
+    moved.agent_player[0, 0, 0] = 123.0
+    assert prepared.agent_player[0, 0, 0] == 123.0
+
+
+@pytest.mark.parametrize("writable", [False, True])
+def test_cpu_transfer_aligns_external_float_arrays(writable: bool) -> None:
     space, batch = _observations(False)
     policy = ActorCritic(space, ModelConfig(hidden_dim=8, num_attention_heads=2))
     prepared = policy.prepare(batch)
@@ -646,28 +676,13 @@ def test_cpu_projection_aligns_prepared_views() -> None:
     stored = torch.empty(player.size + 1, dtype=torch.float32).numpy()
     unaligned = stored[1:].reshape(player.shape)
     unaligned[:] = player
+    unaligned.flags.writeable = writable
     assert unaligned.ctypes.data % 64 != 0
 
     moved = on_device(replace(prepared, agent_player=unaligned), "cpu")
-    assert moved.agent_player.data_ptr() == unaligned.ctypes.data
-    aligned = moved.agent_player.clone()
-    inputs: list[torch.Tensor] = []
-
-    def record_input(_layer: torch.nn.Module, args: tuple[torch.Tensor, ...]) -> None:
-        inputs.append(args[0])
-
-    projection = policy.player_embedding
-    with (
-        torch.no_grad(),
-        projection.projection[0].register_forward_pre_hook(record_input),
-    ):
-        shifted_output = projection(moved.agent_player)
-        aligned_output = projection(aligned)
-
-    shifted_input, aligned_input = inputs
-    assert shifted_input.data_ptr() % 64 == 0
-    assert aligned_input is aligned
-    assert torch.equal(shifted_output, aligned_output)
+    assert moved.agent_player.data_ptr() % 64 == 0
+    assert not np.shares_memory(moved.agent_player.numpy(), unaligned)
+    np.testing.assert_array_equal(moved.agent_player.numpy(), unaligned)
 
 
 @pytest.mark.skipif(not torch.backends.mps.is_available(), reason="requires MPS")
@@ -690,7 +705,8 @@ def test_native_transfer_moves_each_slab_once() -> None:
     moved, size, copies = transfer(prepared, "mps")
     device = array_fields(moved, torch.Tensor)
     assert copies == 3  # No packed attention groups in this layout, so no int32 slab.
-    assert size == sum(array.nbytes for array in host.values())
+    slabs = {id(array.base): memoryview(array.base).nbytes for array in host.values()}
+    assert size == sum(slabs.values())
     assert host.keys() == device.keys()
     for key, array in host.items():
         np.testing.assert_array_equal(device[key].cpu().numpy(), array)

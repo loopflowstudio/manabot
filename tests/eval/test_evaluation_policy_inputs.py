@@ -108,7 +108,16 @@ def test_packed_transfer_copies_slabs_and_grouped_extras(
     assert (host.compact_attention is not None) == live_tokens
     assert device.compact_attention is host.compact_attention
     assert (host.programs is not None) == semantic
-    assert transferred == sum(value.nbytes for value in arrays.values())
+    slab_type = host.slab_type
+    assert slab_type is not None
+    slabs: dict[int, int] = {}
+    extra_bytes = 0
+    for value in arrays.values():
+        if isinstance(value.base, slab_type):
+            slabs[id(value.base)] = memoryview(value.base).nbytes
+        else:
+            extra_bytes += value.nbytes
+    assert transferred == sum(slabs.values()) + extra_bytes
     moved = array_fields(device, torch.Tensor)
     assert {
         key: (value.shape, value.dtype, value.device.type)
@@ -133,4 +142,8 @@ def test_packed_transfer_copies_slabs_and_grouped_extras(
         source = arrays[key]
         np.testing.assert_array_equal(value.numpy(), source)
         if source.size:
-            assert np.shares_memory(value.numpy(), source) == source.flags.writeable
+            if value.is_floating_point():
+                assert value.data_ptr() % 64 == 0
+            if isinstance(source.base, slab_type):
+                assert source.flags.writeable
+                assert np.shares_memory(value.numpy(), source)

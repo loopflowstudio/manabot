@@ -3,7 +3,9 @@
 
 use super::layout_bindings::ObservationLayout;
 use super::observation_batch::ObservationBatch;
-use crate::policy_input::{Admission, Options, Projection, ProjectionConfig, RecordVocabulary};
+use crate::policy_input::{
+    Admission, FloatSlab, Options, Projection, ProjectionConfig, RecordVocabulary,
+};
 use pyo3::{exceptions::PyValueError, ffi, prelude::*};
 use std::collections::BTreeMap;
 use std::ffi::{c_int, c_void};
@@ -134,6 +136,7 @@ struct LayoutOptions {
 // Prepared arrays may be writable NumPy views. The owner only exposes its
 // allocation and never reads, resizes or lends out references to its elements.
 enum Slab {
+    AlignedFloats(FloatSlab),
     Floats(Vec<f32>),
     Indexes(Vec<i64>),
     Groups(Vec<i32>),
@@ -157,6 +160,10 @@ impl PreparedBuffer {
             )
         }
         let (pointer, length) = match &mut slf.0 {
+            Slab::AlignedFloats(values) => {
+                let (pointer, elements) = values.raw_parts();
+                (pointer.cast(), (elements * size_of::<f32>()) as isize)
+            }
             Slab::Floats(values) => region(values),
             Slab::Indexes(values) => region(values),
             Slab::Groups(values) => region(values),
@@ -228,7 +235,7 @@ impl PolicyInput {
             })
             .map_err(PyValueError::new_err)?;
         let slabs = [
-            Py::new(py, PreparedBuffer(Slab::Floats(out.floats)))?,
+            Py::new(py, PreparedBuffer(Slab::AlignedFloats(out.floats)))?,
             Py::new(py, PreparedBuffer(Slab::Indexes(out.indexes)))?,
             Py::new(py, PreparedBuffer(Slab::Groups(out.groups)))?,
             Py::new(py, PreparedBuffer(Slab::Masks(out.masks)))?,
