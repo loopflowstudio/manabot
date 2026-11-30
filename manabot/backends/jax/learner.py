@@ -27,7 +27,7 @@ from manabot.backends.jax.arrays import (
     jax_device,
     training_precision,
 )
-from manabot.backends.jax.rl import NumericalError, require
+from manabot.backends.jax.rl import NumericalError, deferred_checks, require
 from manabot.infra.profiler import Profiler
 from manabot.training.updates.health import (
     CRITIC_READOUT_PREFIXES,
@@ -249,10 +249,10 @@ class Learner:
             primary = result[0].astype(jnp.float32)
             return primary, result[1:]
 
-        (primary, aux), grads = jax.value_and_grad(traced_objective, has_aux=True)(
-            self.agent.params
-        )
-        grads = jax.tree.map(lambda g: g.astype(jnp.float32), grads)
+        with deferred_checks():
+            (primary, aux), grads = jax.value_and_grad(
+                traced_objective, has_aux=True
+            )(self.agent.params)
         outputs = (primary, *aux)
         self._pending = (primary, grads)
         return outputs
@@ -326,13 +326,14 @@ class Learner:
                         lr_arr,
                         max_norm_arr,
                     )
-                    if not bool(grads_finite):
+                    checks = np.asarray(jnp.stack([grads_finite, params_finite]))
+                    if not bool(checks[0]):
                         raise NumericalError(
                             "nonfinite_gradients",
                             {f"gradient/{k}": v for k, v in gradients.items()},
                         )
                 with recorder.track("Optimizer step"):
-                    if not bool(params_finite):
+                    if not bool(checks[1]):
                         raise NumericalError(
                             "nonfinite_parameters_after_step",
                             {f"parameter/{k}": v for k, v in new_params.items()},

@@ -151,6 +151,7 @@ def training_jobs(
         ]
         if arm.backend == "jax":
             env.append(Variable(name="XLA_PYTHON_CLIENT_MEM_FRACTION", value="0.85"))
+            env.append(Variable(name="JAX_COMPILATION_CACHE_DIR", value="/tmp/jax_cache"))
         extras = ("artifacts", "jax") if arm.backend == "jax" else ("artifacts",)
         setup_flags = (
             " --extra artifacts --extra jax"

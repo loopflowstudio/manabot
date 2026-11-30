@@ -1794,6 +1794,17 @@ def _pad_batch_axis(
     return np.concatenate([arr, pad], axis=0)
 
 
+def _batch_bucket(b: int) -> int:
+    """Bucket batch sizes to exact 64 / 256 / 512 (never over-padding 512 to 1024)."""
+    if b <= 64:
+        return 64
+    if b <= 256:
+        return 256
+    if b <= 512:
+        return 512
+    return bucket_size(b, minimum=512)
+
+
 def _coarse_bucket(n: int, *, minimum: int, step_factor: int = 4) -> int:
     """Coarse power-of-`step_factor` bucket to keep XLA compile counts tiny."""
     if n <= 0:
@@ -2388,8 +2399,8 @@ class JAXActorCritic:
             and batch.belief is None
             and self.config.decision_memory == "none"
         )
-        # Coarse batch buckets: 64, 256, 512 (at most 3 shapes for objects/relations!).
-        b_pad = _coarse_bucket(b_real, minimum=64, step_factor=4) if pad_batch else b_real
+        # Exact batch buckets: 64, 256, 512 (at most 3 shapes for objects/relations).
+        b_pad = _batch_bucket(b_real) if pad_batch else b_real
         count = (
             2
             + 2 * batch.agent_cards.shape[1]
@@ -2470,8 +2481,9 @@ class JAXActorCritic:
         fact_host: dict[str, np.ndarray] = {}
         if f_routes.compact:
             r_real = f_routes.kinds.shape[1]
+            r_min = 4096 if b_pad >= 256 else 1024
             r_pad = (
-                _coarse_bucket(r_real, minimum=1024, step_factor=2)
+                _coarse_bucket(r_real, minimum=r_min, step_factor=4)
                 if self.bucketed_shapes
                 else r_real
             )
@@ -2528,15 +2540,29 @@ class JAXActorCritic:
         )
         if f_routes.programs is not None:
             fp = f_routes.programs
+            fp_s_pad = (
+                _coarse_bucket(
+                    int(fp.schedule.sizes[0]) if fp.schedule.sizes else 1,
+                    minimum=256,
+                    step_factor=4,
+                )
+                if self.bucketed_shapes
+                else None
+            )
             fp_sched = dense_from_packed(
-                fp.schedule, bucketed=self.bucketed_shapes, min_t=16, min_s=32
+                fp.schedule,
+                bucketed=self.bucketed_shapes,
+                min_t=32,
+                s_pad=fp_s_pad,
             )
             t_len = len(fp.rows)
-            t_pad = (
-                _coarse_bucket(t_len, minimum=128, step_factor=4)
-                if self.bucketed_shapes
-                else t_len
-            )
+            if self.bucketed_shapes:
+                if f_routes.compact and t_len <= f_hidden.shape[1]:
+                    t_pad = f_hidden.shape[1]
+                else:
+                    t_pad = _coarse_bucket(t_len, minimum=1024, step_factor=4)
+            else:
+                t_pad = t_len
             fp_host: dict[str, np.ndarray] = {
                 "fp_rows": _pad_1d(fp.rows, t_pad, fill=0),
                 "fp_numbers": _pad_1d(fp.numbers, t_pad, fill=0),
@@ -2586,10 +2612,11 @@ class JAXActorCritic:
             m_eff = er.routes.shape[0]
             ti_eff = er.token_indexes.shape[0]
             if self.bucketed_shapes:
-                l_pad = _coarse_bucket(l_eff, minimum=64, step_factor=4)
-                dt_pad = _coarse_bucket(max(dt_eff, 1), minimum=128, step_factor=4)
-                m_pad = _coarse_bucket(max(m_eff, 1), minimum=128, step_factor=4)
-                ti_pad = _coarse_bucket(max(ti_eff, 1), minimum=256, step_factor=4)
+                l_pad = _coarse_bucket(l_eff, minimum=128, step_factor=4)
+                aux_pad = _coarse_bucket(
+                    max(dt_eff, m_eff, ti_eff, 1), minimum=512, step_factor=4
+                )
+                dt_pad = m_pad = ti_pad = aux_pad
             else:
                 l_pad, dt_pad, m_pad, ti_pad = l_eff, dt_eff, m_eff, ti_eff
             tok_idx = er.token_indexes.astype(np.int32)
@@ -2600,7 +2627,7 @@ class JAXActorCritic:
             eff_sched = dense_from_packed(
                 er.schedule,
                 bucketed=self.bucketed_shapes,
-                min_t=16,
+                min_t=32,
                 s_pad=l_pad if self.bucketed_shapes else None,
             )
             eff_m_valid = np.zeros((m_pad,), dtype=bool)
@@ -2736,8 +2763,9 @@ class JAXActorCritic:
                 l_real = len(batch.live_index)
                 longest_real = compact.key_mask.shape[-1]
                 if self.bucketed_shapes:
-                    l_pad = _coarse_bucket(max(l_real, 1), minimum=2048, step_factor=2)
-                    longest_pad = bucket_size(longest_real, minimum=32)
+                    l_min = 8192 if b_pad >= 256 else 2048
+                    l_pad = _coarse_bucket(max(l_real, 1), minimum=l_min, step_factor=2)
+                    longest_pad = bucket_size(longest_real, minimum=64)
                 else:
                     l_pad, longest_pad = l_real, longest_real
                 live_valid = np.zeros((l_pad,), dtype=bool)
@@ -2804,8 +2832,9 @@ class JAXActorCritic:
         }
         if has_legal:
             k_real = len(batch.legal_batches)
+            k_min = 4096 if b_pad >= 256 else 1024
             k_pad = (
-                _coarse_bucket(k_real, minimum=1024, step_factor=2)
+                _coarse_bucket(k_real, minimum=k_min, step_factor=4)
                 if self.bucketed_shapes
                 else k_real
             )

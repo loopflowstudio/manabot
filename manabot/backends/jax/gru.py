@@ -135,9 +135,12 @@ def banded_schedule(rows: np.ndarray, sizes: Sequence[int]) -> BandedSchedule:
     offset = 0
     while t < steps:
         band_s = int(sizes[t])
-        t_end = t + 1
-        while t_end < steps and int(sizes[t_end]) * 2 >= band_s:
-            t_end += 1
+        if band_s <= 32:
+            t_end = steps
+        else:
+            t_end = t + 1
+            while t_end < steps and int(sizes[t_end]) * 2 >= band_s:
+                t_end += 1
         band_t = t_end - t
         g = np.zeros((band_t, band_s), dtype=np.int32)
         v = np.zeros((band_t, band_s), dtype=bool)
@@ -232,7 +235,9 @@ def gru_scan(
         next_state = jnp.where(valid_t[:, None], candidate, state)
         return next_state, (next_state if return_all else None)
 
-    final_h, all_states = jax.lax.scan(body, init_h, (gather_grid, valid_grid))
+    final_h, all_states = jax.lax.scan(
+        body, init_h, (gather_grid, valid_grid), unroll=4 if t_dim >= 4 else 1
+    )
     if not return_all:
         return jnp.zeros((0, 0, hidden), dtype=dtype), final_h
     assert all_states is not None
@@ -278,7 +283,12 @@ def banded_gru_scan(
         if band_s < active.shape[0]:
             finished.append(active[band_s:])
             active = active[:band_s]
-        active, _ = jax.lax.scan(body, active, (g_band, v_band))
+        active, _ = jax.lax.scan(
+            body,
+            active,
+            (g_band, v_band),
+            unroll=4 if g_band.shape[0] >= 4 else 1,
+        )
     if not finished:
         return active
     return jnp.concatenate([active, *reversed(finished)], axis=0)
