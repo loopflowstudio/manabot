@@ -125,7 +125,6 @@ def test_posterior_marginalizes_all_explanations_of_main_evidence() -> None:
     )
     settled = belief.sample(evidence, count=2, seed=20)
     assert all(sample.deck.main == evidence.known_main for sample in settled.samples)
-    assert all(sample.log_probability == 0 for sample in settled.samples)
 
 
 def test_mixture_multiset_likelihood_marginalizes_residual_and_sums_to_one() -> None:
@@ -147,11 +146,6 @@ def test_mixture_multiset_likelihood_marginalizes_residual_and_sums_to_one() -> 
         math.exp(belief.log_probability(evidence, residual))
         for residual in all_multisets
     ) == pytest.approx(1.0)
-    for sample in belief.sample(evidence, count=8, seed=3).samples:
-        residual = Counter(sample.deck.main) - Counter(evidence.known_main)
-        assert sample.log_probability == pytest.approx(
-            belief.log_probability(evidence, residual)
-        )
 
 
 def test_beliefs_validate_the_same_residual_counts() -> None:
@@ -192,11 +186,12 @@ def test_beliefs_score_a_fully_known_constructed_main_with_zero_draws() -> None:
             format_identity(belief.format), 2, 0, {COMET: 1, ASCENSION: 1}, {}
         )
         (sample,) = belief.sample(evidence, count=1, seed=1).samples
-        assert belief.log_probability(evidence, {}) == sample.log_probability == 0.0
+        assert sample.deck.main == {COMET: 1, ASCENSION: 1}
+        assert belief.log_probability(evidence, {}) == 0.0
         assert belief.log_probability(evidence, {"OffFormat": 0}) == 0.0
 
 
-def test_hidden_slot_updates_archetypes_and_density_marginalizes_masked_draws() -> None:
+def test_hidden_slot_updates_archetypes_and_respects_copy_caps() -> None:
     belief = _three_card_mixture()
     evidence = DeckEvidence(
         format_identity(belief.format),
@@ -217,10 +212,7 @@ def test_hidden_slot_updates_archetypes_and_density_marginalizes_masked_draws() 
     num_ascension = 0
     for sample in batch.samples:
         assert sample.deck.main[COMET] == 1
-        ascension = ASCENSION in sample.deck.main
-        num_ascension += ascension
-        expected = expected_ascension if ascension else 1 - expected_ascension
-        assert math.exp(sample.log_probability) == pytest.approx(expected)
+        num_ascension += ASCENSION in sample.deck.main
     assert num_ascension / len(batch.samples) == pytest.approx(
         expected_ascension, abs=0.08
     )

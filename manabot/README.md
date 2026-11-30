@@ -635,12 +635,11 @@ worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
   hypothesis actually needs and update the mixture posterior between draws.
 - **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
   (`kind`, `identity`, `format`, `log_probability(evidence, residual)`,
-  `sample(evidence, *, count, seed, check=None)`). `DeckSample.log_probability`
-  is the multiset `log P(deck | evidence)` for uncapped draws without hidden
-  slots, and the sequential proposal draw density under copy caps or hidden
-  slots. `hypothesized_worlds` checks the bound `KnownDecklist` and validates
-  every sample before opening branches. Missing sideboard slots are padded with
-  the format's first unlimited basic by name.
+  `sample(evidence, *, count, seed, check=None)`). Each `DeckSample` carries
+  its proposed `deck` and positive pooling `weight`. `hypothesized_worlds`
+  checks the bound `KnownDecklist` and validates every sample before opening
+  branches. Missing sideboard slots are padded with the format's first
+  unlimited basic by name.
 - **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
   `DeckBelief`'s `log_probability(evidence, residual)` with
   `evidence.binding = None`, which returns the multiset log probability

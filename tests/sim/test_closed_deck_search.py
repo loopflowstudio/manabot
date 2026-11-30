@@ -224,7 +224,7 @@ def test_deck_worlds_reject_tampered_batch_before_dealing(
         pytest.fail("a tampered batch reached the engine")
 
     monkeypatch.setattr(managym.Env, "hypothesize_decklist", deal)
-    for invalid in (replace(last, weight=-1), replace(last, log_probability=0.1)):
+    for invalid in (replace(last, weight=-1), replace(last, weight=math.nan)):
         with pytest.raises(ValueError, match="violates public constraints"):
             hypothesized_worlds(
                 engine, replace(batch, samples=(first, invalid)), belief.format, seed=1

@@ -141,12 +141,9 @@ class DeckEvidence:
 
 @dataclass(frozen=True, slots=True)
 class DeckSample:
-    """A complete deck with multiset log probability (or sequential draw log
-    density under copy caps or hidden slots) and positive pooling weight.
-    """
+    """A complete proposed deck with its positive pooling weight."""
 
     deck: managym.Deck
-    log_probability: float
     weight: float = 1.0
 
 
@@ -323,8 +320,6 @@ def validate_deck(sample: DeckSample, evidence: DeckEvidence, fmt: Format) -> No
         or any(
             sideboard.get(name, 0) < n for name, n in evidence.known_sideboard.items()
         )
-        or not math.isfinite(sample.log_probability)
-        or sample.log_probability > 1e-8
         or not math.isfinite(sample.weight)
         or sample.weight <= 0
     ):
@@ -371,15 +366,12 @@ def available_cards(cards: _FormatCards, counts: np.ndarray, cap: int) -> np.nda
     return available[:, cards.columns] > 0
 
 
-def draw_cards(
-    weights: np.ndarray, rng: np.random.Generator
-) -> tuple[np.ndarray, np.ndarray]:
+def draw_cards(weights: np.ndarray, rng: np.random.Generator) -> np.ndarray:
     """Draw one card from each row of nonnegative weights with positive mass."""
     cumulative = weights.cumsum(axis=1)
     total = cumulative[:, -1]
     threshold = np.minimum(rng.random(len(weights)) * total, np.nextafter(total, 0))
-    cards = np.sum(cumulative <= threshold[:, None], axis=1)
-    return cards, np.log(weights[np.arange(len(weights)), cards]) - np.log(total)
+    return np.sum(cumulative <= threshold[:, None], axis=1)
 
 
 def known_format_counts(cards: _FormatCards, evidence: DeckEvidence) -> np.ndarray:
@@ -420,7 +412,6 @@ def _finish_deck_batch(
     identity: str,
     seed: int,
     picks: np.ndarray,
-    log_probabilities: np.ndarray,
 ) -> DeckBatch:
     mains = []
     for row in picks:
@@ -431,10 +422,7 @@ def _finish_deck_batch(
         mains.append(main)
 
     sideboard = _pad_sideboard(cards, evidence)
-    samples = tuple(
-        DeckSample(managym.Deck(main, dict(sideboard)), float(logp))
-        for main, logp in zip(mains, log_probabilities, strict=True)
-    )
+    samples = tuple(DeckSample(managym.Deck(main, dict(sideboard))) for main in mains)
     for sample in samples:
         validate_deck(sample, evidence, cards.format)
     return DeckBatch(identity, evidence, seed, samples)
@@ -455,12 +443,7 @@ def sample_decks(
     log_posterior: np.ndarray,
     check: Callable[[], None] | None,
 ) -> DeckBatch:
-    """Draw hidden-slot classes, then a format-masked residual from one component per row.
-
-    Under uncapped draws without hidden slots, draws are exchangeable and
-    ``DeckSample.log_probability`` is the exact multiset ``log P(deck | evidence)``.
-    Under copy caps or hidden slots, it records the sequential proposal draw density.
-    """
+    """Draw hidden-slot classes, then a format-masked residual from one component per row."""
     cards = _format_cards(fmt)
     if evidence.format_identity != cards.format_identity:
         raise ValueError("deck evidence belongs to another format")
@@ -476,33 +459,32 @@ def sample_decks(
     taken[:, cards.columns] = known
     remaining = evidence.remaining_main
     cap = max(cards.format.min_cards, int(known.sum()) + remaining)
-    logs = np.zeros(count)
     slots = np.full(count, remaining)
-    log_cards = np.log(probabilities.T)
     log_components = np.broadcast_to(log_posterior, (count, len(probabilities))).copy()
-    for hidden_slot in evidence.hidden_slots:
-        bearers = np.isin(cards.names, hidden_slot.candidates)
-        for _ in range(hidden_slot.count):
-            if check is not None:
-                check()
-            mask = available_cards(cards, taken, cap) & bearers
-            rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
-            if not len(rows):
-                break
-            predictive = np.exp(log_components[rows]) @ probabilities
-            drawn, logp = draw_cards(predictive * mask[rows], rng)
-            log_components[rows] = normalise_log_weights(
-                log_components[rows] + log_cards[drawn]
-            )
-            taken[rows, cards.columns[drawn]] += 1
-            logs[rows] += logp
-            slots[rows] -= 1
+    if evidence.hidden_slots:
+        log_cards = np.log(probabilities.T)
+        for hidden_slot in evidence.hidden_slots:
+            bearers = np.isin(cards.names, hidden_slot.candidates)
+            for _ in range(hidden_slot.count):
+                if check is not None:
+                    check()
+                mask = available_cards(cards, taken, cap) & bearers
+                rows = np.flatnonzero((slots > 0) & mask.any(axis=1))
+                if not len(rows):
+                    break
+                predictive = np.exp(log_components[rows]) @ probabilities
+                drawn = draw_cards(predictive * mask[rows], rng)
+                log_components[rows] = normalise_log_weights(
+                    log_components[rows] + log_cards[drawn]
+                )
+                taken[rows, cards.columns[drawn]] += 1
+                slots[rows] -= 1
 
     # A class draw may consume the final slot of some rows but not others.
-    residual_rows = active = np.flatnonzero(slots > 0)
+    active = np.flatnonzero(slots > 0)
     components = np.zeros(count, dtype=np.intp)
-    if len(probabilities) > 1:
-        components[active], _ = draw_cards(np.exp(log_components[active]), rng)
+    if len(probabilities) > 1 and len(active):
+        components[active] = draw_cards(np.exp(log_components[active]), rng)
 
     while len(active):
         if check is not None:
@@ -510,25 +492,13 @@ def sample_decks(
         mask = available_cards(cards, taken[active], cap)
         if not mask.any(axis=1).all():
             raise ValueError("deck format cannot complete the main deck")
-        drawn, logp = draw_cards(probabilities[components[active]] * mask, rng)
-        if len(probabilities) == 1:
-            logs[active] += logp
-        else:
-            # The same legality mask applies to every component for this prefix.
-            log_components[active] += log_cards[drawn] - np.log(mask @ probabilities.T)
+        drawn = draw_cards(probabilities[components[active]] * mask, rng)
         taken[active, cards.columns[drawn]] += 1
         slots[active] -= 1
         active = active[slots[active] > 0]
-    if len(probabilities) > 1:
-        logs[residual_rows] += np.logaddexp.reduce(
-            log_components[residual_rows], axis=1
-        )
 
     picks = taken[:, cards.columns] - known
-    if not evidence.hidden_slots and cards.unlimited.all():
-        for index, row in enumerate(picks):
-            logs[index] += log_multinomial_orders(row)
-    return _finish_deck_batch(cards, evidence, identity, seed, picks, logs)
+    return _finish_deck_batch(cards, evidence, identity, seed, picks)
 
 
 class UniformDeckBelief:

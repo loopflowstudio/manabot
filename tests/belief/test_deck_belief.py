@@ -18,9 +18,7 @@ from manabot.belief.deck_belief import (
 import managym
 
 
-def test_uniform_deck_proposals_have_seeded_sequential_density_under_copy_caps() -> (
-    None
-):
+def test_uniform_deck_proposals_are_seeded_and_respect_copy_caps() -> None:
     fmt = managym.format.Constructed(
         ["Airbender Ascension", "Sozin's Comet", "Elemental Teachings"],
         include_basics=False,
@@ -34,14 +32,11 @@ def test_uniform_deck_proposals_have_seeded_sequential_density_under_copy_caps()
     assert len({sample.deck.identity for sample in batch.samples}) == 3
     for sample in batch.samples:
         assert sorted(sample.deck.main.values()) == [1, 1]
-        assert sample.log_probability == pytest.approx(-math.log(3 * 2))
     with pytest.raises(ValueError, match="uncapped draws"):
         belief.log_probability(evidence, batch.samples[0].deck.main)
 
 
-def test_uniform_uncapped_multiset_likelihood_matches_sampled_density_and_sums_to_one() -> (
-    None
-):
+def test_uniform_uncapped_multiset_likelihood_sums_to_one() -> None:
     names = ["Airbender Ascension", "Sozin's Comet", "Elemental Teachings"]
     fmt = managym.format.Constructed(
         names, include_basics=False, min_cards=2, unlimited=names
@@ -54,7 +49,6 @@ def test_uniform_uncapped_multiset_likelihood_matches_sampled_density_and_sums_t
             tuple(sample.deck.main.values())
         ) - 2 * math.log(3)
         assert likelihood == pytest.approx(expected)
-        assert likelihood == pytest.approx(sample.log_probability)
     all_multisets = [
         {names[i]: 2} if i == j else {names[i]: 1, names[j]: 1}
         for i in range(len(names))
@@ -120,13 +114,6 @@ def test_uniform_completes_the_public_main_size_below_the_format_minimum() -> No
     for sample in belief.sample(evidence, count=4, seed=1).samples:
         assert sum(sample.deck.main.values()) == 20
         assert sample.deck.main["Forest"] >= 1
-        residual = {
-            name: count - (1 if name == "Forest" else 0)
-            for name, count in sample.deck.main.items()
-        }
-        assert sample.log_probability == pytest.approx(
-            belief.log_probability(evidence, residual)
-        )
 
 
 def test_uniform_preserves_off_format_and_over_limit_evidence_at_minimum_size() -> None:
@@ -156,7 +143,7 @@ def test_uniform_preserves_off_format_and_over_limit_evidence_at_minimum_size() 
 
     with pytest.raises(ValueError, match="violates format"):
         validate_deck(
-            DeckSample(managym.Deck({"Sozin's Comet": 6, "Forest": 34}), 0),
+            DeckSample(managym.Deck({"Sozin's Comet": 6, "Forest": 34})),
             evidence,
             fmt,
         )
@@ -185,7 +172,7 @@ def test_fully_known_main_needs_no_draws() -> None:
     belief = UniformDeckBelief(fmt)
     evidence = DeckEvidence(format_identity(fmt), 40, 0, {"Forest": 40}, {})
     batch = belief.sample(evidence, count=3, seed=1)
-    assert batch.samples == (DeckSample(managym.Deck({"Forest": 40}), 0),) * 3
+    assert batch.samples == (DeckSample(managym.Deck({"Forest": 40})),) * 3
 
 
 def test_wrong_or_unscoped_format_and_missing_sideboard_fill_raise() -> None:
@@ -208,28 +195,27 @@ def test_wrong_or_unscoped_format_and_missing_sideboard_fill_raise() -> None:
 
 
 @pytest.mark.parametrize(
-    ("main", "sideboard", "log_probability", "weight"),
+    ("main", "sideboard", "weight"),
     [
-        ({"Forest": 40}, {}, 0.0, 1.0),
-        ({"Mountain": 1, "Forest": 38}, {}, 0.0, 1.0),
-        ({"Mountain": 1, "Forest": 39}, {"Forest": 1}, 0.0, 1.0),
-        ({"Mountain": 1, "Forest": 39, "Plains": 0}, {}, 0.0, 1.0),
-        ({"Mountain": 1, "Forest": 39}, {}, math.nan, 1.0),
-        ({"Mountain": 1, "Forest": 39}, {}, 0.1, 1.0),
-        ({"Mountain": 1, "Forest": 39}, {}, 0.0, math.inf),
+        ({"Forest": 40}, {}, 1.0),
+        ({"Mountain": 1, "Forest": 38}, {}, 1.0),
+        ({"Mountain": 1, "Forest": 39}, {"Forest": 1}, 1.0),
+        ({"Mountain": 1, "Forest": 39, "Plains": 0}, {}, 1.0),
+        ({"Mountain": 1, "Forest": 39}, {}, math.nan),
+        ({"Mountain": 1, "Forest": 39}, {}, 0.0),
+        ({"Mountain": 1, "Forest": 39}, {}, math.inf),
     ],
 )
-def test_validate_deck_rejects_invalid_sections_and_density(
+def test_validate_deck_rejects_invalid_sections_and_weight(
     main: dict[str, int],
     sideboard: dict[str, int],
-    log_probability: float,
     weight: float,
 ) -> None:
     fmt = managym.format.Limited(cards=["Forest"])
     evidence = DeckEvidence(format_identity(fmt), 40, 0, {"Mountain": 1}, {})
     with pytest.raises(ValueError, match="violates public constraints"):
         validate_deck(
-            DeckSample(managym.Deck(main, sideboard), log_probability, weight),
+            DeckSample(managym.Deck(main, sideboard), weight),
             evidence,
             fmt,
         )
