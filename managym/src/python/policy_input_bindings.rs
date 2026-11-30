@@ -172,11 +172,14 @@ impl PreparedBuffer {
     }
 }
 
+type CompactAttentionBuffers = ([Py<PreparedBuffer>; 3], usize);
 type PreparedBuffers = (
     [Py<PreparedBuffer>; 4],
     Vec<(String, usize, usize, Vec<usize>)>,
     Vec<usize>,
     Vec<usize>,
+    Option<Py<PreparedBuffer>>,
+    Option<CompactAttentionBuffers>,
     bool,
 );
 
@@ -235,11 +238,29 @@ impl PolicyInput {
             .into_iter()
             .map(|a| (a.name, a.dtype, a.start, a.shape))
             .collect();
+        let definitions = out
+            .definitions
+            .map(|rows| Py::new(py, PreparedBuffer(Slab::Indexes(rows))))
+            .transpose()?;
+        let compact_attention = if let Some(compact) = out.compact_attention {
+            Some((
+                [
+                    Py::new(py, PreparedBuffer(Slab::Indexes(compact.batches)))?,
+                    Py::new(py, PreparedBuffer(Slab::Indexes(compact.slots)))?,
+                    Py::new(py, PreparedBuffer(Slab::Floats(compact.key_mask)))?,
+                ],
+                compact.width,
+            ))
+        } else {
+            None
+        };
         Ok((
             slabs,
             arrays,
             out.fact_lengths,
             out.effect_lengths,
+            definitions,
+            compact_attention,
             out.legal_support,
         ))
     }

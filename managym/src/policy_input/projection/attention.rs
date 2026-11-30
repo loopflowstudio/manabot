@@ -1,4 +1,5 @@
 use super::{bucket, Batch, Prepared, OBJECTS};
+use crate::policy_input::slabs::CompactAttention;
 
 impl Batch<'_> {
     pub(super) fn attention(&self, out: &mut Prepared, valid: usize) -> Result<(), String> {
@@ -31,22 +32,21 @@ impl Batch<'_> {
                     .map(|w| (w[1] - w[0]) as usize)
                     .max()
                     .unwrap_or(0);
-                let batches = out.index("compact_attention/batches", &[indexes.len()], 0);
-                let slots = out.index("compact_attention/slots", &[indexes.len()], 0);
-                let mask = out.float(
-                    "compact_attention/key_mask",
-                    &[b, 1, 1, max],
-                    f32::NEG_INFINITY,
-                );
+                let mut batches = Vec::with_capacity(indexes.len());
+                let mut slots = Vec::with_capacity(indexes.len());
+                let mut key_mask = vec![f32::NEG_INFINITY; b * max];
                 for (row, pair) in offsets.windows(2).enumerate() {
-                    let start = pair[0] as usize;
-                    let count = (pair[1] - pair[0]) as usize;
-                    out.floats[mask + row * max..][..count].fill(0.0);
-                    out.indexes[batches + start..][..count].fill(row as i64);
-                    for slot in 0..count {
-                        out.indexes[slots + start + slot] = slot as i64;
-                    }
+                    let count = pair[1] - pair[0];
+                    key_mask[row * max..][..count as usize].fill(0.0);
+                    batches.resize(batches.len() + count as usize, row as i64);
+                    slots.extend(0..count);
                 }
+                out.compact_attention = Some(CompactAttention {
+                    batches,
+                    slots,
+                    key_mask,
+                    width: max,
+                });
             }
             "used_columns" | "bucketed_columns" | "packed_groups" => {
                 let mut used = vec![false; n];

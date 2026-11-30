@@ -7,6 +7,13 @@ pub(crate) struct Array {
     pub shape: Vec<usize>,
 }
 
+pub(crate) struct CompactAttention {
+    pub batches: Vec<i64>,
+    pub slots: Vec<i64>,
+    pub key_mask: Vec<f32>,
+    pub width: usize,
+}
+
 #[derive(Default)]
 pub(crate) struct Prepared {
     pub arrays: Vec<Array>,
@@ -16,6 +23,8 @@ pub(crate) struct Prepared {
     pub masks: Vec<u8>,
     pub fact_lengths: Vec<usize>,
     pub effect_lengths: Vec<usize>,
+    pub definitions: Option<Vec<i64>>,
+    pub compact_attention: Option<CompactAttention>,
     pub legal_support: bool,
 }
 

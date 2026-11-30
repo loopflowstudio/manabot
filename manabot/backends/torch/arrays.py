@@ -139,10 +139,10 @@ def transfer(
     batch: Prepared[np.ndarray] | CatalogPrograms[np.ndarray],
     device: torch.device | str,
 ) -> tuple[Prepared[Tensor] | CatalogPrograms[Tensor], int, int]:
-    """Move a prepared batch with one contiguous, pinned CUDA copy per dtype.
+    """Copy each occupied slab once, plus one grouped copy per dtype of Python extras.
 
-    CPU tensors share writable NumPy memory. Scalar metadata and packed schedules
-    remain on the host; all array leaves retain their shape and dtype.
+    CUDA copies use pinned memory. CPU tensors share writable NumPy memory.
+    Metadata stays on the host and moved leaves retain their shape and dtype.
     """
     device = torch.device(device)
     if device.type == "cpu":
@@ -162,6 +162,8 @@ def transfer(
     def copy_block(array: np.ndarray) -> Tensor:
         nonlocal transferred, copies
         host = host_tensor(array)
+        if not array.size:
+            return torch.empty_like(host, device=device)
         if device.type == "cuda":
             host = host.pin_memory()
         copied = host.to(device, non_blocking=device.type == "cuda")
@@ -170,16 +172,17 @@ def transfer(
         return copied
 
     def move(array: np.ndarray) -> Tensor:
+        key = id(array)
+        if key in moved:
+            return moved[key]
         owner = array.base
         if (
             slab_type is None
             or not isinstance(owner, slab_type)
             or not array.flags.c_contiguous
         ):
-            key = id(array)
             # Diagnostics can edit a leaf while retaining the other slab views.
-            if key not in moved:
-                moved[key] = copy_block(array)
+            moved[key] = copy_block(array)
             return moved[key]
         block = slabs.get(id(owner))
         if block is None:
@@ -206,12 +209,18 @@ def _transfer_fields(
 
     moved: dict[int, Tensor] = {}
     transferred = 0
+    copies = 0
     for dtype, group in groups.items():
         sizes = [tensor.numel() for _, tensor in group]
-        block = torch.empty(sum(sizes), dtype=dtype, pin_memory=device.type == "cuda")
-        torch.cat([tensor.reshape(-1) for _, tensor in group], out=block)
-        transferred += block.numel() * block.element_size()
-        block = block.to(device, non_blocking=device.type == "cuda")
+        size = sum(sizes)
+        if size:
+            block = torch.empty(size, dtype=dtype, pin_memory=device.type == "cuda")
+            torch.cat([tensor.reshape(-1) for _, tensor in group], out=block)
+            transferred += block.numel() * block.element_size()
+            block = block.to(device, non_blocking=device.type == "cuda")
+            copies += 1
+        else:
+            block = torch.empty(0, dtype=dtype, device=device)
         for (key, tensor), part in zip(group, block.split(sizes), strict=True):
             moved[key] = part.view(tensor.shape)
-    return moved, transferred, len(groups)
+    return moved, transferred, copies

@@ -37,9 +37,11 @@ restore the full action width.
   holding the GIL. Rust writes four contiguous slabs (`float32`, `int64`,
   `int32`, and `bool`) and `Prepared` exposes NumPy views over them. Torch
   copies each occupied slab once and rebuilds the views on the device.
-  Decision-memory features and selected catalog programs are assembled in
-  Python. Optional belief rows extend object validity, ownership, and
-  attention alongside the game rows.
+  Python-owned catalog programs, decision-memory features and belief rows
+  use one additional grouped copy per occupied dtype. Definition selection
+  and MLX's compact-attention metadata stay outside the transfer slabs.
+  Belief rows extend object validity, ownership, and attention alongside the
+  game rows.
 
   Torch collection keeps numerical health flags and categorical critic
   outcomes on the device through sampling. CUDA queues the result copies

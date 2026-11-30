@@ -609,6 +609,8 @@ type PackedBuffers = tuple[
     list[tuple[str, int, int, tuple[int, ...]]],
     list[int],
     list[int],
+    Buffer | None,
+    tuple[tuple[Buffer, Buffer, Buffer], int] | None,
     bool,
 ]
 
@@ -739,33 +741,39 @@ def prepare(
         raise ValueError(f"unknown fact layout {facts!r}")
     tables = plan.tables
     remap = None if obs.buckets is None else object_map(obs.buckets)
-    slabs, descriptions, fact_lengths, effect_lengths, legal_support = (
-        plan.native.prepare(
-            obs.batch,
-            {
-                "capacities": obs.capacities if obs.buckets is not None else {},
-                "remap": None if remap is None else remap.tolist(),
-                "attention": attention,
-                "facts": facts,
-                "value_token": value_token,
-                "memory": bool(memory_summaries),
-                "select_programs": select_programs,
-                "belief": None
-                if belief is None
-                else (
-                    belief.validity.shape[1],
-                    [
-                        list(zip(valid, own, strict=True))
-                        for valid, own in zip(
-                            (belief.validity != 0).tolist(),
-                            (belief.owners == 0).tolist(),
-                            strict=True,
-                        )
-                    ],
-                ),
-            },
-            admit_packed,
-        )
+    (
+        slabs,
+        descriptions,
+        fact_lengths,
+        effect_lengths,
+        definition_rows,
+        compact_buffers,
+        legal_support,
+    ) = plan.native.prepare(
+        obs.batch,
+        {
+            "capacities": obs.capacities if obs.buckets is not None else {},
+            "remap": None if remap is None else remap.tolist(),
+            "attention": attention,
+            "facts": facts,
+            "value_token": value_token,
+            "memory": bool(memory_summaries),
+            "select_programs": include_programs and select_programs,
+            "belief": None
+            if belief is None
+            else (
+                belief.validity.shape[1],
+                [
+                    list(zip(valid, own, strict=True))
+                    for valid, own in zip(
+                        (belief.validity != 0).tolist(),
+                        (belief.owners == 0).tolist(),
+                        strict=True,
+                    )
+                ],
+            ),
+        },
+        admit_packed,
     )
     arrays: dict[str, Array] = {}
     nested: dict[str, dict[str, Array]] = {}
@@ -782,18 +790,27 @@ def prepare(
     programs = nested.get("facts/programs")
     effects = nested.get("effects")
     events = nested.get("events")
-    compact = nested.get("compact_attention")
     packed = nested.get("packed_attention")
     memory = (
         prepare_memory(obs, tables, fold=memory_fold, roots=memory_roots)
         if memory_summaries
         else None
     )
-    definitions = arrays.pop("definitions", None)
+    definitions = (
+        None if definition_rows is None else np.frombuffer(definition_rows, np.int64)
+    )
     if definitions is not None and memory is not None:
         definitions = np.union1d(definitions, memory.reference_definitions)
         definitions = definitions[definitions > 0]
     links = len(tables.layout.link_columns)
+    compact = None
+    if compact_buffers is not None:
+        (batches, slots, mask), width = compact_buffers
+        compact = CompactAttention(
+            np.frombuffer(batches, np.int64),
+            np.frombuffer(slots, np.int64),
+            np.frombuffer(mask, np.float32).reshape(obs.batch.batch_size, 1, 1, width),
+        )
     return Prepared(
         **arrays,
         batch=obs.batch.batch_size,
@@ -827,7 +844,7 @@ def prepare(
         if effects is not None
         else None,
         events=EventRows(**events) if events is not None else None,
-        compact_attention=CompactAttention(**compact) if compact is not None else None,
+        compact_attention=compact,
         packed_attention=PackedAttention(
             tuple(nested["packed_attention/groups"].values()), **packed
         )

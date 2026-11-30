@@ -259,16 +259,10 @@ impl Projection {
         } else {
             0
         };
-        let attention_floats = if options.attention == "live_tokens" {
-            batch.objects + 1
-        } else {
-            0
-        };
         let mut out = Prepared {
             legal_support: true,
             floats: Vec::with_capacity(
-                rows * (object_floats + other_floats + history_floats + attention_floats)
-                    + live_floats,
+                rows * (object_floats + other_floats + history_floats) + live_floats,
             ),
             ..Prepared::default()
         };
@@ -283,10 +277,7 @@ impl Projection {
         }
         batch.attention(&mut out, valid)?;
         if options.select_programs && admission.has_definitions() {
-            out.put_indexes(
-                "definitions",
-                &batch.definitions.into_iter().collect::<Vec<_>>(),
-            );
+            out.definitions = Some(batch.definitions.into_iter().collect());
         }
         Ok(out)
     }
