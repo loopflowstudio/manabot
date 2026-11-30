@@ -63,6 +63,46 @@ uv run python scripts/public_api.py check
   training caps were USD 23.55 at control speed and USD 24.20 at 1.5×. No GPU
   jobs launched.
 
+## Next: pass 9 — one learner line, sliced at the preset horizon
+
+Concept review 9 (on `392432eb4`, `scratch/concept-review.html`) found two
+leaks in `manabot/eval/tla_control.py` `control_evaluations`; taken headless as
+review 9 1a. Fix both in one pass:
+
+- **F1 equal-time leaks past the preset (`:347-358`).** Pass 8 bounded
+  `heuristic` at `updates <= preset.updates` but not `equal-time`. Extending a
+  faster-than-control MEDIUM seed to LARGE (even 1.05×) adds u450..u600 to
+  MEDIUM equal-time, moves its endpoint off u400 (review measured
+  `(400, control@4090x-u250-endpoint)` → `(600, …-u400-endpoint)` at 1.5×),
+  leaves unplayed coverage in the rebuilt MEDIUM page, and drops the endpoint
+  while the extension runs. Fix: slice each lineage's saved checkpoints at
+  `<= preset.updates`; a lineage with any checkpoint past `preset.updates` is
+  ended for this preset. Keep
+  `test_terminal_time_pairs_extend_the_running_tournaments` (running at u400)
+  unchanged.
+- **F2 flat runs vs learner lines (`:235-240`).** `games` counts
+  `line.launch == name`, but Etude's `Seating.resolve`
+  (`etude/eval/records.py:1107-1113`) divides over lines with the same
+  `(job, role)`. A fresh LARGE 40903 under the same NAME as MEDIUM 40901/40902
+  lands in a different disambiguated job and schedules 288 matches instead of
+  96; a second role (`ema`) unbalances seeds. `large_run` filters runs, so an
+  `etude continue` lineage loses its u0..u400 parent. Fix: group
+  `run.launch == name` runs into lineages once; apply `seeds` and `large_run`
+  per lineage; resolve the selected checkpoints' `(line.job, line.role)` from
+  `state.lines`, raise `ValueError` if they span more than one; count `games`
+  over lines with that exact scope.
+- Tests (`tests/eval/test_tla_control.py`): 1.5× continuation yielding
+  identical MEDIUM jobs before, during and after extension with zero unplayed
+  coverage in `etude.page.build`; mixed MEDIUM + fresh LARGE under one NAME
+  (96 LARGE heuristic matches); an `etude continue` lineage keeping u100..u400
+  in LARGE.
+- Then run the acceptance check.
+
+Teaches whether in-place continuation is now sound. If review 10 finds another
+continuation leak, take 1b instead: drop in-place MEDIUM → LARGE
+(`budget=`, `large_run`, docs `docs/experiments.md:452-468`) and run LARGE
+fresh for ~USD 1 more.
+
 ## Choices for ship-review
 
 - Helper in `manabot/eval/tla_control.py` (callback path fixed once a trial runs).
@@ -81,6 +121,9 @@ uv run python scripts/public_api.py check
   over 1b: keep `runs` and move `games` up, which leaves a caller pre-filter
   trap; and 1c: drop continuation and the LARGE filter and run LARGE fresh
   for ~USD 1 more, the smaller system if continuation keeps breaking).
+- Review 9: 1a, lineages sliced at the preset horizon with `(job, role)`
+  games (passed over 1b: drop continuation, keep only the games fix — the
+  smaller system, chosen if continuation breaks a fourth time).
 - Confirm review 6's four defaults in `scratch/questions.md` before
   MTG-509's first evaluation.
 - Pooled interval: docs note now, Etude fix later (passed over: a manabot

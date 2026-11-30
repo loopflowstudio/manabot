@@ -24,3 +24,7 @@
   …, seeds=None)` with `games` from all job lines, honest LARGE membership
   (failed and fresh LARGE runs evaluated), heuristic bounded by preset
   (passed over 1c: drop continuation, run LARGE fresh).
+- Review 9 (reversible), taken headless as 1a: `control_evaluations` groups
+  learner lines once, slices every family at `<= preset.updates`, and counts
+  games over Etude's `(job, role)` scope (passed over 1b: drop in-place
+  MEDIUM → LARGE continuation; preferred if review 10 finds another leak).
