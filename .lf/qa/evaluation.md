@@ -57,11 +57,12 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `uv run etude train manabot/recipes/local.py --experiment NAME --until updates=2`
   (about 8 s) with `ETUDE_HOME` under `.runs/`, then write two files in a
   `.runs/` directory on `PYTHONPATH`. In the callback module, follow
-  `experiments/mana_taps.py` for the async `play_scalar` wrapper. Call
-  `play_pairing` with `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
+  `experiments/opponent_memory.py` for a synchronous callback calling
+  `play_pairing(match, spec)`. Set the spec's matchup to
+  `AuthoredMatchup(pack_key="ur-lessons-vs-gw-allies",
   role_a="ur_lessons", role_b="gw_allies", world=managym.WORLD_SETUP)`.
   In `NAME.py`, import the callback and seat each run's last checkpoint against
-  `Code(name="heuristic", config={"version": "native-v3"})` in a new
+  `Code(name="heuristic", config={"version": "native-v4"})` in a new
   `Benchmark` with a literal
   `Environment(name="fixture", files="0"*64)` (ignored files cannot be digested). A callback
   defined in the discovered file itself is `<run_path>` and cannot be
@@ -84,22 +85,21 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   Float32 arms must agree and bf16 may differ. An engine merge can change
   every digest while actions stay identical (the state hash moved). Compare
   `actions` and the first differing digest index before calling it a regression.
-  The CLI and managed runner use different arena identities for player seed
-  derivation. Use scalar references from the same arena.
-- Managed `play_many` locally: `etude.eval.tournament.evaluating(
+  All three throughput runners derive player seeds from the `eval-throughput` arena.
+- Managed `play_batch` locally: `etude.eval.tournament.evaluating(
   Environment(...), experiment=..., matches=[Match(..., config=
-  held_out_deal(i).model_dump(), games=4)], directory=out / "track")` then
-  `run.play_many(experiments.tla_trophies.play_many, agents=agents_for(p))`
-  with `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
+  held_out_deal(i, precision).model_dump(), games=4)], directory=out / "track")`
+  then `run.play_batch(experiments.tla_trophies.play_batch)` with
+  `ETUDE_OUTPUT_DIR` set. Use an outside `CheckpointRef(address=...,
   artifact=...)` for a local file without tracking lines and declare
   `HEURISTIC_VERSION` on a fresh heuristic seat. Guard the entry point with
-  `if __name__ == "__main__"` because Etude spawns its game process.
+  `if __name__ == "__main__"` because Etude spawns its worker processes.
   Two deals take about 10 s on MPS. To go through the declaration a fresh
   experiment uses, build a `TrainingRunSummary` around one `CheckpointRecord`,
   take `held_out_jobs([run], precision=..., heuristic_version=HEURISTIC_VERSION)`,
   keep its first seating with `job.tournament.model_copy(update={"seatings": ...[:1]})`
   and call `evaluating(tournament, checkpoints=job.recorded().checkpoints, ...)`
-  then `active.play_many(job.play_many, agents=job.agents)`; one deal took 5 s
+  then `active.play_batch(job.play_batch)`; one deal took 5 s
   on MLX bf16 (`.runs/eval-throughput/mtg513/qa-1d10762c1/fresh_tournament.py`). Explicit-match runs never resume: rerunning one
   replays everything under a new name. A background job started with `&`
   ignores SIGINT; to simulate Ctrl-C restore
@@ -151,7 +151,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   literally rather than through `ls *w152*`.
 - Custom (registered) code opponents in the vector runner: build the anchor
   per deal with `admit_pairing(Match(players=(candidate, heuristic), ...),
-  [None, None], spec).request.candidate` → `register_anchor(..., "random",
+  spec).request.candidate` → `register_anchor(..., "random",
   player_id="opponent")` with `source_sha256` from
   `source_digest(registration_source_paths(...))`, then seat
   `Code(name="random", config={"registration": ...})`. A registration bound
@@ -165,7 +165,7 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   evaluation --extra artifacts --extra dev --no-install-package managym` and a
   `managym.pth` holding the checkout path in `.venv/lib/python3.13/site-packages`
   (the in-tree `.so` serves when the Rust is unchanged since it was built).
-  Use the locked Etude SDK 0.5.0 for current QA. To reproduce the historical
+  Use the locked Etude SDK for current QA. To reproduce the historical
   L4 run's exact SDK revision, create `.runs/etude-d876a7b1`, extract into it with
   `git -C <etude> archive d876a7b1 | tar -x -C .runs/etude-d876a7b1`, then run
   `uv pip install --no-deps -e .runs/etude-d876a7b1`. `etude fetch` and
@@ -176,18 +176,31 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   must reproduce that directory's `l4-tables.md` byte for byte. A refused
   replay (bf16 on CPU, another checkpoint's arena batches, or an empty grid)
   must leave no `--output-dir`.
-- Throughput CLI smoke on the M4 Max (MTG-514 QA): `--runner managed
-  --deals 2 --device mps` takes about 8 s end to end; `--device cpu`
-  managed takes direct inference (no `batches.json`, null percentiles) and
-  4 deals take about 21 s. Two managed arms of the same deals at different
-  `--slots`/`--replay-workers`/`--max-batch` must match leg for leg in
-  `actions`, `digests` and `end`; `.runs/eval-throughput/mtg514/qa/compare.py
-  A B` does the comparison. To test Ctrl-C, run the module through
+- Throughput CLI smoke on the M4 Max: `--runner managed --deals 2` omits
+  `--device` so workers pick MLX from `ETUDE_EVAL_DEVICE=metal`; pass
+  `--device mps` to select Torch in the same Metal lane. Both
+  `--runner vector` and `--runner managed` aggregate per-worker `BatchReport`s
+  into `summary.json`. For trace parity use `--precision float32`, the same
+  runner and worker count, and compare `actions`, `digests` and `end` leg by
+  leg with `.runs/eval-throughput/mtg514/qa/compare.py A B`. To test Ctrl-C,
+  run the module through
   `.venv/bin/python -c "import signal,runpy,sys; signal.signal(signal.SIGINT,
   signal.default_int_handler); sys.argv=[...]; runpy.run_module(
   'experiments.eval_throughput', run_name='__main__')"` in the background;
   it exits within 2 s and leaves no `multiprocessing` children. The partial
   output directory then refuses reuse, by design.
+- Closed-decklist deck search (`manabot/belief/deck_*.py`,
+  `manabot/sim/search/deck_worlds.py`): `uv run --no-sync python -m
+  experiments.deck_belief baselines` (about 10 s on a debug engine, needs the
+  fetched trophy corpus) prints the held-out table and one closed root. A
+  driver script under `.runs/` needs `PYTHONPATH=$PWD` because the venv does
+  not install `managym`. To pilot a whole closed game, rebuild
+  `ViewerHistory.from_observation` at each of the viewer's decisions and call
+  `closed_flat_mc_scores(..., decks=2, rollouts=1)`. On the debug engine, seed 5
+  TLA took about 1.3 s per search for the uniform floor, and individual native
+  rollouts reached 80 s with no cap hit. Budget for the debug build, or test
+  single decisions. To see a stale batch fail in the engine, step the root after
+  sampling and then call `hypothesized_worlds`.
 - K-worker vector evaluation (`--workers`, `manabot.eval.workers`, MTG-523):
   the default worker count is capped at `legs // slots`, so a small smoke
   (`--deals 8` = 32 legs at 64 slots) picks one worker on MLX; pass
@@ -202,3 +215,45 @@ Read when the change touches evaluation, search or simulation (`manabot/eval`, `
   `local_pairings` and a `random_checkpoint(..., 384, template=trained)`
   opponent; the warm call reports `load_seconds == 0` per worker. Driver:
   `.runs/qa523/drivers/pvp.py OUT` (about 15 s on MLX bf16).
+- Native heuristic changes (`managym/src/agent/heuristic/`): any source edit
+  changes the arena's source digest and so every checkpoint sampling seed, so
+  a moved win count against a checkpoint says nothing on its own. To check
+  that a refactor keeps decisions, replay a retained arena's recorded
+  commands and ask a fresh `managym.Heuristic(max_actions=64)` at each
+  heuristic-seat position: `_load_traces` and `_make_native_env` from the
+  MTG-529 `scratch/study_losses.py` load the games, and the driver is
+  `.runs/mtg529/qa/retained_choices.py` (640 games, 77,634 choices, about
+  3 min on a debug build). Expect zero changes and every winner the same.
+  Self-play decision counts from `--timing-deals` are a second check, since
+  they use no sampling. Time on a release build: debug self-play took 47 s,
+  release 0.77 s, for the same 34,792 choices.
+- `experiments.native_heuristic_v4` needs the corpus and the w160l8
+  checkpoint fetched (the report's reproduction block). A `.runs/` checkpoint
+  symlinked into another worktree breaks when that worktree is removed:
+  `checkpoint_ref` fails with `FileNotFoundError` naming the old worktree.
+  32 held-out deals with `--timing-deals 32` take 34 s on release MLX.
+- Synchronous Etude pool as an experiment author (MTG-527): train
+  `manabot/recipes/local.py --until updates=2` under a `.runs/` `ETUDE_HOME`,
+  then put two modules on `PYTHONPATH`: callbacks (`play(match)` returning
+  `play_pairing(match, spec(match))`, `play_batch(matches, emit)` calling
+  `play_deals(matches, emit, spec)`) and an experiment whose `eval_jobs`
+  returns `EvalJob(play=...)` and `EvalJob(play_batch=...)` over the last one
+  to three checkpoints. `etude eval FILE --source "$ETUDE_HOME/track"` played
+  3 matches in 15 s and 18 three-checkpoint vector matches in 9 s on MLX; a
+  rerun prints `nothing to play`. Seatings with equal environment, players and
+  config share a match key across tournaments, so a second job over the same
+  deals plays nothing new. A seating whose config breaks the spec fails alone
+  (`match_failed`, counted once per checkpoint) while its batch peers play.
+  Driver: `.runs/eval-throughput/mtg527/qa/author/lib/`.
+- Plan checks against R2 from this branch's Etude: the shared
+  `~/.etude/launcher.sqlite` reports `needs etude database upgrade (missing:
+  experiment_limits)`. Do not upgrade the shared database from a branch; set
+  `ETUDE_HOME` to an empty `.runs/` directory. Also set `PYTHONPATH=$PWD`, or
+  `heuristic_source_paths()` resolves site-packages `managym` and fails with
+  `identity_path_without_files`. With that cold cache,
+  `tla_frontier_snapshots` planned in under 90 s (every tournament `nothing to
+  play`), but `tla_trophies_floor` (217 eval runs) and
+  `tla_trophies_colab_500k_v2` (200) were still in Etude's R2 cache reads after
+  5 and 30 minutes (2026-11-29). Add
+  `faulthandler.dump_traceback_later(300, exit=True)` to the driver so a stall
+  shows its stack instead of hanging.

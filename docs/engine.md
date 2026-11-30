@@ -473,8 +473,18 @@ mana settings. Replay export requires the original setup.
 | `managym.SamplingExhausted` | Sixty-four seeded deals missed the retained selection commitments. Retry with a different seed. |
 
 Both specific exceptions subclass `managym.AgentError`. Callers supply their
-own deck hypotheses. The ledger is available through `known_decklist` and
-stays outside policy observations.
+own deck hypotheses; in manabot, [`DeckBelief` and `closed_flat_mc_scores`](../manabot/README.md#closed-decklist-beliefs-and-search)
+build format-legal deck proposals from viewer evidence and pool flat Monte Carlo
+scores across hypothesized branches. The ledger is available through
+`known_decklist` and stays outside policy observations.
+
+`Env.hidden_slot_classes(viewer)` returns any viewer-safe class requirements
+over hidden opponent slots that are not already satisfied by unlocated copies
+remembered in `known_decklist(viewer)`. Each `HiddenSlotClass` names its
+`kind` (such as `"foretold"`), sorted catalog `candidates`, and the additional
+`count` required in the opponent's residual main deck. Non-foretold face-down
+exile cards are ignored, and a previously seen bearer that is later hidden and
+foretold is credited against `known_main`.
 
 ## Batched games
 
@@ -568,60 +578,77 @@ policy name; replaying a passive-policy receipt requires its original source.
 
 ### Built-in heuristic
 
-The scalar `HeuristicPlayer` adapter and arena `heuristic` anchor use the same
-native rules as the built-in player policy. Direct native callers can create
-`managym.Heuristic()`, call
-`select_action(observation)` for each decision, and call `reset()` between
-independent games. Keep one selector per seat. Selection returns an original
-legal action index and rejects an empty action space. The optional
-`max_actions` constructor argument restricts selection to that legal prefix;
-it must be positive and is used only by explicitly bounded policies. Passing
-`"heuristic:<N>"` in `player_policies` applies the same legal-prefix cap on a
-native seat. Both scalar and vector evaluation runners keep one selector per
-game so within-turn state matches training's native opponent.
+The built-in `"heuristic"` player policy, scalar `HeuristicPlayer` adapter and
+arena `heuristic` anchor share the native selector. Keep one selector per seat
+and reset it between games.
 
-To evaluate an existing compatible checkpoint, use the
-[local evaluation command](evaluation.md#quick-local-evaluation) with
-`--opponent heuristic`.
+```python
+import managym
 
-The heuristic reads only information available to its chooser: visible cards,
-legal offers and public combat history. It respects closed decklists and native
-information sharing under control effects. The chooser may differ from whose
-turn it is or whose resources pay for an action; control effects do not give it
-private sideboard access. Hidden hands and library order are never strategic
-inputs.
+game = managym.Env(seed=42, player_policies=("agent", "heuristic:64"))
+decks = [
+    managym.authored_deck_setup("tla-baseline-v1", key)
+    for key in ("tla_red", "tla_white")
+]
+selector = managym.Heuristic(max_actions=64)
+obs, _ = game.reset(decks)
+action = selector.select_action(obs)  # original legal index in 0..min(len(actions), 64)
+obs, reward, terminated, truncated, _ = game.step(action)
+selector.reset()  # clear step-local declaration plans before the next game
+```
 
-Its rules are deliberately approximate:
+`select_action` returns an index into the live observation's legal offers and
+rejects an empty action space. A positive `max_actions=N` restricts the
+selector to the first N offers, as does `"heuristic:<N>"` for a built-in seat.
+Use `--opponent heuristic` to evaluate a compatible checkpoint.
+[Local evaluation](evaluation.md#quick-local-evaluation)
 
-- Play lands and activate fetch lands, then cast the highest-mana-value useful
-  spell, letting its own spell resolve before casting another. Estimate mana
-  from untapped lands; pay kicker when that estimate covers spell plus kicker.
-- Delay instants in its own upkeep and draw step. Save untargeted instants
-  and draw/life abilities for the opponent's end step.
-- Derive target polarity from card definitions: harmful effects target the
-  opponent's side, beneficial effects its own. Hold removal for a kill, burn
-  for lethal damage to a creature or player, and counters for opposing spells.
-- Learn a Lesson, preferring removal while opposing creatures remain. Discard
-  spare lands once five are in play, otherwise the costliest card; decline an
-  optional discard without a spare land. Look-and-select favors a land while
-  fewer than four are available across hand and battlefield.
-- Keep enough tough defenders to avoid a lethal swing back. Avoid attacks
-  where a blocker kills the attacker and survives, unless an available trick
-  rescues it; attack for lethal unblockable damage. Plan one blocker per
-  attacker, preferring kills that survive, trades up and free absorption, then
-  chump to prevent lethal damage.
-- Use its own pumps when they change a fight or make unblocked damage lethal;
-  ignore hypothetical opposing combat tricks. Pay offered optional ward and
-  “unless pays” costs, except a ward paid in life that would leave it at 0.
+**What the chooser sees.** The selector reads the live viewer observation,
+including offer focus, continuation, battlefield, stack and turn state.
+Closed decklists and control effects follow the chooser's native visibility.
+Opponent hand counts and open mana inform combat risk. Public card definitions
+supply profiles for the front, Adventure, Omen and back-face casts. Face-down
+permanents have no profile, and losing abilities suppresses printed-ability
+value.
 
-Choices are deterministic for the same visible state and decision history.
-Equal-value casts use the first legal offer; equal-ranked discard and
-look-and-select choices use the last. Combat rankings use visible permanent
-IDs or observation order to resolve ties. Unhandled prompts use a fallback:
-prefer land, spell, then pass at priority; attack or block when offered;
-otherwise take the first non-decline choice, or the last choice when all
-decline. These rules are a baseline, not a claim of optimal play or exact
-combat search.
+**How `native-v4` chooses.**
+
+- Opening hands are kept or mulliganed by land count, early plays and mulligans
+  taken. London bottoming gives up the lowest-ranked cards. Continuation state
+  and action flags distinguish these and other prompts that share an action space.
+- At priority, the selector estimates whether visible mana can pay for up to two
+  casts, counting each flexible source once. It develops a board early, delays
+  plays that can wait until after combat, and spends spare mana on abilities
+  such as cracking a Clue. Removal can clear a blocker before attackers are
+  declared. Counters and protective tricks respond to threats on the stack.
+- Attack and block plans compare bounded sets of assignments, including
+  planeswalker attacks and multi-blocks. Each lane gets a legal defense when
+  one is available before the search tries upgrades. Combat evaluation accounts
+  for evasion, protection, first and double strike, lifelink, deathtouch,
+  indestructible, trample and marked damage. It weighs trades and lethal damage
+  against the return swing, including vigilance, stun and untap restrictions.
+  Combat tricks use the same projected exchanges.
+- A declaration takes the planned creature's ID first, then an equivalent copy
+  if offered. A new combat starts a fresh plan. During damage assignment the
+  selector remembers earlier recipients and weighs blocker kills against
+  trample damage to the defender.
+- Target and mode choices use each clause's target types and effects. Modes
+  combine their clause scores. Mixed or unknown effects favor opposing
+  permanents within the legal target pool. Scry, Surveil and library ordering
+  value the next draw and upcoming land drops. Fixed-source mana payments share
+  the engine's pure-arithmetic autotapper chooser (preserving follow-up costs
+  and source reluctance); direct taps and choice-output payments tap the
+  cheapest eligible object. Untap and Prepare favor useful friendly permanents.
+- Card and permanent values use effective power and toughness, keywords,
+  printed roles and attachments. These estimates also guide X, damage division,
+  Learn, Discard, sacrifice, exile, optional payments, trigger order and legend
+  choices. Remaining prompts use a deterministic fallback.
+
+Choices are deterministic for the same visible state and combat decision history.
+
+On held-out TLA trophy decks, `native-v4` scored 33.9% against sampled
+`w160l8`. The earlier revision won 82.0% against `native-v3`. See the
+[strength and latency results](../experiments/reports/native_heuristic_v4.md).
 
 ### Choosing a Python API
 

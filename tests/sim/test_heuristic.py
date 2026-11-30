@@ -1,23 +1,14 @@
-"""Installed native selector, Python adapter, and retained pre-port decisions.
-
-Rule-group fixtures live alongside the native selector in heuristic/tests.rs.
-Golden decisions come from the unchanged Python owner at 757bb6257, recorded
-by scripts/record_heuristic_parity.py on the current engine. The original
-pre-port receipt remains separate; new source payments explicitly use PayCost.
-"""
+"""Python integration for the native selector tested in heuristic/tests.rs."""
 
 from __future__ import annotations
 
 from contextlib import closing
-import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import cast
 
 import pytest
 
 from manabot import managym
-from manabot.env.env import Env
 from manabot.env.failures import RecordedVectorEnv
 from manabot.env.match import Match
 from manabot.env.observation import ObservationSpace, step_buffers
@@ -25,21 +16,16 @@ from manabot.eval.admission import register_anchor
 from manabot.infra.config import MatchConfig
 from manabot.infra.identity import file_sha256
 from manabot.sim import anchors
-from manabot.sim.heuristic import HeuristicPlayer, heuristic_source_paths
+from manabot.sim.heuristic import (
+    HEURISTIC_VERSION,
+    HeuristicPlayer,
+    heuristic_source_paths,
+)
 from manabot.sim.players import build_code_player
-from manabot.verify.text_observation import keep_opening_hands
 from tests.eval.arena_fixture import arena_fixture
 
-PARITY = (
-    Path(__file__).parents[1] / "fixtures/native_heuristic_smart_payment_parity.json"
-)
 
-
-def _players(decks: list[str]) -> list[managym.PlayerConfig]:
-    if decks[0].startswith("elemental_"):
-        return [
-            managym.authored_deck_setup("elemental-world-v2", name) for name in decks
-        ]
+def _players() -> list[managym.PlayerConfig]:
     return [
         managym.PlayerConfig(
             "red", {"Mountain": 20, "Gray Ogre": 12, "Lightning Bolt": 8}
@@ -48,46 +34,9 @@ def _players(decks: list[str]) -> list[managym.PlayerConfig]:
     ]
 
 
-def test_native_heuristic_matches_retained_python_decisions() -> None:
-    fixture = json.loads(PARITY.read_text())
-    for case in fixture["cases"]:
-        env = managym.Env(seed=case["seed"])
-        raw, _ = env.reset(_players(case["decks"]))
-        raw = keep_opening_hands(env, raw)
-        players = [HeuristicPlayer(max_actions=case["max_actions"]) for _ in range(2)]
-        tape = iter(case["actions"])
-        for decision, expected in enumerate(tape):
-            view = cast(Env, SimpleNamespace(last_raw_obs=raw))
-            # These new payment decisions were implicit in the reference.
-            # Complete them automatically; compare the original decisions only.
-            sources_only = (
-                raw.action_space.action_space_type == managym.ActionSpaceEnum.PAY_OR_NOT
-                and any(
-                    a.action_type == managym.ActionEnum.TAP_FOR_COST
-                    for a in raw.action_space.actions
-                )
-                and all(
-                    a.action_type
-                    in (managym.ActionEnum.TAP_FOR_COST, managym.ActionEnum.PAY_COST)
-                    for a in raw.action_space.actions
-                )
-            )
-            chosen = (
-                expected
-                if sources_only
-                else players[raw.agent.player_index].act(view, raw)
-            )
-            assert chosen == expected, (case["seed"], case["decks"], decision)
-            raw, _, done, truncated, _ = env.step(chosen)
-            if done or truncated:
-                assert next(tape, None) is None
-                break
-        assert (done, truncated) == (case["terminated"], case["truncated"])
-
-
 @pytest.mark.parametrize("seed", [213, 2**64 - 1])
 def test_native_batch_matches_scalar_choices_rewards_and_reset(seed: int) -> None:
-    configs = _players(["red", "green"])
+    configs = _players()
     batch = managym.VectorEnv(
         num_envs=1, seed=seed, player_policies=("agent", "heuristic")
     )
@@ -135,11 +84,28 @@ def test_heuristic_registration_versions_native_sources() -> None:
     scripted = register_anchor(candidate, "scripted_greedy", player_id="scripted")
     native = register_anchor(candidate, "heuristic", player_id="native")
     assert scripted.source_sha256 == file_sha256(Path(anchors.__file__))
-    assert native.player_spec == {"kind": "heuristic", "version": "native-v3"}
+    assert native.player_spec == {"kind": "heuristic", "version": "native-v4"}
+    assert native.compute_class_id == "heuristic-cpu-v4"
     assert native.source_sha256 != scripted.source_sha256
-    assert any(path.suffix == ".rs" for path in heuristic_source_paths())
-    assert all(path.exists() for path in heuristic_source_paths())
+    sources = heuristic_source_paths()
+    rules = Path(managym.__file__).resolve().parent / "src/agent/heuristic"
+    assert {p for p in sources if p.parent == rules} == {
+        p for p in rules.glob("*.rs") if p.name != "tests.rs"
+    }
+    assert all(path.exists() for path in sources)
+    assert {"continuation.rs", "effect_execution.rs"}.isdisjoint(
+        path.name for path in sources
+    )
     assert isinstance(build_code_player(native, seed=42), HeuristicPlayer)
+
+
+@pytest.mark.parametrize("version", [{}, {"version": "native-v3"}])
+def test_registered_heuristic_rejects_other_versions(version: dict[str, str]) -> None:
+    native = register_anchor(
+        arena_fixture().anchors[0], "heuristic", player_id="native"
+    ).model_copy(update={"player_spec": {"kind": "heuristic", **version}})
+    with pytest.raises(ValueError, match="Use a new tournament"):
+        build_code_player(native, seed=42)
 
 
 @pytest.mark.parametrize("capacity", [None, True, 0, -1, "64"])
@@ -150,6 +116,7 @@ def test_registered_heuristic_rejects_invalid_capacity(capacity: object) -> None
         update={
             "player_spec": {
                 "kind": "heuristic",
+                "version": HEURISTIC_VERSION,
                 "max_actions": capacity,
                 "action_overflow": "first-legal",
             }
@@ -173,7 +140,7 @@ def test_recorded_vector_accepts_native_heuristic() -> None:
 
 
 def test_closed_decklists_stay_closed_for_native_selector() -> None:
-    configs = _players(["red", "green"])
+    configs = _players()
     env = managym.Env(seed=42)
     raw, _ = env.reset(managym.GameSetup(configs, decklists="closed"))
     assert raw.decklists_closed is True

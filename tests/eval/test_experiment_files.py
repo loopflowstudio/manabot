@@ -7,6 +7,7 @@ ones: `training_jobs` only `TrainingJob`s, `eval_jobs(state)` only `EvalJob`s.
 need; move one out of it, into the checks below, when it runs.
 """
 
+import ast
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import replace
@@ -18,9 +19,8 @@ from types import ModuleType
 from etude.checkpoints import CheckpointRecord
 from etude.controller.declarations import asked, read_experiment, read_training_jobs
 from etude.errors import EtudeError
-from etude.eval.records import Match, Tournament
+from etude.eval.records import TOURNAMENT_FILE, Match, Tournament, TournamentRun
 from etude.eval.tournament import evaluating
-from etude.experiment_file import defined_functions
 from etude.jobs import (
     Checkpoints,
     EvalJob,
@@ -55,7 +55,7 @@ from experiments import (
 )
 from experiments.elemental_grid import DECKS
 from experiments.elemental_long import heuristic_games, pair_design, rated_updates
-from manabot.eval.agents import AGENTS_BF16, NativeHeuristic, build
+from manabot.eval.agents import NativeHeuristic, code_seat
 from manabot.eval.card_metrics import CARD_ROLLUPS
 from manabot.sim.heuristic import HEURISTIC_VERSION
 from manabot.sim.registration import EvalPrecision
@@ -158,6 +158,14 @@ NOT_YET_RUNNABLE = {"llm_claude", "llm_qwen"}
 
 def _name(module: ModuleType) -> str:
     return module.__name__.rsplit(".", 1)[-1]
+
+
+def defined_functions(path: Path) -> set[str]:
+    return {
+        item.name
+        for item in ast.parse(path.read_bytes(), filename=str(path)).body
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
 
 
 def test_etude_finds_each_current_experiment_and_nothing_else() -> None:
@@ -264,7 +272,7 @@ def test_no_experiment_file_keeps_a_retired_declaration() -> None:
 def test_not_yet_runnable_files_are_eval_only() -> None:
     for name in sorted(NOT_YET_RUNNABLE):
         defined = defined_functions(EXPERIMENTS / f"{name}.py")
-        assert {"eval_jobs", "play", "report"} <= defined
+        assert {"eval_jobs", "play_match", "report"} <= defined
         assert "training_jobs" not in defined
 
 
@@ -403,22 +411,23 @@ def test_trophy_job_omitted_precision_keeps_float32_identity(
     (default,) = tla_trophies.held_out_jobs([run])
     (explicit,) = tla_trophies.held_out_jobs([run], precision="float32")
     assert default.recorded() == explicit.recorded()
-    assert default.agents == explicit.agents
+    assert default.play_batch is explicit.play_batch
 
 
-def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
+@pytest.mark.parametrize("heuristic_version", ["native-v2", "native-v3"])
+def test_trophy_job_uses_one_precision_for_environment_and_deals(
     tmp_path: Path,
+    heuristic_version: str,
 ) -> None:
     raw = _finished_run(tmp_path, [100], name="raw", job=tla_trophies.RAW_JOB)
-    heuristic_version = "native-v2"
     (float32,) = tla_trophies.held_out_jobs([raw], heuristic_version=heuristic_version)
     (bf16,) = tla_trophies.held_out_jobs(
         [raw], precision="bf16", heuristic_version=heuristic_version
     )
-    assert float32.name == "tla-trophies-held-out-32-native-v2"
-    assert bf16.name == "tla-trophies-held-out-32-native-v2-bf16"
+    assert float32.name == f"tla-trophies-held-out-32-{heuristic_version}"
+    assert bf16.name == f"tla-trophies-held-out-32-{heuristic_version}-bf16"
     assert "precision" not in float32.tournament.environment.config
-    assert bf16.agents == AGENTS_BF16
+    assert bf16.play_batch is tla_trophies.play_batch
     assert bf16.tournament.environment.config["precision"] == "bf16"
     page = tla_trophies.report(precision="bf16", heuristic_version=heuristic_version)
     assert page.evals[0].matches == Matches(tournament=bf16.name)
@@ -433,10 +442,6 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             experiment="fixture",
             directory=directory,
         ) as active:
-            assert (
-                job.tournament.environment.config["heuristic_version"]
-                == heuristic_version
-            )
             assert all(
                 match.players[1].config["version"] == heuristic_version
                 for match in active.matches
@@ -445,6 +450,13 @@ def test_trophy_job_uses_one_precision_for_agents_environment_and_deals(
             assert sorted(deals, key=lambda deal: deal.seed) == [
                 tla_trophies.held_out_deal(i, precision) for i in range(32)
             ]
+    stored = [
+        TournamentRun.model_validate_json(path.read_bytes())
+        for path in directory.rglob(TOURNAMENT_FILE)
+    ]
+    assert {run.tournament.name: run.tournament.environment for run in stored} == {
+        job.tournament.name: job.tournament.environment for job in (float32, bf16)
+    }
 
 
 @pytest.mark.parametrize(
@@ -491,7 +503,7 @@ def test_trophy_job_binds_a_versioned_heuristic_to_a_new_benchmark(
     ) as active:
         assert len(active.matches) == 32
         assert all(
-            build(match.players[1], {}) == NativeHeuristic(64)
+            code_seat(match.players[1]) == NativeHeuristic(64)
             for match in active.matches
         )
 
@@ -680,7 +692,6 @@ def test_elemental_eval_jobs_ask_for_the_rated_design(tmp_path: Path) -> None:
     assert all(len(m.config["groups"]) == 1 and m.games == 1 for m in matches)
     assert len(matches) == len(DECKS) ** 2 * 2
     assert {m.players[1].name for m in matches} == {"heuristic"}
-    assert all(job.agents == elemental.AGENTS for job in declared)
     # Each pair of the design is one fixed seating: newer checkpoint first.
     pairs: list[Match] = []
     for seating in specs[elemental.PAIRS].tournament.seatings:
@@ -961,9 +972,9 @@ def test_floor_seed_plays_128_more_deals_on_fresh_pools(tmp_path: Path) -> None:
     more_job = jobs[
         f"{tla_trophies_floor.SEED_HEURISTIC}-{tla_trophies_floor.SEED_MORE}-tau-x2"
     ]
-    assert more_job.play_many is tla_trophies.play_many
+    assert more_job.play_batch is tla_trophies.play_batch
     assert more_job.tournament.rollups == CARD_ROLLUPS
     assert (
-        jobs[f"{tla_trophies_floor.SEED_HEURISTIC}-tau-x2"].play_many
-        is tla_trophies.play_many
+        jobs[f"{tla_trophies_floor.SEED_HEURISTIC}-tau-x2"].play_batch
+        is tla_trophies.play_batch
     )

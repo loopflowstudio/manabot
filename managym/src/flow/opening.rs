@@ -1,6 +1,9 @@
 //! London mulligans. All declarations precede redraws in each round.
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+    agent::{
+        action::{Action, ActionSpace, ActionSpaceKind, AgentError},
+        continuation::{kind, opening, ContinuationFrame},
+    },
     flow::game::{Game, GameProcedure},
     state::{
         game_object::{ObjectId, PlayerId},
@@ -57,19 +60,17 @@ impl OpeningHands {
     }
 
     /// Seat-relative projection is applied by the relation encoder. Neither frame contains a private card.
-    pub(crate) fn frames(
-        &self,
-    ) -> impl Iterator<Item = crate::agent::continuation::ContinuationFrame> + '_ {
-        (0..2).map(|seat| crate::agent::continuation::ContinuationFrame {
-            kind: 15,
+    pub(crate) fn frames(&self) -> impl Iterator<Item = ContinuationFrame> + '_ {
+        (0..2).map(|seat| ContinuationFrame {
+            kind: kind::OPENING,
             controller: seat,
             mode: Some(usize::from(self.mulligans[seat])),
             decision: match (self.stage, seat == usize::from(self.seat), self.kept[seat]) {
-                (Stage::Enter, true, _) => 5,
-                (_, _, true) => 2,
-                (Stage::Bottom, true, _) => 4,
-                (Stage::Declare, true, _) => 1,
-                _ => 3,
+                (Stage::Enter, true, _) => opening::ENTRY,
+                (_, _, true) => opening::KEPT,
+                (Stage::Bottom, true, _) => opening::BOTTOM,
+                (Stage::Declare, true, _) => opening::KEEP_OR_MULLIGAN,
+                _ => opening::WAITING,
             },
             active_clause: (self.stage == Stage::Bottom && seat == usize::from(self.seat))
                 .then(|| usize::from(self.mulligans[seat] - self.bottomed)),

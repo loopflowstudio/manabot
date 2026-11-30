@@ -27,8 +27,6 @@ fail admission. `OPENROUTER_API_KEY` comes from the environment and is never
 written.
 """
 
-import asyncio
-from collections.abc import Sequence
 from decimal import Decimal
 import os
 from pathlib import Path
@@ -49,7 +47,6 @@ from etude.report import Matches, Matrix, Ranking, Report, Score
 
 from experiments.elemental_grid import DECKS, PACK
 from manabot.backends import resolve
-from manabot.eval.agents import AGENTS
 from manabot.llm.budget import BudgetConfig, BudgetLedger
 from manabot.llm.openrouter import OpenRouterConfig, OpenRouterSession
 from manabot.verify.llm_match import (
@@ -109,10 +106,6 @@ def output() -> Path:
     return Path(os.environ.get("ETUDE_OUTPUT_DIR", ROOT / ".runs/llm_claude"))
 
 
-async def play(match: Match[Game], agents: Sequence[object]) -> Result:
-    return await asyncio.to_thread(play_match, match)
-
-
 def play_match(match: Match[Game]) -> Result:
     """One game: Claude through OpenRouter against the checkpoint on the CPU."""
     _, llm, checkpoint = seated(match)
@@ -129,6 +122,8 @@ def play_match(match: Match[Game]) -> Result:
 
 def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     """Every ordered deck pairing once: 100 games, Claude on the play in half."""
+    from experiments.llm_claude import play_match
+
     games = schedule(
         PACK,
         DECKS,
@@ -150,8 +145,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
     )
     return [
         EvalJob(
-            agents=AGENTS,
-            play=play,
+            play=play_match,
             tournament=tournament,
             extras=("evaluation", "openrouter"),
             max_hours=12,

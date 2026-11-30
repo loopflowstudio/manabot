@@ -54,7 +54,7 @@ CUDA. All five shipped recipes (`local`, `baseline`, `elemental`,
 Torch MPS self-play requires Torch 2.15 or newer. Training monitoring and
 search use CPU. Managed Etude evaluations choose CUDA, MLX, MPS, or CPU.
 [Training devices](../docs/training.md#run-training) ·
-[Etude agents](../docs/evaluation.md#etude-agents)
+[Etude evaluation](../docs/evaluation.md#etude-evaluation)
 
 The loop logs completed updates and cumulative transitions, publishes raw
 and configured EMA policies, and saves the learner, Adam, EMA and counts under
@@ -514,6 +514,153 @@ The [measurement record](../docs/benchmarks/local-update.md) separates the
 equal-work batching comparison from the later canonical-writer optimization,
 including the unresolved near-singleton latency target.
 
+## Closed-decklist beliefs and search
+
+In a closed-decklist game, a `DeckBelief` proposes complete legal opponent
+decks from viewer-safe evidence, `hypothesized_worlds` deals each deck onto an
+isolated engine branch, and `closed_flat_mc_scores` pools flat Monte Carlo win
+rates per offered root action. Everything in this path is NumPy-only (no Torch
+import) and establishes no playing-strength claim. Registered search players
+(`make_player`, `LocalUpdatePlayer`) still require open decklists.
+
+Score a closed TLA root with the format-uniform baseline:
+
+```python
+import managym
+from managym.decision import Observation
+
+from manabot.belief.deck_belief import UniformDeckBelief
+from manabot.belief.state import ViewerHistory
+from manabot.sim.search.deck_worlds import closed_flat_mc_scores
+
+players = [
+    managym.authored_deck_setup("ur-lessons-vs-gw-allies", key)
+    for key in ("ur_lessons", "gw_allies")
+]
+game = managym.Env(seed=42)
+game.reset(managym.GameSetup(players, decklists="closed"))
+
+viewer = game.current_agent_index()
+assert viewer is not None
+history = ViewerHistory.from_observation(
+    Observation.from_json(game.semantic_observation_json(viewer))
+)
+fmt = managym.format.Limited.of_boosters(["tla"])
+belief = UniformDeckBelief(fmt)
+
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+assert len(result.scores) == game.action_count()
+assert all(0.0 <= score <= 1.0 for score in result.scores)
+```
+
+`ClosedFlatMCScores` returns one pooled win rate in `[0.0, 1.0]` per legal root
+action (`scores`, weighted `Σ w·v / Σ w` across materialized worlds), the
+effective sample size (`ess`), the sampled `DeckBatch` (`batch`), counts of
+rejected or exhausted proposals (`infeasible`, `exhausted`), and rollout
+accounting (`simulations`, `cap_hits`, `seconds`). The same viewer evidence,
+belief, and seed produce the same `DeckBatch` and scores regardless of the
+opponent's actual hidden deck.
+
+### Archetype mixture belief
+
+`fit_archetype_mixture` fits a Dirichlet-smoothed multinomial mixture over
+main-deck counts via EM, and `MixtureDeckBelief` conditions its exact posterior
+on the viewer's observed cards:
+
+```python
+from pathlib import Path
+
+from manabot.belief.deck_belief import deck_counts
+from manabot.belief.deck_data import corpus_decks
+from manabot.belief.deck_mixture import (
+    MixtureDeckBelief,
+    fit_archetype_mixture,
+    load_archetype_mixture,
+    save_archetype_mixture,
+)
+from manabot.pools import PoolCorpus
+
+corpus = PoolCorpus.read(Path("experiments/data/mtg409/pools-v2/corpus.json"))
+train = corpus_decks(corpus, "train")
+counts, keys = deck_counts([example.main for example in train], fmt)
+
+mixture = fit_archetype_mixture(counts, keys, components=64)
+path = Path("tla-mixture.safetensors")
+save_archetype_mixture(mixture, path)
+belief = MixtureDeckBelief(load_archetype_mixture(path), fmt)
+result = closed_flat_mc_scores(game, belief, history, decks=8, rollouts=4, seed=7)
+```
+
+Mixtures serialize to `.safetensors` keyed by card definition key, with a
+per-component `unseen_probability` so reloading reindexes cleanly when a format
+axis is reordered or adds cards the fit never saw. To compare the uniform
+floor, `components=1`, and `components=64` on held-out TLA trophy decks and
+inspect one closed root:
+
+```bash
+uv run --extra artifacts python -m manabot.data fetch experiments/data/mtg409/pools-v2/corpus.json
+uv run python -m experiments.deck_belief baselines
+```
+
+The command prints held-out nats per draw at `K ∈ {0, 4, 8, 12, 16, 20, 28}`
+known cards (on the TLA trophy split at `K = 12`: ~5.85 for the format floor,
+~4.55 for `components=1`, ~3.73 for `components=64`), followed by one closed
+root's known cards, three sampled decks per belief (land count and nonland
+copies by printed color), and per-action scores with ESS and feasibility counts.
+
+### Evidence, protocols, and limits
+
+To sample decks or open branches directly without flat Monte Carlo:
+
+```python
+from manabot.belief.deck_belief import deck_evidence
+from manabot.sim.search.deck_worlds import hypothesized_worlds
+
+evidence = deck_evidence(game, history, fmt)
+batch = belief.sample(evidence, count=8, seed=7)
+worlds = hypothesized_worlds(game, batch, fmt, seed=7, attempts=4)
+```
+
+- **Format scope (`Format`).** Use a scoped Limited or Constructed format.
+  Both beliefs keep the observed main and sideboard sizes, even for custom
+  rosters. They retain every known copy, including off-format cards and copies
+  over the limit. Every known in-format main-deck copy informs the mixture
+  posterior. Additional picks obey the shared limit across both sections.
+- **Hidden-slot requirements.** `deck_evidence` reads
+  `Env.hidden_slot_classes(viewer)` directly from the engine, filters each
+  class's candidates to the scoped format, and records each requirement as a
+  `HiddenSlot(kind="foretold", candidates=..., count=...)`. The engine credits
+  unlocated copies already remembered in `known_main` and ignores non-foretold
+  face-down exile cards, so beliefs only draw the additional bearers the
+  hypothesis actually needs and update the mixture posterior between draws.
+- **Custom beliefs and sideboards.** Implement the `DeckBelief` protocol
+  (`kind`, `identity`, `format`, `log_probability(evidence, residual)`,
+  `sample(evidence, *, count, seed, check=None)`). Each `DeckSample` carries
+  its proposed `deck` and positive pooling `weight`. `hypothesized_worlds`
+  checks the bound `KnownDecklist` and validates every sample before opening
+  branches. Missing sideboard slots are padded with the format's first
+  unlimited basic by name.
+- **Offline scoring.** `score_deck_arm` in `manabot.belief.deck_eval` calls a
+  `DeckBelief`'s `log_probability(evidence, residual)` with
+  `evidence.known = None`, which returns the multiset log probability
+  `log P(residual | evidence)`. `score_deck_arm` converts multiset NLL to
+  ordered-draw nats per unknown card by adding `log(R! / ∏ r_c!)`. Both
+  baselines score uncapped main-deck draws without hidden slots, and a fully
+  known main deck has log probability `0.0`. Pass a positive `samples` count to
+  estimate inclusion calibration as well.
+
+| Condition | Result |
+| --- | --- |
+| `history` behind or mismatched with `game` | `ValueError` from `deck_evidence` |
+| Open-decklist game (`known.complete`) | `ValueError` from `deck_evidence` |
+| Evidence belongs to another format | `ValueError` from `sample` |
+| Tampered batch or illegal proposal | `ValueError` from `hypothesized_worlds` before opening branches |
+| All main-deck cards already known (`K = N`) | Every sample matches `known_main` |
+| `game` is over or `current_agent_index() != history.viewer` | `ValueError` from `closed_flat_mc_scores` before sampling |
+| `batch` materialized after `game` moved | `managym.AgentError` from `hypothesize_decklist` |
+| Every sampled deck infeasible or exhausted | `EmptyDeckSupport` carrying `infeasible` and `exhausted` counts |
+| Short known sideboard with no unlimited basic | `ValueError` requiring an unlimited basic |
+
 ## World identity
 
 Ordinary checkpoints require `world_binding` from
@@ -592,7 +739,9 @@ world. The cross-package contracts are in the
    `sim/action` owns the structured-offer prototype decoder and its benchmark.
    `sim/search` owns frozen-policy planning, world sampling and search evidence:
    `puct.py` implements tree search; `conditional.py` compares its action estimates
-   under different hidden-information assumptions at the same decision.
+   under different hidden-information assumptions at the same decision;
+   `deck_worlds.py` materializes closed-decklist branches and pools flat Monte
+   Carlo scores.
 4. **`manabot.semantic`**: semantic-program projection and production encoders
 5. **`manabot.verify`**: competency scenarios, behavioral probes, and the
    run-provenance store
@@ -997,7 +1146,9 @@ with those packages blocked.
 - `training/state/`: game-failure ledgers and numerical incidents.
 - `belief/`: viewer histories, world distributions and belief models;
   `collect.py` and `train.py` are the belief recipe's steps; `sampling_fit.py`
-  scores hand samplers and `checkpoint.py` persists them.
+  scores hand samplers and `checkpoint.py` persists them; `deck_belief.py`,
+  `deck_mixture.py`, `deck_data.py` and `deck_eval.py` own closed-decklist deck
+  beliefs, EM archetype mixtures and offline deck-belief scoring.
 - `recipes/`: our recipes (`elemental.py`, `belief_sampler.py`, local and
   baseline) and the settings builders they share.
 - `experiment/`: what an experiment file runs on its machine: setup of the
@@ -1034,16 +1185,21 @@ execution remain outside it.
 
 ### Managed evaluation inference
 
-Etude owns process allocation, model residency and batching for `--runner managed`.
-The loader in `manabot.eval.agents.AGENTS` returns deterministic masked logits from
-Prepared rows. Torch-free game agents prepare observations and sample from each
-decision seed. Native play and replay run in the Etude game process. TLA
-trophies use `play_many` to step and refill concurrent games, batching policy
-rows within each round. See [Etude agents](../docs/evaluation.md#etude-agents)
-for callback contracts and compute identities.
+Etude owns the persistent worker pool, checkpoint-locality bucketing and retries
+for managed evaluations (`EvalJob(play=...)`, `EvalJob(play_batch=...)`, and
+`--runner managed`). Each worker resolves its device from `MANABOT_EVAL_DEVICE`,
+`ETUDE_EVAL_DEVICE`, or the first available target, loads checkpoints through
+`manabot.eval.agent_loader.load_with_precision` into a process-local
+`PolicyCache`, and prepares observations and samples actions from each decision
+seed in the same process. Native play and replay run inside the worker. TLA
+trophies use `play_batch` (`manabot.eval.batch_play.play_deals`) to step and
+refill concurrent games while batching policy rows within each round. See
+[Etude evaluation](../docs/evaluation.md#etude-evaluation) for callback
+contracts and compute identities.
 
-For local evaluation, each Manabot worker steps its own vector and retains
-recently used policies across batches. See
+For standalone local evaluation (`--runner vector`),
+`manabot.eval.workers.eval_workers` runs the same per-worker vector and policy
+cache without Etude. See
 [in-process batched evaluation](../docs/evaluation.md#in-process-batched-evaluation).
 
 ### Native decision text
