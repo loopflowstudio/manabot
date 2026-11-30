@@ -2005,9 +2005,10 @@ def _prepare_cohort(
         active = _pool_quota_active(
             collector, num_steps, reserved=running.active if running else None
         )
-        if not active.any():
-            return None
-        cohort = 1 - running.cohort if running else int(not (active & masks[0]).any())
+        if running is None:
+            cohort = 0 if (active & masks[0]).any() else 1
+        else:
+            cohort = 1 - running.cohort
         active &= masks[cohort]
         rows = np.flatnonzero(active)
         if not len(rows):
@@ -2047,6 +2048,42 @@ def _finish_inference(
         future = worker.submit(next(work))
 
 
+def _commit_cohort(
+    collector: Collector,
+    decision: CohortDecision,
+    sampled: SampledRows,
+    games: np.ndarray,
+    completed: np.ndarray,
+    num_steps: int,
+) -> None:
+    collector._record_annotations = [None] * collector.num_envs
+    actions = np.zeros(collector.num_envs, dtype=np.int64)
+    actions[decision.rows] = _record_learning_rows(
+        collector,
+        decision.rows,
+        decision.acting,
+        decision.observation,
+        sampled,
+    )
+    _count_action_types(
+        collector,
+        collector.stats.learner_action_types,
+        np.arange(len(decision.rows)),
+        sampled.actions,
+        live=decision.observation,
+    )
+    _advance_step(
+        collector,
+        actions,
+        decision.active,
+        decision.acting,
+        games,
+        completed,
+        num_steps,
+        None,
+    )
+
+
 def _collect_cohorts(
     collector: Collector,
     num_steps: int,
@@ -2060,8 +2097,7 @@ def _collect_cohorts(
     even = np.arange(collector.num_envs) % 2 == 0
     masks = even, ~even
     rounds = [0, 0]
-    previous: CohortDecision | None = None
-    sampled: SampledRows | None = None
+    previous: tuple[CohortDecision, SampledRows] | None = None
     _check_collection_stop(collector, deadline_monotonic, check)
     # Join the worker before the frozen policy scope exits, including on error.
     with ThreadPoolExecutor(
@@ -2076,47 +2112,25 @@ def _collect_cohorts(
                     worker.submit(next(decision.work)) if decision is not None else None
                 )
                 if previous is not None:
-                    assert sampled is not None
-                    rounds[previous.cohort] += 1
+                    finished, sampled = previous
+                    rounds[finished.cohort] += 1
                     collector.stats.idle_stream_steps += collector.num_envs // 2 - len(
-                        previous.rows
+                        finished.rows
                     )
-                    collector._record_annotations = [None] * collector.num_envs
-                    actions = np.zeros(collector.num_envs, dtype=np.int64)
-                    actions[previous.rows] = _record_learning_rows(
-                        collector,
-                        previous.rows,
-                        previous.acting,
-                        previous.observation,
-                        sampled,
-                    )
-                    _count_action_types(
-                        collector,
-                        collector.stats.learner_action_types,
-                        np.arange(len(previous.rows)),
-                        sampled.actions,
-                        live=previous.observation,
-                    )
-                    _advance_step(
-                        collector,
-                        actions,
-                        previous.active,
-                        previous.acting,
-                        games,
-                        completed,
-                        num_steps,
-                        None,
+                    _commit_cohort(
+                        collector, finished, sampled, games, completed, num_steps
                     )
                 following = _prepare_cohort(
                     collector, num_steps, inference, masks, decision
                 )
-                sampled = None
-                if future is not None:
-                    assert decision is not None
+                previous = None
+                if decision is not None:
+                    assert future is not None
                     sampled = _finish_inference(
                         worker, future, decision.work, collector.profiler
                     )
-                previous, decision = decision, following
+                    previous = decision, sampled
+                decision = following
     collector.stats.idle_stream_steps += abs(rounds[0] - rounds[1]) * (
         collector.num_envs // 2
     )
@@ -2498,13 +2512,13 @@ def _pool_quota_active(
         sum(map(len, collector._streams))
         + sum(p is not None for p in collector._pending)
     )
+    eligible = np.ones(num_envs, dtype=bool) if reserved is None else ~reserved
+    if remaining >= num_envs:
+        return eligible
     if reserved is not None:
         remaining -= int(reserved.sum())
     if remaining <= 0:
         return np.zeros(num_envs, dtype=bool)
-    eligible = np.ones(num_envs, dtype=bool) if reserved is None else ~reserved
-    if remaining >= (num_envs if reserved is None else int(eligible.sum())):
-        return eligible
     slots = np.flatnonzero(eligible)
     rows = [
         sum(

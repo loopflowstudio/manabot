@@ -104,7 +104,7 @@ def _prepare_routes(
     batch = _packed_fixture(space, rows, batch_size)
     spans = observation_spans(batch, space, bucketed=False, objects=False)
     plan = bind_packed_input(space.layout, tables, 1, include_own=False)
-    return prepare(spans, plan, admit_packed=False, include_programs=False)
+    return prepare(spans, plan, admit=False, include_programs=False)
 
 
 def _rebase(indexes: np.ndarray, source_width: int, width: int) -> np.ndarray:

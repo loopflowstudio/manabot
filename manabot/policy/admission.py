@@ -14,12 +14,8 @@ from manabot.env.decision_memory import MEMORY_FIELDS
 from manabot.env.memory_store import RetainedMemory
 from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig, ObservationConfig
-from manabot.policy.buckets import (
-    object_trimming,
-)
-from manabot.policy.decision_memory import (
-    validate_retained_memory,
-)
+from manabot.policy.buckets import object_trimming
+from manabot.policy.decision_memory import validate_retained_memory
 from manabot.policy.prepare import (
     PackedInput,
     Tables,
@@ -140,7 +136,7 @@ def native_rows(
     *,
     bucketed: bool,
     minimum_needs: np.ndarray | None = None,
-    admitted: bool = False,
+    admit: bool = True,
     belief: BeliefRows[np.ndarray] | None = None,
 ) -> ObservationSpans:
     """Select packed extents; the native plan checks checkpoints during projection."""
@@ -151,7 +147,7 @@ def native_rows(
         objects=object_trimming(spec.model),
         minimum_needs=minimum_needs,
     )
-    if not admitted:
+    if admit:
         if rows.memory is not None:
             check_memory_contract(rows.memory, spec)
         beliefs(belief, spec.model, rows.batch.batch_size)

@@ -123,7 +123,6 @@ def test_admitted_forward_performs_no_validation_reads(grad: bool) -> None:
     else:
         with PolicyInference(agent) as scope, torch.no_grad():
             prepared = scope.prepare(obs)
-            agent(prepared)  # The first forward encodes the cached catalog.
             with _validation_reads() as reads:
                 agent(prepared)
     assert reads == []

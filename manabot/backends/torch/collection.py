@@ -24,6 +24,7 @@ from manabot.backends.torch.arrays import (
 from manabot.backends.torch.learner import forward_precision
 from manabot.backends.torch.policy import (
     ActorCritic,
+    HostInferenceChunk,
     PolicyInference,
     collection_memory,
     move_inference_prepared,
@@ -193,37 +194,24 @@ class CollectionScope:
             else None
         )
 
-        def prepare(
-            rows: ObservationSelection,
-        ) -> tuple[ObservationSelection, Prepared[np.ndarray], dict[str, int] | None]:
-            batch, roots = prepare_inference_host(self.inference, rows, memory)
-            return rows, batch, roots
-
+        prepare = partial(prepare_inference_host, self.inference, memory=memory)
         remaining = len(observation.coordinates)
         parts: list[ForwardRows] = []
-        for rows, batch, roots in prepared_chunks(
-            observation, execution_rows, prepare, profiler
-        ):
-            remaining -= len(rows.coordinates)
+        for chunk in prepared_chunks(observation, execution_rows, prepare, profiler):
+            remaining -= chunk.prepared.batch
             yield partial(
                 self._infer_chunk,
-                rows,
-                batch,
-                roots,
-                memory,
+                chunk,
                 stream,
                 parts,
                 observation if remaining == 0 else None,
             )
-            del rows, batch, roots
+            del chunk
 
     @torch.no_grad()
     def _infer_chunk(
         self,
-        rows: ObservationSelection,
-        batch: Prepared[np.ndarray],
-        roots: dict[str, int] | None,
-        memory: CollectionMemory[torch.Tensor],
+        chunk: HostInferenceChunk,
         stream: torch.cuda.Stream | None,
         parts: list[ForwardRows],
         observation: ObservationSelection | None,
@@ -232,9 +220,7 @@ class CollectionScope:
         # Catalog programs and cached memory states are ordered on the caller's stream.
         with torch.cuda.stream(stream) if stream is not None else nullcontext():
             parts.append(
-                self._forward_rows(
-                    move_inference_prepared(self.inference, rows, batch, roots, memory)
-                )
+                self._forward_rows(move_inference_prepared(self.inference, chunk))
             )
             sampled = (
                 self._sample_rows(observation, parts)
@@ -293,9 +279,10 @@ class CollectionScope:
                 else observation.select(slice(start, stop))
             )
             # The rejected forward can have retained invalid GRU states.
-            memory = collection_memory()
-            batch, roots = prepare_inference_host(self.inference, rows, memory)
-            obs = move_inference_prepared(self.inference, rows, batch, roots, memory)
+            diagnostic = prepare_inference_host(
+                self.inference, rows, collection_memory()
+            )
+            obs = move_inference_prepared(self.inference, diagnostic)
             logits, value, _ = self._forward(obs)
             self._policy_logs(logits, obs)
             require(

@@ -61,7 +61,6 @@ from manabot.policy.protocol import InferenceResult
 from manabot.policy.readings import Readings, fresh_readings
 from manabot.policy.spans import (
     ObservationSelection,
-    ObservationSpans,
     PolicyObservation,
 )
 import managym
@@ -482,30 +481,7 @@ class ActorCritic(nn.Module):
     ) -> Prepared[np.ndarray]:
         """Validate host buffers and build the shared policy input exactly once."""
         return self._prepare_observation(
-            obs, self._admission_spec(), inference, memory_roots, belief=belief
-        )
-
-    def _prepare_observation(
-        self,
-        obs: PolicyObservation,
-        spec: admission.Spec,
-        inference: bool,
-        memory_roots: Mapping[str, int] | None,
-        *,
-        belief: BeliefRows[np.ndarray] | None = None,
-        include_programs: bool = True,
-    ) -> Prepared[np.ndarray]:
-        rows = admission.native_rows(
-            obs, spec, bucketed=self.bucketed_shapes, belief=belief
-        )
-        return self._prepare_rows(
-            rows,
-            spec,
-            inference,
-            belief,
-            memory_roots,
-            admit_packed=True,
-            include_programs=include_programs,
+            obs, self._admission_spec(), inference, belief, memory_roots
         )
 
     def check_observation(
@@ -532,23 +508,36 @@ class ActorCritic(nn.Module):
         MPS uses bucketed object columns for inference and bucketed live fact
         routes for both inference and learning.
         """
-        spec = self._admission_spec()
-        rows = admission.native_rows(
-            obs, spec, bucketed=self.bucketed_shapes, minimum_needs=needs, admitted=True
+        return self._prepare_observation(
+            obs,
+            self._admission_spec(),
+            inference,
+            belief,
+            memory_roots,
+            admit=False,
+            needs=needs,
         )
-        return self._prepare_rows(rows, spec, inference, belief, memory_roots)
 
-    def _prepare_rows(
+    def _prepare_observation(
         self,
-        obs: ObservationSpans,
+        obs: PolicyObservation,
         spec: admission.Spec,
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
         *,
-        admit_packed: bool = False,
+        admit: bool = True,
+        needs: np.ndarray | None = None,
         include_programs: bool = True,
     ) -> Prepared[np.ndarray]:
+        rows = admission.native_rows(
+            obs,
+            spec,
+            bucketed=self.bucketed_shapes,
+            admit=admit,
+            belief=belief,
+            minimum_needs=needs,
+        )
         device = self.device_type
         # Learners and CUDA inference keep padded attention; power-of-two
         # column counts on MPS bound the distinct Metal attention graphs.
@@ -567,9 +556,9 @@ class ActorCritic(nn.Module):
             facts = "used_columns"
         full_catalog = inference or (self.bucketed_shapes and device == "cuda")
         return prepare(
-            obs,
+            rows,
             spec.packed_input,
-            admit_packed=admit_packed,
+            admit=admit,
             include_programs=include_programs,
             attention=attention,
             belief=belief,
@@ -1337,15 +1326,25 @@ class PolicyInference:
 
     @torch.no_grad()
     def prepare(self, obs: PolicyObservation) -> Prepared[torch.Tensor]:
-        batch, roots = prepare_inference_host(self, obs, self.memory)
-        return move_inference_prepared(self, obs, batch, roots, self.memory)
+        chunk = prepare_inference_host(self, obs, self.memory)
+        return move_inference_prepared(self, chunk)
+
+
+@dataclass(frozen=True)
+class HostInferenceChunk:
+    """Keep GRU roots paired with the observation and cache that selected them."""
+
+    observation: PolicyObservation
+    prepared: Prepared[np.ndarray]
+    memory: CollectionMemory[torch.Tensor]
+    roots: dict[str, int] | None
 
 
 def prepare_inference_host(
     inference: PolicyInference,
     obs: PolicyObservation,
     memory: CollectionMemory[torch.Tensor],
-) -> tuple[Prepared[np.ndarray], dict[str, int] | None]:
+) -> HostInferenceChunk:
     """Project host rows against the frozen policy and that cohort's cache."""
     inference.check(inference.agent)
     if type(obs) not in (managym.ObservationBatch, ObservationSelection):
@@ -1356,23 +1355,24 @@ def prepare_inference_host(
         memory.roots(obs) if inference.agent.config.decision_memory == "gru" else None
     )
     batch = inference.agent._prepare_observation(
-        obs, inference._spec, True, roots, include_programs=not inference.cache_catalog
+        obs,
+        inference._spec,
+        inference=True,
+        belief=None,
+        memory_roots=roots,
+        include_programs=not inference.cache_catalog,
     )
-    return batch, roots
+    return HostInferenceChunk(obs, batch, memory, roots)
 
 
 def move_inference_prepared(
-    inference: PolicyInference,
-    obs: PolicyObservation,
-    batch: Prepared[np.ndarray],
-    roots: dict[str, int] | None,
-    memory: CollectionMemory[torch.Tensor],
+    inference: PolicyInference, chunk: HostInferenceChunk
 ) -> Prepared[torch.Tensor]:
     moved, inference.transfer_bytes, inference.transfers = transfer(
-        batch, inference.device
+        chunk.prepared, inference.device
     )
-    if roots is not None:
-        moved = memory.bind(moved, obs, roots)
+    if chunk.roots is not None:
+        moved = chunk.memory.bind(moved, chunk.observation, chunk.roots)
     return replace(moved, guard=inference._forward_check)
 
 

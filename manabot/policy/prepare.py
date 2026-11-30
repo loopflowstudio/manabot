@@ -56,7 +56,7 @@ from manabot.policy.readings import (
     RANK_SCALE,
     Reading,
     Readings,
-    reading_plan,
+    input_width,
     signed_log,
 )
 from manabot.policy.spans import (
@@ -132,7 +132,7 @@ class Layout:
     def numeric_width(self, key: str) -> int:
         """How many inputs a buffer's projection receives: the sum of its
         columns' input widths."""
-        return reading_plan(self.readings[key]).width
+        return sum(map(input_width, self.readings[key]))
 
     def fact_width(self, *, catalog_ids: bool) -> int:
         """Inputs of the fact projection: the numeric payloads and timestamp,
@@ -723,7 +723,7 @@ def prepare(
     binding: str = "",
     select_programs: bool = False,
     belief: BeliefRows[Array] | None = None,
-    admit_packed: bool = True,
+    admit: bool = True,
     include_programs: bool = True,
 ) -> Prepared[Array]:
     """Admit packed game rows and build the arrays a backend forward reads.
@@ -773,7 +773,7 @@ def prepare(
                 ],
             ),
         },
-        admit_packed,
+        admit,
     )
     arrays: dict[str, Array] = {}
     nested: dict[str, dict[str, Array]] = {}

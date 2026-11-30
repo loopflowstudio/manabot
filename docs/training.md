@@ -671,7 +671,7 @@ settings = settings.model_copy(
   seats when `learning_seats="both"`). Streams start a new game at once
   whenever one ends and pause any game in progress at the boundary to continue
   in the next update under the new weights. Error-free updates have
-  `idle_stream_steps = 0` and full-width policy calls.
+  `idle_stream_steps = 0`. Serial collection uses full-width policy calls.
   - With `learning_seats="one"`, the batch keeps the rectangular
     `[transitions, streams]` shape and bootstraps the paused seat's tail from
     its next decision (`V(next_obs)`).
@@ -707,40 +707,29 @@ complete games. `SelfPlay` always states its closure.
 
 #### Overlapping two-seat exact quota
 
-On Torch (`cpu` or `cuda`), `SelfPlay.collection_pipeline=True` overlaps host
-work and policy inference across two interleaved stream cohorts:
+Set `SelfPlay.collection_pipeline=True` for two-seat exact-quota self-play
+with an even number of native streams (at least two). Training checks for a
+Torch CPU or CUDA device before creating or restoring the policy.
 
 ```python
 settings = settings.model_copy(
     update={
+        "learning_seats": "both",
         "batch_closure": "exact-quota",
-        "transitions": 192,
         "collection_pipeline": True,
     }
 )
-# Even and odd streams alternate: while one cohort runs policy forward and
-# sampling, the other commits, steps, encodes, retains and prepares on the host.
 ```
 
-Weights change only between updates, so every stored row is sampled from the
-update's own policy (zero policy lag). Each cohort is its own row group with
-one sampling call, so a pipelined run draws a different action stream from a
-serial run with the same seed; `collection_pipeline=False` (the default,
-omitted from serialized `SelfPlay` configs when off) stays unchanged.
+Even and odd streams take turns. While one cohort runs inference and samples
+actions, the collector steps games and prepares observations for the other.
+Weights stay fixed throughout collection. Each cohort samples its rows in one
+call, so the same seed gives a different action stream from serial collection.
 
-The option is opt-in and requires `batch_closure="exact-quota"`,
-`learning_seats="both"`, an even number of native v11 streams
-(`streams >= 2`) and the Torch backend on `cpu` or `cuda`. `SelfPlay` validates
-the stream count, learning seats and closure. The training entry point checks
-the backend and device before creating a policy or resuming a run.
-
-With `game_errors` and `recover_capacity=True`, a failed game discards
-uncommitted rows and refills across the pool to `streams × transitions`, just
-as serial exact quota does. A numerical failure on the inference thread joins
-the worker and raises the same `NumericalError` with its logits and
-`observation/*` tensors. Paused native stream state is identical between serial
-and pipelined modes, so a saved run can switch `collection_pipeline` on or off
-across `etude continue` or collector snapshot restore.
+Serial collection is the default. Saved settings omit the switch when it is
+off. You can switch modes at `etude continue` or collector snapshot restore.
+Both modes refill failed games across the pool. If inference fails, the
+collector joins the worker and propagates the numerical error and its tensors.
 
 ### Costs and counters
 

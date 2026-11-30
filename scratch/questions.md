@@ -89,3 +89,6 @@
   well as catalog definition selection. The live-token layout put this
   metadata in Torch's float32 and int64 copies even though Torch uses only
   the flat indexes and offsets.
+
+- Kept NumPy numeric readings for diagnostic feature edits and independent
+  parity checks. Rust owns the compiled readings used during policy preparation.

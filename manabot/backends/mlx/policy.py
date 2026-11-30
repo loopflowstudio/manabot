@@ -71,10 +71,7 @@ from manabot.policy.prepare import (
 )
 from manabot.policy.protocol import InferenceResult, Precision
 from manabot.policy.readings import Readings
-from manabot.policy.spans import (
-    ObservationSpans,
-    PolicyObservation,
-)
+from manabot.policy.spans import PolicyObservation
 import managym
 
 # -- building blocks -----------------------------------------------------------------
@@ -674,13 +671,7 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Admit and index raw host observations; malformed inputs are refused."""
-        spec = self._admission_spec()
-        rows = admission.native_rows(
-            obs, spec, bucketed=self.bucketed_shapes, belief=belief
-        )
-        return self._prepare_rows(
-            rows, spec, inference, belief, memory_roots, admit_packed=True
-        )
+        return self._prepare_observation(obs, inference, belief, memory_roots)
 
     def prepare_admitted(
         self,
@@ -692,22 +683,29 @@ class MLXActorCritic(nn.Module):
         memory_roots: Mapping[str, int] | None = None,
     ) -> Prepared[np.ndarray]:
         """Index unchanged rows previously checked for this policy's configuration."""
-        spec = self._admission_spec()
-        rows = admission.native_rows(
-            obs, spec, bucketed=self.bucketed_shapes, minimum_needs=needs, admitted=True
+        return self._prepare_observation(
+            obs, inference, belief, memory_roots, admit=False, needs=needs
         )
-        return self._prepare_rows(rows, spec, inference, belief, memory_roots)
 
-    def _prepare_rows(
+    def _prepare_observation(
         self,
-        obs: ObservationSpans,
-        spec: admission.Spec,
+        obs: PolicyObservation,
         inference: bool,
         belief: BeliefRows[np.ndarray] | None,
         memory_roots: Mapping[str, int] | None,
         *,
-        admit_packed: bool = False,
+        admit: bool = True,
+        needs: np.ndarray | None = None,
     ) -> Prepared[np.ndarray]:
+        spec = self._admission_spec()
+        rows = admission.native_rows(
+            obs,
+            spec,
+            bucketed=self.bucketed_shapes,
+            admit=admit,
+            belief=belief,
+            minimum_needs=needs,
+        )
         # Learner compaction requires inert object padding.
         compact_learner = (
             not inference and self.bucketed_shapes and self.object_trimming()
@@ -725,9 +723,9 @@ class MLXActorCritic(nn.Module):
         elif compact_learner:
             facts = "live_rows"
         return prepare(
-            obs,
+            rows,
             spec.packed_input,
-            admit_packed=admit_packed,
+            admit=admit,
             attention=attention,
             belief=belief,
             facts=facts,

@@ -565,7 +565,7 @@ def test_masked_mean_forward_and_gradients_survive_object_buckets(
 
 @pytest.mark.parametrize("bucketed", [False, True])
 @pytest.mark.parametrize("history", [False, True])
-def test_native_batch_preserves_prepared_rows_and_full_external_admission(
+def test_admission_rejects_mismatched_layout_and_missing_checkpoint_definition(
     bucketed: bool,
     history: bool,
 ) -> None:
@@ -632,7 +632,6 @@ def test_native_preparation_respects_saved_fact_kinds(rows: int) -> None:
             spec.packed_input,
             attention="live_tokens",
             facts=facts,
-            admit_packed=True,
         )
         np.testing.assert_array_equal(
             actual.facts.kinds[actual.facts.kinds > 0], kinds[known]
@@ -653,7 +652,6 @@ def test_native_transfer_moves_each_slab_once() -> None:
     prepared = prepare(
         spans,
         spec.packed_input,
-        admit_packed=True,
         include_programs=False,
     )
     host = array_fields(prepared, np.ndarray)
