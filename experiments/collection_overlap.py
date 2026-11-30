@@ -13,9 +13,15 @@ Exact-quota uses `transitions=186` (47,616 rows/update) to match complete-games'
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal
+from unittest.mock import patch
+import warnings
 
 from etude.jobs import TrainingJob
 from etude.report import Report
@@ -31,7 +37,11 @@ from manabot.training.learning import BatchClosure, IterationSchedule
 from manabot.training.panels import ML, PERF
 
 if TYPE_CHECKING:
+    from manabot.backends.torch.collection import CollectionScope
+    from manabot.env.observation import ObservationBuffers
+    from manabot.infra.profiler import Profiler
     from manabot.training.loops.self_play import SelfPlay
+    from manabot.training.rollout.numerics import SampledRows
 
 
 SEED = 40902
@@ -39,6 +49,7 @@ UPDATES = 5
 EXACT_TRANSITIONS = 186
 
 type BenchSize = Literal["w160l8", "w384l8"]
+type SerialStage = Literal["native", "forward"]
 
 
 @dataclass(frozen=True)
@@ -62,6 +73,7 @@ class Config(trophies.Config):
     batch_closure: BatchClosure
     transitions: int = Field(ge=1)
     workers: Literal[1, 2, 4] = 4
+    sync_probe: bool = False
 
 
 def _model_config(size: BenchSize) -> ModelConfig:
@@ -80,6 +92,7 @@ def _arm_config(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
+    sync_probe: bool = False,
 ) -> Config:
     return Config(
         size=arm.size,
@@ -92,6 +105,7 @@ def _arm_config(
         rows=arm.rows,
         checkpoint_every=updates,
         device="cuda",
+        sync_probe=sync_probe,
     )
 
 
@@ -136,10 +150,61 @@ def w384l8_exact() -> SelfPlay:
     return _recipe("w384l8-exact")
 
 
+@contextmanager
+def _probe_collection_sync(enabled: bool) -> Iterator[None]:
+    if not enabled:
+        yield
+        return
+    import torch
+
+    from manabot.backends.torch.collection import CollectionScope
+
+    sample = CollectionScope.sample
+    pending = True
+
+    def first_sample(
+        scope: CollectionScope,
+        observation: ObservationBuffers,
+        profiler: Profiler,
+        *,
+        execution_rows: int | None = None,
+    ) -> SampledRows:
+        nonlocal pending
+        if not pending:
+            return sample(scope, observation, profiler, execution_rows=execution_rows)
+        pending = False
+        previous = torch.cuda.get_sync_debug_mode()
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always")
+            torch.cuda.set_sync_debug_mode("warn")
+            try:
+                rows = sample(
+                    scope, observation, profiler, execution_rows=execution_rows
+                )
+            finally:
+                torch.cuda.set_sync_debug_mode(previous)
+        sites = Counter(
+            f"{Path(warning.filename).name}:{warning.lineno}"
+            for warning in captured
+            if "synchronizing" in str(warning.message)
+        )
+        print(
+            f"CUDA collection sync warnings for {len(rows.actions)} rows: {dict(sites)}",
+            flush=True,
+        )
+        return rows
+
+    with patch.object(CollectionScope, "sample", first_sample):
+        yield
+
+
 def train(config: Config) -> None:
     from manabot.training.loops.self_play import CLOCKS, self_play
 
-    with track(clocks=CLOCKS, config=config) as run:
+    with (
+        track(clocks=CLOCKS, config=config) as run,
+        _probe_collection_sync(config.sync_probe),
+    ):
         self_play(settings(config), run, updates=config.updates)
 
 
@@ -151,7 +216,17 @@ def training_jobs(
     threads: int = 2,
     workers: Literal[1, 2, 4] = 4,
     streams: int = 256,
+    serial: SerialStage | None = None,
 ) -> list[TrainingJob]:
+    arms = (
+        ARMS
+        if serial is None
+        else {
+            f"{arm.size}-{serial}": arm
+            for arm in ARMS.values()
+            if arm.batch_closure == "exact-quota"
+        }
+    )
     return [
         TrainingJob(
             name=name,
@@ -162,6 +237,7 @@ def training_jobs(
                 threads=threads,
                 workers=workers,
                 streams=streams,
+                sync_probe=serial is not None,
             ),
             smoke=Config(
                 size=arm.size,
@@ -189,7 +265,7 @@ def training_jobs(
             max_usd=Decimal(str(usd_per_run)),
             max_attempts=1,
         )
-        for name, arm in ARMS.items()
+        for name, arm in arms.items()
     ]
 
 
