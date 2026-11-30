@@ -80,7 +80,7 @@ def test_played_combat_distinguishes_lock_from_board_dependence(
         ("block", columns.declare_blocker),
     ):
         prefix = f"combat/{kind}/"
-        probed = len(combat_rows(batch.action_data, column, columns.declared, 16))
+        probed = len(combat_rows(batch, column, columns.declared, 16))
         assert probed > 0
         assert blind[prefix + "decisions"] == probed
         assert blind[prefix + "gap"] == 3
@@ -103,9 +103,7 @@ def test_gap_uses_original_slots_and_omits_empty_side(
     batch, space = rollout
     columns = combat_columns(space)
     assert columns is not None
-    attack = combat_rows(
-        batch.action_data, columns.declare_attacker, columns.declared, 1
-    )
+    attack = combat_rows(batch, columns.declare_attacker, columns.declared, 1)
     rows = batch.observations(attack).observation
     rows["opponent_permanents"].fill(0)
     rows["opponent_permanents_valid"].fill(0)
@@ -132,7 +130,7 @@ def test_saturation_counts_both_tails_across_unequal_chunks(
     batch, space = rollout
     cols = combat_columns(space)
     assert cols is not None
-    indexes = combat_rows(batch.action_data, cols.declare_attacker, cols.declared, 4)
+    indexes = combat_rows(batch, cols.declare_attacker, cols.declared, 4)
     rows = batch.observations(indexes).observation
     # Put controlled logits into the original legal slots.
     declared = rows["actions"][..., cols.declared]
@@ -179,7 +177,7 @@ def test_shifts_in_game_units_condition_on_boards_with_creatures(
     batch, space = rollout
     cols = combat_columns(space)
     assert cols is not None
-    indexes = combat_rows(batch.action_data, cols.declare_attacker, cols.declared, 2)
+    indexes = combat_rows(batch, cols.declare_attacker, cols.declared, 2)
     rows = batch.observations(indexes).observation
     for key, side in (
         ("agent_permanents", cols.mine),

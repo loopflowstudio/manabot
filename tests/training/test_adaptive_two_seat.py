@@ -160,9 +160,10 @@ def test_mirror_roles_share_one_supporting_game_and_duplicates_are_rejected() ->
     assert sampler.snapshot() == state
 
 
-@pytest.mark.parametrize("adaptive", [False, True])
+@pytest.mark.parametrize(("adaptive", "workers"), [(False, 1), (True, 1), (True, 2)])
 def test_refill_preserves_game_records_and_statistics(
     adaptive: bool,
+    workers: int,
     tmp_path: Path,
 ) -> None:
     config = _config("U")
@@ -189,6 +190,7 @@ def test_refill_preserves_game_records_and_statistics(
             seed=197,
             opponent_mode="self",
             games_per_stream=2,
+            workers=workers,
             adaptive=config if adaptive else None,
             numerics=TorchCollectionSession(device="cpu", seed=197),
         )

@@ -394,6 +394,12 @@ def test_two_seat_exact_quota_refills_a_failure_from_the_whole_pool(
             crashed = collector.game_error_state.crashed
             batch = collect(collector, agent, transitions)
             assert batch.actions.shape == (num_envs * transitions, 1)
+            selection = batch.observation_selection
+            assert (
+                selection is not None
+                and len(selection.coordinates) == batch.actions.size
+            )
+            assert batch.action_data.legal_counts.size == batch.actions.size
             assert all(p is None for p in collector._pending)
             # Every decision of a self-play stream is a learner row, so the
             # surplus over the batch is what this update's failures discarded.

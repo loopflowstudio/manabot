@@ -10,6 +10,7 @@ import pytest
 
 from experiments import eval_throughput, tla_trophies
 from experiments.eval_throughput import managed_metrics
+from manabot.eval.batch_play import BatchReport
 from manabot.sim.registration import EvalPrecision
 
 
@@ -146,3 +147,76 @@ def test_scalar_runner_rejects_vector_settings(
         eval_throughput.main()
     assert "require a vector or managed runner" in capsys.readouterr().err
     assert not out.exists()
+
+
+@pytest.mark.parametrize(
+    ("runner", "count", "message"),
+    [
+        ("scalar", 1, "--workers requires --runner vector"),
+        ("managed", 2, "--workers requires --runner vector"),
+        ("vector", 0, "--workers must be positive"),
+        ("vector", -1, "--workers must be positive"),
+    ],
+)
+def test_workers_are_positive_and_vector_only(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    runner: str,
+    count: int,
+    message: str,
+) -> None:
+    out = tmp_path / "arm"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "eval_throughput",
+            "--output-dir",
+            str(out),
+            "--runner",
+            runner,
+            "--workers",
+            str(count),
+        ],
+    )
+    with pytest.raises(SystemExit) as error:
+        eval_throughput.main()
+    assert error.value.code == 2
+    assert message in capsys.readouterr().err
+    assert not out.exists()
+
+
+def test_vector_metrics_keep_parallel_stages_out_of_wall_time() -> None:
+    first = BatchReport(
+        matches=2,
+        seconds=9,
+        play_seconds=7,
+        load_seconds=2,
+        forward_seconds=5,
+        forward_rows=(6, 4),
+        process_peak_rss_bytes=200,
+    )
+    other = BatchReport(
+        matches=1,
+        seconds=12,
+        play_seconds=8,
+        load_seconds=4,
+        forward_seconds=6,
+        forward_rows=(4, 2),
+        process_peak_rss_bytes=300,
+    )
+
+    single = eval_throughput.vector_metrics([first], games=8, seconds=10)
+    assert single["workers"] == 1
+    assert single["stage_seconds"] == {"forward": 5, "policy_load": 2, "other_arena": 3}
+    assert single["play_games_per_hour"] == pytest.approx(28800 / 7)
+    assert "worker_forward_seconds" not in single
+    parallel = eval_throughput.vector_metrics([first, other], games=12, seconds=13)
+    assert parallel["workers"] == 2
+    assert parallel["play_games_per_hour"] == 5400
+    assert parallel["worker_forward_seconds"] == 11
+    assert parallel["policy_load_seconds"] == 4
+    assert parallel["process_peak_rss_bytes"] == [200, 300]
+    assert parallel["row_weighted_mean_rows"] == 4.5
+    assert "stage_seconds" not in parallel
+    assert "largest_stage" not in parallel

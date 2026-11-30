@@ -483,17 +483,15 @@ def test_damped_learning_materializes_only_selected_rows(
     agent = TableAgent("categorical_wdl")
     collector = collector_for(agent, "one", games=None)
     batch = collect(collector, agent, 2)
-    original = RolloutBatch.observations
+    original = RolloutBatch.policy_rows
     seen: list[int] = []
 
-    def materialize(
-        self: RolloutBatch, indexes: np.ndarray | None = None
-    ) -> ActionRows:
-        assert indexes is not None and len(indexes) <= 2
+    def materialize(self: RolloutBatch, indexes: np.ndarray) -> ActionRows:
+        assert len(indexes) <= 2
         seen.append(len(indexes))
         return original(self, indexes)
 
-    monkeypatch.setattr(RolloutBatch, "observations", materialize)
+    monkeypatch.setattr(RolloutBatch, "policy_rows", materialize)
     update_damped_iteration(
         torch_backend, Learner(agent, "cpu", minibatch_rows=2), batch, learning(), 1
     )
