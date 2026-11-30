@@ -1,17 +1,19 @@
-at: 3a504b241da32dd270fe677f050da89386c9232c
+at: 0eca2452ca2ba16e9c9965327336293ce6e73999
 first:
   - path: experiments/reports/native_heuristic_v4.md
-    why: Measured strength, latency, and exact scoring revisions
+    why: Measured strength, latency, and reproduction commands
   - path: docs/engine.md
     why: Selector inputs, combat memory, and decision rules
   - path: docs/evaluation.md
     why: Tournament identity and version admission
   - path: manabot/sim/heuristic.py
-    why: Scalar adapter and required source files
+    why: Version constant, compute class, and required source bundle
+  - path: manabot/eval/agents.py
+    why: Enforces native-v4 admission on heuristic seats
   - path: managym/src/agent/heuristic/mod.rs
     why: Viewer observation, legal prefix, and selector dispatch
   - path: managym/src/agent/heuristic/prompt.rs
-    why: Distinguishes decisions sharing a legal action space
+    why: Classifies decisions sharing a legal action space
   - path: managym/src/agent/continuation.rs
     why: Stable frame and obligation codes
   - path: managym/src/agent/effect_execution.rs
@@ -29,11 +31,17 @@ first:
   - path: managym/src/agent/heuristic/combat.rs
     why: Plans declarations, exchanges, and damage assignment
   - path: managym/src/agent/heuristic/choices.rs
-    why: Ranks cards and permanents in other prompts
+    why: Ranks cards, permanents, and shared autotapper manual mana taps
+  - path: managym/src/flow/mana/autotapper.rs
+    why: Pure-arithmetic tap chooser shared by autotap and heuristic
   - path: experiments/native_heuristic_v4.py
-    why: Four-leg scoring, replay summaries, and timing
+    why: Four-leg scoring, replay summaries, and timing driver
   - path: managym/src/agent/heuristic/tests.rs
     why: Directed decisions and scalar/vector parity
   - path: tests/sim/test_heuristic.py
     why: Source coverage, registration, and adapter parity
-hide: []
+hide:
+  - path: tests/fixtures/native_heuristic_smart_payment_parity.json
+    why: Deleted v3 parity fixture pinned to retired Python heuristic
+  - path: scratch/
+    why: Working notes, QA captures, and review pages
