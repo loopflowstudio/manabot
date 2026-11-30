@@ -78,3 +78,9 @@
 
 - Use an empty inference cache for the rejected chunk's diagnostic forward.
   Successful groups keep their existing GRU retention schedule.
+
+- Concept review of `75e9066f0`, taken headless as recommended: one bound
+  plan passed to `prepare` (1a, over two arguments) and slab copies plus
+  grouped extras copies in `transfer` (2a, over one combined buffer). Both
+  are internal; `prepare`'s signature is not in `PUBLIC_MODULES`' snapshot
+  unless `public_api.py check` says otherwise.
