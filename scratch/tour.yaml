@@ -1,7 +1,9 @@
-at: f4cb29a3fd6cc934faaf089ede5ffb2088a55e09
+at: a8fe16f547b10bc473d584d6cf6005a45da13561
 first:
   - path: docs/engine.md
     why: The native API, capacities and compatibility promises
+  - path: docs/observation-and-model.md
+    why: Checkpoint admission and the measured cost of larger boards
   - path: managym/src/agent/observation_limits.rs
     why: Defaults and axis roles in one declaration
   - path: managym/src/python/layout_bindings.rs
@@ -12,12 +14,16 @@ first:
     why: Reads historical archives and validates native joins
   - path: manabot/infra/config.py
     why: Preserves flat saved fields while deriving native limits
+  - path: experiments/opponent_memory.py
+    why: Preserves the pilot's original permanent capacity
   - path: manabot/model/world.py
     why: Checks checkpoint shapes and saved column prefixes
   - path: manabot/policy/spans.py
     why: Prepares rows using the incoming layout's capacities
   - path: tests/env/test_observation_limits.py
-    why: Exercises relation overflow, scoring and checkpoint admission
+    why: Scores 97 permanents and 66 relations end to end
+  - path: tests/env/test_observation_batch_archive.py
+    why: Checks decoding of the original format-1 layout
 hide:
   - path: tests/public_api.json
     why: Generated snapshot of additions to the API

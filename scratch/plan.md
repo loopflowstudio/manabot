@@ -256,15 +256,12 @@ is refused.
 
 ## Operational boundary
 
-Raising the permanent default slows padded forwards (finding 3): 2.1× for a
-run that takes every default, nothing for a bucketed `masked_mean` run. The
-default moves anyway, because the Task asks for it and a capacity error ends a
-game; `docs/observation-and-model.md` states the cost beside the limit so a
-padded run that wants the old speed names a smaller limit. The 77 test sites
-that build `ObservationConfig()` keep the five-minute bound; pass 2 times the
-model and training test directories before and after and pins a small limit
-in any fixture that slows materially. The relation default's padded cost is
-measured in pass 1 the same way.
+The final [cost table](../docs/observation-and-model.md#cost-of-max_permanents_per_player256-on-padded-forwards)
+holds relations at 256. At 256 permanents versus 40 the padded CPU sample was
+roughly six times as expensive with learner preparation and three times with
+inference preparation. Bucketed `masked_mean` kept similar timings. The earlier
+exploratory timings do not identify the preparation mode. Local verification
+used focused model and training checks. Full suites are deferred to CI.
 
 Engine Budget must not move: the change adds no allocation and no per-row
 work; a moved `bench_steps` digest would mean a benchmark encodes under
@@ -311,11 +308,7 @@ Branch synced onto main `bf42c0cde` on 2026-11-30 (F6); docs drafted before pass
    measured 12 calls per arm after four warmups. Measure the permanent increase
    with the relation limit held at 256 before updating the cost table.
 
-2. **Permanents at 256 and the standing configs.** Native, stub and config
-   defaults; the explicit 40 in `opponent_memory.py`; `ObservationConfig`
-   validation (F5); tests that assumed 40 or a 234-slot object table; the
-   cost measurements recorded in `docs/observation-and-model.md`; the
-   acceptance test's permanent half.
+2. **Permanents at 256 and the standing configs** — complete in `a8fe16f54`. The 97-permanent, 66-relation fixture encodes, archives and scores, and both smaller limits raise typed errors. Fresh settings use 256. Opponent-memory and Elemental keep 40. Focused checks report 46 passed and one CUDA skip.
 3. **Final audit.** Pass 1 converted the internal layout callers and Rust
    construction sites and added the 0.4.0 deprecation. Check the final docs
    against the raised defaults and run the directed observation-shape checks.
