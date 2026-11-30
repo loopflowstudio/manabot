@@ -44,6 +44,8 @@ from manabot.backends.jax.arrays import (
 )
 from manabot.backends.jax.decision_memory import decision_memory_forward
 from manabot.backends.jax.gru import (
+    banded_gru_scan,
+    banded_schedule,
     bucket_size,
     dense_from_packed,
     dense_schedule,
@@ -752,6 +754,7 @@ def _encode_programs_impl(
             params["semantic_cards.encoder.hidden_weight"].astype(gru_dtype),
             params["semantic_cards.encoder.input_bias"].astype(gru_dtype),
             params["semantic_cards.encoder.hidden_bias"].astype(gru_dtype),
+            return_all=False,
         )
         encoded = _take(final, restore).astype(compute_dtype)
         return table.at[rows].add(encoded)
@@ -759,6 +762,47 @@ def _encode_programs_impl(
 
 _encode_programs_jit = jax.jit(
     _encode_programs_impl,
+    static_argnames=(
+        "catalog_size",
+        "hidden",
+        "compute_dtype_name",
+        "matmul_mode",
+    ),
+)
+
+
+def _encode_programs_banded_impl(
+    params: Mapping[str, jax.Array],
+    gather_bands: tuple[jax.Array, ...],
+    valid_bands: tuple[jax.Array, ...],
+    restore: jax.Array,
+    rows: jax.Array,
+    *,
+    catalog_size: int,
+    hidden: int,
+    compute_dtype_name: str,
+    matmul_mode: str,
+) -> jax.Array:
+    compute_dtype = jnp.bfloat16 if compute_dtype_name == "bfloat16" else jnp.float32
+    with jax.default_matmul_precision(matmul_mode):
+        weights = params["semantic_cards.token_embedding.weight"]
+        table = jnp.zeros((catalog_size + 1, hidden), dtype=compute_dtype)
+        gru_dtype = jnp.float32
+        final = banded_gru_scan(
+            weights.astype(gru_dtype),
+            gather_bands,
+            valid_bands,
+            params["semantic_cards.encoder.input_weight"].astype(gru_dtype),
+            params["semantic_cards.encoder.hidden_weight"].astype(gru_dtype),
+            params["semantic_cards.encoder.input_bias"].astype(gru_dtype),
+            params["semantic_cards.encoder.hidden_bias"].astype(gru_dtype),
+        )
+        encoded = _take(final, restore).astype(compute_dtype)
+        return table.at[rows].add(encoded)
+
+
+_encode_programs_banded_jit = jax.jit(
+    _encode_programs_banded_impl,
     static_argnames=(
         "catalog_size",
         "hidden",
@@ -1236,6 +1280,7 @@ def _encode_effects_impl(
             params["shared_effects.reducer.gru.hidden_weight"].astype(gru_dtype),
             params["shared_effects.reducer.gru.input_bias"].astype(gru_dtype),
             params["shared_effects.reducer.gru.hidden_bias"].astype(gru_dtype),
+            return_all=False,
         )
         eff_pooled = _take(eff_final, arr["eff_restore"]).astype(compute_dtype)
         eff_encoded = _linear(
@@ -1702,7 +1747,8 @@ _policy_critic_heads_jit = jax.jit(
 def compile_counts() -> dict[str, int]:
     """Return XLA compilation cache sizes across all forward stages for profiling."""
     return {
-        "programs": int(_encode_programs_jit._cache_size()),
+        "programs": int(_encode_programs_jit._cache_size())
+        + int(_encode_programs_banded_jit._cache_size()),
         "objects": int(_encode_objects_jit._cache_size()),
         "facts": int(_encode_facts_base_jit._cache_size()),
         "fact_programs": int(_encode_fact_programs_jit._cache_size()),
@@ -1767,8 +1813,8 @@ class _Static:
 
     named_rows: jax.Array
     named_names: jax.Array
-    full_prog_gather: jax.Array | None
-    full_prog_valid: jax.Array | None
+    full_prog_gather_bands: tuple[jax.Array, ...]
+    full_prog_valid_bands: tuple[jax.Array, ...]
     full_prog_restore: jax.Array | None
     full_prog_rows: jax.Array | None
     full_prog_real_s: int
@@ -1832,30 +1878,34 @@ class JAXActorCritic:
             if has_prog
             else np.empty(0, np.int64)
         )
-        full_prog_gather = None
-        full_prog_valid = None
+        full_prog_gather_bands: tuple[jax.Array, ...] = ()
+        full_prog_valid_bands: tuple[jax.Array, ...] = ()
         full_prog_restore = None
         full_prog_rows = None
         full_prog_real_s = 0
         if has_prog:
             full = tables.full_programs
             if len(full.rows):
-                sched = dense_schedule(full.tokens, full.schedule.sizes, bucketed=False)
-                full_prog_gather = jax.device_put(sched.gather_grid, target)
-                full_prog_valid = jax.device_put(sched.valid_grid, target)
+                bsched = banded_schedule(full.tokens, full.schedule.sizes)
+                full_prog_gather_bands = tuple(
+                    jax.device_put(g, target) for g in bsched.gather_bands
+                )
+                full_prog_valid_bands = tuple(
+                    jax.device_put(v, target) for v in bsched.valid_bands
+                )
                 full_prog_restore = jax.device_put(
                     full.schedule.restore.astype(np.int32), target
                 )
                 full_prog_rows = jax.device_put(full.rows.astype(np.int32), target)
-                full_prog_real_s = sched.real_sequences
+                full_prog_real_s = bsched.real_sequences
 
         self._static = _Static(
             named_rows=jax.device_put(
                 tables.name_program_rows[named].astype(np.int32), target
             ),
             named_names=jax.device_put(named.astype(np.int32), target),
-            full_prog_gather=full_prog_gather,
-            full_prog_valid=full_prog_valid,
+            full_prog_gather_bands=full_prog_gather_bands,
+            full_prog_valid_bands=full_prog_valid_bands,
             full_prog_restore=full_prog_restore,
             full_prog_rows=full_prog_rows,
             full_prog_real_s=full_prog_real_s,
@@ -1925,9 +1975,13 @@ class JAXActorCritic:
         st = self._static
         st.named_rows = jax.device_put(st.named_rows, target)
         st.named_names = jax.device_put(st.named_names, target)
-        if st.full_prog_gather is not None:
-            st.full_prog_gather = jax.device_put(st.full_prog_gather, target)
-            st.full_prog_valid = jax.device_put(st.full_prog_valid, target)
+        if st.full_prog_gather_bands:
+            st.full_prog_gather_bands = tuple(
+                jax.device_put(g, target) for g in st.full_prog_gather_bands
+            )
+            st.full_prog_valid_bands = tuple(
+                jax.device_put(v, target) for v in st.full_prog_valid_bands
+            )
             st.full_prog_restore = jax.device_put(st.full_prog_restore, target)
             st.full_prog_rows = jax.device_put(st.full_prog_rows, target)
         return self
@@ -1953,8 +2007,8 @@ class JAXActorCritic:
         clone._static = _Static(
             named_rows=st.named_rows,
             named_names=st.named_names,
-            full_prog_gather=st.full_prog_gather,
-            full_prog_valid=st.full_prog_valid,
+            full_prog_gather_bands=st.full_prog_gather_bands,
+            full_prog_valid_bands=st.full_prog_valid_bands,
             full_prog_restore=st.full_prog_restore,
             full_prog_rows=st.full_prog_rows,
             full_prog_real_s=st.full_prog_real_s,
@@ -2172,14 +2226,14 @@ class JAXActorCritic:
                         ),
                         self._device,
                     )
-                assert self._static.full_prog_gather is not None
-                assert self._static.full_prog_valid is not None
+                assert self._static.full_prog_gather_bands
+                assert self._static.full_prog_valid_bands
                 assert self._static.full_prog_restore is not None
                 assert self._static.full_prog_rows is not None
-                return _encode_programs_jit(
+                return _encode_programs_banded_jit(
                     self._active_params(),
-                    self._static.full_prog_gather,
-                    self._static.full_prog_valid,
+                    self._static.full_prog_gather_bands,
+                    self._static.full_prog_valid_bands,
                     self._static.full_prog_restore,
                     self._static.full_prog_rows,
                     catalog_size=catalog_size,
@@ -2417,7 +2471,7 @@ class JAXActorCritic:
         if f_routes.compact:
             r_real = f_routes.kinds.shape[1]
             r_pad = (
-                _coarse_bucket(r_real, minimum=256, step_factor=4)
+                _coarse_bucket(r_real, minimum=1024, step_factor=2)
                 if self.bucketed_shapes
                 else r_real
             )
@@ -2682,7 +2736,7 @@ class JAXActorCritic:
                 l_real = len(batch.live_index)
                 longest_real = compact.key_mask.shape[-1]
                 if self.bucketed_shapes:
-                    l_pad = _coarse_bucket(max(l_real, 1), minimum=2048, step_factor=4)
+                    l_pad = _coarse_bucket(max(l_real, 1), minimum=2048, step_factor=2)
                     longest_pad = bucket_size(longest_real, minimum=32)
                 else:
                     l_pad, longest_pad = l_real, longest_real
@@ -2751,7 +2805,7 @@ class JAXActorCritic:
         if has_legal:
             k_real = len(batch.legal_batches)
             k_pad = (
-                _coarse_bucket(k_real, minimum=1024, step_factor=4)
+                _coarse_bucket(k_real, minimum=1024, step_factor=2)
                 if self.bucketed_shapes
                 else k_real
             )

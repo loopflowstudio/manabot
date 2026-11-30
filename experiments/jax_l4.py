@@ -150,7 +150,7 @@ def training_jobs(
             for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS")
         ]
         if arm.backend == "jax":
-            env.append(Variable(name="XLA_PYTHON_CLIENT_PREALLOCATE", value="false"))
+            env.append(Variable(name="XLA_PYTHON_CLIENT_MEM_FRACTION", value="0.85"))
         extras = ("artifacts", "jax") if arm.backend == "jax" else ("artifacts",)
         setup_flags = (
             " --extra artifacts --extra jax"
