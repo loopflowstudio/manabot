@@ -9,13 +9,13 @@
 
 **Base:** `cef3a3206`. The plan (`d19c7d6bb`) was concept-reviewed
 (`5f3e3fa38`, `scratch/concept-review.page.html`). Pass 1 closed 11 cards
-and supplied Emrakul's ward payment. Pass 4 is next.
+and supplied Emrakul's ward payment. Pass 5 is next.
 
 **Siblings.** `MTG-491` (CR 616.1 replacement ordering): build replacements on
 `ProposedEvent` + `Decision::OrderReplacement` (already on main,
-`flow/proposed_event.rs`); no ordering shortcuts. `MTG-541` (card-printed
-copy-limit exceptions): if it lands, register `Sphinx's Approach` through it;
-gameplay composes today.
+`flow/proposed_event.rs`); no ordering shortcuts. `MTG-541` landed the
+printed copy-limit authority in `ac2b7d6bb`. Register `Sphinx's Approach`
+with `StaticAbility::AnyNumberInDeck` in Pass 5.
 
 **Placement.** FRA-first printings in `managym/cards/src/fra.rs` (tests
 `managym/cards/tests/cards/fra.rs`). Reprints in first-printing modules plus a
@@ -178,22 +178,7 @@ states are added in the pass that introduces the primitive.
 
 ### Pass 3 — Complete in `075db15c7`. Fifteen FRA cards, Proliferate, resumable result choices, outside-game selection, APNAP choices and Aura entry. All 102 FRA tests, 97 observability checks, 8 Scryfall checks and the directed Learn, batch and continuation checks passed. The pinned pilot, model admission, effect vocabulary and public API passed with the rebuilt extension. The three benchmark recipes reached their size-four checkpoints. Timing and Academy fixture refresh remain later work.
 
-### Pass 4 — Characteristics, copy, combat, replacements, prepare tail (12 cards)
-
-Delivers decisions 4, 5 (layers), 11 and Slices 4, 9 remainder, 11.
-
-- `Hall of Echoes` (copy-values function; Clone-of-Hall test; cleanup reverts
-  and legend rule applies), `Ghalta the Immovable`, `Loot, the Anomaly`,
-  `Tetsuko Umezawa, Fugitive` (`CardPredicate.max_toughness`; signed power),
-  `Dark Matter Manipulator` (`Scaled{divisor}`), `Fblthp, Knows the Way`
-  (Domain via `LayerCount::Distinct`; `SearchDistinctNames.count:
-  EffectValue`).
-- `Draconic Visitor` (`ReplaceTokenCreation`, orders with Doubling Season),
-  `Karn, Argent Defender` (`SuppressEntersTriggers`; replacements still run).
-- `Bloodline Recollector`, `Whiplash Wordsmith`, `Hexhaven Dueling Arena`,
-  `Recursive Recruitment` (`Scaled{divisor}`).
-- Perf: `hall-of-echoes`, `karn-batch-entry`; re-measure `diverse-statics`,
-  `duplicate-creatures`.
+### Pass 4 — Complete in `6958bdeb2`. Twelve FRA cards closed. All 111 FRA tests, 97 observability checks, eight Scryfall checks, the Platypus-Bear and distinct-search regressions, token retirements, and native protocol schema checks passed. The rebuilt extension passed 50 Python checks including the pinned pilot, model admission and protocol conformance. The public API snapshot gained the optional noncombat damage history field. The Hall and Karn benchmark recipes reached their size-four resolution checkpoints. Full timing and Academy fixture refresh remain later work.
 
 ### Pass 5 — Composition cards, ledger and cross-batch matrix (26 cards)
 
