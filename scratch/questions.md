@@ -8,7 +8,7 @@
 - Time ties choose the earlier checkpoint. A 128-deal endpoint job keeps
   the USD 1.30 cap used for 160 deals.
 - Should routine 3-seed RC / LARGE evaluations get standing cap approval?
-  The control-speed fixtures total USD 25.90 and USD 27.55 with training
+  The control-speed fixtures total USD 26.55 and USD 28.20 with training
   under the current Etude caps. Different paces can use more distinct pins.
 - Review 6 (irreversible once a trial evaluates), taken headless: split
   `tla_trophy_pools.py` (hashed) from version/presets (in the cohort module)
