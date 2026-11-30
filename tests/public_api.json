@@ -448,6 +448,10 @@
       "ModelConfig": {
         "kind": "class",
         "members": {
+          "attention_exclusive": {
+            "kind": "field",
+            "required": false
+          },
           "attention_feedforward_dim": {
             "kind": "field",
             "required": false
@@ -457,6 +461,14 @@
             "required": false
           },
           "attention_on": {
+            "kind": "field",
+            "required": false
+          },
+          "attention_qk_norm": {
+            "kind": "field",
+            "required": false
+          },
+          "attention_qk_norm_scale": {
             "kind": "field",
             "required": false
           },

@@ -394,6 +394,12 @@ class ModelConfig(BaseConfig):
     # Number of attention heads used in the GameObjectAttention layer.
     num_attention_heads: int = 4
     attention_on: bool = True
+    # Parameter-free changes to object attention, omitted from historical configs.
+    attention_qk_norm: bool = Field(default=False, exclude_if=lambda value: not value)
+    attention_qk_norm_scale: float = Field(
+        default=1.3, gt=0, allow_inf_nan=False, exclude_if=lambda value: value == 1.3
+    )
+    attention_exclusive: bool = Field(default=False, exclude_if=lambda value: not value)
     # Canonical belief rows are an opt-in checkpoint ABI. A positive bucket
     # count requires explicit belief tensors on every forward pass; there is
     # no neutral or positional-condition fallback on this path.
@@ -475,6 +481,14 @@ class ModelConfig(BaseConfig):
             raise ValueError("embedding width must be divisible by attention heads")
         if self.stream_norm and not self.attention_on:
             raise ValueError("stream_norm requires attention_on")
+        if (
+            self.attention_qk_norm or self.attention_exclusive
+        ) and not self.attention_on:
+            raise ValueError(
+                "attention_qk_norm and attention_exclusive require attention_on"
+            )
+        if self.attention_qk_norm_scale != 1.3 and not self.attention_qk_norm:
+            raise ValueError("attention_qk_norm_scale requires attention_qk_norm")
         if not self.attention_on and (
             self.value_aggregation == "value_token"
             or self.attention_layers != 1
