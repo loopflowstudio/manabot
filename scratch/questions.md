@@ -31,3 +31,13 @@ Choices made with nobody present; each is reversible unless marked.
 - **Count and skip sampled roots that exceed the observation layout.** The
   1,200-game pilot reached 66 continuation relation rows with a native capacity
   of 64. Preserve the typed error at the encoder and keep replaying the game.
+- **Keep the live chooser's recent events in search.** The v11 default layout
+  reads recent events from the latest step and the fixed-seat view omits them.
+  Scalar Python environments enable the existing event retention used by
+  vector decision observations. The decision-memory guard reads the capture
+  setting so a new game with zero records still qualifies.
+
+On the authored TLA root at seed 7, the local debug extension completed all
+96 playouts in each arm (8 decks × 4 rollouts × 3 offers). The native deal arm
+took 21.76 s and the predictor arm 24.39 s. This is elapsed time for two
+different sets of playouts on one root.

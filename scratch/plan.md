@@ -271,15 +271,7 @@ credentials, network or telemetry; no `lf security-review`.
 ## Passes
 
 1. **Signal and encoder, Torch.** Built in `0f2aa0b08` and `75b2ce7a4`. [Held-out run](../experiments/reports/hand_belief.md) scored 1.9925 nats/hidden card against 2.2233 physical and 2.0033 shuffled, with 1,478/1,478 materializations. Keep late fusion.
-2. **Search.** `flat_mc_scores_fixed_world` (Rust, debug nextest, rebuild),
-   with a test that a forced opponent hand governs playouts. Add `hands=`,
-   `HandDraw`, and `LearnedHandBelief` in `sim/search/deck_worlds.py` and
-   `belief/hand_prediction.py`, reusing the count-only parser and draw loop
-   from pass 1. Verify viewer safety, guards and determinism. Add the
-   materialization counter and the `demo` subcommand in `experiments/hand_belief.py`.
-   Deck proposals can retain publicly known off-format copies. Treat a
-   branch that the format's hand axis cannot represent as a native deal,
-   without discarding those copies.
+2. **Search.** Built in `c02166f07`. The TLA demo materialized 3/3 predicted hands, a forced Lightning Bolt changed fixed-world playouts, and distinct hidden truth yielded identical inputs and scores. Search uses the chooser's event-bearing observation to match the training rows.
 3. **Self-play and continuation.** Setting, decoupled step, prefix-interned
    buffer, publish, save/restore; bit-identical-policy and deterministic-resume
    tests.

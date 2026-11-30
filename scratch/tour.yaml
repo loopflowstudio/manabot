@@ -1,11 +1,17 @@
-at: 90bfbee21bbab04248322a473f6dc1f9c4d1c045
+at: c02166f0791e240fa2068ded7baf8fb10df63081
 first:
+  - path: manabot/README.md
+    why: Closed search usage and native deal cases
   - path: experiments/README.md
-    why: Commands for fitting and scoring closed TLA games
+    why: Commands for fitting and comparing closed TLA hands
   - path: experiments/reports/hand_belief.md
     why: Held-out results and materialization checks
   - path: manabot/belief/hand_prediction.py
     why: Public count constraints, sampling, and exact likelihood
+  - path: manabot/sim/search/deck_worlds.py
+    why: Sample decks, install hands, and pool fixed worlds
+  - path: managym/src/agent/env.rs
+    why: Native rollout reuse with the selected deal intact
   - path: manabot/belief/hand_trajectories.py
     why: Viewer rows paired with labels from closed journals
   - path: manabot/belief/deck_gameplay.py
@@ -19,7 +25,9 @@ first:
   - path: manabot/belief/hand_checkpoint.py
     why: Portable encoder and hand parameter binding
   - path: experiments/hand_belief.py
-    why: Game splits, held-out scoring, and materialization
+    why: Held-out scoring and a fixed-world comparison
   - path: tests/belief/test_hand_prediction.py
     why: Likelihood, viewer safety, and checkpoint regressions
+  - path: tests/sim/test_closed_deck_search.py
+    why: Viewer safety and sampled hands reaching actual playouts
 hide: []
