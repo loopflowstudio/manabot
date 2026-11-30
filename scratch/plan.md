@@ -37,22 +37,7 @@ Existing FRA tokens already present: `token.cadet`, `token.heartwood`, `token.be
 
 ---
 
-## 2. Shared Primitive Designs (CR Ownership, Composition, Wire & Observation Shapes)
-
-All additions are strictly additive: zero renamed/removed symbols, zero changes to frozen input versions, zero changes to existing serialized card digests or pinned pilot contracts (`tests/model/test_pinned_pilot.py`).
-
-### P4. `CardPredicate::entered_this_turn` and Filtered Discard Activation Cost (Slice 4)
-- **CR ownership:**
-  - CR 400.7 / CR 302.6: "entered this turn" reads the exact battlefield incarnation's `Permanent::entry_turn == game.state.turn.turn_number` (already tracked on `Permanent` and projected as v11 `ENTERED_THIS_TURN`).
-  - CR 602.2b / CR 118.3: Paying a filtered discard cost ("Discard a legendary card") checks hand legality upfront in priority action generation and restricts payment-step hand candidates to matching cards.
-- **Types & engine changes:**
-  - `CardPredicate::entered_this_turn: bool` (`#[serde(skip_serializing_if = "std::ops::Not::not")]`): checked via `DerivedStatus::Live` (`permanent.entered_this_turn(game.state.turn.turn_number)`) and `BattlefieldFacts::entered_this_turn` for LKI; false off-battlefield.
-  - `ActivatedAbilityDefinition::discard_filter: Option<CardPredicate>` (`#[serde(skip_serializing_if = "Option::is_none")]`): keeps existing `discard_card: bool` untouched for zero digest drift on existing cards.
-  - `CostComponent::DiscardMatching(CardPredicate)`: preserves existing unit variant `CostComponent::Discard` in `record_vocabulary.rs` and `token_renames.rs`; `action.rs` checks at least one hand card matches `predicate`, `payment.rs` / `decision.rs` offer only matching hand cards, and commitment goes through `discard_batch` (firing `CardsDiscarded` and `ThisDiscarded`).
-
----
-
-## 3. Mechanism-Ordered Build Slices
+## 2. Mechanism-Ordered Build Slices
 
 All slices target ~30–50 minutes each, ordered riskiest primitive first. Update `.lf/wave/coverage/research/standard-2026-11/sets/fra.jsonl` in each slice for the cards built in that slice. Defer `scripts/refresh_academy_fixtures.py` and `scratch/tour.yaml` updates until Slice 8.
 
@@ -62,20 +47,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ### Slice 3 — Built in `2964e32e6`. Both Danithas, Tetsuko Umezawa, Pursuer, Roiling Canopy, and Ingris Stingerquill use the shared cast, blocker, and damage rules. All 88 focused Rust checks passed, including the overlap witness after it supplied exact mana. The signed toughness bound fits the existing game-size ceiling by boxing the supertype string. The blocker event is trigger-only. Python runtime, pinned-policy and Academy fixture checks remain in Slice 8.
 
-### Slice 4 — `CardPredicate::entered_this_turn` & Filtered Discard Activation Cost (3 cards)
-- **Primitives:** P4 (`CardPredicate::entered_this_turn`, `BattlefieldFacts::entered_this_turn`, `ActivatedAbilityDefinition::discard_filter`, `CostComponent::DiscardMatching`).
-- **Cards (`managym/cards/src/fra.rs`, 2 `03_event_history` + 1 `01_existing_composition`):**
-  1. `Gallia, the Merrymaker` (`fra.gallia_the_merrymaker`, `f27d50f0-d76e-4ce1-a8d9-d997af6a5b41`) — Haste; `OtherYouControl(Creature && with_counter)` have haste; `{1}{R}, {T}:` put +1/+1 counter on target creature with `entered_this_turn: true`.
-  2. `Mabel, Valley Hero` (`fra.mabel_valley_hero`, `47abea4b-9848-48aa-bc1b-f04f4799e920`) — `EntersTheBattlefield(you_control(Creature))` -> put +1/+1 counter on target creature with `entered_this_turn: true` (can target any player's creature that entered this turn, including Mabel herself).
-  3. `Solitary Cell` (`fra.solitary_cell`, `5142bbb6-194c-4b12-b11a-1a21c9fe81a6`) — ETB `TargetClause(one(PermanentOpponentControls(nonland && max_mana_value: 3)))` linked exile `UntilSourceLeaves`; `{1}, {T}, Discard a legendary card: Draw a card` (`discard_filter: Some(CardPredicate { supertype: Some("Legendary".into()), .. })`).
-- **Focused test filter:**
-  - `cargo test --manifest-path managym/Cargo.toml -p managym-cards --test cards fra::gallia_the_merrymaker fra::mabel_valley_hero fra::solitary_cell`
-  - Plus `observability::every_effect_variant_reaches_the_learning_tokens` and `tests/model/test_record_coverage.py`.
-- **Constructed interactions:**
-  - `Gallia, the Merrymaker` + `Mabel, Valley Hero`: Mabel enters on turn T, puts a +1/+1 counter on herself (or an opponent's creature that flashed in this turn), immediately gaining haste from Gallia; on turn T+1 neither Gallia nor Mabel can target a creature that entered on turn T, but flickering a creature creates a new incarnation with `entry_turn == T+1` that IS legal.
-  - `Solitary Cell` exiles an opponent's MV ≤ 3 nonland permanent and returns it when destroyed (does not exile if Solitary Cell leaves before its ETB resolves); its `{1}, {T}` draw ability is **not offered** when hand has only nonlegendary cards, offers ONLY legendary cards when hand has a mix, and discarding a legendary card (e.g. `Titanbones, Towering Heart`) fires both `Tinybones` and `Titanbones`'s self-discard trigger!
-- **Surfaces changed:** `managym/state/src/{card,predicate}.rs`, `managym/src/flow/{action,decision,identity,interchangeable,layers,payment}.rs`, `managym/src/decision_context.rs`, `managym/src/agent/{ability_description,record_vocabulary}.rs`, `managym/cards/tests/cards/observability.rs`, `managym/cards/src/fra.rs`, `managym/cards/tests/cards/fra.rs`, `fra.jsonl`.
-- **Obsolete symbols deleted:** None (pure addition).
+### Slice 4 — Built in `03ad432a4`. Gallia and Mabel target current-turn battlefield incarnations across seats, and Solitary Cell uses linked exile and filtered payment through committed discard events. Directed Rust checks passed for all three cards, both viewer projections, forced payment, and a hand ability discarding its own source. The effect vocabulary witness passed. LKI retains the entry turn under match-state hash v37. The Python record sweep, pinned-policy, public API, and Academy fixture checks remain in Slice 8.
 
 ### Slice 5 — Five new FRA tokens + remaining 17 composing `03_event_history` cards (closes `03_event_history` 40/40)
 - **Tokens (`managym/cards/src/tokens.rs`):** `token.thopter_1_1_c_flying`, `token.mowu`, `token.sculpture_treasure`, `token.lotus`, `token.angel_3_3_u_flying`.
@@ -161,7 +133,7 @@ All slices target ~30–50 minutes each, ordered riskiest primitive first. Updat
 
 ---
 
-## 4. Large-Board Stress Shapes for `card-perf`
+## 3. Large-Board Stress Shapes for `card-perf`
 
 When `card-perf` runs `cargo run --release --features benchmark --example bench_states --manifest-path managym/Cargo.toml`, exercise these existing states plus any compact new FRA recipe needed for uncovered mechanics:
 
@@ -180,7 +152,7 @@ When `card-perf` runs `cargo run --release --features benchmark --example bench_
 
 ---
 
-## 5. Author's Synergies & Key Cross-Card Interaction Checks
+## 4. Author's Synergies & Key Cross-Card Interaction Checks
 
 - **Discard synergy engine:** `Tinybones, Pocket Nuisance` + `Titanbones, Towering Heart` + `Jiang Yanggu, Alone` + `Solitary Cell` + `Stinging Vitriol` + `Garruk, Veiled Butcher` (`-3`). Checks simultaneous batching (1 trigger for Tinybones on multi-card discard), self-discard under exile replacement, turn discard counting, and filtered legendary discard cost.
 - **Scry/Surveil synergy engine:** `Proctor of Potential` + `Surveillance Phantasm` + `Desperate Futurescribe` + `Denzilore Fatehold` + `Saheeli, Consul of Oversight` + `Proft, Consulting Detective` + `Cruel Calculations`. Checks instruction history vs actual library-to-graveyard card movement (including replacement redirection and empty-library surveil).
