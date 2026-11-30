@@ -19,7 +19,6 @@ from manabot.env.observation import ObservationSpace
 from manabot.infra.config import MatchConfig, ObservationConfig, RewardConfig
 from manabot.infra.identity import canonical_json, canonical_sha256, file_sha256
 from manabot.infra.provenance import RECORDED_ASSET_MANIFEST_HASH
-from manabot.model.world import current_binding_form, expected_world
 from manabot.sim.evaluation_records import (
     audit_view,
     evaluation_metadata,
@@ -28,8 +27,6 @@ from manabot.sim.evaluation_records import (
 )
 from manabot.sim.frames import build_command, build_viewer_frame, decision_row
 from manabot.verify.games import INTERACTIVE_DECK
-from manabot.verify.scenario_validation import scenario_identity
-from manabot.verify.scenarios import SCENARIOS, build_scenario_env
 import managym
 from managym.experience import UNVERSIONED_CONTENT_HASH, Command
 from managym.recording import GameInputs, GameRecord, read_record
@@ -183,27 +180,6 @@ def replay_environment(
     capture_cards: bool = False,
     capture: ScalarCapture | None = None,
 ) -> tuple[Env, managym.Observation]:
-    if "scenario_root" in game:
-        if capture_cards:
-            raise ValueError("card capture requires ordinary deck setup")
-        root = game["scenario_root"]
-        name = root["name"]
-        # A root recorded before the world label was removed carries it.
-        if {k: v for k, v in root.items() if k != "world"} != scenario_identity(name):
-            raise ValueError("scenario root version/source mismatch")
-        space = observation_space or ObservationSpace(
-            ObservationConfig.from_checkpoint(game["observation_hypers"])
-        )
-        env, observation = build_scenario_env(
-            SCENARIOS[name], space, int(game["deal_seed"])
-        )
-        binding = game["world_binding"]
-        if expected_world(binding, space, env.match.to_rust()) != current_binding_form(
-            binding
-        ):
-            env.close()
-            raise ValueError("scenario world/setup/input mismatch")
-        return env, observation
     # A game recorded before the world label was removed carries it beside
     # the card digest; only the cards are compared.
     running = managym.world_identity()["card_digest"]

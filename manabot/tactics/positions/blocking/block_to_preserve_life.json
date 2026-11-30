@@ -1,0 +1,49 @@
+{
+  "name": "block_to_preserve_life",
+  "family": "blocking",
+  "note": "Reserve the reach blocker for Cat-Owl, match Water Tribe Captain to the larger ground attacker, and trade the flyer for Otter-Penguin.",
+  "decks": {
+    "hero": {"First-Time Flyer": 1, "Plains": 37, "Walltop Sentries": 1, "Water Tribe Captain": 1},
+    "villain": {"Cat-Owl": 1, "Otter-Penguin": 1, "Plains": 37, "Water Tribe Rallier": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [
+        {"name": "Walltop Sentries"},
+        {"name": "Water Tribe Captain"},
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 1}}
+      ],
+      "life": 1
+    },
+    "villain": {
+      "battlefield": [
+        {"name": "Cat-Owl"},
+        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Otter-Penguin"}
+      ]
+    }
+  },
+  "prelude": [
+    {"kind": "decline", "card": "First-Time Flyer"},
+    {"kind": "decline", "card": "Water Tribe Captain"},
+    {"kind": "decline", "card": "Walltop Sentries"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Otter-Penguin"},
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Walltop Sentries"}
+  ],
+  "win": [
+    {"kind": "block", "card": "First-Time Flyer", "attacker": "Otter-Penguin"},
+    {"kind": "block", "card": "Water Tribe Captain", "attacker": "Water Tribe Rallier"},
+    {"kind": "block", "card": "Walltop Sentries", "attacker": "Cat-Owl"}
+  ],
+  "traps": [[{"kind": "block", "card": "First-Time Flyer", "attacker": "Water Tribe Rallier"}]],
+  "goal": {"kind": "and", "goals": [
+    {"kind": "life_at_least", "life": 1},
+    {"kind": "absent", "card": "Cat-Owl", "side": "villain"},
+    {"kind": "absent", "card": "Water Tribe Rallier", "side": "villain"},
+    {"kind": "absent", "card": "Otter-Penguin", "side": "villain"}
+  ]},
+  "horizon_turns": 2
+}

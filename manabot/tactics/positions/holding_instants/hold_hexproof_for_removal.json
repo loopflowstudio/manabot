@@ -1,0 +1,47 @@
+{
+  "name": "hold_hexproof_for_removal",
+  "family": "holding_instants",
+  "note": "Keep Octopus Form until the removal spell has committed to its target.",
+  "decks": {
+    "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Island": 37, "Octopus Form": 1},
+    "villain": {"Firebending Lesson": 1, "Glider Kids": 1, "Mountain": 38}
+  },
+  "setup": {
+    "hero": {
+      "hand": ["Octopus Form"],
+      "battlefield": [
+        {"name": "Island"},
+        {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 2}},
+        {"name": "First-Time Flyer"}
+      ]
+    },
+    "villain": {
+      "hand": ["Firebending Lesson"],
+      "battlefield": [
+        {"name": "Mountain"},
+        {"name": "Mountain"},
+        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}}
+      ],
+      "life": 6
+    }
+  },
+  "prelude": [
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "First-Time Flyer"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "Cat-Owl"}
+  ],
+  "win": [
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "pass"},
+    {"kind": "cast", "card": "Octopus Form"}
+  ],
+  "traps": [[{"kind": "cast", "card": "Octopus Form"}]],
+  "goal": {"kind": "win_by", "turn": 1},
+  "horizon_turns": 1
+}

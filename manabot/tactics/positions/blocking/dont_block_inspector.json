@@ -1,0 +1,44 @@
+{
+  "name": "dont_block_inspector",
+  "family": "blocking",
+  "note": "Let the one-power menace attacker through and trade with the larger threats.",
+  "decks": {
+    "hero": {"Earth Kingdom Soldier": 1, "First-Time Flyer": 1, "Plains": 37, "Turtle-Duck": 1},
+    "villain": {"Callous Inspector": 1, "Cat-Owl": 1, "Plains": 37, "Serpent of the Pass": 1}
+  },
+  "setup": {
+    "hero": {
+      "battlefield": [
+        {"name": "First-Time Flyer", "counters": {"plus_one_plus_one": 2}},
+        {"name": "Earth Kingdom Soldier", "counters": {"plus_one_plus_one": 1}},
+        {"name": "Turtle-Duck", "counters": {"plus_one_plus_one": 2}}
+      ],
+      "life": 2
+    },
+    "villain": {
+      "battlefield": [{"name": "Cat-Owl"}, {"name": "Callous Inspector"}, {"name": "Serpent of the Pass"}]
+    }
+  },
+  "prelude": [
+    {"kind": "decline", "card": "Turtle-Duck"},
+    {"kind": "decline", "card": "Earth Kingdom Soldier"},
+    {"kind": "decline", "card": "First-Time Flyer"},
+    {"kind": "pass"},
+    {"kind": "attack", "card": "Serpent of the Pass"},
+    {"kind": "attack", "card": "Callous Inspector"},
+    {"kind": "attack", "card": "Cat-Owl"},
+    {"kind": "target", "side": "hero", "card": "First-Time Flyer"}
+  ],
+  "win": [
+    {"kind": "block", "card": "Turtle-Duck", "attacker": "Serpent of the Pass"},
+    {"kind": "block", "card": "Earth Kingdom Soldier", "attacker": "Serpent of the Pass"},
+    {"kind": "block", "card": "First-Time Flyer", "attacker": "Cat-Owl"}
+  ],
+  "traps": [[{"kind": "block", "card": "Turtle-Duck", "attacker": "Callous Inspector"}]],
+  "goal": {"kind": "and", "goals": [
+    {"kind": "life_at_least", "life": 1},
+    {"kind": "absent", "card": "Cat-Owl", "side": "villain"},
+    {"kind": "absent", "card": "Serpent of the Pass", "side": "villain"}
+  ]},
+  "horizon_turns": 2
+}
