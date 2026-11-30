@@ -1,5 +1,7 @@
-at: a531894b6f774e9c3a16a30ddf3b6d749bbadf52
+at: e4de8fb7189e80a1f0f44d5568149883e5c8acad
 first:
+  - path: experiments/reports/collection_overlap.md
+    why: Records L4 synchronization counts and paired collection rates.
   - path: manabot/policy/README.md
     why: Explains the packed policy input contract.
   - path: manabot/policy/prepare.py
@@ -9,10 +11,14 @@ first:
   - path: managym/src/python/policy_input_bindings.rs
     why: Owns the slabs and releases the GIL.
   - path: manabot/backends/torch/arrays.py
-    why: Transfers native buffers as contiguous blocks.
+    why: Transfers native slabs and reads CUDA results together.
+  - path: manabot/backends/torch/collection.py
+    why: Samples once and diagnoses the first failed chunk.
   - path: manabot/backends/torch/policy.py
     why: Caches input plans and guards serving policy identity.
   - path: tests/model/test_prepare_rows.py
     why: Checks layouts against dense preparation and verifies transfers.
+  - path: tests/training/test_collection_readback.py
+    why: Checks the CUDA boundary, error evidence and RNG.
   - path: scripts/bench_policy_input.py
     why: Measures preparation and overlap on mid-game TLA rows.
