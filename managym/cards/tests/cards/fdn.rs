@@ -4761,6 +4761,15 @@ fn uncharted_voyage_shares_last_known_snapshot_with_its_surveil_frame() {
         child.effect_execution[pointer + 2..pointer + 4],
         [integer((*owner + 1) as i32), integer(1)]
     );
+    assert!(parent.effect_execution.contains(&(
+        TokenKind::Variant as u16,
+        name_value("Modification::Nonlegendary"),
+    )));
+    let execution_tokens = parent.effect_execution.len() + child.effect_execution.len();
+    assert!(
+        execution_tokens < 100,
+        "{execution_tokens} execution tokens"
+    );
 
     let pending = s.game().decision_context(viewer).unwrap().pending;
     assert_eq!(

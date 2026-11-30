@@ -514,6 +514,36 @@ impl ContentPack {
         }
     }
 
+    /// The catalog face that reconstructs this appearance with its inherited
+    /// copy exceptions. A pending creation's exceptions apply after this match.
+    pub(crate) fn catalog_copiable_row(&self, values: &CopiableValues) -> Option<CardDefId> {
+        let root = values.copy.as_ref().map(|copy| copy.of);
+        let back = root.and_then(|id| self.back_face_row(id).map(|(back, _)| back));
+        [values.definition_id, root, back]
+            .into_iter()
+            .flatten()
+            .find(|&id| {
+                let Some(row) = self.definition(id) else {
+                    return false;
+                };
+                // A catalog back face and a single-faced copy of it both
+                // lack a back_face field, but only the former has another face.
+                if row.is_meld_result()
+                    || row.back_face != values.definition.back_face
+                    || (values.faces.is_none() && self.front_face(id).is_some())
+                {
+                    return false;
+                }
+                let mut printed = Arc::clone(&row.printed);
+                if let Some(copy) = &values.copy {
+                    for exception in &copy.exceptions {
+                        exception.apply(Arc::make_mut(&mut printed));
+                    }
+                }
+                printed == values.definition.printed
+            })
+    }
+
     /// A departed ordinary card needs only its catalog id. Retain a snapshot
     /// when the catalog cannot reconstruct its kind, face, or copy exceptions.
     pub(crate) fn retain_copiable_values(&self, object: &Object) -> Option<Arc<CopiableValues>> {

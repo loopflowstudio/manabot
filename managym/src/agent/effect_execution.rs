@@ -33,6 +33,7 @@ use crate::{
     state::{
         ability::{Ability, Effect},
         card::CardDefId,
+        effect::CopyException,
         game_object::{CopiableValues, ObjectId, ObjectLki, PlayerId, Target},
         mana::Mana,
         payment::{Contribution, How, PaymentReceipt, SpentMana, Toward},
@@ -860,10 +861,8 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
         if !self.first_object_read(lki.object) {
             return;
         }
-        self.reference(
-            "pre-event object",
-            self.game.visible_reference(lki.object, self.viewer),
-        );
+        let reference = self.game.visible_reference(lki.object, self.viewer);
+        self.reference("pre-event object", reference);
         // While the exact object still has this view, its ordinary object row
         // and catalog already carry the snapshot. After departure or a changed
         // view, retain the non-identity facts explicitly.
@@ -937,10 +936,7 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
         }
         self.field("last known definition", definition_id);
         if let Some(values) = copiable {
-            self.tokens
-                .append_definition(&values.definition)
-                .expect("last copiable definition tokens");
-            self.field("copy exceptions", &values.copy);
+            self.copiable_values(values, &[], reference.definition.map(CardDefId));
             self.note(|| format!("Last copiable form: {}.", values.definition.name));
         }
         let counter_values: Vec<_> = counters.iter().collect();
@@ -981,6 +977,54 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
                 ),
             ),
         );
+    }
+
+    fn copiable_values(
+        &mut self,
+        values: &CopiableValues,
+        extra_exceptions: &[CopyException],
+        shown_referenced: Option<CardDefId>,
+    ) {
+        let catalog_row = default_content_pack().catalog_copiable_row(values);
+        if let Some(id) = catalog_row
+            .or(values.definition_id)
+            .filter(|id| Some(*id) != shown_referenced)
+        {
+            self.reference(
+                "copy definition",
+                VisibleReference {
+                    definition: Some(id.0),
+                    ..Default::default()
+                },
+            );
+        }
+        if catalog_row.is_none() {
+            self.tokens
+                .append_definition(&values.definition)
+                .expect("copiable definition tokens");
+        }
+        if let Some(faces) = values.faces.as_ref().filter(|faces| faces.back_up) {
+            let (front, _) = &faces.front;
+            self.reference(
+                "copy front face",
+                VisibleReference {
+                    definition: Some(front.0),
+                    ..Default::default()
+                },
+            );
+        }
+        let inherited = values
+            .copy
+            .as_ref()
+            .map_or(&[][..], |copy| copy.exceptions.as_slice());
+        match (inherited, extra_exceptions) {
+            ([], []) => (),
+            ([], exceptions) | (exceptions, []) => self.field("copy exceptions", &exceptions),
+            _ => {
+                let exceptions: Vec<_> = inherited.iter().chain(extra_exceptions).collect();
+                self.field("copy exceptions", &exceptions);
+            }
+        }
     }
 
     fn entry(&mut self, entry: &ZoneEntry) {
@@ -1162,40 +1206,11 @@ impl<'game, 'snapshots> Projection<'game, 'snapshots> {
                             self.summary(|| format!("Pending: create {count} {name} tokens."));
                         }
                         TokenSource::Copy { values, exceptions } => {
-                            let CopiableValues {
-                                definition_id,
-                                definition,
-                                faces,
-                                copy,
-                            } = values;
-                            self.reference(
-                                "copy definition",
-                                VisibleReference {
-                                    definition: definition_id.map(|id| id.0),
-                                    ..Default::default()
-                                },
-                            );
-                            self.tokens
-                                .append_definition(definition)
-                                .expect("copiable definition tokens");
-                            if let Some((front, _)) = faces
-                                .as_ref()
-                                .filter(|faces| faces.back_up)
-                                .map(|faces| &faces.front)
-                            {
-                                self.reference(
-                                    "copy front face",
-                                    VisibleReference {
-                                        definition: Some(front.0),
-                                        ..Default::default()
-                                    },
-                                );
-                            }
-                            self.field("copy exceptions", &(copy, exceptions));
+                            self.copiable_values(values, exceptions, None);
                             self.note(|| {
                                 format!(
                                     "Create {count} token copies of {} with {exceptions:?}",
-                                    definition.name
+                                    values.definition.name
                                 )
                             });
                         }
@@ -2084,7 +2099,8 @@ mod tests {
     use crate::{
         cards::tokens::{name_value, TokenKind},
         state::{
-            ability::ObjectSelector, player::PlayerConfig, predicate::CardPredicate, zone::ZoneType,
+            ability::ObjectSelector, game_object::PublicId, player::PlayerConfig,
+            predicate::CardPredicate, zone::ZoneType,
         },
     };
 
@@ -2108,6 +2124,187 @@ mod tests {
             ..Default::default()
         });
         out.text.expect("text projection").notes
+    }
+
+    fn token_copy_batch(
+        game: &Game,
+        source: &crate::state::game_object::Object,
+        exceptions: Vec<CopyException>,
+    ) -> EventBatch {
+        game.event_batch(
+            EventBinding::None,
+            [ProposedEvent::CreateTokens {
+                definition: Box::new(TokenSource::Copy {
+                    values: default_content_pack().copiable_values(source),
+                    exceptions,
+                }),
+                controller: source.owner,
+                count: 1,
+                entry: ZoneEntry::default(),
+            }],
+        )
+    }
+
+    fn departing_copy_frame(game: &mut Game, object: ObjectId) -> ContinuationFrame {
+        game.move_object(object, ZoneType::Graveyard);
+        let lki = game.object_lki(object).expect("departed permanent");
+        assert!(lki.copiable.is_some());
+        let mut snapshots = LastKnown::default();
+        let mut out = Projection::new(game, PlayerId(0), false, &mut snapshots, 1);
+        out.lki(lki);
+        let mut frame = ContinuationFrame::default();
+        out.finish(&mut frame);
+        frame
+    }
+
+    #[test]
+    fn last_known_token_copy_reuses_the_departed_reference_and_keeps_exceptions() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let source = pack.instantiate("Gray Ogre", viewer, PublicId(0)).unwrap();
+        let label = |name| (TokenKind::Text as u16, name_value(name));
+        for excepted in [false, true] {
+            let exceptions = if excepted {
+                vec![CopyException::SetBasePt {
+                    power: Some(4),
+                    toughness: Some(5),
+                }]
+            } else {
+                Vec::new()
+            };
+            let batch = token_copy_batch(&game, &source, exceptions);
+            let results = game.complete_immediate_batch(batch);
+            let token = results[0].arrivals().next().unwrap();
+            let frame = departing_copy_frame(&mut game, token);
+            let tokens = &frame.effect_execution;
+            assert_eq!(
+                frame.effect_execution_references[0].definition,
+                Some(source.definition_id.0)
+            );
+            assert!(!tokens.contains(&label("copy definition")));
+            assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value("CardDefinition"))));
+            assert_eq!(tokens.contains(&label("copy exceptions")), excepted);
+            assert_eq!(
+                tokens.contains(&(
+                    TokenKind::Variant as u16,
+                    name_value("Modification::SetBasePt")
+                )),
+                excepted
+            );
+            assert_eq!(
+                tokens
+                    .iter()
+                    .filter(
+                        |&&token| token == (TokenKind::Structure as u16, name_value("CardDefId"))
+                    )
+                    .count(),
+                1,
+                "only the existing last known definition field carries a raw id"
+            );
+        }
+    }
+
+    #[test]
+    fn last_known_copiable_forms_without_catalog_faces_keep_the_full_definition() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let mut game = mountain_game(554);
+        let face_down = game.state.zones.top(ZoneType::Library, viewer).unwrap();
+        let face_down = game.manifest(face_down, viewer);
+        let full_definition = (TokenKind::Structure as u16, name_value("CardDefinition"));
+        let frame = departing_copy_frame(&mut game, face_down);
+        assert!(frame.effect_execution.contains(&full_definition));
+        assert!(frame.effect_execution_references[0].definition.is_none());
+
+        let mut cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
+            .unwrap();
+        let front = pack.transforming_faces(&cecil).unwrap();
+        for faces in [front.clone(), front.turned_over()] {
+            cecil.show_transforming_face(faces);
+            let permanent = game
+                .scenario_force_battlefield(viewer, "Mountain", true)
+                .unwrap();
+            let object = game.permanent_object(permanent).unwrap();
+            game.state[object].become_copy_of(&cecil, &[]);
+            let frame = departing_copy_frame(&mut game, object);
+            assert!(
+                frame.effect_execution.contains(&full_definition),
+                "{} is single-faced",
+                cecil.name
+            );
+        }
+
+        let ragnarok = pack
+            .instantiate("Ragnarok, Divine Deliverance", viewer, PublicId(0))
+            .unwrap();
+        let batch = token_copy_batch(&game, &ragnarok, Vec::new());
+        let mut snapshots = LastKnown::default();
+        let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
+        out.batch(&batch);
+        let mut frame = ContinuationFrame::default();
+        out.finish(&mut frame);
+        assert!(frame.effect_execution.contains(&full_definition));
+    }
+
+    #[test]
+    fn pending_token_copy_keeps_catalog_faces_and_applies_new_exceptions_after_inherited_ones() {
+        let pack = default_content_pack();
+        let viewer = PlayerId(0);
+        let game = mountain_game(554);
+        let ran = pack
+            .instantiate("Ran and Shaw", viewer, PublicId(0))
+            .unwrap();
+        let mut cecil = pack
+            .instantiate("Cecil, Dark Knight", viewer, PublicId(0))
+            .unwrap();
+        let cecil_front = cecil.definition_id;
+        let inherited = CopyException::SetBasePt {
+            power: Some(7),
+            toughness: None,
+        };
+        let back = pack.transforming_faces(&cecil).unwrap().turned_over();
+        cecil.apply_copy_exceptions(&[inherited]);
+        cecil.show_transforming_face(back);
+        let label = |name| (TokenKind::Text as u16, name_value(name));
+        for (source, front) in [(&ran, None), (&cecil, Some(cecil_front))] {
+            let batch = token_copy_batch(&game, source, vec![CopyException::Nonlegendary]);
+            let mut snapshots = LastKnown::default();
+            let mut out = Projection::new(&game, viewer, false, &mut snapshots, 1);
+            out.batch(&batch);
+            let mut frame = ContinuationFrame::default();
+            out.finish(&mut frame);
+            let tokens = &frame.effect_execution;
+            let reference = |name| {
+                let offset = tokens.iter().position(|&token| token == label(name))?;
+                let slot = tokens[offset + 1].1 as usize;
+                frame.effect_execution_references[slot - 1].definition
+            };
+            assert_eq!(reference("copy definition"), Some(source.definition_id.0));
+            assert_eq!(reference("copy front face"), front.map(|id| id.0));
+            for name in ["CardDefinition", "CardDefId", "CopyEffect"] {
+                assert!(!tokens.contains(&(TokenKind::Structure as u16, name_value(name))));
+            }
+            let exceptions = tokens
+                .split(|&token| token == label("copy exceptions"))
+                .nth(1)
+                .expect("copy exception field");
+            let variants: Vec<_> = exceptions
+                .iter()
+                .take_while(|&&token| token != label("bind result"))
+                .filter_map(|&(kind, value)| (kind == TokenKind::Variant as u16).then_some(value))
+                .collect();
+            let expected: &[i32] = if front.is_some() {
+                &[
+                    name_value("Modification::SetBasePt"),
+                    name_value("Modification::Nonlegendary"),
+                ]
+            } else {
+                &[name_value("Modification::Nonlegendary")]
+            };
+            assert_eq!(variants, expected);
+        }
     }
 
     #[test]
