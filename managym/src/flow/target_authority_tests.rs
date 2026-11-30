@@ -766,7 +766,10 @@ fn trigger_order_large_menu_is_complete_and_empty_singleton_are_forced() {
         crate::agent::observation_rows::InputRows::read(&observation, &Default::default()).is_err()
     );
     let larger = crate::agent::observation_encoder::ObservationEncoderConfig {
-        max_actions: 65,
+        limits: crate::agent::observation_limits::ObservationLimits {
+            actions: 65,
+            ..Default::default()
+        },
         ..Default::default()
     };
     assert!(matches!(
@@ -1567,7 +1570,10 @@ fn minus_x_divided_ability_filters_uncompletable_x_and_separates_division_from_x
 
     // Encoder raises a typed Capacity error when X offers exceed max_actions.
     let tight = ObservationEncoderConfig {
-        max_actions: 4,
+        limits: crate::agent::observation_limits::ObservationLimits {
+            actions: 4,
+            ..Default::default()
+        },
         ..ObservationEncoderConfig::default()
     };
     assert_eq!(

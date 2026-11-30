@@ -20,12 +20,14 @@ def batch() -> managym.ObservationBatch:
     for _ in range(9):
         env.step(0)
     layout = managym.ObservationLayout(
-        max_actions=128,
         policy_history=True,
-        max_decision_records=64,
-        max_decision_references=128,
-        max_decision_reference_details=2048,
-        max_decision_members=512,
+        limits=managym.ObservationLimits(
+            actions=128,
+            decision_records=64,
+            decision_references=128,
+            decision_reference_details=2048,
+            decision_members=512,
+        ),
     )
     return managym.encode_observation_batch(
         [opening, env, shared_effect_root(1)], layout
@@ -59,6 +61,27 @@ def test_archive_roundtrip_preserves_live_rows_and_layout(
 def seal(header: bytes, body: bytes) -> bytes:
     content = header + b"\n" + body
     return content + hashlib.sha256(content).digest()
+
+
+def test_format_one_archive_without_new_limits() -> None:
+    limits = managym.ObservationLimits(relations=64)
+    layout = managym.ObservationLayout(limits=limits)
+    obs, _ = managym.Env(seed=17).reset(Match().to_rust())
+    batch = managym.encode_observation_batch([obs], layout)
+    header, payload = batch.to_bytes()[:-32].split(b"\n", 1)
+    info = json.loads(header)
+    for field in (
+        "max_relations",
+        "max_effects",
+        "max_effect_details",
+        "max_effect_members",
+    ):
+        del info["config"][field]
+    loaded = managym.ObservationBatch.from_bytes(
+        seal(json.dumps(info).encode(), payload)
+    )
+    assert loaded.layout.limits == limits
+    assert loaded.tables() == batch.tables()
 
 
 def test_archive_rejects_truncation_or_changed_bytes(

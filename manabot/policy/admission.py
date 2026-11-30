@@ -141,7 +141,7 @@ def admit(
         batch, spec.space, bucketed=bucketed, objects=object_trimming(spec.model)
     )
     if rows.memory is not None:
-        check_memory_contract(rows.memory, spec)
+        check_memory_contract(rows.memory, rows.capacities, spec)
     data = rows.tables
     beliefs(belief, spec.model, data["actions"].groups[0])
     lookup = spec.tables.definition_rows
@@ -217,9 +217,11 @@ def admit(
     return rows
 
 
-def check_memory_contract(memory: RetainedMemory, spec: Spec) -> None:
+def check_memory_contract(
+    memory: RetainedMemory, capacities: dict[str, int], spec: Spec
+) -> None:
     if not all(
-        key in spec.space.shapes and spec.space.shapes[key][0] == capacity
+        capacities.get(key) == capacity
         for key, capacity in zip(MEMORY_FIELDS, memory.capacities, strict=True)
     ):
         raise ValueError("decision-memory capacity mismatch")

@@ -263,6 +263,13 @@ class ObservationSelection:
     def spans(self) -> "ObservationSpans":
         return observation_spans(self.batch, self.space, bucketed=False, objects=False)
 
+    @property
+    def action_capacity(self) -> int:
+        layout = (
+            self.coordinates[0][0].layout if self.coordinates else self.space.layout
+        )
+        return layout.limits.actions
+
     @cached_property
     def fields(self) -> tuple[str, ...]:
         """Projectable fields. Interned decision memory lives on the selection."""
@@ -278,7 +285,7 @@ class ObservationSelection:
             raise KeyError(key)
         if key == "actions_valid":
             return (
-                np.arange(self.space.config.max_actions) < self.action_counts[:, None]
+                np.arange(self.action_capacity) < self.action_counts[:, None]
             ).astype(np.float32)
         if not self.coordinates:
             return np.empty((0, *self.space.shapes[key]), self.space.dtypes[key])
@@ -371,29 +378,31 @@ def observation_spans(
     objects: bool,
     minimum_needs: np.ndarray | None = None,
 ) -> ObservationSpans:
-    """Bind a native batch to the exact model layout before trusting any join."""
+    """Check the model's coordinates and read capacities from the native batch."""
     memory = None
     if type(batch) is ObservationSelection:
         memory = batch.memory
         batch = batch.batch
-    if (
-        type(batch) is not managym.ObservationBatch
-        or batch.layout.shapes != space.shapes
-    ):
+    if type(batch) is not managym.ObservationBatch:
         raise ValueError("native observation layout differs from policy")
-    schema = batch_layout(batch.layout)
+    layout = batch.layout
+    if not space.layout.accepts_layout(layout):
+        raise ValueError("native observation layout differs from policy")
+    schema = batch_layout(layout)
+    shapes = layout.shapes
     tables: dict[str, RowSpans] = {}
     capacities: dict[str, int] = {}
     for key, table in batch.tables().items():
-        shape = space.shapes[key]
+        shape = shapes[key]
         capacities[key] = shape[int(table[0])]
         tables[key] = RowSpans.from_table(
             table, schema.records[key], shape, batch.batch_size
         )
     needs = buckets = None
     if bucketed:
+        axis_buffers = layout.axis_buffers
         needs = np.zeros((batch.batch_size, len(AXES)), dtype=np.int64)
-        for axis, fields in space.axis_buffers.items():
+        for axis, fields in axis_buffers.items():
             extent = needs[:, AXES.index(axis)]
             for key, _ in fields:
                 if key in tables:
@@ -405,8 +414,8 @@ def observation_spans(
                     )
         if minimum_needs is not None:
             np.maximum(needs, minimum_needs, out=needs)
-        buckets = sizes_of(needs, space, objects=objects)
-        for axis, fields in space.axis_buffers.items():
+        buckets = sizes_of(needs, layout, objects=objects)
+        for axis, fields in axis_buffers.items():
             for key, _ in fields:
                 capacities[key] = buckets.sizes[axis]
     return ObservationSpans(

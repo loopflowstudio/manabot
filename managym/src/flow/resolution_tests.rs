@@ -4701,7 +4701,10 @@ fn retained_creation_precedes_allocation_and_preserves_copy_entry_terms() {
         };
         let obs = Observation::for_player(game, player);
         let config = ObservationEncoderConfig {
-            max_facts: 4096,
+            limits: crate::agent::observation_limits::ObservationLimits {
+                facts: 4096,
+                ..Default::default()
+            },
             ..Default::default()
         };
         let encoded = InputRows::read(&obs, &config).unwrap();
@@ -5002,7 +5005,10 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                 InputRows::read(
                     &obs,
                     &ObservationEncoderConfig {
-                        max_facts: 1,
+                        limits: crate::agent::observation_limits::ObservationLimits {
+                            facts: 1,
+                            ..Default::default()
+                        },
                         ..config
                     }
                 ),

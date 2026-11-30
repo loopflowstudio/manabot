@@ -4,14 +4,71 @@
 use crate::agent::{
     observation_encoder::ObservationEncoderConfig,
     observation_layout::{self as native_layout, ValueLayout},
+    observation_limits::{observation_limits, CapacityRole, ObservationLimits as NativeLimits},
 };
 use native_layout::ArrayLayout;
 use pyo3::{
-    exceptions::PyValueError,
+    exceptions::{PyDeprecationWarning, PyValueError},
     prelude::*,
     types::{PyDict, PyTuple},
 };
-use std::collections::BTreeMap;
+use std::{
+    collections::{hash_map::DefaultHasher, BTreeMap},
+    hash::{Hash, Hasher},
+};
+
+macro_rules! bind_limits {
+    ($($field:ident: $default:literal, $role:ident, [$($axis:literal),+];)+) => {
+        /// Immutable row capacities used by a resolved v11 observation layout.
+        #[pyclass(frozen, module = "managym")]
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        pub struct ObservationLimits(NativeLimits);
+
+        #[pymethods]
+        impl ObservationLimits {
+            #[new]
+            #[pyo3(signature = (*, $($field=$default),+))]
+            fn new($($field: usize),+) -> PyResult<Self> {
+                let limits = NativeLimits { $($field,)+ };
+                limits.validate().map_err(PyValueError::new_err)?;
+                Ok(Self(limits))
+            }
+
+            $(
+                #[getter]
+                fn $field(&self) -> usize {
+                    self.0.$field
+                }
+            )+
+
+            fn as_dict(&self) -> BTreeMap<&'static str, usize> {
+                BTreeMap::from([ $((stringify!($field), self.0.$field),)+ ])
+            }
+
+            fn __eq__(&self, other: &Self) -> bool {
+                self == other
+            }
+
+            fn __hash__(&self) -> u64 {
+                let mut hasher = DefaultHasher::new();
+                self.0.hash(&mut hasher);
+                hasher.finish()
+            }
+
+            fn __repr__(&self) -> String {
+                let fields = [ $(format!("{}={}", stringify!($field), self.0.$field),)+ ];
+                format!("ObservationLimits({})", fields.join(", "))
+            }
+
+            fn __reduce__(slf: &Bound<'_, Self>) -> PyResult<PyObject> {
+                let py = slf.py();
+                let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
+                Ok((new, (slf.get_type(), PyTuple::empty_bound(py), slf.borrow().as_dict())).into_py(py))
+            }
+        }
+    };
+}
+observation_limits!(bind_limits);
 
 fn value_dict<'py>(py: Python<'py>, layout: &ValueLayout) -> PyResult<Bound<'py, PyDict>> {
     let value = PyDict::new_bound(py);
@@ -130,43 +187,110 @@ impl ObservationLayout {
             packed,
         })
     }
+    fn accepts_extents(
+        &self,
+        array: &ArrayLayout,
+        shape: impl ExactSizeIterator<Item = Option<usize>>,
+        column_prefix: bool,
+    ) -> bool {
+        shape.len() == array.shape.len()
+            && array
+                .axes
+                .iter()
+                .zip(&array.shape)
+                .zip(shape)
+                .enumerate()
+                .all(|(index, ((axis, expected), actual))| {
+                    let Some(actual) = actual else { return false };
+                    if self
+                        .config
+                        .limits
+                        .axis(axis)
+                        .is_some_and(|(_, role)| role == CapacityRole::RowLimit)
+                    {
+                        return actual > 0;
+                    }
+                    let expected = expected.expect("resolved extent");
+                    if column_prefix && index + 1 == array.shape.len() && !array.columns.is_empty()
+                    {
+                        (1..=expected).contains(&actual)
+                    } else {
+                        actual == expected
+                    }
+                })
+    }
 }
 
 #[pymethods]
 impl ObservationLayout {
     #[new]
-    #[pyo3(signature = (*, policy_input_version=11, policy_history=false, max_cards_per_player=60, max_permanents_per_player=40, max_stack_objects=32, max_actions=512, max_focus_objects=2, max_events=32, max_facts=512, max_decision_records=0, max_decision_references=0, max_decision_reference_details=0, max_decision_members=0))]
+    #[pyo3(signature = (*, policy_input_version=11, policy_history=false, focus_objects=None, limits=None, max_focus_objects=None, max_cards_per_player=None, max_permanents_per_player=None, max_stack_objects=None, max_actions=None, max_events=None, max_facts=None, max_decision_records=None, max_decision_references=None, max_decision_reference_details=None, max_decision_members=None))]
     fn new(
+        py: Python<'_>,
         policy_input_version: u8,
         policy_history: bool,
-        max_cards_per_player: usize,
-        max_permanents_per_player: usize,
-        max_stack_objects: usize,
-        max_actions: usize,
-        max_focus_objects: usize,
-        max_events: usize,
-        max_facts: usize,
-        max_decision_records: usize,
-        max_decision_references: usize,
-        max_decision_reference_details: usize,
-        max_decision_members: usize,
+        focus_objects: Option<usize>,
+        limits: Option<ObservationLimits>,
+        max_focus_objects: Option<usize>,
+        max_cards_per_player: Option<usize>,
+        max_permanents_per_player: Option<usize>,
+        max_stack_objects: Option<usize>,
+        max_actions: Option<usize>,
+        max_events: Option<usize>,
+        max_facts: Option<usize>,
+        max_decision_records: Option<usize>,
+        max_decision_references: Option<usize>,
+        max_decision_reference_details: Option<usize>,
+        max_decision_members: Option<usize>,
     ) -> PyResult<Self> {
         if policy_input_version != 11 {
             return Err(PyValueError::new_err(format!("unsupported policy input v{policy_input_version}; v0.2.7 is the last release supporting v9-v10, and ac601834d is the last revision supporting v1-v8")));
         }
+        // Compatibility graph for the flat layout keywords, removable in 0.4.0.
+        let mut legacy = NativeLimits::default();
+        let overrides = [
+            (&mut legacy.cards_per_player, max_cards_per_player),
+            (&mut legacy.permanents_per_player, max_permanents_per_player),
+            (&mut legacy.stack_objects, max_stack_objects),
+            (&mut legacy.actions, max_actions),
+            (&mut legacy.events, max_events),
+            (&mut legacy.facts, max_facts),
+            (&mut legacy.decision_records, max_decision_records),
+            (&mut legacy.decision_references, max_decision_references),
+            (
+                &mut legacy.decision_reference_details,
+                max_decision_reference_details,
+            ),
+            (&mut legacy.decision_members, max_decision_members),
+        ];
+        let flat_limits = overrides.iter().any(|(_, value)| value.is_some());
+        if limits.is_some() && flat_limits {
+            return Err(PyValueError::new_err(
+                "limits and flat max_* limits cannot be combined",
+            ));
+        }
+        if focus_objects.is_some() && max_focus_objects.is_some() {
+            return Err(PyValueError::new_err(
+                "focus_objects and max_focus_objects cannot be combined",
+            ));
+        }
+        if flat_limits || max_focus_objects.is_some() {
+            PyErr::warn_bound(
+                py,
+                &py.get_type_bound::<PyDeprecationWarning>(),
+                "ObservationLayout max_* keywords are deprecated and will be removed in 0.4.0; use limits= and focus_objects=",
+                1,
+            )?;
+        }
+        for (field, value) in overrides {
+            if let Some(value) = value {
+                *field = value;
+            }
+        }
         Self::from_config(ObservationEncoderConfig {
             policy_history,
-            max_cards_per_player,
-            max_permanents_per_player,
-            max_stack_objects,
-            max_actions,
-            max_focus_objects,
-            max_events,
-            max_facts,
-            max_decision_records,
-            max_decision_references,
-            max_decision_reference_details,
-            max_decision_members,
+            limits: limits.map_or(legacy, |limits| limits.0),
+            focus_objects: focus_objects.or(max_focus_objects).unwrap_or(2),
             ..Default::default()
         })
     }
@@ -178,22 +302,37 @@ impl ObservationLayout {
         let kwargs = PyDict::new_bound(py);
         kwargs.set_item("policy_input_version", 11)?;
         kwargs.set_item("policy_history", c.policy_history)?;
-        kwargs.set_item("max_cards_per_player", c.max_cards_per_player)?;
-        kwargs.set_item("max_permanents_per_player", c.max_permanents_per_player)?;
-        kwargs.set_item("max_actions", c.max_actions)?;
-        kwargs.set_item("max_focus_objects", c.max_focus_objects)?;
-        kwargs.set_item("max_stack_objects", c.max_stack_objects)?;
-        kwargs.set_item("max_events", c.max_events)?;
-        kwargs.set_item("max_facts", c.max_facts)?;
-        kwargs.set_item("max_decision_records", c.max_decision_records)?;
-        kwargs.set_item("max_decision_references", c.max_decision_references)?;
-        kwargs.set_item(
-            "max_decision_reference_details",
-            c.max_decision_reference_details,
-        )?;
-        kwargs.set_item("max_decision_members", c.max_decision_members)?;
+        kwargs.set_item("focus_objects", c.focus_objects)?;
+        kwargs.set_item("limits", Py::new(py, ObservationLimits(c.limits))?)?;
         let new = py.import_bound("copyreg")?.getattr("__newobj_ex__")?;
         Ok((new, (slf.get_type(), PyTuple::empty_bound(py), kwargs)).into_py(py))
+    }
+
+    #[getter]
+    fn limits(&self) -> ObservationLimits {
+        ObservationLimits(self.config.limits)
+    }
+
+    /// Whether a saved shape agrees with the model's fixed axes.
+    #[pyo3(signature = (key, shape, *, column_prefix=false))]
+    fn accepts_shape(&self, key: &str, shape: Vec<usize>, column_prefix: bool) -> bool {
+        self.arrays.get(key).is_some_and(|array| {
+            self.accepts_extents(array, shape.into_iter().map(Some), column_prefix)
+        })
+    }
+
+    /// Whether a live layout supplies the same model input and object coordinates.
+    fn accepts_layout(&self, other: &Self) -> bool {
+        self.config == other.config
+            || (self.config.policy_history == other.config.policy_history
+                && self.arrays.len() == other.arrays.len()
+                && self.arrays.iter().all(|(key, array)| {
+                    other.arrays.get(key).is_some_and(|source| {
+                        array.axes == source.axes
+                            && array.dtype == source.dtype
+                            && self.accepts_extents(array, source.shape.iter().copied(), false)
+                    })
+                }))
     }
 
     /// Buffers on each variable axis and their row dimensions before batching.
@@ -267,6 +406,7 @@ impl ObservationLayout {
 }
 
 pub fn register(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    module.add_class::<ObservationLimits>()?;
     module.add_class::<ObservationLayout>()?;
     module.add_function(wrap_pyfunction!(observation_layout, module)?)?;
     Ok(())

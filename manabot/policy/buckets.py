@@ -10,8 +10,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from manabot.env.observation import ObservationSpace
 from manabot.infra.config import ModelConfig
+import managym
 
 MIN_BUCKET = 8
 
@@ -78,13 +78,14 @@ OBJECT_AXES: tuple[str, ...] = ("cards", "permanents", "stack")
 
 
 def sizes_of(
-    needs: np.ndarray, space: ObservationSpace, *, objects: bool
+    needs: np.ndarray, layout: managym.ObservationLayout, *, objects: bool
 ) -> BucketSizes:
     """The buckets of a batch whose rows need `needs` [B, len(AXES)]."""
     capacities = dict.fromkeys(AXES, 0)
-    for axis, buffers in space.axis_buffers.items():
+    shapes = layout.shapes
+    for axis, buffers in layout.axis_buffers.items():
         key, dimension = buffers[0]
-        capacities[axis] = space.shapes[key][dimension]
+        capacities[axis] = shapes[key][dimension]
     most = needs.max(0, initial=0)
     sizes = {
         axis: bucket(int(most[column]), capacities[axis])

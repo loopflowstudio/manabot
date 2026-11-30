@@ -520,10 +520,12 @@ def test_csr_fields_cover_every_logical_column_and_optional_table() -> None:
     for history in (False, True):
         layout = managym.ObservationLayout(
             policy_history=history,
-            max_decision_records=8,
-            max_decision_references=8,
-            max_decision_reference_details=16,
-            max_decision_members=16,
+            limits=managym.ObservationLimits(
+                decision_records=8,
+                decision_references=8,
+                decision_reference_details=16,
+                decision_members=16,
+            ),
         )
         arrays = layout.arrays
         assert set(layout.csr_fields) == {

@@ -66,11 +66,20 @@ def architecture_identity(spec: ModelConfig, space: ObservationSpace) -> str:
     payload.pop("definition_names", None)
     if resolved.world is not None and not resolved.definition_names:
         payload["definition_names"] = False
+    observation = space.config.model_dump(mode="json")
+    # These capacities belong to the run and were absent from earlier receipts.
+    for name in (
+        "max_relations",
+        "max_effects",
+        "max_effect_details",
+        "max_effect_members",
+    ):
+        observation.pop(name, None)
     return canonical_sha256(
         {
             "layout_version": 2,
             "agent": payload,
-            "observation": space.config.model_dump(mode="json"),
+            "observation": observation,
         }
     )
 

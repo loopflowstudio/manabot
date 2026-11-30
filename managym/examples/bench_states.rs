@@ -1673,15 +1673,18 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
 }
 fn config(obs: &Observation) -> ObservationEncoderConfig {
     ObservationEncoderConfig {
-        max_cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
-        max_permanents_per_player: obs
-            .agent_permanents
-            .len()
-            .max(obs.opponent_permanents.len())
-            .max(40),
-        max_actions: obs.action_space.actions.len().max(512),
-        max_facts: 4096,
-        max_events: obs.recent_events.len().max(32),
+        limits: managym::agent::observation_limits::ObservationLimits {
+            cards_per_player: obs.agent_cards.len().max(obs.opponent_cards.len()).max(60),
+            permanents_per_player: obs
+                .agent_permanents
+                .len()
+                .max(obs.opponent_permanents.len())
+                .max(40),
+            actions: obs.action_space.actions.len().max(512),
+            facts: 4096,
+            events: obs.recent_events.len().max(32),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }

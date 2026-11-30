@@ -120,7 +120,6 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
 // Header: modification halves, three values, three presence flags, duration,
 // timestamp rank, controller/source joins, detail offset/count, member offset/count,
 // validity. A membership retains its original one-based record order.
-pub const EFFECT_ROWS: usize = 128;
 pub const EFFECT_DIM: usize = effect::WIDTH;
 
 pub const PROGRAM_DETAIL_KINDS: [(&str, TokenKind); 9] = [
@@ -138,15 +137,14 @@ pub fn program_detail_kind(kind: u16) -> u16 {
     10 + kind
 }
 
-pub const DETAIL_ROWS: usize = 4096;
 pub const DETAIL_DIM: usize = detail::WIDTH;
-pub const MEMBER_ROWS: usize = 2048;
 pub const MEMBER_DIM: usize = member::WIDTH;
 
 pub fn encode(
     observation: &super::observation::Observation,
     objects: &HashMap<i32, i32>,
     ranks: &BTreeMap<i32, i64>,
+    limits: super::observation_limits::ObservationLimits,
     out: &mut impl RowWriter,
 ) -> Result<[usize; 3], super::observation_encoder::ObservationEncodeError> {
     use super::observation_encoder::ObservationEncodeError as Error;
@@ -169,9 +167,9 @@ pub fn encode(
         .sum();
     let member_count: usize = records.iter().map(|record| record.members.len()).sum();
     for (field, actual, capacity) in [
-        ("effects", records.len(), EFFECT_ROWS),
-        ("effect_details", detail_count, DETAIL_ROWS),
-        ("effect_members", member_count, MEMBER_ROWS),
+        ("effects", records.len(), limits.effects),
+        ("effect_details", detail_count, limits.effect_details),
+        ("effect_members", member_count, limits.effect_members),
     ] {
         if actual > capacity {
             return Err(Error::Capacity {
@@ -267,7 +265,14 @@ pub fn encode(
             return Err(Error::InvalidShared("shared effect has no memberships"));
         }
         for member in &record.members {
-            if member.order >= MEMBER_ROWS || !orders.insert(member.order) {
+            if member.order >= limits.effect_members {
+                return Err(Error::Capacity {
+                    field: "effect member order",
+                    capacity: limits.effect_members,
+                    actual: member.order.saturating_add(1),
+                });
+            }
+            if !orders.insert(member.order) {
                 return Err(Error::InvalidShared(
                     "invalid shared effect membership order",
                 ));

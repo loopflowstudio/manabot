@@ -1366,10 +1366,13 @@ mod tests {
         let obs = Observation::for_player(&game, PlayerId(1));
         let memory = encode(&obs.decision_memory);
         let config = ObservationEncoderConfig {
-            max_decision_records: memory.records.len(),
-            max_decision_references: memory.references.len(),
-            max_decision_reference_details: memory.details.len(),
-            max_decision_members: memory.members.len(),
+            limits: crate::agent::observation_limits::ObservationLimits {
+                decision_records: memory.records.len(),
+                decision_references: memory.references.len(),
+                decision_reference_details: memory.details.len(),
+                decision_members: memory.members.len(),
+                ..Default::default()
+            },
             ..Default::default()
         };
         assert!(InputRows::read(&obs, &config).is_ok());
@@ -1381,10 +1384,10 @@ mod tests {
         ] {
             let mut small = config;
             match field {
-                "decision_records" => small.max_decision_records -= 1,
-                "decision_references" => small.max_decision_references -= 1,
-                "decision_reference_details" => small.max_decision_reference_details -= 1,
-                "decision_members" => small.max_decision_members -= 1,
+                "decision_records" => small.limits.decision_records -= 1,
+                "decision_references" => small.limits.decision_references -= 1,
+                "decision_reference_details" => small.limits.decision_reference_details -= 1,
+                "decision_members" => small.limits.decision_members -= 1,
                 _ => unreachable!(),
             }
             match InputRows::read(&obs, &small) {

@@ -22,6 +22,7 @@ from managym import (
     Decklist,
     ManaFloats,
     ManaPayment,
+    ObservationLimits,
     PlayerConfig,
 )
 from managym.disclosure import DecklistDisclosure
@@ -87,22 +88,30 @@ class UnsupportedPolicyInput(ValueError):
         )
 
 
+_OBSERVATION_LIMITS = ObservationLimits()
+
+
 class ObservationConfig(BaseConfig):
     # Always serialized, so a saved configuration names its input.
     policy_input_version: PolicyInputVersion = POLICY_INPUT_VERSION
-    # Local fact rows; shared effects have their own fixed buffers.
-    max_facts: int = Field(default=512, gt=0)
+    # Local facts and shared effects have separate row capacities.
+    max_facts: int = Field(default=_OBSERVATION_LIMITS.facts, gt=0)
 
-    max_cards_per_player: int = 60
-    # 30 -> 40: token-heavy GW Allies games exceed 30 battlefield entries.
-    max_permanents_per_player: int = 40
+    max_cards_per_player: int = Field(
+        default=_OBSERVATION_LIMITS.cards_per_player, gt=0
+    )
+    max_permanents_per_player: int = Field(
+        default=_OBSERVATION_LIMITS.permanents_per_player, gt=0
+    )
     # Input v11 stack rows; overflow is a capacity error.
     max_stack_objects: int = Field(
-        default=32, gt=0, exclude_if=lambda value: value == 32
+        default=_OBSERVATION_LIMITS.stack_objects,
+        gt=0,
+        exclude_if=lambda value: value == 32,
     )
     # Naming is bounded group prompts, so this capacity is independent of the
     # name vocabulary. A pilot may explicitly retain a legal prefix.
-    max_actions: int = Field(default=512, gt=0)
+    max_actions: int = Field(default=_OBSERVATION_LIMITS.actions, gt=0)
     action_overflow: Literal["error", "first-legal"] = Field(
         default="error", exclude_if=lambda value: value == "error"
     )
@@ -112,24 +121,50 @@ class ObservationConfig(BaseConfig):
     mana_floats: ManaFloats = Field(
         default="off", exclude_if=lambda value: value == "off"
     )
+    max_relations: int = Field(
+        default=_OBSERVATION_LIMITS.relations,
+        gt=0,
+        exclude_if=lambda value: value == 256,
+    )
+    max_effects: int = Field(
+        default=_OBSERVATION_LIMITS.effects, gt=0, exclude_if=lambda value: value == 128
+    )
+    max_effect_details: int = Field(
+        default=_OBSERVATION_LIMITS.effect_details,
+        gt=0,
+        exclude_if=lambda value: value == 4096,
+    )
+    max_effect_members: int = Field(
+        default=_OBSERVATION_LIMITS.effect_members,
+        gt=0,
+        exclude_if=lambda value: value == 2048,
+    )
     max_focus_objects: int = Field(default=2, gt=0)
     # Memory capacities are explicit until the replay census sizes the pilot.
     decision_memory_include_own: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
     max_decision_records: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_records,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_reference_details: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_reference_details,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_references: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_references,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
     max_decision_members: int = Field(
-        default=0, ge=0, exclude_if=lambda value: value == 0
+        default=_OBSERVATION_LIMITS.decision_members,
+        ge=0,
+        exclude_if=lambda value: value == 0,
     )
-    max_events: int = 32
+    max_events: int = Field(default=_OBSERVATION_LIMITS.events, gt=0)
     policy_history_version: Literal[0, 1] = Field(
         default=0, exclude_if=lambda value: value == 0
     )
@@ -141,6 +176,16 @@ class ObservationConfig(BaseConfig):
         if version not in SUPPORTED_POLICY_INPUTS:
             raise UnsupportedPolicyInput(version)
         super().__init__(**data)
+
+    @property
+    def limits(self) -> ObservationLimits:
+        """Native capacities corresponding to the serialized max_* fields."""
+        return ObservationLimits(
+            **{
+                name: getattr(self, f"max_{name}")
+                for name in _OBSERVATION_LIMITS.as_dict()
+            }
+        )
 
     @classmethod
     def from_checkpoint(cls, payload: dict[str, Any]) -> "ObservationConfig":

@@ -3174,7 +3174,7 @@ mod characteristics_tests {
         let encoded = InputRows::read(&observation, &config).unwrap();
         assert_eq!(
             encoded.row("action_focus", 0)[0],
-            (2 + 2 * config.max_cards_per_player) as f32
+            (2 + 2 * config.limits.cards_per_player) as f32
         );
         assert!(!observation.agent_cards.iter().any(|c| c.id == identity));
         let parsed = crate::agent::observation_json::parse(&observation.to_json()).unwrap();

@@ -563,7 +563,14 @@ def test_native_batch_binds_to_the_policy_layout_and_catalog(bucketed: bool) -> 
     )
     with pytest.raises(ValueError, match="layout differs"):
         other = ActorCritic(
-            ObservationSpace(space.config.model_copy(update={"max_actions": 3})),
+            ObservationSpace(
+                space.config.model_copy(
+                    update={
+                        "max_permanents_per_player": space.config.max_permanents_per_player
+                        + 1
+                    }
+                )
+            ),
             policy.config,
         )
         other.check_observation(batch)

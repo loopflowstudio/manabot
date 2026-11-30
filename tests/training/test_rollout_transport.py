@@ -213,7 +213,7 @@ def batch() -> managym.ObservationBatch:
         [managym.PlayerConfig(name, {"Mountain": 8}) for name in ("a", "b")]
     )
     return managym.encode_observation_batch(
-        [obs, env], managym.ObservationLayout(max_focus_objects=3)
+        [obs, env], managym.ObservationLayout(focus_objects=3)
     )
 
 

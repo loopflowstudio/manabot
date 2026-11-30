@@ -164,7 +164,7 @@ def test_outputs_and_gradients_match_default(history: bool, streams: bool) -> No
         assert (
             sizes_of(
                 prepared.bucket_needs,
-                agent.observation_space,
+                agent.observation_space.layout,
                 objects=True,
             )
             == buckets
@@ -190,7 +190,7 @@ def test_row_needs_regroup_to_the_measured_buckets(objects: bool) -> None:
     rng = np.random.default_rng(0)
     for _ in range(20):
         rows = rng.choice(len(needs), size=rng.integers(1, len(needs)), replace=False)
-        assert sizes_of(needs[rows], space, objects=objects) == _buckets(
+        assert sizes_of(needs[rows], space.layout, objects=objects) == _buckets(
             obs.select(rows), space, objects=objects
         )
 

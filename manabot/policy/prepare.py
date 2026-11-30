@@ -784,9 +784,7 @@ def prepare(
     )
     fact_valid = fact_span.mask(stop)
     fact_rows = fact_span.integers[:, : layout.widths["facts"]]
-    validity_rows = [
-        obs.tables[key].mask(obs.capacities[key]) for key in OBJECT_KEYS
-    ]
+    validity_rows = [obs.tables[key].mask(obs.capacities[key]) for key in OBJECT_KEYS]
     if belief is not None:
         validity_rows.extend(
             (belief.validity, np.ones((len(belief.validity), 1), np.float32))
@@ -1327,10 +1325,10 @@ def reference_distribution(
     ):
         if isinstance(obs, ObservationSelection):
             counts = obs.action_counts
-            capacity = obs.space.config.max_actions
+            capacity = obs.action_capacity
         else:
             counts = np.asarray(obs.action_counts, dtype=np.intp)
-            capacity = obs.layout.shapes["actions"][0]
+            capacity = obs.layout.limits.actions
         if (counts == 0).any():
             raise ValueError("reference requires at least one legal offer per row")
         return ((np.arange(capacity) < counts[:, None]) / counts[:, None]).astype(

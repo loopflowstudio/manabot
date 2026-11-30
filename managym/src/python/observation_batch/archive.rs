@@ -3,14 +3,13 @@
 //! All indexing below follows layout-derived widths and bounds checked on borrowed bytes.
 use super::{FrozenTable, ObservationBatch, ObservationLayout, PackedTableLayout};
 use crate::agent::{
-    continuation::RELATION_ROWS,
-    observation_encoder::{FactKind, ObservationEncoderConfig},
+    observation_encoder::{ActionOverflow, FactKind, ObservationEncoderConfig},
     observation_extents::{joins, Join},
     observation_layout::{
         action, decision_member, decision_record, decision_reference, decision_reference_detail,
         detail, effect, fact, history, member, name, relation, ArrayLayout, Storage,
     },
-    shared_effects::MEMBER_ROWS,
+    observation_limits::ObservationLimits,
 };
 use pyo3::{exceptions::PyValueError, prelude::*, types::PyBytes};
 use serde::{Deserialize, Serialize};
@@ -34,8 +33,90 @@ struct Header {
 struct SavedConfig {
     layout: String,
     turn_state: bool,
-    #[serde(flatten)]
-    encoder: ObservationEncoderConfig,
+    policy_history: bool,
+    action_overflow: ActionOverflow,
+    max_focus_objects: usize,
+    max_cards_per_player: usize,
+    max_permanents_per_player: usize,
+    max_stack_objects: usize,
+    max_actions: usize,
+    max_events: usize,
+    max_facts: usize,
+    max_decision_records: usize,
+    max_decision_references: usize,
+    max_decision_reference_details: usize,
+    max_decision_members: usize,
+    #[serde(default = "legacy_relations")]
+    max_relations: usize,
+    #[serde(default = "legacy_effects")]
+    max_effects: usize,
+    #[serde(default = "legacy_effect_details")]
+    max_effect_details: usize,
+    #[serde(default = "legacy_effect_members")]
+    max_effect_members: usize,
+}
+
+fn legacy_relations() -> usize {
+    64
+}
+fn legacy_effects() -> usize {
+    128
+}
+fn legacy_effect_details() -> usize {
+    4096
+}
+fn legacy_effect_members() -> usize {
+    2048
+}
+
+impl SavedConfig {
+    fn from_encoder(config: ObservationEncoderConfig) -> Self {
+        Self {
+            layout: "OneToken".into(),
+            turn_state: true,
+            policy_history: config.policy_history,
+            action_overflow: config.action_overflow,
+            max_focus_objects: config.focus_objects,
+            max_cards_per_player: config.limits.cards_per_player,
+            max_permanents_per_player: config.limits.permanents_per_player,
+            max_stack_objects: config.limits.stack_objects,
+            max_actions: config.limits.actions,
+            max_events: config.limits.events,
+            max_facts: config.limits.facts,
+            max_decision_records: config.limits.decision_records,
+            max_decision_references: config.limits.decision_references,
+            max_decision_reference_details: config.limits.decision_reference_details,
+            max_decision_members: config.limits.decision_members,
+            max_relations: config.limits.relations,
+            max_effects: config.limits.effects,
+            max_effect_details: config.limits.effect_details,
+            max_effect_members: config.limits.effect_members,
+        }
+    }
+
+    fn encoder(&self) -> ObservationEncoderConfig {
+        ObservationEncoderConfig {
+            policy_history: self.policy_history,
+            action_overflow: self.action_overflow,
+            focus_objects: self.max_focus_objects,
+            limits: ObservationLimits {
+                cards_per_player: self.max_cards_per_player,
+                permanents_per_player: self.max_permanents_per_player,
+                stack_objects: self.max_stack_objects,
+                actions: self.max_actions,
+                events: self.max_events,
+                facts: self.max_facts,
+                decision_records: self.max_decision_records,
+                decision_references: self.max_decision_references,
+                decision_reference_details: self.max_decision_reference_details,
+                decision_members: self.max_decision_members,
+                relations: self.max_relations,
+                effects: self.max_effects,
+                effect_details: self.max_effect_details,
+                effect_members: self.max_effect_members,
+            },
+        }
+    }
 }
 
 const FORMAT: &str = if cfg!(target_endian = "little") {
@@ -74,11 +155,7 @@ pub(super) fn encode<'py>(
     let layout = batch.layout.borrow(py);
     let mut bytes = serde_json::to_vec(&Header {
         format: FORMAT.into(),
-        config: SavedConfig {
-            layout: "OneToken".into(),
-            turn_state: true,
-            encoder: layout.config,
-        },
+        config: SavedConfig::from_encoder(layout.config),
         batch_size: batch.batch_size,
         schema: schema(&layout),
     })
@@ -225,7 +302,7 @@ pub(super) fn decode(py: Python<'_>, bytes: &[u8]) -> PyResult<ObservationBatch>
         header.config.layout == "OneToken" && header.config.turn_state,
         "observation batch requires policy input v11; v0.2.7 is the last release supporting v9-v10",
     )?;
-    let layout = ObservationLayout::from_config(header.config.encoder)?;
+    let layout = ObservationLayout::from_config(header.config.encoder())?;
     require(
         header.schema == schema(&layout),
         "incompatible packed observation layout",
@@ -346,7 +423,7 @@ fn validate_game(tables: &Tables, game: usize, policy_history: bool) -> PyResult
             frames.insert(frame);
         }
         require(
-            frames.contains(&frame) && frame <= RELATION_ROWS as i32,
+            frames.contains(&frame),
             "invalid continuation frame reference",
         )?;
     }
@@ -486,7 +563,8 @@ fn validate_effects(tables: &Tables, game: usize) -> PyResult<()> {
         let order = members.integer(row, member::ORDER);
         require(
             members.integer(row, member::OBJECT) > 0
-                && (1..=MEMBER_ROWS as i32).contains(&order)
+                && order > 0
+                && order as usize <= members.capacity
                 && orders.insert(order),
             "invalid effect membership",
         )?;

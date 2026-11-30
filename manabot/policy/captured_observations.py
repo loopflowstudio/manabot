@@ -58,7 +58,7 @@ def unpack_observation(
     if data.dtype != np.uint8 or data.ndim != 1:
         raise ValueError("expected observation batch bytes")
     batch = managym.ObservationBatch.from_bytes(data.tobytes())
-    if batch.layout.shapes != space.shapes:
+    if not space.layout.accepts_layout(batch.layout):
         raise ValueError("captured batch layout differs from policy")
     memory = None
     if "memory" in arrays:
@@ -69,11 +69,12 @@ def unpack_observation(
         ):
             raise ValueError("captured decision memory differs from batch")
         keys = tuple(metadata["keys"])
+        limits = batch.layout.limits
         capacities = (
-            space.config.max_decision_records,
-            space.config.max_decision_reference_details,
-            space.config.max_decision_references,
-            space.config.max_decision_members,
+            limits.decision_records,
+            limits.decision_reference_details,
+            limits.decision_references,
+            limits.decision_members,
         )
         archive = MemoryArchive(
             capacities,
