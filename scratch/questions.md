@@ -59,3 +59,18 @@ Assumptions taken with nobody present; each is reversible.
   set Limited deck legality) for `score` and `calibrate`, and assumed non-TLA
   positions require ≥40 catalog cards with uniform basic-land filler. Both are
   reversible in pass 1/4.
+- Pass 1 replays each authored line as native choices by either seat. The
+  tested window counts hero choices along the supplied variations. The proof
+  chooses continuations when villain takes a reply that has no authored
+  variation. Allowed prefixes and traps end on the hero choice they test.
+- The goal turn is the proof and scoring deadline. A trap refutation can be a
+  deadline miss. The rewritten blocking position also proves actual game loss
+  on both authored traps. Prefer immediate game losses when authoring defenses.
+- Full-catalog flat Monte Carlo uses scoped Limited over the eligible engine
+  pool. TLA positions use the TLA booster pool as before.
+- Uniform starting libraries remove draw variance from the injected deal.
+  Catalog candidates should avoid effects that introduce consequential
+  randomness later, such as shuffling a nonuniform library. The proof branches
+  on decisions and does not enumerate chance events. The existing native search
+  witness exposes RNG changes but takes about 3 ms per boundary on the checked
+  build, too costly for checking each of the 200,000 proof nodes.

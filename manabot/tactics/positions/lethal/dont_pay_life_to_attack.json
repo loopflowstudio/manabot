@@ -1,7 +1,7 @@
 {
   "name": "dont_pay_life_to_attack",
-  "family": "combat_math",
-  "note": "Decline Azula’s attack and preserve your last life while committing the flyers.",
+  "category": "lethal",
+  "note": "Decline Azula\u2019s attack and preserve your last life while committing the flyers.",
   "decks": {
     "hero": {"Azula, On the Hunt": 1, "Cat-Owl": 1, "First-Time Flyer": 1, "Plains": 37},
     "villain": {"Plains": 39, "Serpent of the Pass": 1}
@@ -17,12 +17,14 @@
     }
   },
   "win": [
-    {"kind": "decline", "card": "Azula, On the Hunt"},
+    {"kind": "decline"},
     {"kind": "attack", "card": "First-Time Flyer"},
     {"kind": "attack", "card": "Cat-Owl"},
     {"kind": "target", "side": "hero", "card": "Cat-Owl"}
   ],
-  "traps": [[{"kind": "attack", "card": "Azula, On the Hunt"}]],
+  "traps": [
+    [{"kind": "attack", "card": "Azula, On the Hunt"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }

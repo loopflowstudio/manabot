@@ -1,6 +1,6 @@
 {
   "name": "rid_the_sentries_before_training",
-  "family": "sequencing",
+  "category": "sequencing",
   "note": "Bounce the reach blocker during the main phase, while the sorcery can still clear the flying attack.",
   "decks": {
     "hero": {"Boomerang Basics": 1, "Cat-Owl": 1, "First-Time Flyer": 1, "Island": 37},
@@ -9,17 +9,10 @@
   "setup": {
     "hero": {
       "hand": ["Boomerang Basics"],
-      "battlefield": [
-        {"name": "Island"},
-        {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}},
-        {"name": "First-Time Flyer"}
-      ]
+      "battlefield": [{"name": "Island"}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}}, {"name": "First-Time Flyer"}]
     },
     "villain": {
-      "battlefield": [
-        {"name": "Walltop Sentries", "counters": {"plus_one_plus_one": 2}},
-        {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 2}}
-      ],
+      "battlefield": [{"name": "Walltop Sentries", "counters": {"plus_one_plus_one": 2}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 2}}],
       "life": 5
     }
   },
@@ -30,7 +23,9 @@
     {"kind": "attack", "card": "Cat-Owl"},
     {"kind": "target", "side": "hero", "card": "Cat-Owl"}
   ],
-  "traps": [[{"kind": "pass"}]],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }

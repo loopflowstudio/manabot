@@ -907,11 +907,13 @@ Details: [card-evaluation.md at a74f31828](https://github.com/loopflowstudio/man
 ## Tactics suite
 
 The tactics suite (`manabot.tactics`) gives a CPU competency readout on
-win-or-lose tactical positions across ten categories (targeting at least 10
-admitted positions per category). Every admitted position is backed by a
-two-sided proof: the right play forces a game win by the turn horizon against
-every legal villain reply, and each tempting trap loses to a proved villain
-refutation.
+win-or-lose tactical positions. The current TLA corpus has 26 positions in
+five categories. The suite targets at least ten positions in each category
+below. Every admitted position is backed by a
+two-sided proof. The right play forces a game win by the deadline against
+every legal villain reply. For each trap, the proof finds a strategy that
+prevents a timely hero win, through a villain win, a draw, or a game still
+live at the deadline.
 
 | Category | Skill tested |
 | --- | --- |
@@ -988,7 +990,7 @@ checkpoint once and choosing greedily by argmax over legal actions).
 
 - **Refuting villain and conversion.** The checkpoint plays hero greedily
   against the proof's search-backed adversary. Whenever hero reaches a state
-  with no forced win by `horizon_turns`, villain plays a proved refutation;
+  with no forced win by `goal.turn`, villain plays a proved refutation;
   otherwise villain plays in fixed action order. A position counts as solved
   only when hero actually wins the game by `goal.turn`, so a checkpoint is
   credited only for lines that force the win and convert after the key move.
@@ -1089,35 +1091,42 @@ line, trap lines, and `win_by` goal (see
   deck's cards beyond the setup cards are not copies of a single basic land
   type (`nonuniform_library`). Decks must contain at least 40 cards from the
   engine catalog; positions whose decks are also legal TLA set Limited decks
-  belong to the `--subset tla` launch subset.
+  belong to the `--subset tla` launch subset. Choose card interactions with
+  deterministic outcomes through the deadline. The proof branches on player
+  decisions in the admitted deal.
 - **`Choice` union.** Each entry in `prelude`, `win`, `allow_prefixes`, and
   `traps` resolves to exactly one native decision, tagged by `kind`: `cast`,
   `play_land`, `activate`, `pass`, `target` (`side` `"hero"` or `"villain"`,
   with `card` or `"player": true`), `attack`, `block`, `decline`, `mode`, `pay`,
   `scry`, `select`, or `discard`, with an optional zero-based `index` among
-  matching offers for duplicate permanents. Matching zero or multiple legal
-  actions without a valid disambiguator is a validation error naming the choice
-  and offered actions.
+  matching offers for duplicate permanents. Choices follow the native chooser,
+  so a line can include both seats, such as the villain block between the
+  hero's attack and combat trick. Traps and allowed prefixes end with a hero
+  choice. Matching zero or multiple legal actions without a valid
+  disambiguator is a validation error naming the choice and offered actions.
 - **`Goal`.** Only `{"kind": "win_by", "turn": N}` (with `turn <= horizon_turns`).
   Non-terminal board predicates are not accepted; every puzzle is stated as
   forcing a game win or losing to a refutation.
 - **Two-sided admission checks.** `validate` takes the first eligible deal seed
   in order (skipping deals where opening-hand forced pass skipping crosses
-  hero's turn-1 main priority) and runs an AND-OR search to `horizon_turns`
+  hero's turn-1 main priority) and runs an AND-OR search to `goal.turn`
   where hero nodes succeed if at least one legal action forces a win and
   villain nodes succeed only if every legal reply (blocks, activations,
   priority passes) still loses:
   1. **Win proof:** the root position is a forced win (`win_by(turn)`) against
-     every legal villain reply; `win` is verified as a reference principal
-     variation shown to readers.
+     every legal villain reply. `win` records a complete reference variation
+     through the terminal win. The proof checks that each hero choice in the
+     reference preserves the forced win.
   2. **Trap proof:** after each trap in `traps`, the two-sided search must find
-     a villain refutation strategy under which no hero continuation can win
-     (`trap_wins` otherwise).
-  3. **Cook check:** from the root, any hero line diverging from `win` within
-     the first `tactic_steps` decisions (outside `allow_prefixes`) that also
-     forces a win against every villain reply is an `unintended_line`. All
-     searches for a position share a node budget (200,000 nodes by default);
-     exceeding it reports `adversary_incomplete`.
+     a villain refutation strategy under which no hero continuation wins by
+     the deadline (`trap_wins` otherwise). Validation shows a representative
+     line for each refutation.
+  3. **Cook check:** at tested hero decisions on the reference and allowed
+     prefixes, an unlisted choice that still forces a win is an
+     `unintended_line`. `tactic_steps` counts hero choices. An unauthored
+     villain reply leaves the continuation to the solver. All searches for a
+     position share a budget of 200,000 nodes by default. Exceeding it reports
+     `adversary_incomplete`.
   4. **Ladder:** against the refuting villain, `random` over 32 solver seeds
      must solve ≤ 0.20 (`too_easy` otherwise). Native-v4 `heuristic` and
      closed-decklist flat MC (256 rollouts under `UniformDeckBelief`) are

@@ -8,15 +8,19 @@ from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 from manabot.infra.identity import StrictModel
 
 Side = Literal["hero", "villain"]
-Continuation = Literal["pass", "heuristic"]
-Family = Literal[
-    "combat_math",
+Category = Literal[
     "lethal",
-    "holding_instants",
-    "sequencing",
+    "race",
+    "alpha_strike",
     "blocking",
-    "resource_timing",
+    "combat_tricks",
+    "holding_up",
+    "threat_assessment",
+    "sequencing",
+    "mana",
+    "stack",
 ]
+Subset = Literal["all", "tla"]
 
 
 class CardChoice(StrictModel):
@@ -78,29 +82,9 @@ Choice = Annotated[
 Line = tuple[Choice, ...]
 
 
-class TurnGoal(StrictModel):
-    kind: Literal["win_by", "alive_at"]
+class Goal(StrictModel):
+    kind: Literal["win_by"]
     turn: PositiveInt
-
-
-class Absent(StrictModel):
-    kind: Literal["absent"] = "absent"
-    card: str
-    side: Side
-
-
-class LifeAtLeast(StrictModel):
-    kind: Literal["life_at_least"] = "life_at_least"
-    life: PositiveInt
-
-
-class And(StrictModel):
-    kind: Literal["and"] = "and"
-    goals: Annotated[tuple["Goal", ...], Field(min_length=2)]
-
-
-Goal = Annotated[TurnGoal | Absent | LifeAtLeast | And, Field(discriminator="kind")]
-And.model_rebuild()
 
 
 class PermanentSetup(StrictModel):
@@ -126,55 +110,33 @@ class Decks(StrictModel):
     villain: dict[str, PositiveInt]
 
 
-class Villain(StrictModel):
-    script: Line = ()
-    then: Continuation = "heuristic"
-
-
 class Position(StrictModel):
     name: Annotated[str, Field(pattern=r"^[a-z0-9]+(?:_[a-z0-9]+)*$")]
-    family: Family
+    category: Category
     note: Annotated[str, Field(min_length=1)]
     decks: Decks
     setup: Setup
     prelude: Line = ()
-    villain: Villain = Villain()
     tactic_steps: PositiveInt = 1
     allow_prefixes: tuple[Line, ...] = ()
     win: Annotated[Line, Field(min_length=1)]
-    win_then: Continuation = "pass"
     traps: Annotated[tuple[Line, ...], Field(min_length=1)]
     goal: Goal
     horizon_turns: PositiveInt
 
     @property
     def key(self) -> str:
-        return f"{self.family}/{self.name}"
+        return f"{self.category}/{self.name}"
 
     @model_validator(mode="after")
     def check_lines_and_goal(self) -> Self:
         if self.tactic_steps > len(self.win):
             raise ValueError("win must cover the tested tactic steps")
-        if any(not 1 <= len(line) <= self.tactic_steps for line in self.allow_prefixes):
-            raise ValueError("allowed prefixes must fit within the tested tactic steps")
-        if any(not line for line in self.traps):
-            raise ValueError("each trap needs at least one hero choice")
-        check_deadline(self.goal, self.horizon_turns)
+        if any(not line for line in (*self.allow_prefixes, *self.traps)):
+            raise ValueError("each prefix and trap needs at least one choice")
+        if self.goal.turn > self.horizon_turns:
+            raise ValueError("goal turn exceeds horizon_turns")
         return self
-
-
-def check_deadline(goal: Goal, horizon: int) -> None:
-    if isinstance(goal, TurnGoal) and goal.turn > horizon:
-        raise ValueError("goal turn exceeds horizon_turns")
-    if isinstance(goal, And):
-        for part in goal.goals:
-            check_deadline(part, horizon)
-
-
-def checks_board(goal: Goal) -> bool:
-    if isinstance(goal, And):
-        return any(checks_board(part) for part in goal.goals)
-    return isinstance(goal, (Absent, LifeAtLeast))
 
 
 def read_position(path: Path) -> Position:

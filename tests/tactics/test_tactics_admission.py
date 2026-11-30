@@ -1,7 +1,5 @@
-from collections import Counter
 import json
 from pathlib import Path
-from typing import get_args
 
 import pytest
 
@@ -11,87 +9,43 @@ from manabot.tactics.admission import (
     SUITE_ROOT,
     load_suite,
     position_digest,
+    read_index,
+    record_admissions,
 )
 from manabot.tactics.ladder import Ladder, SolveCount
-from manabot.tactics.play import (
-    build_position,
-    continuation,
-    finish,
-    finished,
-    matchup,
-    play_line,
-    solved,
+from manabot.tactics.play import build_position, matchup, play_line, solved
+from manabot.tactics.position import (
+    CardChoice,
+    Decks,
+    Target,
+    read_position,
 )
-from manabot.tactics.position import CardChoice, Decks, Family, Target, read_position
-from manabot.tactics.proof import Proof, ProofFailure, prove
 from manabot.tactics.validation import Validation, review, validate
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
-POSITIONS = Path(__file__).with_name("positions")
 
 
-@pytest.mark.parametrize(
-    ("source", "decision", "random_wins", "deals"),
-    [
-        (LETHAL, "accept", 2, 1),
-        (POSITIONS / "flyer_attacks_alone.json", "modify", 11, 1),
-        (POSITIONS / "hold_quench.json", "modify", 11, 8),
-    ],
-)
-def test_ladder_reviews_constructed_tactics(
-    source: Path, decision: str, random_wins: int, deals: int
-) -> None:
-    validation = validate(read_position(source))
-    assert validation.seeds == tuple(range(deals))
-    assert all(proof.nodes > 0 and not proof.failures for proof in validation.proofs)
+def test_ladder_and_review_use_one_proved_deal() -> None:
+    validation = validate(read_position(LETHAL))
+    assert validation.proof is not None
+    assert validation.proof.seed == 0
+    assert validation.proof.nodes > 0
+    assert validation.proof.failures == ()
     assert validation.ladder is not None
-    assert validation.ladder.random.solved == random_wins
-    assert validation.ladder.random.trials == 32
-    assert (
-        validation.ladder.heuristic.trials == validation.ladder.flat_mc.trials == deals
+    assert validation.ladder.random == SolveCount(solved=2, trials=32)
+    assert validation.ladder.heuristic.trials == validation.ladder.flat_mc.trials == 1
+    assert review(validation).decision == "accept"
+
+    search = SolveCount(solved=1, trials=1)
+    ladder = Ladder(
+        random=SolveCount(solved=7, trials=32), heuristic=search, flat_mc=search
     )
-    verdict = review(validation)
-    assert verdict.decision == decision
-    if verdict.reasons:
-        assert [reason.code for reason in verdict.reasons] == ["too_easy"]
-        assert verdict.reasons[0].rate == validation.ladder.random
-        assert review(validation, attempt=3).decision == "abandon"
-
-
-def test_proof_reports_cooks_traps_and_incomplete_search() -> None:
-    position = read_position(POSITIONS / "flyer_attacks_alone.json")
-    setup = position.setup.model_copy(
-        update={"villain": position.setup.villain.model_copy(update={"life": 1})}
-    )
-    easy = position.model_copy(update={"setup": setup})
-    verdict = review(validate(easy))
-    assert verdict.decision == "modify"
-    witnesses = [reason for reason in verdict.reasons if reason.line]
-    assert [reason.code for reason in witnesses] == ["trap_wins", "unintended_line"]
-    for witness in witnesses:
-        assert witness.seed == 0
-        assert witness.line[0].subjects == ("hero/Otter-Penguin",)
-        assert witness.line[0].declared is True
-    incomplete = review(validate(position, node_limit=1))
-    assert incomplete.decision == "modify"
-    assert "adversary_incomplete" in {reason.code for reason in incomplete.reasons}
-
-
-def test_review_reports_proofs_that_disagree_across_deal_seeds() -> None:
-    validation = Validation(
-        proofs=(Proof(1, (), 8, ()), Proof(3, (), 7, (ProofFailure("trap_wins"),)))
-    )
-    verdict = review(validation)
-    assert verdict.decision == "modify"
-    assert [reason.code for reason in verdict.reasons] == [
-        "trap_wins",
-        "seed_dependent",
-    ]
-    assert review(Validation()).reasons[0].code == "ladder_failed"
-
-    search = SolveCount(solved=4, trials=5)
-    ladder = Ladder(random=search, heuristic=search, flat_mc=search)
+    easy = validation.model_copy(update={"ladder": ladder})
     assert ladder.band == "search_solvable"
+    assert review(easy).decision == "modify"
+    assert [reason.code for reason in review(easy).reasons] == ["too_easy"]
+    assert review(easy, attempt=3).decision == "abandon"
+    assert review(Validation()).reasons[0].code == "ladder_failed"
 
 
 def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None:
@@ -112,6 +66,10 @@ def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None
     )
     ambiguous = position.model_copy(
         update={
+            "decks": Decks(
+                hero=position.decks.hero,
+                villain={**position.decks.villain, "Island": 37, "First-Time Flyer": 2},
+            ),
             "setup": position.setup.model_copy(
                 update={
                     "villain": villain.model_copy(
@@ -159,45 +117,34 @@ def test_validation_abandons_bad_builds_illegal_choices_and_failed_win() -> None
         assert [reason.code for reason in verdict.reasons] == [code]
 
 
-def test_deals_advance_past_skipped_main_and_detect_an_optional_first_turn_draw() -> (
-    None
-):
+def test_construction_rejects_hidden_villain_cards_and_mixed_library() -> None:
     position = read_position(LETHAL)
-    sparse = position.model_copy(
+    hidden = position.model_copy(
+        update={
+            "setup": position.setup.model_copy(
+                update={
+                    "villain": position.setup.villain.model_copy(
+                        update={"hand": ("Island",)}
+                    )
+                }
+            )
+        }
+    )
+    mixed = position.model_copy(
         update={
             "decks": Decks(
-                hero={
-                    "Mountain": 2,
-                    "First-Time Flyer": 18,
-                    "Iroh's Demonstration": 20,
-                },
+                hero={**position.decks.hero, "Mountain": 37, "Island": 1},
                 villain=position.decks.villain,
             )
         }
     )
-    checked = validate(sparse)
-    assert checked.skipped_openings == (0,)
-    assert checked.seeds == (1,)
-    assert review(checked).decision == "accept"
-
-    draw_spell = "Abandon Attachments"
-    hero = position.setup.hero
-    revised = position.model_copy(
-        update={
-            "decks": Decks(
-                hero={**position.decks.hero, "Mountain": 34, draw_spell: 2},
-                villain=position.decks.villain,
-            ),
-            "setup": position.setup.model_copy(
-                update={
-                    "hero": hero.model_copy(update={"hand": (*hero.hand, draw_spell)}),
-                }
-            ),
-        }
-    )
-    proof = prove(revised, 0, check_draws=True)
-    assert not proof.failures
-    assert proof.draws_possible
+    for candidate, code in (
+        (hidden, "hidden_villain_card"),
+        (mixed, "nonuniform_library"),
+    ):
+        verdict = review(validate(candidate))
+        assert verdict.decision == "abandon"
+        assert [reason.code for reason in verdict.reasons] == [code]
 
 
 def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
@@ -210,23 +157,31 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
     path = positions / LETHAL.name
     path.write_bytes(LETHAL.read_bytes())
     duplicate = position.model_copy(update={"name": "second_deal"})
-    (positions / "second_deal.json").write_text(duplicate.model_dump_json())
-    index = root / INDEX_NAME
+    second = positions / "second_deal.json"
+    second.write_text(duplicate.model_dump_json())
 
-    assert main(["validate", str(path)], root=root) == 0
-    assert json.loads(capsys.readouterr().out)["decision"] == "accept"
-    assert not index.exists()
     assert main(["validate", str(path), "--admit"], root=root) == 0
+    assert json.loads(capsys.readouterr().out)["decision"] == "accept"
     with pytest.raises(ValueError, match="second_deal is missing"):
         load_suite(root)
-    assert main(["validate", "--admit"], root=root) == 0
+    assert main(["validate", str(second), "--admit"], root=root) == 0
     assert len(load_suite(root).positions) == 2
 
     for turn in (1, 2):
         out = tmp_path / f"score-{turn}"
         assert (
             main(
-                ["score", "--solver", "random", "--out", str(out), "--workers", "2"],
+                [
+                    "score",
+                    "--solver",
+                    "random",
+                    "--out",
+                    str(out),
+                    "--workers",
+                    "2",
+                    "--subset",
+                    "tla",
+                ],
                 root=root,
             )
             == 0
@@ -236,9 +191,10 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
             tmp_path / "score-2" / file
         ).read_bytes()
     result = json.loads((tmp_path / "score-1" / "results.json").read_bytes())
+    assert result["subset"] == "tla"
     assert len(result["positions"]) == 2
-    assert all(row["deals"][0]["line"] for row in result["positions"])
-    assert result["families"]["lethal"]["positions"] == 2
+    assert all(row["deal"]["line"] for row in result["positions"])
+    assert result["categories"]["lethal"]["positions"] == 2
 
     with pytest.raises(SystemExit):
         main(
@@ -276,25 +232,55 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
         load_suite(root)
 
 
-def test_checked_in_admissions_bind_current_positions_and_replay_controls() -> None:
-    suite = load_suite(SUITE_ROOT)
-    counts = Counter(entry.position.family for entry in suite.positions)
-    assert sum(counts.values()) >= 36
-    assert all(counts[family] >= 4 for family in get_args(Family))
+def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
+    suite = load_suite(SUITE_ROOT, "tla")
+    assert suite.positions
     for entry in suite.positions:
         position = entry.position
         assert entry.admission.digest == position_digest(position)
-        setup = matchup(position)
-        for seed in entry.admission.seeds:
-            root = build_position(position, seed, setup)
-            win = finish(
-                play_line(root, position, position.win),
-                position,
-                continuation(position.win_then),
-            )
-            assert solved(win, position)
-            for trap in position.traps:
-                root = build_position(position, seed, setup)
-                end = play_line(root, position, trap)
-                if finished(end, position):
-                    assert not solved(end, position)
+        root = build_position(position, entry.admission.seed, matchup(position))
+        assert solved(play_line(root, position, position.win), position)
+
+
+def test_tla_scope_filters_decks_outside_tla(tmp_path: Path) -> None:
+    position = read_position(LETHAL)
+    villain = position.setup.villain
+    broader = position.model_copy(
+        update={
+            "name": "broader_catalog",
+            "decks": Decks(
+                hero=position.decks.hero,
+                villain={"Island": 38, "First-Time Flyer": 1, "Wind Drake": 1},
+            ),
+            "setup": position.setup.model_copy(
+                update={
+                    "villain": villain.model_copy(
+                        update={
+                            "battlefield": (
+                                villain.battlefield[0],
+                                villain.battlefield[1].model_copy(
+                                    update={"name": "Wind Drake"}
+                                ),
+                            )
+                        }
+                    )
+                }
+            ),
+        }
+    )
+    admitted = read_index(SUITE_ROOT / INDEX_NAME).positions[position.key]
+    entries = {}
+    for candidate in (position, broader):
+        path = tmp_path / "positions" / f"{candidate.key}.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(candidate.model_dump_json())
+        entries[path] = admitted.model_copy(
+            update={"digest": position_digest(candidate)}
+        )
+    record_admissions(tmp_path, entries)
+
+    full = load_suite(tmp_path)
+    launch = load_suite(tmp_path, "tla")
+    assert {row.position.key for row in full.positions} == {position.key, broader.key}
+    assert [row.position.key for row in launch.positions] == [position.key]
+    assert full.identity != launch.identity

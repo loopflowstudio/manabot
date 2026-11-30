@@ -1,5 +1,6 @@
 """Collect reproducible admission evidence and apply a pure review rule."""
 
+from collections import Counter
 from typing import Literal
 
 from pydantic import PositiveInt
@@ -7,9 +8,13 @@ from pydantic import PositiveInt
 from manabot.infra.identity import StrictModel
 from manabot.tactics.choices import ChoiceError, PlayedAction
 from manabot.tactics.ladder import RANDOM_CEILING, Ladder, SolveCount, run_ladder
-from manabot.tactics.play import OpeningMainSkipped, deck_issues, matchup
+from manabot.tactics.play import (
+    OpeningMainSkipped,
+    deck_issues,
+    matchup,
+)
 from manabot.tactics.position import Position
-from manabot.tactics.proof import NODE_LIMIT, Proof, ProofCode, prove
+from manabot.tactics.proof import NODE_LIMIT, NodeLimit, Proof, ProofCode, prove
 import managym
 
 ReasonCode = (
@@ -18,15 +23,23 @@ ReasonCode = (
         "illegal_choice",
         "ambiguous_choice",
         "ladder_failed",
-        "seed_dependent",
+        "hidden_villain_card",
+        "nonuniform_library",
         "too_easy",
     ]
     | ProofCode
 )
 FATAL = frozenset(
-    {"build_error", "illegal_choice", "ambiguous_choice", "win_failed", "ladder_failed"}
+    {
+        "build_error",
+        "hidden_villain_card",
+        "nonuniform_library",
+        "illegal_choice",
+        "ambiguous_choice",
+        "win_failed",
+        "ladder_failed",
+    }
 )
-DEAL_COUNT = 8
 OPENING_SEED_LIMIT = 256
 
 
@@ -40,14 +53,10 @@ class Reason(StrictModel):
 
 
 class Validation(StrictModel):
-    proofs: tuple[Proof, ...] = ()
+    proof: Proof | None = None
     skipped_openings: tuple[int, ...] = ()
     ladder: Ladder | None = None
     errors: tuple[Reason, ...] = ()
-
-    @property
-    def seeds(self) -> tuple[int, ...]:
-        return tuple(proof.seed for proof in self.proofs)
 
 
 class Verdict(StrictModel):
@@ -62,64 +71,91 @@ def validation_error(error: Exception, seed: int | None = None) -> Reason:
     return Reason(code=code, seed=seed, message=str(error))
 
 
-def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
-    proofs: list[Proof] = []
-    skipped: list[int] = []
-    errors: list[Reason] = []
-    if issues := deck_issues(position):
-        return Validation(
-            errors=tuple(Reason(code="build_error", message=issue) for issue in issues)
+def construction_errors(position: Position) -> tuple[Reason, ...]:
+    if position.setup.villain.hand:
+        return (
+            Reason(
+                code="hidden_villain_card",
+                message="villain must start with an empty hand",
+            ),
         )
+    if issues := deck_issues(position):
+        return tuple(Reason(code="build_error", message=issue) for issue in issues)
+    errors: list[Reason] = []
+    basics = set(managym.format.Limited.basic_cards())
+    for side, deck, seat in (
+        ("hero", position.decks.hero, position.setup.hero),
+        ("villain", position.decks.villain, position.setup.villain),
+    ):
+        # Every authored setup card moves out of the deck before play.
+        counts = Counter(deck)
+        counts.subtract(
+            (*seat.hand, *(permanent.name for permanent in seat.battlefield))
+        )
+        missing = sorted(name for name, count in counts.items() if count < 0)
+        if missing:
+            errors.append(
+                Reason(
+                    code="build_error",
+                    message=f"{side} deck lacks copies for setup: {', '.join(missing)}",
+                )
+            )
+            continue
+        filler = +counts
+        if len(filler) != 1 or not filler.keys() <= basics:
+            errors.append(
+                Reason(
+                    code="nonuniform_library",
+                    message=f"{side} library must contain one basic land type, got {dict(sorted(filler.items()))}",
+                )
+            )
+    return tuple(errors)
+
+
+def validate(position: Position, *, node_limit: int = NODE_LIMIT) -> Validation:
+    if errors := construction_errors(position):
+        return Validation(errors=errors)
     try:
         setup = matchup(position)
     except (ValueError, managym.AgentError) as error:
         return Validation(errors=(validation_error(error),))
 
-    deals = DEAL_COUNT
-    ladder = None
+    skipped: list[int] = []
     for seed in range(OPENING_SEED_LIMIT):
         try:
-            proof = prove(
-                position,
-                seed,
-                setup=setup,
-                node_limit=node_limit,
-                check_draws=not proofs,
-            )
+            proof = prove(position, seed, setup=setup, node_limit=node_limit)
         except OpeningMainSkipped:
             skipped.append(seed)
             continue
         except (ValueError, managym.AgentError) as error:
-            errors.append(validation_error(error, seed))
-            break
-        proofs.append(proof)
-        if len(proofs) == 1 and proof.draws_possible is False:
-            deals = 1
-        if any(failure.code == "win_failed" for failure in proof.failures):
-            break
-        if len(proofs) < deals:
-            continue
+            return Validation(
+                skipped_openings=tuple(skipped), errors=(validation_error(error, seed),)
+            )
+        if proof.failures:
+            return Validation(proof=proof, skipped_openings=tuple(skipped))
         try:
-            ladder = run_ladder(position, setup, tuple(p.seed for p in proofs))
-        except ChoiceError as error:
-            errors.append(validation_error(error))
+            ladder = run_ladder(position, setup, seed, node_limit=node_limit)
+        except NodeLimit:
+            return Validation(
+                proof=proof,
+                skipped_openings=tuple(skipped),
+                errors=(Reason(code="adversary_incomplete", seed=seed),),
+            )
         except (ValueError, managym.AgentError) as error:
-            errors.append(Reason(code="ladder_failed", message=str(error)))
-        break
-    else:
-        errors.append(
+            return Validation(
+                proof=proof,
+                skipped_openings=tuple(skipped),
+                errors=(Reason(code="ladder_failed", seed=seed, message=str(error)),),
+            )
+        return Validation(proof=proof, skipped_openings=tuple(skipped), ladder=ladder)
+    return Validation(
+        skipped_openings=tuple(skipped),
+        errors=(
             Reason(
                 code="build_error",
-                message=f"only {len(proofs)} of {deals} deals reached the injection point "
-                f"in the first {OPENING_SEED_LIMIT} seeds",
-            )
-        )
-
-    return Validation(
-        proofs=tuple(proofs),
-        skipped_openings=tuple(skipped),
-        ladder=ladder,
-        errors=tuple(errors),
+                message=f"no deal reached the injection point in the first {OPENING_SEED_LIMIT} seeds",
+            ),
+        ),
     )
 
 
@@ -129,37 +165,19 @@ def review(
     """Return a disposition for the evidence, independent of files or engines."""
     if attempt < 1 or max_attempts < 1:
         raise ValueError("attempt and max_attempts must be positive")
-    reasons = [
-        *validation.errors,
-        *(
+    reasons = list(validation.errors)
+    if (proof := validation.proof) is not None:
+        reasons.extend(
             Reason(
                 code=failure.code, seed=proof.seed, line=failure.line, trap=failure.trap
             )
-            for proof in validation.proofs
             for failure in proof.failures
-        ),
-    ]
-    signatures = {
-        frozenset((failure.code, failure.trap) for failure in proof.failures)
-        for proof in validation.proofs
-    }
-    if len(signatures) > 1:
-        reasons.append(
-            Reason(
-                code="seed_dependent",
-                message=f"proof outcomes differ across deal seeds {list(validation.seeds)}",
-            )
         )
     if validation.ladder is not None:
         random = validation.ladder.random
         if random.rate > RANDOM_CEILING:
             reasons.append(Reason(code="too_easy", rate=random))
-    if not reasons and (
-        validation.ladder is None
-        or not validation.proofs
-        or len(validation.proofs)
-        != (1 if validation.proofs[0].draws_possible is False else DEAL_COUNT)
-    ):
+    if not reasons and (validation.ladder is None or validation.proof is None):
         reasons.append(
             Reason(code="ladder_failed", message="incomplete admission evidence")
         )

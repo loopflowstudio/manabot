@@ -1,19 +1,23 @@
+from pathlib import Path
+
 import pytest
 
 from manabot.tactics.admission import SUITE_ROOT
-from manabot.tactics.choices import PositionError, resolve_choice
+from manabot.tactics.choices import HERO, PositionError, resolve_choice
 from manabot.tactics.play import (
     build_position,
-    continuation,
-    finish,
+    commit,
+    finished,
     matchup,
     play_line,
     solved,
 )
-from manabot.tactics.position import Position, Target, read_position
+from manabot.tactics.position import CardChoice, Goal, Target, read_position
+from manabot.tactics.proof import ProofBudget, adversary, prove, refuting_action
 import managym
 
 LETHAL = SUITE_ROOT / "positions/lethal/burn_the_blocker.json"
+GREEDY_BLOCK = Path(__file__).with_name("positions") / "greedy_block.json"
 
 
 def test_injection_and_side_sensitive_choices() -> None:
@@ -38,36 +42,84 @@ def test_injection_and_side_sensitive_choices() -> None:
         resolve_choice(targeting.obs, Target(side="hero", card="Water Tribe Rallier"))
 
 
-def test_board_goal_ends_before_forced_next_upkeep() -> None:
-    position = Position.model_validate(
-        {
-            "name": "next_upkeep",
-            "family": "resource_timing",
-            "note": "Obsessive Pursuit first drains life on turn three.",
-            "decks": {
-                "hero": {"Island": 39, "Obsessive Pursuit": 1},
-                "villain": {"Island": 40},
-            },
-            "setup": {
-                "hero": {
-                    "life": 1,
-                    "hand": ["Island"],
-                    "battlefield": [{"name": "Obsessive Pursuit"}],
-                },
-                "villain": {},
-            },
-            "villain": {"then": "pass"},
-            "win": [{"kind": "pass"}],
-            "traps": [[{"kind": "play_land", "card": "Island"}]],
-            "goal": {"kind": "life_at_least", "life": 1},
-            "horizon_turns": 2,
-        }
+def test_proof_rejects_lethal_that_depends_on_greedy_blocks() -> None:
+    position = read_position(GREEDY_BLOCK)
+    root = build_position(position, 0, matchup(position))
+    attacks = play_line(root.fork(), position, position.win[:2])
+    heuristic = managym.Heuristic()
+    cooperative = attacks.fork()
+    while not finished(cooperative, position):
+        assert cooperative.obs.agent.player_index != HERO
+        cooperative = commit(cooperative, heuristic.select_action(cooperative.obs))
+    assert cooperative.line == play_line(root.fork(), position, position.win).line
+    assert solved(cooperative, position)
+
+    first_block = refuting_action(attacks, position, ProofBudget())
+    held = commit(attacks.fork(), first_block)
+    assert held.line[-1].subjects == ("villain/Turtle-Duck", "hero/Serpent of the Pass")
+    outcome = adversary(held, position, ProofBudget())
+    assert not outcome.won
+    assert any(
+        action.subjects == ("villain/Walltop Sentries", "hero/First-Time Flyer")
+        for action in outcome.line
     )
-    end = finish(
-        build_position(position, 0, matchup(position)), position, continuation("pass")
+
+    proof = prove(position, 0)
+    assert [failure.code for failure in proof.failures] == ["win_failed"]
+
+
+def test_traps_and_cooks_use_the_deadline_and_node_budget() -> None:
+    position = read_position(LETHAL)
+    assert not prove(position, 0).failures
+    too_late = position.model_copy(update={"horizon_turns": 3})
+    assert not prove(too_late, 0).failures
+    extended = too_late.model_copy(update={"goal": Goal(kind="win_by", turn=3)})
+    proof = prove(extended, 0)
+    assert [failure.code for failure in proof.failures] == [
+        "trap_wins",
+        "unintended_line",
+    ]
+    assert proof.failures[0].trap == 0
+    trapped = build_position(extended, 0, matchup(extended))
+    for action in proof.failures[0].line:
+        trapped = commit(trapped, action.index)
+    assert trapped.obs.turn.turn_number <= 3
+    assert solved(trapped, extended)
+    assert proof.failures[1].line
+    limited = prove(position, 0, node_limit=1)
+    assert limited.nodes == 1
+    assert [failure.code for failure in limited.failures] == ["adversary_incomplete"]
+
+
+def test_mixed_reference_line_proves_combat_trick_after_blocks() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/combat_tricks/hold_pump_until_blocks.json"
     )
-    assert end.obs.game_over
-    assert end.obs.turn.turn_number == 3
-    assert int(end.obs.turn.step) == int(managym.StepEnum.BEGINNING_UPKEEP)
-    assert end.env.winner_index() == 1
-    assert solved(end, position)
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    assert [action.seat for action in proof.win] == [0, 1, 0, 0]
+    assert proof.win[-1].action_type == int(managym.ActionEnum.CHOOSE_TARGET)
+    root = build_position(position, 0, matchup(position))
+    trap = play_line(
+        root, position, (CardChoice(kind="cast", card="Cunning Maneuver"),)
+    )
+    assert not adversary(trap, position, ProofBudget()).won
+
+
+def test_blocking_position_converts_after_surviving_and_traps_lose_the_game() -> None:
+    position = read_position(
+        SUITE_ROOT / "positions/blocking/dont_block_inspector.json"
+    )
+    proof = prove(position, 0)
+    assert proof.failures == ()
+    win = play_line(
+        build_position(position, 0, matchup(position)), position, position.win
+    )
+    assert solved(win, position)
+    assert win.obs.turn.turn_number == 3
+    assert {
+        trap: (result.turn, result.winner) for trap, result in proof.refutations.items()
+    } == {
+        0: (2, 1),
+        1: (2, 1),
+    }

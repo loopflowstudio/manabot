@@ -1,6 +1,6 @@
 {
   "name": "lift_the_biggest_attacker",
-  "family": "lethal",
+  "category": "lethal",
   "note": "Give flying to the largest ground creature, which can deal enough damage to win.",
   "decks": {
     "hero": {"Enter the Avatar State": 1, "First-Time Flyer": 1, "Otter-Penguin": 1, "Plains": 36, "Water Tribe Rallier": 1},
@@ -9,12 +9,7 @@
   "setup": {
     "hero": {
       "hand": ["Enter the Avatar State"],
-      "battlefield": [
-        {"name": "Plains"},
-        {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 2}},
-        {"name": "Otter-Penguin"},
-        {"name": "First-Time Flyer"}
-      ]
+      "battlefield": [{"name": "Plains"}, {"name": "Water Tribe Rallier", "counters": {"plus_one_plus_one": 2}}, {"name": "Otter-Penguin"}, {"name": "First-Time Flyer"}]
     },
     "villain": {
       "battlefield": [{"name": "Serpent of the Pass"}],
@@ -28,9 +23,12 @@
     {"kind": "target", "side": "hero", "card": "Water Tribe Rallier"},
     {"kind": "attack", "card": "First-Time Flyer"},
     {"kind": "attack", "card": "Otter-Penguin"},
-    {"kind": "attack", "card": "Water Tribe Rallier"}
+    {"kind": "attack", "card": "Water Tribe Rallier"},
+    {"kind": "block", "card": "Serpent of the Pass", "attacker": "Otter-Penguin"}
   ],
-  "traps": [[{"kind": "target", "side": "hero", "card": "Otter-Penguin"}]],
+  "traps": [
+    [{"kind": "target", "side": "hero", "card": "Otter-Penguin"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }

@@ -1,4 +1,4 @@
-"""Validate authored MTG positions, score the suite, and calibrate its rankings."""
+"""Prove and score win-or-lose MTG tactics against every legal reply."""
 
 import argparse
 import json
@@ -122,13 +122,17 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
-    validate_parser = commands.add_parser("validate", help="Review authored positions")
+    validate_parser = commands.add_parser(
+        "validate", help="Prove and review authored positions"
+    )
     validate_parser.add_argument("paths", nargs="*", type=Path)
     validate_parser.add_argument("--attempt", type=positive_int, default=1)
     validate_parser.add_argument("--max-attempts", type=positive_int, default=3)
     validate_parser.add_argument("--admit", action="store_true")
 
-    score_parser = commands.add_parser("score", help="Score the admitted suite")
+    score_parser = commands.add_parser(
+        "score", help="Score the suite against a refuting villain"
+    )
     source = score_parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
         "--checkpoint", dest="solver", metavar="CHECKPOINT", type=checkpoint_file
@@ -144,6 +148,14 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
     calibrate_parser.add_argument("--out", type=Path, required=True)
     calibrate_parser.add_argument("--workers", type=positive_int, default=4)
 
+    for command in (score_parser, calibrate_parser):
+        command.add_argument(
+            "--subset",
+            choices=("all", "tla"),
+            default="all",
+            help="score all admitted positions or those with TLA Limited decks (default: all)",
+        )
+
     args = parser.parse_args(argv)
     try:
         if args.command == "validate":
@@ -154,7 +166,7 @@ def main(argv: list[str] | None = None, *, root: Path = SUITE_ROOT) -> int:
                 attempt=args.attempt,
                 max_attempts=args.max_attempts,
             )
-        suite = load_suite(root)
+        suite = load_suite(root, args.subset)
         if args.command == "calibrate":
             calibration = calibrate(suite, args.checkpoints, workers=args.workers)
             report = write_calibration(args.out, calibration)

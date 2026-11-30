@@ -1,6 +1,5 @@
 """Measure solver difficulty on the same closed deals as the controls."""
 
-from collections.abc import Sequence
 from typing import Literal, Self
 
 import numpy as np
@@ -11,7 +10,7 @@ from manabot.belief.state import ViewerHistory
 from manabot.infra.identity import StrictModel
 from manabot.sim.search.deck_worlds import closed_flat_mc_scores
 from manabot.tactics.choices import HERO
-from manabot.tactics.play import Solver, suite_format
+from manabot.tactics.play import Solver, deck_issues, suite_format
 from manabot.tactics.position import Position
 from manabot.tactics.score import code_solver, score_deal
 import managym
@@ -71,28 +70,19 @@ def flat_mc_solver(seed: int, belief: UniformDeckBelief) -> Solver:
 
 
 def run_ladder(
-    position: Position, setup: managym.GameSetup, seeds: Sequence[int]
+    position: Position, setup: managym.GameSetup, seed: int, *, node_limit: int
 ) -> Ladder:
+    def play(solver: Solver) -> bool:
+        return score_deal(position, seed, setup, solver, node_limit=node_limit).solved
+
     random_wins = sum(
-        score_deal(
-            position,
-            seeds[solver_seed % len(seeds)],
-            setup,
-            code_solver("random", solver_seed),
-        ).solved
-        for solver_seed in range(RANDOM_TRIALS)
+        play(code_solver("random", solver_seed)) for solver_seed in range(RANDOM_TRIALS)
     )
-    heuristic_wins = sum(
-        score_deal(position, seed, setup, code_solver("heuristic", seed)).solved
-        for seed in seeds
-    )
-    belief = UniformDeckBelief(suite_format())
-    flat_mc_wins = sum(
-        score_deal(position, seed, setup, flat_mc_solver(seed, belief)).solved
-        for seed in seeds
-    )
+    heuristic_win = play(code_solver("heuristic", seed))
+    belief = UniformDeckBelief(suite_format(tla=not deck_issues(position, tla=True)))
+    flat_mc_win = play(flat_mc_solver(seed, belief))
     return Ladder(
         random=SolveCount(solved=random_wins, trials=RANDOM_TRIALS),
-        heuristic=SolveCount(solved=heuristic_wins, trials=len(seeds)),
-        flat_mc=SolveCount(solved=flat_mc_wins, trials=len(seeds)),
+        heuristic=SolveCount(solved=int(heuristic_win), trials=1),
+        flat_mc=SolveCount(solved=int(flat_mc_win), trials=1),
     )

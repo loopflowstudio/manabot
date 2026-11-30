@@ -1,6 +1,6 @@
 {
   "name": "lay_the_land_and_cast",
-  "family": "sequencing",
+  "category": "sequencing",
   "note": "Play an untapped land to cast the sorcery that clears the attacking route.",
   "decks": {
     "hero": {"Cat-Owl": 1, "First-Time Flyer": 1, "Iroh's Demonstration": 1, "Mountain": 37},
@@ -9,17 +9,10 @@
   "setup": {
     "hero": {
       "hand": ["Mountain", "Iroh's Demonstration"],
-      "battlefield": [
-        {"name": "Mountain"},
-        {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}},
-        {"name": "First-Time Flyer"}
-      ]
+      "battlefield": [{"name": "Mountain"}, {"name": "Cat-Owl", "counters": {"plus_one_plus_one": 1}}, {"name": "First-Time Flyer"}]
     },
     "villain": {
-      "battlefield": [
-        {"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}},
-        {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}
-      ],
+      "battlefield": [{"name": "Glider Kids", "counters": {"plus_one_plus_one": 1}}, {"name": "Serpent of the Pass", "counters": {"plus_one_plus_one": 1}}],
       "life": 5
     }
   },
@@ -32,7 +25,9 @@
     {"kind": "attack", "card": "Cat-Owl"},
     {"kind": "target", "side": "hero", "card": "Cat-Owl"}
   ],
-  "traps": [[{"kind": "pass"}]],
+  "traps": [
+    [{"kind": "pass"}]
+  ],
   "goal": {"kind": "win_by", "turn": 1},
   "horizon_turns": 1
 }
