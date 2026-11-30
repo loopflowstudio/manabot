@@ -309,10 +309,10 @@ def test_cli_admits_and_scores_in_two_workers_with_repeatable_output(
 
 
 def test_checked_in_admissions_bind_current_positions_and_replay_wins() -> None:
-    suite = load_suite(SUITE_ROOT, "tla")
-    assert len(suite.positions) >= 40
-    assert len({entry.position.category for entry in suite.positions}) >= 8
-    for entry in suite.positions:
+    launch = load_suite(SUITE_ROOT, "tla")
+    assert len(launch.positions) >= 40
+    assert len({entry.position.category for entry in launch.positions}) >= 8
+    for entry in load_suite(SUITE_ROOT).positions:
         position = entry.position
         assert entry.admission.digest == position_digest(position)
         root = build_position(position, entry.admission.seed, matchup(position))

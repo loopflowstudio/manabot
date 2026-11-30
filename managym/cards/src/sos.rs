@@ -106,7 +106,7 @@ fn blazing_firesinger() -> CardDefinition {
             subtypes: vec!["Dwarf".into(), "Bard".into()],
             power: Some(2),
             toughness: Some(3),
-            ..enters_prepared(seething_song())
+            ..enters_prepared(super::mrd::seething_song().printed)
         },
         ..Default::default()
     }
@@ -352,18 +352,6 @@ fn have_a_bite() -> PrintedCharacteristics {
             ),
             Effect::gain_life(1),
         ],
-        ..Default::default()
-    }
-}
-
-fn seething_song() -> PrintedCharacteristics {
-    let text = "Add {R}{R}{R}{R}{R}.";
-    PrintedCharacteristics {
-        name: "Seething Song".into(),
-        mana_cost: Some(ManaCost::parse("{2}{R}")),
-        types: CardTypes::new([CardType::Instant]),
-        text_box: text.into(),
-        spell_effects: vec![Effect::add_mana(Mana::parse("RRRRR"))],
         ..Default::default()
     }
 }
@@ -1080,20 +1068,9 @@ fn emeritus_of_truce() -> CardDefinition {
                     },
                 ],
             }],
-            inset: Some(InsetSpell::Prepared(PrintedCharacteristics {
-                name: "Swords to Plowshares".into(),
-                mana_cost: Some(ManaCost::parse("{W}")),
-                types: CardTypes::new([CardType::Instant]),
-                text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
-                spell_effects: vec![
-                    Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
-                    Effect::ForPlayer {
-                        player: PlayerSelector::TargetController,
-                        effects: vec![Effect::gain_life(EffectValue::TargetPower)],
-                    },
-                ],
-                ..Default::default()
-            }.into())),
+            inset: Some(InsetSpell::Prepared(
+                super::lea::swords_to_plowshares().printed.into(),
+            )),
             ..Default::default()
         },
         ..Default::default()

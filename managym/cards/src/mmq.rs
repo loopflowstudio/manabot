@@ -1,14 +1,46 @@
 //! Mercadian Masques.
 use managym_state::{
     ability::{Effect, EffectValue, ObjectSelector, PlayerSelector, TargetSpec},
-    card::{CardDefinition, CardType, CardTypes, PrintedCharacteristics},
-    mana::ManaCost,
+    card::{
+        ActivatedAbilityDefinition, CardDefinition, CardType, CardTypes, ManaAbility,
+        PrintedCharacteristics,
+    },
+    mana::{Mana, ManaCost},
     predicate::CardPredicate,
     zone::ZoneType,
 };
 
 pub(super) fn cards() -> Vec<CardDefinition> {
-    vec![bribery()]
+    vec![bribery(), rishadan_port()]
+}
+
+fn rishadan_port() -> CardDefinition {
+    let land = TargetSpec::Permanent {
+        predicate: CardPredicate {
+            card_type: Some(CardType::Land),
+            ..Default::default()
+        },
+    };
+    CardDefinition {
+        key: "mmq.rishadan_port",
+        scryfall_id: "477a1f53-5cdf-4b45-b584-2e36b31a3fdb",
+        printed: PrintedCharacteristics {
+            name: "Rishadan Port".into(),
+            types: CardTypes::new([CardType::Land]),
+            mana_abilities: vec![ManaAbility {
+                mana: Mana::parse("C"),
+            }],
+            activated_abilities: vec![ActivatedAbilityDefinition {
+                mana_cost: ManaCost::parse("{1}"),
+                tap_source: true,
+                effects: vec![Effect::tap(ObjectSelector::Target(land))],
+                ..Default::default()
+            }],
+            text_box: "{T}: Add {C}.\n{1}, {T}: Tap target land.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn bribery() -> CardDefinition {

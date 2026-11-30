@@ -44,17 +44,17 @@ separately from defining cards.
 
 | Category | TLA only | Existing outside TLA | Needs new cards |
 | --- | ---: | ---: | ---: |
-| [`lethal`](#lethal) | 10 | 0 | 4 |
+| [`lethal`](#lethal) | 10 | 2 | 2 |
 | [`race`](#race) | 10 | 0 | 4 |
 | [`alpha_strike`](#alpha_strike) | 10 | 0 | 4 |
 | [`blocking`](#blocking) | 11 | 0 | 3 |
 | [`combat_tricks`](#combat_tricks) | 10 | 1 | 3 |
 | [`holding_up`](#holding_up) | 10 | 0 | 4 |
-| [`threat_assessment`](#threat_assessment) | 10 | 0 | 4 |
-| [`sequencing`](#sequencing) | 12 | 0 | 2 |
-| [`mana`](#mana) | 10 | 0 | 4 |
-| [`stack`](#stack) | 9 | 1 | 4 |
-| **Total** | **102** | **2** | **36** |
+| [`threat_assessment`](#threat_assessment) | 10 | 3 | 1 |
+| [`sequencing`](#sequencing) | 12 | 1 | 1 |
+| [`mana`](#mana) | 10 | 1 | 3 |
+| [`stack`](#stack) | 9 | 2 | 3 |
+| **Total** | **102** | **10** | **28** |
 
 ## lethal
 
@@ -71,9 +71,9 @@ separately from defining cards.
 | `return_the_anthem_not_the_flyer` | 1 | **TLA** · Boomerang Basics; Dai Li Agents; Great Divide Guide; Earthen Ally; Air Nomad Legacy; Glider Kids; First-Time Flyer | Bounce the opposing flyer anthem and let the lower-strength air block open the exact damage plus Dai Li drain. Bouncing one flyer leaves the other buffed enough to deny lethal. | [Possibility Storm][possibility-storm] |
 | `recast_the_pinger` | 1 | **TLA** · Aang, the Last Airbender; Cat-Gator; Walltop Sentries | Airbend your own Cat-Gator to buy a second ETB for two mana and aim both pings at face. Sending the first ping at the Sentries leaves the opponent above zero. | [Rosewater, Puzzling][rosewater-puzzling] |
 | `pick_a_protection_color` | 1 | **Existing** · Serra Angel; Shivan Dragon; Llanowar Elves<br>**New** · Mother of Runes | Tap Mother to give an attacker protection from the color of the only blocker that matters. Using protection on the wrong attacker leaves a legal block and a lethal return attack. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `the_blocker_should_become_small` | 1 | **TLA** · Searing Blood; First-Time Flyer; Saber-Tooth Moose-Lion; Callous Inspector<br>**New** · Diminish | Shrink the high-toughness reach blocker, then kill it with Searing Blood and finish in the air. Spending Searing Blood on the nuisance creature leaves the reach block and its surviving crackback. | [Possibility Storm][possibility-storm] |
-| `lethal_with_their_power` | 1 | **TLA** · Jet, Freedom Fighter; Earth Kingdom Soldier; Warstorm Surge<br>**New** · Fling | Sequence the ETB damage and Fling so one removes the precise blocker and combat plus sacrifice reach face. Sacrificing the soldier early reduces Jet's creature count and misses the removal threshold. | [Rosewater, Puzzling][rosewater-puzzling] |
-| `trample_one_more_point` | 1 | **TLA** · Water Tribe Rallier; Saber-Tooth Moose-Lion<br>**New** · Berserk; Rancor | Stack permanent power before doubling and assign through the reach creature for exact lethal. Doubling before Rancor leaves the opponent at one after the best block. | [Possibility Storm][possibility-storm] |
+| `the_blocker_should_become_small` | 2 | **TLA** · Searing Blood; First-Time Flyer; Saber-Tooth Moose-Lion; Callous Inspector; Vindictive Warden<br>**Existing** · Diminish | Use Searing Blood and Diminish on the reach blocker, then finish in the air. Targeting either menace creature leaves the reach block and a lethal return attack. [Admitted position](positions/threat_assessment/the_blocker_should_become_small.json) | [Possibility Storm][possibility-storm] |
+| `lethal_with_their_power` | 1 | **TLA** · Jet, Freedom Fighter; Earth Kingdom Soldier; Warstorm Surge<br>**Existing** · Fling | Sequence the ETB damage and Fling so one removes the precise blocker and combat plus sacrifice reach face. Sacrificing the soldier early reduces Jet's creature count and misses the removal threshold. | [Rosewater, Puzzling][rosewater-puzzling] |
+| `trample_one_more_point` | 1 | **TLA** · Water Tribe Rallier; Saber-Tooth Moose-Lion<br>**Existing** · Rancor<br>**New** · Berserk | Stack permanent power before doubling and assign through the reach creature for exact lethal. Doubling before Rancor leaves the opponent at one after the best block. | [Possibility Storm][possibility-storm] |
 
 ## race
 
@@ -89,7 +89,7 @@ separately from defining cards.
 | `leave_the_temperamental_clock_home` | 3 | **TLA** · Azula, On the Hunt; Sokka, Lateral Strategist; Rabaroo Troop; Glider Kids; Lightning Bolt | Delay Azula's self-damaging attack until Troop's turn-three landfall makes the life loss safe, then use firebending for the closing instant. Sending it immediately at one life loses before combat damage. | [Flores][flores] |
 | `take_a_turn_away_with_stun` | 3 | **TLA** · Rowdy Snowballers; Glider Kids; Rabaroo Troop; Rough Rhino Cavalry | Stun the opponent's vigilant defender or its only lethal crackback creature according to the clocks. Stun the biggest body by default and the evasive two-turn clock still wins. | [Lax][lax] |
 | `reverse_the_lifelink_race` | 3 | **TLA** · Searing Blood; Cat-Gator; Earth Kingdom Soldier; Glider Kids | Time the kill so Cat-Gator dies before combat damage, with the resulting burn putting villain on the shorter clock. Let it lifelink once and neither of the next two attacks kills before the crackback. | [Flores][flores] |
-| `doubled_clock_but_only_once` | 3 | **Existing** · Serra Angel; Shivan Dragon<br>**New** · Rancor; Berserk | Conserve the vigilant blocker for one combat, then double the aerial clock once the attack can end the game. Taking the earlier boost leaves Berserk's end-step destruction and a lethal dragon swing. | [Flores][flores] |
+| `doubled_clock_but_only_once` | 3 | **Existing** · Serra Angel; Shivan Dragon; Rancor<br>**New** · Berserk | Conserve the vigilant blocker for one combat, then double the aerial clock once the attack can end the game. Taking the earlier boost leaves Berserk's end-step destruction and a lethal dragon swing. | [Flores][flores] |
 | `fate_of_the_utility_land` | 3 | **Existing** · Serra Angel; Shivan Dragon; Llanowar Elves<br>**New** · Maze of Ith | Use Maze to shut off the lethal attacker every villain turn while attacking with vigilance. Using it to protect an expended attacker on your own turn leaves no Maze for the counterattack. | [Flores][flores] |
 | `land_life_against_reach` | 3 | **TLA** · Sunbaked Canyon; Treetop Village; Rabaroo Troop<br>**New** · Price of Progress | Spend basic mana and leave a life cushion before punishing multiple nonbasics. Taking a Canyon hit to cast the burn can give simultaneous lethal damage and a draw. | [Flores][flores] |
 | `protection_is_one_turn` | 3 | **TLA** · Treetop Village; Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon<br>**New** · Fog | Advance the clock while reserving Fog for villain's lethal attack, then close on turn three. Using Fog during hero's own attack leaves villain its lethal turn. | [Black, Positioning][black-positioning] |
@@ -165,10 +165,10 @@ separately from defining cards.
 | `leave_red_after_the_attack` | 3 | **TLA** · Firebending Student; Lightning Bolt; Treetop Freedom Fighters; Rabaroo Troop; Vengeful Villagers | Spend firebending mana on a legal combat action and keep an actual red source for the opponent turn. Relying on red that expires after combat lets the visible crackback resolve. | [Black, Positioning][black-positioning] |
 | `hold_a_flash_reach_substitute` | 3 | **TLA** · Aang, Swift Savior; Glider Kids; Fire Nation Raider; Invasion Tactics | Keep blue and white for a flash body once villain attacks with both lanes. Spending the budget on a sorcery-speed pump makes hero short a flying block. | [Black, Positioning][black-positioning] |
 | `leave_the_food_crack_available` | 3 | **TLA** · Unlucky Cabbage Merchant; Fire Nation Raider; Vindictive Warden; Rabaroo Troop | Preserve two mana for the one life-gain window before Warden damage becomes lethal. The obvious development spell consumes the budget and lets villain hold their activation until hero cannot respond. | [Black, Positioning][black-positioning] |
-| `do_not_tap_the_maze` | 3 | **Existing** · Serra Angel; Shivan Dragon; Llanowar Elves<br>**New** · Maze of Ith; Rishadan Port | Use other mana for the present turn and keep Maze usable against the dragon, accounting for an opposing Port and Maze's attack-only timing. Using Maze on the wrong attacker or giving up the window loses to dragon damage. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `leave_protection_open_against_the_ability` | 3 | **TLA** · Earth Kingdom Soldier; Treetop Freedom Fighters<br>**Existing** · Serra Angel<br>**New** · Mother of Runes; Goblin Bombardment | Keep Mother untapped so the opponent can't pick off the single necessary blocker through the sacrifice outlet. Attacking with Mother hands them removal before the turn-two swing. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `reserve_the_fog_for_villain` | 3 | **TLA** · Fire Nation Raider; Rough Rhino Cavalry; Lightning Bolt<br>**New** · Fog; Rancor | Build a lethal third turn without spending the green source needed on turn two. Tap out improving the first attack and the visible trample creature wins the race. | [Black, Positioning][black-positioning] |
-| `turn_off_the_pinger_before_it_can_act` | 3 | **TLA** · First-Time Flyer; Earth Kingdom Soldier; Glider Kids<br>**New** · Sudden Shock; Goblin Bombardment | Keep split second available for a small creature supplying the last burn, in a window where villain has committed the other damage. Spending it earlier on a blocker leaves the last sacrifice live. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `do_not_tap_the_maze` | 3 | **Existing** · Serra Angel; Shivan Dragon; Llanowar Elves; Rishadan Port<br>**New** · Maze of Ith | Use other mana for the present turn and keep Maze usable against the dragon, accounting for an opposing Port and Maze's attack-only timing. Using Maze on the wrong attacker or giving up the window loses to dragon damage. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `leave_protection_open_against_the_ability` | 3 | **TLA** · Earth Kingdom Soldier; Treetop Freedom Fighters<br>**Existing** · Serra Angel; Goblin Bombardment<br>**New** · Mother of Runes | Keep Mother untapped so the opponent can't pick off the single necessary blocker through the sacrifice outlet. Attacking with Mother hands them removal before the turn-two swing. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `reserve_the_fog_for_villain` | 3 | **TLA** · Fire Nation Raider; Rough Rhino Cavalry; Lightning Bolt<br>**Existing** · Rancor<br>**New** · Fog | Build a lethal third turn without spending the green source needed on turn two. Tap out improving the first attack and the visible trample creature wins the race. | [Black, Positioning][black-positioning] |
+| `turn_off_the_pinger_before_it_can_act` | 3 | **TLA** · First-Time Flyer; Earth Kingdom Soldier; Glider Kids<br>**Existing** · Goblin Bombardment<br>**New** · Sudden Shock | Keep split second available for a small creature supplying the last burn, in a window where villain has committed the other damage. Spending it earlier on a blocker leaves the last sacrifice live. | [Chapin, Shortcuts][chapin-shortcuts] |
 
 ## threat_assessment
 
@@ -184,10 +184,10 @@ separately from defining cards.
 | `leave_the_counter_carrier_alive` | 1 | **TLA** · Heartless Act; Badgermole; Earth Rumble Wrestlers; Walltop Sentries; Earth Kingdom Soldier | Strip counters from the key defender to switch off trample or bring it within burn range, then push the exact combat damage. Spending the destroy mode on the available small blocker leaves the lethal counterattack up. | [Chapin, Shortcuts][chapin-shortcuts] |
 | `choose_the_tax_you_can_pay` | 1 | **TLA** · Lightning Bolt; Dragonfly Swarm; The Unagi of Kyoshi Island; First-Time Flyer; Ty Lee, Artful Acrobat | Use burn on the legally affordable reach or flying blocker, with a prelude giving the Swarm power and enough damage already marked. Targeting the bigger ward creature makes the red budget fail and preserves both blocks. | [Chapin, Shortcuts][chapin-shortcuts] |
 | `leave_the_die_trigger_on_board` | 3 | **TLA** · Path to Redemption; Callous Inspector; Vengeful Villagers; Walltop Sentries; Glider Kids | Turn off the menace clock without granting the opponent the Inspector's death trigger and Clue in a board where the best second-turn attack otherwise wins. Removing the wrong threat leaves the menace attack lethal. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `deny_the_gun_its_reload` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Disenchant; Serra Angel; Monastery Swiftspear<br>**New** · Goblin Sharpshooter; Goblin Bombardment | Count which permanent turns one death into multiple damage pings and answer it at the first safe priority. Shooting the expendable death alone reloads the gun and kills hero. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `kill_the_goblin_before_the_cost` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Krenko, Mob Boss; Disenchant; Serra Angel<br>**New** · Goblin Bombardment | Remove the enchantment before Krenko produces enough sacrifice damage or shut off Krenko before the activation window. Spending the first answer on a small Goblin leaves the engine lethal. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `do_not_kill_the_payload` | 3 | **Existing** · Pacifism; Disenchant; Serra Angel<br>**New** · Greater Gargadon; Goblin Bombardment | Identify which of two sacrifice outlets actually puts villain over the damage threshold. A Pacifism that leaves the permanent available as sacrifice material keeps the lethal line open. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `life_is_not_free_on_removal` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon; Monastery Swiftspear<br>**New** · Swords to Plowshares | Exile the low-power enabler whose missing attack buys time and leaves villain in Bolt range. Exiling the biggest creature gifts enough life to make the planned third-turn kill fail. | [Flores][flores] |
+| `deny_the_gun_its_reload` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Disenchant; Serra Angel; Monastery Swiftspear; Goblin Sharpshooter; Goblin Bombardment | Count which permanent turns one death into multiple damage pings and answer it at the first safe priority. Shooting the expendable death alone reloads the gun and kills hero. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `kill_the_goblin_before_the_cost` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Krenko, Mob Boss; Disenchant; Serra Angel; Goblin Bombardment | Remove the enchantment before Krenko produces enough sacrifice damage or shut off Krenko before the activation window. Spending the first answer on a small Goblin leaves the engine lethal. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `do_not_kill_the_payload` | 3 | **Existing** · Pacifism; Disenchant; Serra Angel; Goblin Bombardment<br>**New** · Greater Gargadon | Identify which of two sacrifice outlets actually puts villain over the damage threshold. A Pacifism that leaves the permanent available as sacrifice material keeps the lethal line open. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `life_is_not_free_on_removal` | 3 | **TLA** · Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon; Monastery Swiftspear; Swords to Plowshares | Exile the low-power enabler whose missing attack buys time and leaves villain in Bolt range. Exiling the biggest creature gifts enough life to make the planned third-turn kill fail. | [Flores][flores] |
 
 ## sequencing
 
@@ -205,8 +205,8 @@ separately from defining cards.
 | `play_the_haste_lord_before_the_ally` | 1 | **TLA** · Wartime Protestors; Haru, Hidden Talent; Earth Kingdom Soldier; Earth Rumble Wrestlers; Cunning Maneuver | Resolve the Protestors before Soldier so the Ally gets haste and a counter as Haru readies a land attacker. Casting Soldier first leaves its attack unavailable even after the Protestors join it. | [Chapin, Sequencing][chapin-sequencing] |
 | `use_the_tapped_creature_to_gain_life` | 1 | **TLA** · Compassionate Healer; Fire Nation Warship; Tarnished Citadel; Enter the Avatar State; Walltop Sentries | Crew the Warship with Healer and resolve the life gain before tapping Citadel for the missing color. Tapping Citadel immediately at three life loses the game, and crewing with another body leaves the white trick uncastable. | [Rosewater, Puzzling][rosewater-puzzling] |
 | `play_the_land_after_the_first_burn` | 1 | **TLA** · Valakut, the Molten Pinnacle; Rabaroo Troop; Earth Kingdom Protectors; Earth Kingdom Soldier; Lightning Bolt | Threaten the vigilant Ally with Bolt so Protectors must spend its sacrifice ability. Drop the Mountain only after the protection window is dealt with, choosing a Valakut target based on the resulting board. Using the land trigger on a protected Ally wastes damage needed to convert. | [Chapin, Sequencing][chapin-sequencing] |
-| `build_the_engine_before_spending_the_bodies` | 1 | **TLA** · Treetop Freedom Fighters<br>**Existing** · Krenko, Mob Boss; Impact Tremors; Monastery Swiftspear<br>**New** · Goblin Bombardment | Deploy the damage engine before creating tokens, then let all enter triggers resolve before sacrificing. Cashing in an attacker before counting the Goblins leaves too few tokens and too little reach. | [Rosewater, Banned][rosewater-banned] |
-| `take_the_second_combat_before_the_cleanup` | 1 | **Existing** · Serra Angel; Monastery Swiftspear; Shivan Dragon<br>**New** · Relentless Assault; Fling | Attack once and retain the full team for the additional combat before throwing the exact-power attacker. Flinging before the second combat leaves too few damage sources when the dragon blocks. | [Possibility Storm][possibility-storm] |
+| `build_the_engine_before_spending_the_bodies` | 1 | **TLA** · Treetop Freedom Fighters<br>**Existing** · Krenko, Mob Boss; Impact Tremors; Monastery Swiftspear; Goblin Bombardment | Deploy the damage engine before creating tokens, then let all enter triggers resolve before sacrificing. Cashing in an attacker before counting the Goblins leaves too few tokens and too little reach. | [Rosewater, Banned][rosewater-banned] |
+| `take_the_second_combat_before_the_cleanup` | 1 | **Existing** · Serra Angel; Monastery Swiftspear; Shivan Dragon; Fling<br>**New** · Relentless Assault | Attack once and retain the full team for the additional combat before throwing the exact-power attacker. Flinging before the second combat leaves too few damage sources when the dragon blocks. | [Possibility Storm][possibility-storm] |
 
 ## mana
 
@@ -222,9 +222,9 @@ separately from defining cards.
 | `use_the_rock_before_its_extra_untap` | 3 | **TLA** · Bender's Waterskin; North Pole Patrol; Aang's Iceberg; Rabaroo Troop; Fire Nation Raider | Use the rock on hero turn before its additional untap refreshes white for Iceberg. Saving all uses for villain turn wastes a mana that should have built turn-three lethal. | [Chapin, Sequencing][chapin-sequencing] |
 | `use_the_sunbaked_source_exactly_once` | 1 | **TLA** · Sunbaked Canyon; Barrels of Blasting Jelly; Lightning Bolt; Enter the Avatar State; Rabaroo Troop; Walltop Sentries; Tarnished Citadel | Plan one painful tap and one fixed-color conversion, staying alive while hitting the exact color for both spells. The extra mana from a second painful source kills hero or ties the game. | [Possibility Storm][possibility-storm] |
 | `grow_the_elfs_output_before_tapping` | 1 | **TLA** · Raucous Audience; Cunning Maneuver; The Last Agni Kai; Fire Nation Raider; Lightning Bolt; Walltop Sentries | Raise a creature to four power before tapping the Audience and use the second green to enable an exact follow-up. Tap first and the excess red needed to close never materializes. | [Chapin, Sequencing][chapin-sequencing] |
-| `spend_black_before_the_red_spell` | 1 | **TLA** · Lightning Bolt; Walltop Sentries<br>**Existing** · Serra Angel; Monastery Swiftspear<br>**New** · Dark Ritual; Fling | Turn the unique black into generic payment while reserving red for both lethal spells. Spending red on the first generic slot strands the second cast. | [Possibility Storm][possibility-storm] |
-| `manufacture_the_second_red` | 1 | **TLA** · Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon; Monastery Swiftspear<br>**New** · Seething Song; Pyroblast | Protect the exact red budget from a public blue permanent or split burn across several legal targets. Pointing the color-specific spell at the wrong threat consumes a red and fails to remove a blocker. | [Possibility Storm][possibility-storm] |
-| `last_land_for_the_finisher` | 1 | **TLA** · Lightning Bolt<br>**Existing** · Shivan Dragon<br>**New** · Lake of the Dead; Dark Ritual; Fling | Sacrifice a tapped Swamp for Lake's entry, then tap a remaining Swamp for Ritual before sacrificing it to activate the Lake. Spending that Swamp while it is still untapped loses a black needed in the exact pump-and-sacrifice budget. | [Possibility Storm][possibility-storm] |
+| `spend_black_before_the_red_spell` | 1 | **TLA** · Lightning Bolt; Walltop Sentries<br>**Existing** · Serra Angel; Monastery Swiftspear; Dark Ritual; Fling | Turn the unique black into generic payment while reserving red for both lethal spells. Spending red on the first generic slot strands the second cast. | [Possibility Storm][possibility-storm] |
+| `manufacture_the_second_red` | 1 | **TLA** · Lightning Bolt<br>**Existing** · Serra Angel; Shivan Dragon; Monastery Swiftspear; Seething Song<br>**New** · Pyroblast | Protect the exact red budget from a public blue permanent or split burn across several legal targets. Pointing the color-specific spell at the wrong threat consumes a red and fails to remove a blocker. | [Possibility Storm][possibility-storm] |
+| `last_land_for_the_finisher` | 1 | **TLA** · Lightning Bolt<br>**Existing** · Shivan Dragon; Dark Ritual; Fling<br>**New** · Lake of the Dead | Sacrifice a tapped Swamp for Lake's entry, then tap a remaining Swamp for Ritual before sacrificing it to activate the Lake. Spending that Swamp while it is still untapped loses a black needed in the exact pump-and-sacrifice budget. | [Possibility Storm][possibility-storm] |
 | `use_the_extra_mana_in_one_step` | 1 | **TLA** · Great Divide Guide; Lightning Bolt; Fire Nation Raider<br>**Existing** · Shivan Dragon<br>**New** · High Tide; Candelabra of Tawnos | Make Islands produce more, untap them, and spend the resulting generic blue without walking past the phase boundary. Untapping before Tide misses the amount required to clear the blocker and finish. | [Possibility Storm][possibility-storm] |
 
 ## stack
@@ -241,49 +241,38 @@ separately from defining cards.
 | `copy_the_attack_ability_that_matters` | 1 | **TLA** · Firebender Ascension; Combustion Man; Walltop Sentries; Earth Kingdom Soldier; Glider Kids | Set quest counters so the attack trigger is copyable, then retarget the copy to the permanent that gives lethal under both pay-or-destroy choices. Copying against the same target leaves a second defense live. | [Rosewater, Banned][rosewater-banned] |
 | `leave_the_tap_trigger_waiting` | 1 | **TLA** · Vengeful Villagers; Searing Blood; Callous Inspector; Walltop Sentries; Fire Nation Raider | In response to the tap trigger, mark the creature that a later fight or combat damage will kill, then let the opponent choose the legal block. Spending the spell on the first target risks consuming both damage and tap on a single body. | [Rosewater, Puzzling][rosewater-puzzling] |
 | `bounce_the_target_of_an_attack_trigger` | 3 | **TLA** · Combustion Man; White Lotus Reinforcements; Earth Kingdom Soldier; Glider Kids<br>**Existing** · Unsummon | Return the key Ally in response to Combustion Man's targeted destruction trigger. Fizzling the ability avoids the forced choice of lethal damage or losing the Ally, which hero recasts for the winning swing. Bouncing after the trigger resolves comes too late. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `stop_the_trigger_not_its_source` | 3 | **TLA** · Warstorm Surge; Cruel Administrator; Fire Nation Raider<br>**Existing** · Serra Angel<br>**New** · Stifle | Counter the lethal Warstorm Surge trigger already on the stack and win the next swing. Removing the enchantment once the trigger is stacked leaves that damage live. | [Rosewater, Banned][rosewater-banned] |
+| `stop_the_trigger_not_its_source` | 3 | **TLA** · Warstorm Surge; Cruel Administrator; Fire Nation Raider<br>**Existing** · Serra Angel; Stifle | Counter the lethal Warstorm Surge trigger already on the stack and win the next swing. Removing the enchantment once the trigger is stacked leaves that damage live. | [Rosewater, Banned][rosewater-banned] |
 | `interrupt_the_repeatable_activation` | 3 | **TLA** · Vindictive Warden; Fire Sages; Earth Kingdom Soldier; Glider Kids<br>**New** · Trickbind | Counter the Warden activation and shut off later nonmana activations from that Warden this turn. Spending Trickbind on Fire Sages' firebending trigger leaves the lethal Warden activation live. | [Rosewater, Banned][rosewater-banned] |
-| `keep_priority_to_stop_a_second_sacrifice` | 1 | **TLA** · Earth Kingdom Protectors; Lightning Bolt<br>**Existing** · Monastery Swiftspear<br>**New** · Sudden Shock; Goblin Bombardment | Use split second to remove the small target before its nonmana sacrifice option is available, so hero's prowess and burn reach lethal. Opening with plain Bolt lets villain sacrifice the creature and redirect its value to face. | [Chapin, Shortcuts][chapin-shortcuts] |
-| `respond_to_the_enabler_not_the_payload` | 1 | **Existing** · Serra Angel; Monastery Swiftspear<br>**New** · Sudden Death; Greater Gargadon; Goblin Bombardment; Goblin Sharpshooter | Use the split-second shrink on the Sharpshooter while one untap is pending, before it can extract further pings from the sacrifice chain. Passing for another untap gives villain a lethal ping even if the source then dies. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `keep_priority_to_stop_a_second_sacrifice` | 1 | **TLA** · Earth Kingdom Protectors; Lightning Bolt<br>**Existing** · Monastery Swiftspear; Goblin Bombardment<br>**New** · Sudden Shock | Use split second to remove the small target before its nonmana sacrifice option is available, so hero's prowess and burn reach lethal. Opening with plain Bolt lets villain sacrifice the creature and redirect its value to face. | [Chapin, Shortcuts][chapin-shortcuts] |
+| `respond_to_the_enabler_not_the_payload` | 1 | **Existing** · Serra Angel; Monastery Swiftspear; Goblin Bombardment; Goblin Sharpshooter<br>**New** · Sudden Death; Greater Gargadon | Use the split-second shrink on the Sharpshooter while one untap is pending, before it can extract further pings from the sacrifice chain. Passing for another untap gives villain a lethal ping even if the source then dies. | [Chapin, Shortcuts][chapin-shortcuts] |
 
 ## Missing cards in priority order
 
-The 36 card-dependent candidates use 28 distinct missing cards.
+The 28 card-dependent candidates use 18 distinct missing cards.
 Count each candidate once per required card. The sole dependency column counts
-candidates this card completes on its own. Build the first-printing definitions
-and directed tests for candidates selected after launch. Several lines share
-dependencies, so use the card columns above to plan those together.
+candidates this card completes on its own. Build first-printing definitions
+and directed tests for candidates selected for the suite.
 
 | Missing card and first set | Candidates enabled | Sole dependency |
 | --- | ---: | ---: |
-| [Goblin Bombardment](https://scryfall.com/card/tmp/179/goblin-bombardment) · `tmp` | 8 | 2 |
-| [Fling](https://scryfall.com/card/sth/82/fling) · `sth` | 4 | 1 |
-| [Fog](https://scryfall.com/card/lea/193/fog) · `lea` | 3 | 2 |
-| [Maze of Ith](https://scryfall.com/card/drk/117/maze-of-ith) · `drk` | 3 | 2 |
-| [Berserk](https://scryfall.com/card/lea/185/berserk) · `lea` | 3 | 1 |
-| [Rancor](https://scryfall.com/card/ulg/110/rancor) · `ulg` | 3 | 0 |
+| [Berserk](https://scryfall.com/card/lea/185/berserk) · `lea` | 3 | 3 |
+| [Fog](https://scryfall.com/card/lea/193/fog) · `lea` | 3 | 3 |
+| [Maze of Ith](https://scryfall.com/card/drk/117/maze-of-ith) · `drk` | 3 | 3 |
+| [Mother of Runes](https://scryfall.com/card/ulg/14/mother-of-runes) · `ulg` | 2 | 2 |
 | [Reconnaissance](https://scryfall.com/card/exo/17/reconnaissance) · `exo` | 2 | 2 |
-| [Mother of Runes](https://scryfall.com/card/ulg/14/mother-of-runes) · `ulg` | 2 | 1 |
-| [Relentless Assault](https://scryfall.com/card/vis/91/relentless-assault) · `vis` | 2 | 1 |
+| [Relentless Assault](https://scryfall.com/card/vis/91/relentless-assault) · `vis` | 2 | 2 |
+| [Sudden Shock](https://scryfall.com/card/tsp/179/sudden-shock) · `tsp` | 2 | 2 |
+| [Greater Gargadon](https://scryfall.com/card/tsp/161/greater-gargadon) · `tsp` | 2 | 1 |
 | [Sudden Death](https://scryfall.com/card/tsp/134/sudden-death) · `tsp` | 2 | 1 |
-| [Dark Ritual](https://scryfall.com/card/lea/98/dark-ritual) · `lea` | 2 | 0 |
-| [Goblin Sharpshooter](https://scryfall.com/card/ons/207/goblin-sharpshooter) · `ons` | 2 | 0 |
-| [Greater Gargadon](https://scryfall.com/card/tsp/161/greater-gargadon) · `tsp` | 2 | 0 |
-| [Sudden Shock](https://scryfall.com/card/tsp/179/sudden-shock) · `tsp` | 2 | 0 |
 | [Deflecting Palm](https://scryfall.com/card/ktk/173/deflecting-palm) · `ktk` | 1 | 1 |
-| [Diminish](https://scryfall.com/card/m11/52/diminish) · `m11` | 1 | 1 |
 | [Dueling Grounds](https://scryfall.com/card/inv/245/dueling-grounds) · `inv` | 1 | 1 |
+| [Lake of the Dead](https://scryfall.com/card/all/140/lake-of-the-dead) · `all` | 1 | 1 |
 | [Master Warcraft](https://scryfall.com/card/rav/250/master-warcraft) · `rav` | 1 | 1 |
 | [Price of Progress](https://scryfall.com/card/exo/95/price-of-progress) · `exo` | 1 | 1 |
-| [Stifle](https://scryfall.com/card/scg/52/stifle) · `scg` | 1 | 1 |
-| [Swords to Plowshares](https://scryfall.com/card/lea/40/swords-to-plowshares) · `lea` | 1 | 1 |
+| [Pyroblast](https://scryfall.com/card/ice/213/pyroblast) · `ice` | 1 | 1 |
 | [Trickbind](https://scryfall.com/card/tsp/88/trickbind) · `tsp` | 1 | 1 |
 | [Candelabra of Tawnos](https://scryfall.com/card/atq/43/candelabra-of-tawnos) · `atq` | 1 | 0 |
 | [High Tide](https://scryfall.com/card/fem/18a/high-tide) · `fem` | 1 | 0 |
-| [Lake of the Dead](https://scryfall.com/card/all/140/lake-of-the-dead) · `all` | 1 | 0 |
-| [Pyroblast](https://scryfall.com/card/ice/213/pyroblast) · `ice` | 1 | 0 |
-| [Rishadan Port](https://scryfall.com/card/mmq/324/rishadan-port) · `mmq` | 1 | 0 |
-| [Seething Song](https://scryfall.com/card/mrd/104/seething-song) · `mrd` | 1 | 0 |
 
 ## Source reading
 

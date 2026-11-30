@@ -95,3 +95,6 @@
   2b widens a separate library probe, 2c always proves eight deals); fix
   f1-f3 here (3a). 1a stays open for ship review. f4 (mana OOM) and f5
   (choice/shell cleanup) stay deferred.
+- MTG-535 sync at `9f64f24ec`: keep the ingestion plan and reading order.
+  The incoming catalog adds ten first printings and the first non-TLA
+  admitted position. MTG-535 retains ownership of the full-suite expansion.

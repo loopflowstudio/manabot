@@ -1,6 +1,8 @@
 //! Limited Edition Alpha.
 use managym_state::{
-    ability::{Effect, EffectValue, ObjectSelector, Scope, TargetRequirement, TargetSpec},
+    ability::{
+        Effect, EffectValue, ObjectSelector, PlayerSelector, Scope, TargetRequirement, TargetSpec,
+    },
     card::{
         ActivatedAbilityDefinition, BlockRestriction, CardDefinition, CardType, CardTypes, Keyword,
         Keywords, ManaAbility, PrintedCharacteristics, ReplacementEffect, Restriction,
@@ -22,6 +24,7 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         clone(),
         counterspell(),
         craw_wurm(),
+        dark_ritual(),
         forest(),
         giant_spider(),
         gray_ogre(),
@@ -36,9 +39,48 @@ pub(super) fn cards() -> Vec<CardDefinition> {
         shivan_dragon(),
         sol_ring(),
         swamp(),
+        swords_to_plowshares(),
         wall_of_stone(),
         war_mammoth(),
     ]
+}
+
+fn dark_ritual() -> CardDefinition {
+    CardDefinition {
+        key: "lea.dark_ritual",
+        scryfall_id: "ebb6664d-23ca-456e-9916-afcd6f26aa7f",
+        printed: PrintedCharacteristics {
+            name: "Dark Ritual".into(),
+            mana_cost: Some(ManaCost::parse("{B}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![Effect::add_mana(Mana::parse("BBB"))],
+            text_box: "Add {B}{B}{B}.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+pub(super) fn swords_to_plowshares() -> CardDefinition {
+    CardDefinition {
+        key: "lea.swords_to_plowshares",
+        scryfall_id: "386ea9eb-abc1-4862-aa2d-8fb808d79490",
+        printed: PrintedCharacteristics {
+            name: "Swords to Plowshares".into(),
+            mana_cost: Some(ManaCost::parse("{W}")),
+            types: CardTypes::new([CardType::Instant]),
+            spell_effects: vec![
+                Effect::exile(ObjectSelector::Target(TargetSpec::Creature)),
+                Effect::ForPlayer {
+                    player: PlayerSelector::TargetController,
+                    effects: vec![Effect::gain_life(EffectValue::TargetPower)],
+                },
+            ],
+            text_box: "Exile target creature. Its controller gains life equal to its power.".into(),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
 }
 
 fn ancestral_recall() -> CardDefinition {
