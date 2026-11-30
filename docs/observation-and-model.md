@@ -56,7 +56,10 @@ observation dictionary and does no validation or lookups of its own
 2. **Mix.** Self-attention lets objects inform each other, with padding masked.
    [Live-token attention](#live-token-attention) attends over valid
    objects only; it replaced the pooled token stream
-   ([token-stream report](../experiments/reports/token_stream.md)).
+   ([token-stream report](../experiments/reports/token_stream.md)). Optional
+   parameter-free [attention stabilization](#attention-stabilization) switches
+   (`attention_qk_norm`, `attention_exclusive`) bound query–key dot products or
+   remove self-value projection inside each object-attention layer.
 3. **Score actions.** Each action gathers the post-attention embeddings of its
    focus objects, and a small head gives it one logit. With `focus_film`, the
    focus objects first scale the action's own features; with `policy_film`, a
@@ -214,6 +217,37 @@ trained model, since it adds parameters and moves the norms. The `baseline`
 and Elemental self-play recipes set it; frozen recipes and experiment files
 are unchanged. [MLX](../manabot/backends/mlx.md#what-the-backend-covers)
 supports both `stream_norm` and `focus_film` with matching weights and outputs.
+
+### Attention stabilization
+
+Two parameter-free switches apply to every object-attention layer. Both
+require `attention_on=True` and default to false.
+
+```python
+from manabot.infra.config import ModelConfig
+
+model = ModelConfig(attention_qk_norm=True, attention_exclusive=True)
+```
+
+- **`attention_qk_norm`** bounds each attention logit's magnitude by
+  `attention_qk_norm_scale · sqrt(d)` for head width `d`. Before the usual
+  scaled dot product, each head applies `rms(x) = x / sqrt(mean(x²) + 1e-6)`
+  to its queries and keys, then multiplies queries by `attention_qk_norm_scale`.
+  The scale defaults to 1.3 and must be finite and positive. A custom scale
+  requires the switch.
+- **`attention_exclusive`** removes the component of a head's attended output
+  along the token's own value direction before the output projection. For
+  output `y` and value `v`, the head returns `y − (y · u) u`, where
+  `u = v / max(‖v‖₂, 1e-12)`. A zero value leaves the output intact. This
+  implementation uses the ungated projection. [Exclusive Self-Attention](https://arxiv.org/abs/2603.09078)
+
+Torch and MLX apply these operations in float32 and cast back on both padded
+and packed inputs. The switches affect only `GameObjectAttention`. Their
+defaults are omitted from serialized configurations. Enabling either switch
+preserves the parameter shapes and initialization draws, records the setting
+in `agent_hypers`, and changes the checkpoint's `architecture_identity`.
+Readers that predate the switch reject the unknown field. GPU playing strength
+with either switch remains unmeasured.
 
 ### Bucketed padding
 

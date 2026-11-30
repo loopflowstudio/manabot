@@ -32,6 +32,7 @@ from manabot.backends.torch.facts import FactEncoder, RecordVocabulary
 from manabot.backends.torch.live_tokens import LiveTokens
 from manabot.backends.torch.name_candidates import NameCandidateEncoder
 from manabot.backends.torch.numerics import buffer_on
+from manabot.backends.torch.object_attention import attend_objects
 from manabot.backends.torch.recent_events import RecentEventEncoder
 from manabot.backends.torch.semantic_cards import (
     SemanticCardEncoder,
@@ -205,17 +206,24 @@ class ActorCritic(nn.Module):
         self.logger.info(f"Action embedding: ({dims.action} -> {embed_dim})")
 
         # Global game state processor via attention.
-        if self.config.attention_on:
-            num_heads = dims.heads
-            self.attention = GameObjectAttention(
+        def attention_layer(*, ownership: bool) -> GameObjectAttention:
+            return GameObjectAttention(
                 embed_dim,
-                num_heads=num_heads,
+                num_heads=dims.heads,
+                ownership=ownership,
                 feedforward_dim=dims.feedforward,
                 memory_gate_scale=config.decision_memory_gate_scale,
                 pre_norm=config.stream_norm,
+                qk_norm_scale=(
+                    config.attention_qk_norm_scale if config.attention_qk_norm else None
+                ),
+                exclusive=config.attention_exclusive,
             )
+
+        if config.attention_on:
+            self.attention = attention_layer(ownership=True)
             self.logger.info(
-                f"Attention: {embed_dim} -> {embed_dim} with {num_heads} heads"
+                f"Attention: {embed_dim} -> {embed_dim} with {dims.heads} heads"
             )
         else:
             self.logger.info("Attention is off")
@@ -280,15 +288,7 @@ class ActorCritic(nn.Module):
         # Construct optional parameters after the historical model to preserve
         # its initialization order and state-dict names.
         self.extra_attention = nn.ModuleList(
-            GameObjectAttention(
-                embed_dim,
-                dims.heads,
-                ownership=False,
-                feedforward_dim=dims.feedforward,
-                memory_gate_scale=config.decision_memory_gate_scale,
-                pre_norm=config.stream_norm,
-            )
-            for _ in range(dims.layers - 1)
+            attention_layer(ownership=False) for _ in range(dims.layers - 1)
         )
         self.value_token = (
             nn.Parameter(torch.randn(1, 1, embed_dim) / embed_dim**0.5)
@@ -1386,9 +1386,13 @@ class GameObjectAttention(nn.Module):
         feedforward_dim: int | None = None,
         memory_gate_scale: float = 1.0,
         pre_norm: bool = False,
+        qk_norm_scale: float | None = None,
+        exclusive: bool = False,
     ) -> None:
         super().__init__()
         self.pre_norm = pre_norm
+        self.qk_norm_scale = qk_norm_scale
+        self.exclusive = exclusive
         self.memory_gate: nn.Parameter | None = None
         self.memory_projection: nn.Linear | None = None
         self.memory_gate_scale = memory_gate_scale
@@ -1448,17 +1452,19 @@ class GameObjectAttention(nn.Module):
             owned_objects = objects + perspective_scale * self.perspective
 
         mask = (~key_padding_mask).unsqueeze(-1).float()
-        attention_input = self.norm1(owned_objects) if self.pre_norm else owned_objects
-        attended, _ = self.mha(
-            attention_input,
-            attention_input,
-            attention_input,
-            key_padding_mask=key_padding_mask,
-            need_weights=False,
-        )
-        return self._after_attention(owned_objects + attended) * mask
+        return self._block(owned_objects, key_padding_mask) * mask
 
-    def _after_attention(self, residual: torch.Tensor) -> torch.Tensor:
+    def _block(
+        self, objects: torch.Tensor, layout: torch.Tensor | LiveTokens
+    ) -> torch.Tensor:
+        attention_input = self.norm1(objects) if self.pre_norm else objects
+        residual = objects + attend_objects(
+            self.mha,
+            attention_input,
+            layout,
+            qk_norm_scale=self.qk_norm_scale,
+            exclusive=self.exclusive,
+        )
         if self.pre_norm:
             return residual + self.mlp(self.norm2(residual))
         x = self.norm1(residual)
@@ -1483,10 +1489,7 @@ class GameObjectAttention(nn.Module):
             ).unsqueeze(-1)
         if self.perspective is not None:
             packed = packed + owners.unsqueeze(-1) * self.perspective
-        attention_input = self.norm1(packed) if self.pre_norm else packed
-        return self._after_attention(
-            packed + tokens.self_attention(self.mha, attention_input)
-        )
+        return self._block(packed, tokens)
 
 
 def layer_init(

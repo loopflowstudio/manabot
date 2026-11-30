@@ -193,6 +193,7 @@ def minibatch_loss(
             collection_kl=settings.collection_kl,
             tau=settings.tau,
             reference_forward_kl=settings.reference_forward_kl,
+            logit_z_loss=settings.logit_z_loss,
         )
 
     return learner.loss(objective)[0]
@@ -359,6 +360,7 @@ def minibatches(
             collection_kl=row["collection_kl"],
             tau=row["tau"],
             reference_forward_kl=row.get("reference_forward_kl", 0.0),
+            logit_z_loss=row.get("logit_z_loss", 0.0),
             max_grad_norm=row["max_grad_norm"],
         )
         yield obs, targets, settings, row
